@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 三档内置材质包（Plain / Texture / Glass）13 槽契约测试
+// 五档内置材质包（Clean / Grain / Glass / Neumorphism / LiquidGlass）21 槽契约测试
 class SurfaceSpecPackTest {
 
     private val plain = minePlainSpecs()
@@ -19,8 +19,9 @@ class SurfaceSpecPackTest {
     private val liquidGlass = mineLiquidGlassSpecs()
 
     @Test
-    fun `五包 14 槽全在册`() {
+    fun `五包 21 槽全在册`() {
         val all = SurfaceSlot.entries.toSet()
+        assertEquals(21, all.size)
         assertEquals(all, plain.slots.keys)
         assertEquals(all, texture.slots.keys)
         assertEquals(all, glass.slots.keys)

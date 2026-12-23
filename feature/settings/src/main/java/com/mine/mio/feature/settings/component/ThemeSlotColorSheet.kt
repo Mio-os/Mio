@@ -7,9 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SheetValue
@@ -30,6 +28,8 @@ import com.mine.mio.feature.settings.R
 import com.mine.mio.feature.settings.ThemePalettePage
 import com.mine.mio.feature.settings.ThemeSlotTarget
 import com.mine.mio.core.designsystem.R as DesignR
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 @Composable
 internal fun ThemeSlotColorSheet(
@@ -38,7 +38,7 @@ internal fun ThemeSlotColorSheet(
     onDismiss: () -> Unit,
     onApply: (Int) -> Unit,
 ) {
-    ModalBottomSheet(
+    MioModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
@@ -111,7 +111,7 @@ private fun ThemeSlotColorFooter(original: Long, rgb: Int?, onDismiss: () -> Uni
         }
         Row {
             TextButton(onClick = onDismiss) { Text(stringResource(DesignR.string.common_cancel)) }
-            Button(onClick = { rgb?.let(onApply) }, enabled = rgb != null) {
+            MioButton(onClick = { rgb?.let(onApply) }, enabled = rgb != null) {
                 Text(stringResource(R.string.settings_theme_slot_done))
             }
         }

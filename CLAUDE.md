@@ -57,6 +57,6 @@ Mio 是本地优先的全平台 AI Agent 应用：后端由单一 Rust 核心（
 |---|---|---|
 | **文档、契约或 `tools/`** | `python tools/check_docs_and_contracts.py` | `python tools/test_gates.py` |
 | **Rust 核心 (`core-rs/`)** | `cd core-rs; cargo test --workspace`（单包用 `-p <crate>`） | `cd core-rs; cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android (`app/` · `client/` · `feature/` · `core/`)** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate` |
-| **桌面端 (`desktop/`)** | `cd desktop; pnpm check`（含类型、23 项门禁、单测与真 Sidecar 互测） | `cd desktop; pnpm build` |
+| **Android (`app/` · `client/` · `feature/` · `core/`)** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate` |
+| **桌面端 (`desktop/`)** | `cd desktop; pnpm check`（含类型、24 项门禁、单测与真 Sidecar 互测） | `cd desktop; pnpm build` |
 | **官网 (`website/`)** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1 -DryRun` |

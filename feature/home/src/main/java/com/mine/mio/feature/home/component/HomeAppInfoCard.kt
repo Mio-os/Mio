@@ -27,8 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ClientActivityStats
@@ -40,6 +38,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val appCardCorner = 22.dp
 private val appTileCorner = 16.dp
@@ -75,7 +75,7 @@ internal fun HomeAppInfoCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
             .border(appBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(appCardPad),
         verticalArrangement = Arrangement.spacedBy(appGridGap),
@@ -172,7 +172,7 @@ private fun AppInfoTile(
     val shape = RoundedCornerShape(appTileCorner)
     Column(
         modifier = modifier
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape)
             .padding(appTilePad),
         verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs),
     ) {

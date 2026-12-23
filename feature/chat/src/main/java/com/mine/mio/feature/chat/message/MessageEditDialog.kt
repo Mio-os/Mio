@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -13,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.R
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 编辑消息对话框：多行公共框（CursorFollowTextField，限高内滚 + 光标跟随）+ 确定/取消
 @Composable
@@ -22,7 +22,7 @@ internal fun MessageEditDialog(
     onDismiss: () -> Unit,
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.chat_edit)) },
         text = {

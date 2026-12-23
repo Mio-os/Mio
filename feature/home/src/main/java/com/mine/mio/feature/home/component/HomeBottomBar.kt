@@ -152,8 +152,7 @@ private fun NormalHomeBottomBar(
                 .offset { IntOffset((slotWidth.toPx() * displaySlot + indicatorInset.toPx()).roundToInt(), 0) }
                 .width(indicatorWidth)
                 .height(homeIndicatorHeight)
-                .clip(CircleShape)
-                .surface(solidStyle(SchemeColorSlot.SurfaceBright), CircleShape),
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), CircleShape),
         )
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             NormalTabSlot(slotEmphasis(displaySlot, 0), onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home), "mio_home_tab_home")

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +65,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.koin.compose.koinInject
+import com.mine.mio.core.designsystem.component.MioButton
 
 private const val MCP_APP_DIALOG_TAG = "McpAppDialog"
 private val DialogIconSize = 20.dp
@@ -151,7 +151,7 @@ internal fun McpAppFullscreenDialog(
                             modifier = Modifier.padding(Dimens.spacingL),
                         ) {
                             Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(onClick = { reloadNonce++ }) { Text(stringResource(R.string.chat_mcp_app_retry)) }
+                            MioButton(onClick = { reloadNonce++ }) { Text(stringResource(R.string.chat_mcp_app_retry)) }
                         }
                         is McpAppLoadState.Ready -> McpAppSandboxSurface(
                             part = part,

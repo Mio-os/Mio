@@ -4,7 +4,7 @@ export type BadgeTone = "neutral" | "accent" | "success" | "danger" | "warning" 
 export type BadgeSize = "xs" | "sm";
 
 const TONE_CLS: Record<BadgeTone, string> = {
-  neutral: "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]",
+  neutral: "mio-badge-neutral text-[var(--mio-text-muted)]",
   accent: "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]",
   success: "bg-[var(--mio-success)]/15 font-medium text-[var(--mio-success)]",
   danger: "bg-[var(--mio-danger-soft)] font-medium text-[var(--mio-danger)]",

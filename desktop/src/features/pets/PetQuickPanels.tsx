@@ -265,7 +265,7 @@ export function PetQuickInputPanel({
           }}
           placeholder={transcribing ? "语音识别中…" : "给伙伴派个任务…"}
           disabled={sending || transcribing}
-          className="h-8 min-w-0 flex-1 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/75 px-3 text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)] focus:border-[var(--mio-accent)]"
+          className="mio-field h-8 min-w-0 flex-1 rounded-full px-3 text-mio-sm"
         />
 
         {voiceSupported && (

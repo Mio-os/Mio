@@ -1,37 +1,47 @@
 package com.mine.mio.feature.preset.component
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EntityCard
-import com.mine.mio.core.designsystem.component.editorSwitchColors
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.feature.preset.R
 import kotlinx.coroutines.launch
+import com.mine.mio.core.designsystem.component.MioSwitch
 
-// 拖拽中的卡片缩放比
+// 拖拽中的卡片缩放比与挂载动作钮尺寸
 private val DraggingScale = 0.95f
+private val MountActionButtonSize = 40.dp
 
 // 仍显示启停开关的 marker 标识符白名单：chatHistory 聊天历史槽位
 private val ForceToggleIdentifiers = setOf(
@@ -82,10 +92,9 @@ internal fun MountedEntryCard(
             },
             trailing = if (showEntryToggle(entry)) {
                 {
-                    Switch(
+                    MioSwitch(
                         checked = entry.enabled,
                         onCheckedChange = onToggle,
-                        colors = editorSwitchColors(),
                     )
                 }
             } else {
@@ -114,11 +123,24 @@ internal fun UnmountedEntryCard(
             subtitle = stringResource(categoryLabelRes(entry)),
             onClick = onClick,
             trailing = {
-                FilledIconButton(onClick = onMount) {
-                    Icon(
-                        imageVector = AppIcons.Add,
-                        contentDescription = stringResource(R.string.preset_mount),
-                    )
+                Box(
+                    modifier = Modifier
+                        .size(MountActionButtonSize)
+                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), CircleShape),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onMount),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Add,
+                            contentDescription = stringResource(R.string.preset_mount),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             },
         )

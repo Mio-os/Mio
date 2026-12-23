@@ -3,9 +3,6 @@ package com.mine.mio.core.designsystem.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,7 +27,7 @@ fun CreateImportDialog(
     onImportClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -40,10 +37,10 @@ fun CreateImportDialog(
                     value = name,
                     onValueChange = onNameChange,
                 )
-                Button(onClick = onCreateClick, modifier = Modifier.fillMaxWidth()) {
+                MioButton(onClick = onCreateClick, modifier = Modifier.fillMaxWidth()) {
                     Text(createLabel)
                 }
-                OutlinedButton(onClick = onImportClick, modifier = Modifier.fillMaxWidth()) {
+                MioOutlinedButton(onClick = onImportClick, modifier = Modifier.fillMaxWidth()) {
                     Text(importLabel)
                 }
             }

@@ -8,13 +8,14 @@ import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
 import kotlin.math.roundToInt
 
-// 表面槽位（跨端同构 14 槽：新增 Pill 承接 TurnProcessPill 与小型胶囊操作）
+// 表面槽位（跨端同构 21 槽：聊天 14 槽 + 全局主板 7 槽，零 solidStyle 旁路）
 enum class SurfaceSlot {
     AssistantBubble, UserBubble, Composer, Thinking, Summary, CodeBlock, Details, ImageBlock,
     SnackbarSuccess, SnackbarError, BottomBar, FoldedBox, FoldedBoxDialog, Pill,
+    Card, CardSelected, ControlRaised, ControlInset, DialogSurface, DialogInset, Badge,
 }
 
-// 槽位 → 材质说明书整包（配置态纯数据；单轨编译器产出全 14 槽）
+// 槽位 → 材质说明书整包（配置态纯数据；单轨编译器产出全 21 槽）
 @Immutable
 data class SurfaceSpecPack(val slots: Map<SurfaceSlot, SurfaceSpec>) {
     operator fun get(slot: SurfaceSlot): SurfaceSpec = requireNotNull(slots[slot]) { "材质槽位未登记: $slot" }
@@ -105,8 +106,8 @@ private fun dialogSpec(
 
 /**
  * 单轨唯一材质编译器（内置 5 包与用户自定义材质包完全共用本函数，零双轨特判）：
- * - Monolith / LiquidGlass 基底：分别走 4 通道哑光一体压模与无色光学水晶编译，产出全 14 槽；
- * - Solid / Grain 基底：由 `opacity`、`grainOpacity`、`borderOpacity` 统一生成全 14 槽；
+ * - Monolith / LiquidGlass 基底：分别走 4 通道哑光一体压模与无色光学水晶编译，产出全 21 槽；
+ * - Solid / Grain 基底：由 `opacity`、`grainOpacity`、`borderOpacity` 统一生成全 21 槽；
  * - Glass 基底：`allowGlass = true` 时按 `blurPx`（输入框按 0.75 比例缩放）与 `opacity`（作为 tintAlpha）生成毛玻璃，
  *   非透光槽与无采样源降级时按同配方混色底 + 颗粒兜底，保证可读性与原版 1:1 对齐。
  */
@@ -180,6 +181,16 @@ fun buildSurfaceSpecPack(
                 borderOpacity = r.borderOpacity,
             ),
             SurfaceSlot.Pill to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), composerBlur),
+            SurfaceSlot.Card to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceBright))),
+            SurfaceSlot.CardSelected to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer))),
+            SurfaceSlot.ControlRaised to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceBright))),
+            SurfaceSlot.ControlInset to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh))),
+            SurfaceSlot.DialogSurface to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh))),
+            SurfaceSlot.DialogInset to SurfaceSpec(
+                fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
+                stroke = StrokeSpec(1f, ColorSpec.Scheme(SchemeColorSlot.OutlineVariant), 0.45f),
+            ),
+            SurfaceSlot.Badge to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.Primary), alpha = 0.12f)),
         ),
     )
 }
@@ -210,6 +221,13 @@ private fun buildMonolithSpecPack(borderOpacity: Float): SurfaceSpecPack {
             SurfaceSlot.FoldedBox to base,
             SurfaceSlot.FoldedBoxDialog to base,
             SurfaceSlot.Pill to base,
+            SurfaceSlot.Card to base,
+            SurfaceSlot.CardSelected to base,
+            SurfaceSlot.ControlRaised to base,
+            SurfaceSlot.ControlInset to base,
+            SurfaceSlot.DialogSurface to base,
+            SurfaceSlot.DialogInset to base,
+            SurfaceSlot.Badge to base,
         ),
     )
 }
@@ -266,6 +284,19 @@ private fun buildLiquidGlassSpecPack(
             SurfaceSlot.FoldedBox to sheetSlot,
             SurfaceSlot.FoldedBoxDialog to sheetSlot.copy(rimStroke = rim),
             SurfaceSlot.Pill to crystalSlot((blurDp * 0.85f).roundToInt().coerceAtLeast(4).toFloat()),
+            SurfaceSlot.Card to sheetSlot,
+            SurfaceSlot.CardSelected to SurfaceSpec(
+                fill = FillSpec.Solid(
+                    ColorSpec.Blend(ColorSpec.LiquidGlassSheet, ColorSpec.Scheme(SchemeColorSlot.Primary), 0.14f),
+                    alpha = 1f,
+                ),
+                rimStroke = contentSep,
+            ),
+            SurfaceSlot.ControlRaised to sheetSlot.copy(rimStroke = contentSep),
+            SurfaceSlot.ControlInset to codeSlot,
+            SurfaceSlot.DialogSurface to sheetSlot.copy(rimStroke = rim),
+            SurfaceSlot.DialogInset to codeSlot,
+            SurfaceSlot.Badge to codeSlot,
         ),
     )
 }

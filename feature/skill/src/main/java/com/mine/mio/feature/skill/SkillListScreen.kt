@@ -10,7 +10,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,7 @@ import com.mine.mio.core.model.SkillSummary
 import com.mine.mio.core.model.UnifiedSkillItem
 import com.mine.mio.feature.skill.component.SkillCreateDialog
 import org.koin.androidx.compose.koinViewModel
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 技能列表页薄壳：注入 + 收集 + 转交；右上角加号 → 创建新技能；卡片三点 → 删除
 @Composable
@@ -246,7 +246,7 @@ private fun CatalogSkillDetailSheet(
         "mcp" -> "MCP 远端技能 (SEP-2640)"
         else -> item.source
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

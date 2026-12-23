@@ -43,6 +43,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
@@ -286,12 +289,10 @@ private fun BrowserTopActionBar(
     onClose: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.padding(top = Dimens.spacingXs),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f),
-        border = BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)),
-        shadowElevation = ControlPillElevation,
+    Box(
+        modifier = Modifier
+            .padding(top = Dimens.spacingXs)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Dimens.spacingXs),

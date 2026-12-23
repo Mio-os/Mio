@@ -1,7 +1,6 @@
 package com.mine.mio.feature.tools
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -9,6 +8,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.AGENT_TOOL_ID
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 @Composable
 internal fun ToolToggleSections(
@@ -35,7 +35,7 @@ private fun ToolGroupSwitches(
                 headlineContent = { Text(toolSetDisplayName(groupId)) },
                 supportingContent = { toolSetSubtitle(groupId)?.let { Text(it) } },
                 trailingContent = {
-                    Switch(
+                    MioSwitch(
                         checked = groupId in enabledGroups,
                         onCheckedChange = { onToggleTool(groupId, it) },
                     )

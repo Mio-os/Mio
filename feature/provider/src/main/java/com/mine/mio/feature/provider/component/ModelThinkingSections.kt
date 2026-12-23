@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +26,8 @@ import com.mine.mio.core.designsystem.component.ThinkingLevelSlider
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.provider.R
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 思考字段私有尺寸（集中声明）
 private val MonoFontSize = 13.sp
@@ -71,7 +71,7 @@ internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.cardGroupCorner)),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), RoundedCornerShape(Dimens.cardGroupCorner)),
         shape = RoundedCornerShape(Dimens.cardGroupCorner),
         color = Color.Transparent,
     ) {

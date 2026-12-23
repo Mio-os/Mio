@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,14 +29,15 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.feature.settings.component.CustomFontList
 import com.mine.mio.feature.settings.component.PresetFontButtonGroup
 import org.koin.androidx.compose.koinViewModel
+import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val sectionSpacing = 8.dp
 private val presetTitleInset = 4.dp
@@ -124,7 +124,7 @@ private fun FontPresetSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(previewShape)
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), previewShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape),
     ) {
         PresetFontButtonGroup(
             fontGroupId = fontGroupId,
@@ -147,7 +147,7 @@ private fun CustomFontHeaderRow(onCreateClick: () -> Unit) {
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.textColors.link,
         )
-        FilledTonalButton(onClick = onCreateClick) {
+        MioTonalButton(onClick = onCreateClick) {
             Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(addIconSize))
             Spacer(Modifier.width(addLabelSpacing))
             Text(stringResource(R.string.settings_add_theme))

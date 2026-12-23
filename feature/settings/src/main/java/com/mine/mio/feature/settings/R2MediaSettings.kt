@@ -4,10 +4,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +21,8 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MediaSettings
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioButton
 
 private val ActionSpinnerSize = 16.dp
 private val ActionSpinnerStroke = 2.dp
@@ -147,7 +147,7 @@ private fun R2ConnectionFooter(
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.media_store_cloud_copy), Modifier.weight(1f))
-        Switch(settings.cloudOutput, onCloudOutput, enabled = !working && settings.connected)
+        MioSwitch(settings.cloudOutput, onCloudOutput, enabled = !working && settings.connected)
     }
 }
 
@@ -159,7 +159,7 @@ internal fun MediaActionButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Button(onClick = onClick, enabled = enabled) {
+    MioButton(onClick = onClick, enabled = enabled) {
         if (busy) {
             CircularProgressIndicator(modifier = Modifier.size(ActionSpinnerSize), strokeWidth = ActionSpinnerStroke)
             Spacer(Modifier.width(Dimens.spacingS))

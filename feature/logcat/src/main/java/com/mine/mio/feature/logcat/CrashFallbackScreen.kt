@@ -3,8 +3,6 @@ package com.mine.mio.feature.logcat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +23,8 @@ import com.mine.mio.feature.logcat.component.CrashReportList
 import com.mine.mio.feature.logcat.component.CrashStackCard
 import org.koin.androidx.compose.koinViewModel
 import java.io.File
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioButton
 
 // 崩溃兜底调试页（安全模式）：MainActivity 检出上次崩溃标记时承载本页、不进正常导航
 // 内容：常开日志开关 + 最新崩溃堆栈 + 留档记录（导出/删除）+「正常进入应用」
@@ -94,7 +94,7 @@ private fun CrashFallbackContent(
                 headlineContent = { Text(stringResource(R.string.crash_autolog)) },
                 supportingContent = { Text(stringResource(R.string.crash_autolog_desc)) },
                 trailingContent = {
-                    Switch(checked = uiState.autoLogEnabled, onCheckedChange = onAutoLogToggle)
+                    MioSwitch(checked = uiState.autoLogEnabled, onCheckedChange = onAutoLogToggle)
                 },
             )
         }
@@ -104,7 +104,7 @@ private fun CrashFallbackContent(
             onDelete = onDeleteReport,
             onExportFile = onExportReportFile,
         )
-        Button(onClick = onEnterApp, modifier = Modifier.fillMaxWidth()) {
+        MioButton(onClick = onEnterApp, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.crash_enter_app))
         }
     }

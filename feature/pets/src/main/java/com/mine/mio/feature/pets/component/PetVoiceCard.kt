@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +17,7 @@ import com.mine.mio.core.audio.VoiceInputState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import kotlinx.coroutines.delay
 import java.util.Locale
+import com.mine.mio.core.designsystem.component.MioButton
 
 @Composable
 internal fun PetVoiceCard(
@@ -53,13 +53,13 @@ internal fun PetVoiceCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (state.isBusy || starting) TextButton(onClick = close) { Text("取消") }
             when (state.phase) {
-                VoiceInputPhase.Recording -> Button(onClick = stop) { Text("结束录音") }
+                VoiceInputPhase.Recording -> MioButton(onClick = stop) { Text("结束录音") }
                 VoiceInputPhase.Transcribing -> Unit
                 VoiceInputPhase.Idle -> if (transcript != null) {
                     TextButton(onClick = start, enabled = !sending) { Text("重录") }
-                    Button(onClick = send, enabled = !sending) { Text(if (sending) "发送中" else "发送") }
+                    MioButton(onClick = send, enabled = !sending) { Text(if (sending) "发送中" else "发送") }
                 } else if (!starting) {
-                    Button(onClick = start) { Text(if (error != null) "重试" else "开始录音") }
+                    MioButton(onClick = start) { Text(if (error != null) "重试" else "开始录音") }
                 }
             }
         }

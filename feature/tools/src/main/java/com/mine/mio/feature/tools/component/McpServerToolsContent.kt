@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.Tool
@@ -126,7 +128,7 @@ private fun McpToolsCardList(
             top = topInset + Dimens.spacingL,
             bottom = Dimens.segmentTabClearance,
         ),
-        verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing),
     ) {
         items(tools, key = { it.definition.name }) { tool ->
             ToolDescriptionCard(

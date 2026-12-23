@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -43,6 +44,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -191,17 +195,17 @@ private fun ToolbarBrowseRow(
                 modifier = Modifier.size(BrowserWindowDimens.icon),
             )
         }
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        Box(
             modifier = Modifier
                 .weight(1f)
                 .height(BrowserWindowDimens.omniboxHeight)
-                .clickable(role = Role.Button, onClick = onStartEdit),
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onStartEdit)
                     .padding(horizontal = MaterialTheme.mioSpacing.m),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -275,13 +279,11 @@ private fun InlineOmniboxEditor(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(ToolbarActiveBorderWidth, MaterialTheme.colorScheme.primary),
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .height(BrowserWindowDimens.omniboxHeight),
+                .height(BrowserWindowDimens.omniboxHeight)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
         ) {
             Row(
                 modifier = Modifier

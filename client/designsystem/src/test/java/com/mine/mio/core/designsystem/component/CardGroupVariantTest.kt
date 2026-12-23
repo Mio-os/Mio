@@ -1,11 +1,13 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,13 +19,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.CanvasThemeMode
+import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioControlTheme
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.rememberMonolithColors
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SurfacePackRecipes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -135,5 +141,78 @@ class CardGroupVariantTest {
         compose.waitForIdle()
         assertEquals(neuBase, neuCanvas)
         assertEquals(Color.Black, lgDarkCanvas)
+    }
+
+    @Test
+    fun syntheticCustomCpuStyleKitPlugsIntoAllGlobalControlsWithoutIdBranches() {
+        // 构造未在 MioStyleKits.builtIn 注册的合成第 5 套自定义 CPU 风格包，验证全套主板控件零特判即插即用
+        val syntheticCpuKit = MioStyleKits.Neumorphism.copy(
+            id = "custom_braun_cpu_v5",
+            label = "合成第5套CPU",
+            canvasThemeMode = CanvasThemeMode.MonolithBase,
+            controlTheme = MioControlTheme(
+                skin = ControlSkin.TactileMonolith,
+                accentIndicatorDot = true,
+                pressFlipsToInset = true,
+                flattenGroupedCards = true,
+                fieldUsesInsetWell = true,
+            ),
+        )
+        var switchOn by mutableStateOf(false)
+        var selectedMode by mutableStateOf("自动")
+        var chipSelected by mutableStateOf(false)
+        var buttonClicks = 0
+        var entityClicks = 0
+        compose.setContent {
+            MioTheme(styleKit = syntheticCpuKit, darkTheme = false) {
+                val engine = rememberSurfaceEngine(SurfacePackRecipes.Neumorphism, syntheticCpuKit)
+                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
+                    var text by remember { mutableStateOf("") }
+                    var sliderVal by remember { mutableFloatStateOf(0.5f) }
+                    Column {
+                        SegmentedChoiceRow(
+                            options = listOf("自动", "浅色", "深色"),
+                            selected = selectedMode,
+                            onSelect = { selectedMode = it },
+                            label = { it },
+                        )
+                        PlainToggleRow(
+                            label = "全局开关",
+                            checked = switchOn,
+                            onCheckedChange = { switchOn = it },
+                        )
+                        EntityCard(
+                            title = "预设提示词气泡",
+                            subtitle = "注入位置",
+                            badge = "默认",
+                            onClick = { entityClicks += 1 },
+                        )
+                        ModelCard(
+                            model = ModelInfo(id = "m1", wireId = "gpt-4o", name = "GPT-4o", providerId = "p1", providerName = "OpenAI"),
+                            selected = true,
+                            onClick = {},
+                        )
+                        WideCapsule(text = "角色预设", noneText = "未绑定")
+                        ValuePill(text = "跟随系统")
+                        MioButton(onClick = { buttonClicks += 1 }) { Text("主按钮") }
+                        MioChip(
+                            selected = chipSelected,
+                            onClick = { chipSelected = !chipSelected },
+                            label = { Text("筛选芯片") },
+                        )
+                        MioSlider(value = sliderVal, onValueChange = { sliderVal = it })
+                        EditorTextField(label = "名称", value = text, onValueChange = { text = it })
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("深色").performClick()
+        assertEquals("深色", selectedMode)
+        compose.onNodeWithText("预设提示词气泡").performClick()
+        assertEquals(1, entityClicks)
+        compose.onNodeWithText("主按钮").performClick()
+        assertEquals(1, buttonClicks)
+        compose.onNodeWithText("筛选芯片").performClick()
+        assertTrue(chipSelected)
     }
 }

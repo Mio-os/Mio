@@ -34,7 +34,7 @@
   background: var(--mio-bg);
 }
 
-:root[data-style-kit="mio_liquid_glass"] .mio-bg-canvas {
+:root[data-canvas-theme="liquid_glass_oled"] .mio-bg-canvas {
   background: var(--mio-lg-canvas);
 }
 
@@ -224,10 +224,10 @@
     border-color: color-mix(in srgb, var(--mio-outline) 38%, var(--mio-border));
   }
 
-  /* 实底不透明覆盖层适配 LiquidGlass 与 Monolith（monolith 置后以保证正交混搭时母板同色压模胜出） */
-  :root[data-style-kit="mio_liquid_glass"] .mio-surface-opaque,
-  :root[data-style-kit="mio_liquid_glass"] .mio-slot-float.mio-surface-opaque,
-  :root[data-style-kit="mio_liquid_glass"] .mio-slot-pill.mio-surface-opaque {
+  /* 实底不透明覆盖层按画布能力插槽适配 LiquidGlass 与 Monolith（monolith 置后以保证正交混搭时母板同色压模胜出） */
+  :root[data-canvas-theme="liquid_glass_oled"] .mio-surface-opaque,
+  :root[data-canvas-theme="liquid_glass_oled"] .mio-slot-float.mio-surface-opaque,
+  :root[data-canvas-theme="liquid_glass_oled"] .mio-slot-pill.mio-surface-opaque {
     background-color: var(--mio-lg-sheet);
     border-color: var(--mio-lg-glass-border);
     box-shadow: var(--mio-lg-shadow-float);
@@ -237,6 +237,13 @@
   :root[data-surface-canvas="monolith"] .mio-slot-float.mio-surface-opaque,
   :root[data-surface-canvas="monolith"] .mio-slot-pill.mio-surface-opaque {
     background-color: var(--mio-neu-base);
+    border-color: transparent;
+    box-shadow: var(--mio-neu-shadow-float);
+  }
+
+  :root[data-surface-canvas="monolith"] .mio-slot-float.mio-modal-surface {
+    background-color: var(--mio-neu-base);
+    background-image: var(--mio-neu-bevel-raised);
     border-color: transparent;
     box-shadow: var(--mio-neu-shadow-float);
   }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,6 +34,10 @@ import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -44,6 +47,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val ParamHighlightBorder = 1.5.dp
 private val ParamNormalBorder = 0.8.dp
@@ -67,18 +71,16 @@ internal fun ComfyInspectorParamCard(
     val target = ComfyField(nodeId, fieldName)
     val exposed = doc.parameters.find { target in it.targets }
     var expandExpose by remember(nodeId, fieldName) { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ParamCardCorner)
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(ParamCardCorner)
     val label = ComfyCatalogMeta.fieldDisplayName(fieldName)
+    val cardStyle = LocalSurfaceEngine.current.surface(
+        if (highlighted) SurfaceSlot.CardSelected else SurfaceSlot.Card,
+    )
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(
-            width = if (highlighted) ParamHighlightBorder else ParamNormalBorder,
-            color = if (highlighted) colors.primary else colors.outlineVariant.copy(alpha = 0.6f),
-        ),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(cardStyle, shape),
     ) {
         Column(
             modifier = Modifier.padding(MaterialTheme.mioSpacing.m),
@@ -203,7 +205,7 @@ private fun ParamValueEditor(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.textColors.secondary,
             )
-            Switch(
+            MioSwitch(
                 checked = value.booleanOrNull == true,
                 onCheckedChange = { change(doc.setInput(nodeId, fieldName, JsonPrimitive(it))) },
             )
@@ -249,7 +251,7 @@ private fun ParamValueEditor(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("每次任务随机种子", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.secondary)
-            Switch(
+            MioSwitch(
                 checked = nodeId in doc.randomSeeds,
                 onCheckedChange = { checked ->
                     val seeds = if (checked) doc.randomSeeds + nodeId else doc.randomSeeds - nodeId

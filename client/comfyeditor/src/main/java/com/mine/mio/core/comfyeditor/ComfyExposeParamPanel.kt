@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.math.round
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val ParameterKeyPattern = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
 private val StepButtonSize = 36.dp
@@ -89,7 +89,7 @@ internal fun ExposeParameterInlineEditor(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("调用时必填", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.secondary)
-            Switch(checked = required, onCheckedChange = { required = it })
+            MioSwitch(checked = required, onCheckedChange = { required = it })
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (exposed != null) {

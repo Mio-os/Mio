@@ -29,9 +29,9 @@ export function MobileShellFrame({
   const petRunning = usePetStore((s) => s.running);
   const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
-  const isMonolithCanvas = useThemeStore((s) => s.activeSurfaceRecipe.baseKind === "monolith");
+  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = isMonolithCanvas ? "" : bg.activeImageUrl;
+  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
   const pageTitle = getAppPageTitle(activePage);
   const [composerFocused, setComposerFocused] = useState(false);
   const pointerInComposerRef = useRef(false);
@@ -105,7 +105,7 @@ export function MobileShellFrame({
 
   const hideBottomNav = activePage === "chat" && composerFocused;
 
-  const customFillStyle = isMonolithCanvas
+  const customFillStyle = suspendsWallpaper
     ? undefined
     : bg.bgMode === "solid"
       ? { background: bg.bgSolidColor }
@@ -122,13 +122,13 @@ export function MobileShellFrame({
       data-testid="mobile-shell-frame"
       className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--mio-bg)] text-[var(--mio-text)]"
     >
-      {/* 全屏主题背景层（纯新拟态母板下暂挂壁纸展示，不清空已保存壁纸配置） */}
+      {/* 全屏主题背景层（母板风格自动暂挂自定义壁纸展示，不清空已保存壁纸配置） */}
       <div
         aria-hidden="true"
-        data-monolith-suspended={isMonolithCanvas ? "true" : undefined}
+        data-wallpaper-suspended={suspendsWallpaper ? "true" : undefined}
         style={customFillStyle}
         className={`pointer-events-none absolute inset-0 ${Z_CLASS.canvas} select-none overflow-hidden ${
-          isMonolithCanvas || bg.bgMode === "default" || bg.bgMode === "image"
+          suspendsWallpaper || bg.bgMode === "default" || bg.bgMode === "image"
             ? "mio-bg-canvas"
             : ""
         }`}
@@ -227,7 +227,7 @@ export function MobileShellFrame({
                   onClick={() => onSelectPage(id)}
                   className={`mio-tactile relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-mio-2xs ${
                     active
-                      ? "bg-[var(--mio-accent)] font-semibold text-[var(--mio-accent-fg)] shadow-sm"
+                      ? "mio-mobile-nav-active font-semibold"
                       : "font-medium text-[var(--mio-text-muted)]"
                   }`}
                 >

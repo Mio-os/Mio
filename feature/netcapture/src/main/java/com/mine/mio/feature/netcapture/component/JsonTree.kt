@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -31,6 +30,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.netcapture.R
 import com.mine.mio.feature.netcapture.RequestBodySession
 import com.mine.mio.feature.netcapture.RequestBodyState
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val BodyCardTopGap = 8.dp
 private val BodyActionPadH = 6.dp
@@ -172,7 +172,7 @@ internal fun RawTextBodyCard(
 @Composable
 internal fun FullTextBottomSheet(text: String, onDismiss: () -> Unit) {
     val lines = remember(text) { TextLineIndex.build(text) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         SelectionContainer {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),

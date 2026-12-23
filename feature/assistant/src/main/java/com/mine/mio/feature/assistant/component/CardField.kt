@@ -1,12 +1,12 @@
 package com.mine.mio.feature.assistant.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +17,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 
 // 角色卡字段卡私有尺寸（16dp 卡内边距）
 private val CardFieldPadding = 16.dp
@@ -33,7 +37,14 @@ internal fun CardField(
     singleLine: Boolean = false,
     placeholder: String? = null,
 ) {
-    Card {
+    val shapes = LocalMioStyleKit.current.shapes
+    val cardShape = shapes.shapeFor(shapes.mediumCorner)
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(cardStyle, cardShape),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

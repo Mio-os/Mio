@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -17,6 +16,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.RegexPlacement
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.feature.regex.R
+import com.mine.mio.core.designsystem.component.MioChip
 
 private val PlacementOrder = listOf(
     RegexPlacement.USER_INPUT,
@@ -60,7 +60,7 @@ internal fun PlacementChipGrid(
         PlacementOrder.chunked(2).forEach { rowItems ->
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                 rowItems.forEach { placement ->
-                    FilterChip(
+                    MioChip(
                         selected = placement in selected,
                         onClick = { onToggle(placement) },
                         label = { Text(stringResource(placementLabelRes(placement))) },

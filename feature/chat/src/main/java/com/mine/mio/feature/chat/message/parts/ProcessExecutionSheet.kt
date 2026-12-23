@@ -83,6 +83,7 @@ import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.flow.StateFlow
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val ProcessRowMinHeight = 48.dp
 
@@ -196,7 +197,7 @@ internal fun ProcessExecutionSheet(
         ),
     )
 
-    ModalBottomSheet(
+    MioModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         dragHandle = null,

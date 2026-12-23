@@ -168,11 +168,11 @@ private fun SettingsBackgroundScreenContent(
         title = stringResource(R.string.settings_item_background),
         onBack = onBack,
     ) {
-        if (LocalSurfaceEngine.current.isMonolith) {
+        if (LocalSurfaceEngine.current.suspendsWallpaper) {
             CardGroup {
                 item(
                     headlineContent = {
-                        Text(text = "纯新拟态已暂挂背景显示")
+                        Text(text = "当前风格已暂挂背景显示")
                     },
                     supportingContent = {
                         Text(

@@ -1,6 +1,7 @@
 /* StyleKit #2：纯新拟态（`mio_neumorphism` · 博朗工业克制哑光母板）
  * 架构铁律：
- * - 几何槽位 G1~G7 与 `STYLE_KITS.mio_neumorphism` 保持 1:1 对齐；
+ * - 纯声明式 CPU 引脚表：几何槽位 G1~G7（与 `STYLE_KITS.mio_neumorphism` 1:1 对齐）+ 标准化控件引脚 `--mio-*`，
+ *   零 `.mio-btn-*` / `.mio-field` / `.mio-tactile-switch` 等具体组件选择器侵入；
  * - 遵循方案 A：主按钮、发送键、开关圆珠与激活导航胶囊均 100% 同色外凸，主题色仅点亮 5px 实体指示灯与文字/图标墨水；
  * - 严禁静态常驻 will-change，严禁修改 `.mio-slot-*` 的定位属性。
  */
@@ -74,7 +75,7 @@
   --mio-press-scale: 0.985;
   --mio-view-fade-duration: 150ms;
 
-  /* 母板控件统一语义底与投影映射 */
+  /* 母板基础语义引脚 */
   --mio-hairline: var(--mio-neu-etch-dark);
   --mio-field-bg: var(--mio-neu-base);
   --mio-field-bg-hover: var(--mio-neu-base);
@@ -88,6 +89,85 @@
   --mio-shadow-switch-track: var(--mio-neu-shadow-inset-sm);
   --mio-shadow-switch-track-checked: var(--mio-neu-shadow-inset-sm);
   --mio-shadow-switch-thumb: var(--mio-neu-shadow-sm);
+
+  /* CPU 插槽控件引脚（方案 A：同色外凸 + 按压翻内凹 + 5px LED 指示灯） */
+  --mio-btn-bg-origin: border-box;
+  --mio-btn-bg-clip: padding-box, border-box;
+  --mio-btn-primary-bg: var(--mio-neu-base);
+  --mio-btn-primary-bg-image: var(--mio-neu-bevel-raised);
+  --mio-btn-primary-bg-hover: var(--mio-neu-base);
+  --mio-btn-primary-hover-filter: none;
+  --mio-btn-primary-color: var(--mio-accent);
+  --mio-btn-primary-border: transparent;
+  --mio-btn-primary-shadow: var(--mio-neu-shadow-sm);
+  --mio-btn-primary-active-bg-image: none;
+  --mio-btn-primary-active-shadow: var(--mio-neu-shadow-inset-sm);
+  --mio-btn-primary-dot-display: inline-block;
+
+  --mio-btn-secondary-bg: var(--mio-neu-base);
+  --mio-btn-secondary-bg-image: var(--mio-neu-bevel-raised);
+  --mio-btn-secondary-bg-hover: var(--mio-neu-base);
+  --mio-btn-secondary-border: transparent;
+  --mio-btn-secondary-border-hover: transparent;
+  --mio-btn-secondary-color: var(--mio-text);
+  --mio-btn-secondary-shadow: var(--mio-neu-shadow-sm);
+  --mio-btn-secondary-active-bg-image: none;
+  --mio-btn-secondary-active-shadow: var(--mio-neu-shadow-inset-sm);
+
+  --mio-field-border: transparent;
+  --mio-field-shadow: var(--mio-neu-shadow-inset-sm);
+  --mio-field-focus-border: color-mix(in srgb, var(--mio-accent) 42%, transparent);
+  --mio-field-focus-shadow:
+    var(--mio-neu-shadow-inset-sm),
+    0 0 0 2px color-mix(in srgb, var(--mio-accent) 14%, transparent);
+
+  --mio-switch-w: 44px;
+  --mio-switch-h: 24px;
+  --mio-switch-pad: 4px;
+  --mio-switch-thumb-size: 16px;
+  --mio-switch-track-bg: var(--mio-neu-base);
+  --mio-switch-track-checked-bg: var(--mio-neu-base);
+  --mio-switch-dot-display: block;
+
+  --mio-seg-track-bg: var(--mio-neu-base);
+  --mio-seg-track-border: transparent;
+  --mio-seg-track-radius: var(--mio-radius-pill);
+  --mio-seg-track-pad: 3px;
+  --mio-seg-track-shadow: var(--mio-neu-shadow-inset-sm);
+  --mio-seg-tab-radius: var(--mio-radius-pill);
+  --mio-seg-tab-active-bg: var(--mio-neu-base);
+  --mio-seg-tab-active-color: var(--mio-accent);
+  --mio-seg-tab-active-weight: 500;
+  --mio-seg-tab-active-shadow: var(--mio-neu-shadow-sm);
+  --mio-seg-dot-display: inline-block;
+
+  --mio-chip-bg: var(--mio-neu-base);
+  --mio-chip-border: transparent;
+  --mio-chip-shadow: var(--mio-neu-shadow-sm);
+  --mio-chip-selected-border: transparent;
+  --mio-chip-selected-shadow: var(--mio-neu-shadow-inset-sm);
+
+  --mio-win-btn-hover-bg: var(--mio-neu-base);
+  --mio-win-btn-hover-bg-image: var(--mio-neu-bevel-raised);
+  --mio-win-btn-hover-color: var(--mio-accent);
+
+  --mio-modal-bg: var(--mio-neu-base);
+  --mio-modal-bg-image: var(--mio-neu-bevel-raised);
+  --mio-modal-border: transparent;
+  --mio-modal-shadow: var(--mio-neu-shadow-float);
+
+  --mio-mobile-nav-active-bg: var(--mio-neu-base);
+  --mio-mobile-nav-active-color: var(--mio-accent);
+  --mio-mobile-nav-active-shadow: var(--mio-neu-shadow-sm);
+
+  --mio-slider-track-bg: var(--mio-neu-base);
+  --mio-slider-track-shadow: var(--mio-neu-shadow-inset-sm);
+  --mio-slider-thumb-bg: var(--mio-neu-base);
+  --mio-slider-thumb-border: var(--mio-accent);
+  --mio-slider-thumb-shadow: var(--mio-neu-shadow-sm);
+
+  --mio-badge-neutral-bg: var(--mio-neu-base);
+  --mio-badge-neutral-shadow: var(--mio-neu-shadow-inset-sm);
 }
 
 /* ─── 纯新拟态基础原语（供外壳与外观预览复用，零硬编码像素/色值泄漏） ─── */
@@ -139,147 +219,6 @@
     0 0 1 0;
 }
 
-/* ─── 方案 A 控件物理皮肤：按钮外凸按压翻内凹 + 5px LED 指示灯 ─── */
-
-:root[data-style-kit="mio_neumorphism"] .mio-btn-primary {
-  background-color: var(--mio-neu-base);
-  background-image: var(--mio-neu-bevel-raised);
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  border: 1px solid transparent;
-  color: var(--mio-accent);
-  box-shadow: var(--mio-neu-shadow-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-btn-primary::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--mio-accent);
-  flex-shrink: 0;
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-btn-secondary {
-  background-color: var(--mio-neu-base);
-  background-image: var(--mio-neu-bevel-raised);
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  border: 1px solid transparent;
-  color: var(--mio-text);
-  box-shadow: var(--mio-neu-shadow-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-btn-primary:active:not(:disabled),
-:root[data-style-kit="mio_neumorphism"] .mio-btn-secondary:active:not(:disabled) {
-  background-image: none;
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  :root[data-style-kit="mio_neumorphism"] .mio-btn-primary:hover:not(:disabled),
-  :root[data-style-kit="mio_neumorphism"] .mio-btn-secondary:hover:not(:disabled) {
-    filter: none;
-    background-color: var(--mio-neu-base);
-  }
-}
-
-/* ─── 内凹输入与数值槽 ─── */
-
-:root[data-style-kit="mio_neumorphism"] .mio-field,
-:root[data-style-kit="mio_neumorphism"] .mio-select-field,
-:root[data-style-kit="mio_neumorphism"] .mio-number-field {
-  background-color: var(--mio-neu-base);
-  border-color: transparent;
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-field:focus,
-:root[data-style-kit="mio_neumorphism"] .mio-select-field:focus-visible,
-:root[data-style-kit="mio_neumorphism"] .mio-select-field-open,
-:root[data-style-kit="mio_neumorphism"] .mio-number-field:focus-within {
-  border-color: color-mix(in srgb, var(--mio-accent) 42%, transparent);
-  box-shadow:
-    var(--mio-neu-shadow-inset-sm),
-    0 0 0 2px color-mix(in srgb, var(--mio-accent) 14%, transparent);
-}
-
-/* ─── 触感开关：内凹母板导轨 + 外凸圆珠 + 中心 5px LED ─── */
-
-:root[data-style-kit="mio_neumorphism"] .mio-tactile-switch {
-  --_switch-w: 44px;
-  --_switch-h: 24px;
-  --_switch-pad: 4px;
-  --_switch-thumb: 16px;
-  background-color: var(--mio-neu-base);
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-tactile-switch-thumb {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--mio-neu-base);
-  box-shadow: var(--mio-neu-shadow-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-tactile-switch-thumb::after {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: color-mix(in srgb, var(--mio-text-muted) 35%, transparent);
-  transition: background-color 150ms ease;
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb::after {
-  background-color: var(--mio-accent);
-}
-
-/* ─── 分段控制器与单选芯片 ─── */
-
-:root[data-style-kit="mio_neumorphism"] .mio-segmented-track {
-  border-color: transparent;
-  background-color: var(--mio-neu-base);
-  border-radius: 9999px;
-  padding: 3px;
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-segmented-tab {
-  border-radius: 9999px;
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-segmented-tab[aria-selected="true"] {
-  background-color: var(--mio-neu-base);
-  color: var(--mio-accent);
-  box-shadow: var(--mio-neu-shadow-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-segmented-tab[aria-selected="true"]::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--mio-accent);
-  flex-shrink: 0;
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-choice-chip {
-  background-color: var(--mio-neu-base);
-  border-color: transparent;
-  box-shadow: var(--mio-neu-shadow-sm);
-}
-
-:root[data-style-kit="mio_neumorphism"] .mio-choice-chip-selected {
-  color: var(--mio-accent);
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
 /* ─── 整壳凸卡 + 2px 双线物理蚀刻凹缝（清零 Tailwind v4 divide-y 底边防双线叠影，零伪元素/零 position 污染） ─── */
 
 :root[data-group-card="single_etched"] .mio-group-divided > :not(:last-child) {
@@ -294,24 +233,6 @@
       var(--mio-neu-etch-light) 50%
     )
     1 0 0 0;
-}
-
-/* ─── 窗口控制钮悬停保持母板斜面与同色压模（防止 controls.css .mio-win-btn:hover 冲白抹掉斜面） ─── */
-
-@media (hover: hover) and (pointer: fine) {
-  :root[data-style-kit="mio_neumorphism"] .mio-win-btn:hover {
-    background-color: var(--mio-neu-base);
-    background-image: var(--mio-neu-bevel-raised);
-    color: var(--mio-accent);
-  }
-}
-
-/* ─── 居中弹窗保持母板同色压模（不回退白底） ─── */
-
-:root[data-style-kit="mio_neumorphism"] .mio-slot-float.mio-modal-surface {
-  background-color: var(--mio-neu-base);
-  background-image: var(--mio-neu-bevel-raised);
-  box-shadow: var(--mio-neu-shadow-float);
 }
 
 @media (prefers-reduced-motion: reduce) {

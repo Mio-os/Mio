@@ -23,13 +23,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityActionSheet
@@ -70,6 +68,9 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private val DrawerDialogElevation = 6.dp
 
@@ -302,14 +303,12 @@ private fun DrawerWorkspaceSwitcherDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        AppDialogSurface(
             modifier = Modifier
                 .padding(horizontal = Dimens.spacingXl)
                 .widthIn(max = SwitcherDialogMaxWidth)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(DialogCorner),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = DrawerDialogElevation,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -421,7 +420,7 @@ private fun DrawerWorkspaceAvatarDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.drawer_workspace_avatar_title)) },
         text = {
@@ -429,7 +428,7 @@ private fun DrawerWorkspaceAvatarDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                Button(
+                MioButton(
                     onClick = onPickGallery,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -440,7 +439,7 @@ private fun DrawerWorkspaceAvatarDialog(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                OutlinedButton(
+                MioOutlinedButton(
                     onClick = onPickUrl,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -488,14 +487,12 @@ internal fun DrawerCreateWorkspaceDialog(
         onDismissRequest = { if (!state.creating) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        AppDialogSurface(
             modifier = Modifier
                 .padding(horizontal = Dimens.pageSideInset)
                 .widthIn(max = CreateDialogMaxWidth)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(DialogCorner),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = DrawerDialogElevation,
         ) {
             HostDirectoryBrowserPanel(
                 title = stringResource(R.string.drawer_workspace_create),
@@ -533,7 +530,7 @@ internal fun DrawerCreateWorkspaceDialog(
                             Text(stringResource(R.string.drawer_rename_cancel))
                         }
                         Spacer(Modifier.width(Dimens.spacingS))
-                        Button(onClick = onConfirm, enabled = state.canConfirm) {
+                        MioButton(onClick = onConfirm, enabled = state.canConfirm) {
                             Text(stringResource(R.string.drawer_workspace_create_confirm))
                         }
                     }

@@ -40,8 +40,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.UsageMetrics
@@ -50,6 +48,8 @@ import com.mine.mio.feature.home.R
 import java.util.Locale
 import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val panelGap = 12.dp
 private val rangeTrackPad = 3.dp
@@ -92,27 +92,31 @@ private fun HomeRangeSelector(
     selected: HomeRange,
     onSelect: (HomeRange) -> Unit,
 ) {
+    val engine = LocalSurfaceEngine.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape)
+            .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape)
             .padding(rangeTrackPad),
         horizontalArrangement = Arrangement.spacedBy(rangeTrackPad),
     ) {
         HomeRange.entries.forEach { item ->
             val active = item == selected
-            val bg = if (active) MaterialTheme.colorScheme.surfaceBright else Color.Transparent
             val label = when (item) {
                 HomeRange.Today -> stringResource(R.string.home_range_today)
                 HomeRange.Days7 -> stringResource(R.string.home_range_7d)
                 HomeRange.Days30 -> stringResource(R.string.home_range_30d)
                 HomeRange.All -> stringResource(R.string.home_range_all)
             }
+            val activeMod = if (active) {
+                Modifier.surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape)
+            } else {
+                Modifier
+            }
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(CircleShape)
-                    .background(bg)
+                    .then(activeMod)
                     .clickable(role = Role.Tab, onClick = { onSelect(item) })
                     .padding(vertical = rangeItemPadV),
                 contentAlignment = Alignment.Center,
@@ -201,9 +205,7 @@ private fun HomeTokenHero(
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.72f))
-                        .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge), CircleShape)
                         .padding(horizontal = MaterialTheme.mioSpacing.compact, vertical = MaterialTheme.mioSpacing.xs),
                 )
             }
@@ -261,8 +263,8 @@ private fun TokenCompositionBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(StatBarTrackHeight)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.8f)),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape)
+            .clip(CircleShape),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         if (total > 0L) {
@@ -340,7 +342,7 @@ private fun HomeCoreMetricsStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
             .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(horizontal = splitPadH, vertical = splitPadV),
         verticalAlignment = Alignment.CenterVertically,

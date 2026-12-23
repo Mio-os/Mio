@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -32,6 +30,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.log.MineLog
@@ -42,6 +44,8 @@ import com.mine.mio.core.pets.pack.PetPackEntry
 import com.mine.mio.feature.pets.engine.PetSpriteCanvas
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val ActionsSheetStageSize = 152.dp
 private val ActionsSheetStageCorner = 24.dp
@@ -110,7 +114,7 @@ internal fun PetPackActionsSheet(
         PetClipId.entries.filter { it in keys }
     }
 
-    ModalBottomSheet(
+    MioModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
@@ -150,10 +154,11 @@ private fun PetPackActionsSheetContent(
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.textColors.primary,
         )
-        Surface(
-            modifier = Modifier.size(ActionsSheetStageSize),
-            shape = RoundedCornerShape(ActionsSheetStageCorner),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        val stageShape = LocalMioStyleKit.current.shapes.shapeFor(ActionsSheetStageCorner)
+        Box(
+            modifier = Modifier
+                .size(ActionsSheetStageSize)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), stageShape),
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Dimens.spacingM)) {
                 PetSpriteCanvas(frameState, Modifier.size(ActionsSheetStageSize - Dimens.spacingL))
@@ -165,7 +170,7 @@ private fun PetPackActionsSheetContent(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
             clips.forEach { clip ->
-                FilterChip(
+                MioChip(
                     selected = clip == activeClip,
                     onClick = { onSelectClip(clip) },
                     label = { Text(clip.label) },

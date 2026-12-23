@@ -12,10 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -38,9 +36,12 @@ import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.ModelCard
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.provider.R
+import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 行卡连点窗口：同一行在此窗口内的第二击并入上一次意图（系统双击超时 300ms）。
 private const val ModelPickerRepeatGuardMs = 300L
@@ -66,7 +67,7 @@ fun ModelPickerSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    MioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -195,7 +196,7 @@ private fun ModelPickerList(
             }
             else -> {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing),
                     contentPadding = PaddingValues(bottom = Dimens.spacingL),
                     modifier = modifier,
                 ) {
@@ -246,7 +247,7 @@ private fun ModelPickerErrorState(
                 color = MaterialTheme.textColors.danger,
                 textAlign = TextAlign.Center,
             )
-            FilledTonalButton(onClick = onRetry) {
+            MioTonalButton(onClick = onRetry) {
                 Text(text = stringResource(R.string.model_picker_retry))
             }
         }

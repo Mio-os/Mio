@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
 import com.mine.mio.core.domain.tool.HANIME_TOOL_ID
@@ -71,7 +73,7 @@ private fun LocalToolsDetailContent(
         },
     ) {
         // 工具区：一工具一张描述卡，卡间 2dp（2026-11-10 用户拍板：与插件详情同口径）
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+        Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing)) {
             tools.forEach { tool ->
                 val name = tool.definition.name
                 ToolDescriptionCard(

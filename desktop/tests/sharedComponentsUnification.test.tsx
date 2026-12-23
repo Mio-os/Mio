@@ -82,9 +82,16 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
       path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
       "utf8",
     );
+    const tokensCss = fs.readFileSync(
+      path.resolve(__dirname, "../src/designsystem/theme/tokens.css"),
+      "utf8",
+    );
     expect(controlsCss).toMatch(/\.mio-select-option-selected\s*\{[^}]*background:\s*transparent;/);
     expect(controlsCss).toMatch(/\.mio-option-row-selected\s*\{[^}]*background:\s*transparent;/);
-    expect(controlsCss).toMatch(/\.mio-choice-chip-selected\s*\{[^}]*background:\s*transparent;/);
+    expect(controlsCss).toMatch(
+      /\.mio-choice-chip-selected\s*\{[^}]*background:\s*(?:transparent|var\(--mio-chip-bg\));/,
+    );
+    expect(tokensCss).toMatch(/--mio-chip-bg:\s*transparent;/);
     expect(controlsCss).not.toMatch(
       /\.mio-(?:select-option-selected|option-row-selected|choice-chip-selected|select-inline-open)\s*\{[^}]*--mio-accent-soft/,
     );

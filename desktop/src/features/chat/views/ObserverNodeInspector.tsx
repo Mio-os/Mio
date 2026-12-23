@@ -152,9 +152,9 @@ export function ObserverNodeInspector({
                 <div className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
                   最近一条用户输入（排队：{telemetry.pendingQueueCount}）
                 </div>
-                <div className="rounded-mio-md border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] p-3 text-mio-sm leading-relaxed text-[var(--mio-text)]">
+                <Surface slot="inset" radius="md" className="p-3 text-mio-sm leading-relaxed text-[var(--mio-text)]">
                   {lastUser ? extractText(lastUser.parts).slice(0, 320) || "（附件消息）" : "暂无"}
-                </div>
+                </Surface>
               </div>
             )}
 
@@ -222,12 +222,12 @@ export function ObserverNodeInspector({
 
             {selectedNode === "guard" && (
               <div className="flex flex-col gap-2.5">
-                <div className="rounded-mio-sm border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] px-3 py-2">
+                <Surface slot="inset" radius="sm" className="px-3 py-2">
                   <div className="text-mio-xs text-[var(--mio-text-muted)]">当前权限策略</div>
                   <div className="mt-0.5 font-medium text-[var(--mio-text)]">
                     {PERMISSION_LABELS[telemetry.permissionMode] ?? telemetry.permissionMode}
                   </div>
-                </div>
+                </Surface>
                 {telemetry.approvals.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     <div className="text-mio-xs font-medium text-[var(--mio-danger)]">
@@ -353,11 +353,14 @@ export function ObserverNodeInspector({
                       子代理会话（{subagents.length}）
                     </div>
                     {subagents.map((sa) => (
-                      <button
+                      <Surface
                         key={sa.id}
+                        as="button"
                         type="button"
+                        slot="card"
+                        radius="sm"
                         onClick={() => onOpenSubagent(sa.id)}
-                        className="mio-tactile flex w-full cursor-pointer items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/65 bg-[var(--mio-surface)] px-3 py-2 text-left"
+                        className="mio-tactile flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left"
                       >
                         <span className="truncate font-medium text-[var(--mio-text)]">
                           {sa.title || "子代理"}
@@ -365,7 +368,7 @@ export function ObserverNodeInspector({
                         <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-accent)]">
                           进入 →
                         </span>
-                      </button>
+                      </Surface>
                     ))}
                   </div>
                 )}
@@ -417,9 +420,11 @@ export function ObserverNodeInspector({
                   模块活动记录
                 </div>
                 {nodeRt.events.slice(0, 10).map((ev) => (
-                  <div
+                  <Surface
                     key={ev.id}
-                    className="rounded-mio-sm border border-[var(--mio-border)]/60 bg-[var(--mio-surface)] px-3 py-2"
+                    slot="inset"
+                    radius="sm"
+                    className="px-3 py-2"
                   >
                     <div className="flex items-center justify-between gap-2 text-mio-xs">
                       <span className="truncate font-medium text-[var(--mio-text)]">{ev.title}</span>
@@ -433,7 +438,7 @@ export function ObserverNodeInspector({
                         {ev.detail}
                       </div>
                     )}
-                  </div>
+                  </Surface>
                 ))}
               </div>
             )}

@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -40,6 +40,7 @@ class SheetAction(
 
 // 实体三点动作弹层（全项目唯一标准）：头部（可选首字头像/图片）+ 分割线 + 动作行列表；
 // 动作行不自动关闭弹层，收不收由调用方 onClick 决定
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EntityActionSheet(
     title: String,
@@ -49,7 +50,7 @@ fun EntityActionSheet(
     avatarImage: String? = null,
     onAvatarClick: (() -> Unit)? = null,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

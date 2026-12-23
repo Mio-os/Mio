@@ -37,8 +37,6 @@ import com.mine.mio.core.designsystem.component.EntityIconStyle
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantUsageSummary
@@ -46,6 +44,8 @@ import com.mine.mio.core.model.ModelUsageSummary
 import com.mine.mio.feature.home.HomeBreakdownTab
 import com.mine.mio.feature.home.R
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val breakdownCorner = 22.dp
 private val breakdownPad = 16.dp
@@ -73,7 +73,7 @@ internal fun HomeBreakdownCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
             .border(breakdownBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(breakdownPad),
         verticalArrangement = Arrangement.spacedBy(breakdownGap),
@@ -269,8 +269,8 @@ private fun BreakdownItemRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(breakdownBarHeight)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape)
+                    .clip(CircleShape),
             ) {
                 Box(
                     modifier = Modifier

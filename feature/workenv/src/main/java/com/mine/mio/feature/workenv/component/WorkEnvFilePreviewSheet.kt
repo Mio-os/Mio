@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -23,6 +22,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.workenv.R
 import com.mine.mio.feature.workenv.WorkEnvPreview
 import com.mine.mio.core.designsystem.component.formatFileSize
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 正文视口封顶：sheet 内容再长也不顶满全屏（超出内滚）
 private val previewBodyMaxHeight = 400.dp
@@ -47,7 +47,7 @@ internal fun WorkEnvFilePreviewSheet(
         }
     }
     val clipped = preview.text.length > PREVIEW_RENDER_MAX_CHARS
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

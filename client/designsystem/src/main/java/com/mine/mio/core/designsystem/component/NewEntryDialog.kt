@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,7 +34,7 @@ fun NewEntryDialog(
 ) {
     var name by remember { mutableStateOf("") }
     var folder by remember { mutableStateOf(false) }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.common_new_entry_title)) },
         text = {
@@ -47,7 +45,7 @@ fun NewEntryDialog(
                     onValueChange = { name = it },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    FilterChip(
+                    MioChip(
                         selected = !folder,
                         onClick = { folder = false },
                         label = { Text(stringResource(R.string.common_new_choice_file)) },
@@ -60,7 +58,7 @@ fun NewEntryDialog(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    FilterChip(
+                    MioChip(
                         selected = folder,
                         onClick = { folder = true },
                         label = { Text(stringResource(R.string.common_new_choice_folder)) },

@@ -2,6 +2,7 @@ package com.mine.mio.feature.assistant
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +35,10 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import org.koin.androidx.compose.koinViewModel
 
 // 备用开场白子页：每条一张卡片，添加入口在顶栏「+」，即时 upsert。
@@ -131,7 +135,14 @@ private fun GreetingCard(
     onTextChange: (String) -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card {
+    val shapes = LocalMioStyleKit.current.shapes
+    val cardShape = shapes.shapeFor(shapes.mediumCorner)
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(cardStyle, cardShape),
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

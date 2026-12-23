@@ -17,6 +17,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mine.mio.core.audio.*
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.feature.voice.*
 
@@ -35,7 +37,7 @@ internal fun GeminiVoiceReplicationSheet(state: GeminiLibraryState, library: Gem
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Picker) }, sheetState = sheetState) {
+    MioModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Picker) }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
             Text("复刻音色", style = MaterialTheme.typography.titleLarge)
@@ -48,7 +50,7 @@ internal fun GeminiVoiceReplicationSheet(state: GeminiLibraryState, library: Gem
             Text("提交会将两段录音发送到当前配置的服务。Google 项目需开通 Paid Tier 1 或以上。")
             val error = draft.error.ifBlank { state.error }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            Button(
+            MioButton(
                 enabled = !state.busy && draft.active == null && name.isNotBlank() && draft.sample != null && draft.consent != null,
                 onClick = { draft.error = ""; library.replicate(name.trim(), requireNotNull(draft.sample), requireNotNull(draft.consent)) },
             ) { Text(if (state.busy) "正在复刻…" else "复刻并使用") }

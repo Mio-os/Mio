@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,7 +45,7 @@ fun ThinkingLevelSlider(
     if (labels.size < 2) return
     val clamped = selectedIndex.coerceIn(0, labels.lastIndex)
     Column(modifier = modifier.fillMaxWidth()) {
-        Slider(
+        MioSlider(
             value = clamped.toFloat(),
             onValueChange = { raw ->
                 val index = raw.roundToInt().coerceIn(0, labels.lastIndex)

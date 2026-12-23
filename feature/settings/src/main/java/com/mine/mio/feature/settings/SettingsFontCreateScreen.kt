@@ -5,7 +5,6 @@ import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,6 +25,7 @@ import com.mine.mio.feature.settings.component.FontPreview
 import com.mine.mio.feature.settings.component.FontSlotGroup
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
+import com.mine.mio.core.designsystem.component.MioButton
 
 // 新建/编辑自定义字体组：名称 + 英文/中文字体槽 + 保存；字体文件先拷进私有目录再存路径
 @Composable
@@ -101,7 +101,7 @@ private fun SettingsFontCreateScreenContent(
             onClear = { currentGroup = currentGroup.copy(cjkPath = "") },
         )
 
-        Button(
+        MioButton(
             onClick = { onSave(currentGroup) },
             enabled = currentGroup.name.isNotBlank() &&
                 (currentGroup.latinPath.isNotBlank() || currentGroup.cjkPath.isNotBlank()),

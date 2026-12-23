@@ -38,6 +38,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ShimmerBox
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageEntry
 
 import com.mine.mio.core.domain.repository.MediaRepository
@@ -74,22 +78,23 @@ internal fun ImageGalleryTile(
     val size = entry.size ?: info?.size
     val aspect by animateFloatAsState((size?.aspectRatio ?: 1f).coerceIn(MinTileAspect, MaxTileAspect))
     val title = info?.title ?: stringResource(R.string.datadetails_image)
-    val cardShape = CardDefaults.shape
-    Surface(
-        shape = cardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    val shapes = LocalMioStyleKit.current.shapes
+    val cardShape = shapes.shapeFor(shapes.mediumCorner)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(cardShape)
-            .combinedClickable(
-                onClick = { onOpen(GalleryImagePreviewSnapshot(reference, image, size, thumbnail)) },
-                onLongClick = onLongPress,
-            )
-            .then(if (selected == null) Modifier else Modifier.semantics { this.selected = selected }),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card), cardShape),
     ) {
         Box(
-            Modifier.fillMaxWidth().aspectRatio(aspect)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(aspect)
+                .clip(cardShape)
+                .combinedClickable(
+                    onClick = { onOpen(GalleryImagePreviewSnapshot(reference, image, size, thumbnail)) },
+                    onLongClick = onLongPress,
+                )
+                .then(if (selected == null) Modifier else Modifier.semantics { this.selected = selected }),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbnail == null && !failed && !image.deleted) {

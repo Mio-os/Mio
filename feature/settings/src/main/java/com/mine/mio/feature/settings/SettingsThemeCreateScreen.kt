@@ -2,7 +2,6 @@ package com.mine.mio.feature.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +27,7 @@ import com.mine.mio.feature.settings.component.ThemeSchemeSettings
 import com.mine.mio.feature.settings.component.ThemeVariantSelector
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
+import com.mine.mio.core.designsystem.component.MioButton
 
 @Composable
 fun SettingsThemeCreateScreen(
@@ -97,7 +97,7 @@ internal fun SettingsThemeCreateScreenContent(
         if (state.saveFailed) {
             Text(stringResource(R.string.settings_theme_save_failed), color = MaterialTheme.textColors.danger)
         }
-        Button(onClick = onCreate, enabled = state.canCreate, modifier = Modifier.fillMaxWidth()) {
+        MioButton(onClick = onCreate, enabled = state.canCreate, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.settings_theme_create_action))
         }
     }

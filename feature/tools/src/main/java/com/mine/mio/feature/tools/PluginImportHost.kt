@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private const val MAX_PLUGIN_ZIP_BYTES = 32 * 1024 * 1024
 private const val PLUGIN_IMPORT_TAG = "PluginImportHost"
@@ -124,7 +124,7 @@ internal fun PluginImportHost(
         )
     }
     error?.let { message ->
-        AlertDialog(
+        MioAlertDialog(
             onDismissRequest = viewModel::dismissError,
             title = { Text(stringResource(R.string.tools_plugin_error_title)) },
             text = { Text(message) },
@@ -144,7 +144,7 @@ private fun PluginDevPickerDialog(
     onPick: (DevPlugin) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.tools_plugin_install_dev)) },
         text = {

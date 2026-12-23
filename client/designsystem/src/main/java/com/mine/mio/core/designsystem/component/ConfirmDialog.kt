@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -22,7 +21,7 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     confirmColor: Color = MaterialTheme.colorScheme.primary,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },

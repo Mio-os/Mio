@@ -7,10 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,6 +25,10 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioSlider
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 private val WallpaperPreviewHeight = 160.dp
 
@@ -51,7 +51,7 @@ internal fun BackgroundSourcePolicyGroup(
                 )
             },
             trailingContent = {
-                Switch(checked = followNode, onCheckedChange = onToggleFollowNode)
+                MioSwitch(checked = followNode, onCheckedChange = onToggleFollowNode)
             },
         )
     }
@@ -82,7 +82,7 @@ internal fun NodeBackgroundSettingsGroup(
                         NodeBackground.MODE_GRADIENT to "动态渐变",
                         NodeBackground.MODE_IMAGE to "双槽壁纸",
                     ).forEach { (mode, label) ->
-                        FilterChip(
+                        MioChip(
                             selected = nodeBg.mode == mode,
                             onClick = { onSelectMode(mode) },
                             label = { Text(label) },
@@ -104,7 +104,7 @@ internal fun NodeBackgroundSettingsGroup(
             },
             trailingContent = {
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                    OutlinedButton(onClick = { onUploadSlot(NodeBackgroundSlot.LANDSCAPE) }) {
+                    MioOutlinedButton(onClick = { onUploadSlot(NodeBackgroundSlot.LANDSCAPE) }) {
                         Text(if (nodeBg.hasLandscape) "更换" else "上传")
                     }
                     if (nodeBg.hasLandscape) {
@@ -128,7 +128,7 @@ internal fun NodeBackgroundSettingsGroup(
             },
             trailingContent = {
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-                    OutlinedButton(onClick = { onUploadSlot(NodeBackgroundSlot.PORTRAIT) }) {
+                    MioOutlinedButton(onClick = { onUploadSlot(NodeBackgroundSlot.PORTRAIT) }) {
                         Text(if (nodeBg.hasPortrait) "更换" else "上传")
                     }
                     if (nodeBg.hasPortrait) {
@@ -143,7 +143,7 @@ internal fun NodeBackgroundSettingsGroup(
             headlineContent = { Text("允许在 Web 锁屏页展示") },
             supportingContent = { Text("开启后未登录网页锁屏即显示云端壁纸（受服务端 --hide-lock-profile 约束）") },
             trailingContent = {
-                Switch(checked = nodeBg.showOnLockScreen, onCheckedChange = onToggleLockScreen)
+                MioSwitch(checked = nodeBg.showOnLockScreen, onCheckedChange = onToggleLockScreen)
             },
         )
     }
@@ -165,7 +165,7 @@ internal fun NodeBackgroundSettingsGroup(
                     headlineContent = { Text("云端背景不透明度") },
                     supportingContent = { Text("${(draftOpacity * 100).roundToInt()}%") },
                     trailingContent = {
-                        Slider(
+                        MioSlider(
                             value = draftOpacity,
                             onValueChange = { draftOpacity = it },
                             onValueChangeFinished = { onOpacityChange(draftOpacity) },

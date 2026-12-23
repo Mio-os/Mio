@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,9 +36,14 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val ChoiceOptionPadV = 11.dp
 
@@ -62,19 +66,20 @@ internal fun ComfyChoiceField(
 ) {
     var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ChoiceFieldCorner)
-    Surface(
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(ChoiceFieldCorner)
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = ChoiceFieldMinHeight)
-            .clip(shape)
-            .clickable(role = Role.Button) { open = true },
-        shape = shape,
-        color = colors.surfaceContainerLowest,
-        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), shape),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ChoiceFieldMinHeight)
+                .clip(shape)
+                .clickable(role = Role.Button) { open = true }
+                .padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
@@ -121,7 +126,7 @@ private fun ComfyChoicePickerSheet(
         val q = query.trim()
         if (q.isEmpty()) choices else choices.filter { it.contains(q, ignoreCase = true) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -160,17 +165,21 @@ private fun ComfyChoicePickerSheet(
 @Composable
 private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ChoiceOptionCorner)
-    Surface(
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(ChoiceOptionCorner)
+    val style = LocalSurfaceEngine.current.surface(
+        if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,
+    )
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .clickable(role = Role.RadioButton, onClick = onClick),
-        shape = shape,
-        color = if (selected) colors.primaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerLow,
+            .surface(style, shape),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = ChoiceOptionPadV),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = MaterialTheme.mioSpacing.m, vertical = ChoiceOptionPadV),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {

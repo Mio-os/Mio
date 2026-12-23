@@ -32,8 +32,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.delay
 
@@ -164,7 +165,7 @@ fun EntityCardSkeletonList(
     scrollable: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
-    val spacing = if (grouped) Dimens.cardGroupItemSpacing else Dimens.spacingS
+    val spacing = if (grouped) MaterialTheme.mioShapes.groupItemSpacing else Dimens.spacingS
     val containerModifier = modifier
         .fillMaxWidth()
         .testTag(LOADABLE_SKELETON_TAG)
@@ -202,7 +203,7 @@ fun EntityCardSkeletonList(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+                    .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
             ) {
                 Row(
                     modifier = Modifier
@@ -272,7 +273,7 @@ fun CardGroupSkeleton(
                         .height(SkeletonGroupTitleHeight),
                     shape = SkeletonBarShape,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+                Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing)) {
                     repeat(rowsPerGroup) { rowIndex ->
                         val isFirst = rowIndex == 0
                         val isLast = rowIndex == rowsPerGroup - 1
@@ -287,7 +288,7 @@ fun CardGroupSkeleton(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(SkeletonGroupRowHeight)
-                                .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape)
+                                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
                                 .padding(horizontal = Dimens.entityCardPadding),
                             horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
                             verticalAlignment = Alignment.CenterVertically,

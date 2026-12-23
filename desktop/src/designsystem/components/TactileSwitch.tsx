@@ -28,7 +28,9 @@ export function TactileSwitch({
           : "var(--mio-shadow-switch-track)",
       }}
       className={`mio-tactile-switch relative inline-flex shrink-0 cursor-pointer select-none items-center rounded-full transition-[background-color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-45 ${
-        checked ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-segment-track)]"
+        checked
+          ? "bg-[var(--mio-switch-track-checked-bg)]"
+          : "bg-[var(--mio-switch-track-bg)]"
       }`}
     >
       <span

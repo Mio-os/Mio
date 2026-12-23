@@ -21,10 +21,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.chat.R
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 浮条尺寸（私有集中于此；公共尺寸见 core/designsystem/theme/Dimens.kt）
 private val chipSpinnerSize = 16.dp
@@ -40,7 +40,7 @@ internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
         Surface(
             shape = RoundedCornerShape(chipCorner),
             color = Color.Transparent,
-            modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceVariant, 0.92f), RoundedCornerShape(chipCorner)),
+            modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null), RoundedCornerShape(chipCorner)),
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             tonalElevation = chipElevation,
         ) {

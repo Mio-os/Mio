@@ -14,6 +14,7 @@ import {
 import {
   BARE_VAR_FONT_SIZE_RE,
   findCssHardcodedSizes,
+  findDesktopStyleSocketLeaks,
   findTsxHardcodedSizes,
 } from "../scripts/check-gates.mjs";
 
@@ -273,6 +274,38 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
       }
     `;
     expect(findCssHardcodedSizes(goodCss)).toEqual([]);
+
+    // Gate #24（CPU 风格插槽守门）：反例必拦、正例必放行
+    expect(
+      findDesktopStyleSocketLeaks(
+        "features/settings/Bad.tsx",
+        'const x = s.activeSurfaceRecipe.baseKind === "monolith"; const y = id === "mio_neumorphism";',
+      ).length,
+    ).toBe(2);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/kits/custom.css",
+        ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
+      ).length,
+    ).toBe(1);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/surfaces.css",
+        ':root[data-style-kit="mio_liquid_glass"] .mio-bg-canvas { background: black; }',
+      ).length,
+    ).toBe(1);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "features/settings/Good.tsx",
+        "const suspends = useThemeStore((s) => s.suspendsWallpaper);",
+      ),
+    ).toEqual([]);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/kits/custom.css",
+        ':root[data-style-kit="custom"] { --mio-btn-primary-bg: var(--mio-neu-base); }',
+      ),
+    ).toEqual([]);
   });
 
   it("Tailwind v4 级联防反压回归：IconButton / Button / EmptyState / TextInput 覆写类与默认槽位严格互斥", () => {

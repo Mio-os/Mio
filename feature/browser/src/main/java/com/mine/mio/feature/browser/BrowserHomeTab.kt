@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
@@ -25,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 
 private val QuickLinkIconSize = 26.dp
 
@@ -65,17 +69,17 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(HomeSearchHeight)
-                        .clickable(role = Role.Button, onClick = onOpenAddress),
+                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onOpenAddress)
                             .padding(horizontal = Dimens.spacingL),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),

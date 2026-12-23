@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,8 +17,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.NodeAuthStatus
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 @Composable
 internal fun NodeSecurityUnlockCard(
@@ -69,20 +70,19 @@ internal fun NodeSecurityUnlockCard(
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
                     if (totpChallengeToken != null) {
-                        OutlinedTextField(
+                        EditorTextField(
                             value = totpCode,
                             onValueChange = { totpCode = it; localError = null },
-                            label = { Text("6 位动态码或恢复码") },
-                            singleLine = true,
+                            label = "6 位动态码或恢复码",
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                            Button(
+                            MioButton(
                                 onClick = { onVerifyTotp(totpCode) },
                                 enabled = !busy && totpCode.isNotBlank(),
                             ) { Text("验证并解锁") }
-                            OutlinedButton(
+                            MioOutlinedButton(
                                 onClick = {
                                     totpCode = ""
                                     localError = null
@@ -92,39 +92,35 @@ internal fun NodeSecurityUnlockCard(
                             ) { Text("返回") }
                         }
                     } else {
-                        OutlinedTextField(
+                        EditorTextField(
                             value = username,
                             onValueChange = { username = it; localError = null },
-                            label = { Text("管理员用户名") },
-                            singleLine = true,
+                            label = "管理员用户名",
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
+                        EditorTextField(
                             value = password,
                             onValueChange = { password = it; localError = null },
-                            label = { Text(if (status.setupRequired) "管理员密码（至少 8 位）" else "管理员密码") },
-                            singleLine = true,
+                            label = if (status.setupRequired) "管理员密码（至少 8 位）" else "管理员密码",
                             enabled = !busy,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (status.setupRequired) {
-                            OutlinedTextField(
+                            EditorTextField(
                                 value = confirmPassword,
                                 onValueChange = { confirmPassword = it; localError = null },
-                                label = { Text("确认密码") },
-                                singleLine = true,
+                                label = "确认密码",
                                 enabled = !busy,
                                 visualTransformation = PasswordVisualTransformation(),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             if (status.requiresSetupCode) {
-                                OutlinedTextField(
+                                EditorTextField(
                                     value = setupCode,
                                     onValueChange = { setupCode = it; localError = null },
-                                    label = { Text("服务端终端一次性引导码") },
-                                    singleLine = true,
+                                    label = "服务端终端一次性引导码",
                                     enabled = !busy,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -137,16 +133,16 @@ internal fun NodeSecurityUnlockCard(
                                 color = MaterialTheme.colorScheme.error,
                             )
                         }
-                        Button(
+                        MioButton(
                             onClick = {
                                 if (status.setupRequired) {
                                     if (password != confirmPassword) {
                                         localError = "两次输入的密码不一致"
-                                        return@Button
+                                        return@MioButton
                                     }
                                     if (status.requiresSetupCode && setupCode.isBlank()) {
                                         localError = "请输入服务端终端打印的一次性引导码"
-                                        return@Button
+                                        return@MioButton
                                     }
                                     onSetupAdmin(username, password, setupCode)
                                 } else {
@@ -192,29 +188,26 @@ internal fun NodeSecurityPasswordCard(
                     modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingXs),
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
-                    OutlinedTextField(
+                    EditorTextField(
                         value = currentPwd,
                         onValueChange = { currentPwd = it; localError = null },
-                        label = { Text("当前密码") },
-                        singleLine = true,
+                        label = "当前密码",
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    EditorTextField(
                         value = newPwd,
                         onValueChange = { newPwd = it; localError = null },
-                        label = { Text("新密码（至少 8 位）") },
-                        singleLine = true,
+                        label = "新密码（至少 8 位）",
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    EditorTextField(
                         value = confirmPwd,
                         onValueChange = { confirmPwd = it; localError = null },
-                        label = { Text("确认新密码") },
-                        singleLine = true,
+                        label = "确认新密码",
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
@@ -226,15 +219,15 @@ internal fun NodeSecurityPasswordCard(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Button(
+                    MioButton(
                         onClick = {
                             if (newPwd.length < 8) {
                                 localError = "新密码至少 8 位"
-                                return@Button
+                                return@MioButton
                             }
                             if (newPwd != confirmPwd) {
                                 localError = "两次输入的新密码不一致"
-                                return@Button
+                                return@MioButton
                             }
                             onChangePassword(currentPwd, newPwd, revokeOthers)
                         },
@@ -246,7 +239,7 @@ internal fun NodeSecurityPasswordCard(
         item(
             headlineContent = { Text("同时下线其他已登录网页设备") },
             trailingContent = {
-                Switch(
+                MioSwitch(
                     checked = revokeOthers,
                     onCheckedChange = { revokeOthers = it },
                     enabled = !busy,

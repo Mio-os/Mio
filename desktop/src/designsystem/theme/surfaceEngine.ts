@@ -145,6 +145,7 @@ export interface SurfaceMaterialPack {
   id: string;
   label: string;
   canvasMode: SurfaceCanvasMode;
+  suspendsWallpaper: boolean;
   frameBorder: string;
   /** 按基底材质提供的 6 档阴影映射表（缺省回退默认单向微影，合成期零 kit×pack 特判） */
   elevationShadows?: Record<SlotElevation, string>;
@@ -169,9 +170,17 @@ export interface ComposedSurfacePack {
   styleKitId: StyleKitDefinition["id"];
   label: string;
   canvasMode: SurfaceCanvasMode;
+  suspendsWallpaper: boolean;
   frameBorder: string;
   userBubbleFg?: string;
   slots: Record<SurfaceSlot, SurfaceSlotSpec>;
+}
+
+/** 能力插槽查询：判断当前材质配方是否要求暂挂自定义壁纸（非破坏性，绝不清空壁纸配置）。 */
+export function surfaceRecipeSuspendsWallpaper(
+  recipe: Pick<SurfacePackRecipe, "baseKind">,
+): boolean {
+  return recipe.baseKind === "monolith";
 }
 
 const ELEVATION_SHADOW_MAP: Record<SlotElevation, string> = {
@@ -288,6 +297,7 @@ export function buildSurfaceMaterialPack(
       id: r.id,
       label: r.name,
       canvasMode: "monolith",
+      suspendsWallpaper: true,
       frameBorder: "var(--mio-neu-rim-dark)",
       elevationShadows: MONOLITH_ELEVATION_SHADOW_MAP,
       userBubbleFg: "var(--mio-text)",
@@ -300,6 +310,7 @@ export function buildSurfaceMaterialPack(
       id: r.id,
       label: r.name,
       canvasMode: "ambient",
+      suspendsWallpaper: false,
       frameBorder: "var(--mio-lg-glass-border)",
       elevationShadows: LIQUID_GLASS_ELEVATION_SHADOW_MAP,
       userBubbleFg: "var(--mio-accent-fg)",
@@ -321,6 +332,7 @@ export function buildSurfaceMaterialPack(
       id: r.id,
       label: r.name,
       canvasMode: "solid",
+      suspendsWallpaper: false,
       frameBorder: stroke,
       slots: {
         panel: { bg: panelFill, opaqueBg: "var(--mio-surface-low)", blurPx: 0, border: stroke, grainOpacity: 0 },
@@ -353,6 +365,7 @@ export function buildSurfaceMaterialPack(
       id: r.id,
       label: r.name,
       canvasMode: "grain",
+      suspendsWallpaper: false,
       frameBorder: stroke,
       slots: {
         panel: { bg: panelFill, opaqueBg: baseSurface, blurPx: 0, border: stroke, grainOpacity: grain },
@@ -386,6 +399,7 @@ export function buildSurfaceMaterialPack(
     id: r.id,
     label: r.name,
     canvasMode: "ambient",
+    suspendsWallpaper: false,
     frameBorder: stroke,
     slots: {
       panel: {
@@ -507,6 +521,7 @@ export function composeSurfacePack(
     styleKitId: styleKit.id,
     label: materialPack.label,
     canvasMode: materialPack.canvasMode,
+    suspendsWallpaper: materialPack.suspendsWallpaper,
     frameBorder: materialPack.frameBorder,
     userBubbleFg: materialPack.userBubbleFg,
     slots,

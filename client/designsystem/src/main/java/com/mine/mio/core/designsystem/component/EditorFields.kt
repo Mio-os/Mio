@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ControlSkin
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.rememberLiquidGlassColors
+import com.mine.mio.core.designsystem.theme.style.surface
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
 // 配色统一走 editorFieldColors / editorSwitchColors，多行分支委托 CursorFollowTextField
@@ -37,46 +44,101 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 // 多行区行数上限（编辑器统一 12 行，到顶后框内部滚动）
 private const val EditorFieldMaxLines = 12
 
-// 输入框统一配色：透明容器 + 描边/聚焦 label/光标 = primary、失焦/失能描边 = outline（M3 出厂默认）
+private const val MonolithFocusedBorderAlpha = 0.45f
+
+// 输入框统一配色：按当前 CPU 控件协议自动派发（Material 描边框 / TactileMonolith 内凹槽 / LiquidCrystal 清爽填底槽）
 @Composable
-fun editorFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Color.Transparent,
-    unfocusedContainerColor = Color.Transparent,
-    disabledContainerColor = Color.Transparent,
-    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    disabledTextColor = MaterialTheme.colorScheme.outline,
-    cursorColor = MaterialTheme.colorScheme.primary,
-    focusedBorderColor = MaterialTheme.colorScheme.primary,
-    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-    disabledBorderColor = MaterialTheme.colorScheme.outline,
-    focusedLabelColor = MaterialTheme.colorScheme.primary,
-    unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-    focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-    unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-)
+fun editorFieldColors(): TextFieldColors {
+    val skin = LocalMioStyleKit.current.controlTheme.skin
+    return when (skin) {
+        ControlSkin.TactileMonolith -> OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            disabledTextColor = MaterialTheme.colorScheme.outline,
+            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = MonolithFocusedBorderAlpha),
+            unfocusedBorderColor = Color.Transparent,
+            disabledBorderColor = Color.Transparent,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+        )
+        ControlSkin.LiquidCrystal -> {
+            val lg = rememberLiquidGlassColors()
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = lg.codeBg,
+                unfocusedContainerColor = lg.codeBg,
+                disabledContainerColor = lg.codeBg,
+                focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                disabledTextColor = MaterialTheme.colorScheme.outline,
+                cursorColor = MaterialTheme.colorScheme.primary,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = lg.separator,
+                disabledBorderColor = lg.separator,
+                focusedLabelColor = MaterialTheme.colorScheme.primary,
+                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+            )
+        }
+        ControlSkin.Material -> OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedTextColor = MaterialTheme.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+            disabledTextColor = MaterialTheme.colorScheme.outline,
+            cursorColor = MaterialTheme.colorScheme.primary,
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            disabledBorderColor = MaterialTheme.colorScheme.outline,
+            focusedLabelColor = MaterialTheme.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.colorScheme.outline,
+            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+        )
+    }
+}
 
 // 只读锁定态配色：灰字 + 静默灰框 + 隐藏光标，允许横滑查看与点按尾部图标（如复制），表达不可更改语义
 @Composable
-fun readOnlyEditorFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Color.Transparent,
-    unfocusedContainerColor = Color.Transparent,
-    disabledContainerColor = Color.Transparent,
-    focusedTextColor = MaterialTheme.colorScheme.outline,
-    unfocusedTextColor = MaterialTheme.colorScheme.outline,
-    disabledTextColor = MaterialTheme.colorScheme.outline,
-    cursorColor = Color.Transparent,
-    focusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-    disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-    focusedLabelColor = MaterialTheme.colorScheme.outline,
-    unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-    disabledLabelColor = MaterialTheme.colorScheme.outline,
-    focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-    unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-)
+fun readOnlyEditorFieldColors(): TextFieldColors {
+    val skin = LocalMioStyleKit.current.controlTheme.skin
+    val unfocusedBorder = when (skin) {
+        ControlSkin.TactileMonolith -> Color.Transparent
+        ControlSkin.LiquidCrystal -> rememberLiquidGlassColors().separator
+        ControlSkin.Material -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    }
+    val container = if (skin == ControlSkin.LiquidCrystal) {
+        rememberLiquidGlassColors().codeBg
+    } else {
+        Color.Transparent
+    }
+    return OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = container,
+        unfocusedContainerColor = container,
+        disabledContainerColor = container,
+        focusedTextColor = MaterialTheme.colorScheme.outline,
+        unfocusedTextColor = MaterialTheme.colorScheme.outline,
+        disabledTextColor = MaterialTheme.colorScheme.outline,
+        cursorColor = Color.Transparent,
+        focusedBorderColor = unfocusedBorder,
+        unfocusedBorderColor = unfocusedBorder,
+        disabledBorderColor = unfocusedBorder,
+        focusedLabelColor = MaterialTheme.colorScheme.outline,
+        unfocusedLabelColor = MaterialTheme.colorScheme.outline,
+        disabledLabelColor = MaterialTheme.colorScheme.outline,
+        focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+        unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+    )
+}
 
 // 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道，关 = 中性轨道）
 @Composable
@@ -160,36 +222,60 @@ fun EditorDropdownField(
     enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val insetWell = LocalMioStyleKit.current.controlTheme.fieldUsesInsetWell
+    val fieldShape = editorFieldShape()
+    val engine = LocalSurfaceEngine.current
 
-    ExposedDropdownMenuBox(
-        expanded = expanded && enabled,
-        onExpandedChange = { if (enabled) expanded = !expanded },
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
     ) {
-        OutlinedTextField(
-            value = options.firstOrNull { it.first == valueKey }?.second ?: valueKey,
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = modifier
-                .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            shape = editorFieldShape(),
-            colors = editorFieldColors(),
-        )
-        ExposedDropdownMenu(
+        if (insetWell) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = Dimens.spacingXs),
+            )
+        }
+        ExposedDropdownMenuBox(
             expanded = expanded && enabled,
-            onDismissRequest = { expanded = false },
+            onExpandedChange = { if (enabled) expanded = !expanded },
         ) {
-            options.forEach { (key, text) ->
-                DropdownMenuItem(
-                    text = { Text(text) },
-                    onClick = {
-                        onValueChange(key)
-                        expanded = false
-                    },
+            val wellMod = if (insetWell) {
+                Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), fieldShape)
+            } else {
+                Modifier
+            }
+            Box(modifier = Modifier.fillMaxWidth().then(wellMod)) {
+                OutlinedTextField(
+                    value = options.firstOrNull { it.first == valueKey }?.second ?: valueKey,
+                    onValueChange = {},
+                    readOnly = true,
+                    enabled = enabled,
+                    label = if (insetWell) null else ({ Text(label) }),
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                    shape = fieldShape,
+                    colors = editorFieldColors(),
                 )
+            }
+            ExposedDropdownMenu(
+                expanded = expanded && enabled,
+                onDismissRequest = { expanded = false },
+                containerColor = engine.dialogContainerColor(MaterialTheme.colorScheme.surfaceContainer),
+            ) {
+                options.forEach { (key, text) ->
+                    DropdownMenuItem(
+                        text = { Text(text) },
+                        onClick = {
+                            onValueChange(key)
+                            expanded = false
+                        },
+                    )
+                }
             }
         }
     }

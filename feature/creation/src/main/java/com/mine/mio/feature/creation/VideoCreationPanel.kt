@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -28,6 +27,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.model.generation.VideoProtocol
 import com.mine.mio.feature.creation.component.CreationComposerCard
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 @Composable
 internal fun VideoComposer(
@@ -118,7 +118,7 @@ private fun VideoSourceSheet(
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    MioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(
             contentPadding = PaddingValues(
                 start = Dimens.pageSideInset,

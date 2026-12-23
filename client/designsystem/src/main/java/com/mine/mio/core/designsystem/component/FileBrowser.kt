@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 
 private val entryIconSize = 20.dp
@@ -86,7 +87,7 @@ fun <T> FileBrowser(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(top = topInset, bottom = listBottomPadding),
-                verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing),
             ) {
                 FileBreadcrumb(rootLabel, page.breadcrumb, onBreadcrumbClick)
                 page.entries.forEachIndexed { index, entry ->

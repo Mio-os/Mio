@@ -318,14 +318,9 @@ internal fun UnifiedShellCardGroupBody(
     val shellShape = remember(shapes.cornerCurve, outerCorner) { shapes.shapeFor(outerCorner) }
     val engine = LocalSurfaceEngine.current
     val shellStyle = when (variant) {
-        GroupCardVariant.SingleEtched -> engine.surface(SurfaceSlot.FoldedBox, hazeState = null)
-        GroupCardVariant.SingleHairlineInset -> if (engine.isMonolith) {
-            engine.surface(SurfaceSlot.FoldedBox, hazeState = null)
-        } else {
-            val lg = rememberLiquidGlassColors()
-            SurfaceStyle(fill = SurfaceFill.Solid(lg.sheet))
-        }
-        GroupCardVariant.Split -> solidStyle(SchemeColorSlot.SurfaceBright)
+        GroupCardVariant.SingleEtched, GroupCardVariant.SingleHairlineInset ->
+            engine.surface(SurfaceSlot.Card, hazeState = null)
+        GroupCardVariant.Split -> engine.surface(SurfaceSlot.Card, hazeState = null)
     }
 
     // 若组内含子标题，按子标题切分为若干独立整壳段（子标题本身作柔和段标签）
@@ -483,11 +478,7 @@ private fun UnifiedShellDivider(variant: GroupCardVariant) {
             }
         }
         GroupCardVariant.SingleHairlineInset -> {
-            val hairlineColor = if (LocalSurfaceEngine.current.isMonolith) {
-                rememberMonolithColors().etchDark
-            } else {
-                rememberLiquidGlassColors().separator
-            }
+            val hairlineColor = LocalSurfaceEngine.current.dividerColor(rememberLiquidGlassColors().separator)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

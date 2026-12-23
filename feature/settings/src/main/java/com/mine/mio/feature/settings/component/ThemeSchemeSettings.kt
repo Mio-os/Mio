@@ -3,7 +3,6 @@ package com.mine.mio.feature.settings.component
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +24,7 @@ import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.ThemeSpec
 import com.mine.mio.core.model.availableSpecs
 import com.mine.mio.feature.settings.R
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 创建页「配色方案」弹窗私有尺寸（集中声明）
 private val SectionGap = 16.dp
@@ -71,7 +71,7 @@ private fun ThemeSchemeSettingsDialog(
     onDismiss: () -> Unit,
 ) {
     val options = colorMode.availableSpecs
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_theme_spec_dialog_title)) },
         text = {

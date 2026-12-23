@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,6 +25,7 @@ import com.mine.mio.core.plugin.PluginRiskClassifier
 import com.mine.mio.core.plugin.PluginRuntimeSpec
 import com.mine.mio.core.plugin.PluginToolSpec
 import com.mine.mio.core.plugin.StagedPlugin
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 授权安装弹窗（D6 安装门 + 三档 Harness 围栏）：
 // 一级无警告一次安装；二级显式提醒一次安装；含任意三级（HIGH_RISK）权限时，点「安装」后强制弹二次确认。
@@ -40,7 +40,7 @@ internal fun PluginInstallDialog(
     var confirmingHighRisk by remember(m.id, staged.stagingDir) { mutableStateOf(false) }
 
     if (confirmingHighRisk && highRiskReasons.isNotEmpty()) {
-        AlertDialog(
+        MioAlertDialog(
             onDismissRequest = { confirmingHighRisk = false },
             title = {
                 Text(
@@ -80,7 +80,7 @@ internal fun PluginInstallDialog(
         return
     }
 
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.tools_plugin_install_title, m.name)) },
         text = {

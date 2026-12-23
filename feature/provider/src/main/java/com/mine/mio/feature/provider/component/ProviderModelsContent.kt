@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.ModelCard
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.provider.R
 
@@ -92,7 +94,7 @@ private fun ModelList(
                 top = LocalSettingsTabsTopInset.current + ModelListPageInset,
                 bottom = Dimens.segmentTabClearance,
             ),
-            verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing),
             state = lazyListState,
         ) {
             // 无模型时整页留空

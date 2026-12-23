@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +32,8 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.PendingQuestion
 import com.mine.mio.core.domain.tool.QuestionOption
 import com.mine.mio.feature.chat.R
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 本文件私有尺寸（页面级不进 theme/Dimens）
 private val optionsMaxHeight = 260.dp
@@ -50,7 +50,7 @@ internal fun AskUserDialog(
     var custom by remember(question.id) { mutableStateOf("") }
     var selected by remember(question.id) { mutableStateOf(setOf<String>()) }
 
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = {},
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         title = {
@@ -82,7 +82,7 @@ internal fun AskUserDialog(
                     // 多选：chip 勾选 + 确认；带说明的选项在 chip 下补一行小字
                     question.options.forEach { option ->
                         Column {
-                            FilterChip(
+                            MioChip(
                                 selected = option.label in selected,
                                 onClick = {
                                     selected = if (option.label in selected) selected - option.label else selected + option.label

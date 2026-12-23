@@ -9,6 +9,7 @@ import {
   isSurfaceRecipeEqual,
   normalizeSurfacePackRecipe,
   resolveStyleKit,
+  surfaceRecipeSuspendsWallpaper,
   type BuiltinSurfacePackId,
   type ColorMode,
   type InkPackId,
@@ -134,6 +135,7 @@ interface ThemeState {
   surfaceByStyleKit: Partial<Record<StyleKitId, SurfacePackRecipe>>;
   activeSurfaceRecipe: SurfacePackRecipe;
   isSurfaceCustomized: boolean;
+  suspendsWallpaper: boolean;
 
   // 第 3 层：外置色彩系统（跨所有 UI 风格共用）
   presetId: ThemePresetId;
@@ -187,6 +189,7 @@ function buildDerived(snap: CoreThemeSnapshot) {
     resolvedMode: resolveColorMode(snap.colorMode),
     activeSurfaceRecipe,
     isSurfaceCustomized,
+    suspendsWallpaper: surfaceRecipeSuspendsWallpaper(activeSurfaceRecipe),
   };
 }
 

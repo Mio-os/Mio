@@ -40,6 +40,10 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.designsystem.theme.mioBorders
@@ -72,13 +76,11 @@ internal fun ComfyMinimap(
         MinimapTogglePill(onClick = { state.minimapExpanded = true }, modifier = modifier)
         return
     }
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.width(MinimapWidth),
-        shape = RoundedCornerShape(MinimapCorner),
-        color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
-        shadowElevation = MinimapElevation,
-        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
+    val minimapShape = LocalMioStyleKit.current.shapes.shapeFor(MinimapCorner)
+    Box(
+        modifier = modifier
+            .width(MinimapWidth)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), minimapShape),
     ) {
         Column {
             Row(
@@ -117,12 +119,10 @@ internal fun ComfyMinimap(
 @Composable
 private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.size(MinimapButtonSize),
-        shape = CircleShape,
-        color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
-        shadowElevation = MinimapElevation,
-        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
+    Box(
+        modifier = modifier
+            .size(MinimapButtonSize)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill), CircleShape),
     ) {
         Box(
             modifier = Modifier

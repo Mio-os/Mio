@@ -13,7 +13,7 @@ import {
   type StyleKitId,
 } from "./styleKits";
 import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
-import { applyOpticalTokensToDocument } from "./surfaceLighting";
+import { applyOpticalTokensToDocument, resolveSemanticSurfaceVars } from "./surfaceLighting";
 
 export type ThemePresetId = "claude" | "holst" | "pine_ink" | "inkstone" | "indigo";
 export type ColorMode = "system" | "light" | "dark";
@@ -338,16 +338,19 @@ export function applyMioThemeToDocument(
   const styleKit = resolveStyleKit(styleKitId);
   const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark, customSurfacePacks);
 
+  const composed = composeSurfacePack(materialPack, styleKit);
+  const sem = resolveSemanticSurfaceVars(p, isDark, composed.canvasMode, styleKit.canvasThemeMode);
+
   root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
   root.dataset.mode = isDark ? "dark" : "light";
   root.style.colorScheme = isDark ? "dark" : "light";
 
-  root.style.setProperty("--mio-bg", p.bg);
-  root.style.setProperty("--mio-surface", p.surface);
-  root.style.setProperty("--mio-surface-low", p.surfaceLow);
-  root.style.setProperty("--mio-surface-container", p.surfaceContainer);
-  root.style.setProperty("--mio-surface-elevated", p.surfaceHigh);
-  root.style.setProperty("--mio-border", p.border);
+  root.style.setProperty("--mio-bg", sem.bg);
+  root.style.setProperty("--mio-surface", sem.surface);
+  root.style.setProperty("--mio-surface-low", sem.surfaceLow);
+  root.style.setProperty("--mio-surface-container", sem.surfaceContainer);
+  root.style.setProperty("--mio-surface-elevated", sem.surfaceElevated);
+  root.style.setProperty("--mio-border", sem.border);
   root.style.setProperty("--mio-outline", p.outline);
   root.style.setProperty("--mio-text", p.text);
   root.style.setProperty("--mio-text-muted", p.textMuted);
@@ -355,11 +358,10 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-accent-fg", p.onPrimary);
   root.style.setProperty("--mio-accent-soft", p.primaryContainer);
   root.style.setProperty("--mio-accent-soft-fg", p.onPrimaryContainer);
-  const composed = composeSurfacePack(materialPack, styleKit);
 
   root.style.setProperty("--mio-user-bubble", p.primaryContainer);
   root.style.setProperty("--mio-user-bubble-fg", composed.userBubbleFg ?? p.onPrimaryContainer);
-  root.style.setProperty("--mio-assistant-bubble", isDark ? p.surfaceContainer : p.surface);
+  root.style.setProperty("--mio-assistant-bubble", isDark ? sem.surfaceContainer : sem.surface);
   root.style.setProperty("--mio-danger", p.danger);
   root.style.setProperty("--mio-danger-fg", p.onDanger);
   root.style.setProperty("--mio-danger-soft", p.dangerContainer);

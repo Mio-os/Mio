@@ -26,11 +26,12 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.tools.McpHeaderEntry
 import com.mine.mio.feature.tools.R
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val HeaderDeleteButtonSize = 32.dp
 private val HeaderDeleteIconSize = 18.dp
@@ -66,7 +67,7 @@ internal fun McpHeadersSection(
         if (headers.isEmpty()) {
             EmptyHeadersCard()
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing)) {
                 headers.forEachIndexed { index, entry ->
                     key(entry.id) {
                         HeaderEntryRow(
@@ -91,7 +92,7 @@ private fun EmptyHeadersCard() {
         color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape),
     ) {
         EmptyStateHint(
             text = stringResource(R.string.tools_mcp_headers_empty),
@@ -115,7 +116,7 @@ private fun HeaderEntryRow(
         color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

@@ -19,8 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
@@ -40,6 +38,8 @@ import com.mine.mio.core.designsystem.theme.PresetFontGroup
 import com.mine.mio.core.designsystem.theme.PresetFontGroups
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 预设字体按钮尺寸
 private val PresetFontBoxWidth = 88.dp
@@ -73,7 +73,7 @@ internal fun PresetFontButton(
             modifier = Modifier
                 .size(width = PresetFontBoxWidth, height = PresetFontBoxHeight)
                 .clip(PresetFontBoxShape)
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHighest), PresetFontBoxShape)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), PresetFontBoxShape)
                 .border(
                     width = MaterialTheme.mioBorders.strong,
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,

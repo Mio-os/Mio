@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
+import com.mine.mio.core.designsystem.theme.style.CanvasThemeMode
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
 import com.mine.mio.core.designsystem.theme.style.MioStyleControls
@@ -152,24 +153,24 @@ fun MioTheme(
         }
     }
     // 解析目标色板：动态颜色优先（取壁纸配色），否则按 themeId 选预设/自定义主题；
-    // 纯新拟态与 iOS 液态玻璃仅覆盖画布背景与卡片亮面槽位，不篡改 surfaceContainerHigh/surfaceContainer 源槽以保证下游色学派生严格同源。
-    val target: ColorScheme = remember(context, themeId, customThemes, darkTheme, dynamicColor, styleKit.id) {
+    // 按 styleKit.canvasThemeMode 协议覆写画布背景与卡片亮面槽位（零风格 ID 硬编码），且不篡改 surfaceContainer* 源槽。
+    val target: ColorScheme = remember(context, themeId, customThemes, darkTheme, dynamicColor, styleKit.canvasThemeMode) {
         val base = when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
             else -> resolveColorScheme(themeId, customThemes, darkTheme)
         }
-        when (styleKit.id) {
-            MioStyleKits.ID_NEUMORPHISM -> {
+        when (styleKit.canvasThemeMode) {
+            CanvasThemeMode.MonolithBase -> {
                 val mono = deriveMonolithColors(base.surfaceContainerHigh, base.surfaceContainer, darkTheme)
                 base.copy(background = mono.base, surface = mono.base)
             }
-            MioStyleKits.ID_LIQUID_GLASS -> {
+            CanvasThemeMode.LiquidGlassOled -> {
                 val lg = deriveLiquidGlassColors(base.surfaceContainer, darkTheme)
                 base.copy(background = lg.canvas, surface = lg.canvas, surfaceBright = lg.sheet)
             }
-            else -> base
+            CanvasThemeMode.Standard -> base
         }
     }
 

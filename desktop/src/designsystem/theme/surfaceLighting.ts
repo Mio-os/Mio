@@ -1,5 +1,5 @@
-import type { SlotElevation } from "./styleKits";
-import type { SurfaceMaterialSlotSpec, SurfaceSlot } from "./surfaceEngine";
+import type { CanvasThemeMode, SlotElevation } from "./styleKits";
+import type { SurfaceCanvasMode, SurfaceMaterialSlotSpec, SurfaceSlot } from "./surfaceEngine";
 
 /**
  * 双新风格共用纯光学算子与阴影映射（零 DOM 副作用，100% 单元测试覆盖）：
@@ -18,6 +18,21 @@ export interface OpticalPaletteInput {
   bg: string;
   surfaceContainer: string;
   surfaceHigh: string;
+}
+
+export interface SemanticSurfacePaletteInput extends OpticalPaletteInput {
+  surface: string;
+  surfaceLow: string;
+  border: string;
+}
+
+export interface SemanticSurfaceVars {
+  bg: string;
+  surface: string;
+  surfaceLow: string;
+  surfaceContainer: string;
+  surfaceElevated: string;
+  border: string;
 }
 
 export interface MonolithTokens {
@@ -380,6 +395,51 @@ export function buildLiquidGlassSlotSpecs(
       border: contentStroke,
       grainOpacity: 0,
     },
+  };
+}
+
+/**
+ * 语义表面色校准器（CPU 插槽总控）：
+ * 统一校准 `--mio-bg` / `--mio-surface*` / `--mio-border`，使全站所有消费语义表面变量的次级控件
+ * （徽标、图标底槽、弹出菜单、工具报告卡等）在切换至纯新拟态、深色 OLED 液态玻璃或任意自定义 CPU 风格时
+ * 零逐页改造即自动融入当前光学母板。
+ * 优先级：monolith 材质 > 骨相 canvasThemeMode（保证正交混搭时母板同色压模始终胜出）。
+ */
+export function resolveSemanticSurfaceVars(
+  palette: SemanticSurfacePaletteInput,
+  isDark: boolean,
+  canvasMode: SurfaceCanvasMode,
+  canvasThemeMode: CanvasThemeMode,
+): SemanticSurfaceVars {
+  if (canvasMode === "monolith") {
+    const neu = deriveMonolithPalette(palette, isDark);
+    return {
+      bg: neu.base,
+      surface: neu.base,
+      surfaceLow: neu.base,
+      surfaceContainer: neu.base,
+      surfaceElevated: neu.base,
+      border: neu.etchDark,
+    };
+  }
+  if (canvasThemeMode === "liquid_glass_oled") {
+    const lg = deriveLiquidGlassPalette(palette, isDark);
+    return {
+      bg: lg.canvas,
+      surface: lg.sheet,
+      surfaceLow: lg.codeBg,
+      surfaceContainer: lg.codeBg,
+      surfaceElevated: lg.knob,
+      border: lg.separator,
+    };
+  }
+  return {
+    bg: palette.bg,
+    surface: palette.surface,
+    surfaceLow: palette.surfaceLow,
+    surfaceContainer: palette.surfaceContainer,
+    surfaceElevated: palette.surfaceHigh,
+    border: palette.border,
   };
 }
 

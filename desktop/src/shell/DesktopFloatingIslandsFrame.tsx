@@ -47,8 +47,9 @@ export function DesktopFloatingIslandsFrame({
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
   const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
+  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = bg.activeImageUrl;
+  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
 
   const {
     maximized,
@@ -60,8 +61,9 @@ export function DesktopFloatingIslandsFrame({
     handleHeaderMouseDown,
   } = useDesktopWindowChrome(activePage, onPrefetchPage);
 
-  const customFillStyle =
-    bg.bgMode === "solid"
+  const customFillStyle = suspendsWallpaper
+    ? undefined
+    : bg.bgMode === "solid"
       ? { background: bg.bgSolidColor }
       : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
@@ -80,7 +82,9 @@ export function DesktopFloatingIslandsFrame({
         data-bg-mode={bg.bgMode}
         style={customFillStyle}
         className={`pointer-events-none absolute inset-0 ${Z_CLASS.canvas} select-none overflow-hidden ${
-          bg.bgMode === "default" || bg.bgMode === "image" ? "mio-bg-canvas" : ""
+          suspendsWallpaper || bg.bgMode === "default" || bg.bgMode === "image"
+            ? "mio-bg-canvas"
+            : ""
         }`}
       >
         {activeImageUrl && (

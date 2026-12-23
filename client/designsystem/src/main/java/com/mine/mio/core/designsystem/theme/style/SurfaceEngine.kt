@@ -82,6 +82,7 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
         SchemeColorSlot.SecondaryContainer -> scheme.secondaryContainer
         SchemeColorSlot.TertiaryContainer -> scheme.tertiaryContainer
         SchemeColorSlot.Error -> scheme.error
+        SchemeColorSlot.OutlineVariant -> scheme.outlineVariant
     }
 }
 
@@ -334,7 +335,11 @@ class SurfaceEngine(
     val isLiquidGlass: Boolean
         get() = activePack.baseKind == SurfaceBaseKind.LiquidGlass
 
-    // 预编译允许透光与实底兜底两张 14 槽索引表，组合期 O(1) 零分配查询
+    /** 标准 CPU 插槽能力位：当前材质基底是否要求暂挂自定义图片/渐变壁纸（业务只读此位，严禁按风格名分支）。 */
+    val suspendsWallpaper: Boolean
+        get() = activePack.baseKind == SurfaceBaseKind.Monolith
+
+    // 预编译允许透光与实底兜底两张 21 槽索引表，组合期 O(1) 零分配查询
     private val glassAllowedPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = true)
     private val opaqueFallbackPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = false)
 
@@ -365,6 +370,30 @@ class SurfaceEngine(
     fun pageCanvasColor(fallback: Color): Color = when (activePack.baseKind) {
         SurfaceBaseKind.Monolith -> rememberMonolithColors().base
         SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().canvas
+        else -> fallback
+    }
+
+    /** 标准卡片/预览容器底色（供需取纯色值的宿主组件消费，零风格名分支）。 */
+    @Composable
+    fun cardContainerColor(fallback: Color): Color = when (activePack.baseKind) {
+        SurfaceBaseKind.Monolith -> rememberMonolithColors().base
+        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().sheet
+        else -> fallback
+    }
+
+    /** 标准弹窗/底抽屉容器底色（供 `ModalBottomSheet` / `AlertDialog` 等宿主消费）。 */
+    @Composable
+    fun dialogContainerColor(fallback: Color): Color = when (activePack.baseKind) {
+        SurfaceBaseKind.Monolith -> rememberMonolithColors().base
+        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().sheet
+        else -> fallback
+    }
+
+    /** 标准分割线/发丝线色值（按当前材质基底自适应）。 */
+    @Composable
+    fun dividerColor(fallback: Color): Color = when (activePack.baseKind) {
+        SurfaceBaseKind.Monolith -> rememberMonolithColors().etchDark
+        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().separator
         else -> fallback
     }
 

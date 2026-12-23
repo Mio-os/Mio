@@ -28,8 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaImageSize
@@ -37,6 +35,8 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
 import com.mine.mio.feature.creation.R
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private const val minWorkAspect = 0.62f
 private const val maxWorkAspect = 1.65f
@@ -65,7 +65,7 @@ internal fun RecentCreationItem(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
         shape = shape,
         color = Color.Transparent,
     ) {

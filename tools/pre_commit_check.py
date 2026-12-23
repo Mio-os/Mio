@@ -9,7 +9,8 @@ Enforces:
      - test files <= 800
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
-  5. Desktop 23 architecture gates when any `desktop/src/` file is staged.
+  5. Desktop 24 architecture gates when any `desktop/src/` file is staged.
+  6. Android `styleSocketGate` when any Android `.kt` file is staged.
 """
 
 from __future__ import annotations
@@ -145,7 +146,7 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ changed, run Desktop 23 architecture gates (~0.3s)
+    # If desktop/src/ changed, run Desktop 24 architecture gates (~0.3s)
     if any(f.startswith("desktop/src/") for f in files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],
@@ -153,6 +154,15 @@ def main() -> int:
         )
         if res_desk.returncode != 0:
             return res_desk.returncode
+
+    # If Android Kotlin code changed, run CPU-socket style gate (~0.3s)
+    if any(f.endswith(".kt") and f.startswith(("app/", "feature/", "client/")) for f in files):
+        res_sock = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "style_socket_gate.py")],
+            cwd=ROOT,
+        )
+        if res_sock.returncode != 0:
+            return res_sock.returncode
 
     # Best-effort automatic Cargo debug cache ceiling guard (never blocks commit, keeps D: safe)
     subprocess.run(

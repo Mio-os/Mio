@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.RectangleShape
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -69,11 +72,12 @@ fun AppNavHost(
     val editorSessions = remember { EditorSessionRegistry() }
     // 锚点基建：chat 胶囊上报，两层消费
     val homeAnchor = remember { HomeZoomAnchor() }
-    // 铺一层不透明页面底色（surface 纯色槽），防转场露出白色 window 背景
+    // 铺一层不透明页面底色（走 CPU 插槽 pageCanvasColor），防转场露出白色 window 背景或割裂母板/OLED 画布
+    val rootCanvas = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainer), RectangleShape),
+            .surface(SurfaceStyle(SurfaceFill.Solid(rootCanvas)), RectangleShape),
     ) {
         SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(

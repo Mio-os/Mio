@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -33,12 +32,17 @@ import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import android.graphics.Bitmap
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.pets.engine.PetSpriteFrameState
 import com.mine.mio.feature.pets.engine.PetSpriteCanvas
 import com.mine.mio.feature.pets.overlay.PetOverlayPhase
 import com.mine.mio.feature.pets.overlay.PetOverlayStatus
+import com.mine.mio.core.designsystem.component.MioButton
 
 private val petStageSize = 180.dp
 private val petStageCorner = 32.dp
@@ -120,14 +124,16 @@ private fun PetStageControl(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        val engine = LocalSurfaceEngine.current
+        val shapes = LocalMioStyleKit.current.shapes
         Box(
             modifier = Modifier.height(petBubbleSlotHeight),
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (!previewLine.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(petBubbleCorner),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                val bubbleShape = shapes.shapeFor(petBubbleCorner)
+                Box(
+                    modifier = Modifier.surface(engine.surface(SurfaceSlot.Pill), bubbleShape),
                 ) {
                     Text(
                         text = previewLine,
@@ -139,16 +145,16 @@ private fun PetStageControl(
                 }
             }
         }
-        Surface(
+        val stageShape = shapes.shapeFor(petStageCorner)
+        Box(
             modifier = Modifier
                 .size(petStageSize)
+                .surface(engine.surface(SurfaceSlot.Card), stageShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = onPokePreview,
                 ),
-            shape = RoundedCornerShape(petStageCorner),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(Dimens.spacingM)) {
                 PetSpriteCanvas(previewFrame, Modifier.size(petStageSize - Dimens.spacingL))
@@ -166,7 +172,7 @@ private fun PetStageControl(
                     color = MaterialTheme.textColors.secondary,
                 )
             }
-            Button(onClick = onToggle, enabled = catalog.loaded && !status.busy) {
+            MioButton(onClick = onToggle, enabled = catalog.loaded && !status.busy) {
                 Text(
                     when (status.phase) {
                         PetOverlayPhase.Stopped -> "启动桌宠"

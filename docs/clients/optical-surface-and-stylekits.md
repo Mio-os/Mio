@@ -53,23 +53,20 @@ Channel 1: Outer Shadows  ->  Channel 2: Fill / Blur / Grain  ->  Channel 3: Inn
 - **零特判合成与变量派发**：`composeSurfacePack(materialPack, styleKit)` 按 `materialPack.elevationShadows[topology.elevation]` 与 `topology.translucency` 合成，并将 `inset` 投影档位接入内嵌槽；`buildComposedSlotCssVars` 派发 `--mio-slot-<key>-bg-image` 与 `--mio-slot-bg-{repeat,size,origin,clip}`。
 - **CSS 定位与混搭级联规则**：
   - `surfaces.css` 不在 `.mio-slot-*` 上声明 `position: relative`，对不透明母板采用 `background-origin: border-box; background-clip: padding-box, border-box` 绘制无伪元素的 135° 斜面微边；
-  - `.mio-surface-opaque` 与画布底色规则保证 `monolith` 声明晚于 `mio_liquid_glass`，使「液态玻璃风格骨架 + 一体压模光学表面」正交混搭时由母板不透明底色胜出。
+  - `.mio-surface-opaque` 与画布底色规则按能力属性（`data-canvas-theme="liquid_glass_oled"` 与 `data-surface-canvas="monolith"`）级联，且 `monolith` 声明晚于 `liquid_glass_oled`，使「液态玻璃风格骨架 + 一体压模光学表面」正交混搭时由母板不透明底色胜出。
 
-### 3.3 风格骨架注册与套件 CSS
+### 3.3 风格骨架注册、CPU 控件引脚表与语义表面校准
 
-相关源码：[styleKits.ts](../../desktop/src/designsystem/theme/styleKits.ts) · [presets.ts](../../desktop/src/designsystem/theme/presets.ts) · [kits/mio-neumorphism.css](../../desktop/src/designsystem/theme/kits/mio-neumorphism.css) · [kits/mio-liquid-glass.css](../../desktop/src/designsystem/theme/kits/mio-liquid-glass.css) · [index.css](../../desktop/src/designsystem/theme/index.css)
+相关源码：[styleKits.ts](../../desktop/src/designsystem/theme/styleKits.ts) · [presets.ts](../../desktop/src/designsystem/theme/presets.ts) · [tokens.css](../../desktop/src/designsystem/theme/tokens.css) · [controls.css](../../desktop/src/designsystem/theme/controls.css) · [controlSockets.css](../../desktop/src/designsystem/theme/controlSockets.css) · [kits/mio-neumorphism.css](../../desktop/src/designsystem/theme/kits/mio-neumorphism.css) · [kits/mio-liquid-glass.css](../../desktop/src/designsystem/theme/kits/mio-liquid-glass.css) · [index.css](../../desktop/src/designsystem/theme/index.css)
 
-- **注册与 DOM 属性派发**：
-  - 定义 `StyleKitId = "mio_fluid" | "mio_neumorphism" | "mio_liquid_glass"`、`ShellVariant = "folder_frame" | "monolith_slab" | "floating_islands"`、`GroupCardVariant`（`split` / `single_etched` / `single_hairline_inset`）与 `CornerCurve`（`circular` / `squircle`）；
-  - `applyStyleKitToDocument` 写入 `data-style-kit` / `data-shell-variant` / `data-group-card` / `data-corner-curve`；`applyMioThemeToDocument` 派发 `--mio-neu-*`、`--mio-lg-*` 与保证对比度的 `--mio-user-bubble-fg`。
-- **`kits/mio-neumorphism.css`**：
-  - 覆写宽松密度 `--mio-density: 1.08`、`--mio-radius-xs: 10px`（放大气泡尾角以防左上高光受挤压）及 G1~G7 刻度；
-  - 控件皮肤：`.mio-btn-primary` 与 `.mio-btn-secondary` 保持 100% 同色母板外凸 + 135° 斜面微边，`:active` 按压转为内凹，`primary` 通过 `::before` 点亮 5px 主题色指示灯；`.mio-win-btn:hover` 覆写悬停态以保留 135° 斜面；`.mio-tactile-switch` 采用内凹导轨 + 外凸圆珠 + 中心 5px LED；`.mio-field`、`.mio-select-field`、`.mio-number-field`、`.mio-segmented-track` 统一为内凹槽；
-  - 分组凹缝：`.mio-group-divided` 使用 `border-image` 绘制无伪元素的 2px 双线物理蚀刻凹缝，并显式置 `border-bottom: 0` 清除 Tailwind v4 `divide-y`（`> :not(:last-child)`）产生的叠线。
-- **`kits/mio-liquid-glass.css`**：
-  - 覆写紧凑密度 `--mio-density: 0.96` 与紧凑圆角刻度，并通过 `@supports (corner-shape: squircle)` 为 `data-corner-curve="squircle"` 渐进增强超椭圆曲率；
-  - 提供无色水晶悬浮岛 `.mio-lg-island` / `.mio-lg-active-pill`、44×26px 比例开关、纯白/炭灰滑块分段槽，以及 `.mio-group-divided` 左侧 16px 缩进的 0.5px 发丝分割线（同样置 `border-bottom: 0` 避免与 `divide-y` 双线重叠）。
-- **引入顺序**：两套套件 CSS 在 `index.css` 中位于 `controls.css` 之后，利用 Tailwind v4 级联顺序覆盖默认控件样式，不使用静态 `will-change` 或滥用 `!important`。
+- **注册、语义表面校准与 DOM 属性派发**：
+  - 定义 `StyleKitId = "mio_fluid" | "mio_neumorphism" | "mio_liquid_glass"`、`ShellVariant = "folder_frame" | "monolith_slab" | "floating_islands"`、`GroupCardVariant`、`CornerCurve` 与 `CanvasThemeMode = "standard" | "monolith_base" | "liquid_glass_oled"`；
+  - `applyStyleKitToDocument` 写入 `data-style-kit` / `data-shell-variant` / `data-group-card` / `data-corner-curve` / `data-canvas-theme`；`applyMioThemeToDocument` 经 `resolveSemanticSurfaceVars` 按 `monolith > liquid_glass_oled > standard` 校准 `--mio-bg` / `--mio-surface*` / `--mio-border`，使全站消费语义表面变量的次级控件零逐页改造即自动融入当前母板；
+  - `useThemeStore` 派生能力插槽 `suspendsWallpaper`，供所有桌面/移动外壳与设置卡片统一消费（零具体风格 ID 或 `baseKind` 特判）。
+- **主板引脚架构（`controls.css` + `controlSockets.css` + 纯引脚表 `kits/*.css`）**：
+  - 按钮、输入槽、触感开关、分段控制器、选择芯片、滑条（`.mio-slider`）、中性徽标、窗口控制钮、居中弹窗与移动 Web 底部导航全部在 `tokens.css` 声明默认 `--mio-*` 引脚，并由 `controls.css` / `controlSockets.css` 统一渲染；
+  - `kits/mio-neumorphism.css`（宽松密度 `1.08`、方案 A 同色外凸 + 5px LED + 按压翻内凹 + 2px 物理蚀刻凹缝）与 `kits/mio-liquid-glass.css`（紧凑密度 `0.96`、超椭圆渐进增强 + Apple 紧凑开关/分段 + 16px 缩进 0.5px 发丝线）均为**纯声明式 CPU 引脚表**，严禁侵入具体控件选择器，由 `desktop/scripts/check-gates.mjs` 第 24 项 `styleSocketLeaks` 机械守门。
+- **引入顺序**：`index.css` 按 `kits/mio-fluid.css` → `tokens.css` → `base.css` → `surfaces.css` → `controls.css` → `controlSockets.css` → 各套件引脚表顺序引入，不使用静态 `will-change` 或滥用 `!important`。
 
 ### 3.4 三套桌面外壳、分组卡片与设置预览
 
@@ -89,27 +86,28 @@ Channel 1: Outer Shadows  ->  Channel 2: Fill / Blur / Grain  ->  Channel 3: Inn
 - **配方与默认映射**：`SurfaceBaseKind` 包含 `Monolith` 与 `LiquidGlass`；内置 5 套表面配方含 `SurfacePackRecipes.Neumorphism` 与 `LiquidGlass`；`defaultForStyleKit` 映射全部 4 套风格骨架并持久化每套骨架的独立表面记忆。
 - **线性 sRGB 色学与连续曲率圆角**：`SurfaceOpticalMath.kt` 与 Desktop `surfaceLighting.ts` 保持 1:1 同构，使用显式 sRGB 线性混色 `mixSrgb`（规避 Compose `lerp(Color)` 走 Oklab 非线性插值带来的 sRGB 明度钳位偏差），并提供支持四角不对称半径与 RTL 镜像的 G2 连续曲率形状 `ContinuousRoundedCornerShape`。
 
-### 4.2 4 通道渲染原语与 14 槽拓扑合成
+### 4.2 4 通道渲染原语、21 槽主板插口与全模块控件收口
 
-相关源码：[SurfaceSpec.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpec.kt) · [SurfaceStyle.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceStyle.kt) · [SurfaceModifier.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceModifier.kt) · [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) · [MioStyleKit.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt) · [SurfaceSpecPacks.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpecPacks.kt) · [SurfaceEngine.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceEngine.kt)
+相关源码：[SurfaceSpec.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpec.kt) · [SurfaceStyle.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceStyle.kt) · [SurfaceModifier.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceModifier.kt) · [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) · [MioStyleKit.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt) · [SurfaceSpecPacks.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpecPacks.kt) · [SurfaceEngine.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceEngine.kt) · [MioControls.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/MioControls.kt) · [MioSelectionControls.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/MioSelectionControls.kt) · [FocuslessDialog.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/FocuslessDialog.kt)
 
 - **4 通道规格**：`SurfaceSpec` 与 `SurfaceStyle` 承载 `outerShadows`、`innerShadows`、`rimStroke`（`Uniform` / `DirectionalBevel`）及 `Monolith*` / `LiquidGlass*` `ColorSpec`；`SurfaceStyle.untinted()` 同步清零全部 4 通道。
 - **硬件加速修饰符与绘制层序**：
   - `SurfaceModifier.kt` 基于 Compose BOM `2026.11.01` 原生 `Modifier.dropShadow` 与 `Modifier.innerShadow` 封装 `applyOuterShadows`、`applyInnerShadows`、`applyRimStroke`（135° `Brush.linearGradient` 斜面描边；`directionalBevelStroke` 与 `segmentStroke` 均带 `<= 0.5f` / 0dp 早退保护，防止 0dp 折叠态构造退化 `LinearGradient(0,0,0,0)`）；
   - `Modifier.surface` 与 `ViewportClampedGlassSurface` 的 `Dynamic`、`PassthroughTint`、`PreBlurredImage` 三分支统一复用上述三原语；在 `ViewportClampedGlassSurface` 的 `Dynamic` 与 `PreBlurredImage` 分支中，`applyInnerShadows` 挂载于前景内容层 `Box` 而非外层 `Layout`（因 `SimpleInnerShadowNode.draw()` 先于 `drawContent()` 执行，挂在外层会被背景模糊子层遮盖内高光）。
-- **14 槽拓扑与画布辅助方法**：
-  - 包含第 14 槽 `SurfaceSlot.Pill`、`GroupCardVariant`（`Split` / `SingleEtched` / `SingleHairlineInset`）、`CornerCurve`（`Circular` / `Squircle`）及 `shapes.bubbleTailCorner`；内置 `Classic`、`Floating`、`Neumorphism`、`LiquidGlass` 4 套风格骨架；
-  - `SurfaceEngine.isGlass` 同时覆盖 `Glass` 与 `LiquidGlass` 以激活 `kyant.backdrop` 折射；`SurfaceEngine` 同时提供 `isMonolith`、`userBubbleContentColor()` 以及统一 `SettingsClassicTopBar` / `SettingsLayout` / `TopLevelPage` / `HomeScreen` 画布底色的 `pageCanvasColor(fallback)`。
+- **21 槽拓扑与 CPU 控件协议**：
+  - `SurfaceSlot` 涵盖原聊天 14 槽 + 全局主板 7 槽（`Card`、`CardSelected`、`ControlRaised`、`ControlInset`、`DialogSurface`、`DialogInset`、`Badge`）；`MioStyleKit` 声明 `CanvasThemeMode`（`Standard` / `MonolithBase` / `LiquidGlassOled`）与 `MioControlTheme`（`ControlSkin`、`accentIndicatorDot`、`pressFlipsToInset`、`flattenGroupedCards`、`fieldUsesInsetWell`）；
+  - `SurfaceEngine` 提供能力插槽 `suspendsWallpaper`、`pageCanvasColor`、`cardContainerColor`、`dialogContainerColor`、`dividerColor`、`userBubbleContentColor`，消除 `Theme.kt` 及业务层按具体风格 ID 分支；
+  - `client/designsystem` 收口全仓主板控件（`MioSwitch`、`MioButton`、`MioTonalButton`、`MioOutlinedButton`、`MioChip`、`MioSlider`、`MioAlertDialog`、`MioModalBottomSheet`、`SegmentedChoiceRow`、`EditorTextField`、`EntityCard`、`ModelCard`），覆盖 `app/`、全部 24 个 `feature/*`（含桌宠浮窗 `PetTheme` 注入 `styleKit` + `LocalSurfaceEngine`）与全部 `client/*` UI 模块，并由 [style_socket_gate.py](../../tools/style_socket_gate.py)（Gradle `styleSocketGate`）机械守门。
 
 ### 4.3 分组卡片、聊天气泡与 2×2 外观设置网格
 
 - **三态分组卡片（[CardGroup.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/CardGroup.kt) · [CardGroupEntries.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/CardGroupEntries.kt)）**：按 `LocalMioStyleKit.current.shapes.groupCardVariant` 分流：
   - `Split`：保持 2dp 独立条目拼缝；
   - `SingleEtched`：将整组包裹在单个 `Modifier.surface(FoldedBox)` 外凸母板卡片内（外层不裁切外阴影，内层 `clip` 仅裁切点击涟漪），条目间以 2dp 双线蚀刻凹缝分隔；
-  - `SingleHairlineInset`：包裹在超椭圆实底卡片内并以 16dp 缩进的 0.5dp 发丝线分隔（当正交混搭 `engine.isMonolith` 时自动切至 `engine.surface(FoldedBox)` 与蚀刻色发丝线）。
-- **全局画布与平滑过渡（[Theme.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt)）**：`MioTheme` 按 `styleKit.id` 覆写 `background` / `surface`（新拟态使用母板底色，液态玻璃深色模式使用 OLED `#000000` 并将 `surfaceBright` 对齐无色水晶卡片底），同时保持 `surfaceContainer` 与 `surfaceContainerHigh` 原始槽位不变以保证下游色学派生同源，支持 360ms `animatedColorScheme` 明暗与主题过渡。
-- **流程胶囊与气泡尾角（[TurnProcessPill.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/TurnProcessPill.kt) · [ChatTurnPresentation.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/ChatTurnPresentation.kt) · [BubbleParts.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/BubbleParts.kt) · [MessageBodyBubble.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageBodyBubble.kt)）**：`TurnProcessPill` 统一消费 `SurfaceSlot.Pill` + `CircleShape`（新拟态下呈同色外凸小钮配 5dp 指示灯，液态玻璃下呈无色水晶胶囊）；`chatBubbleShape` 读取 `tailCorner = shapes.bubbleTailCorner`（新拟态放宽至 `11.dp`），`UserBodyBubble` 读取 `engine.userBubbleContentColor()`。
-- **壁纸暂挂与 2×2 外观网格（[AssistantBackground.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/background/AssistantBackground.kt) · [SettingsBackgroundScreen.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/SettingsBackgroundScreen.kt) · [VisualStyleSection.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/VisualStyleSection.kt) · [StyleKitWireframeCard.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/StyleKitWireframeCard.kt)）**：`isMonolith` 激活时聊天背景渲染纯母板底色且不改动壁纸存档，背景设置页顶部提示暂挂状态；外观设置页以 2×2 网格绘制 4 套迷你手机线框预览，卡片底色与圆角跟随 `LocalSurfaceEngine` 与 `shapes.shapeFor(...)`。
+  - `SingleHairlineInset`：包裹在超椭圆实底卡片内并以 16dp 缩进的 0.5dp 发丝线分隔（正交混搭时由 `SurfaceSlot.Card` 与 `engine.dividerColor` 统一派发）；成组 `EntityCard` / `ModelCard` 列表统一消费 `MaterialTheme.mioShapes.groupItemSpacing` 留足阴影呼吸距。
+- **全局画布与平滑过渡（[Theme.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt)）**：`MioTheme` 按 `styleKit.canvasThemeMode` 覆写 `background` / `surface`（零具体风格 ID 分支），同时保持 `surfaceContainer` 与 `surfaceContainerHigh` 原始槽位不变以保证下游色学派生同源，支持 360ms `animatedColorScheme` 明暗与主题过渡。
+- **流程胶囊与气泡尾角（[TurnProcessPill.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/TurnProcessPill.kt) · [ChatTurnPresentation.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/ChatTurnPresentation.kt) · [BubbleParts.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/BubbleParts.kt) · [MessageBodyBubble.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageBodyBubble.kt)）**：`TurnProcessPill` 统一消费 `SurfaceSlot.Pill` + `CircleShape` 并按 `controlTheme.accentIndicatorDot` 点亮 5dp 指示灯；`chatBubbleShape` 读取 `tailCorner = shapes.bubbleTailCorner`（新拟态放宽至 `11.dp`），`UserBodyBubble` 读取 `engine.userBubbleContentColor()`。
+- **壁纸暂挂与 2×2 外观网格（[AssistantBackground.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/background/AssistantBackground.kt) · [SettingsBackgroundScreen.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/SettingsBackgroundScreen.kt) · [VisualStyleSection.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/VisualStyleSection.kt) · [StyleKitWireframeCard.kt](../../feature/settings/src/main/java/com/mine/mio/feature/settings/component/StyleKitWireframeCard.kt)）**：`engine.suspendsWallpaper` 为真时聊天背景渲染纯母板底色且不改动壁纸存档，背景设置页顶部提示暂挂状态；外观设置页以 2×2 网格绘制 4 套迷你手机线框预览，卡片底色与圆角跟随 `engine.cardContainerColor(...)` 与 `shapes.shapeFor(...)`。
 
 ---
 
@@ -119,10 +117,10 @@ Channel 1: Outer Shadows  ->  Channel 2: Fill / Blur / Grain  ->  Channel 3: Inn
 
 | 平台 | 测试文件 | 覆盖范围 |
 |---|---|---|
-| Desktop | [opticalSurfaceEngine.test.ts](../../desktop/tests/opticalSurfaceEngine.test.ts) | 5 套预设 + 5 组极端自定义 M3 种子色明度钳位边界、OLED 深色画布、3 套 StyleKit × 内嵌槽零模糊、`borderOpacity=0` 通道 4 退化与 DOM 属性派发 |
-| Desktop | [styleKitDimensionSlots.test.tsx](../../desktop/tests/styleKitDimensionSlots.test.tsx) | 3 套 `kits/*.css` 与 `STYLE_KITS` 的 G1~G7 及 `--mio-density` 1:1 对齐、全仓 `--mio-*`（含 9 槽 `-bg-image`）零悬空引用扫描 |
+| Desktop | [opticalSurfaceEngine.test.ts](../../desktop/tests/opticalSurfaceEngine.test.ts) | 5 套预设 + 5 组极端自定义 M3 种子色明度钳位边界、OLED 深色画布、语义表面校准、合成第 4 套自定义 CPU 套件零特判接入、套件纯引脚表守门 |
+| Desktop | [styleKitDimensionSlots.test.tsx](../../desktop/tests/styleKitDimensionSlots.test.tsx) | 3 套 `kits/*.css` 与 `STYLE_KITS` 的 G1~G7 及 `--mio-density` 1:1 对齐、全仓 `--mio-*` 零悬空引用扫描及 Gate #23/#24 正反例自测 |
 | Desktop | [styleArchitecture.test.tsx](../../desktop/tests/styleArchitecture.test.tsx) | `ShellFrameHost` 三外壳派发、新拟态壁纸非破坏性暂挂与切回恢复、外观页 3 风格卡片与正交混搭级联回归 |
 | Android | [SurfaceOpticalMathTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/theme/style/SurfaceOpticalMathTest.kt) | 极端明暗输入钳位、线性 sRGB 混色、OLED 纯黑画布与 `ContinuousRoundedCornerShape` 轮廓 |
-| Android | [SurfaceEnginePackTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/theme/style/SurfaceEnginePackTest.kt) · [SurfaceSpecPackTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpecPackTest.kt) | 5 套表面包 × 14 槽 × 4 套风格骨架的 4 通道零特判合成、`untinted()` 4 通道清零及 0dp 渐变早退安全 |
-| Android | [CardGroupVariantTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/component/CardGroupVariantTest.kt) | Robolectric SDK 36 下 `Split` / `SingleEtched` / `SingleHairlineInset` 三态渲染、点击交互、正交 `isMonolith` 混搭与 0dp 退化 |
-| Android | [SurfacePackDataStoreTest.kt](../../client/datastore/src/test/java/com/mine/mio/core/datastore/SurfacePackDataStoreTest.kt) | 4 套风格骨架独立表面记忆与出厂默认映射回归 |
+| Android | [SurfaceEnginePackTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/theme/style/SurfaceEnginePackTest.kt) · [SurfaceSpecPackTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpecPackTest.kt) | 5 套表面包 × 21 槽 × 4 套风格骨架的 4 通道零特判合成、`untinted()` 4 通道清零及 0dp 渐变早退安全 |
+| Android | [CardGroupVariantTest.kt](../../client/designsystem/src/test/java/com/mine/mio/core/designsystem/component/CardGroupVariantTest.kt) | Robolectric SDK 36 下三态 `CardGroup`、虚拟第 5 套未注册 CPU 套件驱动全套主板控件热插拔验证与 0dp 退化 |
+| Android | [SurfacePackDataStoreTest.kt](../../client/datastore/src/test/java/com/mine/mio/core/datastore/SurfacePackDataStoreTest.kt) · [test_gates.py](../../tools/test_gates.py) | 4 套风格骨架独立表面记忆回归 + `styleSocketGate`（S1/S2/S3、尾随 Lambda、别名与全限定调用）正反例门禁自测 |

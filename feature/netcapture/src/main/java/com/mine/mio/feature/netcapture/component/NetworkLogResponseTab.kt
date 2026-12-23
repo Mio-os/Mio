@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +27,7 @@ import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.feature.netcapture.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.mine.mio.core.designsystem.component.MioChip
 
 // ── 响应体页签私有尺寸 ──
 private val ResponseSideInset = 16.dp
@@ -184,12 +184,12 @@ private fun ResponseViewSwitch(
         modifier = Modifier.padding(horizontal = ResponseSideInset, vertical = ResponseSwitchVertical),
         horizontalArrangement = Arrangement.spacedBy(ResponseSwitchSpacing),
     ) {
-        FilterChip(
+        MioChip(
             selected = current == ResponseView.Raw,
             onClick = { onSelect(ResponseView.Raw) },
             label = { Text(stringResource(R.string.netcapture_response_view_raw)) },
         )
-        FilterChip(
+        MioChip(
             selected = current == ResponseView.Formatted,
             onClick = { onSelect(ResponseView.Formatted) },
             label = { Text(formattedLabel) },

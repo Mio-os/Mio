@@ -41,8 +41,6 @@ import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.GenerationStats
@@ -50,6 +48,8 @@ import com.mine.mio.core.model.TokenUsage
 import java.util.Locale
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val StatsPopupElevation = 2.dp
 private val StatsPopupPadH = 14.dp
@@ -201,7 +201,7 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
             shape = popupShape,
             tonalElevation = StatsPopupElevation,
             color = Color.Transparent,
-            modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), popupShape),
+            modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, null), popupShape),
         ) {
             // 宽度 = IntrinsicSize.Max（最宽一行的整行宽，一行不折 ⇒ 横向长、纵向窄）
             Column(

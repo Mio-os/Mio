@@ -83,11 +83,7 @@ internal fun StyleKitWireframeCard(
     val shapes = LocalMioStyleKit.current.shapes
     val shape = shapes.shapeFor(shapes.groupOuterCorner)
     val engine = LocalSurfaceEngine.current
-    val containerColor = when {
-        engine.isMonolith -> rememberMonolithColors().base
-        engine.isLiquidGlass -> rememberLiquidGlassColors().sheet
-        else -> solidColor(SchemeColorSlot.SurfaceBright)
-    }
+    val containerColor = engine.cardContainerColor(solidColor(SchemeColorSlot.SurfaceBright))
     val border = BorderStroke(
         width = if (selected) StyleCardSelectedBorder else StyleCardIdleBorder,
         color = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha),

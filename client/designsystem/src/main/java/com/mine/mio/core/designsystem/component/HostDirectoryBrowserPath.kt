@@ -263,7 +263,7 @@ internal fun HostCreateFolderDialog(
     onDismiss: () -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.dir_browser_new_folder)) },
         text = {

@@ -5,8 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import java.time.LocalDateTime
@@ -20,6 +18,8 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 详情页触发参数弹层：按档分发（一次性 = 形态 + 时刻/延迟；每周 = 时刻 + 星期；每 N 轮 = 滚轮）。
 // 确认即写（整组触发器重算落库），取消不动。
@@ -93,18 +93,18 @@ private fun OnceParamDialog(
     }
     val atLabel = stringResource(R.string.automation_trigger_once_at)
     val afterLabel = stringResource(R.string.automation_trigger_once_after)
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.automation_trigger_once)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    FilterChip(
+                    MioChip(
                         selected = byClock,
                         onClick = { byClock = true },
                         label = { Text(atLabel) },
                     )
-                    FilterChip(
+                    MioChip(
                         selected = !byClock,
                         onClick = { byClock = false },
                         label = { Text(afterLabel) },
@@ -150,7 +150,7 @@ private fun WeeklyParamDialog(
 ) {
     var time by remember(form) { mutableStateOf(parsePickerTime(form.weeklyTime)) }
     var days by remember(form) { mutableStateOf(form.weeklyWeekdays) }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.automation_trigger_repeat)) },
         text = {
@@ -164,7 +164,7 @@ private fun WeeklyParamDialog(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                 ) {
                     EveryWeekday.forEach { day ->
-                        FilterChip(
+                        MioChip(
                             selected = day in days,
                             onClick = { days = if (day in days) days - day else days + day },
                             label = { Text(weekdayLabel(day)) },

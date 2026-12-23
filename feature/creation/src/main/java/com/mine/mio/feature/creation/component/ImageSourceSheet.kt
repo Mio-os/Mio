@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -21,6 +20,7 @@ import com.mine.mio.core.model.generation.ImageCreationMode
 import com.mine.mio.feature.creation.CreationLibraryUiState
 import com.mine.mio.feature.creation.CreationSourceRef
 import com.mine.mio.feature.creation.R
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 internal val ImageCreationMode.groupLabel: Int get() = when (this) {
     ImageCreationMode.SIMPLE -> R.string.creation_source_models
@@ -35,7 +35,7 @@ internal fun ImageSourceSheet(state: CreationLibraryUiState, select: (CreationSo
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    ModalBottomSheet(onDismissRequest = dismiss, sheetState = sheetState) {
+    MioModalBottomSheet(onDismissRequest = dismiss, sheetState = sheetState) {
         LazyColumn(contentPadding = PaddingValues(start = Dimens.pageSideInset, end = Dimens.pageSideInset, top = Dimens.spacingS, bottom = Dimens.spacingXl)) {
             item(key = "title", contentType = "title") { Text(stringResource(R.string.creation_select_source), style = MaterialTheme.typography.titleMedium) }
             ImageCreationMode.entries.forEach { mode ->

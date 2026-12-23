@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,12 +27,13 @@ import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.rememberCustomFonts
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 import java.io.File
+import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val previewSectionSpacing = 8.dp
 private val previewCorner = 16.dp
@@ -59,7 +59,7 @@ internal fun FontPreview(latinPath: String, cjkPath: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(previewShape)
-                .surface(solidStyle(SchemeColorSlot.SurfaceBright), previewShape)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape)
                 .padding(previewPadding),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(previewLineSpacing)) {
@@ -96,7 +96,7 @@ internal fun FontSlotGroup(
             supportingContent = { Text(hint) },
             trailingContent = {
                 if (path.isBlank()) {
-                    FilledTonalButton(onClick = onPick) {
+                    MioTonalButton(onClick = onPick) {
                         Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(addIconSize))
                         Spacer(Modifier.width(addLabelSpacing))
                         Text(stringResource(R.string.settings_font_add))

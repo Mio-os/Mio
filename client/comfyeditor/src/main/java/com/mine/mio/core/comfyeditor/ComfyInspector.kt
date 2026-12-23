@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -42,6 +41,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val InspectorMaxHeight = 560.dp
 private val InspectorPortDotSize = 10.dp
@@ -56,7 +56,7 @@ internal fun ComfyInspectorSheet(
     definitions: JsonObject,
 ) {
     val definition = definitions[card.type] as? JsonObject
-    ModalBottomSheet(onDismissRequest = state::closeInspector) {
+    MioModalBottomSheet(onDismissRequest = state::closeInspector) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

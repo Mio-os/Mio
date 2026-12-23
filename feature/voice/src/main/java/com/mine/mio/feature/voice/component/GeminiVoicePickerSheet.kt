@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.component.EntityOptionRow
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.repository.GeminiVoice
 import com.mine.mio.core.model.VoiceProfile
@@ -20,7 +21,7 @@ internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryS
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    ModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Closed) }, sheetState = sheetState) {
+    MioModalBottomSheet(onDismissRequest = { library.dismiss(VoicePanel.Closed) }, sheetState = sheetState) {
         Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingL)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("音色", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

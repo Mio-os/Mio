@@ -8,7 +8,9 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 
 @Composable
-internal fun editorFieldShape(): Shape =
-    RoundedCornerShape(LocalMioStyleKit.current.shapes.mediumCorner)
+internal fun editorFieldShape(): Shape {
+    val shapes = LocalMioStyleKit.current.shapes
+    return shapes.shapeFor(shapes.mediumCorner)
+}
 
 val AppShapes: Shapes = MioStyleKits.Default.shapes.toMaterialShapes()

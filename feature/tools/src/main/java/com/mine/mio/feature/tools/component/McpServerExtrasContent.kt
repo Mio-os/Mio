@@ -1,6 +1,7 @@
 package com.mine.mio.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,11 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +37,10 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.McpPromptArgument
@@ -53,6 +55,9 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val PreviewBoxCorner = 10.dp
 private val PreviewBoxPad = 10.dp
@@ -94,17 +99,17 @@ internal fun McpServerExtrasContent(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-            FilterChip(
+            MioChip(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },
                 label = { Text("提示模板 (${prompts.size})") },
             )
-            FilterChip(
+            MioChip(
                 selected = subTab == 1,
                 onClick = { subTab = 1 },
                 label = { Text("资源 (${resources.size})") },
             )
-            FilterChip(
+            MioChip(
                 selected = subTab == 2,
                 onClick = { subTab = 2 },
                 label = { Text("技能 (${skills.size})") },
@@ -187,7 +192,7 @@ internal fun McpServerExtrasContent(
     }
 
     previewTitle?.let { title ->
-        ModalBottomSheet(onDismissRequest = { previewTitle = null }) {
+        MioModalBottomSheet(onDismissRequest = { previewTitle = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -301,7 +306,7 @@ private fun McpPromptRenderDialog(
     var errText by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(prompt.name) },
         text = {
@@ -324,10 +329,11 @@ private fun McpPromptRenderDialog(
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
                 }
                 renderedText?.let { text ->
-                    Surface(
-                        shape = RoundedCornerShape(PreviewBoxCorner),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
+                    val boxShape = LocalMioStyleKit.current.shapes.shapeFor(PreviewBoxCorner)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), boxShape),
                     ) {
                         Text(
                             text = text,

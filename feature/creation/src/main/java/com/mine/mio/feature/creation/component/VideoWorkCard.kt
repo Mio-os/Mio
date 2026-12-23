@@ -27,8 +27,6 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.VideoGenerationService
@@ -41,6 +39,8 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private const val defaultVideoAspect = 16f / 9f
 
@@ -73,7 +73,7 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
         shape = shape,
         color = Color.Transparent,
     ) {

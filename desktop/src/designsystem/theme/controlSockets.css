@@ -1,0 +1,235 @@
+/* Mio 桌面端标准化控件 CPU 插槽渲染层（消费 tokens.css 引脚变量，零具体风格 ID 分支）
+ * 架构铁律：
+ * - 所有基础控件类一律归入 @layer components，使业务侧 Tailwind 工具类可干净覆写；
+ * - 严禁在本文件裸写非零尺寸像素，所有几何统一消费 --mio-* 全局槽位或 --_* 组件私有变量。
+ */
+
+@layer components {
+  /* 标准化按钮插槽（主按钮 / 次按钮 / 幽灵 / 危险，支持方案 A 外凸按压翻内凹 + 5px LED） */
+  .mio-btn-primary {
+    border: var(--mio-border-hairline) solid var(--mio-btn-primary-border);
+    background-color: var(--mio-btn-primary-bg);
+    background-image: var(--mio-btn-primary-bg-image);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    background-origin: var(--mio-btn-bg-origin);
+    background-clip: var(--mio-btn-bg-clip);
+    color: var(--mio-btn-primary-color);
+    box-shadow: var(--mio-btn-primary-shadow);
+  }
+  .mio-btn-primary::before {
+    content: "";
+    display: var(--mio-btn-primary-dot-display);
+    width: var(--mio-indicator-dot-size);
+    height: var(--mio-indicator-dot-size);
+    border-radius: var(--mio-radius-pill);
+    background-color: var(--mio-accent);
+    flex-shrink: 0;
+  }
+  .mio-btn-primary:active:not(:disabled) {
+    background-image: var(--mio-btn-primary-active-bg-image);
+    box-shadow: var(--mio-btn-primary-active-shadow);
+  }
+  .mio-btn-secondary {
+    border: var(--mio-border-hairline) solid var(--mio-btn-secondary-border);
+    background-color: var(--mio-btn-secondary-bg);
+    background-image: var(--mio-btn-secondary-bg-image);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    background-origin: var(--mio-btn-bg-origin);
+    background-clip: var(--mio-btn-bg-clip);
+    color: var(--mio-btn-secondary-color);
+    box-shadow: var(--mio-btn-secondary-shadow);
+  }
+  .mio-btn-secondary:active:not(:disabled) {
+    background-image: var(--mio-btn-secondary-active-bg-image);
+    box-shadow: var(--mio-btn-secondary-active-shadow);
+  }
+  .mio-btn-ghost {
+    border: var(--mio-border-hairline) solid transparent;
+    background: transparent;
+    color: var(--mio-text-muted);
+  }
+  .mio-btn-danger {
+    border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-danger) 28%, transparent);
+    background: color-mix(in srgb, var(--mio-danger-soft) 72%, transparent);
+    color: var(--mio-danger);
+  }
+  .mio-btn-danger-solid {
+    background: var(--mio-danger);
+    color: var(--mio-danger-fg);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+  }
+
+  /* 桌面窗口控制三键插槽 */
+  .mio-win-btn {
+    color: var(--mio-text-muted);
+  }
+  .mio-win-btn:hover {
+    background-color: var(--mio-win-btn-hover-bg);
+    background-image: var(--mio-win-btn-hover-bg-image);
+    color: var(--mio-win-btn-hover-color);
+  }
+  .mio-win-close {
+    background: color-mix(in srgb, var(--mio-danger-soft) 84%, transparent);
+    color: var(--mio-danger);
+  }
+  .mio-win-close:hover {
+    background: var(--mio-danger);
+    color: var(--mio-danger-fg);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .mio-btn-primary:hover:not(:disabled) {
+      filter: var(--mio-btn-primary-hover-filter);
+      background-color: var(--mio-btn-primary-bg-hover);
+    }
+    .mio-btn-secondary:hover:not(:disabled) {
+      background-color: var(--mio-btn-secondary-bg-hover);
+      border-color: var(--mio-btn-secondary-border-hover);
+    }
+    .mio-btn-ghost:hover:not(:disabled) {
+      background: var(--mio-hover-fill);
+      color: var(--mio-text);
+    }
+    .mio-btn-danger:hover:not(:disabled) {
+      background: var(--mio-danger-soft);
+      border-color: color-mix(in srgb, var(--mio-danger) 48%, transparent);
+    }
+    .mio-btn-danger-solid:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+  }
+
+  /* 触感开关插槽（导轨 + 外凸圆珠 + 可选 5px 状态指示灯） */
+  .mio-tactile-switch {
+    width: var(--mio-switch-w);
+    height: var(--mio-switch-h);
+    padding: var(--mio-switch-pad);
+  }
+  .mio-tactile-switch-thumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mio-switch-thumb-size);
+    height: var(--mio-switch-thumb-size);
+    transform: translateX(0);
+  }
+  .mio-tactile-switch-thumb::after {
+    content: "";
+    display: var(--mio-switch-dot-display);
+    width: var(--mio-indicator-dot-size);
+    height: var(--mio-indicator-dot-size);
+    border-radius: var(--mio-radius-pill);
+    background-color: color-mix(in srgb, var(--mio-text-muted) 35%, transparent);
+    transition: background-color 150ms ease;
+  }
+  .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb {
+    transform: translateX(
+      calc(var(--mio-switch-w) - var(--mio-switch-thumb-size) - var(--mio-switch-pad) * 2)
+    );
+  }
+  .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb::after {
+    background-color: var(--mio-accent);
+  }
+
+  /* 分段控制器插槽（轨道 + 选中浮标 + 可选 5px 状态指示灯） */
+  .mio-segmented-track {
+    border-radius: var(--mio-seg-track-radius);
+    border: var(--mio-border-hairline) solid var(--mio-seg-track-border);
+    background-color: var(--mio-seg-track-bg);
+    padding: var(--mio-seg-track-pad);
+    box-shadow: var(--mio-seg-track-shadow);
+  }
+  .mio-segmented-tab {
+    border-radius: var(--mio-seg-tab-radius);
+  }
+  .mio-segmented-tab[aria-selected="true"] {
+    background-color: var(--mio-seg-tab-active-bg);
+    color: var(--mio-seg-tab-active-color);
+    font-weight: var(--mio-seg-tab-active-weight);
+    box-shadow: var(--mio-seg-tab-active-shadow);
+  }
+  .mio-segmented-tab[aria-selected="true"]::before {
+    content: "";
+    display: var(--mio-seg-dot-display);
+    width: var(--mio-indicator-dot-size);
+    height: var(--mio-indicator-dot-size);
+    border-radius: var(--mio-radius-pill);
+    background-color: var(--mio-accent);
+    flex-shrink: 0;
+  }
+
+  /* 滑条插槽（自动随 CPU 套件切换内凹凹槽 / Apple 紧凑轨 / 常规强调轨） */
+  .mio-slider {
+    --_slider-h: 6px;
+    --_slider-thumb: 16px;
+    --_slider-thumb-offset: -5px;
+    appearance: none;
+    -webkit-appearance: none;
+    height: var(--_slider-h);
+    border-radius: var(--mio-radius-pill);
+    background-color: var(--mio-slider-track-bg);
+    box-shadow: var(--mio-slider-track-shadow);
+    outline: none;
+  }
+  .mio-slider::-webkit-slider-runnable-track {
+    height: var(--_slider-h);
+    border-radius: var(--mio-radius-pill);
+    background-color: var(--mio-slider-track-bg);
+    box-shadow: var(--mio-slider-track-shadow);
+  }
+  .mio-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: var(--_slider-thumb);
+    height: var(--_slider-thumb);
+    margin-top: var(--_slider-thumb-offset);
+    border-radius: var(--mio-radius-pill);
+    border: var(--mio-border-strong) solid var(--mio-slider-thumb-border);
+    background-color: var(--mio-slider-thumb-bg);
+    box-shadow: var(--mio-slider-thumb-shadow);
+    transition: transform var(--mio-press-duration, 160ms) var(--mio-ease-out);
+  }
+  .mio-slider:active:not(:disabled)::-webkit-slider-thumb {
+    transform: scale(0.94);
+  }
+  .mio-slider::-moz-range-track {
+    height: var(--_slider-h);
+    border-radius: var(--mio-radius-pill);
+    background-color: var(--mio-slider-track-bg);
+    box-shadow: var(--mio-slider-track-shadow);
+  }
+  .mio-slider::-moz-range-thumb {
+    width: var(--_slider-thumb);
+    height: var(--_slider-thumb);
+    border-radius: var(--mio-radius-pill);
+    border: var(--mio-border-strong) solid var(--mio-slider-thumb-border);
+    background-color: var(--mio-slider-thumb-bg);
+    box-shadow: var(--mio-slider-thumb-shadow);
+  }
+
+  /* 中性语义徽标插槽 */
+  .mio-badge-neutral {
+    background-color: var(--mio-badge-neutral-bg);
+    box-shadow: var(--mio-badge-neutral-shadow);
+  }
+
+  /* 移动 Web 底部胶囊导航选中态插槽 */
+  .mio-mobile-nav-active {
+    background-color: var(--mio-mobile-nav-active-bg);
+    color: var(--mio-mobile-nav-active-color);
+    box-shadow: var(--mio-mobile-nav-active-shadow);
+  }
+
+  @media (pointer: coarse) {
+    .mio-tactile-switch {
+      position: relative;
+    }
+    .mio-tactile-switch::after {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * var(--mio-space-compact)) calc(-1 * var(--mio-space-sm));
+    }
+  }
+}

@@ -7,24 +7,24 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -33,8 +33,10 @@ import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.ControlSkin
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
@@ -61,77 +63,83 @@ fun ModelCard(
     isLast: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val kit = LocalMioStyleKit.current
+    val shapes = kit.shapes
+    val engine = LocalSurfaceEngine.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-        label = "ModelCardTopCorner",
-    )
-    val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-        label = "ModelCardBottomCorner",
-    )
-    val shape = RoundedCornerShape(
-        topStart = topCorner,
-        topEnd = topCorner,
-        bottomStart = bottomCorner,
-        bottomEnd = bottomCorner,
-    )
-    Card(
-        // 填充归 surface 收口：选中态 = primaryContainer、常态 = surfaceBright（状态派发，D18）
-        shape = shape,
+    val shape = if (kit.controlTheme.flattenGroupedCards) {
+        shapes.shapeFor(shapes.groupOuterCorner)
+    } else {
+        val topCorner by animateDpAsState(
+            targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+            label = "ModelCardTopCorner",
+        )
+        val bottomCorner by animateDpAsState(
+            targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
+            label = "ModelCardBottomCorner",
+        )
+        RoundedCornerShape(
+            topStart = topCorner,
+            topEnd = topCorner,
+            bottomStart = bottomCorner,
+            bottomEnd = bottomCorner,
+        )
+    }
+    val cardSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
+    val contentColor = when {
+        selected && kit.controlTheme.skin == ControlSkin.Material -> MaterialTheme.colorScheme.onPrimaryContainer
+        selected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 Row clip(shape) 承载点击与涟漪
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .surface(
-                solidStyle(if (selected) SchemeColorSlot.PrimaryContainer else SchemeColorSlot.SurfaceBright),
-                shape,
-            ),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Transparent,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                            else MaterialTheme.colorScheme.onSurface,
-        ),
+            .surface(engine.surface(cardSlot, null), shape),
     ) {
-        // 点击走 M3 标准 combinedClickable：抬手即回调 + 涟漪同帧上屏；
-        // 别改回「双击手势层」——非空 onDoubleTap 会把单击压满一个双击窗口才回调
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .combinedClickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                )
-                .padding(horizontal = Dimens.entityCardPadding, vertical = ModelCardPaddingV),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 品牌 logo 匹配用 wire 名（"gpt-4o"），id 已是 UUID 无品牌信息
-            EntityIcon(name = model.wireId, type = BrandIconType.Model)
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(ModelCardNameToSubtitleGap),
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            // 点击走 M3 标准 combinedClickable：抬手即回调 + 涟漪同帧上屏；
+            // 别改回「双击手势层」——非空 onDoubleTap 会把单击压满一个双击窗口才回调
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                    )
+                    .padding(horizontal = Dimens.entityCardPadding, vertical = ModelCardPaddingV),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ScrollableSingleLineText(
-                    text = model.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                ModelSubtitleText(model = model)
-            }
-            // 行尾插槽优先（如可用模型挑选器的 +/✓ 图标）；未提供时回落到三点设置钮
-            if (trailing != null) {
-                trailing()
-            } else if (onOpenSettings != null) {
-                Icon(
-                    imageVector = AppIcons.More_Vertical,
-                    contentDescription = stringResource(R.string.model_card_settings),
-                    modifier = Modifier
-                        .size(ModelCardSettingsSize)
-                        .clickable(onClick = onOpenSettings),
-                )
+                // 品牌 logo 匹配用 wire 名（"gpt-4o"），id 已是 UUID 无品牌信息
+                EntityIcon(name = model.wireId, type = BrandIconType.Model)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(ModelCardNameToSubtitleGap),
+                ) {
+                    ScrollableSingleLineText(
+                        text = model.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    ModelSubtitleText(model = model)
+                }
+                // 行尾插槽优先（如可用模型挑选器的 +/✓ 图标）；未提供时回落到三点设置钮
+                if (trailing != null) {
+                    trailing()
+                } else if (onOpenSettings != null) {
+                    Icon(
+                        imageVector = AppIcons.More_Vertical,
+                        contentDescription = stringResource(R.string.model_card_settings),
+                        modifier = Modifier
+                            .size(ModelCardSettingsSize)
+                            .clickable(onClick = onOpenSettings),
+                    )
+                }
             }
         }
     }

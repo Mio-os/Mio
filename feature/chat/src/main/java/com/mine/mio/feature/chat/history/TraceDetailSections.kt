@@ -44,8 +44,6 @@ import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
@@ -61,6 +59,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private const val SyncJsonFormatThreshold = 4_000
 private val DetailCardCorner = 20.dp
@@ -230,7 +230,7 @@ private fun DetailFlatCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
             .border(DetailCardBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(horizontal = DetailCardPadH, vertical = DetailCardPadV),
     ) {
@@ -300,7 +300,7 @@ private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> U
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
                 .border(DetailCardBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape),
         ) {
             rawEvents.forEachIndexed { index, raw ->

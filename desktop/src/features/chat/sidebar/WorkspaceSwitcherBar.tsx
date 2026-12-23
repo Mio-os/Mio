@@ -385,7 +385,7 @@ export function WorkspaceSwitcherBar({
                                 setEditingId(null);
                               }
                             }}
-                            className="w-full rounded-mio-sm border border-[var(--mio-accent)] bg-[var(--mio-surface)] px-2 py-0.5 text-mio-base text-[var(--mio-text)] outline-none"
+                            className="mio-field w-full border-[var(--mio-accent)] px-2 py-0.5 text-mio-base"
                           />
                         ) : (
                           <>

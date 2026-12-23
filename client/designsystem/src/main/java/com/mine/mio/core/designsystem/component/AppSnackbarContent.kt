@@ -118,7 +118,7 @@ internal fun SnackbarDetailDialog(
         AppSnackbarType.Success -> R.string.snackbar_detail_title_success
         AppSnackbarType.Error -> R.string.snackbar_detail_title_error
     }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(

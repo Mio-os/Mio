@@ -30,6 +30,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,6 +55,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.ColorMode
@@ -74,12 +81,26 @@ private val InputSpinnerStroke = 2.dp
 @Composable
 internal fun PetTheme(settings: SettingsRepository, content: @Composable () -> Unit) {
     val theme by settings.themeSettings.collectAsStateWithLifecycle(settings.themeSettingsSnapshot())
+    val effect by settings.effectSettings.collectAsStateWithLifecycle(settings.effectSettingsSnapshot())
     val dark = when (theme.colorMode) {
         ColorMode.System -> isSystemInDarkTheme()
         ColorMode.Dark -> true
         ColorMode.Light -> false
     }
-    MioTheme(theme.themeId, dark, theme.dynamicColor, theme.customThemes, content = content)
+    val styleKit = rememberMioStyleKit(styleKitId = effect.styleKitId)
+    MioTheme(
+        themeId = theme.themeId,
+        darkTheme = dark,
+        dynamicColor = theme.dynamicColor,
+        customThemes = theme.customThemes,
+        scrollBounce = effect.scrollBounce,
+        styleKit = styleKit,
+    ) {
+        CompositionLocalProvider(
+            LocalSurfaceEngine provides rememberSurfaceEngine(effect.activeSurfacePack(), styleKit),
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -91,10 +112,13 @@ internal fun PetCard(
     onBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    val shapes = LocalMioStyleKit.current.shapes
+    val cardShape = shapes.shapeFor(shapes.largeCorner)
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(cardStyle, cardShape),
     ) {
         val body = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
         Column(
@@ -157,13 +181,12 @@ internal fun PetInputCard(
             if (requester.requestFocus()) keyboard?.show()
         }
     }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(InputCapsuleCorner),
-        color = scheme.surfaceContainerHigh,
-        tonalElevation = InputCapsuleElevation,
-        shadowElevation = InputCapsuleElevation,
-        border = BorderStroke(InputCapsuleBorderWidth, scheme.outlineVariant.copy(alpha = 0.5f)),
+    val capsuleShape = RoundedCornerShape(InputCapsuleCorner)
+    val capsuleStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .surface(capsuleStyle, capsuleShape),
     ) {
         Column(
             modifier = Modifier

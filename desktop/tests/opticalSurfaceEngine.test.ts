@@ -3,17 +3,21 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   applyMioThemeToDocument,
+  applyStyleKitToDocument,
   buildComposedSlotCssVars,
   buildSurfaceMaterialPack,
   composeSurfacePack,
   deriveLiquidGlassPalette,
   deriveMonolithPalette,
   generateM3Palette,
+  resolveSemanticSurfaceVars,
   resolveStyleKit,
   resolveSurfaceMaterialPack,
   STYLE_KIT_LIST,
+  STYLE_KITS,
   SURFACE_SLOTS,
   THEME_PRESET_LIST,
+  type StyleKitDefinition,
   type SurfacePackRecipe,
 } from "@/designsystem";
 
@@ -149,8 +153,13 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(root.dataset.shellVariant).toBe("monolith_slab");
     expect(root.dataset.groupCard).toBe("single_etched");
     expect(root.dataset.cornerCurve).toBe("circular");
+    expect(root.dataset.canvasTheme).toBe("monolith_base");
     expect(root.dataset.surfaceCanvas).toBe("monolith");
-    expect(root.style.getPropertyValue("--mio-neu-base")).toMatch(/^#[0-9A-F]{6}$/);
+    const neuBase = root.style.getPropertyValue("--mio-neu-base");
+    expect(neuBase).toMatch(/^#[0-9A-F]{6}$/);
+    expect(root.style.getPropertyValue("--mio-bg")).toBe(neuBase);
+    expect(root.style.getPropertyValue("--mio-surface")).toBe(neuBase);
+    expect(root.style.getPropertyValue("--mio-surface-container")).toBe(neuBase);
     expect(root.style.getPropertyValue("--mio-slot-bg-clip")).toBe("padding-box, border-box");
     expect(root.style.getPropertyValue("--mio-user-bubble-fg")).toBe("var(--mio-text)");
 
@@ -167,12 +176,49 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(root.dataset.shellVariant).toBe("floating_islands");
     expect(root.dataset.groupCard).toBe("single_hairline_inset");
     expect(root.dataset.cornerCurve).toBe("squircle");
+    expect(root.dataset.canvasTheme).toBe("liquid_glass_oled");
     expect(root.style.getPropertyValue("--mio-lg-canvas")).toBe("#000000");
+    expect(root.style.getPropertyValue("--mio-bg")).toBe("#000000");
     expect(root.style.getPropertyValue("--mio-slot-bg-clip")).toBe("border-box");
     expect(root.style.getPropertyValue("--mio-user-bubble-fg")).toBe("var(--mio-accent-fg)");
   });
 
-  it("CSS 防回归守门：surfaces.css 槽位禁写 position: relative，两套新套件 CSS 必清零 Tailwind v4 divide-y 底边", () => {
+  it("CPU 插槽热插拔证明：语义表面校准器 + 虚拟第 4 套自定义 CPU 风格零特判接入全栈管线", () => {
+    const claudeLight = THEME_PRESET_LIST[0].light;
+    const claudeDark = THEME_PRESET_LIST[0].dark;
+
+    // 1. 标准模式原样透传，零回归
+    const std = resolveSemanticSurfaceVars(claudeLight, false, "ambient", "standard");
+    expect(std.bg).toBe(claudeLight.bg);
+    expect(std.surface).toBe(claudeLight.surface);
+
+    // 2. 正交混搭：liquid_glass_oled 骨相 + monolith 材质时，monolith 同色母板胜出
+    const mixed = resolveSemanticSurfaceVars(claudeDark, true, "monolith", "liquid_glass_oled");
+    const expectedNeu = deriveMonolithPalette(claudeDark, true);
+    expect(mixed.bg).toBe(expectedNeu.base);
+    expect(mixed.surface).toBe(expectedNeu.base);
+    expect(mixed.surfaceContainer).toBe(expectedNeu.base);
+
+    // 3. 合成未注册的第 4 套自定义 CPU StyleKit，直接驱动 DOM 属性与表面合成器
+    const syntheticCpuKit = {
+      ...STYLE_KITS.mio_neumorphism,
+      id: "custom_ceramic_cpu" as unknown as StyleKitDefinition["id"],
+      label: "陶瓷微浮雕 CPU",
+      canvasThemeMode: "monolith_base" as const,
+    };
+    applyStyleKitToDocument(syntheticCpuKit);
+    expect(document.documentElement.dataset.styleKit).toBe("custom_ceramic_cpu");
+    expect(document.documentElement.dataset.canvasTheme).toBe("monolith_base");
+    const composed = composeSurfacePack(
+      resolveSurfaceMaterialPack("neumorphism", false),
+      syntheticCpuKit,
+    );
+    expect(composed.suspendsWallpaper).toBe(true);
+    expect(composed.slots.card.bg).toBe("var(--mio-neu-base)");
+    expect(composed.slots.inset.shadow).toBe("var(--mio-neu-shadow-inset)");
+  });
+
+  it("CSS 防回归守门：surfaces.css 槽位禁写 position: relative，两套套件 CSS 为纯 CPU 引脚表且清零 divide-y 底边", () => {
     const themeDir = path.resolve(__dirname, "../src/designsystem/theme");
     const surfacesCss = fs.readFileSync(path.join(themeDir, "surfaces.css"), "utf8");
     const neuCss = fs.readFileSync(path.join(themeDir, "kits/mio-neumorphism.css"), "utf8");
@@ -189,14 +235,21 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(lgCss).toContain(".mio-group-divided > :not(:last-child)");
     expect(lgCss).toContain("border-bottom: 0;");
 
-    // 正交级联守门：monolith 画布与不透明浮层规则必须位于 mio_liquid_glass 之后，
+    // 纯 CPU 引脚表守门：套件 CSS 不再侵入具体控件类名（全部经 controls.css / controlSockets.css 消费 --mio-* 引脚）
+    for (const kitCss of [neuCss, lgCss]) {
+      expect(kitCss).not.toMatch(
+        /:root\[data-style-kit="[^"]+"\]\s+\.mio-(?:btn-|field|select-field|number-field|tactile-switch|segmented-|choice-chip|win-btn|modal-surface)/,
+      );
+    }
+
+    // 正交级联守门：monolith 画布与不透明浮层规则必须位于 liquid_glass_oled 之后，
     // 保证混搭 LiquidGlass 骨相 + 一体压模材质时母板底色仍胜出
-    const lgCanvasIdx = surfacesCss.indexOf(':root[data-style-kit="mio_liquid_glass"] .mio-bg-canvas');
+    const lgCanvasIdx = surfacesCss.indexOf(':root[data-canvas-theme="liquid_glass_oled"] .mio-bg-canvas');
     const monoCanvasIdx = surfacesCss.indexOf(':root[data-surface-canvas="monolith"] .mio-bg-canvas');
     expect(lgCanvasIdx).toBeGreaterThan(-1);
     expect(monoCanvasIdx).toBeGreaterThan(lgCanvasIdx);
 
-    const lgOpaqueIdx = surfacesCss.indexOf(':root[data-style-kit="mio_liquid_glass"] .mio-surface-opaque');
+    const lgOpaqueIdx = surfacesCss.indexOf(':root[data-canvas-theme="liquid_glass_oled"] .mio-surface-opaque');
     const monoOpaqueIdx = surfacesCss.indexOf(':root[data-surface-canvas="monolith"] .mio-surface-opaque');
     expect(lgOpaqueIdx).toBeGreaterThan(-1);
     expect(monoOpaqueIdx).toBeGreaterThan(lgOpaqueIdx);

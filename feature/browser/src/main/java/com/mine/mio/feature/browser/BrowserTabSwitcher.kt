@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.browser.BrowserTabPreview
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -51,6 +54,7 @@ import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioTonalButton
 
 private val ActiveBorderWidth = 2.dp
 private val SwitcherTopBarHeight = 48.dp
@@ -87,7 +91,7 @@ internal fun BrowserTabSwitcher(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                FilledTonalButton(
+                MioTonalButton(
                     onClick = onNewTab,
                     contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = 0.dp),
                     modifier = Modifier.height(SwitcherNewTabHeight),
@@ -147,16 +151,10 @@ private fun ChromeTabGridCard(
 ) {
     val host = formatDisplayAddress(tab.url)
     val title = tab.title.ifBlank { host.ifBlank { stringResource(R.string.browser_tab_untitled) } }
-    val container = if (active) {
-        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val border = if (active) {
-        BorderStroke(ActiveBorderWidth, MaterialTheme.colorScheme.primary)
-    } else {
-        BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-    }
+    val cardShape = LocalMioStyleKit.current.shapes.shapeFor(BrowserWindowDimens.tabCardCorner)
+    val cardStyle = LocalSurfaceEngine.current.surface(
+        if (active) SurfaceSlot.CardSelected else SurfaceSlot.Card,
+    )
     val thumbShape = RoundedCornerShape(
         topStart = BrowserWindowDimens.tabThumbTopCorner,
         topEnd = BrowserWindowDimens.tabThumbTopCorner,
@@ -164,15 +162,17 @@ private fun ChromeTabGridCard(
         bottomEnd = BrowserWindowDimens.tabThumbBottomCorner,
     )
 
-    Surface(
-        shape = RoundedCornerShape(BrowserWindowDimens.tabCardCorner),
-        color = container,
-        border = border,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick),
+            .surface(cardStyle, cardShape),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .clickable(role = Role.Button, onClick = onClick),
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

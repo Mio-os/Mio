@@ -35,8 +35,9 @@ import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 
@@ -111,11 +112,13 @@ private fun CompactFieldDecoration(
     textStyle: TextStyle,
     innerTextField: @Composable () -> Unit,
 ) {
-    // 底盒填充归 surface 收口（surfaceContainer 纯色槽）；持焦描边是交互态，仍走 M3 border
+    val fieldShape = LocalMioStyleKit.current.shapes.shapeFor(Dimens.compactFieldCorner)
+    val engine = LocalSurfaceEngine.current
+    // 底盒填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（纯新拟态呈内凹槽）；持焦描边走交互态边框
     Surface(
-        shape = CompactFieldShape,
+        shape = fieldShape,
         color = Color.Transparent,
-        modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainer), CompactFieldShape),
+        modifier = Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), fieldShape),
         border = if (focused) {
             BorderStroke(CompactFieldFocusBorderWidth, MaterialTheme.colorScheme.primary)
         } else {

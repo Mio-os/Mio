@@ -15,7 +15,7 @@ import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipes
 
 // 全局界面骨相（StyleKit · 三层正交架构第 1 层：骨相 × 面料 × 色彩，与桌面端 styleKits.ts 契约同构）：
-// 骨相完整接管页面骨架形态（经典折叠顶栏 vs 透明悬浮大标题）、圆角/分组几何与 14 槽空间拓扑（投影 + 透光权限）。
+// 骨相 = 可热插拔「CPU 风格包」，完整接管页面骨架形态、画布色域协议、控件协议、圆角/分组几何与 21 槽空间拓扑。
 
 enum class MioPageChrome {
     /** 经典折叠顶栏骨架 */
@@ -24,6 +24,38 @@ enum class MioPageChrome {
     /** 透明悬浮大标题 + 全出血穿行骨架 */
     Floating,
 }
+
+/** 交互控件物理皮肤协议（主板按此协议渲染开关/分段/按钮/芯片/输入框/滑块，严禁按具体风格 ID 分支）。 */
+enum class ControlSkin {
+    /** 标准 Material 3 交互控件 */
+    Material,
+
+    /** 哑光同色一体压模硬件控件（外凸按压翻内凹 + 5dp LED 指示点 + 内凹输入槽） */
+    TactileMonolith,
+
+    /** Apple HIG 无色光学水晶与清爽实底控件（超椭圆曲率 + 0.5dp 发丝线） */
+    LiquidCrystal,
+}
+
+/** 画布主题色域覆盖协议（供 `MioTheme` 零特判应用，绝不在 `Theme.kt` 写 `when (styleKit.id)`）。 */
+enum class CanvasThemeMode {
+    Standard,
+    MonolithBase,
+    LiquidGlassOled,
+}
+
+@Immutable
+data class MioControlTheme(
+    val skin: ControlSkin = ControlSkin.Material,
+    /** 是否在主按钮/激活胶囊/开关圆珠/选中芯片点亮 5dp 主题色实体指示灯（方案 A） */
+    val accentIndicatorDot: Boolean = false,
+    /** 按下可点外凸控件时是否瞬间翻转为内凹态 */
+    val pressFlipsToInset: Boolean = false,
+    /** 成组列表卡是否保持全圆角与呼吸间距以防相邻外阴影碰撞 */
+    val flattenGroupedCards: Boolean = false,
+    /** 输入框是否采用内凹物理槽（标签外置顶部防切割内阴影） */
+    val fieldUsesInsetWell: Boolean = false,
+)
 
 enum class SurfaceTranslucency {
     /** 允许消费玻璃面料的实时模糊透光（仍受嵌套玻璃保护降级约束） */
@@ -155,6 +187,8 @@ data class MioStyleKit(
     val icons: MioStyleIcons = MioStyleIcons(),
     val controls: MioStyleControls = MioStyleControls(),
     val borders: MioStyleBorders = MioStyleBorders(),
+    val canvasThemeMode: CanvasThemeMode = CanvasThemeMode.Standard,
+    val controlTheme: MioControlTheme = MioControlTheme(),
     val surfaceCapabilities: MioStyleSurfaceCapabilities,
     val slotTopology: Map<SurfaceSlot, SurfaceSlotTopology>,
 ) {
@@ -177,6 +211,13 @@ private val DefaultSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
     SurfaceSlot.FoldedBox to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Full),
     SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
     SurfaceSlot.Pill to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Full),
+    SurfaceSlot.Card to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.CardSelected to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ControlRaised to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ControlInset to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.DialogSurface to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.DialogInset to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Badge to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
 )
 
 private val NeumorphismSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
@@ -194,6 +235,13 @@ private val NeumorphismSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = map
     SurfaceSlot.FoldedBox to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
     SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
     SurfaceSlot.Pill to SurfaceSlotTopology(SurfaceElevation.Pill, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Card to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.CardSelected to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ControlRaised to SurfaceSlotTopology(SurfaceElevation.Pill, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ControlInset to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.DialogSurface to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
+    SurfaceSlot.DialogInset to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Badge to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
 )
 
 private val LiquidGlassSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
@@ -211,6 +259,13 @@ private val LiquidGlassSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = map
     SurfaceSlot.FoldedBox to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
     SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
     SurfaceSlot.Pill to SurfaceSlotTopology(SurfaceElevation.Pill, SurfaceTranslucency.Full),
+    SurfaceSlot.Card to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.CardSelected to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ControlRaised to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ControlInset to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.DialogSurface to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
+    SurfaceSlot.DialogInset to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Badge to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
 )
 
 private val NeumorphismShapes = MioStyleShapes(
@@ -300,6 +355,14 @@ object MioStyleKits {
         pageChrome = MioPageChrome.Classic,
         shapes = NeumorphismShapes,
         spacing = MioStyleSpacing(pageSideInset = 16.dp),
+        canvasThemeMode = CanvasThemeMode.MonolithBase,
+        controlTheme = MioControlTheme(
+            skin = ControlSkin.TactileMonolith,
+            accentIndicatorDot = true,
+            pressFlipsToInset = true,
+            flattenGroupedCards = true,
+            fieldUsesInsetWell = true,
+        ),
         surfaceCapabilities = MioStyleSurfaceCapabilities(
             defaultPresetId = SurfacePackRecipes.ID_NEUMORPHISM,
             supportedKinds = listOf(SurfaceBaseKind.Monolith),
@@ -313,6 +376,14 @@ object MioStyleKits {
         description = "无色水晶折射悬浮栏、超椭圆连续圆角与 0.5dp 发丝分组",
         pageChrome = MioPageChrome.Floating,
         shapes = LiquidGlassShapes,
+        canvasThemeMode = CanvasThemeMode.LiquidGlassOled,
+        controlTheme = MioControlTheme(
+            skin = ControlSkin.LiquidCrystal,
+            accentIndicatorDot = false,
+            pressFlipsToInset = false,
+            flattenGroupedCards = false,
+            fieldUsesInsetWell = false,
+        ),
         surfaceCapabilities = MioStyleSurfaceCapabilities(
             defaultPresetId = SurfacePackRecipes.ID_LIQUID_GLASS,
             supportedKinds = LiquidGlassSurfaceKinds,

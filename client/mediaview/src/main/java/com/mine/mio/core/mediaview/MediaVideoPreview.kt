@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +51,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.log.MineLog
@@ -60,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import com.mine.mio.core.designsystem.component.MioSlider
 
 private val VideoDialogCorner = 16.dp
 private val VideoSurfaceCorner = 12.dp
@@ -134,12 +135,11 @@ fun MediaVideoPreview(file: File, close: () -> Unit) {
         onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
+        AppDialogSurface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Dimens.pageSideInset),
             shape = RoundedCornerShape(VideoDialogCorner),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Column(
                 modifier = Modifier.padding(Dimens.spacingM),
@@ -222,7 +222,7 @@ private fun VideoControlsBar(
     val safeDuration = durationMs.coerceAtLeast(1L)
     val fraction = (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     Column {
-        Slider(
+        MioSlider(
             value = fraction,
             onValueChange = { onSeek((it * safeDuration).toLong()) },
             onValueChangeFinished = onSeekFinished,

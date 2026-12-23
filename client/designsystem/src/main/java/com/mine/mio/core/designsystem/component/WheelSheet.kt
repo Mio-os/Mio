@@ -17,13 +17,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -49,7 +49,7 @@ private val wheelHighlightRadius = 14.dp
 private val wheelHighlightPadH = 40.dp
 
 // 「密码锁式」滚轮底部弹层（通用）：可滚动选项列 + 中央高亮条，带惯性与整数项对齐
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WheelSheet(
     title: String,
@@ -78,7 +78,7 @@ fun WheelSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = title,
@@ -93,7 +93,7 @@ fun WheelSheet(
                 flingBehavior = snapBehavior,
                 selectedIndex = selectedIndex,
             )
-            Button(
+            MioButton(
                 onClick = { onConfirm(selectedIndex) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,14 +120,13 @@ private fun Wheel(
             .height(wheelViewportHeight),
         contentAlignment = Alignment.Center,
     ) {
-        // 中央高亮条（选中项背后的圆角色块）
+        // 中央高亮条（选中项背后的圆角色块，走 CPU 插槽 SurfaceSlot.ControlInset）
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = wheelHighlightPadH)
                 .height(wheelItemHeight)
-                .clip(RoundedCornerShape(wheelHighlightRadius))
-                .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(wheelHighlightRadius)),
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), RoundedCornerShape(wheelHighlightRadius)),
         )
         LazyColumn(
             state = listState,
@@ -167,10 +166,10 @@ private fun WheelItem(label: String, selected: Boolean) {
     }
 }
 
-// 顶部/底部渐隐遮罩：让选项淡入淡出到弹层底色，模拟滚轮桶型
+// 顶部/底部渐隐遮罩：让选项淡入淡出到弹层底色，自动匹配当前 StyleKit 弹层底色
 @Composable
 private fun BoxScope.FadeMask(atTop: Boolean) {
-    val sheetColor = solidColor(SchemeColorSlot.SurfaceContainerLow)
+    val sheetColor = LocalSurfaceEngine.current.dialogContainerColor(solidColor(SchemeColorSlot.SurfaceContainerLow))
     val brush = if (atTop) {
         Brush.verticalGradient(listOf(sheetColor, sheetColor.copy(alpha = 0f)))
     } else {

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -41,6 +40,7 @@ import com.mine.mio.feature.chat.attachments.AttachmentFileIcon
 import com.mine.mio.feature.chat.attachments.InAppFile
 import com.mine.mio.feature.chat.attachments.attachmentFileSubtitle
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioButton
 
 private val PickerEmptyPadV = 32.dp
 private val PickerCheckBadgeSize = 22.dp
@@ -125,7 +125,7 @@ internal fun InAppFilesPicker(
             }
         }
         Spacer(Modifier.height(inAppPickerConfirmTopGap))
-        Button(
+        MioButton(
             onClick = {
                 val picked = files.filter { selected[it.part.urlKey()] == true }.map { it.part }
                 if (picked.isNotEmpty()) onConfirm(picked)

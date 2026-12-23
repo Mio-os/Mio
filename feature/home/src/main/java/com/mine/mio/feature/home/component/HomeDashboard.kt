@@ -27,8 +27,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ShimmerBox
 import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantUsageSummary
@@ -45,6 +43,8 @@ import com.mine.mio.feature.home.HomeTrendWindow
 import com.mine.mio.feature.home.HomeUiState
 import com.mine.mio.feature.home.R
 import com.mine.mio.feature.home.homeBottomBarTotalInset
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val nodeBadgeDotSize = 7.dp
 private val nodeBadgeGap = 6.dp
@@ -129,7 +129,7 @@ private fun HomeNodeBadge(
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null), CircleShape)
             .border(nodeBadgeBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
             .padding(horizontal = nodeBadgePadH, vertical = nodeBadgePadV),
         verticalAlignment = Alignment.CenterVertically,

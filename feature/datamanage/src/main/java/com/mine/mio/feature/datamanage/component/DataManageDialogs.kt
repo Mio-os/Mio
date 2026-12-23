@@ -3,7 +3,6 @@ package com.mine.mio.feature.datamanage.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -20,6 +19,7 @@ import com.mine.mio.feature.datamanage.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 @Composable
 fun ExportConfirmDialog(
@@ -27,7 +27,7 @@ fun ExportConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.datamanage_export_confirm_title)) },
         text = {
@@ -59,7 +59,7 @@ fun ImportPreviewDialog(
 ) {
     val manifest = inspection.manifest
     val size = manifest.sections.sumOf { it.bytes }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.datamanage_import_preview_title)) },
         text = {
@@ -100,7 +100,7 @@ fun ProgressDialog(
         is DataBackupProgress.Snapshot -> stringResource(R.string.datamanage_progress_snapshot, progress.section)
         is DataBackupProgress.Packing -> stringResource(R.string.datamanage_progress_packing)
     }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = {},
         title = {
             Text(
@@ -136,7 +136,7 @@ fun RestartDialog(
     canRestartLocalApp: Boolean = true,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = {},
         title = { Text(stringResource(R.string.datamanage_restart_title)) },
         text = { Text(message ?: stringResource(R.string.datamanage_restart_message)) },

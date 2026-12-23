@@ -3,9 +3,6 @@ package com.mine.mio.feature.assistant
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -17,6 +14,9 @@ import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.feature.assistant.R
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 列表三点操作：复制 / 导出 / 删除；默认助手不显示删除。
 @Composable
@@ -66,7 +66,7 @@ internal fun AssistantCreateDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.assistant_create)) },
         text = {
@@ -78,10 +78,10 @@ internal fun AssistantCreateDialog(
                 )
                 // 左 PNG 右 JSON，各带 MIME 过滤
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    Button(onClick = { onImportClick("image/png") }, modifier = Modifier.weight(1f)) {
+                    MioButton(onClick = { onImportClick("image/png") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.assistant_import_png))
                     }
-                    OutlinedButton(onClick = { onImportClick("application/json") }, modifier = Modifier.weight(1f)) {
+                    MioOutlinedButton(onClick = { onImportClick("application/json") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.assistant_import_json))
                     }
                 }

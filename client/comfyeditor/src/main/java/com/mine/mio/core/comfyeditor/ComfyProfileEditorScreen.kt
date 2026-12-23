@@ -15,6 +15,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.mio.core.comfy.*
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 import com.mine.mio.core.designsystem.component.ProfileChoiceRow
 import com.mine.mio.core.designsystem.component.ProfileConnectionSection
 import com.mine.mio.core.designsystem.component.ProfileTemplatePath
@@ -150,7 +151,7 @@ private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, vid
     var prompt by remember(doc.parameters) { mutableStateOf("") }
     var fields by remember(doc.parameters) { mutableStateOf(emptyMap<String, String>()) }
     var message by remember { mutableStateOf("") }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = { if (!running) onDismiss() },
         title = { Text("测试当前配置") },
         text = {

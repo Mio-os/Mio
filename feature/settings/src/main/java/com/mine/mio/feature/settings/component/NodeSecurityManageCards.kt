@@ -5,11 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.NodeApiToken
@@ -29,6 +26,9 @@ import com.mine.mio.core.model.NodeAuthSession
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 @Composable
 internal fun NodeSecurityTokensCard(
@@ -71,8 +71,8 @@ internal fun NodeSecurityTokensCard(
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                            Button(onClick = { onCopyText("mio_pat", createdTokenPlain) }) { Text("复制令牌") }
-                            OutlinedButton(onClick = onDismissCreatedToken) { Text("我已保存") }
+                            MioButton(onClick = { onCopyText("mio_pat", createdTokenPlain) }) { Text("复制令牌") }
+                            MioOutlinedButton(onClick = onDismissCreatedToken) { Text("我已保存") }
                         }
                     }
                 },
@@ -84,26 +84,24 @@ internal fun NodeSecurityTokensCard(
                     modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingXs),
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
-                    OutlinedTextField(
+                    EditorTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("设备名称") },
-                        singleLine = true,
+                        label = "设备名称",
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    EditorTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("确认管理员密码") },
-                        singleLine = true,
+                        label = "确认管理员密码",
                         enabled = !busy,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
                         listOf(null to "永不过期", 30 to "30 天", 90 to "90 天", 365 to "1 年").forEach { (days, label) ->
-                            FilterChip(
+                            MioChip(
                                 selected = expiryDays == days,
                                 onClick = { expiryDays = days },
                                 enabled = !busy,
@@ -111,7 +109,7 @@ internal fun NodeSecurityTokensCard(
                             )
                         }
                     }
-                    Button(
+                    MioButton(
                         onClick = { onCreateToken(name, password, expiryDays) },
                         enabled = !busy && name.isNotBlank() && password.isNotEmpty(),
                     ) { Text("签发新令牌") }
@@ -191,7 +189,7 @@ internal fun NodeSecuritySessionsCard(
             item(
                 headlineContent = { Text("下线全部设备") },
                 trailingContent = {
-                    OutlinedButton(onClick = { confirmRevokeAll = true }, enabled = !busy) { Text("全部下线") }
+                    MioOutlinedButton(onClick = { confirmRevokeAll = true }, enabled = !busy) { Text("全部下线") }
                 },
             )
         }

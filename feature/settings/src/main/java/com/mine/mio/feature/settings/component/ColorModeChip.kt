@@ -30,8 +30,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.rememberVibrator
 import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ColorMode
@@ -60,12 +60,12 @@ internal fun ColorModeChip(
         label = "color_mode_indicator",
     )
 
+    val engine = LocalSurfaceEngine.current
     Box(
         modifier = Modifier
             .width(chipWidth)
             .height(chipHeight)
-            .clip(CircleShape)
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainer), CircleShape)
+            .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape)
             .pointerInput(current) {
                 var accumDx = 0f
                 detectHorizontalDragGestures(
@@ -91,8 +91,7 @@ internal fun ColorModeChip(
                 .offset(x = indicatorOffset)
                 .width(cellWidth)
                 .fillMaxHeight()
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceBright),
+                .surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape),
         )
         Row(modifier = Modifier.matchParentSize()) {
             SlideOrder.forEach { mode ->

@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,6 +29,8 @@ import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.feature.tools.MCP_URL_LABEL
 import com.mine.mio.feature.tools.R
 import com.mine.mio.feature.tools.mcpSingleLine
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 服务器新建/编辑弹窗：传输方式二选一（HTTP / SSE）+ 名称 + 地址（实时 URL 校验）+ 启用开关；编辑态可携删除按钮。
 @Composable
@@ -58,7 +58,7 @@ internal fun McpServerEditorDialog(
     val displayedUrlError = if (urlTouched || url.isNotEmpty()) urlValidationError else null
     val canSave = !saving && name.isNotBlank() && urlValidationError == null
 
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(stringResource(if (isCreate) R.string.tools_mcp_create_title else R.string.tools_mcp_editor_title))
@@ -157,7 +157,7 @@ private fun McpEditorFields(
         ) {
             Text(stringResource(R.string.tools_mcp_enabled))
             Spacer(Modifier.weight(1f))
-            Switch(checked = enabled, onCheckedChange = onEnabledChange, enabled = !saving)
+            MioSwitch(checked = enabled, onCheckedChange = onEnabledChange, enabled = !saving)
         }
         if (!saveError.isNullOrBlank()) {
             Text(

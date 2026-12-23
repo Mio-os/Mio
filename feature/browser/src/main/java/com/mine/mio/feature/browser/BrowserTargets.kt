@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserElement
@@ -49,6 +51,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioChip
 
 private val TargetSheetElevation = 10.dp
 private val TargetDividerThickness = 0.5.dp
@@ -80,13 +83,12 @@ internal fun BrowserTargetsSheet(
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Surface(
-            shape = RoundedCornerShape(topStart = SheetTopCorner, topEnd = SheetTopCorner),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = TargetSheetElevation,
+        val sheetShape = RoundedCornerShape(topStart = SheetTopCorner, topEnd = SheetTopCorner)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.72f)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface), sheetShape)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -133,13 +135,13 @@ internal fun BrowserTargetsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     for (filter in BrowserFilter.entries) {
-                        FilterChip(
+                        MioChip(
                             selected = kind == filter.kind,
                             onClick = { kind = filter.kind },
                             label = { Text(stringResource(filter.label)) },
                         )
                     }
-                    FilterChip(
+                    MioChip(
                         selected = loaded,
                         onClick = { loaded = !loaded },
                         label = { Text(stringResource(R.string.browser_loaded)) },

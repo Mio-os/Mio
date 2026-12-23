@@ -1,6 +1,7 @@
 /* StyleKit #3：iOS 液态玻璃（`mio_liquid_glass` · Apple HIG 无色光学水晶）
  * 架构铁律：
- * - 几何槽位 G1~G7 与 `STYLE_KITS.mio_liquid_glass` 保持 1:1 对齐；
+ * - 纯声明式 CPU 引脚表：几何槽位 G1~G7（与 `STYLE_KITS.mio_liquid_glass` 1:1 对齐）+ 标准化控件引脚 `--mio-*`，
+ *   零 `.mio-btn-*` / `.mio-tactile-switch` / `.mio-segmented-*` 具体组件选择器侵入；
  * - 零紫粉渐变、零霓虹发光框、零彩雾标题；仅悬浮控制岛开启无色清透光学玻璃，内容阅读层维持高对比清爽实底；
  * - 严禁静态常驻 will-change，严禁修改 `.mio-slot-*` 的定位属性。
  */
@@ -74,7 +75,7 @@
   --mio-press-scale: 0.97;
   --mio-view-fade-duration: 160ms;
 
-  /* Apple HIG 语义映射 */
+  /* Apple HIG 语义与 CPU 控件引脚 */
   --mio-hairline: var(--mio-lg-sep);
   --mio-field-bg: var(--mio-lg-code-bg);
   --mio-field-bg-hover: var(--mio-lg-sheet);
@@ -86,6 +87,38 @@
   --mio-shadow-switch-track: none;
   --mio-shadow-switch-track-checked: none;
   --mio-shadow-switch-thumb: 0 1px 3px rgba(0, 0, 0, 0.22), 0 0.5px 1px rgba(0, 0, 0, 0.1);
+
+  --mio-btn-secondary-bg: var(--mio-lg-sheet);
+  --mio-btn-secondary-border: var(--mio-lg-sep);
+
+  --mio-switch-w: 44px;
+  --mio-switch-h: 26px;
+  --mio-switch-pad: 2px;
+  --mio-switch-thumb-size: 22px;
+  --mio-switch-track-bg: var(--mio-lg-track);
+
+  --mio-seg-track-bg: var(--mio-lg-track);
+  --mio-seg-track-border: transparent;
+  --mio-seg-track-radius: var(--mio-radius-pill);
+  --mio-seg-track-pad: 2px;
+  --mio-seg-tab-radius: var(--mio-radius-pill);
+  --mio-seg-tab-active-bg: var(--mio-lg-knob);
+  --mio-seg-tab-active-color: var(--mio-text);
+  --mio-seg-tab-active-weight: 600;
+  --mio-seg-tab-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+
+  --mio-modal-bg: var(--mio-lg-sheet);
+  --mio-modal-bg-image: none;
+  --mio-modal-border: var(--mio-lg-glass-border);
+  --mio-modal-shadow: var(--mio-lg-shadow-float);
+
+  --mio-mobile-nav-active-bg: var(--mio-lg-knob);
+  --mio-mobile-nav-active-color: var(--mio-text);
+  --mio-mobile-nav-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
+
+  --mio-slider-track-bg: var(--mio-lg-track);
+  --mio-slider-thumb-bg: var(--mio-lg-knob);
+  --mio-slider-thumb-border: var(--mio-lg-glass-border);
 }
 
 /* ─── 无色光学水晶悬浮岛原语（供分离式顶栏与外观骨架复用） ─── */
@@ -118,41 +151,6 @@
   }
 }
 
-/* ─── 控件皮肤：Apple HIG 紧致清爽质感 ─── */
-
-:root[data-style-kit="mio_liquid_glass"] .mio-tactile-switch {
-  --_switch-w: 44px;
-  --_switch-h: 26px;
-  --_switch-pad: 2px;
-  --_switch-thumb: 22px;
-}
-
-:root[data-style-kit="mio_liquid_glass"] .mio-tactile-switch[aria-checked="false"] {
-  background-color: var(--mio-lg-track);
-}
-
-:root[data-style-kit="mio_liquid_glass"] .mio-segmented-track {
-  border-color: transparent;
-  background-color: var(--mio-lg-track);
-  border-radius: 9999px;
-  padding: 2px;
-}
-
-:root[data-style-kit="mio_liquid_glass"] .mio-segmented-tab {
-  border-radius: 9999px;
-}
-
-:root[data-style-kit="mio_liquid_glass"] .mio-segmented-tab[aria-selected="true"] {
-  background-color: var(--mio-lg-knob);
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
-}
-
-:root[data-style-kit="mio_liquid_glass"] .mio-btn-secondary {
-  background-color: var(--mio-lg-sheet);
-  border-color: var(--mio-lg-sep);
-}
-
 /* ─── Apple Inset Grouped：左侧 16px 缩进 0.5px 发丝分割线（清零 Tailwind v4 divide-y 底边防双线叠影） ─── */
 
 :root[data-group-card="single_hairline_inset"] .mio-group-divided > :not(:last-child) {
@@ -165,12 +163,4 @@
   background-size: 100% 0.5px;
   background-repeat: no-repeat;
   background-position: top left;
-}
-
-/* ─── 居中弹窗保持高对比实底卡（深色 OLED 下零白雾刺眼） ─── */
-
-:root[data-style-kit="mio_liquid_glass"] .mio-slot-float.mio-modal-surface {
-  background-color: var(--mio-lg-sheet);
-  border-color: var(--mio-lg-glass-border);
-  box-shadow: var(--mio-lg-shadow-float);
 }

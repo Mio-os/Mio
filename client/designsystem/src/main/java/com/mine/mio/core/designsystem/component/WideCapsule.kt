@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 
 // 与 ModelCapsule 对齐的胶囊前缀图标尺寸（20dp）
@@ -36,9 +36,9 @@ fun WideCapsule(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
 ) {
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
+    // 填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（纯新拟态自动呈内凹母板槽、经典保持 surfaceContainerHigh）
     Surface(
-        modifier = modifier.fillMaxWidth().surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
+        modifier = modifier.fillMaxWidth().surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), CircleShape),
         shape = CircleShape,
         color = Color.Transparent,
     ) {

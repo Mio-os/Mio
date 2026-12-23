@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,10 +27,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.NodeTotpSetup
 import kotlin.math.floor
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 private val TotpQrCodeSize = 188.dp
 
@@ -135,10 +135,10 @@ internal fun NodeSecurityTotpSection(
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                            Button(onClick = { onCopyText("mio_recovery_codes", recoveryCodes.joinToString("\n")) }) {
+                            MioButton(onClick = { onCopyText("mio_recovery_codes", recoveryCodes.joinToString("\n")) }) {
                                 Text("复制全部")
                             }
-                            OutlinedButton(onClick = onDismissRecoveryCodes) { Text("我已保存") }
+                            MioOutlinedButton(onClick = onDismissRecoveryCodes) { Text("我已保存") }
                         }
                     }
                 },
@@ -152,16 +152,15 @@ internal fun NodeSecurityTotpSection(
                         modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingXs),
                         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                     ) {
-                        OutlinedTextField(
+                        EditorTextField(
                             value = setupPassword,
                             onValueChange = { setupPassword = it },
-                            label = { Text("确认当前管理员密码") },
-                            singleLine = true,
+                            label = "确认当前管理员密码",
                             enabled = !busy,
                             visualTransformation = PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Button(
+                        MioButton(
                             onClick = { onBeginSetup(setupPassword) },
                             enabled = !busy && setupPassword.isNotEmpty(),
                         ) { Text("生成绑定二维码") }
@@ -183,22 +182,21 @@ internal fun NodeSecurityTotpSection(
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                            OutlinedButton(onClick = { onCopyText("mio_totp_secret", pendingSetup.secretBase32) }) {
+                            MioOutlinedButton(onClick = { onCopyText("mio_totp_secret", pendingSetup.secretBase32) }) {
                                 Text("复制密钥")
                             }
-                            OutlinedButton(onClick = { onCopyText("mio_totp_uri", pendingSetup.otpauthUri) }) {
+                            MioOutlinedButton(onClick = { onCopyText("mio_totp_uri", pendingSetup.otpauthUri) }) {
                                 Text("复制 URI")
                             }
                         }
-                        OutlinedTextField(
+                        EditorTextField(
                             value = enableCode,
                             onValueChange = { enableCode = it },
-                            label = { Text("输入验证器 6 位动态码以激活") },
-                            singleLine = true,
+                            label = "输入验证器 6 位动态码以激活",
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Button(
+                        MioButton(
                             onClick = { onEnableTotp(enableCode) },
                             enabled = !busy && enableCode.isNotBlank(),
                         ) { Text("确认并开启二步验证") }
@@ -211,7 +209,7 @@ internal fun NodeSecurityTotpSection(
             item(
                 headlineContent = {
                     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                        OutlinedButton(
+                        MioOutlinedButton(
                             onClick = {
                                 actionMode = if (actionMode == "regen") "none" else "regen"
                                 actionPassword = ""
@@ -237,27 +235,23 @@ internal fun NodeSecurityTotpSection(
                             modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingXs),
                             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                         ) {
-                            OutlinedTextField(
+                            EditorTextField(
                                 value = actionPassword,
                                 onValueChange = { actionPassword = it },
-                                label = { Text("当前管理员密码") },
-                                singleLine = true,
+                                label = "当前管理员密码",
                                 enabled = !busy,
                                 visualTransformation = PasswordVisualTransformation(),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            OutlinedTextField(
+                            EditorTextField(
                                 value = actionCode,
                                 onValueChange = { actionCode = it },
-                                label = {
-                                    Text(if (actionMode == "disable") "6 位动态码或应急恢复码" else "当前 6 位动态码")
-                                },
-                                singleLine = true,
+                                label = if (actionMode == "disable") "6 位动态码或应急恢复码" else "当前 6 位动态码",
                                 enabled = !busy,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                                Button(
+                                MioButton(
                                     onClick = {
                                         if (actionMode == "disable") {
                                             onDisableTotp(actionPassword, actionCode)
@@ -267,7 +261,7 @@ internal fun NodeSecurityTotpSection(
                                     },
                                     enabled = !busy && actionPassword.isNotEmpty() && actionCode.isNotBlank(),
                                 ) { Text(if (actionMode == "disable") "确认停用" else "确认重置") }
-                                OutlinedButton(
+                                MioOutlinedButton(
                                     onClick = {
                                         actionMode = "none"
                                         actionPassword = ""

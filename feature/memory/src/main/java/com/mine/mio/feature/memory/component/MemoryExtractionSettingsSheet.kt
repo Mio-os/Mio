@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,6 +23,8 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.memory.MemoryExtractionSettingsUiState
 import com.mine.mio.feature.memory.R
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 记忆自动提取配置弹层（全局 / 助手 / 会话三域共用）：开关 + 提取模型 + 提取预设。
 @Composable
@@ -37,7 +37,7 @@ internal fun MemoryExtractionSettingsSheet(
 ) {
     var showPresetPicker by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         MemoryExtractionSettingsBody(
             state = state,
             onAutoExtractToggle = onAutoExtractToggle,
@@ -92,7 +92,7 @@ private fun MemoryExtractionSettingsBody(
                 onClick = { onAutoExtractToggle(!state.autoExtract) },
                 headlineContent = { Text(stringResource(R.string.memory_extract_auto)) },
                 trailingContent = {
-                    Switch(
+                    MioSwitch(
                         checked = state.autoExtract,
                         onCheckedChange = onAutoExtractToggle,
                     )

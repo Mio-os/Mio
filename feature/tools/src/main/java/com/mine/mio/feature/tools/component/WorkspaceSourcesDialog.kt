@@ -21,12 +21,13 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.workspace.WorkspaceInstructionNotice.Reason
 import com.mine.mio.feature.tools.R
 import com.mine.mio.feature.tools.SessionLocalToolsViewModel.WorkspaceSources
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 工作区发现来源只读详情底抽屉（遵循 ui-rules §2.2：只读属性统一走 ModalBottomSheet + SheetDetailSection）。
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun WorkspaceSourcesDialog(sources: WorkspaceSources, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

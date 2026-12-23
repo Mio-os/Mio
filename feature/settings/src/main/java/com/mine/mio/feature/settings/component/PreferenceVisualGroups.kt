@@ -2,7 +2,6 @@ package com.mine.mio.feature.settings.component
 
 import android.os.Build
 import androidx.annotation.StringRes
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -14,6 +13,7 @@ import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.feature.settings.R
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 偏好·外观子页的外置共用分区（第 3 层色彩系统 / 第 4 层背景与字体 / 动效）：
 // 第 1 层明暗与第 2 层 UI 风格见同包 VisualStyleSection.kt。
@@ -35,7 +35,7 @@ internal fun VisualColorGroup(
             item(
                 headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
                 supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
-                trailingContent = { Switch(checked = dynamicColor, onCheckedChange = onDynamicColorToggle) },
+                trailingContent = { MioSwitch(checked = dynamicColor, onCheckedChange = onDynamicColorToggle) },
             )
         }
         item(
@@ -133,17 +133,17 @@ internal fun VisualEffectGroup(
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_avatar_surge)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_avatar_surge_desc)) },
-            trailingContent = { Switch(checked = avatarSurge, onCheckedChange = onAvatarSurgeToggle) },
+            trailingContent = { MioSwitch(checked = avatarSurge, onCheckedChange = onAvatarSurgeToggle) },
         )
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_animation)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_animation_desc)) },
-            trailingContent = { Switch(checked = messageAnimation, onCheckedChange = onMessageAnimationToggle) },
+            trailingContent = { MioSwitch(checked = messageAnimation, onCheckedChange = onMessageAnimationToggle) },
         )
         item(
             headlineContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce)) },
             supportingContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce_desc)) },
-            trailingContent = { Switch(checked = scrollBounce, onCheckedChange = onScrollBounceToggle) },
+            trailingContent = { MioSwitch(checked = scrollBounce, onCheckedChange = onScrollBounceToggle) },
         )
     }
 }

@@ -15,8 +15,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import androidx.compose.foundation.layout.Box
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -150,10 +152,12 @@ private fun DeleteDocumentDialog(name: String, onDismiss: () -> Unit, onDelete: 
 // 陈旧块提示条：换嵌入模型/维度后旧向量不一致会被检索跳过，此处给手动重建入口
 @Composable
 private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
-    // 填充归 surface 收口（surfaceBright 纯色槽）
-    Card(
-        modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+    val shapes = LocalMioStyleKit.current.shapes
+    val shape = shapes.shapeFor(shapes.mediumCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
     ) {
         Row(
             modifier = Modifier

@@ -10,8 +10,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +23,8 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.logcat.R
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 堆栈卡私有尺寸：内滚前限高 + 圆角对齐分组气泡
 private val StackCardMaxHeight = 300.dp
@@ -51,7 +51,7 @@ internal fun CrashStackCard(stack: String?, modifier: Modifier = Modifier) {
         Surface(
             shape = stackShape,
             color = Color.Transparent,
-            modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceBright), stackShape),
+            modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), stackShape),
         ) {
             SelectionContainer {
                 Text(

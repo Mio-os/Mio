@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -19,6 +18,7 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.preset.R
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 「配置」页签：预设名称 + 压缩系统消息开关。
 @Composable
@@ -48,7 +48,7 @@ internal fun PresetConfigTab(
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.preset_config_squash), modifier = Modifier.weight(1f))
-            Switch(checked = squashSystemMessages, onCheckedChange = onSquashChange)
+            MioSwitch(checked = squashSystemMessages, onCheckedChange = onSquashChange)
         }
     }
 }

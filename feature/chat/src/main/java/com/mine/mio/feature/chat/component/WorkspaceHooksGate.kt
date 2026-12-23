@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,12 +28,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.model.WorkspaceHookRule
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private val HookBannerElevation = 2.dp
 
@@ -168,7 +173,7 @@ internal fun WorkspaceHooksReviewDialog(
     onKeepBlocked: () -> Unit,
     onTrust: () -> Unit,
 ) {
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onKeepBlocked,
         title = { Text("审核工作区钩子 (.mio/hooks.json)") },
         text = {
@@ -193,11 +198,13 @@ internal fun WorkspaceHooksReviewDialog(
                         color = MaterialTheme.textColors.tertiary,
                     )
                 }
+                val ruleShape = LocalMioStyleKit.current.shapes.shapeFor(HookRuleCorner)
+                val ruleStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset)
                 status.hooks.forEach { rule ->
-                    Surface(
-                        shape = RoundedCornerShape(HookRuleCorner),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.fillMaxWidth(),
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .surface(ruleStyle, ruleShape),
                     ) {
                         Column(
                             modifier = Modifier.padding(HookRulePad),

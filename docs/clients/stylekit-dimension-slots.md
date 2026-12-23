@@ -65,20 +65,20 @@ Mio 的三层正交外观架构——风格骨架 (`StyleKit`) × 光学表面 (
 
 ### 4.1 Desktop / Web 门禁与 CSS 层叠约定
 
-- **`hardcodedSizeLeaks` 门禁（`desktop/scripts/check-gates.mjs` 第 23 项）**：
-  - 扫描全仓 TSX 与非 Token / 非风格套件 CSS（支持嵌套 `@media` 解析与 CSS 字符串内 `"//"` 保护）；
-  - 拦截裸字号 `text-[Npx]`、裸圆角 `rounded-[Npx]` 及未走槽位的裸像素尺寸，CSS 中仅放行 `--mio-*` 与 `--_*` 变量声明（同步覆盖 Gate #14 对 `2xl` 的尺寸检查）；
-  - 契约单测：`desktop/tests/styleKitDimensionSlots.test.tsx` 校验全部 `kits/*.css` 与 `STYLE_KITS` 的 G1~G7 变量一致性及全仓 `--mio-*` 引用完整性。
+- **`hardcodedSizeLeaks`（第 23 项）与 `styleSocketLeaks`（第 24 项）门禁（`desktop/scripts/check-gates.mjs`）**：
+  - 第 23 项扫描全仓 TSX 与非 Token / 非风格套件 CSS（支持嵌套 `@media` 解析与 CSS 字符串内 `"//"` 保护），拦截裸字号 `text-[Npx]`、裸圆角 `rounded-[Npx]` 及未走槽位的裸像素尺寸，CSS 中仅放行 `--mio-*` 与 `--_*` 变量声明；
+  - 第 24 项守卫 CPU 风格插槽纯度：`designsystem/theme/` 外禁止硬编码具体风格 ID 或 `baseKind` 材质判断，`kits/*.css` 禁止侵入具体控件选择器（仅声明纯 `--mio-*` 引脚表），`surfaces.css` 仅消费 `data-canvas-theme` / `data-surface-canvas` 能力属性；
+  - 契约单测：`desktop/tests/styleKitDimensionSlots.test.tsx` 校验全部 `kits/*.css` 与 `STYLE_KITS` 的 G1~G7 变量一致性、全仓 `--mio-*` 引用完整性及 Gate #23/#24 正反例自测。
 - **Tailwind v4 层级与组件私有变量约定**：
-  - `controls.css` 中的控件基类统一放入 `@layer components`，避免压过 Tailwind v4 `@layer utilities`；`IconButton`、`Button`、`EmptyState`、`TextInput` 设有级联互斥保护；
+  - `controls.css` 与 `controlSockets.css` 中的控件基类统一放入 `@layer components`，消费 `tokens.css` 声明的标准化 `--mio-*` 引脚，避免压过 Tailwind v4 `@layer utilities`；`IconButton`、`Button`、`EmptyState`、`TextInput` 设有级联互斥保护；
   - `base.css`、`controls.css`、`surfaces.css`、`swatchDeck.css`、`markdown.css` 中跨模块刻度统一引用 `var(--mio-*)`，单组件内部几何（如 `TactileSwitch` 的 `--_switch-*`、`lockscreen.css` 带 `clamp()` 的 `--_capsule-w` / `--_capsule-h`）声明为选择器顶部的 `--_*` 私有变量；
   - 响应式弹层与浮层：`LockScreenThemeBackdrop` 使用 `fixed inset-0`，锁屏舞台与弹层采用 `flex-direction: column` + 子项 `margin: auto` 防止横屏或软键盘顶起时裁切顶部；登录/OOBE 弹层消费 `min(100%, var(--mio-dialog-w-sm))` + `var(--mio-dialog-max-h)` + `overflow-y: auto`；`SessionConfigModal`、`UserProfileModal`、`ConfirmDialog`、`HostDirectoryBrowserPanel` 固定头部 `shrink-0` 与内容区 `min-h-0 flex-1 overflow-y-auto`；`Select` 向上展开采用 CSS `bottom` 锚定，并与 `Popover`、`PetQuickPanels` 共享视口碰撞上限。
 
 ### 4.2 Android `dimensGate` 与大容器自适应约定
 
-- **`dimensGate` 静态门禁（`tools/dimens_gate.py`，接入 Gradle `qualityCheck`）**：
-  - 使用模板感知的 Kotlin 词法扫描器剥离注释、常规字符串、4+ 引号原始字符串及 `${...}` 嵌套表达式；
-  - 按作用域栈检查全仓生产 Kotlin 文件（`app` / `client` / `feature` / `platform`）：清零全部裸 `.sp` 与函数体/类体/内联 Lambda 内的裸 `.dp`（包括 `.5.dp`、`1_000.dp`、`(-12).dp`、`Dp(value = 12f)` 等写法），仅放行文件顶层、顶层 `object` 与 `companion object` 中的命名 `val`；
+- **`dimensGate`（`tools/dimens_gate.py`）与 `styleSocketGate`（`tools/style_socket_gate.py`）静态门禁（均接入 Gradle `qualityCheck`）**：
+  - `dimensGate` 使用模板感知的 Kotlin 词法扫描器剥离注释、常规字符串、4+ 引号原始字符串及 `${...}` 嵌套表达式，按作用域栈清零生产函数体/类体/内联 Lambda 内的裸 `.dp`/`.sp`/`Dp(...)`；
+  - `styleSocketGate` 拦截业务模块调用未接插槽的裸 Material3 控件（`Switch`/`Slider`/`FilterChip`/`Button`/`AlertDialog`/`ModalBottomSheet`/`Card`/`OutlinedTextField` 等，含尾随 Lambda 与别名/全限定调用）、具体风格 ID/基底特判与 `solidStyle(SurfaceBright)` 绕过；
   - 配套测试：`tools/test_gates.py` 门禁正反例自测与 `client/designsystem/.../MioStyleKitDimensionSlotsTest.kt` 契约单测。
 - **弹层与侧栏 Modifier 顺序约定**：
   - `HostDirectoryBrowserPanel`、`DrawerWorkspaceBar`、`ShellApprovalDialog` 等大容器统一采用 `.padding(horizontal = ...).widthIn(max = ...).fillMaxWidth()`（`fraction = 1f`，不使用 `< 1f` 比例叠乘），保证窄分屏不裁切、宽屏受 `max` 约束居中。

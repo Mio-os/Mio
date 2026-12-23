@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +32,8 @@ import com.mine.mio.core.model.PET_SIZE_PERCENT_MAX
 import com.mine.mio.core.model.PET_SIZE_PERCENT_MIN
 import com.mine.mio.core.model.PET_SIZE_PERCENT_STEP
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioSlider
 
 private sealed interface TargetPicker {
     data class Assistant(val mode: PetTargetMode) : TargetPicker
@@ -123,21 +123,21 @@ private fun PetOptionsGroup(
             headlineContent = { Text("应用内显示") },
             supportingContent = { Text("在软件顶层显示，切到后台后隐藏") },
             trailingContent = {
-                Switch(checked = settings.showInApp, onCheckedChange = onShowInApp, enabled = loaded)
+                MioSwitch(checked = settings.showInApp, onCheckedChange = onShowInApp, enabled = loaded)
             },
         )
         item(
             headlineContent = { Text("应用外显示") },
             supportingContent = { Text("切到后台时转为系统悬浮窗") },
             trailingContent = {
-                Switch(checked = settings.showOutsideApp, onCheckedChange = onShowOutsideApp, enabled = loaded)
+                MioSwitch(checked = settings.showOutsideApp, onCheckedChange = onShowOutsideApp, enabled = loaded)
             },
         )
         item(
             headlineContent = { Text("自主漫游") },
             supportingContent = { Text("空闲时自由走动与爬边") },
             trailingContent = {
-                Switch(checked = settings.autoRoam, onCheckedChange = onAutoRoam, enabled = loaded)
+                MioSwitch(checked = settings.autoRoam, onCheckedChange = onAutoRoam, enabled = loaded)
             },
         )
         item(
@@ -158,7 +158,7 @@ private fun PetOptionsGroup(
             },
             supportingContent = {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Slider(
+                    MioSlider(
                         value = sliderPercent.toFloat(),
                         onValueChange = { raw ->
                             val snapped = ((raw / PET_SIZE_PERCENT_STEP).roundToInt() * PET_SIZE_PERCENT_STEP)

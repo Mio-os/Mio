@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +23,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.settings.R
 import com.mine.mio.feature.settings.ServerNodeEditorState
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private val ProbeSpinnerSize = 14.dp
 private val ProbeSpinnerStroke = 2.dp
@@ -39,7 +39,7 @@ internal fun ServerNodeEditorDialog(
     onDismiss: () -> Unit,
 ) {
     val busy = state.testing || state.saving
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = { if (!state.saving) onDismiss() },
         title = {
             Text(

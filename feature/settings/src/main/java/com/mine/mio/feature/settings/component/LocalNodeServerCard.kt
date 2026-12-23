@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +22,7 @@ import com.mine.mio.core.domain.remote.LocalNodeServerState
 import com.mine.mio.core.model.NodeRuntimeMode
 import com.mine.mio.feature.settings.LocalServerPortEditorState
 import com.mine.mio.feature.settings.R
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val LocalServerCardCorner = 12.dp
 
@@ -75,7 +75,7 @@ internal fun LocalNodeServerCard(
                 )
             },
             trailingContent = {
-                Switch(
+                MioSwitch(
                     checked = state.rustEngineAvailable && state.exposeLan,
                     onCheckedChange = onToggleExposeLan,
                     enabled = state.rustEngineAvailable && !busy && !state.starting,

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EntityOptionRow
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.providerBrandIconSpec
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.generation.VideoProtocol
@@ -19,7 +20,7 @@ internal fun VideoProfileTemplateSheet(onSelect: (VideoProtocol) -> Unit, onDism
         initialValue = SheetValue.Hidden,
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) { VideoTemplateOptions(onSelect) }
+    MioModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) { VideoTemplateOptions(onSelect) }
 }
 
 @Composable

@@ -3,7 +3,6 @@ package com.mine.mio.feature.globalconfig.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,6 +24,7 @@ import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.formatSandboxBackendLabel
 import com.mine.mio.feature.globalconfig.GlobalConfigUiState
 import com.mine.mio.feature.globalconfig.R
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 全局模型页保留默认聊天模型和压缩参数。
 @Composable
@@ -78,7 +78,7 @@ private fun GlobalSandboxSection(state: GlobalConfigUiState, actions: GlobalConf
                     )
                 },
                 trailingContent = {
-                    Switch(checked = strictOn, onCheckedChange = actions.writeSandboxMode)
+                    MioSwitch(checked = strictOn, onCheckedChange = actions.writeSandboxMode)
                 },
             )
             if (strictOn) {
@@ -88,7 +88,7 @@ private fun GlobalSandboxSection(state: GlobalConfigUiState, actions: GlobalConf
                     headlineContent = { Text("沙箱内允许联网") },
                     supportingContent = { Text("关闭后将在支持的系统沙箱中断开子进程网络访问") },
                     trailingContent = {
-                        Switch(checked = allowNet, onCheckedChange = actions.writeSandboxNetwork)
+                        MioSwitch(checked = allowNet, onCheckedChange = actions.writeSandboxNetwork)
                     },
                 )
             }
@@ -98,7 +98,7 @@ private fun GlobalSandboxSection(state: GlobalConfigUiState, actions: GlobalConf
             headlineContent = { Text("回合自动代码快照（Shadow-Git）") },
             supportingContent = { Text("写入文件前自动拍轻量快照以便回滚（跳过 >5 MB 文件，保留 30 条）") },
             trailingContent = {
-                Switch(checked = config.autoCheckpoints, onCheckedChange = actions.writeAutoCheckpoints)
+                MioSwitch(checked = config.autoCheckpoints, onCheckedChange = actions.writeAutoCheckpoints)
             },
         )
     }

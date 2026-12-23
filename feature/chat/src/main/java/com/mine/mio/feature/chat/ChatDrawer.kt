@@ -34,8 +34,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidColor
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
@@ -73,17 +74,19 @@ fun ChatDrawer(
     var multiSelectMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
 
+    val drawerShape = if (roundedEnd) {
+        RoundedCornerShape(topEnd = DrawerOverlayCorner, bottomEnd = DrawerOverlayCorner)
+    } else {
+        RectangleShape
+    }
     Surface(
         modifier = modifier
             .fillMaxWidth(0.8f)
-            .fillMaxHeight(),
-        shape = if (roundedEnd) {
-            RoundedCornerShape(topEnd = DrawerOverlayCorner, bottomEnd = DrawerOverlayCorner)
-        } else {
-            RectangleShape
-        },
-        color = solidColor(SchemeColorSlot.Surface),
-        shadowElevation = ChatDimens.drawerElevation,
+            .fillMaxHeight()
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface), drawerShape),
+        shape = drawerShape,
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             if (multiSelectMode) {

@@ -36,7 +36,7 @@ export function SegmentedPill<T extends string>({
   return (
     <div
       role="tablist"
-      className={`mio-segmented-track mio-scroll-hidden inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-mio-2xs ${
+      className={`mio-segmented-track mio-scroll-hidden inline-flex max-w-full items-center gap-0.5 overflow-x-auto ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}
     >
@@ -49,20 +49,13 @@ export function SegmentedPill<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.value)}
-            style={
-              active
-                ? {
-                    boxShadow: "var(--mio-shadow-control)",
-                  }
-                : undefined
-            }
-            className={`mio-segmented-tab mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--mio-radius-xs)] font-medium ${pad} ${
+            className={`mio-segmented-tab mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap font-medium ${pad} ${
               fullWidth ? "min-w-0 flex-1" : ""
             } ${
               active
-                ? "bg-[var(--mio-segment-active)] text-[var(--mio-text)]"
+                ? ""
                 : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-            }`}
+            }`.trim()}
           >
             {opt.icon}
             <span className={fullWidth ? "truncate" : undefined}>{opt.label}</span>

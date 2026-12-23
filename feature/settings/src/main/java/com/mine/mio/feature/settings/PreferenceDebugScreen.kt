@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,6 +26,8 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.component.preferenceSwitch
 import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 // 偏好·调试子页：网络调试（持久化本机偏好）+ 界面/代理探针（纯内存态，重启应用自动关闭，明细入旁路文件）
 @Composable
@@ -134,7 +134,7 @@ private fun PreferenceDebugScreenContent(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                         ) {
-                            Button(
+                            MioButton(
                                 onClick = onExportProbeLogs,
                                 enabled = probeState.hasLogFile,
                                 modifier = Modifier.weight(1f),
@@ -146,7 +146,7 @@ private fun PreferenceDebugScreenContent(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            OutlinedButton(
+                            MioOutlinedButton(
                                 onClick = onClearProbeLogs,
                                 enabled = probeState.hasLogFile,
                                 modifier = Modifier.weight(1f),

@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.WebCitation
@@ -47,8 +52,14 @@ internal fun NativeSearchSources(snapshot: NativeSearchReport) {
     val report = if (!hasGrounding && snapshot.used && snapshot.channel == NativeWebSearch.GEMINI) {
         displayed[0] ?: snapshot
     } else snapshot
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().animateContentSize().padding(Dimens.cardGroupItemSpacing), verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+    val shapes = LocalMioStyleKit.current.shapes
+    val boxShape = shapes.shapeFor(shapes.mediumCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), boxShape),
+    ) {
+        Column(Modifier.fillMaxWidth().animateContentSize().padding(Dimens.spacingM), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
             val status = report.error ?: when {
                 report.running -> if (report.channel == NativeWebSearch.GEMINI) "正在生成" else "正在搜索"
                 report.channel == NativeWebSearch.GEMINI && report.used && report.answer.isEmpty() -> "此轮联网回答仅在生成时显示"

@@ -7,7 +7,6 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,6 +23,7 @@ import com.mine.mio.feature.settings.component.NodeSecurityTokensCard
 import com.mine.mio.feature.settings.component.NodeSecurityTotpSection
 import com.mine.mio.feature.settings.component.NodeSecurityUnlockCard
 import org.koin.androidx.compose.koinViewModel
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 @Composable
 fun NodeSecurityScreen(
@@ -80,11 +80,11 @@ fun NodeSecurityScreen(
                 },
                 trailingContent = {
                     if (uiState.adminUnlocked && !isManagedLocal) {
-                        OutlinedButton(onClick = viewModel::lockAdminSession, enabled = !uiState.busy) {
+                        MioOutlinedButton(onClick = viewModel::lockAdminSession, enabled = !uiState.busy) {
                             Text("锁定")
                         }
                     } else {
-                        OutlinedButton(onClick = viewModel::refresh, enabled = !uiState.busy) {
+                        MioOutlinedButton(onClick = viewModel::refresh, enabled = !uiState.busy) {
                             Text("刷新")
                         }
                     }

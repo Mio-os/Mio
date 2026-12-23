@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -29,8 +28,6 @@ import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.tool.McpProtocolMode
 import com.mine.mio.core.domain.tool.McpServerStatus
@@ -38,6 +35,9 @@ import com.mine.mio.core.model.McpTransport
 import com.mine.mio.feature.tools.McpHeaderEntry
 import com.mine.mio.feature.tools.McpServerDetailUiState
 import com.mine.mio.feature.tools.R
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 传输方式二选一：HTTP 在前（优先 2026-07-28 无状态，自动兼容回退 Streamable HTTP），SSE 保留兼容。
 private val McpTransports = listOf(McpTransport.HTTP, McpTransport.SSE)
@@ -117,7 +117,7 @@ private fun McpConnectionCard(
             color = Color.Transparent,
             modifier = Modifier
                 .fillMaxWidth()
-                .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
         ) {
             Column(
                 modifier = Modifier.padding(Dimens.spacingL),
@@ -163,11 +163,11 @@ private fun McpRuntimeGroup(
     CardGroup(title = { Text(stringResource(R.string.tools_mcp_section_runtime)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.tools_mcp_enabled)) },
-            trailingContent = { Switch(checked = uiState.enabled, onCheckedChange = onEnabledChange) },
+            trailingContent = { MioSwitch(checked = uiState.enabled, onCheckedChange = onEnabledChange) },
         )
         item(
             headlineContent = { Text(stringResource(R.string.tools_mcp_long_task)) },
-            trailingContent = { Switch(checked = uiState.longTask, onCheckedChange = onLongTaskChange) },
+            trailingContent = { MioSwitch(checked = uiState.longTask, onCheckedChange = onLongTaskChange) },
         )
         if (showOAuth) {
             item(

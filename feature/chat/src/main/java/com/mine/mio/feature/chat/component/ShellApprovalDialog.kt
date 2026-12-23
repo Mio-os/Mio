@@ -16,10 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +48,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 private val ApprovalCardMaxWidth = 340.dp
 private val ApprovalCodeCorner = 12.dp
@@ -360,7 +360,7 @@ internal fun ShellApprovalCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                OutlinedButton(
+                MioOutlinedButton(
                     onClick = { onDecision(false, null) },
                     border = BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.weight(1f),
@@ -373,7 +373,7 @@ internal fun ShellApprovalCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Button(
+                MioButton(
                     onClick = { onDecision(true, null) },
                     modifier = Modifier.weight(1f),
                 ) {

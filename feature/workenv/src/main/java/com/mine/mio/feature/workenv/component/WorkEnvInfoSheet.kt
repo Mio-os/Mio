@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,6 +24,7 @@ import com.mine.mio.core.designsystem.component.formatFileSize
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 线程安全且随系统时区动态生效的日期格式化器
 private val createdAtFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
@@ -36,7 +36,7 @@ internal fun WorkEnvInfoSheet(
     uiState: WorkEnvDetailUiState,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

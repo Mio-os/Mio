@@ -24,6 +24,7 @@ import com.mine.mio.feature.memory.R
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 记忆文件行集（全局/助手/会话复用）：EntityCard 行 + 行尾「常驻」开关 + 日期。
 // onTogglePin 非 null 时行尾出现常驻开关——只影响注入池归属，不改变文件与排序。
@@ -63,11 +64,10 @@ internal fun CardGroupScope.memoryFileItems(
 @Composable
 internal fun PinSwitch(file: MemoryFile, onToggle: (MemoryFile, Boolean) -> Unit) {
     val desc = stringResource(R.string.memory_pin_switch)
-    Switch(
+    MioSwitch(
         checked = file.pinned,
         onCheckedChange = { onToggle(file, it) },
         modifier = Modifier.semantics { contentDescription = desc },
-        thumbContent = null,
     )
 }
 

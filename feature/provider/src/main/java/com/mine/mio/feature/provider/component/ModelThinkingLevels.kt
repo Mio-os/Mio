@@ -2,9 +2,9 @@ package com.mine.mio.feature.provider.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -33,10 +33,15 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CompactTextField
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ThinkingLevel
 import com.mine.mio.feature.provider.R
 import kotlinx.coroutines.launch
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 // 档位行私有尺寸（集中声明）
 private val LevelRowCorner = 12.dp
@@ -95,7 +100,7 @@ internal fun ThinkingLevelsSection(
                 )
             }
         }
-        OutlinedButton(
+        MioOutlinedButton(
             onClick = onAdd,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(LevelRowCorner),
@@ -117,32 +122,29 @@ private fun ThinkingLevelRow(
     onSelect: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Surface(
+    val rowShape = LocalMioStyleKit.current.shapes.shapeFor(LevelRowCorner)
+    val rowStyle = LocalSurfaceEngine.current.surface(
+        if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,
+    )
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer { translationX = shakeOffset }
-            .clickable(onClick = onSelect),
-        shape = RoundedCornerShape(LevelRowCorner),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceBright
-        },
-        border = if (selected) {
-            BorderStroke(LevelSelectedBorderWidth, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
+            .surface(rowStyle, rowShape),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            modifier = Modifier.padding(
-                start = Dimens.spacingM,
-                end = Dimens.spacingXs,
-                top = Dimens.spacingS,
-                bottom = Dimens.spacingS,
-            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .clickable(onClick = onSelect)
+                .padding(
+                    start = Dimens.spacingM,
+                    end = Dimens.spacingXs,
+                    top = Dimens.spacingS,
+                    bottom = Dimens.spacingS,
+                ),
         ) {
             LevelIndexLabel(index = index, selected = selected)
             LevelFields(

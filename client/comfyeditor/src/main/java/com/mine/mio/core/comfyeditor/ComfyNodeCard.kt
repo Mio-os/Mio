@@ -37,6 +37,10 @@ import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.theme.ExtendColors
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.designsystem.theme.mioShapes
@@ -69,22 +73,19 @@ internal fun socketColor(type: String, colors: ExtendColors): Color = when (type
 
 @Composable
 internal fun ComfyNodeCard(card: GraphCard, wired: Set<Socket>, state: ComfyEditorState) {
-    val colors = MaterialTheme.colorScheme
     val ext = MaterialTheme.extendColors
     val selected = card.id == state.selected
     val isOutput = state.doc.output == card.id
-    val shape = RoundedCornerShape(CardCorner)
-    Surface(
-        modifier = Modifier.size(card.width.dp, card.height.dp),
-        shape = shape,
-        color = colors.surfaceContainerHigh,
-        shadowElevation = if (selected) SelectedElevation else DefaultElevation,
-        border = BorderStroke(
-            width = if (selected) SelectedBorderWidth else DefaultBorderWidth,
-            color = if (selected) colors.primary else colors.outlineVariant.copy(alpha = 0.7f),
-        ),
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(CardCorner)
+    val nodeStyle = LocalSurfaceEngine.current.surface(
+        if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,
+    )
+    Box(
+        modifier = Modifier
+            .size(card.width.dp, card.height.dp)
+            .surface(nodeStyle, shape),
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().clip(shape)) {
             NodeHeader(card = card, selected = selected, isOutput = isOutput, outputDotColor = ext.green6, state = state)
             Spacer(Modifier.height(card.portTopPadding.dp))
             repeat(maxOf(card.inputs.size, card.outputs.size)) { i ->

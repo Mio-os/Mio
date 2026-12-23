@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -18,6 +19,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.model.WebSearchSettings
 import com.mine.mio.feature.tools.component.ToolDescriptionCard
 import org.koin.androidx.compose.koinViewModel
@@ -60,7 +62,7 @@ private fun WebSearchToolsContent(
         if (tools.isEmpty()) {
             if (settings != null) EmptyStateHint(stringResource(R.string.tools_web_search_no_tools), Modifier.fillMaxSize())
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.cardGroupItemSpacing)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing)) {
                 tools.forEach { tool ->
                     key(tool.id) {
                         ToolDescriptionCard(

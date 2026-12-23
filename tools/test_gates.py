@@ -21,6 +21,7 @@ import dimens_gate as dg
 import hygiene_gate as hg
 import pre_commit_check as pc
 import schema_contract_gate as scg
+import style_socket_gate as ssg
 
 
 class PreCommitGateTests(unittest.TestCase):
@@ -682,6 +683,108 @@ private fun ExprPreview() = Box(
 
     def test_dimens_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(dg.run_dimens_gate(REPO_ROOT), [])
+
+
+class StyleSocketGateTests(unittest.TestCase):
+    def test_gradle_wires_style_socket_gate_and_quality_check(self) -> None:
+        gradle_text = (REPO_ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('tasks.register<Exec>("styleSocketGate")', gradle_text)
+        self.assertIn("tools/style_socket_gate.py", gradle_text)
+        self.assertIn('dependsOn("styleSocketGate")', gradle_text)
+
+    def test_rejects_raw_m3_controls_style_leaks_and_surface_bypass(self) -> None:
+        bad_m3 = """
+package demo
+import androidx.compose.material3.*
+
+@Composable
+fun BadScreen() {
+    Switch(checked = true, onCheckedChange = {})
+    FilterChip(selected = false, onClick = {}, label = {})
+    Slider(value = 0.5f, onValueChange = {})
+    AlertDialog(onDismissRequest = {}, confirmButton = {})
+    ModalBottomSheet(onDismissRequest = {}) {}
+    Card {}
+    Button(onClick = {}) {}
+    OutlinedButton(onClick = {}) {}
+    FilledTonalButton(onClick = {}) {}
+    OutlinedTextField(value = "", onValueChange = {})
+}
+"""
+        hits_m3 = ssg.scan_kotlin_source(bad_m3, "feature/demo/BadScreen.kt")
+        self.assertEqual(len(hits_m3), 10, f"expected 10 S1 hits, got: {hits_m3}")
+
+        bad_alias_and_fq = """
+package demo
+import androidx.compose.material3.Switch as RawSwitch
+@Composable
+fun BadAlias() {
+    RawSwitch(checked = true, onCheckedChange = {})
+    androidx.compose.material3.Button(onClick = {}) {}
+}
+"""
+        hits_alias = ssg.scan_kotlin_source(bad_alias_and_fq, "feature/demo/BadAlias.kt")
+        self.assertEqual(len(hits_alias), 2, f"expected 2 aliased/fq S1 hits, got: {hits_alias}")
+
+        bad_leaks = """
+package demo
+fun bad(kitId: String, engine: Any, kind: Any) {
+    val a = kitId == MioStyleKits.ID_NEUMORPHISM
+    val b = kitId == MioStyleKits.ID_LIQUID_GLASS
+    val c = engine.isMonolith || engine.isLiquidGlass
+    val d = kind == SurfaceBaseKind.Monolith
+    val e = solidStyle(SchemeColorSlot.SurfaceBright)
+}
+"""
+        hits_leaks = ssg.scan_kotlin_source(bad_leaks, "feature/demo/BadLeaks.kt")
+        self.assertEqual(len(hits_leaks), 6, f"expected 6 S2+S3 hits, got: {hits_leaks}")
+
+    def test_allows_socketed_mio_controls_non_m3_views_comments_and_previews(self) -> None:
+        good_compose = """
+package demo
+import androidx.compose.material3.Text
+
+// Switch(checked = true) and ID_NEUMORPHISM in comment are ignored
+@Composable
+fun GoodScreen() {
+    val msg = "ID_NEUMORPHISM Button( Switch("
+    MioSwitch(checked = true, onCheckedChange = {})
+    MioChip(selected = true, onClick = {}, label = { Text(msg) })
+    MioSlider(value = 0.5f, onValueChange = {})
+    MioButton(onClick = {}) { Text("ok") }
+    MioOutlinedButton(onClick = {}) { Text("ok") }
+    MioTonalButton(onClick = {}) { Text("ok") }
+    MioAlertDialog(onDismissRequest = {}, confirmButton = {})
+    MioModalBottomSheet(onDismissRequest = {}) {}
+    EntityCard {}
+    EditorTextField(value = "", onValueChange = {})
+    val s = LocalSurfaceEngine.current.surface(SurfaceSlot.Card)
+}
+
+@Preview
+@Composable
+private fun GoodPreview() {
+    val id = MioStyleKits.ID_CLASSIC
+    Text(id)
+}
+"""
+        self.assertEqual(ssg.scan_kotlin_source(good_compose, "feature/demo/GoodScreen.kt"), [])
+
+        non_m3_view = """
+package demo
+import android.widget.Button
+import androidx.compose.material3.Text
+enum class ElementKind(val label: String) {
+    Button("btn"),
+}
+fun createNativeView(ctx: Any) {
+    val b = Button(ctx)
+}
+"""
+        self.assertEqual(ssg.scan_kotlin_source(non_m3_view, "app/Native.kt"), [])
+
+    def test_style_socket_gate_passes_on_live_repo(self) -> None:
+        self.assertEqual(ssg.run_style_socket_gate(REPO_ROOT), [])
 
 
 if __name__ == "__main__":

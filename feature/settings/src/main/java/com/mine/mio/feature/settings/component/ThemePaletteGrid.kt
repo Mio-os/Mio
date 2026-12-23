@@ -2,6 +2,7 @@ package com.mine.mio.feature.settings.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,10 @@ import com.mine.mio.core.designsystem.theme.ColorSchemeArgbSize
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.ThemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
@@ -41,7 +47,13 @@ internal fun ThemePaletteGrid(
     colors: List<Long>,
     onColorOpen: (ThemeColorSlot) -> Unit,
 ) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    val shapes = LocalMioStyleKit.current.shapes
+    val groupShape = shapes.shapeFor(shapes.largeCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card), groupShape),
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -91,14 +103,18 @@ private fun ThemePaletteBandContent(
 
 @Composable
 private fun ThemePaletteCell(item: ThemePaletteItem, argb: Long, onClick: () -> Unit, modifier: Modifier) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceBright,
+    val shapes = LocalMioStyleKit.current.shapes
+    val cellShape = shapes.shapeFor(shapes.mediumCorner)
+    Box(
+        modifier = modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), cellShape),
     ) {
         Row(
-            modifier = Modifier.heightIn(min = PaletteCellHeight).padding(Dimens.spacingS),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cellShape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = PaletteCellHeight)
+                .padding(Dimens.spacingS),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {

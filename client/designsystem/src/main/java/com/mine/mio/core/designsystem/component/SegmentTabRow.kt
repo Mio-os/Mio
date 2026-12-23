@@ -47,10 +47,10 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ControlSkin
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -121,6 +121,11 @@ fun SegmentTabRow(
         Modifier
             .liquidGlassNavBar(backdrop = resolvedBackdrop, pressProgress = { pressProgress.value })
             .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
+    } else if (LocalMioStyleKit.current.controlTheme.skin == ControlSkin.TactileMonolith) {
+        Modifier.surface(
+            surfaceEngine.surface(SurfaceSlot.ControlInset, null),
+            RoundedCornerShape(Dimens.segmentTabCorner),
+        )
     } else {
         val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
             .copy(elevation = Dimens.segmentTabElevation)
@@ -231,8 +236,10 @@ fun SegmentTabRow(
                             .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
                             .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
                             .height(Dimens.segmentTabHeight)
-                            .clip(RoundedCornerShape(Dimens.segmentTabButtonCorner))
-                            .surface(solidStyle(SchemeColorSlot.SurfaceBright), RoundedCornerShape(Dimens.segmentTabButtonCorner)),
+                            .surface(
+                                surfaceEngine.surface(SurfaceSlot.ControlRaised, null),
+                                RoundedCornerShape(Dimens.segmentTabButtonCorner),
+                            ),
                     )
                 }
 

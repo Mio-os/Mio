@@ -27,12 +27,12 @@ import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.formatFileSize
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 import java.util.Locale
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val FileCardCorner = 12.dp
 private val FileCardStartInset = 8.dp
@@ -58,7 +58,7 @@ internal fun AttachmentFileCard(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(FileCardCorner)
-    val background = if (showBackground) Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+    val background = if (showBackground) Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape)
     else Modifier
     val clickModifier = if (onClick != null) Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
     else Modifier

@@ -74,11 +74,12 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
 export function TroughAmbientBackdrop() {
   const bg = useEffectiveBackground();
   const isDark = useIsDarkMode();
+  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = bg.activeImageUrl;
+  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
 
-  const isAmbientGradient = bg.bgMode === "gradient";
-  const isAmbientImage = bg.bgMode === "image" && Boolean(activeImageUrl);
+  const isAmbientGradient = !suspendsWallpaper && bg.bgMode === "gradient";
+  const isAmbientImage = !suspendsWallpaper && bg.bgMode === "image" && Boolean(activeImageUrl);
 
   return (
     <div
@@ -192,26 +193,29 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
   const pillsClipId = `${uid}-pills`;
   const bg = useEffectiveBackground();
   const isDark = useIsDarkMode();
+  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
 
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = bg.activeImageUrl;
+  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
 
   const clipPathD = buildClippedCanvasPath(geometry);
   const hasClip = Boolean(clipPathD);
 
-  const customFillStyle =
-    bg.bgMode === "solid"
+  const customFillStyle = suspendsWallpaper
+    ? undefined
+    : bg.bgMode === "solid"
       ? { background: bg.bgSolidColor }
       : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
+  const effectiveBgMode = suspendsWallpaper ? "default" : bg.bgMode;
 
   return (
     <>
       {/* Layer 2A：顶部 5 枚导航胶囊背后透出的同源壁纸剪裁层（纯底图、无描边） */}
       {hasClip && geometry.navPills.length > 0 && (
         <CanvasFillLayer
-          bgMode={bg.bgMode}
+          bgMode={effectiveBgMode}
           bgOpacity={bg.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}
@@ -228,7 +232,7 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
         className={`absolute inset-0 ${Z_CLASS.content} overflow-hidden ${hasClip ? "" : "rounded-[var(--mio-radius-xl)]"}`}
       >
         <CanvasFillLayer
-          bgMode={bg.bgMode}
+          bgMode={effectiveBgMode}
           bgOpacity={bg.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,6 +28,7 @@ import com.mine.mio.core.model.ModelType
 import com.mine.mio.feature.knowledge.KnowledgeDetailUiState
 import com.mine.mio.feature.knowledge.R
 import androidx.compose.material3.MaterialTheme
+import com.mine.mio.core.designsystem.component.MioSlider
 
 @Composable
 internal fun KnowledgeConfigTab(
@@ -125,7 +125,7 @@ private fun RetrievalSection(
         item(
             headlineContent = { SliderHeadline(stringResource(R.string.knowledge_config_topk), uiState.topK.toString()) },
             supportingContent = {
-                Slider(
+                MioSlider(
                     value = uiState.topK.toFloat(),
                     onValueChange = onTopKChange,
                     onValueChangeFinished = onTopKChangeFinished,
@@ -142,7 +142,7 @@ private fun RetrievalSection(
                 )
             },
             supportingContent = {
-                Slider(
+                MioSlider(
                     value = uiState.threshold,
                     onValueChange = onThresholdChange,
                     onValueChangeFinished = onThresholdChangeFinished,

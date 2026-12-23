@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +53,7 @@ import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioTonalButton
 
 // 自定义主题列表项四象限色块圆尺寸
 private val CustomSwatchSize = 40.dp
@@ -78,7 +78,7 @@ internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.textColors.link,
         )
-        FilledTonalButton(onClick = onCreateClick) {
+        MioTonalButton(onClick = onCreateClick) {
             Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(MaterialTheme.mioIcons.smMd))
             Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
             Text(stringResource(R.string.settings_add_theme))

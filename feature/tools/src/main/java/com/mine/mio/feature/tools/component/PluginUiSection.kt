@@ -3,7 +3,6 @@ package com.mine.mio.feature.tools.component
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,6 +13,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.tools.R
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val TrailingChevronSize = 18.dp
 
@@ -31,7 +31,7 @@ internal fun PluginUiSection(
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.tools_plugin_section_ui)) }) {
         item(
             headlineContent = { Text(stringResource(R.string.tools_plugin_ui_enable)) },
-            trailingContent = { Switch(checked = uiEnabled, onCheckedChange = onUiEnabledChange) },
+            trailingContent = { MioSwitch(checked = uiEnabled, onCheckedChange = onUiEnabledChange) },
         )
         if (canOpen) {
             item(

@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import dev.chrisbanes.haze.HazeState
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 附件入口锚在胶囊：横向无焦点浮层；系统选择器与应用内文件选择沿用原选取流程。
 @Composable
@@ -85,7 +85,7 @@ internal fun AttachSheet(
         },
     )
     if (show && showInApp) {
-        ModalBottomSheet(
+        MioModalBottomSheet(
             onDismissRequest = { showInApp = false; onDismiss() },
             dragHandle = null,
         ) {

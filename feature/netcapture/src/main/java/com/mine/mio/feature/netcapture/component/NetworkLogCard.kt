@@ -2,27 +2,27 @@ package com.mine.mio.feature.netcapture.component
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.feature.netcapture.R
@@ -40,16 +40,19 @@ private val CardMetaSpacing = 16.dp
 internal fun NetworkLogCard(entry: NetworkLogEntry, onClick: () -> Unit) {
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
 
-    // 填充归 surface 收口（surfaceBright 纯色槽）
-    Card(
+    val shapes = LocalMioStyleKit.current.shapes
+    val shape = shapes.shapeFor(shapes.mediumCorner)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
     ) {
         Column(
-            modifier = Modifier.padding(CardInnerPadding),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(onClick = onClick)
+                .padding(CardInnerPadding),
             verticalArrangement = Arrangement.spacedBy(CardLineSpacing),
         ) {
             LogMethodTimeRow(entry = entry, timeFormat = timeFormat)

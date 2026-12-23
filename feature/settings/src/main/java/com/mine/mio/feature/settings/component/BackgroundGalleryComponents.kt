@@ -12,15 +12,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +39,11 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.feature.settings.R
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioSlider
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private val BackgroundThumbSize = 36.dp
 private val BackgroundThumbCorner = 8.dp
@@ -66,7 +66,7 @@ internal fun BackgroundSettingsGroup(
         item(
             headlineContent = { Text(stringResource(R.string.settings_background_gradient)) },
             supportingContent = { Text(stringResource(R.string.settings_background_gradient_desc)) },
-            trailingContent = { Switch(checked = settings.useGradientBackground, onCheckedChange = onGradientToggle) },
+            trailingContent = { MioSwitch(checked = settings.useGradientBackground, onCheckedChange = onGradientToggle) },
         )
         bindingItem(
             title = { stringResource(R.string.settings_item_background) },
@@ -102,7 +102,7 @@ internal fun BackgroundOpacityGroup(
             headlineContent = { Text(stringResource(R.string.settings_background_opacity)) },
             supportingContent = { Text("${(opacity * 100).roundToInt()}%") },
             trailingContent = {
-                Slider(
+                MioSlider(
                     value = opacity,
                     onValueChange = onOpacityChange,
                     valueRange = 0f..1f,
@@ -126,7 +126,7 @@ internal fun BackgroundPickerDialog(
     var showUrlDialog by remember { mutableStateOf(false) }
     var url by remember { mutableStateOf("") }
 
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_item_background)) },
         text = {
@@ -181,14 +181,14 @@ internal fun BackgroundPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
-                    Button(onClick = onPickPhoto, modifier = Modifier.weight(1f)) {
+                    MioButton(onClick = onPickPhoto, modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.settings_background_photo),
                             maxLines = 1,
                             softWrap = false,
                         )
                     }
-                    OutlinedButton(
+                    MioOutlinedButton(
                         onClick = {
                             url = ""
                             showUrlDialog = true

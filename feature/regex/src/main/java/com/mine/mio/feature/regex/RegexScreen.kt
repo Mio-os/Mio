@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,7 +21,6 @@ import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SwipeDeleteCard
-import com.mine.mio.core.designsystem.component.editorSwitchColors
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -32,6 +30,7 @@ import com.mine.mio.core.model.RegexScript
 import com.mine.mio.feature.regex.component.RegexCreateDialogHost
 import com.mine.mio.feature.regex.component.regexSummary
 import org.koin.androidx.compose.koinViewModel
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 @Composable
 fun RegexScreen(
@@ -133,10 +132,9 @@ private fun RegexScriptList(
                     subtitle = regexSummary(script),
                     onClick = { onScriptClick(script) },
                     trailing = {
-                        Switch(
+                        MioSwitch(
                             checked = !script.disabled,
                             onCheckedChange = { onToggleDisabled(script.id) },
-                            colors = editorSwitchColors(),
                         )
                     },
                 )

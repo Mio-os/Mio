@@ -18,9 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,9 +40,15 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val CatalogCardBorderWidth = 0.8.dp
 
@@ -77,7 +81,7 @@ internal fun ComfyAddNodeSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    MioModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -101,7 +105,7 @@ internal fun ComfyAddNodeSheet(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
             ) {
                 for (category in categories) {
-                    FilterChip(
+                    MioChip(
                         selected = selectedCategory == category,
                         onClick = { selectedCategory = category },
                         label = { Text(category.label) },
@@ -131,18 +135,18 @@ internal fun ComfyAddNodeSheet(
 private fun AddNodeCard(item: ComfyCatalogItem, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ext = MaterialTheme.extendColors
-    val shape = RoundedCornerShape(CatalogCardCorner)
-    Surface(
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(CatalogCardCorner)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick),
-        shape = shape,
-        color = colors.surfaceContainerLow,
-        border = BorderStroke(CatalogCardBorderWidth, colors.outlineVariant.copy(alpha = 0.6f)),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card), shape),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {

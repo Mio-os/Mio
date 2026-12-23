@@ -1,6 +1,5 @@
 package com.mine.mio.feature.settings.component
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -14,6 +13,7 @@ import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.feature.settings.R
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 新建主题弹窗：一色/两色/三色三分段选择，确定后带 ThemeColorMode 进创建页
 @Composable
@@ -22,7 +22,7 @@ internal fun ThemeCreateModeDialog(
     onDismiss: () -> Unit,
 ) {
     var mode by remember { mutableStateOf(ThemeColorMode.One) }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_theme_mode_title)) },
         text = {

@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.composer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -7,21 +8,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidColor
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
@@ -100,17 +102,22 @@ private fun ComposerSendStopButton(
     // 生成中：有内容 = 发送（入队）图标，无内容 = 停止图标
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
-    // 可点击 M3 宿主走 containerColor 适配器：外层 surface 会跟随内部 48dp 最小触达包装节点变 48（32→48 事故）
-    Surface(
-        onClick = if (showStop) onCancelGenerate else onSendClick,
+    val sendStopAction = if (showStop) onCancelGenerate else onSendClick
+    // 外层 Box 不裁剪保留外阴影，内层 Box 裁剪涟漪并响应 clickable（绕开 M3 Surface 48dp 最小触达膨胀）
+    Box(
         modifier = modifier
             .size(ComposerDimens.buttonSize)
-            .testTag("mio_chat_send_stop")
-            .semantics { contentDescription = sendStopLabel },
-        shape = CircleShape,
-        color = solidColor(SchemeColorSlot.SurfaceContainerHigh),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), CircleShape),
     ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = sendStopAction)
+                .testTag("mio_chat_send_stop")
+                .semantics { contentDescription = sendStopLabel },
+            contentAlignment = Alignment.Center,
+        ) {
             SendStopIcon(generating = showStop)
         }
     }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,10 @@ import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 
 private val OverflowMenuElevation = 8.dp
 private val OverflowMenuMinWidth = 212.dp
@@ -87,16 +92,11 @@ internal fun BrowserOverflowMenu(
             .padding(Dimens.spacingS),
         contentAlignment = menuAlign,
     ) {
-        Surface(
-            shape = RoundedCornerShape(BrowserWindowDimens.overflowMenuCorner),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(
-                BrowserWindowDimens.border,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-            ),
-            shadowElevation = OverflowMenuElevation,
+        val menuShape = LocalMioStyleKit.current.shapes.shapeFor(BrowserWindowDimens.overflowMenuCorner)
+        Box(
             modifier = Modifier
                 .widthIn(min = OverflowMenuMinWidth, max = BrowserWindowDimens.overflowMenuWidth)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface), menuShape)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
         ) {
             Column(
@@ -347,30 +347,30 @@ private fun FloatingAspectRow(
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val engine = LocalSurfaceEngine.current
+        val pillShape = LocalMioStyleKit.current.shapes.shapeFor(AspectPillCorner)
         BrowserWindowAspect.entries.forEach { aspect ->
             val active = aspect == selected
-            Surface(
-                shape = RoundedCornerShape(AspectPillCorner),
-                color = if (active) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
-                },
-                border = if (active) {
-                    BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
-                } else null,
+            val slot = if (active) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(MaterialTheme.mioControls.heightXs)
-                    .clickable(role = Role.Button) { onSelect(aspect) },
+                    .surface(engine.surface(slot), pillShape),
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(pillShape)
+                        .clickable(role = Role.Button) { onSelect(aspect) },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = aspect.label,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                            MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },

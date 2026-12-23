@@ -357,6 +357,12 @@ tasks.register<Exec>("dimensGate") {
     commandLine(pyExe, rootProject.file("tools/dimens_gate.py").absolutePath)
 }
 
+tasks.register<Exec>("styleSocketGate") {
+    group = "verification"
+    description = "CPU 风格插槽门禁：禁止业务模块裸调未接插槽 M3 控件、禁止按具体风格 ID/基底分支（tools/style_socket_gate.py）"
+    commandLine(pyExe, rootProject.file("tools/style_socket_gate.py").absolutePath)
+}
+
 tasks.register<Exec>("docGate") {
     group = "verification"
     description = "权威文档门禁：目录洁净、标准头、索引覆盖与源码锚点零断链（tools/check_docs_and_contracts.py --docs）"
@@ -401,6 +407,7 @@ gradle.projectsEvaluated {
         dependsOn("lineGate")
         dependsOn("popoverGate")
         dependsOn("dimensGate")
+        dependsOn("styleSocketGate")
         dependsOn("agentBoundaryGate")
         dependsOn("docGate")
         dependsOn("contractGate")

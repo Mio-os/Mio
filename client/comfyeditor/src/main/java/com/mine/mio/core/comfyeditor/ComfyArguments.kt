@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,7 +14,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +32,10 @@ import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.attachment.ImageBytes
@@ -44,6 +48,7 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val ImagePickerCorner = 12.dp
 private val ImagePickerIconSize = 18.dp
@@ -93,7 +98,7 @@ fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (S
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(label, style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = value.toBoolean(), onCheckedChange = { update(p.key, it.toString()) })
+                MioSwitch(checked = value.toBoolean(), onCheckedChange = { update(p.key, it.toString()) })
             }
             p.choices.isNotEmpty() -> ComfyChoiceField(
                 label = label,
@@ -112,15 +117,18 @@ fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (S
 @Composable
 private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ImagePickerCorner)
-    Surface(
-        modifier = Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = onPick),
-        shape = shape,
-        color = colors.surfaceContainer,
-        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(ImagePickerCorner)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), shape),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .clickable(role = Role.Button, onClick = onPick)
+                .padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {

@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -13,11 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,11 +34,12 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 
@@ -83,28 +82,36 @@ fun EntityCard(
     isLast: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val kit = LocalMioStyleKit.current
+    val engine = LocalSurfaceEngine.current
     val cardShape = rememberEntityCardShape(grouped, isFirst, isLast, interactionSource)
     val cardStyle = if (selected) {
-        val base = MaterialTheme.colorScheme.surfaceBright
-        val dark = LocalDarkMode.current
-        val highlight = remember(base, dark) { selectedEntityCardColor(base, dark) }
-        SurfaceStyle(fill = SurfaceFill.Solid(highlight))
+        if (kit.controlTheme.skin == ControlSkin.Material) {
+            val base = MaterialTheme.colorScheme.surfaceBright
+            val dark = LocalDarkMode.current
+            val highlight = remember(base, dark) { selectedEntityCardColor(base, dark) }
+            SurfaceStyle(fill = SurfaceFill.Solid(highlight))
+        } else {
+            engine.surface(SurfaceSlot.CardSelected, null)
+        }
     } else {
-        solidStyle(SchemeColorSlot.SurfaceBright)
+        engine.surface(SurfaceSlot.Card, null)
     }
-    Card(
-        // 填充归 surface 收口（surfaceBright / 选中提亮纯色槽），Card 只做壳与涟漪
-        shape = cardShape,
+    // 外层 Box 挂 Modifier.surface（外阴影绝不被裁切），内层 Row clip(cardShape) 仅裁切点击涟漪
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .surface(cardStyle, cardShape),
-        onClick = onClick,
-        interactionSource = interactionSource,
-        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(cardShape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = onClick,
+                )
                 .padding(horizontal = Dimens.entityCardPadding, vertical = Dimens.entityCardPaddingV),
             horizontalArrangement = Arrangement.spacedBy(Dimens.entityCardContentGap),
             verticalAlignment = Alignment.CenterVertically,
@@ -131,7 +138,7 @@ fun EntityCard(
     }
 }
 
-// 成组模式圆角派发：未成组走骨相 MaterialTheme.shapes.medium；成组走骨相拼合外/内圆角（按下微扩全圆角）
+// 成组模式圆角派发：自动消费骨相圆角曲率（含 G2 超椭圆）；flattenGroupedCards 时保持完整外圆角防相邻外阴影碰撞
 @Composable
 private fun rememberEntityCardShape(
     grouped: Boolean,
@@ -139,8 +146,11 @@ private fun rememberEntityCardShape(
     isLast: Boolean,
     interactionSource: MutableInteractionSource,
 ): Shape {
-    if (!grouped) return MaterialTheme.shapes.medium
-    val shapes = LocalMioStyleKit.current.shapes
+    val kit = LocalMioStyleKit.current
+    val shapes = kit.shapes
+    if (!grouped || kit.controlTheme.flattenGroupedCards) {
+        return shapes.shapeFor(if (grouped) shapes.groupOuterCorner else shapes.mediumCorner)
+    }
     val isPressed by interactionSource.collectIsPressedAsState()
     val topCorner by animateDpAsState(
         targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
@@ -226,26 +236,33 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
     }
 }
 
-// 标题后的小徽标（如预设「默认」）：primaryContainer 底 + labelSmall
+// 标题后的小徽标（如预设「默认」）：统一接入 SurfaceSlot.Badge 槽位
 @Composable
 private fun EntityCardBadge(text: String) {
-    val badgeShape = RoundedCornerShape(Dimens.entityCardBadgeCorner)
-    Surface(
-        shape = badgeShape,
-        color = Color.Transparent,
-        modifier = Modifier.surface(solidStyle(SchemeColorSlot.PrimaryContainer), badgeShape),
+    val badgeShape = LocalMioStyleKit.current.shapes.shapeFor(Dimens.entityCardBadgeCorner)
+    val engine = LocalSurfaceEngine.current
+    val skin = LocalMioStyleKit.current.controlTheme.skin
+    val textColor = if (skin == ControlSkin.Material) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
+    Box(
+        modifier = Modifier
+            .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
+            .padding(
+                horizontal = Dimens.entityCardBadgePaddingH,
+                vertical = Dimens.entityCardBadgePaddingV,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            color = textColor,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(
-                horizontal = Dimens.entityCardBadgePaddingH,
-                vertical = Dimens.entityCardBadgePaddingV,
-            ),
         )
     }
 }

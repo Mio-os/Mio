@@ -32,6 +32,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.feature.pets.overlay.PetBadgeState
 import com.mine.mio.feature.pets.overlay.PetShortcut
@@ -46,13 +50,9 @@ internal fun PetActionBar(
     onSelect: (PetShortcut) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier,
-        shape = CircleShape,
-        color = scheme.surfaceContainerHigh,
-        tonalElevation = ActionBarElevation,
-        shadowElevation = ActionBarElevation,
+    val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar)
+    Box(
+        modifier = modifier.surface(barStyle, CircleShape),
     ) {
         Row(
             modifier = Modifier.padding(ActionBarPadding),
@@ -113,13 +113,10 @@ internal fun PetClipStrip(
     onSelectClip: (PetClipId) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val scheme = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(ClipStripCorner),
-        color = scheme.surfaceContainerHigh,
-        tonalElevation = ActionBarElevation,
-        shadowElevation = ActionBarElevation,
+    val engine = LocalSurfaceEngine.current
+    val stripShape = LocalMioStyleKit.current.shapes.shapeFor(ClipStripCorner)
+    Box(
+        modifier = modifier.surface(engine.surface(SurfaceSlot.BottomBar), stripShape),
     ) {
         FlowRow(
             modifier = Modifier
@@ -128,11 +125,12 @@ internal fun PetClipStrip(
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
+            val chipStyle = engine.surface(SurfaceSlot.ControlRaised)
             clips.forEach { clip ->
                 Box(
                     modifier = Modifier
+                        .surface(chipStyle, CircleShape)
                         .clip(CircleShape)
-                        .background(scheme.surfaceContainerHighest)
                         .clickable(role = Role.Button, onClick = { onSelectClip(clip) })
                         .padding(horizontal = ClipChipPaddingH, vertical = ClipChipPaddingV),
                     contentAlignment = Alignment.Center,
@@ -140,7 +138,7 @@ internal fun PetClipStrip(
                     Text(
                         text = clip.label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = scheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
             }
@@ -150,45 +148,31 @@ internal fun PetClipStrip(
 
 @Composable
 internal fun PetRunBadge(state: PetBadgeState, onClickBubble: () -> Unit = {}) {
+    val engine = LocalSurfaceEngine.current
+    val bubbleShape = LocalMioStyleKit.current.shapes.shapeFor(BubbleCorner)
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val bubble = state.bubbleText
         when {
             bubble != null -> {
-                if (state.bubbleClickable) {
-                    Surface(
-                        onClick = onClickBubble,
-                        shape = RoundedCornerShape(BubbleCorner),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = BubbleElevation,
-                        shadowElevation = BubbleElevation,
-                    ) {
-                        Text(
-                            text = bubble,
-                            modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                val clickMod = if (state.bubbleClickable) {
+                    Modifier.clip(bubbleShape).clickable(role = Role.Button, onClick = onClickBubble)
                 } else {
-                    Surface(
-                        shape = RoundedCornerShape(BubbleCorner),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        tonalElevation = BubbleElevation,
-                        shadowElevation = BubbleElevation,
-                    ) {
-                        Text(
-                            text = bubble,
-                            modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Modifier
+                }
+                Box(
+                    modifier = Modifier.surface(engine.surface(SurfaceSlot.Pill), bubbleShape),
+                ) {
+                    Text(
+                        text = bubble,
+                        modifier = clickMod.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             state.label != null -> {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Box(modifier = Modifier.surface(engine.surface(SurfaceSlot.Pill), CircleShape)) {
                     Text(
                         state.label,
                         Modifier.padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),

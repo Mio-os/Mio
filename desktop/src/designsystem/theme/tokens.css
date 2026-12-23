@@ -102,6 +102,87 @@
   --mio-shadow-switch-track: inset 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--mio-hairline);
   --mio-shadow-switch-track-checked: inset 0 1px 1.5px rgba(0, 0, 0, 0.18);
   --mio-shadow-switch-thumb: 0 1px 3px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+
+  /* 11. 控件 CPU 插槽引脚（默认 mio_fluid 规格；任意新风格套件只需覆写引脚变量，零业务/组件选择器侵入） */
+  --mio-indicator-dot-size: 5px;
+  --mio-btn-bg-origin: padding-box;
+  --mio-btn-bg-clip: border-box;
+  --mio-btn-primary-bg: var(--mio-accent);
+  --mio-btn-primary-bg-image: none;
+  --mio-btn-primary-bg-hover: var(--mio-accent);
+  --mio-btn-primary-hover-filter: brightness(1.06);
+  --mio-btn-primary-color: var(--mio-accent-fg);
+  --mio-btn-primary-border: transparent;
+  --mio-btn-primary-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.14);
+  --mio-btn-primary-active-bg-image: none;
+  --mio-btn-primary-active-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.14);
+  --mio-btn-primary-dot-display: none;
+  --mio-btn-secondary-bg: var(--mio-field-bg);
+  --mio-btn-secondary-bg-image: none;
+  --mio-btn-secondary-bg-hover: var(--mio-hover-fill-strong);
+  --mio-btn-secondary-border: var(--mio-hairline);
+  --mio-btn-secondary-border-hover: color-mix(in srgb, var(--mio-outline) 55%, transparent);
+  --mio-btn-secondary-color: var(--mio-text);
+  --mio-btn-secondary-shadow: none;
+  --mio-btn-secondary-active-bg-image: none;
+  --mio-btn-secondary-active-shadow: none;
+
+  --mio-field-border: var(--mio-hairline);
+  --mio-field-shadow: none;
+  --mio-field-focus-border: color-mix(in srgb, var(--mio-accent) 78%, transparent);
+  --mio-field-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--mio-accent) 16%, transparent);
+
+  --mio-switch-w: 38px;
+  --mio-switch-h: 22px;
+  --mio-switch-pad: 3px;
+  --mio-switch-thumb-size: 16px;
+  --mio-switch-track-bg: var(--mio-segment-track);
+  --mio-switch-track-checked-bg: var(--mio-accent);
+  --mio-switch-dot-display: none;
+
+  --mio-seg-track-bg: var(--mio-segment-track);
+  --mio-seg-track-border: var(--mio-hairline);
+  --mio-seg-track-radius: var(--mio-radius-sm);
+  --mio-seg-track-pad: var(--mio-space-2xs);
+  --mio-seg-track-shadow: none;
+  --mio-seg-tab-radius: var(--mio-radius-xs);
+  --mio-seg-tab-active-bg: var(--mio-segment-active);
+  --mio-seg-tab-active-color: var(--mio-text);
+  --mio-seg-tab-active-weight: 500;
+  --mio-seg-tab-active-shadow: var(--mio-shadow-control);
+  --mio-seg-dot-display: none;
+
+  --mio-chip-bg: transparent;
+  --mio-chip-border: var(--mio-hairline);
+  --mio-chip-shadow: none;
+  --mio-chip-selected-border: color-mix(in srgb, var(--mio-accent) 65%, transparent);
+  --mio-chip-selected-shadow: none;
+
+  --mio-win-btn-hover-bg: color-mix(in srgb, var(--mio-text) 10%, var(--mio-surface));
+  --mio-win-btn-hover-bg-image: none;
+  --mio-win-btn-hover-color: var(--mio-text);
+
+  --mio-modal-bg: color-mix(in srgb, var(--mio-surface) 96%, transparent);
+  --mio-modal-bg-image: none;
+  --mio-modal-border: var(--mio-slot-float-border);
+  --mio-modal-shadow: var(--mio-slot-float-shadow);
+
+  --mio-mobile-nav-active-bg: var(--mio-accent);
+  --mio-mobile-nav-active-color: var(--mio-accent-fg);
+  --mio-mobile-nav-active-shadow: var(--mio-shadow-control);
+
+  --mio-slider-track-bg: var(--mio-segment-track);
+  --mio-slider-track-shadow: none;
+  --mio-slider-thumb-bg: var(--mio-accent);
+  --mio-slider-thumb-border: transparent;
+  --mio-slider-thumb-shadow: var(--mio-shadow-switch-thumb);
+
+  --mio-badge-neutral-bg: var(--mio-surface-container);
+  --mio-badge-neutral-shadow: none;
 }
 
 :root[data-mode="dark"] {

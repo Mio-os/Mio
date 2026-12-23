@@ -19,6 +19,7 @@ export type SlotElevation = "none" | "inset" | "subtle" | "card" | "float" | "pi
 export type SlotTranslucency = "full" | "opaque";
 export type GroupCardVariant = "split" | "single_etched" | "single_hairline_inset";
 export type CornerCurve = "circular" | "squircle";
+export type CanvasThemeMode = "standard" | "monolith_base" | "liquid_glass_oled";
 
 export interface SlotTopology {
   /** 空间投影层级（决定是否抬离画布及阴影档位，由骨相声明、合成器映射） */
@@ -115,6 +116,7 @@ export interface StyleKitDefinition {
   shellVariant: ShellVariant;
   groupCardVariant: GroupCardVariant;
   cornerCurve: CornerCurve;
+  canvasThemeMode: CanvasThemeMode;
   density: number;
   chrome: StyleKitChrome;
   typography: StyleKitTypography;
@@ -139,6 +141,7 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
     shellVariant: "folder_frame",
     groupCardVariant: "split",
     cornerCurve: "circular",
+    canvasThemeMode: "standard",
     density: 1,
     chrome: {
       topBarHeightPx: TOP_BAR_HEIGHT_PX,
@@ -229,6 +232,7 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
     shellVariant: "monolith_slab",
     groupCardVariant: "single_etched",
     cornerCurve: "circular",
+    canvasThemeMode: "monolith_base",
     density: 1.08,
     chrome: {
       topBarHeightPx: TOP_BAR_HEIGHT_PX,
@@ -319,6 +323,7 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
     shellVariant: "floating_islands",
     groupCardVariant: "single_hairline_inset",
     cornerCurve: "squircle",
+    canvasThemeMode: "liquid_glass_oled",
     density: 0.96,
     chrome: {
       topBarHeightPx: 52,
@@ -432,4 +437,5 @@ export function applyStyleKitToDocument(kit: StyleKitDefinition) {
   root.dataset.shellVariant = kit.shellVariant;
   root.dataset.groupCard = kit.groupCardVariant;
   root.dataset.cornerCurve = kit.cornerCurve;
+  root.dataset.canvasTheme = kit.canvasThemeMode;
 }

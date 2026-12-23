@@ -43,6 +43,9 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -132,12 +135,10 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
 @Composable
 private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier.height(ToolbarHeight),
-        shape = CircleShape,
-        color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
-        shadowElevation = ToolbarElevation,
-        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
+    Box(
+        modifier = modifier
+            .height(ToolbarHeight)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.xs),

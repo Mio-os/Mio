@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.core.model.formatSandboxBackendLabel
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 会话绑定页「安全沙箱与代码快照」分区：单会话覆盖严格 OS 沙箱、断网策略、自动代码快照及撤销工作区钩子信任。
 @Composable
@@ -58,14 +58,14 @@ internal fun SessionSandboxSection(
                         },
                     )
                 },
-                trailingContent = { Switch(checked = strictOn, onCheckedChange = onSandboxModeChange) },
+                trailingContent = { MioSwitch(checked = strictOn, onCheckedChange = onSandboxModeChange) },
             )
             if (strictOn) {
                 item(
                     onClick = { onSandboxNetworkChange(!allowNet) },
                     headlineContent = { Text("沙箱内允许联网") },
                     supportingContent = { Text("关闭后将在支持的 OS 沙箱中断开子进程网络") },
-                    trailingContent = { Switch(checked = allowNet, onCheckedChange = onSandboxNetworkChange) },
+                    trailingContent = { MioSwitch(checked = allowNet, onCheckedChange = onSandboxNetworkChange) },
                 )
             }
         }
@@ -73,7 +73,7 @@ internal fun SessionSandboxSection(
             onClick = { onAutoCheckpointsChange(!autoCp) },
             headlineContent = { Text("回合自动代码快照") },
             supportingContent = { Text("改文件前自动拍 Shadow-Git 快照，可在后台中心一键回滚") },
-            trailingContent = { Switch(checked = autoCp, onCheckedChange = onAutoCheckpointsChange) },
+            trailingContent = { MioSwitch(checked = autoCp, onCheckedChange = onAutoCheckpointsChange) },
         )
         if (hooksStatus?.exists == true) {
             item(

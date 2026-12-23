@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceRimStroke
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -171,7 +172,7 @@ internal fun TurnProcessPill(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                 )
-            } else if (engine.isMonolith) {
+            } else if (LocalMioStyleKit.current.controlTheme.accentIndicatorDot) {
                 Box(
                     modifier = Modifier
                         .size(PillLedDotSize)

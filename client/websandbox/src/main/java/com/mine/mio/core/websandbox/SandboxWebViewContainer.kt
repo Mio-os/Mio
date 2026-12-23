@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.component.MioButton
 
 // 通用沙箱 WebView Compose 容器壳：负责按生命周期创建/释放受控 WebView、热同步 Mio 主题 CSS 变量，
 // 并在渲染进程崩溃时提供可读兜底与一键重载；具体业务加载与桥命令绑定由调用方经回调注入。
@@ -98,7 +98,7 @@ private fun SandboxCrashFallback(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("页面渲染已中断", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Dimens.spacingM))
-                Button(onClick = onReload) {
+                MioButton(onClick = onReload) {
                     Text("重新加载")
                 }
             }

@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,12 +61,12 @@ internal fun <T> SlideSelectChip(
     var offset by remember(currentIndex) { mutableFloatStateOf(-currentIndex * itemWidthPx) }
 
     val chipShape = RoundedCornerShape(percent = 50)
-    // 填充归 surface 收口（surfaceContainer 纯色槽，与 SettingsPage 背景同色）
+    // 填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（自动适配纯新拟态凹槽 / 液态玻璃 / 经典）
     Surface(
         shape = chipShape,
         color = Color.Transparent,
         modifier = Modifier
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainer), chipShape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), chipShape)
             .pointerInput(current) {
             var startOffset = 0f
             var lastCentered = currentIndex

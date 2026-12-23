@@ -34,9 +34,10 @@
   width: 100%;
   min-width: 0;
   border-radius: var(--mio-radius-sm);
-  border: var(--mio-border-hairline) solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-field-border);
   background: var(--mio-field-bg);
   color: var(--mio-text);
+  box-shadow: var(--mio-field-shadow);
   outline: none;
   transition:
     border-color 150ms ease,
@@ -47,8 +48,8 @@
   color: color-mix(in srgb, var(--mio-text-muted) 68%, transparent);
 }
 .mio-field:focus {
-  border-color: color-mix(in srgb, var(--mio-accent) 78%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mio-accent) 16%, transparent);
+  border-color: var(--mio-field-focus-border);
+  box-shadow: var(--mio-field-focus-shadow);
 }
 .mio-field:disabled {
   opacity: 0.52;
@@ -78,12 +79,13 @@ input[type="number"].mio-field,
   justify-content: space-between;
   gap: var(--mio-space-md);
   border-radius: var(--mio-radius-sm);
-  border: var(--mio-border-hairline) solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-field-border);
   background: var(--mio-field-bg);
   padding: var(--mio-space-sm) var(--mio-space-base);
   font-size: var(--mio-text-base);
   line-height: 1.45;
   color: var(--mio-text);
+  box-shadow: var(--mio-field-shadow);
   outline: none;
   text-align: left;
   transition:
@@ -93,8 +95,8 @@ input[type="number"].mio-field,
 }
 .mio-select-field:focus-visible,
 .mio-select-field-open {
-  border-color: color-mix(in srgb, var(--mio-accent) 78%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mio-accent) 16%, transparent);
+  border-color: var(--mio-field-focus-border);
+  box-shadow: var(--mio-field-focus-shadow);
 }
 .mio-select-field:disabled {
   opacity: 0.52;
@@ -214,14 +216,16 @@ input[type="number"].mio-field,
   cursor: pointer;
   align-items: center;
   gap: var(--mio-space-sm);
-  border: var(--mio-border-hairline) solid var(--mio-hairline);
-  background: transparent;
+  border: var(--mio-border-hairline) solid var(--mio-chip-border);
+  background: var(--mio-chip-bg);
   color: var(--mio-text-muted);
+  box-shadow: var(--mio-chip-shadow);
   font-weight: 500;
   transition:
     background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease,
+    box-shadow 120ms ease,
     transform 100ms ease;
 }
 .mio-choice-chip:disabled {
@@ -229,9 +233,10 @@ input[type="number"].mio-field,
   cursor: default;
 }
 .mio-choice-chip-selected {
-  background: transparent;
-  border-color: color-mix(in srgb, var(--mio-accent) 65%, transparent);
+  background: var(--mio-chip-bg);
+  border-color: var(--mio-chip-selected-border);
   color: var(--mio-accent);
+  box-shadow: var(--mio-chip-selected-shadow);
   font-weight: 600;
 }
 
@@ -273,8 +278,9 @@ input[type="number"].mio-field,
   gap: var(--mio-space-xs);
   height: var(--mio-control-h-sm);
   border-radius: var(--mio-radius-sm);
-  border: var(--mio-border-hairline) solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-field-border);
   background: var(--mio-field-bg);
+  box-shadow: var(--mio-field-shadow);
   padding: 0 var(--mio-space-compact);
   transition:
     border-color 150ms ease,
@@ -282,37 +288,11 @@ input[type="number"].mio-field,
     box-shadow 160ms var(--mio-ease-out);
 }
 .mio-number-field:focus-within {
-  border-color: color-mix(in srgb, var(--mio-accent) 78%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mio-accent) 16%, transparent);
+  border-color: var(--mio-field-focus-border);
+  box-shadow: var(--mio-field-focus-shadow);
 }
 
-.mio-btn-primary {
-  background: var(--mio-accent);
-  color: var(--mio-accent-fg);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 1px 2px rgba(0, 0, 0, 0.14);
-}
-.mio-btn-secondary {
-  border: var(--mio-border-hairline) solid var(--mio-hairline);
-  background: var(--mio-field-bg);
-  color: var(--mio-text);
-}
-.mio-btn-ghost {
-  border: var(--mio-border-hairline) solid transparent;
-  background: transparent;
-  color: var(--mio-text-muted);
-}
-.mio-btn-danger {
-  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-danger) 28%, transparent);
-  background: color-mix(in srgb, var(--mio-danger-soft) 72%, transparent);
-  color: var(--mio-danger);
-}
-.mio-btn-danger-solid {
-  background: var(--mio-danger);
-  color: var(--mio-danger-fg);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
-}
+/* 按钮与窗口控制插槽见 controlSockets.css */
 
 @media (hover: hover) and (pointer: fine) {
   .mio-option-row:hover:not(:disabled),
@@ -329,24 +309,6 @@ input[type="number"].mio-field,
     background: var(--mio-hover-fill);
     border-color: color-mix(in srgb, var(--mio-hairline) 85%, transparent);
   }
-  .mio-btn-primary:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
-  .mio-btn-secondary:hover:not(:disabled) {
-    background: var(--mio-hover-fill-strong);
-    border-color: color-mix(in srgb, var(--mio-outline) 55%, transparent);
-  }
-  .mio-btn-ghost:hover:not(:disabled) {
-    background: var(--mio-hover-fill);
-    color: var(--mio-text);
-  }
-  .mio-btn-danger:hover:not(:disabled) {
-    background: var(--mio-danger-soft);
-    border-color: color-mix(in srgb, var(--mio-danger) 48%, transparent);
-  }
-  .mio-btn-danger-solid:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
   .mio-icon-btn:hover:not(:disabled) {
     background: var(--mio-hover-fill-strong);
   }
@@ -362,10 +324,12 @@ input[type="number"].mio-field,
   -webkit-backdrop-filter: blur(8px);
 }
 
-/* 居中弹窗高不透明度内容表面（压过 float 默认半透明底色，确保长文本与元数据表清晰无叠影） */
+/* 居中弹窗高不透明度内容表面（消费 --mio-modal-* 插槽引脚，压过 float 默认半透明底色防透视） */
 .mio-slot-float.mio-modal-surface {
-  background-color: color-mix(in srgb, var(--mio-surface) 96%, transparent);
-  background-image: none;
+  background-color: var(--mio-modal-bg);
+  background-image: var(--mio-modal-bg-image);
+  border-color: var(--mio-modal-border);
+  box-shadow: var(--mio-modal-shadow);
 }
 
 /* 浮层柔和入场动画（纯位移淡入，无生硬放大弹跳） */
@@ -425,23 +389,6 @@ input[type="number"].mio-field,
 }
 .mio-drawer-in-left {
   animation: mio-drawer-in-left 180ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-/* 桌面窗口控制三键悬停强调（底座统一收口，业务组件禁止内联 hover:bg-） */
-.mio-win-btn {
-  color: var(--mio-text-muted);
-}
-.mio-win-btn:hover {
-  background: color-mix(in srgb, var(--mio-text) 10%, var(--mio-surface));
-  color: var(--mio-text);
-}
-.mio-win-close {
-  background: color-mix(in srgb, var(--mio-danger-soft) 84%, transparent);
-  color: var(--mio-danger);
-}
-.mio-win-close:hover {
-  background: var(--mio-danger);
-  color: var(--mio-danger-fg);
 }
 
 /* 消息生成时的助手头像涌动光环（对齐安卓 avatarSurge） */
@@ -524,34 +471,9 @@ input[type="number"].mio-field,
   animation: mio-shimmer-pulse 1.4s ease-in-out infinite;
 }
 
-/* 触感开关私有几何（TactileSwitch：轨道/滑块尺寸与位移由公式自洽，严禁污染全局 Token） */
-.mio-tactile-switch {
-  --_switch-w: 38px;
-  --_switch-h: 22px;
-  --_switch-pad: 3px;
-  --_switch-thumb: 16px;
-  width: var(--_switch-w);
-  height: var(--_switch-h);
-  padding: var(--_switch-pad);
-}
-.mio-tactile-switch-thumb {
-  width: var(--_switch-thumb);
-  height: var(--_switch-thumb);
-  transform: translateX(0);
-}
-.mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb {
-  transform: translateX(calc(var(--_switch-w) - var(--_switch-thumb) - var(--_switch-pad) * 2));
-}
-
 @media (pointer: coarse) {
-  .mio-tactile-switch,
   .mio-icon-btn {
     position: relative;
-  }
-  .mio-tactile-switch::after {
-    content: "";
-    position: absolute;
-    inset: calc(-1 * var(--mio-space-compact)) calc(-1 * var(--mio-space-sm));
   }
   .mio-icon-btn::after {
     content: "";

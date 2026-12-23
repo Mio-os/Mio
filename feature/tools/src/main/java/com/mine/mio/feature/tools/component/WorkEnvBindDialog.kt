@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.tools.R
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 // 只列真实工作区。会话可同时设置项目上下文，再一起应用。
 @Composable
@@ -51,7 +51,7 @@ internal fun WorkEnvBindDialog(
             }
         }
     }
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = { if (!changing) onDismiss() },
         title = { Text(stringResource(R.string.tools_assistant_workenv_bind)) },
         text = {

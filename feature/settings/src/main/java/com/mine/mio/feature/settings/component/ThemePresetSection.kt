@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +18,8 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 预设主题区块：小标题 + 圆角容器内的主题按钮网格
 @Composable
@@ -39,7 +39,7 @@ internal fun ThemePresetSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(previewShape)
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), previewShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape),
     ) {
         PresetThemeButtonGroup(
             themeId = themeId,

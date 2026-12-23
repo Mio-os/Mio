@@ -46,8 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DailyUsagePoint
@@ -55,6 +53,8 @@ import com.mine.mio.feature.home.HomeTrendMetric
 import com.mine.mio.feature.home.HomeTrendWindow
 import com.mine.mio.feature.home.R
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val chartCardCorner = 22.dp
 private val chartCardPad = 16.dp
@@ -110,7 +110,7 @@ internal fun HomeDailyChartCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
             .border(chartBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(chartCardPad),
         verticalArrangement = Arrangement.spacedBy(chartSectionGap),
@@ -386,7 +386,7 @@ internal fun MiniSwitchPill(
     Row(
         modifier = Modifier
             .clip(CircleShape)
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), CircleShape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), CircleShape)
             .padding(chipTrackPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {

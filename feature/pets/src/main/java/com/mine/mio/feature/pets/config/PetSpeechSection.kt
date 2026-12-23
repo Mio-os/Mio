@@ -2,7 +2,6 @@ package com.mine.mio.feature.pets.config
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -17,6 +16,7 @@ import com.mine.mio.core.designsystem.component.WideCapsule
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.component.MioSwitch
 
 @Composable
 internal fun PetSpeechSection(
@@ -47,7 +47,7 @@ internal fun PetSpeechSection(
         item(
             headlineContent = { Text("任务完成后自动播报") },
             trailingContent = {
-                Switch(
+                MioSwitch(
                     checked = profile != null && settings.autoSpeak,
                     onCheckedChange = setAutomatic,
                     enabled = profile != null,

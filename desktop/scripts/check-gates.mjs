@@ -39,6 +39,36 @@ const CSS_LAYOUT_SIZE_PROP_NAME_RE =
 const CSS_NONZERO_LENGTH_RE =
   /(?<![\w.])(?!0+(?:\.0+)?(?:px|rem)\b)(?:\d+(?:\.\d+)?|\.(?!0+(?:px|rem)\b)\d+)(?:px|rem)\b/i;
 
+// 24. CPU 风格插槽守门：
+//     - designsystem/theme/ 之外严禁硬编码具体风格 ID 或基底材质判断（一律走 suspendsWallpaper / shellVariant / CSS 引脚）；
+//     - kits/*.css 严禁侵入具体控件选择器（必须纯声明式 --mio-* 引脚表）；
+//     - surfaces.css 严禁按具体 data-style-kit 分支（一律走 data-canvas-theme / data-surface-canvas 能力属性）。
+const DESKTOP_STYLE_SOCKET_TS_RE =
+  /["'](?:mio_neumorphism|mio_liquid_glass|mio_fluid)["']|\bbaseKind\s*(?:===|!==|==|!=)\s*["'](?:monolith|liquid_glass)["']/g;
+const KIT_CSS_COMPONENT_OVERRIDE_RE =
+  /:root\[data-style-kit="[^"]+"\]\s+\.mio-(?:btn-|field|select-field|number-field|tactile-switch|segmented-|choice-chip|win-btn|modal-surface)/;
+const SURFACES_CSS_KIT_LEAK_RE = /:root\[data-style-kit=/;
+
+export function findDesktopStyleSocketLeaks(rel, rawText) {
+  const code = stripComments(rawText);
+  const hits = [];
+  if (rel.endsWith(".css")) {
+    if (rel.startsWith("designsystem/theme/kits/") && KIT_CSS_COMPONENT_OVERRIDE_RE.test(code)) {
+      hits.push(`${rel} (kit CSS overrides concrete control selector instead of --mio-* pin)`);
+    }
+    if (rel === "designsystem/theme/surfaces.css" && SURFACES_CSS_KIT_LEAK_RE.test(code)) {
+      hits.push(`${rel} (uses data-style-kit instead of capability attribute data-canvas-theme)`);
+    }
+    return hits;
+  }
+  if (!rel.startsWith("designsystem/theme/") && rel !== "designsystem/index.ts") {
+    for (const m of code.matchAll(DESKTOP_STYLE_SOCKET_TS_RE)) {
+      hits.push(`${rel} (${m[0]})`);
+    }
+  }
+  return hits;
+}
+
 function stripCssBlockComments(cssText) {
   let out = "";
   let quote = "";
@@ -237,6 +267,7 @@ const results = {
   numberSnapbackLeaks: [],
   selectionMenuLeaks: [],
   hardcodedSizeLeaks: [],
+  styleSocketLeaks: [],
 };
 
 /**
@@ -373,6 +404,8 @@ function walk(dir) {
           results.hardcodedSizeLeaks.push(`${rel} (${cssHits.slice(0, 3).join("; ")})`);
         }
       }
+      // 24b. CSS 风格插槽纯度守门
+      results.styleSocketLeaks.push(...findDesktopStyleSocketLeaks(rel, cssRaw));
       continue;
     }
     if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
@@ -494,6 +527,8 @@ function walk(dir) {
       const m = code.match(HARDCODED_TSX_SIZE_RE);
       results.hardcodedSizeLeaks.push(`${rel} (${m?.[0] ?? "size"})`);
     }
+    // 24a. CPU 风格插槽守门：外部模块禁止硬编码具体风格 ID 或 baseKind 材质分支
+    results.styleSocketLeaks.push(...findDesktopStyleSocketLeaks(rel, text));
   }
 }
 
@@ -511,5 +546,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 23 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 24 DESKTOP ARCHITECTURE GATES PASSED");
 }

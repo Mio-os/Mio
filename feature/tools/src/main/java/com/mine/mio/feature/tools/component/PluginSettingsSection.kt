@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,13 +34,14 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.plugin.PluginSettingSpec
 import com.mine.mio.core.plugin.PluginSettingType
 import com.mine.mio.feature.tools.PluginPickerOption
 import com.mine.mio.feature.tools.R
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val PickerChevronSize = 18.dp
 private val PickerValueMaxWidth = 140.dp
@@ -86,7 +86,7 @@ private fun PluginTextSettingsCard(
         color = Color.Transparent,
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceBright), shape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
     ) {
         Column(
             modifier = Modifier.padding(Dimens.spacingL),
@@ -139,7 +139,7 @@ private fun PluginOptionSettingsGroup(
                     headlineContent = { Text(spec.displayLabel) },
                     supportingContent = spec.description.takeIf { it.isNotBlank() }?.let { { Text(it) } },
                     trailingContent = {
-                        Switch(
+                        MioSwitch(
                             checked = current.equals("true", ignoreCase = true),
                             onCheckedChange = { onSettingChange(spec.key, it.toString(), true) },
                         )

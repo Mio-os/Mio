@@ -1,5 +1,6 @@
 import {
   AppIcons,
+  Button,
   Checkbox,
   ConfirmDialog,
   EmptyState,
@@ -214,7 +215,7 @@ export function ChatSidebar({
                 setEditingId(null);
               }
             }}
-            className="w-full rounded-full border border-[var(--mio-accent)]/75 bg-[var(--mio-surface)] px-3 py-mio-sm text-mio-base leading-[20px] text-[var(--mio-text)] outline-none"
+            className="mio-field w-full rounded-full border-[var(--mio-accent)]/75 px-3 py-mio-sm text-mio-base leading-[20px]"
           />
         ) : (
           <div
@@ -425,43 +426,47 @@ export function ChatSidebar({
         </div>
 
         {batchMode && selectedIds.length > 0 && (
-          <div className="mx-2 mb-1.5 flex items-center justify-between gap-1 rounded-mio-md border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/70 px-2 py-1.5 text-mio-xs">
+          <Surface
+            slot="inset"
+            radius="md"
+            className="mx-2 mb-1.5 flex items-center justify-between gap-1 px-2 py-1.5 text-mio-xs"
+          >
             <div className="flex items-center gap-1">
               {onBatchPinSessions && (
                 <>
-                  <button
-                    type="button"
+                  <Button
+                    size="xs"
+                    variant="secondary"
                     onClick={() => {
                       onBatchPinSessions(selectedIds, true);
                       exitBatchMode();
                     }}
-                    className="mio-pressable cursor-pointer rounded-md border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2 py-0.5 text-[var(--mio-text)]"
                   >
                     置顶
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="secondary"
                     onClick={() => {
                       onBatchPinSessions(selectedIds, false);
                       exitBatchMode();
                     }}
-                    className="mio-pressable cursor-pointer rounded-md border border-[var(--mio-border)] bg-[var(--mio-surface)] px-2 py-0.5 text-[var(--mio-text-muted)]"
                   >
                     取消置顶
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
             {onBatchDeleteSessions && (
-              <button
-                type="button"
+              <Button
+                size="xs"
+                variant="danger"
                 onClick={() => setConfirmBatchDelete(true)}
-                className="mio-pressable cursor-pointer rounded-md border border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)] px-2 py-0.5 font-medium text-[var(--mio-danger)]"
               >
                 删除({selectedIds.length})
-              </button>
+              </Button>
             )}
-          </div>
+          </Surface>
         )}
 
         {/* 3. 左下角：用户头像与个人资料编辑入口 */}

@@ -22,8 +22,8 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 
 // 模型宽胶囊私有尺寸：品牌 logo / 占位图标 20dp
@@ -38,9 +38,9 @@ fun ModelCapsule(
     modifier: Modifier = Modifier,
     brandName: String? = modelName,
 ) {
-    // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
+    // 填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（纯新拟态呈内凹槽、经典保持 surfaceContainerHigh）
     Surface(
-        modifier = modifier.fillMaxWidth().surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), CircleShape),
+        modifier = modifier.fillMaxWidth().surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), CircleShape),
         shape = CircleShape,
         color = Color.Transparent,
     ) {

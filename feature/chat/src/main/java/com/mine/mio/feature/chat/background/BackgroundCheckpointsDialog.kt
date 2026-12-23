@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +32,7 @@ import com.mine.mio.core.model.RestoreCheckpointResult
 import com.mine.mio.core.model.WorkspaceCheckpoint
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private val CheckpointRowCorner = 12.dp
 private val CheckpointRowPadH = 12.dp
@@ -75,7 +75,7 @@ internal fun BackgroundCheckpointsDialog(
     }
 
     confirmTarget?.let { target ->
-        AlertDialog(
+        MioAlertDialog(
             onDismissRequest = { if (!restoring) confirmTarget = null },
             title = { Text("回滚工作区到此代码快照？") },
             text = {

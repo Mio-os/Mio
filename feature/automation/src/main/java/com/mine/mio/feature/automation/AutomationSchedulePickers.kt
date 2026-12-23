@@ -1,7 +1,6 @@
 package com.mine.mio.feature.automation
 
 import androidx.compose.foundation.layout.Row
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +20,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneOffset
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 internal fun parsePickerTime(text: String): LocalTime =
     runCatching { LocalTime.parse(text, TIME_PARSE) }.getOrElse { LocalTime.of(9, 0) }
@@ -71,7 +71,7 @@ internal fun AutomationTimeField(value: LocalTime, onChange: (LocalTime) -> Unit
 @Composable
 internal fun AutomationTimeDialog(initial: LocalTime, onConfirm: (LocalTime) -> Unit, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
-    AlertDialog(
+    MioAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.automation_select_time)) },
         text = { TimePicker(state) },
