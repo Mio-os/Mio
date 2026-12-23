@@ -5,6 +5,10 @@
 
 export const TOP_BAR_HEIGHT_PX = 54;
 export const FRAME_OUTER_RADIUS_PX = 20;
+/** 浮层/下拉菜单距视口边缘的统一安全留白（与 tokens.css `--mio-viewport-edge-gap` 同值） */
+export const VIEWPORT_EDGE_GAP_PX = 12;
+/** 浮层/下拉菜单距触发锚点的统一垂直间隙（JS 碰撞定位算法常量） */
+export const ANCHOR_GAP_PX = 6;
 
 export const Z_LAYER = {
   canvas: 0,

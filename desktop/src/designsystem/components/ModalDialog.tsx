@@ -16,7 +16,7 @@ interface ModalDialogProps {
 export function ModalDialog({
   open,
   onClose,
-  maxWidthClass = "max-w-[440px]",
+  maxWidthClass = "max-w-[var(--mio-dialog-w-md)]",
   children,
 }: ModalDialogProps) {
   useEffect(() => {
@@ -33,13 +33,13 @@ export function ModalDialog({
   return createPortal(
     <div
       data-no-drag
-      className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} flex items-center justify-center p-5`}
+      className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} flex flex-col items-center overflow-y-auto p-5`}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`mio-slot-float mio-modal-surface mio-pop-in flex max-h-[88vh] w-full flex-col overflow-hidden rounded-[var(--mio-radius-xl)] text-[var(--mio-text)] ${maxWidthClass}`}
+        className={`mio-slot-float mio-modal-surface mio-pop-in my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden rounded-[var(--mio-radius-xl)] text-[var(--mio-text)] ${maxWidthClass}`}
       >
         {children}
       </div>

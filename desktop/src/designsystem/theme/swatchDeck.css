@@ -7,9 +7,10 @@
 }
 
 .mio-swatch-grid {
+  --_swatch-grid-gap: 14px;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--_swatch-grid-gap);
 }
 
 @container (max-width: 739px) {
@@ -32,7 +33,7 @@
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: var(--mio-radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: var(--mio-border-hairline) solid rgba(255, 255, 255, 0.11);
   padding: 0;
   cursor: pointer;
   min-width: 0;
@@ -59,8 +60,8 @@
 }
 
 .mio-swatch-card:focus-visible {
-  outline: 2px solid var(--mio-accent);
-  outline-offset: 2px;
+  outline: var(--mio-border-strong) solid var(--mio-accent);
+  outline-offset: var(--mio-space-2xs);
 }
 
 .mio-swatch-stack {
@@ -80,7 +81,7 @@
   width: 56cqi;
   height: 19.5cqi;
   padding: 2.5cqi 4cqi 0 8.5cqi;
-  border-radius: 9999px;
+  border-radius: var(--mio-radius-pill);
   transition: transform 240ms var(--mio-ease-out);
   box-shadow:
     0 4px 10px rgba(0, 0, 0, 0.18),
@@ -104,8 +105,9 @@
 }
 
 .mio-swatch-hex {
+  --_hex-font-size: clamp(7.5px, 4.3cqi, 10px);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(7.5px, 4.3cqi, 10px);
+  font-size: var(--_hex-font-size);
   line-height: 1;
   letter-spacing: 0.035em;
   font-weight: 500;
@@ -138,6 +140,7 @@
 }
 
 .mio-swatch-wordmark {
+  --_wordmark-size: clamp(22px, 15.5cqi, 36px);
   max-width: 92%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -147,7 +150,7 @@
   font-family: Georgia, "Palatino Linotype", "STKaiti", "KaiTi", serif;
   font-style: italic;
   font-weight: 400;
-  font-size: clamp(22px, 15.5cqi, 36px);
+  font-size: var(--_wordmark-size);
   line-height: 0.96;
   letter-spacing: 0.02em;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
@@ -155,8 +158,8 @@
 }
 
 .mio-swatch-wordmark[data-cjk="true"] {
+  --_wordmark-size: clamp(14px, 8.6cqi, 20px);
   font-style: normal;
-  font-size: clamp(14px, 8.6cqi, 20px);
   line-height: 1.24;
   letter-spacing: 0.12em;
 }
@@ -172,11 +175,11 @@
   width: 44%;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--mio-space-md);
 }
 
 .mio-swatch-star-line {
-  height: 1px;
+  height: var(--mio-border-hairline);
   flex: 1;
 }
 
@@ -190,12 +193,12 @@
 
 .mio-swatch-actions {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: var(--mio-space-compact);
+  right: var(--mio-space-compact);
   z-index: 12;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--mio-space-xs);
   opacity: 0;
   transition: opacity 160ms ease;
 }
@@ -208,22 +211,27 @@
 /* ─── 文字墨水：同家族小一号的单渐变实体色卡 ─────────────────────────────────── */
 
 .mio-ink-grid {
+  --_ink-card-min: 160px;
+  --_ink-card-max: 192px;
+  --_ink-grid-gap: 14px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 192px));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_ink-card-min)), var(--_ink-card-max)));
+  gap: var(--_ink-grid-gap);
 }
 
 .mio-ink-card {
+  --_ink-pad-top: 18px;
+  --_ink-pad-bottom: 14px;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: var(--mio-space-compact);
   overflow: hidden;
   border-radius: var(--mio-radius-lg);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  padding: 18px 12px 14px;
+  border: var(--mio-border-hairline) solid rgba(255, 255, 255, 0.11);
+  padding: var(--_ink-pad-top) var(--mio-space-base) var(--_ink-pad-bottom);
   cursor: pointer;
   min-width: 0;
   box-shadow: 0 5px 18px -6px rgba(0, 0, 0, 0.22);
@@ -249,8 +257,8 @@
 }
 
 .mio-ink-card:focus-visible {
-  outline: 2px solid var(--mio-accent);
-  outline-offset: 2px;
+  outline: var(--mio-border-strong) solid var(--mio-accent);
+  outline-offset: var(--mio-space-2xs);
 }
 
 /* 单枚立体渐变胶囊 + 下方对齐色标节点 */
@@ -259,14 +267,14 @@
   width: 100%;
   flex-direction: column;
   align-items: center;
-  gap: 9px;
+  gap: var(--mio-space-md);
 }
 
 .mio-ink-pill {
   position: relative;
   width: 82%;
-  height: 40px;
-  border-radius: 9999px;
+  height: var(--mio-control-h-lg);
+  border-radius: var(--mio-radius-pill);
   transition: transform 220ms var(--mio-ease-out);
   box-shadow:
     0 8px 16px rgba(0, 0, 0, 0.24),
@@ -278,7 +286,7 @@
   width: 92%;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
-  gap: 4px;
+  gap: var(--mio-space-xs);
 }
 
 .mio-ink-stops--single {
@@ -290,22 +298,24 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
+  gap: var(--mio-space-2xs);
   min-width: 0;
 }
 
 .mio-ink-stop-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
+  --_stop-dot-size: 8px;
+  width: var(--_stop-dot-size);
+  height: var(--_stop-dot-size);
+  border-radius: var(--mio-radius-pill);
   box-shadow:
     0 0 0 1.5px rgba(255, 255, 255, 0.32),
     0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
 .mio-ink-stop-hex {
+  --_stop-hex-size: 8.5px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 8.5px;
+  font-size: var(--_stop-hex-size);
   line-height: 1;
   letter-spacing: 0.02em;
   color: rgba(255, 255, 255, 0.72);
@@ -315,7 +325,7 @@
 }
 
 .mio-ink-stop-label {
-  font-size: 10px;
+  font-size: var(--mio-text-2xs);
   line-height: 1;
   color: rgba(255, 255, 255, 0.72);
   user-select: none;
@@ -323,12 +333,12 @@
 
 /* 墨水卡底部艺术字：未选中柔和沉静，选中后直接以该渐变墨水（或主题主色）点亮 */
 .mio-ink-signature {
-  margin-top: 2px;
+  margin-top: var(--mio-space-2xs);
   display: flex;
   width: 100%;
   flex-direction: column;
   align-items: center;
-  gap: 5px;
+  gap: var(--mio-space-xs);
   color: rgba(255, 255, 255, 0.56);
   opacity: 0.52;
   transition:
@@ -343,15 +353,16 @@
 }
 
 .mio-ink-wordmark {
+  --_ink-wordmark-size: clamp(20px, 6vw, 27px);
   max-width: 94%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 0 5px;
+  padding: 0 var(--mio-space-sm);
   font-family: Georgia, "Palatino Linotype", "STKaiti", "KaiTi", serif;
   font-style: italic;
   font-weight: 400;
-  font-size: 27px;
+  font-size: var(--_ink-wordmark-size);
   line-height: 1.04;
   letter-spacing: 0.02em;
   user-select: none;
@@ -380,7 +391,7 @@
   width: 46%;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--mio-space-sm);
 }
 
 @media (hover: hover) and (pointer: fine) {

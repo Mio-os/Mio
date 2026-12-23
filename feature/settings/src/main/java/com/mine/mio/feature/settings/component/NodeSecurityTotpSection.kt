@@ -33,6 +33,9 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.NodeTotpSetup
 import kotlin.math.floor
+import com.mine.mio.core.designsystem.theme.mioShapes
+
+private val TotpQrCodeSize = 188.dp
 
 /** 离线二维码原生 Compose 画布（像素边界对齐渲染服务端 ISO 18004 矩阵，零外网依赖）。 */
 @Composable
@@ -44,8 +47,8 @@ private fun OfflineQrCanvas(
     val quiet = 4
     Canvas(
         modifier = modifier
-            .size(188.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .size(TotpQrCodeSize)
+            .clip(RoundedCornerShape(MaterialTheme.mioShapes.mediumCorner))
             .background(Color.White),
     ) {
         if (size !in 1..177 || modules.size < size * size) return@Canvas

@@ -69,7 +69,7 @@ export function AutomationTriggerFields({
   return (
     <>
       {(trig.kind === "daily" || trig.kind === "weekly") && (
-        <div className="flex flex-col gap-2.5 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
+        <div className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
           <div className="grid grid-cols-2 gap-3">
             <FieldLabel label="触发时刻 (HH:mm)">
               <TextInput
@@ -91,7 +91,7 @@ export function AutomationTriggerFields({
           </div>
           {trig.kind === "weekly" && (
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11.5px] text-[var(--mio-text-muted)]">周几：</span>
+              <span className="mr-1 text-mio-xs text-[var(--mio-text-muted)]">周几：</span>
               {WEEKDAYS.map((w) => {
                 const active = trig.weekdays.includes(w.day);
                 return (
@@ -100,7 +100,7 @@ export function AutomationTriggerFields({
                     selected={active}
                     disabled={readOnly}
                     shape="circle"
-                    className="text-[12px]"
+                    className="text-mio-sm"
                     onClick={() => onToggleWeekday(w.day)}
                   >
                     {w.label}

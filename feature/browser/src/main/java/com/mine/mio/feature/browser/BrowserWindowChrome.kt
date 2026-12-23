@@ -49,6 +49,15 @@ import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.theme.Dimens
 import kotlinx.coroutines.delay
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val ChromeBannerElevation = 6.dp
+private val ChromeBannerDotSize = 7.dp
+private val ChromeBannerDividerHeight = 12.dp
+private val ChromeToastElevation = 4.dp
+private val ChromeToastPadH = 14.dp
+private val ChromeToastPadV = 7.dp
 
 private const val LockPillDurationMs = 1800L
 private const val CopyToastDurationMs = 1400L
@@ -306,16 +315,16 @@ private fun AiTouchLockFeedbackPill(
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.94f),
-            shadowElevation = 6.dp,
+            shadowElevation = ChromeBannerElevation,
         ) {
             Row(
-                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier.padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.sm, top = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(7.dp)
+                        .size(ChromeBannerDotSize)
                         .background(MaterialTheme.colorScheme.inversePrimary, CircleShape),
                 )
                 Text(
@@ -325,8 +334,8 @@ private fun AiTouchLockFeedbackPill(
                 )
                 Spacer(
                     modifier = Modifier
-                        .width(1.dp)
-                        .height(12.dp)
+                        .width(MaterialTheme.mioBorders.hairline)
+                        .height(ChromeBannerDividerHeight)
                         .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.28f)),
                 )
                 Text(
@@ -336,7 +345,7 @@ private fun AiTouchLockFeedbackPill(
                     color = MaterialTheme.colorScheme.inversePrimary,
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onTakeOver)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
                 )
             }
         }
@@ -354,13 +363,13 @@ private fun CopyToastPill(visible: Boolean, modifier: Modifier = Modifier) {
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
-            shadowElevation = 4.dp,
+            shadowElevation = ChromeToastElevation,
         ) {
             Text(
                 text = stringResource(R.string.browser_copied_url),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                modifier = Modifier.padding(horizontal = ChromeToastPadH, vertical = ChromeToastPadV),
             )
         }
     }

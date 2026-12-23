@@ -45,6 +45,7 @@ import com.mine.mio.core.model.AssistantUsageSummary
 import com.mine.mio.core.model.ModelUsageSummary
 import com.mine.mio.feature.home.HomeBreakdownTab
 import com.mine.mio.feature.home.R
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val breakdownCorner = 22.dp
 private val breakdownPad = 16.dp
@@ -228,17 +229,17 @@ private fun BreakdownItemRow(
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
     ) {
         leading()
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
             ) {
                 Text(
                     text = title,
@@ -294,7 +295,7 @@ private fun ExpandToggleRow(
             .fillMaxWidth()
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(vertical = MaterialTheme.mioSpacing.sm),
         contentAlignment = Alignment.Center,
     ) {
         Text(

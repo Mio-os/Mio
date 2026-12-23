@@ -27,9 +27,9 @@ export interface PageStageShellProps {
 export function PageStageShell({
   children,
   scrollRef: externalScrollRef,
-  scrollMarginTopClassName = "mt-[var(--mio-top-bar-inset,54px)]",
+  scrollMarginTopClassName = "mt-[var(--mio-top-bar-inset)]",
   topFade = true,
-  scrollClassName = "pl-7 pr-[22px] pb-8 pt-4",
+  scrollClassName = "pl-7 pr-mio-2xl pb-8 pt-4",
   contentClassName = "gap-5",
   resizePadClassName = "px-7",
   resizeHorizontalPadPx = 56,

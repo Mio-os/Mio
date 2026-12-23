@@ -30,6 +30,8 @@ import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
 import kotlin.math.roundToInt
 
+private val WallpaperPreviewHeight = 160.dp
+
 // 背景来源切换组：跟随当前节点（云端双槽同步） vs 仅本机覆盖（保留手机相册与实况照片）
 @Composable
 internal fun BackgroundSourcePolicyGroup(
@@ -155,7 +157,7 @@ internal fun NodeBackgroundSettingsGroup(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
+                    .height(WallpaperPreviewHeight)
                     .clip(RoundedCornerShape(Dimens.cardGroupCorner)),
             )
             CardGroup {

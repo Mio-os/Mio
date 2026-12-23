@@ -56,6 +56,7 @@ import com.mine.mio.core.model.session.SessionEvent
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val PanelGap = 12.dp
 private val HeroCorner = 22.dp
@@ -209,7 +210,7 @@ private fun SessionTokenHeroCard(summary: SessionStatsSummary) {
 
 @Composable
 private fun HeroSubColumn(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.textColors.secondary, maxLines = 1)
         Text(
             text = value,
@@ -273,7 +274,7 @@ private fun StripMetricCell(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         Text(
             text = label,
@@ -402,7 +403,7 @@ private fun TimeBreakdownBar(modelMs: Long, toolMs: Long, waitMs: Long) {
                 .fillMaxWidth()
                 .height(BreakdownBarHeight)
                 .clip(RoundedCornerShape(BreakdownBarHeight)),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
         ) {
             if (modelMs > 0L) Box(Modifier.weight(modelMs / total).fillMaxHeight().background(modelColor))
             if (toolMs > 0L) Box(Modifier.weight(toolMs / total).fillMaxHeight().background(toolColor))

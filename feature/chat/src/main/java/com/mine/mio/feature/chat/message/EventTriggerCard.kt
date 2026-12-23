@@ -46,6 +46,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val TriggerShape = RoundedCornerShape(16.dp)
 // 展开正文高度封顶（TurnTrigger 卡 body max-height 240dp）：超出内部滚动
@@ -110,7 +111,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
         Column {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.s),
             ) {
                 Icon(
                     imageVector = triggerIconOf(message.source),
@@ -146,7 +147,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.textColors.secondary,
                     modifier = Modifier
-                        .padding(start = ChatPartsDimens.iconSlotWidth, end = 12.dp, bottom = 10.dp)
+                        .padding(start = ChatPartsDimens.iconSlotWidth, end = MaterialTheme.mioSpacing.m, bottom = MaterialTheme.mioSpacing.compact)
                         .heightIn(max = TriggerBodyMaxHeight)
                         .verticalScroll(scrollState),
                 )

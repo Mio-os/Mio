@@ -191,9 +191,9 @@ export function VoiceGeminiPanel({
   }
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
+    <div className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[12px] font-medium text-[var(--mio-text)]">Gemini 音色与复刻</span>
+        <span className="text-mio-sm font-medium text-[var(--mio-text)]">Gemini 音色与复刻</span>
         <div className="flex items-center gap-1.5">
           <Button
             disabled={loadingGemini}
@@ -234,7 +234,7 @@ export function VoiceGeminiPanel({
             />
           </FieldLabel>
           <div className="grid grid-cols-2 gap-2">
-            <label className="mio-pressable flex cursor-pointer items-center justify-between rounded-[10px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <label className="mio-pressable flex cursor-pointer items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-text-muted)]">
               <span className="truncate">{repSampleName || "选择样本音频"}</span>
               <input
                 type="file"
@@ -245,7 +245,7 @@ export function VoiceGeminiPanel({
                 }
               />
             </label>
-            <label className="mio-pressable flex cursor-pointer items-center justify-between rounded-[10px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <label className="mio-pressable flex cursor-pointer items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-text-muted)]">
               <span className="truncate">{repConsentName || "选择授权录音"}</span>
               <input
                 type="file"

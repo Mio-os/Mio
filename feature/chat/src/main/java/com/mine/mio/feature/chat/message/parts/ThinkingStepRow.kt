@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 
+private val ThinkingRowMinHeight = 48.dp
+
 internal data class StepTimelineLinks(
     val above: Boolean = false,
     val below: Boolean = false,
@@ -119,7 +121,7 @@ internal fun ThinkingStepRow(
                 .then(
                     if (clickTarget != null) {
                         Modifier
-                            .heightIn(min = 48.dp)
+                            .heightIn(min = ThinkingRowMinHeight)
                             .clip(MaterialTheme.shapes.small)
                             .clickable(
                                 interactionSource = interactionSource,

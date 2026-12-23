@@ -39,9 +39,9 @@ function HudStat({
 }) {
   return (
     <div className="flex items-baseline gap-1.5 px-2">
-      <span className="text-[10.5px] font-medium text-[var(--mio-text-muted)]">{label}</span>
+      <span className="text-mio-2xs font-medium text-[var(--mio-text-muted)]">{label}</span>
       <span
-        className={`font-mono text-[12px] font-semibold tabular-nums ${
+        className={`font-mono text-mio-sm font-semibold tabular-nums ${
           highlight ? "text-[var(--mio-flow-active)]" : "text-[var(--mio-text)]"
         }`}
       >
@@ -103,11 +103,11 @@ export function LiveFlowHud({
         : "animate-pulse bg-[var(--mio-text-muted)]";
 
   return (
-    <Surface slot="card" className="flex flex-wrap items-center justify-between gap-2.5 rounded-[14px] px-3.5 py-2">
+    <Surface slot="card" className="flex flex-wrap items-center justify-between gap-2.5 rounded-mio-lg px-3.5 py-2">
       {/* 左侧：状态徽章 + 核心指标串 */}
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${statusToneClass}`}
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium ${statusToneClass}`}
         >
           <span className={`h-2 w-2 rounded-full ${dotClass}`} />
           {error
@@ -135,11 +135,11 @@ export function LiveFlowHud({
       {/* 右侧：视角切换 + 模型/权限胶囊 + 清尾迹 + 刷新 + 详情抽屉开关 */}
       <div className="flex flex-wrap items-center gap-2">
         {activeModel && (
-          <Surface as="span" slot="pill" className="hidden max-w-[180px] truncate rounded-full px-2.5 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)] xl:inline-block">
+          <Surface as="span" slot="pill" className="hidden max-w-[180px] truncate rounded-full px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)] xl:inline-block">
             {activeModel.name}
           </Surface>
         )}
-        <Surface as="span" slot="pill" className="hidden rounded-full px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)] 2xl:inline-block">
+        <Surface as="span" slot="pill" className="hidden rounded-full px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)] 2xl:inline-block">
           {permissionMode === "FULL"
             ? "完全授权"
             : permissionMode === "PLAN"

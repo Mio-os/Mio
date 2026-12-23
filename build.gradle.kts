@@ -342,6 +342,21 @@ tasks.register("architectureBoundaryGate") {
 
 val pyExe = if (System.getProperty("os.name").lowercase().contains("win")) "python" else "python3"
 
+/**
+ * 尺寸槽位与防魔法数机械门禁（规则权威 = `docs/clients/stylekit-dimension-slots.md`）：
+ * - 禁止在生产 Composable / 函数体 / 类体与内联 Lambda 内直接裸写非零 `.dp` / `.sp` / `Dp(...)` 魔法字面量；
+ * - 全局风格共享量走 `MaterialTheme.mioSpacing` / `mioShapes` / `mioIcons` / `mioControls` / `mioBorders` / `typography` 或 `Dimens`；
+ * - 允许文件顶层、顶层 `object` 或 `companion object` 内以命名 `private val` 定义 L3 组件私有几何与 L4 算法阈值（零误杀组件私有变量）。
+ *
+ * 完整词法级扫描器见 `tools/dimens_gate.py`（配套正反例行为自测见 `tools/test_gates.py`）。
+ * 跑法：`./gradlew dimensGate`（已并入 qualityCheck）。
+ */
+tasks.register<Exec>("dimensGate") {
+    group = "verification"
+    description = "尺寸槽位门禁：禁止生产函数体内裸写非零 .dp/.sp/Dp(...) 魔法数（tools/dimens_gate.py）"
+    commandLine(pyExe, rootProject.file("tools/dimens_gate.py").absolutePath)
+}
+
 tasks.register<Exec>("docGate") {
     group = "verification"
     description = "权威文档门禁：目录洁净、标准头、索引覆盖与源码锚点零断链（tools/check_docs_and_contracts.py --docs）"
@@ -385,6 +400,7 @@ gradle.projectsEvaluated {
     tasks.named("qualityCheck") {
         dependsOn("lineGate")
         dependsOn("popoverGate")
+        dependsOn("dimensGate")
         dependsOn("agentBoundaryGate")
         dependsOn("docGate")
         dependsOn("contractGate")

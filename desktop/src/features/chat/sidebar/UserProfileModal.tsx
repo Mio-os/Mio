@@ -185,15 +185,15 @@ export function UserProfileModal({
   }
 
   return (
-    <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[420px]">
-      <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-        <span className="text-[15px] font-semibold text-[var(--mio-text)]">用户资料</span>
+    <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[var(--mio-dialog-w-md)]">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <span className="text-mio-md font-semibold text-[var(--mio-text)]">用户资料</span>
         <IconButton label="关闭" size="sm" onClick={onClose}>
-          <AppIcons.Close className="h-[18px] w-[18px]" />
+          <AppIcons.Close className="h-mio-icon-md w-mio-icon-md" />
         </IconButton>
       </div>
 
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3.5">
             <EntityIcon
@@ -204,10 +204,10 @@ export function UserProfileModal({
               accent
             />
             <div className="min-w-0">
-              <div className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+              <div className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {name.trim() || "Mio 用户"}
               </div>
-              <div className="text-[12px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-sm text-[var(--mio-text-muted)]">
                 {client ? "保存后将同步到当前节点" : "本地保存（连接节点后可同步）"}
               </div>
             </div>

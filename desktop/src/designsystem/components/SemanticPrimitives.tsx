@@ -22,7 +22,7 @@ export function SectionLabel({
 
   return (
     <div
-      className={`flex items-center justify-between gap-2 px-1 text-[12px] font-semibold tracking-[0.01em] ${toneCls} ${className}`.trim()}
+      className={`flex items-center justify-between gap-2 px-1 text-mio-sm font-semibold tracking-[0.01em] ${toneCls} ${className}`.trim()}
     >
       <span className="truncate">{children}</span>
       {trailing && <span className="flex shrink-0 items-center gap-1.5">{trailing}</span>}
@@ -53,13 +53,13 @@ export function ReadOnlyFieldRow({
   const isEmpty = value === undefined || value === null || value === "";
   return (
     <div
-      className={`flex items-baseline justify-between gap-3 py-1.5 text-[12.5px] ${className}`.trim()}
+      className={`flex items-baseline justify-between gap-3 py-1.5 text-mio-sm ${className}`.trim()}
     >
       <span className="shrink-0 text-[var(--mio-text-muted)]">{label}</span>
       <span
         className={`min-w-0 truncate text-right ${
           isEmpty ? "text-[var(--mio-text-muted)]" : "text-[var(--mio-text)]"
-        } ${mono ? "font-mono text-[12px]" : ""}`.trim()}
+        } ${mono ? "font-mono text-mio-sm" : ""}`.trim()}
       >
         {isEmpty ? emptyText : value}
       </span>
@@ -95,7 +95,7 @@ export function CornerCountBadge({
 
   return (
     <span
-      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-semibold leading-none tabular-nums ${toneCls} ${className}`.trim()}
+      className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 font-mono text-mio-2xs font-semibold leading-none tabular-nums ${toneCls} ${className}`.trim()}
     >
       {label}
     </span>

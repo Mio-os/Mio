@@ -272,8 +272,8 @@ export function PreferenceBackgroundCard() {
         {!isWeb && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-hairline)] pb-3.5">
             <div>
-              <div className="text-[13px] font-medium text-[var(--mio-text)]">背景来源</div>
-              <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-base font-medium text-[var(--mio-text)]">背景来源</div>
+              <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
                 默认跟随当前所连节点的云端背景，也可按节点独立覆盖为本机图片
               </div>
             </div>
@@ -288,10 +288,10 @@ export function PreferenceBackgroundCard() {
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">
               {manageNode ? "云端节点背景画布" : "本机覆盖背景画布"}
             </div>
-            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
               {manageNode
                 ? "保存在当前节点服务端，电脑与手机浏览器登录后自动同步"
                 : "仅存放在本机当前节点缓存中，切 UI 风格不会清空"}
@@ -306,7 +306,7 @@ export function PreferenceBackgroundCard() {
         </div>
 
         {bgError && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {bgError}
           </div>
         )}
@@ -384,7 +384,7 @@ export function PreferenceBackgroundCard() {
                     style={{ background: isDark ? g.darkCss : g.lightCss }}
                     className="h-12 w-full rounded-[var(--mio-radius-sm)] border border-[var(--mio-swatch-ring)]"
                   />
-                  <span className="text-[12.5px] font-medium text-[var(--mio-text)]">
+                  <span className="text-mio-sm font-medium text-[var(--mio-text)]">
                     {g.label}
                   </span>
                 </button>
@@ -448,7 +448,7 @@ export function PreferenceBackgroundCard() {
                 </Button>
               )}
               {prefs.bgImageSource === "local" && prefs.bgLocalName && (
-                <span className="truncate text-[12px] text-[var(--mio-text-muted)]">
+                <span className="truncate text-mio-sm text-[var(--mio-text-muted)]">
                   已选：{prefs.bgLocalName}
                 </span>
               )}
@@ -462,7 +462,7 @@ export function PreferenceBackgroundCard() {
                   style={{ opacity: prefs.bgOpacity }}
                   className="h-full w-full object-cover"
                   fallback={
-                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-3 text-center text-[12px] text-[var(--mio-text-muted)]">
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-3 text-center text-mio-sm text-[var(--mio-text-muted)]">
                       <AppIcons.Image className="h-5 w-5 opacity-50" />
                       <span>图片加载或解码失败</span>
                     </div>
@@ -472,7 +472,7 @@ export function PreferenceBackgroundCard() {
                   as="span"
                   slot="pill"
                   radius="pill"
-                  className="absolute bottom-2 right-2 px-2.5 py-0.5 text-[11px] text-[var(--mio-text)]"
+                  className="absolute bottom-2 right-2 px-2.5 py-0.5 text-mio-xs text-[var(--mio-text)]"
                 >
                   {prefs.bgImageSource === "local" && prefs.bgLocalObjectUrl
                     ? "本机覆盖壁纸"
@@ -491,7 +491,7 @@ export function PreferenceBackgroundCard() {
               placeholder="或填入图片链接（https://...）"
             />
 
-            <div className="flex items-center justify-between gap-3 text-[12.5px]">
+            <div className="flex items-center justify-between gap-3 text-mio-sm">
               <span className="text-[var(--mio-text-muted)]">
                 背景不透明度：{Math.round(prefs.bgOpacity * 100)}%
               </span>

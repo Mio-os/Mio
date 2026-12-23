@@ -119,27 +119,27 @@ export function SessionConfigModal({
   const meta = (() => {
     switch (openTab) {
       case "thinking":
-        return { title: "思考档位", icon: AppIcons.Thinking, width: "max-w-[380px]", canReset: false };
+        return { title: "思考档位", icon: AppIcons.Thinking, width: "max-w-[var(--mio-dialog-w-sm)]", canReset: false };
       case "tools":
-        return { title: "本地工具", icon: AppIcons.Tool, width: "max-w-[600px]", canReset: true };
+        return { title: "本地工具", icon: AppIcons.Tool, width: "max-w-[var(--mio-dialog-w-lg)]", canReset: true };
       case "binding":
-        return { title: "绑定", icon: AppIcons.Layers, width: "max-w-[600px]", canReset: true };
+        return { title: "绑定", icon: AppIcons.Layers, width: "max-w-[var(--mio-dialog-w-lg)]", canReset: true };
       case "compress":
         return {
           title: "上下文压缩",
           icon: AppIcons.ContextCompress,
-          width: "max-w-[540px]",
+          width: "max-w-[var(--mio-dialog-w-lg)]",
           canReset: true,
         };
       case "memory":
         return {
           title: workspaceName ? `工作区记忆 · ${workspaceName}` : "工作区记忆",
           icon: AppIcons.Memory,
-          width: "max-w-[600px]",
+          width: "max-w-[var(--mio-dialog-w-lg)]",
           canReset: false,
         };
       case "automation":
-        return { title: "本会话自动化", icon: AppIcons.Agent, width: "max-w-[600px]", canReset: false };
+        return { title: "本会话自动化", icon: AppIcons.Agent, width: "max-w-[var(--mio-dialog-w-lg)]", canReset: false };
       default:
         return null;
     }
@@ -151,14 +151,14 @@ export function SessionConfigModal({
     <ModalDialog
       open={openTab !== null}
       onClose={() => onChangeTab(null)}
-      maxWidthClass={meta?.width ?? "max-w-[580px]"}
+      maxWidthClass={meta?.width ?? "max-w-[var(--mio-dialog-w-lg)]"}
     >
       {openTab && meta && (
         <>
-          <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/65 pl-5 pr-3">
+          <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/65 pl-5 pr-3">
             <div className="flex min-w-0 items-center gap-2">
-              <HeaderIcon className="h-[18px] w-[18px] shrink-0 text-[var(--mio-accent)]" />
-              <span className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+              <HeaderIcon className="h-mio-icon-md w-mio-icon-md shrink-0 text-[var(--mio-accent)]" />
+              <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {meta.title}
               </span>
             </div>
@@ -188,9 +188,9 @@ export function SessionConfigModal({
           </div>
 
           {openTab === "thinking" ? (
-            <div className="flex flex-col gap-4 p-5">
+            <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
               {modelName && (
-                <div className="flex items-center gap-2 text-[12px] text-[var(--mio-text-muted)]">
+                <div className="flex items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
                   <span className="shrink-0">当前模型</span>
                   <ModelCapsule modelName={modelName} />
                 </div>
@@ -210,7 +210,7 @@ export function SessionConfigModal({
               </div>
             </div>
           ) : (
-            <div className="mio-scroll-reserved flex max-h-[72vh] flex-col gap-4 py-4 pl-5 pr-[14px]">
+            <div className="mio-scroll-reserved flex min-h-0 flex-1 flex-col gap-4 py-4 pl-5 pr-mio-lg">
               <StatusBanner error={error} notice={notice} />
               {openTab === "tools" && <SessionToolsTab onStatus={handleStatus} />}
               {openTab === "binding" && <SessionBindingTab onStatus={handleStatus} />}

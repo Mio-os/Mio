@@ -13,7 +13,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.feature.chat.composer.SessionSandboxSection
@@ -38,6 +37,7 @@ import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import com.mine.mio.feature.chat.navigation.SessionConfigRoute
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 会话配置整页（配置盒菜单四路：工具/绑定(注入)/执行模式/压缩）。
 // 工具内容经 app 薄壳以 slot 注入（工具正文住 feature:tools，本页不得 import）。
@@ -68,7 +68,7 @@ private fun DraftScopeNotice(draftOverrideCount: Int) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.textColors.secondary,
-        modifier = Modifier.padding(horizontal = 4.dp),
+        modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.xs),
     )
 }
 

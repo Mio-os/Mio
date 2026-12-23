@@ -18,8 +18,8 @@ const SHARED_SUBPATH_RE = /from\s+["']@\/shared\/[^"']+["']/;
 const LEGACY_CLS_RE =
   /\b(?:PRIMARY_BTN_CLS|GHOST_BTN_CLS|DANGER_BTN_CLS|DANGER_SOLID_BTN_CLS|FIELD_CLS)\b/;
 const RAW_NATIVE_SELECT_RE = /<select(?:\s|>)/;
-const BARE_VAR_FONT_SIZE_RE =
-  /\btext-\[var\(--mio-(?:text-(?:2xs|xs|sm|base|md|lg|xl)|chat-font-size)\)\]/;
+export const BARE_VAR_FONT_SIZE_RE =
+  /\btext-\[var\(--mio-(?:text-(?:2xs|xs|sm|base|md|lg|xl|2xl)|chat-font-size)\)\]/;
 const RAW_SLOT_CLASS_RE = /(?<!var\(--)\bmio-slot-(?:panel|card|float|inset|assistant-bubble|user-bubble|pill|thinking|code-block)\b/;
 const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
@@ -30,6 +30,142 @@ const RAW_MODEL_OPTION_MAP_RE =
   /\b(?:chatModels|imageModels|embeddingModels|rerankModels|modelList)\.map\s*\([^)]*\)\s*=>[\s\S]{0,120}<option\b/;
 const SELECTED_CSS_ACCENT_BG_RE =
   /\.mio-(?:select-option-selected|option-row-selected|choice-chip-selected|select-inline-open)\s*\{[^}]*background(?:-color)?\s*:[^;]*--mio-accent-soft/i;
+// 23. 禁止在 TSX 中裸写全局风格槽位对应的字面量像素/rem（G1 字号、G2 圆角、G3 间距含负边距与逻辑方向、G4/G5 标准控件高与 size、G6 固定弹层宽 360~999px、裸 safe-area 像素）
+export const HARDCODED_TSX_SIZE_RE =
+  /(?<![\w-])(?:(?:sm|md|lg|xl|2xl|hover|focus|focus-visible|active|disabled|dark|group-hover|peer-hover|before|after):)*(?:text-\[(?:length:)?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|rounded(?:-[trblse]{1,2})?-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|size-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|(?:h|min-h)-\[(?:28|32|36|40|44)px\]|(?:w|max-w)-\[(?:3[6-9]\d|[4-9]\d\d)px\])|max\(\s*(?:\d+(?:\.\d+)?|\.\d+)px\s*,\s*env\(safe-area-inset-/;
+// 23b. 禁止在非 Token/非风格套件 CSS 规则属性中直接裸写非零尺寸 px/rem（仅允许写在 `--mio-*:` 全局槽位或 `--_*:` 组件私有变量声明内，且禁止 var() 回退值夹带像素）
+const CSS_LAYOUT_SIZE_PROP_NAME_RE =
+  /^(?:width|min-width|max-width|inline-size|min-inline-size|max-inline-size|height|min-height|max-height|block-size|min-block-size|max-block-size|padding(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|margin(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|(?:row-|column-)?gap|font-size|border(?:-(?:top|bottom)-(?:left|right))?-radius|border(?:-(?:top|right|bottom|left))?(?:-width)?|outline(?:-width|-offset)?|top|right|bottom|left|inset(?:-(?:inline|block)(?:-(?:start|end))?)?)$/i;
+const CSS_NONZERO_LENGTH_RE =
+  /(?<![\w.])(?!0+(?:\.0+)?(?:px|rem)\b)(?:\d+(?:\.\d+)?|\.(?!0+(?:px|rem)\b)\d+)(?:px|rem)\b/i;
+
+function stripCssBlockComments(cssText) {
+  let out = "";
+  let quote = "";
+  for (let i = 0; i < cssText.length; i++) {
+    const ch = cssText[i];
+    if (quote) {
+      out += ch;
+      if (ch === "\\" && i + 1 < cssText.length) {
+        out += cssText[++i];
+      } else if (ch === quote) {
+        quote = "";
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      continue;
+    }
+    if (ch === "/" && cssText[i + 1] === "*") {
+      i += 2;
+      while (i < cssText.length && !(cssText[i] === "*" && cssText[i + 1] === "/")) {
+        if (cssText[i] === "\n") out += "\n";
+        i++;
+      }
+      i++; // skip '/'
+      out += " ";
+      continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+export function findTsxHardcodedSizes(tsxCode) {
+  const code = stripComments(tsxCode);
+  const re = new RegExp(HARDCODED_TSX_SIZE_RE.source, "g");
+  return Array.from(code.matchAll(re), (m) => m[0]);
+}
+
+export function findCssHardcodedSizes(cssText) {
+  const clean = stripCssBlockComments(cssText);
+  const hits = [];
+  const blockStack = []; // "rule" | "at" | "keyframes"
+  let token = "";
+  let parenDepth = 0;
+  let quote = "";
+
+  const inCheckableRule = () => blockStack.includes("rule") && !blockStack.includes("keyframes");
+
+  const inspectDecl = (rawDecl) => {
+    const decl = rawDecl.trim();
+    if (!decl || decl.startsWith("@")) return;
+    const colonIdx = decl.indexOf(":");
+    if (colonIdx <= 0) return;
+    const prop = decl.slice(0, colonIdx).trim();
+    const val = decl.slice(colonIdx + 1).trim();
+    if (!prop || !val) return;
+    if (prop.startsWith("--")) {
+      if (!prop.startsWith("--mio-") && !prop.startsWith("--_") && CSS_NONZERO_LENGTH_RE.test(val)) {
+        hits.push(`${prop}: ${val}`);
+      }
+      return;
+    }
+    if (CSS_LAYOUT_SIZE_PROP_NAME_RE.test(prop) && CSS_NONZERO_LENGTH_RE.test(val)) {
+      hits.push(`${prop}: ${val}`);
+    }
+  };
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (quote) {
+      token += ch;
+      if (ch === "\\" && i + 1 < clean.length) {
+        token += clean[++i];
+      } else if (ch === quote) {
+        quote = "";
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      token += ch;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth++;
+      token += ch;
+      continue;
+    }
+    if (ch === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      token += ch;
+      continue;
+    }
+    if (parenDepth === 0 && ch === "{") {
+      const header = token.trim();
+      const inKeyframes = blockStack.includes("keyframes");
+      if (inKeyframes || /^@(?:-\w+-)?keyframes\b/i.test(header)) {
+        blockStack.push("keyframes");
+      } else if (/^@(?:media|container|supports|layer|scope|document)\b/i.test(header)) {
+        blockStack.push("at");
+      } else {
+        blockStack.push("rule");
+      }
+      token = "";
+      continue;
+    }
+    if (parenDepth === 0 && ch === ";") {
+      if (inCheckableRule()) {
+        inspectDecl(token);
+      }
+      token = "";
+      continue;
+    }
+    if (parenDepth === 0 && ch === "}") {
+      if (inCheckableRule()) {
+        inspectDecl(token);
+      }
+      blockStack.pop();
+      token = "";
+      continue;
+    }
+    token += ch;
+  }
+  return hits;
+}
 
 const UNIFIED_SELECTION_FILES = new Set([
   "designsystem/components/OptionRow.tsx",
@@ -100,6 +236,7 @@ const results = {
   rawStorageLeaks: [],
   numberSnapbackLeaks: [],
   selectionMenuLeaks: [],
+  hardcodedSizeLeaks: [],
 };
 
 /**
@@ -225,6 +362,17 @@ function walk(dir) {
       ) {
         results.selectionMenuLeaks.push(`${rel} (selected option accent-soft background)`);
       }
+      // 23b. 禁止非 Token/非风格套件 CSS 规则属性裸写非零尺寸像素（须用 var(--mio-*) 或组件私有 var(--_*)）
+      if (
+        rel !== "designsystem/theme/tokens.css" &&
+        rel !== "designsystem/theme/index.css" &&
+        !rel.startsWith("designsystem/theme/kits/")
+      ) {
+        const cssHits = findCssHardcodedSizes(cssRaw);
+        if (cssHits.length > 0) {
+          results.hardcodedSizeLeaks.push(`${rel} (${cssHits.slice(0, 3).join("; ")})`);
+        }
+      }
       continue;
     }
     if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
@@ -341,6 +489,11 @@ function walk(dir) {
     ) {
       results.selectionMenuLeaks.push(rel);
     }
+    // 23. 全局尺寸槽位铁律：TSX 严禁裸写字号/圆角/间距像素、固定弹层宽与裸安全区像素（统一消费 StyleKit 槽位语义类与 L2 护栏变量）
+    if (HARDCODED_TSX_SIZE_RE.test(code)) {
+      const m = code.match(HARDCODED_TSX_SIZE_RE);
+      results.hardcodedSizeLeaks.push(`${rel} (${m?.[0] ?? "size"})`);
+    }
   }
 }
 
@@ -358,5 +511,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 22 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 23 DESKTOP ARCHITECTURE GATES PASSED");
 }

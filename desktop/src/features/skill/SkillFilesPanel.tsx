@@ -230,7 +230,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
       <StatusBanner error={error} notice={notice} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <div className="flex h-[380px] flex-col rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35">
+        <div className="flex h-[380px] flex-col rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35">
           <div className="flex items-center justify-between gap-1 border-b border-[var(--mio-border)]/60 px-2.5 py-2">
             <div className="flex min-w-0 items-center gap-1">
               {dirPath && (
@@ -246,7 +246,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                   <AppIcons.Back className="h-3.5 w-3.5" />
                 </IconButton>
               )}
-              <span className="truncate font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              <span className="truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
                 /{dirPath}
               </span>
             </div>
@@ -293,7 +293,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                   if (e.key === "Escape") setCreatingKind(null);
                 }}
                 placeholder={creatingKind === "folder" ? "目录名" : "如 notes.md"}
-                className="h-7 min-w-0 flex-1 px-2 text-[11.5px]"
+                className="h-7 min-w-0 flex-1 px-2 text-mio-xs"
               />
               <Button
                 size="sm"
@@ -308,7 +308,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
 
           <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
             {loadingTree ? (
-              <div className="py-6 text-center text-[12px] text-[var(--mio-text-muted)]">
+              <div className="py-6 text-center text-mio-sm text-[var(--mio-text-muted)]">
                 加载中…
               </div>
             ) : entries.length === 0 ? (
@@ -338,7 +338,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                           openEntry();
                         }
                       }}
-                      className={`mio-pressable group flex cursor-pointer items-center justify-between gap-1.5 rounded-[8px] px-2 py-1.5 text-[12px] ${
+                      className={`mio-pressable group flex cursor-pointer items-center justify-between gap-1.5 rounded-mio-sm px-2 py-1.5 text-mio-sm ${
                         active
                           ? "font-semibold text-[var(--mio-accent)]"
                           : "text-[var(--mio-text)]"
@@ -375,7 +375,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
         </div>
 
         <div className="flex h-[380px] flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="flex items-center justify-between gap-2 text-mio-xs text-[var(--mio-text-muted)]">
             <span className="truncate font-mono">{selectedFile}</span>
             <Button
               disabled={saving || loadingFile || !selectedFile}
@@ -389,7 +389,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
             value={loadingFile ? "加载中…" : content}
             disabled={loadingFile}
             onChange={(e) => setContent(e.target.value)}
-            mono className="min-h-0 flex-1 resize-none text-[12.5px] leading-relaxed"
+            mono className="min-h-0 flex-1 resize-none text-mio-sm leading-relaxed"
           />
         </div>
       </div>

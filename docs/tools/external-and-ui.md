@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：外部 MCP/插件工具准入差异、双端 10 态工具卡片渲染、Diff/媒体卡、审批/钩子/追问弹窗、A2UI、MCP Apps 与 Plugin UI 沙盒契约
+> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：外部 MCP/插件工具准入差异、双端 10 态工具卡片渲染、Diff/媒体卡、审批/钩子/追问弹窗、A2UI、MCP Apps 与 Plugin UI 沙盒契约
 
 # 外部扩展工具与双端 UI 交互卡片契约
 
@@ -38,10 +38,10 @@
 
 | 维度 | Android（Compose） | Desktop / Web（React + TS） |
 |---|---|---|
-| **主呈现容器** | **Muse 极简胶囊 + 两段式底抽屉**：主气泡顶部只显示 `TurnProcessPill`（汇总思考时长与工具数），点击拉起 M3 1.5 两档 `ProcessExecutionSheet`（50% → 95%，内含 `ProcessFoldSteps`：`FoldThinkRow` / `FoldToolRow` / `FoldHookRow`） | **气泡内联折叠行**：直接在 `MessageBubble.tsx` 中渲染 `ProcessFoldRow.tsx`，支持单条展开/收起并通过 `ListAnchorContext` 通知滚动锚点防跳动 |
+| **主呈现容器** | **回合顶栏右侧胶囊 + 两段式底抽屉**：回合首条头像行右侧显示 `TurnProcessPill`（汇总整回合思考、工具、钩子与折入的 `GOAL`/`SAME_RUN` 回执；纯过程无正文阶段零空气泡壳），点击拉起 M3 1.5 两档 `ProcessExecutionSheet`（50% → 95%，内含 `ProcessFoldSteps`：`FoldThinkRow` / `FoldToolRow` / `FoldHookRow`） | **气泡内无框透明折叠时间线**：直接在 `MessageBubble.tsx` 底面上渲染零底色盒无框 `ProcessFoldRow.tsx`（左侧 `1.5px` 竖线连接），支持单条展开/收起并通过 `ListAnchorContext` 通知滚动锚点防跳动 |
 | **流式入参观测** | `STREAMING_ARGS` 态实时显示已到达的原始参数流与 UTF-8 字节数，**无需等完成即可展开**；`INTERRUPTED` 保留半截参数 | 与 Android 一致：`ProcessFoldRow.tsx` 实时渲染 10 态徽章 + 参数字节计数 + 实时展开查看流式入参 |
 | **10 态完整覆盖** | `STREAMING_ARGS` / `AWAITING_APPROVAL` / `RUNNING` / `BACKGROUNDED` / `SUCCEEDED` / `FAILED` / `TIMED_OUT` / `CANCELLED` / `DENIED` / `INTERRUPTED`（全量穷举无漏态） | 与 Android 一致，10 态全部独立配色与图标 |
-| **源码锚点** | [AssistantProcessModel.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/AssistantProcessModel.kt) · [ProcessExecutionSheet.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/ProcessExecutionSheet.kt) · [ProcessFoldSteps.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/ProcessFoldSteps.kt) | [ProcessFoldRow.tsx](../../desktop/src/features/chat/timeline/ProcessFoldRow.tsx) · [MessageBubble.tsx](../../desktop/src/features/chat/timeline/MessageBubble.tsx) |
+| **源码锚点** | [TurnProcessPill.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/TurnProcessPill.kt) · [AssistantProcessModel.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/AssistantProcessModel.kt) · [ProcessExecutionSheet.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/ProcessExecutionSheet.kt) · [ProcessFoldSteps.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/ProcessFoldSteps.kt) | [ProcessFoldRow.tsx](../../desktop/src/features/chat/timeline/ProcessFoldRow.tsx) · [MessageBubble.tsx](../../desktop/src/features/chat/timeline/MessageBubble.tsx) |
 
 ---
 
@@ -52,7 +52,7 @@
 | **文件修改 Diff 卡 (`ToolDiff`)** | Android 端 [ToolDiff.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/ToolDiff.kt) 匹配 4 件工具：`workenv_edit_file`、`workenv_write_file`、`workenv_delete_file`、`workenv_move_file` | 每侧最多 50 行、每行最多 500 字符、LRU 缓存防重算。**已知边界**：当前未覆盖 `workenv_apply_patch`（其参数为 unified diff 文本而非 `old_string`/`new_string`） |
 | **视频任务卡 (`VideoTaskCard`)** | `!part.running` 且工具名为 `generate_video` 或 `get_video_task` | 从返回 JSON/文本解析 `taskId`，展示异步视频生成状态、预览与跳转查看 |
 | **ComfyUI 生图卡 (`ComfyImageTaskCard`)** | `!part.running` 且工具名为 `generate_image_advanced` 或 `get_image_task` | 解析 `taskId` 与产出图片 URI，支持放大预览与保存 |
-| **交付文件栏 (`DeliverableBar`)** | 消息包含 `ChatMessagePart::Deliverable`（由 `present` 工具或工具返回 `deliverables` 生成） | 展示文件名、路径/说明与一键预览/下载动作 |
+| **交付文件栏 (`DeliverableBar`)** | 消息包含 `ChatMessagePart::Deliverable`（由 `present` 工具或工具返回 `deliverables` 生成） | Android 收口为回合尾气泡下方的横向滑动薄卡带 [DeliverableBar.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/parts/DeliverableBar.kt)；Desktop 在气泡内渲染 `inset` 交付条，支持一键预览/打开 |
 | **联网搜索来源 (`NativeSearchSources`)** | 消息包含 `SearchResults` / 原生搜索引用 | 在正文底部展示可点击来源徽章（Web/Desktop 外链注意见 [desktop-shell-and-stores.md](../clients/desktop-shell-and-stores.md)） |
 
 ---

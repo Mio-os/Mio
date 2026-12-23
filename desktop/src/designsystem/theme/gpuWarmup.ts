@@ -41,13 +41,13 @@ export function scheduleGpuCompositorWarmup(): () => void {
       "position:fixed;left:0;top:0;width:44px;height:44px;opacity:0.001;pointer-events:none;z-index:-1;overflow:hidden;contain:strict;";
 
     const slots = [
-      "mio-slot-float rounded-[20px]",
+      "mio-slot-float rounded-mio-xl",
       "mio-modal-backdrop",
-      "mio-slot-card rounded-[16px]",
+      "mio-slot-card rounded-mio-lg",
       "mio-slot-pill rounded-full",
-      "mio-slot-panel rounded-[18px]",
-      "mio-slot-assistant-bubble rounded-[20px]",
-      "mio-slot-user-bubble rounded-[20px]",
+      "mio-slot-panel rounded-mio-xl",
+      "mio-slot-assistant-bubble rounded-mio-xl",
+      "mio-slot-user-bubble rounded-mio-xl",
     ];
     for (const cls of slots) {
       const node = document.createElement("div");

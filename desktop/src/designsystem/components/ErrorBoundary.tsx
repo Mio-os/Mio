@@ -53,14 +53,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]">
           <AppIcons.Permission className="h-5 w-5" />
         </div>
-        <div className="text-[14.5px] font-semibold text-[var(--mio-text)]">页面渲染发生异常</div>
-        <div className="max-w-[460px] break-all rounded-[var(--mio-radius-sm)] bg-[var(--mio-surface-container)] px-3 py-2 font-mono text-[12px] text-[var(--mio-text-muted)]">
+        <div className="text-mio-md font-semibold text-[var(--mio-text)]">页面渲染发生异常</div>
+        <div className="max-w-[var(--mio-dialog-w-md)] break-all rounded-mio-sm bg-[var(--mio-surface-container)] px-3 py-2 font-mono text-mio-sm text-[var(--mio-text-muted)]">
           {error.message || String(error)}
         </div>
         <button
           type="button"
           onClick={this.handleReset}
-          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-4 text-[12.5px] font-medium text-[var(--mio-accent-fg)]"
+          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-4 text-mio-sm font-medium text-[var(--mio-accent-fg)]"
         >
           <AppIcons.Refresh className="h-3.5 w-3.5" />
           <span>重试</span>

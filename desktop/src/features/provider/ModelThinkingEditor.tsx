@@ -29,7 +29,7 @@ export function ModelThinkingEditor({
 }: ModelThinkingEditorProps) {
   if (!isChatModel) {
     return (
-      <CardGroup title="思考映射" bodyClassName="text-[12.5px] text-[var(--mio-text-muted)]">
+      <CardGroup title="思考映射" bodyClassName="text-mio-sm text-[var(--mio-text-muted)]">
         仅「聊天」类型模型支持思考参数映射配置。
       </CardGroup>
     );
@@ -87,7 +87,7 @@ export function ModelThinkingEditor({
         }
         bodyClassName="flex flex-col gap-2.5"
       >
-        <div className="text-[11px] text-[var(--mio-text-muted)]">
+        <div className="text-mio-xs text-[var(--mio-text-muted)]">
           使用 <code className="font-mono">$think</code> 占位，空档位值会被替换为 <code className="font-mono">null</code> 并自动移除该键
         </div>
         <TextArea
@@ -95,7 +95,7 @@ export function ModelThinkingEditor({
           value={normalized.template}
           onChange={(e) => onChange({ ...normalized, template: e.target.value })}
           spellCheck={false}
-          mono className="text-[12px] leading-relaxed"
+          mono className="text-mio-sm leading-relaxed"
         />
       </CardGroup>
 
@@ -122,7 +122,7 @@ export function ModelThinkingEditor({
           return (
             <div
               key={idx}
-              className={`flex items-center gap-2 rounded-[11px] border px-2.5 py-2 bg-[var(--mio-surface-container)]/30 ${
+              className={`flex items-center gap-2 rounded-mio-md border px-2.5 py-2 bg-[var(--mio-surface-container)]/30 ${
                 active
                   ? "border-[var(--mio-accent)]/60"
                   : "border-[var(--mio-border)]/70"
@@ -172,14 +172,14 @@ export function ModelThinkingEditor({
         title={`生效请求体预览（当前档位：${normalized.levels[normalized.selectedIndex]?.label || "默认"}）`}
         titleAction={
           !jsonValid ? (
-            <span className="text-[11.5px] font-medium text-[var(--mio-danger)]">
+            <span className="text-mio-xs font-medium text-[var(--mio-danger)]">
               JSON 格式无效，发送时将跳过注入
             </span>
           ) : undefined
         }
         bodyClassName="flex flex-col gap-2"
       >
-        <pre className="m-0 select-text overflow-x-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 p-3 font-mono text-[11.5px] leading-relaxed text-[var(--mio-text)]">
+        <pre className="m-0 select-text overflow-x-auto rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 p-3 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
           {previewJson}
         </pre>
       </CardGroup>

@@ -17,6 +17,7 @@ REPO_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+import dimens_gate as dg
 import hygiene_gate as hg
 import pre_commit_check as pc
 import schema_contract_gate as scg
@@ -575,6 +576,112 @@ class DocGateModularTests(unittest.TestCase):
                 any("architecture" in e for e in arch_errs),
                 f"expected legacy docs/architecture/ to be rejected, got: {arch_errs}",
             )
+
+
+class DimensGateContractTests(unittest.TestCase):
+    def test_gradle_wires_dimens_gate_script_and_quality_check(self) -> None:
+        gradle_text = (REPO_ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('tasks.register<Exec>("dimensGate")', gradle_text)
+        self.assertIn('tools/dimens_gate.py', gradle_text)
+        self.assertIn('dependsOn("dimensGate")', gradle_text)
+        self.assertEqual(dg.CODE_ROOTS, ("app", "client", "feature", "platform"))
+
+    def test_dimens_gate_rejects_local_val_lambdas_literals_and_edge_bypasses(self) -> None:
+        bad_cases = {
+            "local_val": "fun ui() {\n    val x = 12.dp\n}\n",
+            "float_sp": "fun ui() {\n    val s = 14.5f.sp\n}\n",
+            "leading_dot": "fun ui() { Box(Modifier.padding(.5.dp)) }\n",
+            "underscores": "fun ui() { Box(Modifier.width(1_000.dp)) }\n",
+            "parens_pos_neg": "fun ui() { Box(Modifier.offset((12).dp, (-8).dp)) }\n",
+            "dp_ctor": "fun ui() { val a = Dp(12f); val b = Dp(value = .5f) }\n",
+            "class_body_val": "class Foo {\n    private val leak = 12.dp\n}\n",
+            "anon_object_header": "class C(val cb: Any = object : Runnable { override fun run() {} }) {\n    val leak = 12.dp\n}\n",
+            "inline_lambda_top_val": "private val Bad = @Composable { Box(Modifier.padding(12.dp)) }\n",
+            "raw_4_quotes_then_leak": 'val re = Regex(""""reqId"""")\nfun ui() { Box(Modifier.padding(12.dp)) }\n',
+            "template_char_then_leak": 'fun a(s: String) { val t = "${s.trim(\'"\')}"; Box(Modifier.padding(12.dp)) }\n',
+            "template_direct_dp": 'fun a() { val t = "${12.dp}" }\n',
+            "after_preview_url": '@Preview\n@Composable\nfun P() { Text("https://example.com") }\nfun real() { Box(Modifier.padding(12.dp)) }\n',
+            "bodyless_data_object_then_fun": "data object RouteDest : NavKey\n@Composable\nfun RouteScreen() {\n    val leak = 12.dp\n}\n",
+            "wrapped_anon_object": "private val cb =\n    object : Runnable {\n        val leak = 12.dp\n    }\n",
+            "primary_ctor_val": "data class Bad(\n    val padding: Dp = 12.dp,\n)\n",
+            "semicolon_val_then_fun": "private val A = 1; fun bad() = Box(Modifier.padding(12.dp))\n",
+            "string_val_then_data_class": 'private const val TAG = "Foo"\n\ndata class Bad(val padding: Dp = 12.dp)\n',
+            "raw_string_val_then_class": 'private const val SHIM = """hello\nworld"""\nclass Bad(val padding: Dp = 12.dp)\n',
+            "char_val_then_data_class": "private const val SEP = '/'\ndata class Bad(val pad: Dp = 12.dp)\n",
+            "string_val_then_var": 'private const val TAG = "Foo"\nvar bad = 12.dp\n',
+            "preview_elvis_string_then_fun": '@Preview\n@Composable\nfun P(x: String?) = x ?: "fallback"\nfun real() {\n    val leak = 12.dp\n}\n',
+            "semicolon_val_then_class": "private val A = 1; data class Bad(val p: Dp = 12.dp)\n",
+            "semicolon_object_then_class": "data object Dest : NavKey; class Bad {\n    val leak = 12.dp\n}\n",
+        }
+        for name, code in bad_cases.items():
+            hits = dg.scan_kotlin_source(code, f"{name}.kt")
+            self.assertGreater(len(hits), 0, f"dimensGate 漏放反例 {name}: {code!r}")
+
+    def test_dimens_gate_allows_top_object_companion_previews_zeros_and_strings(self) -> None:
+        good_code = '''
+package demo
+
+// 12.dp in line comment
+/* /* 16.dp in nested block comment */ 20.sp */
+private val TopPad = 12.dp
+private val WrappedTop =
+    // comment before wrapped rhs
+    16.dp
+
+object PanelTokens : BaseTokens(
+    arg = 1
+) {
+    private val Width = 240.dp
+}
+
+object AllmanTokens
+{
+    private val Height = 32.dp
+}
+
+private data object CombinedTokens {
+    private val Width = 12.dp
+}
+
+object LambdaSuperTokens : Base(onClick = { }) {
+    private val Pad = 12.dp
+}
+
+class CompanionLambdaHost {
+    companion object : Base(cb = { }) {
+        private val Gap = 8.dp
+    }
+}
+
+class Demo {
+    companion object {
+        private val Gap = 8.dp
+    }
+
+    fun ui(s: String) {
+        val zero = 0.dp + 0.0f.dp + Dp(0f)
+        val txt = "12.dp and ${s.replace("14.dp", "")} and ${s.split("{")}"
+        val raw = """"12.dp" raw"""
+    }
+}
+
+@Preview
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BlockPreview(onClick: () -> Unit = {}) {
+    Box(Modifier.padding(16.dp))
+}
+
+@Preview
+@Composable
+private fun ExprPreview() = Box(
+    Modifier.padding(24.dp),
+)
+'''
+        self.assertEqual(dg.scan_kotlin_source(good_code, "Good.kt"), [])
+
+    def test_dimens_gate_passes_on_live_repo(self) -> None:
+        self.assertEqual(dg.run_dimens_gate(REPO_ROOT), [])
 
 
 if __name__ == "__main__":

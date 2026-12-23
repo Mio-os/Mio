@@ -46,7 +46,7 @@ export function PreferenceFontPanel() {
       bodyClassName="flex flex-col gap-4"
     >
       <div className="flex flex-col gap-2">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">字体家族</span>
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">字体家族</span>
         <div className="flex flex-wrap gap-2">
           {FONT_FAMILY_PRESETS.map((f) => {
             const active = prefs.fontFamilyId === f.id;
@@ -67,7 +67,7 @@ export function PreferenceFontPanel() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[13px] text-[var(--mio-text)]">
+        <span className="text-mio-base text-[var(--mio-text)]">
           字号大小：<span className="font-mono">{prefs.fontSize}px</span>
         </span>
         <Slider
@@ -81,7 +81,7 @@ export function PreferenceFontPanel() {
       </div>
 
       <div className="flex flex-col gap-2">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">字体粗细</span>
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">字体粗细</span>
         <div className="flex flex-wrap gap-2">
           {FONT_WEIGHT_OPTIONS.map((w) => {
             const active = prefs.fontWeight === w.value;

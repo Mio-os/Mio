@@ -46,6 +46,7 @@ data class SurfaceSlotTopology(
 
 @Immutable
 data class MioStyleShapes(
+    val xsCorner: Dp = Dimens.radiusXs,
     val smallCorner: Dp,
     val mediumCorner: Dp,
     val largeCorner: Dp,
@@ -53,12 +54,61 @@ data class MioStyleShapes(
     val groupInnerCorner: Dp,
     val groupItemSpacing: Dp,
 ) {
+    /** 映射到 Material 3 Shapes；`extraSmall` 显式透传 `xsCorner`，与 `MaterialTheme.mioShapes.xsCorner` 同源 */
     fun toMaterialShapes(): Shapes = Shapes(
+        extraSmall = RoundedCornerShape(xsCorner),
         small = RoundedCornerShape(smallCorner),
         medium = RoundedCornerShape(mediumCorner),
         large = RoundedCornerShape(largeCorner),
     )
 }
+
+/** G3. 可随 UI 风格整套替换的间距与留白槽位（与桌面端 `kits/<id>.css` `--mio-space-*` 同构） */
+@Immutable
+data class MioStyleSpacing(
+    val xxs: Dp = Dimens.spacingXxs,
+    val xs: Dp = Dimens.spacingXs,
+    val sm: Dp = Dimens.spacingSm,
+    val s: Dp = Dimens.spacingS,
+    val compact: Dp = Dimens.spacingCompact,
+    val m: Dp = Dimens.spacingM,
+    val l: Dp = Dimens.spacingL,
+    val xl: Dp = Dimens.spacingLg,
+    val xxl: Dp = Dimens.spacingXl,
+    val pageSideInset: Dp = Dimens.pageSideInset,
+    val pageBottomInset: Dp = Dimens.pageBottomInset,
+)
+
+/** G4. 可随 UI 风格替换的标准图标尺寸槽位 */
+@Immutable
+data class MioStyleIcons(
+    val xs: Dp = Dimens.iconXs,
+    val sm: Dp = Dimens.iconSmall,
+    val smMd: Dp = Dimens.iconSmMd,
+    val md: Dp = Dimens.circleButtonIconMedium,
+    val lg: Dp = Dimens.iconMedium,
+)
+
+/** G5~G6. 可随 UI 风格替换的控件视觉高度与弹层理想宽/高上限槽位 */
+@Immutable
+data class MioStyleControls(
+    val heightXs: Dp = Dimens.controlHeightXs,
+    val heightSm: Dp = Dimens.valuePillHeight,
+    val heightMd: Dp = Dimens.compactFieldMinHeight,
+    val heightLg: Dp = Dimens.entityCardMoreSize,
+    val createToolbarHeight: Dp = Dimens.createToolbarHeight,
+    val dialogMaxWidthSm: Dp = Dimens.dialogMaxWidthSm,
+    val dialogMaxWidthMd: Dp = Dimens.dialogMaxWidthMd,
+    val dialogMaxWidthLg: Dp = Dimens.dialogMaxWidthLg,
+    val popoverMaxHeight: Dp = Dimens.popoverMaxHeight,
+)
+
+/** G7. 可随 UI 风格替换的描边粗细槽位 */
+@Immutable
+data class MioStyleBorders(
+    val hairline: Dp = Dimens.borderHairline,
+    val strong: Dp = Dimens.borderStrong,
+)
 
 @Immutable
 data class MioStyleSurfaceCapabilities(
@@ -73,6 +123,10 @@ data class MioStyleKit(
     val description: String,
     val pageChrome: MioPageChrome,
     val shapes: MioStyleShapes,
+    val spacing: MioStyleSpacing = MioStyleSpacing(),
+    val icons: MioStyleIcons = MioStyleIcons(),
+    val controls: MioStyleControls = MioStyleControls(),
+    val borders: MioStyleBorders = MioStyleBorders(),
     val surfaceCapabilities: MioStyleSurfaceCapabilities,
     val slotTopology: Map<SurfaceSlot, SurfaceSlotTopology>,
 ) {

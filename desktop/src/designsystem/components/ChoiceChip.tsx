@@ -26,9 +26,9 @@ const SHAPE_CLS: Record<NonNullable<ChoiceChipProps["shape"]>, string> = {
 };
 
 const SIZE_CLS: Record<NonNullable<ChoiceChipProps["size"]>, string> = {
-  xs: "px-2.5 py-0.5 text-[11.5px]",
-  sm: "px-2.5 py-1 text-[12px]",
-  md: "px-3 py-1.5 text-[12.5px]",
+  xs: "px-2.5 py-0.5 text-mio-xs",
+  sm: "px-2.5 py-1 text-mio-sm",
+  md: "px-3 py-1.5 text-mio-sm",
 };
 
 /**

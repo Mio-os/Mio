@@ -151,8 +151,8 @@ export function MasterDetailLayout({
       {showListPane && (
         <div className="relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)]">
           <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
-            <div className="flex min-h-[44px] items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
-              <h3 className="m-0 truncate text-[12.5px] font-semibold tracking-[0.01em] text-[var(--mio-text)]">
+            <div className="flex min-h-mio-touch items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+              <h3 className="m-0 truncate text-mio-sm font-semibold tracking-[0.01em] text-[var(--mio-text)]">
                 {listTitle}
               </h3>
               {(listTitleAction || createAction) && (
@@ -214,7 +214,7 @@ export function MasterDetailLayout({
                 slot="pill"
                 radius="pill"
                 onClick={() => setMobilePane("list")}
-                className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 px-3 text-[12px] font-medium text-[var(--mio-text)]"
+                className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 px-3 text-mio-sm font-medium text-[var(--mio-text)]"
               >
                 <AppIcon name="Back" size="xs" className="h-3.5 w-3.5" />
                 <span>返回{listTitle}</span>

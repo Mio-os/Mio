@@ -71,17 +71,17 @@ export function MobileShellFrame({
 
       {/* 顶部紧凑移动顶栏（含顶部刘海安全区） */}
       <header
-        style={{ paddingTop: "max(6px, env(safe-area-inset-top))" }}
+        style={{ paddingTop: "max(var(--mio-space-sm), env(safe-area-inset-top))" }}
         className={`relative ${Z_CLASS.header} flex shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-hairline)]/65 bg-[var(--mio-surface)]/72 px-3 pb-2`}
       >
         <div className="flex min-w-0 items-center gap-2">
           {leftSlot && <div className="flex shrink-0 items-center gap-1">{leftSlot}</div>}
           <div className="min-w-0">
-            <div className="truncate text-[15px] font-semibold leading-tight text-[var(--mio-text)]">
+            <div className="truncate text-mio-md font-semibold leading-tight text-[var(--mio-text)]">
               {pageTitle}
             </div>
             {leftSubtitle && activePage === "chat" && (
-              <div className="truncate text-[11px] leading-tight text-[var(--mio-text-muted)]">
+              <div className="truncate text-mio-xs leading-tight text-[var(--mio-text-muted)]">
                 {leftSubtitle}
               </div>
             )}
@@ -117,7 +117,7 @@ export function MobileShellFrame({
 
       {/* 底部悬浮毛玻璃胶囊导航栏（对齐安卓悬浮胶囊底栏 + iPhone 底部安全区） */}
       <div
-        style={{ paddingBottom: "max(10px, env(safe-area-inset-bottom))" }}
+        style={{ paddingBottom: "max(var(--mio-space-compact), env(safe-area-inset-bottom))" }}
         className={`relative ${Z_CLASS.header} flex shrink-0 justify-center px-3 pt-1.5`}
       >
         <Surface
@@ -125,7 +125,7 @@ export function MobileShellFrame({
           aria-label="移动端主导航"
           slot="float"
           radius="pill"
-          className="flex w-full max-w-[420px] items-center justify-around gap-1 px-1.5 py-1.5"
+          className="flex w-full max-w-[var(--mio-dialog-w-md)] items-center justify-around gap-1 px-1.5 py-1.5"
         >
           {visibleRoutes.map(({ id, navLabel, icon }) => {
             const Icon = AppIcons[icon];
@@ -137,13 +137,13 @@ export function MobileShellFrame({
                 aria-current={active ? "page" : undefined}
                 onMouseEnter={() => onPrefetchPage?.(id)}
                 onClick={() => onSelectPage(id)}
-                className={`mio-tactile relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-[10.5px] ${
+                className={`mio-tactile relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-mio-2xs ${
                   active
                     ? "bg-[var(--mio-accent)] font-semibold text-[var(--mio-accent-fg)] shadow-sm"
                     : "font-medium text-[var(--mio-text-muted)]"
                 }`}
               >
-                <Icon className="h-[18px] w-[18px] shrink-0" />
+                <Icon className="h-mio-icon-md w-mio-icon-md shrink-0" />
                 <span className="truncate leading-none">{navLabel}</span>
                 {id === "pets" && petRunning && (
                   <span

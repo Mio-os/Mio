@@ -1,8 +1,8 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 10 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
+> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：Desktop/Web（Tauri 2 + React + TS）原生宿主 10 个 IPC 命令、窗口 ACL、Sidecar 生命周期与缺口、12 个 Zustand Store 隔离状态机与 Web 鉴权
 
 # Desktop / Web 外壳、Tauri 宿主与 Store 状态机
 
-源码规模：`desktop/src/`（`designsystem/` 含 `OptionRow`/`LoadableContent`/`ShimmerBox` 等统一语义原语，`shared/` 含唯一模型选择源 `ModelOptionList`/`ModelSelect`/`ModelCapsule`/`ThinkingLevelSelector`）+ `desktop/src-tauri/` **4 个 Rust 文件** + `desktop/scripts/check-gates.mjs` **22 项架构门禁** + `desktop/tests/` Vitest 回归套件（含真 Sidecar 契约互测）。
+源码规模：`desktop/src/`（`designsystem/` 含 `OptionRow`/`LoadableContent`/`ShimmerBox` 等统一语义原语，`shared/` 含唯一模型选择源 `ModelOptionList`/`ModelSelect`/`ModelCapsule`/`ThinkingLevelSelector`）+ `desktop/src-tauri/` **4 个 Rust 文件** + `desktop/scripts/check-gates.mjs` **23 项架构门禁** + `desktop/tests/` Vitest 回归套件（含真 Sidecar 契约互测）。
 
 ---
 
@@ -66,7 +66,7 @@
 
 ---
 
-## 三、API 传输层、Web 锁屏与 22 项架构门禁
+## 三、API 传输层、Web 锁屏与 23 项架构门禁
 
 - **契约客户端**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **268 个接口方法**（含节点背景配置与横/竖双槽壁纸 5 个方法），由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`。
 - **Web 锁屏三态门禁、TOTP 二步验证、安全中心与锁屏壁纸（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx) + [AuthLockPanels.tsx](../../desktop/src/shell/AuthLockPanels.tsx) + [SecuritySection.tsx](../../desktop/src/features/settings/SecuritySection.tsx) + [SecurityTotpCard.tsx](../../desktop/src/features/settings/SecurityTotpCard.tsx)）**：
@@ -74,4 +74,4 @@
   - 设置页「服务配置 → 安全中心」（`security`）提供 TOTP 离线 SVG 二维码绑定与 8 组应急恢复码下载/重置/停用、改密、多设备 PAT 令牌签发（一次性明文展示）/吊销、持久化网页会话查看与单台/全员踢下线；
   - 锁屏底图联动 `/api/v1/auth/status` 的 `lockWallpaper`，按屏幕横/竖方向直拉 `/api/v1/auth/lock-wallpaper/{slot}?v={ver}`（服务端启用 `--hide-lock-profile` 或未开锁屏展示时自动退回主题背景）；
   - 同源 401 监听原子断开并重置全部节点 Store；全设备登出统一发送 `POST /api/v1/auth/logout?all=true`。
-- **22 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`。
+- **23 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`、`hardcodedSizeLeaks`（StyleKit G1~G7 全局槽位与 CSS 组件私有 `--_*` 边界，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md)）。

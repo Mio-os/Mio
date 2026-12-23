@@ -140,7 +140,7 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
       {/* 宽窗左侧两级导航区：完整树形目录（可拖拽调宽）↔ 60px 极简图标窄条一键切换 */}
       <div
         style={{ width: `${displayedNavWidth}px` }}
-        className={`relative mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset,54px)+8px)] hidden shrink-0 md:block ${
+        className={`relative mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))] hidden shrink-0 md:block ${
           navResizing ? "" : "transition-[width] duration-200 ease-[var(--mio-ease-out)]"
         }`}
       >
@@ -186,10 +186,10 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
               opaque
               radius="xl"
               style={{
-                top: "max(12px, env(safe-area-inset-top))",
-                bottom: "max(12px, env(safe-area-inset-bottom))",
+                top: "var(--mio-safe-top)",
+                bottom: "var(--mio-safe-bottom)",
               }}
-              className="mio-drawer-in-left absolute left-3 flex w-[min(276px,calc(100vw-32px))] flex-col overflow-hidden"
+              className="mio-drawer-in-left absolute left-3 flex w-[var(--mio-popover-w-md)] flex-col overflow-hidden"
             >
               <SettingsTreeNav
                 activeSection={section}
@@ -206,9 +206,9 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
       {/* 右列独立滚动工作区：顶边与左导航栏严丝合缝平齐（+8px），吸顶分段栏与侧栏头同高呼应 */}
       <PageStageShell
         scrollRef={detailScrollRef}
-        scrollMarginTopClassName="mt-[calc(var(--mio-top-bar-inset,54px)+8px)]"
+        scrollMarginTopClassName="mt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))]"
         topFade={false}
-        scrollClassName="pb-10 pl-4 pr-[10px] pt-0 sm:pl-6 sm:pr-[18px]"
+        scrollClassName="pb-10 pl-4 pr-mio-compact pt-0 sm:pl-6 sm:pr-mio-lg"
         contentClassName="gap-4"
         resizePadClassName={undefined}
         resizeHorizontalPadPx={undefined}
@@ -222,12 +222,12 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
             radius="pill"
             onClick={() => setNarrowNavOpen((v) => !v)}
             aria-label="展开设置目录"
-            className="mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-[12px] text-[var(--mio-text)]"
+            className="mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-mio-sm text-[var(--mio-text)]"
           >
             <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
             <span>目录</span>
           </Surface>
-          <span className="truncate text-[14px] font-semibold text-[var(--mio-text)]">
+          <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
             {activeLabel}
           </span>
         </div>

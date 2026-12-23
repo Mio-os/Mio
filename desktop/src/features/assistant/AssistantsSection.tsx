@@ -315,7 +315,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
 
               {detailTab === "profile" ? (
                 <div className="flex flex-col gap-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/30 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-mio-md border border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/30 p-3">
                     <div className="flex items-center gap-3">
                       <EntityIcon
                         name={draft.name || "A"}
@@ -323,7 +323,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                         size={42}
                         shape="circle"
                       />
-                      <span className="text-[12px] text-[var(--mio-text-muted)]">
+                      <span className="text-mio-sm text-[var(--mio-text-muted)]">
                         {hasUploadedAssistantAvatar(draft.avatar)
                           ? "已配置助手头像"
                           : "未配置头像（默认首字徽章）"}
@@ -410,7 +410,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
 
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-[12px] text-[var(--mio-text-muted)]">
+                      <span className="text-mio-sm text-[var(--mio-text-muted)]">
                         备用开场白（{(draft.alternateGreetings ?? []).length}）
                       </span>
                       <Button

@@ -39,6 +39,60 @@ export interface StyleKitRadii {
   pill: number;
 }
 
+export interface StyleKitTypography {
+  "2xs": number;
+  xs: number;
+  sm: number;
+  base: number;
+  md: number;
+  lg: number;
+  xl: number;
+  "2xl": number;
+}
+
+export interface StyleKitSpacing {
+  "2xs": number;
+  xs: number;
+  sm: number;
+  md: number;
+  compact: number;
+  base: number;
+  lg: number;
+  xl: number;
+  "2xl": number;
+}
+
+export interface StyleKitIcons {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+}
+
+export interface StyleKitControls {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+}
+
+export interface StyleKitOverlays {
+  dialogIdealSm: number;
+  dialogIdealMd: number;
+  dialogIdealLg: number;
+  dialogIdealMaxH: number;
+  popoverIdealSm: number;
+  popoverIdealMd: number;
+  popoverIdealLg: number;
+  popoverIdealMaxH: number;
+}
+
+export interface StyleKitBorders {
+  hairline: number;
+  strong: number;
+}
+
 export interface StyleKitMotion {
   easeOut: string;
   pressDurationMs: number;
@@ -57,8 +111,15 @@ export interface StyleKitDefinition {
   label: string;
   description: string;
   shellVariant: ShellVariant;
+  density: number;
   chrome: StyleKitChrome;
+  typography: StyleKitTypography;
   radii: StyleKitRadii;
+  spacing: StyleKitSpacing;
+  icons: StyleKitIcons;
+  controls: StyleKitControls;
+  overlays: StyleKitOverlays;
+  borders: StyleKitBorders;
   motion: StyleKitMotion;
   surfaceCapabilities: StyleKitSurfaceCapabilities;
   slotTopology: Record<SurfaceSlot, SlotTopology>;
@@ -72,9 +133,20 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
     label: "Mio 流体画框",
     description: "异形 S 曲线双凸耳画框、20px 柔和圆角与悬浮层级卡片",
     shellVariant: "folder_frame",
+    density: 1,
     chrome: {
       topBarHeightPx: TOP_BAR_HEIGHT_PX,
       frameOuterRadiusPx: FRAME_OUTER_RADIUS_PX,
+    },
+    typography: {
+      "2xs": 10.5,
+      xs: 11.5,
+      sm: 12.5,
+      base: 13,
+      md: 14.5,
+      lg: 16,
+      xl: 20,
+      "2xl": 24,
     },
     radii: {
       xs: 6,
@@ -83,6 +155,44 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
       lg: 16,
       xl: 20,
       pill: 9999,
+    },
+    spacing: {
+      "2xs": 2,
+      xs: 4,
+      sm: 6,
+      md: 8,
+      compact: 10,
+      base: 12,
+      lg: 16,
+      xl: 20,
+      "2xl": 24,
+    },
+    icons: {
+      xs: 14,
+      sm: 16,
+      md: 18,
+      lg: 20,
+      xl: 22,
+    },
+    controls: {
+      xs: 28,
+      sm: 32,
+      md: 36,
+      lg: 40,
+    },
+    overlays: {
+      dialogIdealSm: 376,
+      dialogIdealMd: 460,
+      dialogIdealLg: 600,
+      dialogIdealMaxH: 720,
+      popoverIdealSm: 260,
+      popoverIdealMd: 300,
+      popoverIdealLg: 360,
+      popoverIdealMaxH: 420,
+    },
+    borders: {
+      hairline: 1,
+      strong: 2,
     },
     motion: {
       easeOut: "cubic-bezier(0.23, 1, 0.32, 1)",
@@ -125,24 +235,13 @@ export function defaultSurfaceRecipeForStyleKit(kit: StyleKitDefinition): Surfac
   return { ...(found ?? BUILTIN_SURFACE_RECIPES[0]) };
 }
 
-/** 将骨相几何与动效刻度编译派发为 `:root` CSS 变量，全站原语即时响应。 */
+/**
+ * 切换当前激活 UI 风格：
+ * 内置风格的 G1~G7 几何与动效槽位全部由 `kits/<style-kit>.css` 通过 `:root[data-style-kit="..."]` 原生级联接管，
+ * 此处仅切换 DOM 属性（零闪烁、零主线程批量写 style），新增风格时只增补 CSS 槽位文件即可整站生效。
+ */
 export function applyStyleKitToDocument(kit: StyleKitDefinition) {
   const root = document.documentElement;
   root.dataset.styleKit = kit.id;
   root.dataset.shellVariant = kit.shellVariant;
-
-  root.style.setProperty("--mio-top-bar-inset", `${kit.chrome.topBarHeightPx}px`);
-  root.style.setProperty("--mio-frame-outer-radius", `${kit.chrome.frameOuterRadiusPx}px`);
-
-  root.style.setProperty("--mio-radius-xs", `${kit.radii.xs}px`);
-  root.style.setProperty("--mio-radius-sm", `${kit.radii.sm}px`);
-  root.style.setProperty("--mio-radius-md", `${kit.radii.md}px`);
-  root.style.setProperty("--mio-radius-lg", `${kit.radii.lg}px`);
-  root.style.setProperty("--mio-radius-xl", `${kit.radii.xl}px`);
-  root.style.setProperty("--mio-radius-pill", `${kit.radii.pill}px`);
-
-  root.style.setProperty("--mio-ease-out", kit.motion.easeOut);
-  root.style.setProperty("--mio-press-duration", `${kit.motion.pressDurationMs}ms`);
-  root.style.setProperty("--mio-press-scale", String(kit.motion.pressScale));
-  root.style.setProperty("--mio-view-fade-duration", `${kit.motion.viewFadeDurationMs}ms`);
 }

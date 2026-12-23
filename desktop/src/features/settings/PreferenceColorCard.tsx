@@ -67,7 +67,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
           </FieldLabel>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[12px] text-[var(--mio-text-muted)]">
+            <span className="text-mio-sm text-[var(--mio-text-muted)]">
               种子颜色（Google M3 HCT）
             </span>
             <div className="flex flex-wrap items-center gap-3">
@@ -88,7 +88,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[12px] text-[var(--mio-text-muted)]">色彩方案</span>
+            <span className="text-mio-sm text-[var(--mio-text-muted)]">色彩方案</span>
             <div className="flex flex-wrap gap-1.5">
               {M3_VARIANT_OPTIONS.map((opt) => {
                 const active = variant === opt.value;
@@ -190,7 +190,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
         {/* 全站唯一自定义配色列表 */}
         <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+            <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
               我的配色（{theme.savedColorThemes.length}）
             </span>
             <Button
@@ -230,8 +230,8 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
         {/* 文字墨水（同家族迷你单渐变实体色卡，展示单枚渐变胶囊及组成色标） */}
         <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] pt-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">文字墨水</div>
-            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">文字墨水</div>
+            <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
               为标题、指标与正文切换纯色或渐变文字效果
             </div>
           </div>

@@ -15,10 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.mioShapes
 
 // 预设主题区块：小标题 + 圆角容器内的主题按钮网格
 @Composable
@@ -30,10 +31,10 @@ internal fun ThemePresetSection(
         text = stringResource(R.string.settings_preset_theme),
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.textColors.link,
-        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = MaterialTheme.mioSpacing.xs, bottom = MaterialTheme.mioSpacing.s),
     )
     // 填充归 surface 收口（surfaceBright 纯色槽）
-    val previewShape = RoundedCornerShape(20.dp)
+    val previewShape = RoundedCornerShape(MaterialTheme.mioShapes.groupOuterCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()

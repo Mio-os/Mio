@@ -65,7 +65,7 @@ export function AppUpdateCard() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <div>
-          <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--mio-text)]">
+          <div className="flex items-center gap-2 text-mio-base font-medium text-[var(--mio-text)]">
             <span>Mio 桌面客户端</span>
             <Badge tone="neutral" size="sm">
               v{currentVersion}
@@ -81,7 +81,7 @@ export function AppUpdateCard() {
               </Badge>
             )}
           </div>
-          <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
             仅向 mio.minestars.cn 只读拉取版本清单，版本比对在本地完成，不上传任何设备信息
           </div>
         </div>
@@ -90,7 +90,7 @@ export function AppUpdateCard() {
             href={MIO_GUIDE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--mio-border)] px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             <span>使用指南</span>
             <AppIcons.OpenExternal className="h-3 w-3" />
@@ -99,7 +99,7 @@ export function AppUpdateCard() {
             href={MIO_CHANGELOG_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--mio-border)] px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             <span>更新日志</span>
             <AppIcons.OpenExternal className="h-3 w-3" />
@@ -108,26 +108,26 @@ export function AppUpdateCard() {
       </div>
 
       {errorMsg && (
-        <div className="py-3 text-[12px] text-[var(--mio-danger)]">
+        <div className="py-3 text-mio-sm text-[var(--mio-danger)]">
           {errorMsg}
         </div>
       )}
 
       {result && (
         <div className="flex flex-col gap-2.5 pt-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-mio-sm">
             <span className="font-medium text-[var(--mio-text)]">
               {result.status === "update_available"
                 ? `可升级至 v${result.latestVersion}（${result.artifact.fileName}）`
                 : `官网最新稳定记录：v${result.latestVersion}`}
             </span>
-            <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+            <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
               {formatReleaseBytes(result.artifact.sizeBytes)} · 发布于 {formatReleaseDate(result.updatedAt)}
             </span>
           </div>
 
           {result.highlights.length > 0 && (
-            <ul className="m-0 list-disc space-y-1 pl-4 text-[12px] leading-relaxed text-[var(--mio-text-muted)]">
+            <ul className="m-0 list-disc space-y-1 pl-4 text-mio-sm leading-relaxed text-[var(--mio-text-muted)]">
               {result.highlights.map((line, idx) => (
                 <li key={idx}>{line}</li>
               ))}
@@ -138,7 +138,7 @@ export function AppUpdateCard() {
             <button
               type="button"
               onClick={() => handleCopySha(result.artifact.sha256)}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+              className="inline-flex items-center gap-1.5 font-mono text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
               title={result.artifact.sha256}
             >
               <AppIcons.Copy className="h-3 w-3" />
@@ -151,7 +151,7 @@ export function AppUpdateCard() {
               href={result.downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--mio-accent)] px-3 py-1.5 text-[12px] font-medium text-[var(--mio-accent)] transition-opacity hover:opacity-85"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--mio-accent)] px-3 py-1.5 text-mio-sm font-medium text-[var(--mio-accent)] transition-opacity hover:opacity-85"
             >
               <span>{result.status === "update_available" ? "前往下载新版" : "重新下载便携包"}</span>
               <AppIcons.OpenExternal className="h-3.5 w-3.5" />

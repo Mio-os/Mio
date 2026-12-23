@@ -43,6 +43,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val ParamHighlightBorder = 1.5.dp
+private val ParamNormalBorder = 0.8.dp
+private val ParamExposePadH = 9.dp
 
 private val ParamCardCorner = 12.dp
 private val ExposePillCorner = 999.dp
@@ -71,12 +76,12 @@ internal fun ComfyInspectorParamCard(
         shape = shape,
         color = colors.surfaceContainerLow,
         border = BorderStroke(
-            width = if (highlighted) 1.5.dp else 0.8.dp,
+            width = if (highlighted) ParamHighlightBorder else ParamNormalBorder,
             color = if (highlighted) colors.primary else colors.outlineVariant.copy(alpha = 0.6f),
         ),
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(MaterialTheme.mioSpacing.m),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             ParamCardHeader(
@@ -131,7 +136,7 @@ private fun ParamCardHeader(
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         ) {
             Text(
                 text = label,
@@ -157,7 +162,7 @@ private fun ParamCardHeader(
                 .clip(RoundedCornerShape(ExposePillCorner))
                 .background(if (active) colors.primaryContainer else colors.surfaceContainerHighest)
                 .clickable(role = Role.Button, onClick = onToggleExpose)
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .padding(horizontal = ParamExposePadH, vertical = MaterialTheme.mioSpacing.xs),
         ) {
             Text(
                 text = exposedKey?.let { "对外 · $it" } ?: "对外参数",

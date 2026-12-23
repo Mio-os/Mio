@@ -198,8 +198,8 @@ export function SessionMemoryTab({
       <CardGroup title="提取策略" variant="inset" bodyClassName="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">本会话每轮自动提取记忆</div>
-            <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">本会话每轮自动提取记忆</div>
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               归属工作区：{workspaceName || "默认工作区"}
             </div>
           </div>

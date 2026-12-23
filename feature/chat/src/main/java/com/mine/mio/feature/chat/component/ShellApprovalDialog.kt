@@ -49,9 +49,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import com.mine.mio.core.designsystem.theme.mioBorders
 
 private val ApprovalCardMaxWidth = 340.dp
-private const val ApprovalCardWidthFraction = 0.86f
 private val ApprovalCodeCorner = 12.dp
 private val ApprovalRiskCorner = 10.dp
 private val ApprovalExpandedMaxHeight = 180.dp
@@ -253,8 +253,9 @@ internal fun ShellApprovalCard(
 
     AppDialogSurface(
         modifier = Modifier
-            .fillMaxWidth(ApprovalCardWidthFraction)
-            .widthIn(max = ApprovalCardMaxWidth),
+            .padding(horizontal = Dimens.spacingXl)
+            .widthIn(max = ApprovalCardMaxWidth)
+            .fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
@@ -361,7 +362,7 @@ internal fun ShellApprovalCard(
             ) {
                 OutlinedButton(
                     onClick = { onDecision(false, null) },
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(

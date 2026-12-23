@@ -110,7 +110,7 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-10 text-[12.5px] text-[var(--mio-text-muted)]">
+      <div className="flex items-center justify-center py-10 text-mio-sm text-[var(--mio-text-muted)]">
         <AppIcons.Loading className="mr-2 h-4 w-4 animate-spin" />
         正在加载自动化任务…
       </div>

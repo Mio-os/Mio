@@ -42,6 +42,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val ImagePickerCorner = 12.dp
 private val ImagePickerIconSize = 18.dp
@@ -115,10 +117,10 @@ private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Uni
         modifier = Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button, onClick = onPick),
         shape = shape,
         color = colors.surfaceContainer,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {

@@ -205,8 +205,8 @@ export function NetcaptureSection() {
             onClick={() => setSelectedId(item.id)}
             title={
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[12px] font-semibold">{item.method}</span>
-                <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+                <span className="font-mono text-mio-sm font-semibold">{item.method}</span>
+                <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
                   {item.responseCode ?? "ERR"} · {item.durationMs ?? "-"}ms
                 </span>
               </div>
@@ -219,7 +219,7 @@ export function NetcaptureSection() {
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 title={
-                  <span className="select-text font-mono text-[13px]">
+                  <span className="select-text font-mono text-mio-base">
                     {selected.method} {selected.url}
                   </span>
                 }
@@ -243,9 +243,9 @@ export function NetcaptureSection() {
               />
 
               {bodyTab === "headers" ? (
-                <div className="flex max-h-[420px] flex-col gap-3 overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
+                <div className="flex max-h-[56dvh] flex-col gap-3 overflow-auto rounded-mio-sm bg-[var(--mio-surface-container)]/70 p-3 font-mono text-mio-xs text-[var(--mio-text)]">
                   <div>
-                    <div className="mb-1 font-sans text-[11px] font-semibold text-[var(--mio-text-muted)]">
+                    <div className="mb-1 font-sans text-mio-xs font-semibold text-[var(--mio-text-muted)]">
                       Request Headers
                     </div>
                     {Object.keys(selected.requestHeaders ?? {}).length === 0 ? (
@@ -259,7 +259,7 @@ export function NetcaptureSection() {
                     )}
                   </div>
                   <div>
-                    <div className="mb-1 font-sans text-[11px] font-semibold text-[var(--mio-text-muted)]">
+                    <div className="mb-1 font-sans text-mio-xs font-semibold text-[var(--mio-text-muted)]">
                       Response Headers
                     </div>
                     {Object.keys(selected.responseHeaders ?? {}).length === 0 ? (
@@ -274,11 +274,11 @@ export function NetcaptureSection() {
                   </div>
                 </div>
               ) : bodyTab === "request" && reqBodyErrors[selected.id] ? (
-                <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] p-3 font-mono text-[11.5px] text-[var(--mio-danger)]">
+                <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] p-3 font-mono text-mio-xs text-[var(--mio-danger)]">
                   {reqBodyErrors[selected.id]}
                 </div>
               ) : (
-                <pre className="max-h-[420px] select-text overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
+                <pre className="max-h-[56dvh] select-text overflow-auto rounded-mio-sm bg-[var(--mio-surface-container)]/70 p-3 font-mono text-mio-xs text-[var(--mio-text)]">
                   {bodyTab === "request"
                     ? loadingReq && !(selected.id in reqBodies)
                       ? "正在加载完整请求体…"

@@ -84,7 +84,7 @@ export function buildModelSelectOptions(
       groupIcon: hasProviderMeta ? (
         <EntityIcon name={providerName} brandType="provider" size={14} />
       ) : undefined,
-      icon: <ModelBrandIcon wireId={m.wireId} name={m.name} className="h-[18px] w-[18px]" />,
+      icon: <ModelBrandIcon wireId={m.wireId} name={m.name} className="h-mio-icon-md w-mio-icon-md" />,
       keywords: `${m.providerName ?? ""} ${m.wireId} ${m.name ?? ""}`,
     });
   }
@@ -153,7 +153,7 @@ export function ModelOptionList({
   return (
     <div className={`flex flex-col ${className}`.trim()}>
       {title && (
-        <div className="px-2.5 pb-1 pt-0.5 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+        <div className="px-2.5 pb-1 pt-0.5 text-mio-xs font-medium text-[var(--mio-text-muted)]">
           {title}
         </div>
       )}
@@ -167,7 +167,7 @@ export function ModelOptionList({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索模型或提供商…"
             aria-label="搜索模型或提供商"
-            className="w-full border-0 bg-transparent text-[12.5px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
+            className="w-full border-0 bg-transparent text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
           />
           {query && (
             <button
@@ -208,7 +208,7 @@ export function ModelOptionList({
                     dataValue={m.id}
                     indented
                     selected={m.id === selectedModelId}
-                    leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-[18px] w-[18px]" />}
+                    leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-mio-icon-md w-mio-icon-md" />}
                     title={displayName}
                     subtitle={subtitle}
                     subtitleMono={Boolean(subtitle)}
@@ -229,7 +229,7 @@ export function ModelOptionList({
                 role="option"
                 dataValue={m.id}
                 selected={m.id === selectedModelId}
-                leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-[18px] w-[18px]" />}
+                leading={<ModelBrandIcon wireId={m.wireId} name={m.name} className="h-mio-icon-md w-mio-icon-md" />}
                 title={displayName}
                 subtitle={subtitle}
                 subtitleMono={Boolean(subtitle)}

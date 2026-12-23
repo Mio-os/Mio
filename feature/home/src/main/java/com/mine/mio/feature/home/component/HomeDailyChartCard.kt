@@ -54,6 +54,7 @@ import com.mine.mio.core.model.DailyUsagePoint
 import com.mine.mio.feature.home.HomeTrendMetric
 import com.mine.mio.feature.home.HomeTrendWindow
 import com.mine.mio.feature.home.R
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val chartCardCorner = 22.dp
 private val chartCardPad = 16.dp
@@ -117,7 +118,7 @@ internal fun HomeDailyChartCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
         ) {
             Text(
                 text = stringResource(R.string.home_trend_title),
@@ -128,7 +129,7 @@ internal fun HomeDailyChartCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm)) {
                 MiniSwitchPill(
                     firstLabel = stringResource(R.string.home_trend_tokens),
                     secondLabel = stringResource(R.string.home_trend_messages),

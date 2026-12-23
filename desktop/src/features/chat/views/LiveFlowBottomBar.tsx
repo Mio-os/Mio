@@ -70,13 +70,13 @@ export function LiveFlowBottomBar({
   const latestEvents = useMemo(() => recentFlows.slice(0, 12), [recentFlows]);
 
   return (
-    <Surface slot="card" className="shrink-0 overflow-hidden rounded-[14px]">
+    <Surface slot="card" className="shrink-0 overflow-hidden rounded-mio-lg">
       {/* 极简条头：折叠/展开开关 + 总览摘要 */}
-      <div className="flex h-[32px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/55 px-3">
-        <div className="flex min-w-0 items-center gap-2 text-[11.5px]">
+      <div className="flex h-mio-control-sm items-center justify-between gap-2 border-b border-[var(--mio-border)]/55 px-3">
+        <div className="flex min-w-0 items-center gap-2 text-mio-xs">
           <span className="font-semibold text-[var(--mio-text)]">实时遥测条</span>
           <span className="text-[var(--mio-text-muted)]">·</span>
-          <span className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+          <span className="truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
             {totalBytes > 0
               ? `上下文汇流 ${fmtBytes(totalBytes)}`
               : "上下文待命"}
@@ -101,7 +101,7 @@ export function LiveFlowBottomBar({
         <div className="grid grid-cols-1 divide-y divide-[var(--mio-border)]/55 lg:grid-cols-[1fr_1.35fr] lg:divide-x lg:divide-y-0">
           {/* 左半区：上下文总线构成占比条 */}
           <div className="flex flex-col justify-between gap-2 px-3.5 py-2.5">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-mio-xs">
               <span className="font-medium text-[var(--mio-text)]">上下文总线输入构成</span>
               <span className="font-mono text-[var(--mio-text-muted)]">
                 {totalBytes > 0 ? fmtBytes(totalBytes) : "暂无组装数据"}
@@ -126,7 +126,7 @@ export function LiveFlowBottomBar({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px]">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-mio-2xs">
               {slices.length > 0 ? (
                 slices.map((it) => {
                   const pct = totalBytes > 0 ? Math.round((it.bytes / totalBytes) * 100) : 0;
@@ -154,16 +154,16 @@ export function LiveFlowBottomBar({
 
           {/* 右半区：最近实时事件滚动流（点击联动高亮画布光纤） */}
           <div className="flex min-w-0 flex-col gap-1.5 px-3.5 py-2">
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-mio-xs">
               <span className="font-medium text-[var(--mio-text)]">实时事件脉搏</span>
-              <span className="text-[10.5px] text-[var(--mio-text-muted)]">
+              <span className="text-mio-2xs text-[var(--mio-text-muted)]">
                 点击事件定位对应光纤
               </span>
             </div>
 
             <div className="mio-scroll-hidden flex max-h-[84px] flex-col gap-1 overflow-y-auto pr-0.5">
               {latestEvents.length === 0 ? (
-                <EmptyState label="暂无脉搏记录" className="min-h-0 py-3 text-[11px]" />
+                <EmptyState label="暂无脉搏记录" className="min-h-0 py-3 text-mio-xs" />
               ) : (
                 latestEvents.map((sig, idx) => {
                   const edgeKey = buildFlowEdgeKey(sig);
@@ -174,7 +174,7 @@ export function LiveFlowBottomBar({
                       key={`${sig.flowId}-${sig.seq}-${idx}`}
                       type="button"
                       onClick={() => onSelectSignalFiber(sig)}
-                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] px-2 py-1 text-left text-[11px] ${surfaceSlotClass("inset")} ${
+                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-mio-sm px-2 py-1 text-left text-mio-xs ${surfaceSlotClass("inset")} ${
                         isSelected
                           ? "font-semibold text-[var(--mio-accent)]"
                           : "text-[var(--mio-text)]"
@@ -182,18 +182,18 @@ export function LiveFlowBottomBar({
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.2 text-[9.5px] font-semibold ${phaseBadgeClass(sig.phase)}`}
+                          className={`shrink-0 rounded-full px-1.5 py-0.2 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
                         >
                           {PHASE_LABELS[sig.phase] ?? sig.phase}
                         </span>
-                        <span className="shrink-0 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                        <span className="shrink-0 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                           {sig.fromPort || sig.from}→{sig.toPort || sig.to}
                         </span>
                         <span className="truncate text-[var(--mio-text)]">
                           {sig.label || "脉冲"}
                         </span>
                       </span>
-                      <span className="shrink-0 font-mono text-[10px] text-[var(--mio-text-muted)]">
+                      <span className="shrink-0 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                         {[
                           bytesStr,
                           sig.durationMs != null && sig.durationMs > 0 ? fmtDuration(sig.durationMs) : null,

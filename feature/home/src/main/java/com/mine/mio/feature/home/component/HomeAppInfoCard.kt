@@ -39,10 +39,13 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val appCardCorner = 22.dp
 private val appTileCorner = 16.dp
 private val appCardPad = 16.dp
+private val appTileIconCircleSize = 22.dp
+private val appTileIconGlyphSize = 13.dp
 private val appTilePad = 12.dp
 private val appGridGap = 10.dp
 private val appIconSize = 16.dp
@@ -136,7 +139,7 @@ internal fun HomeAppInfoCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.l),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (totalMetrics.modelTimeMs > 0L) {
@@ -171,15 +174,15 @@ private fun AppInfoTile(
         modifier = modifier
             .surface(solidStyle(SchemeColorSlot.SurfaceContainerLow), shape)
             .padding(appTilePad),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         ) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(appTileIconCircleSize)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -187,7 +190,7 @@ private fun AppInfoTile(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(appTileIconGlyphSize),
                 )
             }
             Text(

@@ -52,7 +52,7 @@ export function ProviderConfigForm({
     <div className="flex flex-col gap-3.5">
       {!isSavedProvider && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11.5px] text-[var(--mio-text-muted)]">快捷模板：</span>
+          <span className="text-mio-xs text-[var(--mio-text-muted)]">快捷模板：</span>
           {PROVIDER_TEMPLATES.map((tpl) => (
             <button
               key={tpl.id}
@@ -67,7 +67,7 @@ export function ProviderConfigForm({
                   protocolConfig: initialProtocolConfigForTemplate(tpl),
                 })
               }
-              className="mio-tactile mio-pressable cursor-pointer rounded-[8px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+              className="mio-tactile mio-pressable cursor-pointer rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
             >
               {tpl.label}
             </button>
@@ -138,9 +138,9 @@ export function ProviderConfigForm({
         />
       </FieldLabel>
 
-      <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+      <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
         <div className="flex items-center justify-between py-2.5">
-          <span className="text-[13px] font-medium text-[var(--mio-text)]">启用该提供商</span>
+          <span className="text-mio-base font-medium text-[var(--mio-text)]">启用该提供商</span>
           <TactileSwitch
             checked={draft.enabled}
             onChange={onToggleEnabled}
@@ -148,7 +148,7 @@ export function ProviderConfigForm({
           />
         </div>
         <div className="flex items-center justify-between py-2.5">
-          <span className="text-[13px] font-medium text-[var(--mio-text)]">历史轮思考内容回传</span>
+          <span className="text-mio-base font-medium text-[var(--mio-text)]">历史轮思考内容回传</span>
           <TactileSwitch
             checked={draft.thinkingPassback ?? true}
             onChange={(v) => onChangeDraft({ ...draft, thinkingPassback: v })}

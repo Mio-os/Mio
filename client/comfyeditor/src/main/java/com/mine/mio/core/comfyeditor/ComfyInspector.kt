@@ -40,6 +40,8 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val InspectorMaxHeight = 560.dp
 private val InspectorPortDotSize = 10.dp
@@ -104,8 +106,8 @@ private fun InspectorHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm)) {
                 Text(
                     text = card.title,
                     style = MaterialTheme.typography.titleMedium,
@@ -119,9 +121,9 @@ private fun InspectorHeader(
                         style = MaterialTheme.typography.labelSmall,
                         color = outputColor,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(MaterialTheme.mioShapes.xsCorner))
                             .background(outputColor.copy(alpha = 0.14f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                            .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
                     )
                 }
             }

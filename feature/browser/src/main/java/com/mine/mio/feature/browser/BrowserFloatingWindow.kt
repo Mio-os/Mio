@@ -44,6 +44,9 @@ import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.MioTheme
 import kotlin.math.roundToInt
 
+private val CornerArcStrokeWidth = 2.dp
+private val CornerArcInset = 5.dp
+
 private val TopDockOffset = 56.dp
 private val EndDockOffset = 12.dp
 private val FullScreenCorner = 0.dp
@@ -263,8 +266,8 @@ private fun OuterFloatingFrame(
 private fun FloatingCornerArcHint(left: Boolean, modifier: Modifier = Modifier) {
     val arcColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
     Canvas(modifier.size(BrowserWindowDimens.cornerArcSize)) {
-        val strokePx = 2.dp.toPx()
-        val inset = 5.dp.toPx()
+        val strokePx = CornerArcStrokeWidth.toPx()
+        val inset = CornerArcInset.toPx()
         val diameter = (size.minDimension - inset) * 1.45f
         val topLeft = if (left) {
             Offset(inset, size.height - inset - diameter)

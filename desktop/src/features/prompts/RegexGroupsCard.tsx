@@ -96,13 +96,13 @@ export function RegexGroupsCard({
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                 if (e.key === "Escape") onCancelRename();
               }}
-              className="w-[160px] py-1 text-[12px]"
+              className="w-[160px] py-1 text-mio-sm"
             />
           ) : (
             <div
               key={g.id}
               data-selected={selectedGroupId === g.id ? "true" : "false"}
-              className={`inline-flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-[12px] ${
+              className={`inline-flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-mio-sm ${
                 selectedGroupId === g.id
                   ? "border-[var(--mio-accent)]/65 font-semibold text-[var(--mio-accent)]"
                   : "border-[var(--mio-hairline)] text-[var(--mio-text-muted)]"

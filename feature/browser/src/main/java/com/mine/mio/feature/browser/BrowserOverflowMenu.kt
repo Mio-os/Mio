@@ -39,6 +39,17 @@ import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioControls
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val OverflowMenuElevation = 8.dp
+private val OverflowMenuMinWidth = 212.dp
+private val OverflowItemPadH = 14.dp
+private val OverflowCheckboxBorder = 1.5.dp
+private val OverflowCheckboxIconSize = 13.dp
+private val OverflowDividerThickness = 0.5.dp
 
 private val MenuRowHeight = 42.dp
 private val IconStripHeight = 44.dp
@@ -83,15 +94,15 @@ internal fun BrowserOverflowMenu(
                 BrowserWindowDimens.border,
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             ),
-            shadowElevation = 8.dp,
+            shadowElevation = OverflowMenuElevation,
             modifier = Modifier
-                .widthIn(min = 212.dp, max = BrowserWindowDimens.overflowMenuWidth)
+                .widthIn(min = OverflowMenuMinWidth, max = BrowserWindowDimens.overflowMenuWidth)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = MaterialTheme.mioSpacing.xs),
             ) {
                 TopIconActionStrip(
                     canGoBack = state.canGoBack,
@@ -277,9 +288,9 @@ private fun MenuRowItem(
             .fillMaxWidth()
             .height(MenuRowHeight)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = OverflowItemPadH),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m),
     ) {
         Icon(
             imageVector = icon,
@@ -307,16 +318,16 @@ private fun MenuRowItem(
 private fun ChromeCheckMark(checked: Boolean) {
     Surface(
         modifier = Modifier.size(CheckboxSize),
-        shape = RoundedCornerShape(4.dp),
+        shape = RoundedCornerShape(MaterialTheme.mioShapes.groupInnerCorner),
         color = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
-        border = if (checked) null else BorderStroke(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant),
+        border = if (checked) null else BorderStroke(OverflowCheckboxBorder, MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
         if (checked) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     imageVector = AppIcons.Settings_Check,
                     contentDescription = null,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(OverflowCheckboxIconSize),
                     tint = MaterialTheme.colorScheme.onPrimary,
                 )
             }
@@ -332,8 +343,8 @@ private fun FloatingAspectRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(horizontal = OverflowItemPadH, vertical = MaterialTheme.mioSpacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BrowserWindowAspect.entries.forEach { aspect ->
@@ -346,11 +357,11 @@ private fun FloatingAspectRow(
                     MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
                 },
                 border = if (active) {
-                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                    BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
                 } else null,
                 modifier = Modifier
                     .weight(1f)
-                    .height(28.dp)
+                    .height(MaterialTheme.mioControls.heightXs)
                     .clickable(role = Role.Button) { onSelect(aspect) },
             ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -374,8 +385,8 @@ private fun FloatingAspectRow(
 @Composable
 private fun MenuDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(vertical = 4.dp),
-        thickness = 0.5.dp,
+        modifier = Modifier.padding(vertical = MaterialTheme.mioSpacing.xs),
+        thickness = OverflowDividerThickness,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
     )
 }

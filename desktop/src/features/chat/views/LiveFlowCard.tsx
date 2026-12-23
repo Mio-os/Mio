@@ -47,7 +47,7 @@ function PinSocket({
     <button
       type="button"
       onClick={onClick}
-      className={`mio-pressable flex h-[28px] w-full cursor-pointer items-center justify-between gap-1.5 rounded-[7px] px-2 text-left text-[11.5px] ${
+      className={`mio-pressable flex h-mio-control-xs w-full cursor-pointer items-center justify-between gap-1.5 rounded-mio-xs px-2 text-left text-mio-xs ${
         selected ? "font-semibold text-[var(--mio-accent)]" : "text-[var(--mio-text)]"
       }`}
     >
@@ -60,7 +60,7 @@ function PinSocket({
             </span>
           </span>
           {pin.metric && (
-            <span className="shrink-0 font-mono text-[10px] text-[var(--mio-text-muted)]">
+            <span className="shrink-0 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
               {pin.metric}
             </span>
           )}
@@ -70,7 +70,7 @@ function PinSocket({
           <span className="min-w-0 truncate">{pin.label}</span>
           <span className="flex shrink-0 items-center gap-1.5">
             {pin.metric && (
-              <span className="font-mono text-[10px] text-[var(--mio-text-muted)]">
+              <span className="font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                 {pin.metric}
               </span>
             )}
@@ -130,7 +130,7 @@ export function LiveFlowCard({
       }}
       slot="card"
       noBackdrop
-      className={`absolute flex flex-col overflow-hidden rounded-[13px] transition-[opacity,border-color,box-shadow] duration-200 ${
+      className={`absolute flex flex-col overflow-hidden rounded-mio-md transition-[opacity,border-color,box-shadow] duration-200 ${
         hasActive ? "shadow-[0_0_22px_-6px_var(--mio-flow-active)]" : ""
       }`}
     >
@@ -147,11 +147,11 @@ export function LiveFlowCard({
             subagentId: card.subagentId ?? null,
           });
         }}
-        className="mio-pressable flex h-[40px] shrink-0 cursor-pointer items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-2.5 text-left"
+        className="mio-pressable flex h-mio-control-lg shrink-0 cursor-pointer items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-2.5 text-left"
       >
         <div className="flex min-w-0 items-center gap-2">
           <span
-            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] ${
+            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-mio-xs ${
               hasWait
                 ? "bg-[color-mix(in_srgb,var(--mio-flow-wait)_18%,transparent)] text-[var(--mio-flow-wait)]"
                 : hasActive
@@ -164,10 +164,10 @@ export function LiveFlowCard({
             <card.Icon className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <div className="truncate text-[12px] font-semibold leading-tight text-[var(--mio-text)]">
+            <div className="truncate text-mio-sm font-semibold leading-tight text-[var(--mio-text)]">
               {card.title}
             </div>
-            <div className="truncate text-[10px] leading-tight text-[var(--mio-text-muted)]">
+            <div className="truncate text-mio-2xs leading-tight text-[var(--mio-text-muted)]">
               {card.subtitle}
             </div>
           </div>
@@ -187,12 +187,12 @@ export function LiveFlowCard({
                 onOpenSubagent(card.subagentId!);
               }
             }}
-            className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[var(--mio-accent-soft-fg)]"
+            className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
           >
             进入→
           </span>
         ) : card.badge ? (
-          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
             {card.badge}
           </span>
         ) : (

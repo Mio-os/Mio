@@ -56,7 +56,7 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
     <div
       aria-hidden="true"
       style={customFillStyle}
-      className={`pointer-events-none absolute inset-0 select-none overflow-hidden ${
+      className={`pointer-events-none fixed inset-0 select-none overflow-hidden ${
         effectiveMode === "default" || effectiveMode === "image" ? "mio-bg-canvas" : ""
       }`}
     >
@@ -152,20 +152,20 @@ export function OobeSetupModal({
       className={`mio-lock-modal relative z-10 ${shaking ? "mio-lock-shake" : ""}`}
     >
       <div className="min-w-0">
-        <span className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
+        <span className="text-mio-2xs font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
           {nodeName}
         </span>
-        <h1 id="mio-oobe-title" className="mt-1 text-[18px] font-semibold text-[var(--mio-text)]">
+        <h1 id="mio-oobe-title" className="mt-1 text-mio-xl font-semibold text-[var(--mio-text)]">
           首次部署 · 创建管理员账号
         </h1>
-        <p className="mt-1 text-[12px] text-[var(--mio-text-muted)]">
+        <p className="mt-1 text-mio-sm text-[var(--mio-text-muted)]">
           设置网页端独立登录账号与密码（与客户端 API 连接令牌分离）
         </p>
       </div>
 
       <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <label htmlFor="mio-oobe-username" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+          <label htmlFor="mio-oobe-username" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             管理员用户名
           </label>
           <TextInput
@@ -176,12 +176,12 @@ export function OobeSetupModal({
             disabled={submitting || lockedOut}
             onChange={(e) => onUsernameChange(e.target.value)}
             placeholder="2~32 位字母/数字/下划线，例如 mine"
-            className="h-10 rounded-[12px] px-3 text-[13px]"
+            className="h-10 rounded-mio-md px-3 text-mio-base"
           />
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="mio-oobe-password" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+          <label htmlFor="mio-oobe-password" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             管理员密码（至少 8 位）
           </label>
           <div className="relative flex items-center">
@@ -193,7 +193,7 @@ export function OobeSetupModal({
               disabled={submitting || lockedOut}
               onChange={(e) => onPasswordChange(e.target.value)}
               placeholder="建议使用大小写字母 + 数字 + 符号"
-              className="h-10 rounded-[12px] pl-3 pr-10 text-[13px]"
+              className="h-10 rounded-mio-md pl-3 pr-10 text-mio-base"
             />
             <button
               type="button"
@@ -208,7 +208,7 @@ export function OobeSetupModal({
         </div>
 
         <div className="flex flex-col gap-1">
-          <label htmlFor="mio-oobe-confirm" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+          <label htmlFor="mio-oobe-confirm" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             确认密码
           </label>
           <TextInput
@@ -219,13 +219,13 @@ export function OobeSetupModal({
             disabled={submitting || lockedOut}
             onChange={(e) => onConfirmPasswordChange(e.target.value)}
             placeholder="再次输入管理员密码"
-            className="h-10 rounded-[12px] px-3 text-[13px]"
+            className="h-10 rounded-mio-md px-3 text-mio-base"
           />
         </div>
 
         {requiresSetupCode && (
           <div className="flex flex-col gap-1">
-            <label htmlFor="mio-oobe-code" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+            <label htmlFor="mio-oobe-code" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
               一次性初始化引导码（防公网抢注）
             </label>
             <TextInput
@@ -235,12 +235,12 @@ export function OobeSetupModal({
               disabled={submitting || lockedOut}
               onChange={(e) => onSetupCodeChange(e.target.value)}
               placeholder="查看服务端启动终端中的 MIO-XXXX-XXXX"
-              className="h-10 rounded-[12px] px-3 text-[13px] uppercase"
+              className="h-10 rounded-mio-md px-3 text-mio-base uppercase"
             />
           </div>
         )}
 
-        <label className="flex cursor-pointer items-center gap-2 text-[12px] text-[var(--mio-text-muted)]">
+        <label className="flex cursor-pointer items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
           <Checkbox checked={remember} onChange={onRememberChange} />
           <span>在此浏览器保持登录 30 天（服务重启免重登）</span>
         </label>
@@ -248,7 +248,7 @@ export function OobeSetupModal({
         {(activeError || lockedOut) && (
           <div
             role="alert"
-            className="rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-[12px] text-[var(--mio-danger)]"
+            className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
           >
             {lockedOut ? `尝试次数过多，请 ${retryAfterSeconds} 秒后再试` : activeError}
           </div>
@@ -315,20 +315,20 @@ export function TotpChallengeModal({
       className={`mio-lock-modal relative z-10 ${shaking ? "mio-lock-shake" : ""}`}
     >
       <div className="min-w-0">
-        <span className="text-[10.5px] font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
+        <span className="text-mio-2xs font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
           {nodeName}
         </span>
-        <h1 id="mio-totp-title" className="mt-1 text-[18px] font-semibold text-[var(--mio-text)]">
+        <h1 id="mio-totp-title" className="mt-1 text-mio-xl font-semibold text-[var(--mio-text)]">
           二步验证 · 身份验证器
         </h1>
-        <p className="mt-1 text-[12px] text-[var(--mio-text-muted)]">
+        <p className="mt-1 text-mio-sm text-[var(--mio-text-muted)]">
           请输入验证器 App 显示的 6 位动态码，或输入一枚一次性应急恢复码
         </p>
       </div>
 
       <form onSubmit={onSubmit} className="mt-4 flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="mio-totp-code" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+          <label htmlFor="mio-totp-code" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             6 位动态码 / 应急恢复码
           </label>
           <TextInput
@@ -340,14 +340,14 @@ export function TotpChallengeModal({
             disabled={submitting || lockedOut}
             onChange={(e) => onCodeChange(e.target.value)}
             placeholder="例如 123456 或 XXXX-XXXX-XX"
-            className="h-10 rounded-[12px] px-3.5 text-[14px] tracking-wider"
+            className="h-10 rounded-mio-md px-3.5 text-mio-md tracking-wider"
           />
         </div>
 
         {(activeError || lockedOut) && (
           <div
             role="alert"
-            className="rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-[12px] text-[var(--mio-danger)]"
+            className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
           >
             {lockedOut ? `尝试次数过多，请 ${retryAfterSeconds} 秒后再试` : activeError}
           </div>

@@ -122,7 +122,7 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">
           SEP-2640 远端技能（{skills.length}）
         </span>
         <Button size="sm" variant="secondary" disabled={loading} onClick={() => void load()}>
@@ -136,21 +136,21 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
         skills.map((sk) => (
           <div
             key={sk.uri}
-            className="flex flex-col gap-2 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+            className="flex flex-col gap-2 rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="font-mono text-[12.5px] font-semibold text-[var(--mio-text)]">
+                <div className="font-mono text-mio-sm font-semibold text-[var(--mio-text)]">
                   {sk.name}
                 </div>
-                <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                <div className="truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
                   {sk.uri}
                 </div>
               </div>
               <Badge tone="accent">{sk.files.length} 个文件</Badge>
             </div>
             {sk.description && (
-              <div className="text-[12px] leading-relaxed text-[var(--mio-text-muted)]">
+              <div className="text-mio-sm leading-relaxed text-[var(--mio-text-muted)]">
                 {sk.description}
               </div>
             )}
@@ -163,7 +163,7 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
                     <div key={f.path} className="flex flex-col gap-1.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate font-mono text-[11.5px] text-[var(--mio-text)]">
+                          <span className="truncate font-mono text-mio-xs text-[var(--mio-text)]">
                             {f.path}
                           </span>
                           {f.sha256 && (
@@ -182,16 +182,16 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
                         </Button>
                       </div>
                       {open && filePreview && (
-                        <div className="flex flex-col gap-1.5 rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
+                        <div className="flex flex-col gap-1.5 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge tone={filePreview.result.verified ? "success" : "neutral"}>
                               {filePreview.result.verified ? "SHA-256 校验通过" : "已读取（无预期哈希）"}
                             </Badge>
-                            <span className="truncate font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                            <span className="truncate font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                               {filePreview.result.sha256.slice(0, 16)}
                             </span>
                           </div>
-                          <pre className="mio-scroll-hidden max-h-[240px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11.5px] text-[var(--mio-text)]">
+                          <pre className="mio-scroll-hidden max-h-[240px] overflow-auto whitespace-pre-wrap break-words font-mono text-mio-xs text-[var(--mio-text)]">
                             {filePreview.result.text || "暂无"}
                           </pre>
                         </div>

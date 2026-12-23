@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Android 3 层主题与 3 模玻璃 GPU 管线、`MotionPhotoReader`、`client/editor`、`client/comfyeditor`、`BrowserBridge`、`feature/browser` Chrome 风格悬浮窗、`VirtualDisplay` Root `app_process` 与桌宠引擎
+> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：Android 3 层主题与 3 模玻璃 GPU 管线、`MotionPhotoReader`、`client/editor`、`client/comfyeditor`、`BrowserBridge`、`feature/browser` Chrome 风格悬浮窗、`VirtualDisplay` Root `app_process` 与桌宠引擎
 
 # Android 视觉玻璃管线、共享编辑器与宿主机能力插头
 
@@ -11,7 +11,7 @@
 核心源码：[StaticBlurredBackdrop.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StaticBlurredBackdrop.kt) · [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) · [MotionPhotoReader.kt](../../client/mediaview/src/main/java/com/mine/mio/core/mediaview/MotionPhotoReader.kt)
 
 1. **三层正交外观架构**：
-   - **`MioStyleKit`**（2 套内置：`Classic` / `Floating`，控制 13 个 `SurfaceSlot` 拓扑） × **`SurfacePackRecipe`**（材质与玻璃层级） × **Material Color Utilities HCT（2021 / 2025 / 2026）**；
+   - **`MioStyleKit`**（2 套内置：`Classic` / `Floating`，控制 13 个 `SurfaceSlot` 拓扑及 `shapes` / `spacing` / `icons` / `controls` / `borders` 五组 `@Immutable` 可替换几何槽位，经 `LocalMioStyleKit` / `MaterialTheme.mio*` 派发并受 `./gradlew dimensGate` 守卫，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md)） × **`SurfacePackRecipe`**（材质与玻璃层级） × **Material Color Utilities HCT（2021 / 2025 / 2026）**；
    - 内置 5 套主题预设（`Claude`、`Holst`、`Indigo`、`Inkstone`、`PineInk`）与 96 个自定义 `ImageVector`（`AppIcons`）；
    - **`AppPopover`**：采用无焦点蒙层（focusless-scrim）架构，结合 `LocalNavForeground` 切页自动收起，严禁在 `feature/*` 裸用 `DropdownMenu`。
 2. **3 模玻璃 GPU 渲染分级（消除长列表掉帧）**：

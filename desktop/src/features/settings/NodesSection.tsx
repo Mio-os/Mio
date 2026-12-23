@@ -204,7 +204,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
               }
             />
             <div>
-              <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+              <div className="text-mio-base font-semibold text-[var(--mio-text)]">
                 {node.serverInfo?.name ||
                   (node.status === "connecting"
                     ? "连接中…"
@@ -213,7 +213,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
                       : "未连接节点")}
               </div>
               {node.serverInfo && (
-                <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                <div className="text-mio-xs text-[var(--mio-text-muted)]">
                   {node.serverInfo.platform} · {node.serverInfo.runtimeMode} · v
                   {node.serverInfo.protocolVersion} · {workspaceCount} 工作区 /{" "}
                   {sessionCount} 会话
@@ -257,7 +257,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
         {node.status === "connected" &&
           (nodeCaps.core.length > 0 || nodeCaps.platform.length > 0) && (
             <div className="flex flex-col gap-1.5 border-t border-[var(--mio-border)]/60 pt-2.5">
-              <div className="text-[11px] font-medium text-[var(--mio-text-muted)]">
+              <div className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
                 当前节点能力（{nodeCaps.core.length + nodeCaps.platform.length}）
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -285,7 +285,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
             </div>
           )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-2 text-[11.5px] text-[var(--mio-text-muted)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-2 text-mio-xs text-[var(--mio-text-muted)]">
           <span>
             本机壳子：{shellCaps.isTauri ? `Tauri 2 (${shellCaps.os})` : "浏览器调试壳"}
           </span>

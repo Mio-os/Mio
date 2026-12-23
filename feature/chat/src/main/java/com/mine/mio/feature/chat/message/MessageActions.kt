@@ -29,6 +29,7 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.audio.TtsPlaybackPhase
+import com.mine.mio.core.designsystem.theme.mioBorders
 
 // 消息操作行尺寸：16dp 图标；圆裁剪内边距横向 12dp、纵向 8dp（只放宽横向，行高不变）
 private val ActionButtonSize = 28.dp
@@ -157,7 +158,7 @@ private fun ListenActionIcon(
                 .clip(CircleShape)
                 .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
                 .size(ActionIconSize),
-            strokeWidth = 2.dp,
+            strokeWidth = MaterialTheme.mioBorders.strong,
         )
         TtsPlaybackPhase.Playing -> Icon(
             imageVector = AppIcons.Chat_Stop,

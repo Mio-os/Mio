@@ -70,10 +70,10 @@ export function SessionCheckpointsDialog({
 
   return (
     <>
-      <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[560px]">
-        <div className="flex h-[50px] items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+      <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[var(--mio-dialog-w-lg)]">
+        <div className="flex h-[50px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
           <div className="flex items-center gap-2">
-            <span className="text-[14.5px] font-semibold">回合代码快照</span>
+            <span className="text-mio-md font-semibold">回合代码快照</span>
             {checkpoints.length > 0 && (
               <Badge tone="neutral">{checkpoints.length}</Badge>
             )}
@@ -88,14 +88,14 @@ export function SessionCheckpointsDialog({
           </div>
         </div>
 
-        <div className="mio-scroll-hidden max-h-[420px] space-y-2 overflow-y-auto p-3.5">
+        <div className="mio-scroll-hidden min-h-0 flex-1 space-y-2 overflow-y-auto p-3.5">
           {checkpoints.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
             checkpoints.map((cp) => (
               <div
                 key={cp.id}
-                className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5"
+                className="flex items-center justify-between gap-3 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -105,11 +105,11 @@ export function SessionCheckpointsDialog({
                     <Badge tone="neutral" mono>
                       {cp.triggerTool}
                     </Badge>
-                    <span className="truncate text-[12.5px] font-medium text-[var(--mio-text)]">
+                    <span className="truncate text-mio-sm font-medium text-[var(--mio-text)]">
                       {cp.label || cp.triggerTool}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                  <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     <span>{cp.fileCount} 个文件</span>
                     <span>·</span>
                     <span>{cp.commitHash.slice(0, 7)}</span>

@@ -157,7 +157,7 @@ export function McpOAuthPanel({
       {!isSaved && (
         <div
           role="note"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/50 px-3.5 py-2.5 text-[12px] text-[var(--mio-accent-soft-fg)]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/50 px-3.5 py-2.5 text-mio-sm text-[var(--mio-accent-soft-fg)]"
         >
           <span>请先保存 MCP 服务配置后再配置 OAuth Token</span>
           {onGoToConfig && (
@@ -168,7 +168,7 @@ export function McpOAuthPanel({
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2 text-[12px]">
+      <div className="flex items-center justify-between gap-2 text-mio-sm">
         <span className="text-[var(--mio-text-muted)]">
           状态：{authorized ? "已授权" : "未授权"}
         </span>
@@ -193,8 +193,8 @@ export function McpOAuthPanel({
       </div>
 
       {oauthUrl && (
-        <div className="rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
-          <div className="mb-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+        <div className="rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
+          <div className="mb-1.5 text-mio-xs text-[var(--mio-text-muted)]">
             请在浏览器打开以下链接完成授权：
           </div>
           {/^https?:\/\//i.test(oauthUrl.trim()) ? (
@@ -202,12 +202,12 @@ export function McpOAuthPanel({
               href={oauthUrl.trim()}
               target="_blank"
               rel="noopener noreferrer"
-              className="block break-all font-mono text-[11.5px] text-[var(--mio-accent)] underline"
+              className="block break-all font-mono text-mio-xs text-[var(--mio-accent)] underline"
             >
               {oauthUrl}
             </a>
           ) : (
-            <div className="break-all font-mono text-[11.5px] text-[var(--mio-danger)]">
+            <div className="break-all font-mono text-mio-xs text-[var(--mio-danger)]">
               已拦截非 http(s) 授权链接：{oauthUrl}
             </div>
           )}

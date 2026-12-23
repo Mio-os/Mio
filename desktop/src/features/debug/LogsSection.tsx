@@ -102,7 +102,7 @@ export function LogsSection() {
   return (
     <div className="flex flex-col gap-4">
       <CardGroup title="Chromium DevTools（内置调试工具）">
-        <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+        <div className="text-mio-sm text-[var(--mio-text-muted)]">
           桌面端基于 WebView2 / Chromium，按 F12 或 Ctrl+Shift+I 可直接呼出原生 DevTools（Network /
           Console / Performance）。
         </div>
@@ -142,7 +142,7 @@ export function LogsSection() {
             {records.length === 0 ? (
               <EmptyState className="py-6" />
             ) : (
-              <pre className="max-h-[420px] select-text overflow-auto rounded-[10px] bg-[var(--mio-surface-container)]/70 p-3 font-mono text-[11.5px] text-[var(--mio-text)]">
+              <pre className="max-h-[56dvh] select-text overflow-auto rounded-mio-sm bg-[var(--mio-surface-container)]/70 p-3 font-mono text-mio-xs text-[var(--mio-text)]">
                 {JSON.stringify(records, null, 2)}
               </pre>
             )}

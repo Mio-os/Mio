@@ -39,12 +39,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 滚轮尺寸（私有集中，§7.7）
 private val wheelItemHeight = 44.dp
 private val wheelViewportHeight = 220.dp
 private val wheelFadeHeight = 32.dp
 private val wheelHighlightRadius = 14.dp
+private val wheelHighlightPadH = 40.dp
 
 // 「密码锁式」滚轮底部弹层（通用）：可滚动选项列 + 中央高亮条，带惯性与整数项对齐
 @OptIn(ExperimentalFoundationApi::class)
@@ -95,8 +97,8 @@ fun WheelSheet(
                 onClick = { onConfirm(selectedIndex) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
+                    .padding(horizontal = MaterialTheme.mioSpacing.l)
+                    .padding(bottom = MaterialTheme.mioSpacing.xxl),
             ) {
                 Text(stringResource(android.R.string.ok))
             }
@@ -122,7 +124,7 @@ private fun Wheel(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 40.dp)
+                .padding(horizontal = wheelHighlightPadH)
                 .height(wheelItemHeight)
                 .clip(RoundedCornerShape(wheelHighlightRadius))
                 .surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), RoundedCornerShape(wheelHighlightRadius)),

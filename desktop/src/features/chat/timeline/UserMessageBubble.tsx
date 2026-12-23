@@ -113,7 +113,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
           )}
 
           {editing ? (
-            <Surface slot="float" className="flex w-[min(480px,72vw)] flex-col gap-2 rounded-[16px] p-3">
+            <Surface slot="float" className="flex w-[min(480px,72vw)] flex-col gap-2 rounded-mio-lg p-3">
               <TextArea
                 autoFocus
                 rows={3}
@@ -127,7 +127,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
                     void commitEdit();
                   }
                 }}
-                className="resize-y text-[13.5px] leading-relaxed"
+                className="resize-y text-mio-base leading-relaxed"
               />
               <div className="flex items-center justify-end gap-1.5">
                 <Button
@@ -158,7 +158,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
                 }}
                 className={
                   showMessageBubble
-                    ? `${surfaceSlotClass("userBubble")} rounded-[20px] rounded-tr-[6px] px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]`
+                    ? `${surfaceSlotClass("userBubble")} rounded-mio-xl rounded-tr-mio-xs px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]`
                     : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
                 }
               >
@@ -181,7 +181,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
 
       <div className="flex select-none items-center gap-1 px-1">
         {timeLabel && (
-          <span className="font-mono text-[11px] text-[var(--mio-text-muted)]/75">
+          <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]/75">
             {timeLabel}
           </span>
         )}

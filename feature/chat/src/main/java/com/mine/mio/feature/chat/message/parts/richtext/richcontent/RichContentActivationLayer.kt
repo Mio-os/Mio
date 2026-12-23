@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -31,6 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
+import com.mine.mio.core.designsystem.theme.mioControls
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 富内容激活层：全局唯一活 WebView 的全屏覆盖，与后台渲染共享实例。
 // A 类 = 快照 SVG 直载活渲染；B 类 = 原文直载。左上退出是唯一退出口，右上常驻分享/刷新；
@@ -72,12 +73,12 @@ internal fun RichContentActivationLayer(
                 icon = AppIcons.Close,
                 contentDescription = stringResource(R.string.chat_rich_close),
                 onClick = host::dismiss,
-                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(MaterialTheme.mioSpacing.s),
             )
             // 右上：分享（HTML）/ 刷新
             Row(
-                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MaterialTheme.mioSpacing.s),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
             ) {
                 if (act.html != null) {
                     FloatingChip(
@@ -109,7 +110,7 @@ private fun ActivationFailedFace(retry: () -> Unit) {
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.textColors.secondary,
         )
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(MaterialTheme.mioSpacing.m))
         FloatingChip(
             icon = AppIcons.Refresh,
             contentDescription = stringResource(R.string.chat_rich_retry),
@@ -131,11 +132,11 @@ private fun FloatingChip(
         contentDescription = contentDescription,
         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
         modifier = modifier
-            .size(40.dp)
+            .size(MaterialTheme.mioControls.heightLg)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.background.copy(alpha = CHIP_MASK_ALPHA))
             .clickable(onClick = onClick)
-            .padding(8.dp),
+            .padding(MaterialTheme.mioSpacing.s),
     )
 }
 

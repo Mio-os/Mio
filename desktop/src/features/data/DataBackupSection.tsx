@@ -204,28 +204,28 @@ export function DataBackupSection() {
       <CardGroup title="数据占用详情" bodyClassName="flex flex-col gap-3">
         {storage ? (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div className="rounded-[12px] bg-[var(--mio-surface-container)]/55 p-3">
-              <div className="text-[11.5px] text-[var(--mio-text-muted)]">会话文本</div>
-              <div className="mt-1 text-[16px] font-semibold text-[var(--mio-text)]">
+            <div className="rounded-mio-md bg-[var(--mio-surface-container)]/55 p-3">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">会话文本</div>
+              <div className="mt-1 text-mio-lg font-semibold text-[var(--mio-text)]">
                 {formatBytes(storage.textBytes)}
               </div>
-              <div className="text-[11px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">
                 {storage.textCharCount.toLocaleString()} 字符
               </div>
             </div>
-            <div className="rounded-[12px] bg-[var(--mio-surface-container)]/55 p-3">
-              <div className="text-[11.5px] text-[var(--mio-text-muted)]">图片媒体</div>
-              <div className="mt-1 text-[16px] font-semibold text-[var(--mio-text)]">
+            <div className="rounded-mio-md bg-[var(--mio-surface-container)]/55 p-3">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">图片媒体</div>
+              <div className="mt-1 text-mio-lg font-semibold text-[var(--mio-text)]">
                 {formatBytes(storage.imageBytes)}
               </div>
-              <div className="text-[11px] text-[var(--mio-text-muted)]">{storage.imageCount} 张</div>
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">{storage.imageCount} 张</div>
             </div>
-            <div className="rounded-[12px] bg-[var(--mio-surface-container)]/55 p-3">
-              <div className="text-[11.5px] text-[var(--mio-text-muted)]">附件文档</div>
-              <div className="mt-1 text-[16px] font-semibold text-[var(--mio-text)]">
+            <div className="rounded-mio-md bg-[var(--mio-surface-container)]/55 p-3">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">附件文档</div>
+              <div className="mt-1 text-mio-lg font-semibold text-[var(--mio-text)]">
                 {formatBytes(storage.documentBytes)}
               </div>
-              <div className="text-[11px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">
                 {storage.documentCount} 个
               </div>
             </div>
@@ -239,7 +239,7 @@ export function DataBackupSection() {
         title="全量备份（ZIP）"
         titleAction={
           estimate ? (
-            <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+            <span className="text-mio-xs text-[var(--mio-text-muted)]">
               预计体积：{formatBytes(estimate.totalBytes)}
             </span>
           ) : undefined
@@ -247,7 +247,7 @@ export function DataBackupSection() {
         bodyClassName="flex flex-col gap-3.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+          <div className="text-mio-sm text-[var(--mio-text-muted)]">
             打包或恢复当前节点的数据库与全部会话资产
           </div>
           <div className="flex items-center gap-2">
@@ -281,16 +281,16 @@ export function DataBackupSection() {
         </div>
 
         {pendingImport && (
-          <div className="flex flex-col gap-3 rounded-[14px] border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/35 p-4 text-[12.5px]">
+          <div className="flex flex-col gap-3 rounded-mio-lg border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/35 p-4 text-mio-sm">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+              <span className="text-mio-base font-semibold text-[var(--mio-text)]">
                 待导入备份包预检清单
               </span>
-              <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+              <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
                 v{pendingImport.inspection.formatVersion}
               </span>
             </div>
-            <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               确认导入将覆盖当前节点的数据库与会话资产，操作不可撤销。
             </div>
             <div className="space-y-1 text-[var(--mio-text-muted)]">
@@ -304,15 +304,15 @@ export function DataBackupSection() {
                 </div>
               )}
             </div>
-            <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 px-3">
+            <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70 px-3">
               {pendingImport.inspection.manifest.databases.map((db) => (
-                <div key={db.name} className="flex justify-between py-1.5 font-mono text-[11.5px]">
+                <div key={db.name} className="flex justify-between py-1.5 font-mono text-mio-xs">
                   <span>{db.name}</span>
                   <span className="text-[var(--mio-text-muted)]">{formatBytes(db.bytes)}</span>
                 </div>
               ))}
               {pendingImport.inspection.manifest.sections.map((sec) => (
-                <div key={sec.name} className="flex justify-between py-1.5 text-[11.5px]">
+                <div key={sec.name} className="flex justify-between py-1.5 text-mio-xs">
                   <span>{BACKUP_SECTION_LABELS[sec.name] ?? sec.name}</span>
                   <span className="text-[var(--mio-text-muted)]">
                     {sec.fileCount} 项 · {formatBytes(sec.bytes)}
@@ -375,7 +375,7 @@ export function DataBackupSection() {
           orphans.categories.length === 0 ? (
             <EmptyState className="py-3" />
           ) : (
-            <div className="divide-y divide-[var(--mio-border)]/60 text-[12.5px]">
+            <div className="divide-y divide-[var(--mio-border)]/60 text-mio-sm">
               {orphans.categories.map((c) => (
                 <div key={c.category} className="flex justify-between py-2">
                   <span>{ORPHAN_CATEGORY_LABELS[c.category] ?? c.category}</span>

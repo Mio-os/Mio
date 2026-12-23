@@ -292,7 +292,7 @@ export function AutomationEditorPanel({
   return (
     <div className="flex flex-col gap-3.5">
       {execError && (
-        <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+        <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
           最近执行异常：{execError}
         </div>
       )}
@@ -406,10 +406,10 @@ export function AutomationEditorPanel({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">
           常驻启用工具组（已选 {draft.toolGroups.length}）
         </span>
-        <div className="flex flex-wrap gap-1.5 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
+        <div className="flex flex-wrap gap-1.5 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
           {Array.from(CANONICAL_LOCAL_TOOL_GROUP_IDS).map((gid) => {
             const g = getLocalToolGroupMeta(gid);
             const active = draft.toolGroups.includes(g.id);

@@ -61,6 +61,8 @@ import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioIcons
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val ToolbarButtonSize = 38.dp
 private val TabBadgeBorder = 1.6.dp
@@ -146,7 +148,7 @@ private fun ToolbarEdgeLine(isLoading: Boolean, progress: Int) {
         )
     } else {
         HorizontalDivider(
-            thickness = 0.5.dp,
+            thickness = ToolbarDividerThickness,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
         )
     }
@@ -176,7 +178,7 @@ private fun ToolbarBrowseRow(
             .height(toolbarHeight)
             .padding(horizontal = Dimens.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         IconButton(
             onClick = onLeftAction,
@@ -200,17 +202,17 @@ private fun ToolbarBrowseRow(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = MaterialTheme.mioSpacing.m),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
                 if (showFullscreenAiDots) {
-                    SequentialBreathingDots(dotRadius = 2.dp, dotGap = 2.5.dp)
+                    SequentialBreathingDots(dotRadius = ToolbarLoadingDotRadius, dotGap = ToolbarLoadingDotGap)
                 } else {
                     Icon(
                         imageVector = if (state.url.isNotBlank()) AppIcons.Tool_Browser else AppIcons.Search,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(MaterialTheme.mioIcons.sm),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -276,7 +278,7 @@ private fun InlineOmniboxEditor(
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+            border = BorderStroke(ToolbarActiveBorderWidth, MaterialTheme.colorScheme.primary),
             modifier = Modifier
                 .weight(1f)
                 .height(BrowserWindowDimens.omniboxHeight),
@@ -284,14 +286,14 @@ private fun InlineOmniboxEditor(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 12.dp, end = 4.dp),
+                    .padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
             ) {
                 Icon(
                     imageVector = AppIcons.Search,
                     contentDescription = null,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(MaterialTheme.mioIcons.sm),
                     tint = MaterialTheme.colorScheme.primary,
                 )
                 BasicTextField(
@@ -330,12 +332,12 @@ private fun InlineOmniboxEditor(
                 if (draftState.text.isNotEmpty()) {
                     IconButton(
                         onClick = { draftState.clearText() },
-                        modifier = Modifier.size(30.dp),
+                        modifier = Modifier.size(ToolbarClearButtonSize),
                     ) {
                         Icon(
                             imageVector = AppIcons.Close,
                             contentDescription = stringResource(R.string.browser_clear),
-                            modifier = Modifier.size(15.dp),
+                            modifier = Modifier.size(ToolbarClearIconSize),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -351,6 +353,15 @@ private fun InlineOmniboxEditor(
         }
     }
 }
+
+private val ToolbarDividerThickness = 0.5.dp
+private val ToolbarLoadingDotRadius = 2.dp
+private val ToolbarLoadingDotGap = 2.5.dp
+private val ToolbarActiveBorderWidth = 1.5.dp
+private val ToolbarClearButtonSize = 30.dp
+private val ToolbarClearIconSize = 15.dp
+private val TabCountMultiDigitFontSize = 10.sp
+private val TabCountSingleDigitFontSize = 11.sp
 
 @Composable
 private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> Unit) {
@@ -377,7 +388,7 @@ private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> U
                 Text(
                     text = if (count > 99) ":D" else count.toString(),
                     style = compactBadgeTextStyle(
-                        fontSize = if (count >= 10) 10.sp else 11.sp,
+                        fontSize = if (count >= 10) TabCountMultiDigitFontSize else TabCountSingleDigitFontSize,
                         color = tint,
                     ),
                     maxLines = 1,

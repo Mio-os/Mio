@@ -26,12 +26,12 @@ export function SegmentedPill<T extends string>({
   fullWidth = false,
   className = "",
 }: SegmentedPillProps<T>) {
-  const pad = size === "sm" ? "h-[26px] px-2.5 text-[12px]" : "h-[30px] px-3.5 text-[12.5px]";
+  const pad = size === "sm" ? "h-[26px] px-2.5 text-mio-sm" : "h-[30px] px-3.5 text-mio-sm";
 
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-0.5 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-[3px] ${
+      className={`inline-flex items-center gap-0.5 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-mio-2xs ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}
     >

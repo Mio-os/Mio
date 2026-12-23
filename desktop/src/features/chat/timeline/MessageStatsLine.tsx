@@ -86,7 +86,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
   if (!hasSpeed && !hasTokens) return null;
 
   return (
-    <div className="flex select-none flex-wrap items-center gap-x-3.5 gap-y-1 px-1 pt-0.5 font-mono text-[11px] text-[var(--mio-text-muted)]/75">
+    <div className="flex select-none flex-wrap items-center gap-x-3.5 gap-y-1 px-1 pt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]/75">
       {hasSpeed && (
         <div
           className="relative inline-flex items-center gap-1"
@@ -103,7 +103,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           </span>
 
           {hovered === "speed" && (
-            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
+            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">模型用时</span>
                 <span>{formatMs(modelMs)}</span>
@@ -138,7 +138,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           </span>
 
           {hovered === "tokens" && (
-            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-[12px] p-2.5 text-[11.5px] text-[var(--mio-text)]">
+            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">缓存命中</span>
                 <span>{cachePct}%</span>

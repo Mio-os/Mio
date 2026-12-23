@@ -52,6 +52,8 @@ import com.mine.mio.core.designsystem.component.graphPortGestures
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val ToolbarHeight = 40.dp
 private val ToolbarButtonSize = 36.dp
@@ -135,12 +137,12 @@ private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, mod
         shape = CircleShape,
         color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
         shadowElevation = ToolbarElevation,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
         ) {
             ToolbarTextAction("−", "缩小") { state.transform(state.viewport.center, Offset.Zero, .8f) }
             Box(
@@ -153,7 +155,7 @@ private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, mod
                             state.transform(state.viewport.center, Offset.Zero, 1f / state.zoom)
                         }
                     }
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = MaterialTheme.mioSpacing.xs),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

@@ -61,7 +61,7 @@ export function ToastHost() {
   return createPortal(
     <div
       data-no-drag
-      className={`pointer-events-none fixed inset-x-0 top-[calc(var(--mio-top-bar-inset,54px)+8px)] ${Z_CLASS.toast} flex flex-col items-center gap-2 px-4`}
+      className={`pointer-events-none fixed inset-x-0 top-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))] ${Z_CLASS.toast} flex flex-col items-center gap-2 px-4`}
     >
       {items.map((item) => {
         const toneCls =
@@ -75,7 +75,7 @@ export function ToastHost() {
             key={item.id}
             type="button"
             onClick={() => dismissToast(item.id)}
-            className={`mio-slot-float mio-pop-in pointer-events-auto flex max-w-[460px] cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-[12.5px] font-medium ${toneCls}`}
+            className={`mio-slot-float mio-pop-in pointer-events-auto flex max-w-[var(--mio-dialog-w-md)] cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-mio-sm font-medium ${toneCls}`}
           >
             {item.tone === "success" && (
               <AppIcons.Copied className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />

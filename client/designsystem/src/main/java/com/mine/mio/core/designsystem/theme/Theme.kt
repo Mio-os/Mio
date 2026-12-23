@@ -26,7 +26,12 @@ import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
+import com.mine.mio.core.designsystem.theme.style.MioStyleControls
+import com.mine.mio.core.designsystem.theme.style.MioStyleIcons
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
+import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.prewarmGrainNoiseSource
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeSettings
@@ -195,3 +200,29 @@ val MaterialTheme.extendColors: ExtendColors
     @Composable
     @ReadOnlyComposable
     get() = LocalExtendColors.current
+
+// 读取当前激活 UI 风格（StyleKit）的可替换几何槽位（切换第二套风格时整树实时生效）
+val MaterialTheme.mioSpacing: MioStyleSpacing
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalMioStyleKit.current.spacing
+
+val MaterialTheme.mioShapes: MioStyleShapes
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalMioStyleKit.current.shapes
+
+val MaterialTheme.mioIcons: MioStyleIcons
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalMioStyleKit.current.icons
+
+val MaterialTheme.mioControls: MioStyleControls
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalMioStyleKit.current.controls
+
+val MaterialTheme.mioBorders: MioStyleBorders
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalMioStyleKit.current.borders

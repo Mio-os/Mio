@@ -2,18 +2,44 @@ package com.mine.mio.core.designsystem.theme
 
 import androidx.compose.ui.unit.dp
 
-// 全局尺寸常量：间距 / 图标 / 头像统一从这取，禁止散落魔法数字。
+// 全局基础尺寸与系统硬底线：
+// - 动态随 UI 风格（StyleKit）替换的槽位统一优先通过 `MaterialTheme.mioSpacing` / `mioShapes` / `mioIcons` / `mioControls` / `mioBorders` 读取；
+// - 本对象承载默认风格的底层基准值与不可破坏的系统硬底线（如最小触控热区、对话框安全边界），并保持非 Composable 上下文兼容。
 object Dimens {
+    val spacingXxs = 2.dp
     val spacingXs = 4.dp
+    val spacingSm = 6.dp
     val spacingS = 8.dp
+    val spacingCompact = 10.dp
     val spacingM = 12.dp
     val spacingL = 16.dp
+    val spacingLg = 20.dp
     val spacingXl = 24.dp
 
+    // 标准图标尺寸档位（对齐桌面端 --mio-icon-xs..xl）
+    val iconXs = 14.dp
+    val iconSmall = 16.dp
+    val iconSmMd = 18.dp
     // 独立图标尺寸（设置页条目左侧图标等）
     val iconMedium = 24.dp
     // 圆形按钮内嵌图标尺寸（主聊天页「＋」/「发送」）
     val circleButtonIconMedium = 20.dp
+
+    // 基础圆角与描边基准
+    val radiusXs = 6.dp
+    val borderHairline = 1.dp
+    val borderStrong = 2.dp
+
+    // 标准控件高度与 WCAG/HIG 最小触控热区硬底线（风格 2 禁止低于此值）
+    val controlHeightXs = 28.dp
+    val touchTargetMin = 44.dp
+
+    // 通用弹层与对话框安全宽度约束（与桌面端 --mio-dialog-w-* / --mio-popover-max-h 对齐）
+    val dialogMinWidth = 280.dp
+    val dialogMaxWidthSm = 360.dp
+    val dialogMaxWidthMd = 460.dp
+    val dialogMaxWidthLg = 560.dp
+    val popoverMaxHeight = 420.dp
 
     val avatarSize = 48.dp
     // FAB(56dp) + 留白

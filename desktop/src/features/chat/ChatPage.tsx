@@ -266,13 +266,13 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   return (
     <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
       {hasTopFlowBanner && (
-        <div className="z-20 flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset,54px)+10px)] sm:px-6">
+        <div className="z-20 flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] sm:px-6">
           {chat.bannerError && (
             <Surface
               slot="float"
               opaque
               role="alert"
-              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-[14px] border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-[12.5px] text-[var(--mio-danger)]"
+              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-mio-lg border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-mio-sm text-[var(--mio-danger)]"
             >
               <span className="min-w-0 flex-1 truncate" title={chat.bannerError}>
                 {chat.bannerError}
@@ -302,7 +302,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
             <Surface
               slot="float"
               opaque
-              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-[14px] border-[var(--mio-accent)]/35 px-3.5 py-2 text-[12.5px]"
+              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-mio-lg border-[var(--mio-accent)]/35 px-3.5 py-2 text-mio-sm"
             >
               <div className="flex min-w-0 items-center gap-2">
                 <AppIcons.Agent className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -318,7 +318,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
                       .getState()
                       .selectSession(client, activeSubagentBanner.parentSessionId ?? null)
                   }
-                  className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]"
+                  className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                 >
                   <AppIcons.Back className="h-3.5 w-3.5" />
                   <span>返回父会话</span>
@@ -336,7 +336,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         {chatViewActive && (
           <WorkspaceHooksBanner
             workspaceId={activeWorkspaceId}
-            topOffsetClass="top-[calc(var(--mio-top-bar-inset,54px)+10px)]"
+            topOffsetClass="top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))]"
           />
         )}
 

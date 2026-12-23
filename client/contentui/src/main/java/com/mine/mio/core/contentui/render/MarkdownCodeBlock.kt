@@ -62,6 +62,7 @@ import com.mine.mio.core.contentui.selection.inlineSelectionText
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.core.contentui.R
 import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioIcons
 
 // 代码块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
 private val CodeBodyPaddingHorizontal = 12.dp
@@ -322,7 +323,7 @@ private fun CodePreviewFooter(totalLines: Int, onClick: () -> Unit) {
             imageVector = AppIcons.Chevron_Right,
             contentDescription = null,
             tint = MaterialTheme.textColors.link,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(MaterialTheme.mioIcons.sm),
         )
     }
 }

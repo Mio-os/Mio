@@ -219,7 +219,7 @@ export const ProcessFoldRow = memo(function ProcessFoldRow({
         type="button"
         aria-expanded={expanded}
         onClick={handleToggleOuter}
-        className={`flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] py-1.5 text-left text-[12.5px] transition-colors ${
+        className={`flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-mio-sm py-1.5 text-left text-mio-sm transition-colors ${
           isRunning
             ? "text-[var(--mio-accent)]"
             : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
@@ -358,7 +358,7 @@ function TimelineStepRow({
           type="button"
           aria-expanded={detailOpen}
           onClick={handleToggleStep}
-          className={`flex h-5 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-[12.5px] font-medium transition-colors ${
+          className={`flex h-5 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-mio-sm font-medium transition-colors ${
             isRunning
               ? "text-[var(--mio-accent)]"
               : isErrorLike
@@ -368,7 +368,7 @@ function TimelineStepRow({
         >
           <span className="truncate font-mono">{title}</span>
           <span
-            className={`shrink-0 text-[11px] font-normal ${
+            className={`shrink-0 text-mio-xs font-normal ${
               isRunning
                 ? "text-[var(--mio-accent)]"
                 : isErrorLike
@@ -401,7 +401,7 @@ function TimelineStepRow({
                     handleThinkingBodyClick();
                   }
                 }}
-                className="mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap py-0.5 text-[12.5px] leading-relaxed"
+                className="mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap py-0.5 text-mio-sm leading-relaxed"
               >
                 {part.content || "…"}
               </div>
@@ -409,29 +409,29 @@ function TimelineStepRow({
             {part.type === "tool" && (
               <>
                 {toolStatus === "INTERRUPTED" && !part.content && (
-                  <div className="py-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+                  <div className="py-0.5 text-mio-xs text-[var(--mio-text-muted)]">
                     参数生成中途中断，该工具未执行（已保留已生成入参供排查）。
                   </div>
                 )}
                 {toolStatus === "BACKGROUNDED" && part.jobId && (
-                  <div className="py-0.5 text-[11.5px] text-[var(--mio-accent)]">
+                  <div className="py-0.5 text-mio-xs text-[var(--mio-accent)]">
                     后台作业 {part.jobId} · 完成后自动回传结果
                   </div>
                 )}
                 {part.arguments && (
-                  <Surface as="pre" slot="codeBlock" className="m-0 select-text overflow-x-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <Surface as="pre" slot="codeBlock" className="m-0 select-text overflow-x-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     {part.arguments}
                   </Surface>
                 )}
                 {part.content && (
-                  <Surface as="pre" slot="codeBlock" className="m-0 max-h-56 select-text overflow-auto rounded-[9px] px-3 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
+                  <Surface as="pre" slot="codeBlock" className="m-0 max-h-56 select-text overflow-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs text-[var(--mio-text)]">
                     {part.content}
                   </Surface>
                 )}
               </>
             )}
             {part.type === "hook" && part.detail && (
-              <div className="select-text py-0.5 text-[12px] text-[var(--mio-text-muted)]">
+              <div className="select-text py-0.5 text-mio-sm text-[var(--mio-text-muted)]">
                 {part.detail}
               </div>
             )}

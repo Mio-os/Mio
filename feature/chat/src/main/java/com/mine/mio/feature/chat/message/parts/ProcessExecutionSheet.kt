@@ -82,6 +82,9 @@ import com.mine.mio.feature.chat.message.scrollOrYield
 import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.flow.StateFlow
+import com.mine.mio.core.designsystem.theme.mioShapes
+
+private val ProcessRowMinHeight = 48.dp
 
 internal const val ProcessExecutionSheetTag = "process-execution-sheet"
 internal const val ProcessExecutionSheetListTag = "process-execution-sheet-list"
@@ -458,7 +461,7 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = Dimens.spacingXs)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(MaterialTheme.mioShapes.mediumCorner))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .then(
                 if (hasBody) {
@@ -473,7 +476,7 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
                 },
             )
             .then(if (!reducedMotion) Modifier.animateContentSize() else Modifier)
-            .heightIn(min = 48.dp)
+            .heightIn(min = ProcessRowMinHeight)
             .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
         verticalArrangement = Arrangement.Center,
     ) {

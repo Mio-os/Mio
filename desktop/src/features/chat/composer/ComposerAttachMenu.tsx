@@ -43,10 +43,10 @@ export function ComposerAttachMenu({
               onClose();
               onPickImage();
             }}
-            className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
+            className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-mio-md py-2 text-[var(--mio-text)]"
           >
-            <AppIcons.Image className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
-            <span className="text-[11.5px]">图库</span>
+            <AppIcons.Image className="h-mio-icon-lg w-mio-icon-lg text-[var(--mio-text-muted)]" />
+            <span className="text-mio-xs">图库</span>
           </button>
           <button
             type="button"
@@ -54,10 +54,10 @@ export function ComposerAttachMenu({
               onClose();
               onPickFile();
             }}
-            className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
+            className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-mio-md py-2 text-[var(--mio-text)]"
           >
-            <AppIcons.Attach className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
-            <span className="text-[11.5px]">文件</span>
+            <AppIcons.Attach className="h-mio-icon-lg w-mio-icon-lg text-[var(--mio-text-muted)]" />
+            <span className="text-mio-xs">文件</span>
           </button>
           <button
             type="button"
@@ -65,10 +65,10 @@ export function ComposerAttachMenu({
               onClose();
               onOpenInApp();
             }}
-            className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-[12px] py-2 text-[var(--mio-text)]"
+            className="mio-tactile flex w-[64px] cursor-pointer flex-col items-center gap-1 rounded-mio-md py-2 text-[var(--mio-text)]"
           >
-            <AppIcons.ViewTrace className="h-[20px] w-[20px] text-[var(--mio-text-muted)]" />
-            <span className="text-[11.5px]">应用内</span>
+            <AppIcons.ViewTrace className="h-mio-icon-lg w-mio-icon-lg text-[var(--mio-text-muted)]" />
+            <span className="text-mio-xs">应用内</span>
           </button>
         </div>
       </Popover>

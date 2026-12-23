@@ -17,7 +17,7 @@ export function SidebarUserMenu({ profile, avatarUrl, onEditProfile }: SidebarUs
         type="button"
         onClick={onEditProfile}
         aria-label="编辑用户名称与介绍"
-        className="mio-pressable flex w-full cursor-pointer items-center gap-2.5 rounded-[13px] px-2.5 py-2 text-left"
+        className="mio-pressable flex w-full cursor-pointer items-center gap-2.5 rounded-mio-md px-2.5 py-2 text-left"
       >
         <EntityIcon
           name={profile.name}
@@ -27,11 +27,11 @@ export function SidebarUserMenu({ profile, avatarUrl, onEditProfile }: SidebarUs
           accent
         />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
+          <div className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
             {profile.name}
           </div>
           {profile.persona && (
-            <div className="truncate text-[11px] text-[var(--mio-text-muted)]">
+            <div className="truncate text-mio-xs text-[var(--mio-text-muted)]">
               {profile.persona}
             </div>
           )}

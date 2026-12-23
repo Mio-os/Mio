@@ -48,6 +48,12 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 import java.util.Locale
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val StatsPopupElevation = 2.dp
+private val StatsPopupPadH = 14.dp
+private val StatsRowPadV = 3.dp
 
 // 统计行尺寸
 private val StatsIconSize = 16.dp
@@ -190,16 +196,16 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
         onDismissRequest = {},
     ) {
         // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
-        val popupShape = RoundedCornerShape(12.dp)
+        val popupShape = RoundedCornerShape(MaterialTheme.mioShapes.mediumCorner)
         Surface(
             shape = popupShape,
-            tonalElevation = 2.dp,
+            tonalElevation = StatsPopupElevation,
             color = Color.Transparent,
             modifier = Modifier.surface(solidStyle(SchemeColorSlot.SurfaceContainerHigh), popupShape),
         ) {
             // 宽度 = IntrinsicSize.Max（最宽一行的整行宽，一行不折 ⇒ 横向长、纵向窄）
             Column(
-                modifier = Modifier.width(IntrinsicSize.Max).padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.width(IntrinsicSize.Max).padding(horizontal = StatsPopupPadH, vertical = MaterialTheme.mioSpacing.compact),
             ) {
                 content()
             }
@@ -213,7 +219,7 @@ private fun PeekRow(label: String, value: String) {
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = StatsRowPadV),
     ) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
         Spacer(Modifier.width(StatsBlockGap))

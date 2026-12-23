@@ -69,7 +69,7 @@ export function WorkEnvContainerPanel({
 
   if (!capability.supportsContainer) {
     return (
-      <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 text-[12.5px]">
+      <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 text-mio-sm">
         <div className="flex items-center justify-between gap-3 py-2.5">
           <span className="text-[var(--mio-text-muted)]">宿主机环境</span>
           <span className="font-mono text-[var(--mio-text)]">
@@ -175,13 +175,13 @@ export function WorkEnvContainerPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+      <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
         <div className="flex flex-col gap-2 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[12px] text-[var(--mio-text-muted)]">容器镜像</div>
+              <div className="text-mio-sm text-[var(--mio-text-muted)]">容器镜像</div>
               <div
-                className={`truncate text-[13px] font-medium ${
+                className={`truncate text-mio-base font-medium ${
                   status.type === "broken"
                     ? "text-[var(--mio-danger)]"
                     : "text-[var(--mio-text)]"
@@ -239,7 +239,7 @@ export function WorkEnvContainerPanel({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 py-2.5 text-[12.5px]">
+        <div className="flex items-center justify-between gap-3 py-2.5 text-mio-sm">
           <span className="shrink-0 text-[var(--mio-text-muted)]">容器路径</span>
           <span className="min-w-0 truncate font-mono text-[var(--mio-text)]">
             {containerPath && containerPath !== "-" ? containerPath : "未创建"}
@@ -247,7 +247,7 @@ export function WorkEnvContainerPanel({
         </div>
 
         {installFailure && (
-          <div className="flex items-center justify-between gap-2 py-2.5 text-[12px] text-[var(--mio-danger)]">
+          <div className="flex items-center justify-between gap-2 py-2.5 text-mio-sm text-[var(--mio-danger)]">
             <span className="min-w-0 break-all">{installFailure}</span>
             <Button disabled={busy} onClick={() => void handleClearFailure()} variant="ghost">
               清除
@@ -257,7 +257,7 @@ export function WorkEnvContainerPanel({
       </div>
 
       {formMode && (
-        <div className="flex flex-col gap-3 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3">
+        <div className="flex flex-col gap-3 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3">
           <FieldLabel label="容器镜像链接（留空使用内置默认镜像）">
             <TextInput
               value={imageUrl}

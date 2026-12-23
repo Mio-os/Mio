@@ -71,10 +71,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val DrawerDialogElevation = 6.dp
+
 private val HeaderChevronSize = 18.dp
 private val DialogCorner = 20.dp
 private val SwitcherDialogMaxWidth = 316.dp
-private const val SwitcherDialogWidthFraction = 0.84f
 private val SwitcherHeaderHeight = 52.dp
 private val SwitcherListMaxHeight = 360.dp
 private val SwitcherRowCorner = 14.dp
@@ -303,11 +304,12 @@ private fun DrawerWorkspaceSwitcherDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(SwitcherDialogWidthFraction)
-                .widthIn(max = SwitcherDialogMaxWidth),
+                .padding(horizontal = Dimens.spacingXl)
+                .widthIn(max = SwitcherDialogMaxWidth)
+                .fillMaxWidth(),
             shape = RoundedCornerShape(DialogCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
+            tonalElevation = DrawerDialogElevation,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -488,12 +490,12 @@ internal fun DrawerCreateWorkspaceDialog(
     ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = Dimens.pageSideInset)
-                .widthIn(max = CreateDialogMaxWidth),
+                .widthIn(max = CreateDialogMaxWidth)
+                .fillMaxWidth(),
             shape = RoundedCornerShape(DialogCorner),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
+            tonalElevation = DrawerDialogElevation,
         ) {
             HostDirectoryBrowserPanel(
                 title = stringResource(R.string.drawer_workspace_create),

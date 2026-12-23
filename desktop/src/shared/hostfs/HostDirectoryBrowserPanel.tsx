@@ -140,10 +140,10 @@ export function HostDirectoryBrowserPanel({
   }
 
   return (
-    <div className="flex w-full flex-col">
+    <div className="flex min-h-0 w-full flex-1 flex-col">
       {/* 顶栏：标题 + 新建文件夹 + 刷新 */}
-      <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 px-4">
-        <span className="truncate text-[15px] font-semibold text-[var(--mio-text)]">{title}</span>
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-4">
+        <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">{title}</span>
         <div className="flex items-center gap-1">
           <IconButton
             label="新建文件夹"
@@ -168,12 +168,12 @@ export function HostDirectoryBrowserPanel({
       </div>
 
       {topContent && (
-        <div className="border-b border-[var(--mio-border)]/70 px-4 py-3">{topContent}</div>
+        <div className="shrink-0 border-b border-[var(--mio-border)]/70 px-4 py-3">{topContent}</div>
       )}
 
       {/* 快捷根目录胶囊 */}
       {roots.roots.length > 0 && (
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-[var(--mio-border)]/50 px-4 py-2">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--mio-border)]/50 px-4 py-2">
           {roots.roots.map((r) => {
             const active = listing.currentPath === r.path;
             return (
@@ -195,7 +195,7 @@ export function HostDirectoryBrowserPanel({
       <div
         ref={breadcrumbRef}
         aria-label="当前路径"
-        className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-low)]/65 px-4 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]"
+        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-low)]/65 px-4 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]"
       >
         {crumbs.length === 0 ? (
           <span>{listing.currentPath || "/"}</span>
@@ -220,7 +220,7 @@ export function HostDirectoryBrowserPanel({
 
       {/* 内联新建子文件夹条 */}
       {showNewFolder && (
-        <div className="flex flex-col gap-1.5 border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-4 py-2">
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-4 py-2">
           <div className="flex items-center gap-2">
             <TextInput
               autoFocus
@@ -237,7 +237,7 @@ export function HostDirectoryBrowserPanel({
                 }
               }}
               placeholder="输入新文件夹名"
-              className="min-w-0 flex-1 py-1.5 text-[12.5px]"
+              className="min-w-0 flex-1 py-1.5 text-mio-sm"
             />
             <Button
               variant="primary"
@@ -249,7 +249,7 @@ export function HostDirectoryBrowserPanel({
             </Button>
           </div>
           {createError && (
-            <div role="alert" className="text-[11.5px] text-[var(--mio-danger)]">
+            <div role="alert" className="text-mio-xs text-[var(--mio-danger)]">
               {createError}
             </div>
           )}
@@ -257,20 +257,20 @@ export function HostDirectoryBrowserPanel({
       )}
 
       {/* 目录列表主体 */}
-      <div className="h-[280px] overflow-y-auto px-2 py-1.5">
+      <div className="min-h-0 max-h-[280px] flex-1 overflow-y-auto px-2 py-1.5">
         {errorText ? (
-          <div className="m-2 flex items-center justify-between gap-3 rounded-[10px] bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+          <div className="m-2 flex items-center justify-between gap-3 rounded-mio-sm bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
             <span className="min-w-0 flex-1">{errorText}</span>
             <button
               type="button"
               onClick={onRefresh}
-              className="mio-tactile shrink-0 cursor-pointer rounded-full border border-[var(--mio-danger)]/35 px-2.5 py-0.5 text-[11.5px] font-medium"
+              className="mio-tactile shrink-0 cursor-pointer rounded-full border border-[var(--mio-danger)]/35 px-2.5 py-0.5 text-mio-xs font-medium"
             >
               重试
             </button>
           </div>
         ) : !loaded || loading ? (
-          <div className="flex h-full items-center justify-center">
+          <div className="flex h-full items-center justify-center py-12">
             <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
           </div>
         ) : (
@@ -279,7 +279,7 @@ export function HostDirectoryBrowserPanel({
               <button
                 type="button"
                 onClick={() => onBrowse(listing.parentPath!)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+                className="flex cursor-pointer items-center gap-2.5 rounded-mio-sm px-3 py-2 text-left text-mio-base text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronLeft className="h-4 w-4 shrink-0" />
                 <span>返回上级</span>
@@ -297,7 +297,7 @@ export function HostDirectoryBrowserPanel({
                     if (entry.isDirectory) onBrowse(entry.path);
                     else onOpenFile?.(entry);
                   }}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-left text-[13px] text-[var(--mio-text)] transition-colors"
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-mio-sm px-3 py-2 text-left text-mio-base text-[var(--mio-text)] transition-colors"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     {entry.isDirectory ? (
@@ -325,7 +325,7 @@ export function HostDirectoryBrowserPanel({
       </div>
 
       {footer && (
-        <div className="border-t border-[var(--mio-border)]/70 px-4 py-3">{footer}</div>
+        <div className="shrink-0 border-t border-[var(--mio-border)]/70 px-4 py-3">{footer}</div>
       )}
     </div>
   );

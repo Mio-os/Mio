@@ -38,6 +38,10 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val ChoiceOptionPadV = 11.dp
 
 private val ChoiceFieldCorner = 12.dp
 private val ChoiceFieldMinHeight = 44.dp
@@ -67,10 +71,10 @@ internal fun ComfyChoiceField(
             .clickable(role = Role.Button) { open = true },
         shape = shape,
         color = colors.surfaceContainerLowest,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
@@ -166,7 +170,7 @@ private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit
         color = if (selected) colors.primaryContainer.copy(alpha = 0.55f) else colors.surfaceContainerLow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
+            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = ChoiceOptionPadV),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {

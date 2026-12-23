@@ -58,5 +58,5 @@ jobs:
       - name: Run gate self-tests
         run: python tools/test_gates.py
 
-      - name: Run Desktop 22 architecture gates
+      - name: Run Desktop 23 architecture gates
         run: node desktop/scripts/check-gates.mjs

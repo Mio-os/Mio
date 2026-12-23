@@ -289,12 +289,12 @@ export function GlobalConfigSection() {
     <div className="flex flex-col gap-5">
       <StatusBanner error={error} />
 
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[12.5px] text-[var(--mio-text-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-mio-sm text-[var(--mio-text-muted)]">
         <span>
           以下配置作为新建工作区与会话的默认基线，不影响已创建的历史会话；记忆自动提取策略位于「记忆」页。
         </span>
         {syncState !== "idle" && (
-          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)]">
+          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
             {syncState === "saving" ? "正在同步…" : "已自动保存"}
           </span>
         )}
@@ -398,7 +398,7 @@ export function GlobalConfigSection() {
             className="py-0"
           />
           <div className="mt-2 flex flex-col gap-1.5">
-            <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+            <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
               默认显示正则分组（已选 {selectedRegexIds.length}）
             </span>
             <div className="flex flex-wrap gap-1.5">

@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
+@import "./kits/mio-fluid.css";
 @import "./tokens.css";
 @import "./base.css";
 @import "./surfaces.css";
@@ -24,4 +25,43 @@
   --color-sidebar: var(--mio-surface-low);
   --color-primary: var(--mio-accent);
   --color-primary-foreground: var(--mio-accent-fg);
+
+  /* G1. 风格字阶语义类：text-mio-2xs .. text-mio-2xl（零颜色歧义，随 StyleKit 替换） */
+  --text-mio-2xs: var(--mio-text-2xs);
+  --text-mio-xs: var(--mio-text-xs);
+  --text-mio-sm: var(--mio-text-sm);
+  --text-mio-base: var(--mio-text-base);
+  --text-mio-md: var(--mio-text-md);
+  --text-mio-lg: var(--mio-text-lg);
+  --text-mio-xl: var(--mio-text-xl);
+  --text-mio-2xl: var(--mio-text-2xl);
+
+  /* G2. 骨相圆角语义类：rounded-mio-xs .. rounded-mio-pill */
+  --radius-mio-xs: var(--mio-radius-xs);
+  --radius-mio-sm: var(--mio-radius-sm);
+  --radius-mio-md: var(--mio-radius-md);
+  --radius-mio-lg: var(--mio-radius-lg);
+  --radius-mio-xl: var(--mio-radius-xl);
+  --radius-mio-pill: var(--mio-radius-pill);
+
+  /* G3~G5. 风格间距、标准图标与控件高度语义类 */
+  --spacing-mio-2xs: var(--mio-space-2xs);
+  --spacing-mio-xs: var(--mio-space-xs);
+  --spacing-mio-sm: var(--mio-space-sm);
+  --spacing-mio-md: var(--mio-space-md);
+  --spacing-mio-compact: var(--mio-space-compact);
+  --spacing-mio-base: var(--mio-space-base);
+  --spacing-mio-lg: var(--mio-space-lg);
+  --spacing-mio-xl: var(--mio-space-xl);
+  --spacing-mio-2xl: var(--mio-space-2xl);
+  --spacing-mio-icon-xs: var(--mio-icon-xs);
+  --spacing-mio-icon-sm: var(--mio-icon-sm);
+  --spacing-mio-icon-md: var(--mio-icon-md);
+  --spacing-mio-icon-lg: var(--mio-icon-lg);
+  --spacing-mio-icon-xl: var(--mio-icon-xl);
+  --spacing-mio-control-xs: var(--mio-control-h-xs);
+  --spacing-mio-control-sm: var(--mio-control-h-sm);
+  --spacing-mio-control-md: var(--mio-control-h-md);
+  --spacing-mio-control-lg: var(--mio-control-h-lg);
+  --spacing-mio-touch: var(--mio-touch-min);
 }

@@ -29,7 +29,7 @@
 | `core/*` | Android 客户端薄契约与远程传输层（`model` / `domain` / `server-api` / `remote` 及硬件插头契约） |
 | `platform/*` | Android 端宿主机能力插头（PRoot 容器、无障碍、内置浏览器、音频与 `libmio_ffi.so` JNI 桥） |
 | `app/`、`client/`、`feature/` | Android Jetpack Compose 外壳（共 53 个 Gradle 模块，模块清单见 [settings.gradle.kts](settings.gradle.kts)） |
-| `desktop/` | Windows / macOS / Linux 桌面与 Web 外壳（Tauri 2 + React 19 + TypeScript + Zustand，10 IPC / 12 Store / 22 门禁） |
+| `desktop/` | Windows / macOS / Linux 桌面与 Web 外壳（Tauri 2 + React 19 + TypeScript + Zustand，10 IPC / 12 Store / 23 门禁） |
 | `website/` | 官方产品门户与 Cloudflare Workers / R2 / D1 安装包分发平台（`mio.minestars.cn`，详见 [website/README.md](website/README.md)） |
 | `examples/plugins/` | 官方 Agent Plugins 1.0.0 样例插件（含 QuickJS E2E 回归验证） |
 | `docs/` | 全仓唯一权威现态文档、机器契约与 ADR（受 `docGate` + `contractGate` 机械保护） |
@@ -52,7 +52,7 @@
 python tools/install_git_hooks.py
 ```
 
-启用后，每次本地 `git commit` 将自动执行敏感文件拦截、行数硬门校验、`docGate` + `contractGate` + `hygieneGate`，并在改动对应目录时触发门禁自测与桌面 22 项架构门禁。
+启用后，每次本地 `git commit` 将自动执行敏感文件拦截、行数硬门校验、`docGate` + `contractGate` + `hygieneGate`，并在改动对应目录时触发门禁自测与桌面 23 项架构门禁。
 
 ### 3. 各端本地运行与构建
 
@@ -89,8 +89,8 @@ pnpm build
 |---|---|---|
 | **文档、契约与代码卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` & CI 自动运行） |
 | **Rust 无头真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android 外壳** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
-| **桌面端 / Web 外壳** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（22 项架构门禁 + 真 Sidecar 契约互测） |
+| **Android 外壳** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate` |
+| **桌面端 / Web 外壳** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（23 项架构门禁 + 真 Sidecar 契约互测） |
 | **官网与分发站** | `cd website; pnpm test; pnpm build` | `.\website\scripts\publish-release.ps1 -DryRun` |
 
 ---
@@ -100,7 +100,7 @@ pnpm build
 所有现态实现均以 `docs/` 为唯一真相源（`docs/plans/` 仅作临时草案区，禁止作为现态依据）：
 
 - **全局架构总图**：[ARCHITECTURE.md](ARCHITECTURE.md)
-- **权威文档总目录（44 篇）**：[docs/README.md](docs/README.md)
+- **权威文档总目录（45 篇）**：[docs/README.md](docs/README.md)
 - **工具体系（25 组 / 96 静态 + 动态搜索）**：[docs/tools/README.md](docs/tools/README.md)
 - **HTTP / SSE 接口与调用链（295 路径 / 344 端点）**：[docs/api/README.md](docs/api/README.md)
 - **插件 SDK、钩子、技能与 MCP**：[docs/plugins/README.md](docs/plugins/README.md)

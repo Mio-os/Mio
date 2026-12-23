@@ -58,7 +58,7 @@ export function ListRow({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span
-              className={`truncate text-[13px] ${
+              className={`truncate text-mio-base ${
                 active ? "font-semibold text-[var(--mio-accent)]" : "font-medium text-[var(--mio-text)]"
               }`}
             >
@@ -67,7 +67,7 @@ export function ListRow({
             {badge && <span className="shrink-0">{badge}</span>}
           </div>
           {subtitle && (
-            <div className="mt-0.5 truncate text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="mt-0.5 truncate text-mio-xs text-[var(--mio-text-muted)]">
               {subtitle}
             </div>
           )}

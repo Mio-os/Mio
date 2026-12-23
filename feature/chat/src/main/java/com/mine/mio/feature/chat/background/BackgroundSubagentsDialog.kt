@@ -20,13 +20,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.R
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioControls
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 子代理列表：侧边栏行式——单行「会话名（左） + 运行中小圆点（右）」，点行进子代理会话页。
 // 长按只留「删除」（先弹确认）：严格只展示当前会话的直属子代理（含本会话派生的自动化子代理）。
@@ -74,9 +76,9 @@ internal fun BackgroundSubagentsDialog(
     deleteTarget?.let { target ->
         FocuslessScrimDialog(onDismiss = { deleteTarget = null }) {
             AppDialogSurface(
-                modifier = Modifier.widthIn(min = 280.dp, max = 560.dp),
+                modifier = Modifier.widthIn(min = Dimens.dialogMinWidth, max = MaterialTheme.mioControls.dialogMaxWidthLg),
             ) {
-                Column(modifier = Modifier.padding(24.dp)) {
+                Column(modifier = Modifier.padding(MaterialTheme.mioSpacing.xxl)) {
                     Text(
                         text = stringResource(R.string.chat_subagent_delete_title),
                         style = MaterialTheme.typography.headlineSmall,
@@ -84,7 +86,7 @@ internal fun BackgroundSubagentsDialog(
                     Text(
                         text = stringResource(R.string.chat_subagent_delete_message),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 16.dp, bottom = 24.dp),
+                        modifier = Modifier.padding(top = MaterialTheme.mioSpacing.l, bottom = MaterialTheme.mioSpacing.xxl),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),

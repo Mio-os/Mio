@@ -382,7 +382,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                     run.apply(() => setRefreshingAll(false));
                   });
               }}
-              className="mio-tactile cursor-pointer whitespace-nowrap text-[11.5px] font-medium text-[var(--mio-accent)] disabled:opacity-50"
+              className="mio-tactile cursor-pointer whitespace-nowrap text-mio-xs font-medium text-[var(--mio-accent)] disabled:opacity-50"
             >
               {refreshingAll ? "刷新中…" : "刷新目录"}
             </button>
@@ -400,10 +400,10 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
               active={draft?.id === s.id}
               dimmed={!s.enabled}
               onClick={() => selectServer(s)}
-              leading={<AppIcons.Plugin className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+              leading={<AppIcons.Plugin className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />}
               title={s.name}
               badge={
-                <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${pill.cls}`}>
+                <span className={`rounded-full px-1.5 py-0.5 text-mio-2xs font-medium ${pill.cls}`}>
                   {pill.label}
                 </span>
               }

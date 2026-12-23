@@ -222,13 +222,13 @@ export function BackgroundCenterPopover({
 
   return (
     <>
-      <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[260px]">
+      <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[var(--mio-popover-w-sm)]">
         <div className="flex flex-col gap-0.5 p-1">
           <OptionRow
-            leading={<AppIcons.Agent className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.Agent className="h-mio-icon-md w-mio-icon-md" />}
             title="子代理"
             trailing={
-              <span className="text-[12px] text-[var(--mio-text-muted)]">
+              <span className="text-mio-sm text-[var(--mio-text-muted)]">
                 {runningSubagents > 0
                   ? `运行中 ${runningSubagents}/${subagents.length}`
                   : subagents.length > 0
@@ -243,10 +243,10 @@ export function BackgroundCenterPopover({
           />
 
           <OptionRow
-            leading={<AppIcons.BackgroundCenter className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.BackgroundCenter className="h-mio-icon-md w-mio-icon-md" />}
             title="后台任务"
             trailing={
-              <span className="text-[12px] text-[var(--mio-text-muted)]">
+              <span className="text-mio-sm text-[var(--mio-text-muted)]">
                 {runningJobs + automations.length > 0
                   ? `运行中 ${runningJobs + automations.length}`
                   : jobs.length > 0
@@ -261,10 +261,10 @@ export function BackgroundCenterPopover({
           />
 
           <OptionRow
-            leading={<AppIcons.ResetAfter className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.ResetAfter className="h-mio-icon-md w-mio-icon-md" />}
             title="代码快照"
             trailing={
-              <span className="text-[12px] text-[var(--mio-text-muted)]">
+              <span className="text-mio-sm text-[var(--mio-text-muted)]">
                 {checkpoints.length > 0 ? `${checkpoints.length} 个` : "暂无"}
               </span>
             }
@@ -278,9 +278,9 @@ export function BackgroundCenterPopover({
             <>
               <MenuDivider />
               <OptionRow
-                leading={<AppIcons.OpenExternal className="h-[18px] w-[18px]" />}
+                leading={<AppIcons.OpenExternal className="h-mio-icon-md w-mio-icon-md" />}
                 title="共享浏览器"
-                trailing={<span className="text-[12px] text-[var(--mio-text-muted)]">就绪</span>}
+                trailing={<span className="text-mio-sm text-[var(--mio-text-muted)]">就绪</span>}
                 onClick={() => {
                   onClose();
                   showToast("共享浏览器已就绪：AI 调用 browser_* 工具时将通过本机 CDP 自动接管", "info");
@@ -290,7 +290,7 @@ export function BackgroundCenterPopover({
           )}
 
           {loadError && (
-            <div className="mt-1 rounded-[9px] bg-[var(--mio-danger-soft)] px-2.5 py-1.5 text-[11px] text-[var(--mio-danger)]">
+            <div className="mt-1 rounded-mio-sm bg-[var(--mio-danger-soft)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-danger)]">
               {loadError}
             </div>
           )}
@@ -300,13 +300,13 @@ export function BackgroundCenterPopover({
       <ModalDialog
         open={dialog === "subagents"}
         onClose={() => setDialog(null)}
-        maxWidthClass="max-w-[500px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
-        <div className="flex h-[50px] items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+        <div className="flex h-[50px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
           <div className="flex items-center gap-2">
-            <span className="text-[14.5px] font-semibold">子代理会话</span>
+            <span className="text-mio-md font-semibold">子代理会话</span>
             {subagents.length > 0 && (
-              <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[11px] text-[var(--mio-text-muted)]">
+              <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-mio-xs text-[var(--mio-text-muted)]">
                 {subagents.length}
               </span>
             )}
@@ -320,9 +320,9 @@ export function BackgroundCenterPopover({
             </IconButton>
           </div>
         </div>
-        <div className="mio-scroll-hidden max-h-[380px] overflow-y-auto p-3">
+        <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3">
           {loadError && (
-            <div className="mb-2.5 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            <div className="mb-2.5 rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               {loadError}
             </div>
           )}
@@ -335,7 +335,7 @@ export function BackgroundCenterPopover({
                 return (
                   <div
                     key={sub.id}
-                    className="mio-pressable flex items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2.5"
+                    className="mio-pressable flex items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2.5"
                   >
                     <button
                       type="button"
@@ -351,10 +351,10 @@ export function BackgroundCenterPopover({
                         }`}
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                        <div className="truncate text-mio-base font-medium text-[var(--mio-text)]">
                           {sub.title || sub.id}
                         </div>
-                        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-[var(--mio-text-muted)]">
+                        <div className="mt-0.5 flex items-center gap-2 text-mio-xs text-[var(--mio-text-muted)]">
                           <span>{running ? "运行中" : "已结束"}</span>
                           {sub.updatedAt > 0 && (
                             <span className="font-mono">{formatShortTime(sub.updatedAt)}</span>
@@ -367,7 +367,7 @@ export function BackgroundCenterPopover({
                         <button
                           type="button"
                           onClick={() => void handleStopSubagent(sub.id)}
-                          className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger-soft)] px-2 py-1 text-[11px] font-medium text-[var(--mio-danger)]"
+                          className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-danger-soft)] px-2 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
                         >
                           停止
                         </button>
@@ -404,10 +404,10 @@ export function BackgroundCenterPopover({
       <ModalDialog
         open={dialog === "jobs"}
         onClose={() => setDialog(null)}
-        maxWidthClass="max-w-[560px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
-        <div className="flex h-[50px] items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
-          <span className="text-[14.5px] font-semibold">后台任务</span>
+        <div className="flex h-[50px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+          <span className="text-mio-md font-semibold">后台任务</span>
           <div className="flex items-center gap-1">
             <IconButton label="刷新" size="sm" onClick={() => void refresh()}>
               <AppIcons.Refresh className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -417,16 +417,16 @@ export function BackgroundCenterPopover({
             </IconButton>
           </div>
         </div>
-        <div className="mio-scroll-hidden max-h-[420px] space-y-3 overflow-y-auto p-3.5">
+        <div className="mio-scroll-hidden min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
           {loadError && (
-            <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               {loadError}
             </div>
           )}
 
           {automations.length > 0 && (
             <div className="space-y-1.5">
-              <div className="px-1 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+              <div className="px-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                 运行中的自动化 ({automations.length})
               </div>
               {automations.map((run) => (
@@ -437,7 +437,7 @@ export function BackgroundCenterPopover({
                     setDialog(null);
                     onOpenSessionId?.(run.sessionId);
                   }}
-                  className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[12px] border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-left text-[12.5px]"
+                  className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-left text-mio-sm"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <AppIcons.Schedule className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -445,7 +445,7 @@ export function BackgroundCenterPopover({
                       <div className="truncate font-medium text-[var(--mio-text)]">
                         {run.title || run.runId}
                       </div>
-                      <div className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      <div className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         启动于 {formatShortTime(run.startedAt)}
                       </div>
                     </div>
@@ -462,7 +462,7 @@ export function BackgroundCenterPopover({
             <>
               {runningJobsList.length > 0 && (
                 <div className="space-y-2">
-                  <div className="px-1 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                  <div className="px-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                     进行中 ({runningJobsList.length})
                   </div>
                   {runningJobsList.map((job) => (
@@ -483,7 +483,7 @@ export function BackgroundCenterPopover({
 
               {finishedJobsList.length > 0 && (
                 <div className="space-y-2">
-                  <div className="px-1 text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                  <div className="px-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                     已结束 ({finishedJobsList.length})
                   </div>
                   {finishedJobsList.map((job) => (

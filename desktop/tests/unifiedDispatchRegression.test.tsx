@@ -45,9 +45,8 @@ describe("桌面端 UI 统一资源派发与 P0 逻辑修复回归测试", () =>
     store.setColorMode("dark");
     expect(useThemeStore.getState().resolvedMode).toBe("dark");
     expect(document.documentElement.dataset.mode).toBe("dark");
-    expect(document.documentElement.style.getPropertyValue("--mio-top-bar-inset")).toBe(
-      `${TOP_BAR_HEIGHT_PX}px`,
-    );
+    expect(document.documentElement.dataset.styleKit).toBe("mio_fluid");
+    expect(TOP_BAR_HEIGHT_PX).toBe(54);
 
     store.setColorMode("light");
     expect(useThemeStore.getState().resolvedMode).toBe("light");

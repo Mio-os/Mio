@@ -38,8 +38,9 @@ import com.mine.mio.feature.datadetails.component.storageImageColor
 import com.mine.mio.feature.datadetails.component.storageTextColor
 import org.koin.androidx.compose.koinViewModel
 
-// 圆环图直径（仅本文件使用，私有集中）
+// 圆环图直径与加载态垂直留白（仅本文件使用，私有集中）
 private val DataPieSize = 200.dp
+private val DataLoadingPaddingV = 48.dp
 
 @Composable
 fun DataDetailsScreen(
@@ -101,7 +102,7 @@ private fun DataDetailsScreenContent(
 // 加载态：垂直留白居中的转圈
 @Composable
 private fun DataLoadingIndicator() {
-    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().padding(vertical = DataLoadingPaddingV), contentAlignment = Alignment.Center) {
         CircularProgressIndicator()
     }
 }

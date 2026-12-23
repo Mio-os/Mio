@@ -27,6 +27,8 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 
+private val PressExpandDelta = 12.dp
+
 private val DefaultGlassBlur = 8.dp
 private val DefaultRefractionHeight = 20.dp
 private val DefaultRefractionAmount = 24.dp
@@ -134,7 +136,7 @@ fun Modifier.liquidGlassNavBar(
             {
                 val p = pressProgress()
                 if (p > 0f) {
-                    val scale = lerp(1f, 1f + 12.dp.toPx() / size.width.coerceAtLeast(1f), p)
+                    val scale = lerp(1f, 1f + PressExpandDelta.toPx() / size.width.coerceAtLeast(1f), p)
                     scaleX = scale
                     scaleY = scale
                 }

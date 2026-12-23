@@ -150,7 +150,7 @@ export function ModelEditorPanel({
             <AppIcons.ChevronLeft className="h-4 w-4" />
           </IconButton>
           <ModelBrandIcon wireId={draft.wireId} name={draft.name} className="h-4 w-4 shrink-0" />
-          <span className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
+          <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
             {draft.name || draft.wireId || "编辑模型"}
           </span>
         </div>
@@ -190,7 +190,7 @@ export function ModelEditorPanel({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-3">
-              <span className="text-[12.5px] font-medium text-[var(--mio-text-muted)]">模型类型</span>
+              <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">模型类型</span>
               <SegmentedPill
                 value={(GENERAL_MODEL_TYPES.includes(draft.type as ModelType) ? draft.type : "CHAT") as ModelType}
                 options={GENERAL_TYPE_OPTS}
@@ -245,7 +245,7 @@ export function ModelEditorPanel({
                     className={`font-mono ${tempError ? "border-[var(--mio-danger)]" : ""}`}
                   />
                   {tempError && (
-                    <span className="text-[11px] text-[var(--mio-danger)]">{tempError}</span>
+                    <span className="text-mio-xs text-[var(--mio-danger)]">{tempError}</span>
                   )}
                 </FieldLabel>
 
@@ -257,14 +257,14 @@ export function ModelEditorPanel({
                     className={`font-mono ${topPError ? "border-[var(--mio-danger)]" : ""}`}
                   />
                   {topPError && (
-                    <span className="text-[11px] text-[var(--mio-danger)]">{topPError}</span>
+                    <span className="text-mio-xs text-[var(--mio-danger)]">{topPError}</span>
                   )}
                 </FieldLabel>
               </CardGroup>
 
               <CardGroup title="多模态与能力" divided bodyClassName="flex flex-col">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-                  <span className="text-[12.5px] font-medium text-[var(--mio-text)]">输入模态</span>
+                  <span className="text-mio-sm font-medium text-[var(--mio-text)]">输入模态</span>
                   <div className="flex flex-wrap gap-2">
                     {INPUT_MODALITY_OPTIONS.map((opt) => {
                       const active = currentModalities.includes(opt.value);
@@ -285,7 +285,7 @@ export function ModelEditorPanel({
                 {videoFormat && (
                   <div className="flex flex-col gap-1.5 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-medium text-[var(--mio-text)]">视频输入</span>
+                      <span className="text-mio-sm font-medium text-[var(--mio-text)]">视频输入</span>
                       <SegmentedPill
                         value={videoMode}
                         options={videoOptions}
@@ -294,7 +294,7 @@ export function ModelEditorPanel({
                       />
                     </div>
                     {videoMode === "Auto" && (
-                      <span className="text-[11px] text-[var(--mio-text-muted)]">
+                      <span className="text-mio-xs text-[var(--mio-text-muted)]">
                         {isAutoVideoSupported(provider, draft)
                           ? "默认开启"
                           : "未匹配预设，需手动开启"}
@@ -305,7 +305,7 @@ export function ModelEditorPanel({
 
                 {nativeSearchLabel && (
                   <div className="flex items-center justify-between pt-3">
-                    <span className="text-[12.5px] font-medium text-[var(--mio-text)]">
+                    <span className="text-mio-sm font-medium text-[var(--mio-text)]">
                       {nativeSearchLabel} 内置搜索
                     </span>
                     <TactileSwitch

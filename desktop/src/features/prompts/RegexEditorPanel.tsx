@@ -174,7 +174,7 @@ export function RegexEditorPanel({
         subtitle={<span className="font-mono">{draft.findRegex || "待填写匹配模式"}</span>}
         actions={
           <div className="flex items-center gap-2.5">
-            <span className="text-[12px] text-[var(--mio-text-muted)]">启用</span>
+            <span className="text-mio-sm text-[var(--mio-text-muted)]">启用</span>
             <TactileSwitch
               checked={!draft.disabled}
               onChange={(v) => setDraft({ ...draft, disabled: !v })}
@@ -234,7 +234,7 @@ export function RegexEditorPanel({
       </FieldLabel>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">生效位置（可多选）</span>
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">生效位置（可多选）</span>
         <div className="flex flex-wrap gap-1.5">
           {PLACEMENT_OPTIONS.map((opt) => {
             const active = draft.placement.includes(opt.value);
@@ -257,7 +257,7 @@ export function RegexEditorPanel({
           value={trimText}
           onChange={(e) => setTrimText(e.target.value)}
           placeholder="可选"
-          mono className="text-[12px]"
+          mono className="text-mio-sm"
         />
       </FieldLabel>
 

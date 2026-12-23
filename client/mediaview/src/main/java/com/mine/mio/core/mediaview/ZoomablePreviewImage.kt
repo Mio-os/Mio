@@ -36,6 +36,7 @@ import coil3.SingletonImageLoader
 import coil3.compose.SubcomposeAsyncImage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.mioBorders
 
 // 全屏预览手势参数（私有，仅本文件使用）
 private const val MinZoomScale = 1f       // 缩放下限 = 铺满即原大
@@ -130,7 +131,7 @@ private fun LoadingPreviewImage(placeholder: Painter?, contentScale: ContentScal
             CircularProgressIndicator(
                 modifier = Modifier.size(PreviewProgressSize),
                 color = MaterialTheme.extendColors.onScrim,
-                strokeWidth = 2.dp,
+                strokeWidth = MaterialTheme.mioBorders.strong,
             )
         }
     }

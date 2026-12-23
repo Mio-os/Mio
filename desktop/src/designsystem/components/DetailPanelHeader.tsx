@@ -41,11 +41,11 @@ export function DetailPanelHeader({
         )}
         {leading && <div className="shrink-0">{leading}</div>}
         <div className="min-w-0">
-          <div className="truncate text-[15px] font-semibold tracking-[-0.015em] text-[var(--mio-text)]">
+          <div className="truncate text-mio-md font-semibold tracking-[-0.015em] text-[var(--mio-text)]">
             {title}
           </div>
           {subtitle && (
-            <div className="mt-0.5 truncate text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="mt-0.5 truncate text-mio-xs text-[var(--mio-text-muted)]">
               {subtitle}
             </div>
           )}

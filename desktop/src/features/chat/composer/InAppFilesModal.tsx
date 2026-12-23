@@ -171,21 +171,21 @@ function InAppFilesModalContent({
     <ModalDialog
       open
       onClose={onClose}
-      maxWidthClass="max-w-[min(560px,calc(100vw-40px))]"
+      maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
     >
-      <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-        <span className="text-[15px] font-semibold text-[var(--mio-text)]">应用内图片与文件</span>
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <span className="text-mio-md font-semibold text-[var(--mio-text)]">应用内图片与文件</span>
         <IconButton label="关闭" size="sm" onClick={onClose}>
           <AppIcons.Close className="h-4 w-4" />
         </IconButton>
       </div>
 
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         <StatusBanner error={error} />
 
-        <div className="mio-scroll-reserved max-h-[380px] pr-1">
+        <div className="mio-scroll-reserved min-h-0 flex-1 pr-1">
           {loading ? (
-            <div className="py-12 text-center text-[12.5px] text-[var(--mio-text-muted)]">
+            <div className="py-12 text-center text-mio-sm text-[var(--mio-text-muted)]">
               加载应用内图库与文件…
             </div>
           ) : images.length === 0 && docs.length === 0 ? (
@@ -194,7 +194,7 @@ function InAppFilesModalContent({
             <div className="flex flex-col gap-4">
               {images.length > 0 && (
                 <div>
-                  <div className="mb-2 text-[12px] font-medium text-[var(--mio-text-muted)]">
+                  <div className="mb-2 text-mio-sm font-medium text-[var(--mio-text-muted)]">
                     图片（{images.length}）
                   </div>
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -203,7 +203,7 @@ function InAppFilesModalContent({
                       const thumb = thumbs[img.reference];
                       const failedThumb = Boolean(failedThumbs[img.reference]);
                       const fallbackTile = (
-                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-1.5 text-center text-[11px] text-[var(--mio-text-muted)]">
+                        <div className="flex h-full w-full flex-col items-center justify-center gap-1 px-1.5 text-center text-mio-xs text-[var(--mio-text-muted)]">
                           <AppIcons.Image className="h-4 w-4 opacity-50" />
                           <span className="leading-tight">图片加载或解码失败</span>
                         </div>
@@ -213,7 +213,7 @@ function InAppFilesModalContent({
                           key={img.reference}
                           type="button"
                           onClick={() => toggleImg(img.reference)}
-                          className={`mio-pressable relative aspect-square cursor-pointer overflow-hidden rounded-[12px] border bg-[var(--mio-surface-container)]/50 ${
+                          className={`mio-pressable relative aspect-square cursor-pointer overflow-hidden rounded-mio-md border bg-[var(--mio-surface-container)]/50 ${
                             active
                               ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/35"
                               : "border-[var(--mio-border)]/75"
@@ -252,7 +252,7 @@ function InAppFilesModalContent({
 
               {docs.length > 0 && (
                 <div>
-                  <div className="mb-2 text-[12px] font-medium text-[var(--mio-text-muted)]">
+                  <div className="mb-2 text-mio-sm font-medium text-[var(--mio-text-muted)]">
                     文件（{docs.length}）
                   </div>
                   <div className="flex flex-col gap-0.5">
@@ -263,7 +263,7 @@ function InAppFilesModalContent({
                           key={doc.url}
                           selected={active}
                           leading={
-                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] bg-[var(--mio-surface)] text-[var(--mio-accent)]">
+                            <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-mio-sm bg-[var(--mio-surface)] text-[var(--mio-accent)]">
                               <AppIcons.Code className="h-4 w-4" />
                             </span>
                           }
@@ -284,7 +284,7 @@ function InAppFilesModalContent({
           )}
         </div>
 
-        <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+        <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
           <Button onClick={onClose} variant="secondary">
             取消
           </Button>

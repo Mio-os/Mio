@@ -17,6 +17,16 @@ import com.mine.mio.core.model.cache.WeightedLruCache
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+private val EstimateEmptyTableMinHeight = 48.dp
+private val EstimateTableModelMinHeight = 56.dp
+private val EstimateTableFallbackViewport = 320.dp
+private val EstimateTableCellPadH = 16.dp
+private val EstimateTableCellPadV = 12.dp
+private val EstimateTableMinCellContent = 40.dp
+private val EstimateTableCharUnit = 8.2.dp
+private val EstimateTableLineHeight = 22.sp
+private val EstimateTableBorderAllowance = 2.dp
+
 internal data class PreparedTableCell(
     val source: Cell,
     val paragraph: RenderedParagraph,
@@ -369,14 +379,14 @@ internal fun estimateTableHeightPx(
     density: Density,
 ): Int = with(density) {
     val rows = table.rows
-    if (rows.isEmpty()) return 48.dp.toPx().roundToInt()
-    val safeViewportPx = if (widthPx > 0) widthPx.toFloat() else 320.dp.toPx()
-    val padHPx = 16.dp.toPx()
-    val padVPx = 12.dp.toPx()
-    val maxCellContentPx = (safeViewportPx - padHPx).coerceAtLeast(40.dp.toPx())
-    val charUnitPx = 8.2.dp.toPx()
-    val lineHeightPx = 22.sp.toPx()
-    var totalPx = 2.dp.toPx()
+    if (rows.isEmpty()) return EstimateEmptyTableMinHeight.toPx().roundToInt()
+    val safeViewportPx = if (widthPx > 0) widthPx.toFloat() else EstimateTableFallbackViewport.toPx()
+    val padHPx = EstimateTableCellPadH.toPx()
+    val padVPx = EstimateTableCellPadV.toPx()
+    val maxCellContentPx = (safeViewportPx - padHPx).coerceAtLeast(EstimateTableMinCellContent.toPx())
+    val charUnitPx = EstimateTableCharUnit.toPx()
+    val lineHeightPx = EstimateTableLineHeight.toPx()
+    var totalPx = EstimateTableBorderAllowance.toPx()
     for (row in rows) {
         var maxLines = 1
         for (cell in row.cells) {
@@ -385,7 +395,7 @@ internal fun estimateTableHeightPx(
         }
         totalPx += maxLines * lineHeightPx + padVPx
     }
-    totalPx.roundToInt().coerceAtLeast(48.dp.toPx().roundToInt())
+    totalPx.roundToInt().coerceAtLeast(EstimateEmptyTableMinHeight.toPx().roundToInt())
 }
 
 internal fun estimateTableModelHeightPx(
@@ -395,13 +405,13 @@ internal fun estimateTableModelHeightPx(
 ): Int = with(density) {
     val columns = model.columnCount.coerceAtLeast(1)
     val rowCount = (model.cells.size / columns).coerceAtLeast(1)
-    val safeViewportPx = if (widthPx > 0) widthPx.toFloat() else 320.dp.toPx()
-    val padHPx = 16.dp.toPx()
-    val padVPx = 12.dp.toPx()
-    val maxCellContentPx = (safeViewportPx - padHPx).coerceAtLeast(40.dp.toPx())
-    val charUnitPx = 8.2.dp.toPx()
-    val lineHeightPx = 22.sp.toPx()
-    var totalPx = 2.dp.toPx()
+    val safeViewportPx = if (widthPx > 0) widthPx.toFloat() else EstimateTableFallbackViewport.toPx()
+    val padHPx = EstimateTableCellPadH.toPx()
+    val padVPx = EstimateTableCellPadV.toPx()
+    val maxCellContentPx = (safeViewportPx - padHPx).coerceAtLeast(EstimateTableMinCellContent.toPx())
+    val charUnitPx = EstimateTableCharUnit.toPx()
+    val lineHeightPx = EstimateTableLineHeight.toPx()
+    var totalPx = EstimateTableBorderAllowance.toPx()
     for (r in 0 until rowCount) {
         var maxLines = 1
         val base = r * columns
@@ -412,7 +422,7 @@ internal fun estimateTableModelHeightPx(
         }
         totalPx += maxLines * lineHeightPx + padVPx
     }
-    totalPx.roundToInt().coerceAtLeast(56.dp.toPx().roundToInt())
+    totalPx.roundToInt().coerceAtLeast(EstimateTableModelMinHeight.toPx().roundToInt())
 }
 
 private fun estimateCellWrappedLines(

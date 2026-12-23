@@ -151,7 +151,7 @@ describe("BUG-0009: 失败回合重试横幅、尾部/中段用户消息重新�
     expect(msgSpan).toHaveAttribute("title", HTTP_500_ERR);
     const retryBtn = within(alert).getByRole("button", { name: "重试" });
     expect(retryBtn.className).toContain("mio-btn-danger");
-    expect(retryBtn.className).toContain("rounded-[var(--mio-radius-pill)]");
+    expect(retryBtn.className).toContain("rounded-mio-pill");
     expect(within(alert).getByRole("button", { name: "关闭提示" })).toBeInTheDocument();
 
     // 2. 未悬停时，尾部未回复用户消息操作栏常显 opacity-100 且含 重新生成/复制/编辑消息/删除（无 清空此条之后的消息）

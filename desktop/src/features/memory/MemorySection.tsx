@@ -363,7 +363,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
           <button
             type="button"
             onClick={() => setConfirmClearScope(true)}
-            className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-danger-soft)] px-3 py-1 text-[11.5px] font-medium text-[var(--mio-danger)]"
+            className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-danger-soft)] px-3 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
           >
             清空此作用域
           </button>
@@ -390,7 +390,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
             title={f.name}
             badge={
               f.pinned ? (
-                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-[10px] font-medium text-[var(--mio-accent-soft-fg)]">
+                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
                   常驻
                 </span>
               ) : undefined
@@ -477,7 +477,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                   rows={12}
                   value={draft.content}
                   onChange={(e) => setDraft({ ...draft, content: e.target.value })}
-                  className="text-[13px] leading-relaxed"
+                  className="text-mio-base leading-relaxed"
                 />
               </FieldLabel>
 

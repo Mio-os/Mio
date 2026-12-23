@@ -59,13 +59,13 @@ export function PluginStagePreviewCard({
         title={`安装插件预检：${staged.manifest.name || staged.manifest.id}`}
         subtitle={`${staged.manifest.id} · v${staged.manifest.version}`}
         actions={
-          <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${stagedTier.badgeCls}`}>
+          <span className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${stagedTier.badgeCls}`}>
             {stagedTier.label}
           </span>
         }
       />
 
-      <div className={`rounded-[12px] border px-3.5 py-2.5 text-[12px] leading-relaxed ${stagedTier.bannerCls}`}>
+      <div className={`rounded-mio-md border px-3.5 py-2.5 text-mio-sm leading-relaxed ${stagedTier.bannerCls}`}>
         <div className="font-medium">{stagedTier.desc}</div>
         {staged.risk.warnings.length > 0 && (
           <ul className="mt-1.5 list-disc pl-4">
@@ -105,7 +105,7 @@ export function PluginStagePreviewCard({
       </div>
 
       {needsSecondConfirm && (
-        <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-danger)]">
+        <label className="flex cursor-pointer items-center gap-2 text-mio-sm text-[var(--mio-danger)]">
           <Checkbox
             checked={confirmHighRisk}
             onChange={onChangeConfirmHighRisk}

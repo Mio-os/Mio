@@ -214,7 +214,7 @@ export function PresetEditorPanel({
 
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+          <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             提示条目（{preset.entries.length}）· 点击条目展开编辑正文
           </span>
           <div className="flex items-center gap-2">
@@ -229,12 +229,12 @@ export function PresetEditorPanel({
           </div>
         </div>
         {!hasChatHistory && (
-          <div className="rounded-[10px] border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-[12px] text-[var(--mio-text-muted)]">
+          <div className="rounded-mio-sm border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-mio-sm text-[var(--mio-text-muted)]">
             当前预设未显式包含「对话历史（chatHistory）」槽位，发送时将兜底追加在末尾；建议插入槽位以精确控制历史注入位置。
           </div>
         )}
 
-        <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
+        <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
           {preset.entries.map((entry, idx) => {
             const rowKey = entry.identifier || `idx-${idx}`;
             const isChatHistory = entry.identifier === "chatHistory";
@@ -249,7 +249,7 @@ export function PresetEditorPanel({
                   {isStructuralMarker ? (
                     <div className="flex min-w-0 flex-1 items-center gap-2 py-0.5 pl-1">
                       <span
-                        className={`shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[10.5px] ${
+                        className={`shrink-0 rounded-mio-xs px-1.5 py-0.5 font-mono text-mio-2xs ${
                           isChatHistory
                             ? "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]"
                             : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
@@ -257,7 +257,7 @@ export function PresetEditorPanel({
                       >
                         {isChatHistory ? "槽位 · 对话历史" : "槽位"}
                       </span>
-                      <span className="truncate text-[12.5px] text-[var(--mio-text-muted)]">
+                      <span className="truncate text-mio-sm text-[var(--mio-text-muted)]">
                         {isChatHistory
                           ? "对话历史消息将在此位置注入"
                           : entry.name || entry.identifier}
@@ -268,25 +268,25 @@ export function PresetEditorPanel({
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => setExpandedKey(isOpen ? null : rowKey)}
-                      className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-[7px] px-1.5 py-1 text-left"
+                      className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-mio-xs px-1.5 py-1 text-left"
                     >
                       <AppIcons.ChevronRight
                         className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)] transition-transform duration-150 ${
                           isOpen ? "rotate-90" : ""
                         }`}
                       />
-                      <span className="shrink-0 truncate text-[13px] font-medium text-[var(--mio-text)] max-w-[180px]">
+                      <span className="shrink-0 truncate text-mio-base font-medium text-[var(--mio-text)] max-w-[180px]">
                         {entry.name || entry.identifier}
                       </span>
                       <span
-                        className={`shrink-0 rounded-[6px] px-1.5 py-0.5 font-mono text-[10.5px] ${
+                        className={`shrink-0 rounded-mio-xs px-1.5 py-0.5 font-mono text-mio-2xs ${
                           ROLE_BADGE_CLS[role] ?? ROLE_BADGE_CLS.assistant
                         }`}
                       >
                         {role}
                       </span>
                       {!isOpen && preview && (
-                        <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-[var(--mio-text-muted)]/75">
+                        <span className="min-w-0 flex-1 truncate font-mono text-mio-xs text-[var(--mio-text-muted)]/75">
                           {preview}
                         </span>
                       )}
@@ -370,7 +370,7 @@ export function PresetEditorPanel({
                           );
                           onChange({ ...preset, entries });
                         }}
-                        mono className="text-[12px] leading-relaxed"
+                        mono className="text-mio-sm leading-relaxed"
                       />
                     </FieldLabel>
                   </div>

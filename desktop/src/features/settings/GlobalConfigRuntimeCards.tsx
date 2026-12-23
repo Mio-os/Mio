@@ -70,7 +70,7 @@ function ContextBudgetBar({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--mio-text-muted)]">
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-mio-xs text-[var(--mio-text-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[var(--mio-accent)]" />
           <span>保留 {keep}%</span>
@@ -319,7 +319,7 @@ export function GlobalConfigRuntimeCards({
             />
           </div>
           {sandbox.visible && strictSandboxOn && !sandbox.ready && (
-            <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+            <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               当前节点的 OS 沙箱底座（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed
               原则直接拒绝执行 Shell 命令。
             </div>

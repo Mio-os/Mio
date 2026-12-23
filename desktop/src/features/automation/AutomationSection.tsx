@@ -332,7 +332,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
               }}
               title={t.title || t.id}
               badge={
-                <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                   {t.anchorType === "SESSION" ? "会话" : "全局"}
                 </span>
               }

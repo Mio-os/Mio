@@ -35,6 +35,8 @@ import com.mine.mio.core.model.WorkspaceHooksStatus
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
+private val HookBannerElevation = 2.dp
+
 private val HooksBannerCorner = 14.dp
 private val HooksBannerPadH = 12.dp
 private val HooksBannerPadV = 6.dp
@@ -127,7 +129,7 @@ internal fun WorkspaceHooksBannerBar(
     Surface(
         shape = RoundedCornerShape(HooksBannerCorner),
         color = container,
-        tonalElevation = 2.dp,
+        tonalElevation = HookBannerElevation,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageSideInset),

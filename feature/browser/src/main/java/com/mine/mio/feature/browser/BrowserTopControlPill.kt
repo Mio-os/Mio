@@ -51,6 +51,14 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import kotlin.math.PI
 import kotlin.math.sin
 
+private val PillDotSpreadGain = 2.6.dp
+private val PillDotHoldShrink = 1.2.dp
+private val PillDotMinGap = 2.dp
+private val DefaultBreathingDotRadius = 2.dp
+private val DefaultBreathingDotGap = 3.dp
+private val BreathingDotsCanvasPad = 4.dp
+private val ControlPillElevation = 6.dp
+
 private val HandleTouchWidth = 68.dp
 private val MenuActionSize = 34.dp
 
@@ -196,8 +204,8 @@ private fun FramelessThreeDots(
             if (alpha <= .01f) return@Canvas
             val dragSpread = dragSpreadState.value
             val baseR = visual.dotRadiusDp.dp.toPx() * (1f + .26f * holdProgress)
-            val gap = (visual.dotGapDp.dp.toPx() + 2.6.dp.toPx() * dragSpread - 1.2.dp.toPx() * holdProgress)
-                .coerceAtLeast(2.dp.toPx())
+            val gap = (visual.dotGapDp.dp.toPx() + PillDotSpreadGain.toPx() * dragSpread - PillDotHoldShrink.toPx() * holdProgress)
+                .coerceAtLeast(PillDotMinGap.toPx())
             val step = baseR * 2f + gap
             val cy = size.height / 2f
             val cx = size.width / 2f
@@ -236,8 +244,8 @@ private fun FramelessThreeDots(
 @Composable
 internal fun SequentialBreathingDots(
     modifier: Modifier = Modifier,
-    dotRadius: Dp = 2.dp,
-    dotGap: Dp = 3.dp,
+    dotRadius: Dp = DefaultBreathingDotRadius,
+    dotGap: Dp = DefaultBreathingDotGap,
 ) {
     val reducedMotion = LocalReducedMotion.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -252,8 +260,8 @@ internal fun SequentialBreathingDots(
             label = "MiniWavePhase",
         )
     } else null
-    val totalWidth = dotRadius * 6 + dotGap * 2 + 4.dp
-    val totalHeight = dotRadius * 4 + 4.dp
+    val totalWidth = dotRadius * 6 + dotGap * 2 + BreathingDotsCanvasPad
+    val totalHeight = dotRadius * 4 + BreathingDotsCanvasPad
     Canvas(modifier.size(totalWidth, totalHeight)) {
         val baseR = dotRadius.toPx()
         val step = baseR * 2f + dotGap.toPx()
@@ -283,7 +291,7 @@ private fun BrowserTopActionBar(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f),
         border = BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .75f)),
-        shadowElevation = 6.dp,
+        shadowElevation = ControlPillElevation,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Dimens.spacingXs),

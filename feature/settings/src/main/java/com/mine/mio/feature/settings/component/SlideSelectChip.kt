@@ -33,6 +33,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.component.rememberVibrator
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 每档固定宽度：各档等宽，滑动时文字不跳变（三只胶囊共用）
 private val SlideItemWidth = 88.dp
@@ -132,7 +133,7 @@ internal fun <T> SlideSelectChip(
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.xs, vertical = MaterialTheme.mioSpacing.sm),
                         )
                     }
                 }

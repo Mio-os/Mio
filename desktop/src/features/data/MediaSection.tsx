@@ -70,7 +70,7 @@ function MediaListThumb({
   }, [client, reference]);
 
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]">
       {thumbUrl && !failed ? (
         <img
           src={thumbUrl}
@@ -233,7 +233,7 @@ export function MediaSection() {
         }
       >
         {storage ? (
-          <div className="text-[12.5px] text-[var(--mio-text-muted)]">
+          <div className="text-mio-sm text-[var(--mio-text-muted)]">
             {storage.count} 张媒体 · 本地缓存 {formatBytes(storage.localBytes)}
           </div>
         ) : (
@@ -260,9 +260,9 @@ export function MediaSection() {
               }
               title={
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="truncate font-mono text-[12px]">{img.reference}</span>
+                  <span className="truncate font-mono text-mio-sm">{img.reference}</span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-mio-2xs ${
                       img.creation
                         ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
                         : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
@@ -292,12 +292,12 @@ export function MediaSection() {
       <ModalDialog
         open={previewTarget !== null}
         onClose={() => setPreviewTarget(null)}
-        maxWidthClass="max-w-[560px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
         {previewTarget && (
           <>
-            <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">
+            <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {previewInfo?.title || previewInfo?.originalFileName || previewTarget.reference}
               </span>
               <div className="flex shrink-0 items-center gap-1">
@@ -325,29 +325,29 @@ export function MediaSection() {
                 </IconButton>
               </div>
             </div>
-            <div className="flex max-h-[75vh] flex-col gap-3.5 overflow-y-auto p-5">
+            <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5">
               {loadingPreview ? (
-                <div className="py-10 text-center text-[12.5px] text-[var(--mio-text-muted)]">
+                <div className="py-10 text-center text-mio-sm text-[var(--mio-text-muted)]">
                   加载媒体信息…
                 </div>
               ) : (
                 <>
                   {previewUrl && !previewImgError ? (
-                    <div className="flex max-h-[280px] min-h-[140px] items-center justify-center overflow-hidden rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] p-2">
+                    <div className="flex max-h-[280px] min-h-[140px] shrink-0 items-center justify-center overflow-hidden rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] p-2">
                       <img
                         src={previewUrl}
                         alt={previewInfo?.title || previewTarget.reference}
                         onError={() => setPreviewImgError(true)}
-                        className="max-h-[260px] max-w-full rounded-[8px] object-contain"
+                        className="max-h-[260px] max-w-full rounded-mio-sm object-contain"
                       />
                     </div>
                   ) : previewBlobFailed || previewImgError ? (
-                    <div className="flex min-h-[140px] flex-col items-center justify-center gap-2 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] px-4 py-8 text-[12.5px] text-[var(--mio-text-muted)]">
+                    <div className="flex min-h-[140px] shrink-0 flex-col items-center justify-center gap-2 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] px-4 py-8 text-mio-sm text-[var(--mio-text-muted)]">
                       <AppIcons.Image className="h-6 w-6 opacity-45" />
                       <span>图片加载或解码失败</span>
                     </div>
                   ) : null}
-                  <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/75 px-3 text-[12px]">
+                  <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/75 px-3 text-mio-sm">
                     <div className="flex justify-between gap-2 py-2">
                       <span className="text-[var(--mio-text-muted)]">引用键</span>
                       <span className="select-text break-all font-mono text-[var(--mio-text)]">
@@ -380,7 +380,7 @@ export function MediaSection() {
                     {previewInfo?.sha256 && (
                       <div className="flex justify-between gap-2 py-2">
                         <span className="shrink-0 text-[var(--mio-text-muted)]">SHA-256</span>
-                        <span className="select-text truncate font-mono text-[11px] text-[var(--mio-text)]">
+                        <span className="select-text truncate font-mono text-mio-xs text-[var(--mio-text)]">
                           {previewInfo.sha256}
                         </span>
                       </div>

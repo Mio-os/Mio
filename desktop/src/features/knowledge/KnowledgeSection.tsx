@@ -452,7 +452,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
             appearance="grouped"
             active={!creating && activeBase?.id === b.id}
             onClick={() => void selectBase(b)}
-            leading={<AppIcons.Knowledge className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+            leading={<AppIcons.Knowledge className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />}
             title={b.name}
             subtitle={`TopK ${b.topK} · 阈值 ${b.threshold}`}
           />

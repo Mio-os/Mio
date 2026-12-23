@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
-
 import org.koin.compose.koinInject
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -41,6 +40,10 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.attachments.AttachmentFileIcon
 import com.mine.mio.feature.chat.attachments.InAppFile
 import com.mine.mio.feature.chat.attachments.attachmentFileSubtitle
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val PickerEmptyPadV = 32.dp
+private val PickerCheckBadgeSize = 22.dp
 
 
 // 应用内附件选择器（胶囊第 4 项「应用内」的选取面）：
@@ -90,7 +93,7 @@ internal fun InAppFilesPicker(
                 text = stringResource(R.string.chat_attach_inapp_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 32.dp),
+                modifier = Modifier.padding(vertical = PickerEmptyPadV),
             )
         } else {
             LazyVerticalGrid(
@@ -132,7 +135,7 @@ internal fun InAppFilesPicker(
         ) {
             Text(stringResource(R.string.chat_attach_inapp_confirm, selected.size))
         }
-        Spacer(Modifier.navigationBarsPadding().height(12.dp))
+        Spacer(Modifier.navigationBarsPadding().height(MaterialTheme.mioSpacing.m))
     }
 }
 
@@ -148,7 +151,7 @@ private fun SectionHeader(title: String) {
     Text(
         text = title,
         style = MaterialTheme.typography.titleSmall,
-        modifier = Modifier.padding(vertical = 8.dp),
+        modifier = Modifier.padding(vertical = MaterialTheme.mioSpacing.s),
     )
 }
 
@@ -171,14 +174,14 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(22.dp),
+                    .padding(MaterialTheme.mioSpacing.sm)
+                    .size(PickerCheckBadgeSize),
             ) {
                 Icon(
                     imageVector = AppIcons.Settings_Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(4.dp),
+                    modifier = Modifier.padding(MaterialTheme.mioSpacing.xs),
                 )
             }
         }

@@ -1,5 +1,8 @@
-/* Mio 桌面端统一交互控件、动效曲线、弹窗遮罩与拖拽手柄样式 */
+/* Mio 桌面端统一交互控件、动效曲线、弹窗遮罩与拖拽手柄样式
+ * 所有基础控件类一律归入 @layer components，确保 Tailwind v4 @layer utilities（如 w-[120px] / rounded-mio-md / border-[var(--mio-danger)]）可干净覆写。
+ */
 
+@layer components {
 /* 小型图标按钮/胶囊轻触感反馈（由 styleKits.ts 派发时长、缓动曲线与按压缩放比例） */
 .mio-tactile {
   transition:
@@ -30,7 +33,7 @@
 .mio-field {
   width: 100%;
   border-radius: var(--mio-radius-sm);
-  border: 1px solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-hairline);
   background: var(--mio-field-bg);
   color: var(--mio-text);
   outline: none;
@@ -68,15 +71,15 @@ input[type="number"].mio-field,
 .mio-select-field {
   display: inline-flex;
   width: 100%;
-  min-height: 36px;
+  min-height: var(--mio-control-h-md);
   cursor: pointer;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--mio-space-md);
   border-radius: var(--mio-radius-sm);
-  border: 1px solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-hairline);
   background: var(--mio-field-bg);
-  padding: 7px 11px 7px 12px;
+  padding: var(--mio-space-sm) var(--mio-space-base);
   font-size: var(--mio-text-base);
   line-height: 1.45;
   color: var(--mio-text);
@@ -98,19 +101,22 @@ input[type="number"].mio-field,
 }
 
 .mio-select-inline {
+  --_select-inline-max-w: min(280px, 100%);
+  --_select-inline-min-w: 120px;
+
   display: inline-flex;
-  max-width: 280px;
-  min-width: 120px;
-  height: 32px;
+  max-width: var(--_select-inline-max-w);
+  min-width: var(--_select-inline-min-w);
+  height: var(--mio-control-h-sm);
   cursor: pointer;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--mio-space-md);
   border-radius: var(--mio-radius-sm);
-  border: 1px solid transparent;
+  border: var(--mio-border-hairline) solid transparent;
   background: transparent;
-  padding: 0 10px;
-  font-size: 13px;
+  padding: 0 var(--mio-space-compact);
+  font-size: var(--mio-text-base);
   font-weight: 500;
   line-height: 1.3;
   color: var(--mio-text);
@@ -145,9 +151,9 @@ input[type="number"].mio-field,
   width: 100%;
   cursor: pointer;
   align-items: center;
-  gap: 8px;
+  gap: var(--mio-space-md);
   border-radius: var(--mio-radius-xs);
-  padding: 7px 9px;
+  padding: var(--mio-space-sm) var(--mio-space-md);
   background: transparent;
   color: var(--mio-text);
   transition:
@@ -174,10 +180,10 @@ input[type="number"].mio-field,
   cursor: pointer;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--mio-space-md);
   border-radius: var(--mio-radius-sm);
-  padding-top: 7px;
-  padding-bottom: 7px;
+  padding-top: var(--mio-space-sm);
+  padding-bottom: var(--mio-space-sm);
   background: transparent;
   color: var(--mio-text);
   text-align: left;
@@ -206,8 +212,8 @@ input[type="number"].mio-field,
   display: inline-flex;
   cursor: pointer;
   align-items: center;
-  gap: 6px;
-  border: 1px solid var(--mio-hairline);
+  gap: var(--mio-space-sm);
+  border: var(--mio-border-hairline) solid var(--mio-hairline);
   background: transparent;
   color: var(--mio-text-muted);
   font-weight: 500;
@@ -263,12 +269,12 @@ input[type="number"].mio-field,
 .mio-number-field {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 32px;
+  gap: var(--mio-space-xs);
+  height: var(--mio-control-h-sm);
   border-radius: var(--mio-radius-sm);
-  border: 1px solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-hairline);
   background: var(--mio-field-bg);
-  padding: 0 10px;
+  padding: 0 var(--mio-space-compact);
   transition:
     border-color 150ms ease,
     background-color 150ms ease,
@@ -287,17 +293,17 @@ input[type="number"].mio-field,
     0 1px 2px rgba(0, 0, 0, 0.14);
 }
 .mio-btn-secondary {
-  border: 1px solid var(--mio-hairline);
+  border: var(--mio-border-hairline) solid var(--mio-hairline);
   background: var(--mio-field-bg);
   color: var(--mio-text);
 }
 .mio-btn-ghost {
-  border: 1px solid transparent;
+  border: var(--mio-border-hairline) solid transparent;
   background: transparent;
   color: var(--mio-text-muted);
 }
 .mio-btn-danger {
-  border: 1px solid color-mix(in srgb, var(--mio-danger) 28%, transparent);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-danger) 28%, transparent);
   background: color-mix(in srgb, var(--mio-danger-soft) 72%, transparent);
   color: var(--mio-danger);
 }
@@ -308,7 +314,6 @@ input[type="number"].mio-field,
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mio-pressable:hover:not(:disabled),
   .mio-option-row:hover:not(:disabled),
   .mio-choice-chip:hover:not(:disabled) {
     background-color: var(--mio-hover-fill);
@@ -422,6 +427,9 @@ input[type="number"].mio-field,
 }
 
 /* 桌面窗口控制三键悬停强调（底座统一收口，业务组件禁止内联 hover:bg-） */
+.mio-win-btn {
+  color: var(--mio-text-muted);
+}
 .mio-win-btn:hover {
   background: color-mix(in srgb, var(--mio-text) 10%, var(--mio-surface));
   color: var(--mio-text);
@@ -451,11 +459,22 @@ input[type="number"].mio-field,
   animation: mio-avatar-surge 1.6s ease-in-out infinite;
 }
 
-/* 内容列左右宽距拖拽手柄与侧边栏边缘拖拽手柄 */
+/* 内容列左右宽距拖拽手柄与侧边栏边缘拖拽手柄（L3 组件私有几何 `--_handle-*`） */
 .mio-col-resize-handle,
 .mio-edge-resize-handle {
+  --_handle-w: 3px;
+  --_handle-h: 40px;
+  --_handle-hover-h: 68px;
+  --_handle-drag-top: 10px;
+  --_handle-drag-bottom: 10px;
   cursor: col-resize;
   touch-action: none;
+}
+.mio-col-resize-handle {
+  --_handle-h: 44px;
+  --_handle-hover-h: 80px;
+  --_handle-drag-top: 14px;
+  --_handle-drag-bottom: 18px;
 }
 .mio-col-resize-handle::before,
 .mio-edge-resize-handle::before {
@@ -463,9 +482,9 @@ input[type="number"].mio-field,
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 3px;
-  height: 40px;
-  border-radius: 999px;
+  width: var(--_handle-w);
+  height: var(--_handle-h);
+  border-radius: var(--mio-radius-pill);
   transform: translate(-50%, -50%) scaleY(0.7);
   background: transparent;
   transition:
@@ -473,34 +492,20 @@ input[type="number"].mio-field,
     height 180ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.mio-col-resize-handle::before {
-  height: 44px;
-}
-.mio-col-resize-handle:hover::before {
-  height: 80px;
-  transform: translate(-50%, -50%) scaleY(1);
-  background: color-mix(in srgb, var(--mio-accent) 46%, transparent);
-}
+.mio-col-resize-handle:hover::before,
 .mio-edge-resize-handle:hover::before {
-  height: 68px;
+  height: var(--_handle-hover-h);
   transform: translate(-50%, -50%) scaleY(1);
   background: color-mix(in srgb, var(--mio-accent) 46%, transparent);
 }
-.mio-col-resize-handle[data-dragging="true"]::before {
-  top: 14px;
-  bottom: 18px;
-  height: auto;
-  width: 2px;
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--mio-accent) 68%, transparent);
-}
+.mio-col-resize-handle[data-dragging="true"]::before,
 .mio-edge-resize-handle[data-dragging="true"]::before {
-  top: 10px;
-  bottom: 10px;
+  top: var(--_handle-drag-top);
+  bottom: var(--_handle-drag-bottom);
   height: auto;
-  width: 2px;
+  width: var(--mio-border-strong);
   transform: translateX(-50%);
-  background: color-mix(in srgb, var(--mio-accent) 72%, transparent);
+  background: color-mix(in srgb, var(--mio-accent) 70%, transparent);
 }
 
 /* 骨架屏柔和脉动（ShimmerBox，服从 prefers-reduced-motion） */
@@ -518,6 +523,33 @@ input[type="number"].mio-field,
   animation: mio-shimmer-pulse 1.4s ease-in-out infinite;
 }
 
+/* 触感开关私有几何（TactileSwitch：轨道/滑块尺寸与位移由公式自洽，严禁污染全局 Token） */
+.mio-tactile-switch {
+  --_switch-w: 38px;
+  --_switch-h: 22px;
+  --_switch-pad: 3px;
+  --_switch-thumb: 16px;
+  width: var(--_switch-w);
+  height: var(--_switch-h);
+  padding: var(--_switch-pad);
+}
+.mio-tactile-switch-thumb {
+  width: var(--_switch-thumb);
+  height: var(--_switch-thumb);
+  transform: translateX(0);
+}
+.mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb {
+  transform: translateX(calc(var(--_switch-w) - var(--_switch-thumb) - var(--_switch-pad) * 2));
+}
+}
+
+/* 列表行/卡片通用悬停底色（保持无层，使带 Tailwind bg-* 静态底色的 .mio-pressable 悬停态仍能生效；门禁 #4 禁止业务写 hover:bg-） */
+@media (hover: hover) and (pointer: fine) {
+  .mio-pressable:hover:not(:disabled) {
+    background-color: var(--mio-hover-fill);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mio-tactile,
   .mio-pressable,
@@ -528,6 +560,8 @@ input[type="number"].mio-field,
   .mio-select-menu-up,
   .mio-view-fade,
   .mio-drawer-in,
+  .mio-drawer-in-left,
+  .mio-tactile-switch-thumb,
   .mio-avatar-surge {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

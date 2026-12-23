@@ -14,7 +14,7 @@
 
 - [ ] 文档、契约与卫生：`python tools/check_docs_and_contracts.py` & `python tools/test_gates.py`
 - [ ] Rust 真核（如涉及）：`cd core-rs; cargo test --workspace` & `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] Android（如涉及）：`./gradlew :app:compileDebugKotlin :core:remote:test lineGate architectureBoundaryGate popoverGate`
+- [ ] Android（如涉及）：`./gradlew :app:compileDebugKotlin :core:remote:test lineGate architectureBoundaryGate popoverGate dimensGate`
 - [ ] Desktop（如涉及）：`cd desktop; pnpm check; pnpm build`
 - [ ] Website（如涉及）：`cd website; pnpm test; pnpm build`
 

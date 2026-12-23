@@ -47,7 +47,7 @@ export function CardGroup({
       {(title || titleAction) && (
         <div className="flex items-center justify-between gap-2 px-3 pt-0.5">
           {title ? (
-            <h3 className="m-0 text-[13px] font-semibold tracking-[0.01em] text-[var(--mio-accent)]">
+            <h3 className="m-0 text-mio-base font-semibold tracking-[0.01em] text-[var(--mio-accent)]">
               {title}
             </h3>
           ) : (

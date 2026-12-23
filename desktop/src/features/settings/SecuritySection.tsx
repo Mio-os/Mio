@@ -398,7 +398,7 @@ export function SecuritySection() {
         }
         bodyClassName="flex flex-col gap-3"
       >
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
+        <div className="flex flex-wrap items-center gap-2 text-mio-sm">
           <Badge tone={hasAdminAccess ? "success" : authStatus ? "warning" : "neutral"}>
             {hasAdminAccess
               ? "管理员会话已验证"
@@ -418,7 +418,7 @@ export function SecuritySection() {
           </Badge>
         </div>
         {loadError && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {loadError}
           </div>
         )}
@@ -440,7 +440,7 @@ export function SecuritySection() {
               onSubmit={(e) => void handleNativeTotpSubmit(e)}
               className="flex flex-col gap-2.5 sm:max-w-md"
             >
-              <div className="text-[12px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-sm text-[var(--mio-text-muted)]">
                 该节点已开启 TOTP 二步验证，请输入身份验证器 6 位动态码或一枚一次性应急恢复码。
               </div>
               <TextInput
@@ -450,7 +450,7 @@ export function SecuritySection() {
                 placeholder="6 位动态码或 XXXX-XXXX-XX"
               />
               {unlockErr && (
-                <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+                <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
                   {unlockErr}
                 </div>
               )}
@@ -479,7 +479,7 @@ export function SecuritySection() {
             </form>
           ) : (
             <>
-              <div className="text-[12px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-sm text-[var(--mio-text-muted)]">
                 为防止设备 API 令牌泄漏导致账号被夺权，查看或修改安全设置需单独校验管理员账号密码（仅保留 15 分钟内存态，切节点即清空）。
               </div>
               <form
@@ -517,7 +517,7 @@ export function SecuritySection() {
                   </>
                 )}
                 {unlockErr && (
-                  <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+                  <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
                     {unlockErr}
                   </div>
                 )}

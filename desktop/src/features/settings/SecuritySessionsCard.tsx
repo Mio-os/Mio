@@ -77,7 +77,7 @@ export function SecuritySessionsCard({
         }
         bodyClassName="flex flex-col gap-3"
       >
-        <div className="text-[12px] text-[var(--mio-text-muted)]">
+        <div className="text-mio-sm text-[var(--mio-text-muted)]">
           会话哈希持久化保存在服务端 `auth.db`，服务重启不会掉线；发现陌生设备可立即单独踢下线。
         </div>
 
@@ -89,12 +89,12 @@ export function SecuritySessionsCard({
               <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                    <span className="truncate text-mio-base font-medium text-[var(--mio-text)]">
                       {s.label}
                     </span>
                     {s.current && <Badge tone="accent">当前会话</Badge>}
                   </div>
-                  <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+                  <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
                     IP: {s.ipAddr} · 最近活跃：{formatTs(s.lastSeenAt)} · 过期：{formatTs(s.expiresAt)}
                   </div>
                 </div>

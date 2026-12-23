@@ -211,7 +211,7 @@ export function LiveFlowBoard({
         if ((e.target as HTMLElement).dataset.canvasBg === "true") onSelect(null);
       }}
       data-canvas-bg="true"
-      slot="card" className={`mio-flow-dot-grid relative min-h-0 flex-1 overflow-hidden rounded-[16px] ${
+      slot="card" className={`mio-flow-dot-grid relative min-h-0 flex-1 overflow-hidden rounded-mio-lg ${
         dragging ? "cursor-grabbing" : "cursor-grab"
       }`}
     >
@@ -357,7 +357,7 @@ export function LiveFlowBoard({
       </div>
 
       {/* 左下角：轻量色标图例 */}
-      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-[10.5px] text-[var(--mio-text-muted)]">
+      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-mio-2xs text-[var(--mio-text-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-thinking)]" />
           思考轨
@@ -396,7 +396,7 @@ export function LiveFlowBoard({
           type="button"
           onClick={() => fitToViewport(true)}
           title="复位并自适应居中画布"
-          className="mio-pressable cursor-pointer rounded-full px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]"
+          className="mio-pressable cursor-pointer rounded-full px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]"
         >
           {Math.round(zoom * 100)}%
         </button>

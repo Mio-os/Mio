@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Desktop/Web 与 Android 全业务功能、19 项 `nodeCapabilities` 门控、渲染引擎与宿主能力的权威对齐与差异矩阵
+> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：Desktop/Web 与 Android 全业务功能、19 项 `nodeCapabilities` 门控、渲染引擎与宿主能力的权威对齐与差异矩阵
 
 # Desktop ↔ Android 全功能与能力对齐矩阵
 
@@ -36,8 +36,8 @@
 
 | 能力域 | Android 实现 | Desktop / Web 实现 | 分类 |
 |---|---|---|---|
-| **主聊天列表方向与气泡原则** | 永远正向列表 + 一条消息一气泡 + 用户气泡底边贴顶阶段锚定 | 同上（移植 Android `FollowState` 28px/12px 滞回 + `TopStageAnchor` + `use-stick-to-bottom`） | 已对齐 |
-| **思考/工具/钩子过程呈现** | Muse 极简胶囊 `TurnProcessPill` + 两档底抽屉 `ProcessExecutionSheet`（50%→95%）+ 连续助手消息 `CardGroup` 圆角融合 | 气泡内联折叠行 `ProcessFoldRow.tsx` + 统一圆角 `MessageBubble.tsx`（**无 Muse 底抽屉，无 `CardGroup` 融合**） | **刻意平台差异**（大屏内联直读 vs 移动端省空间底抽屉） |
+| **主聊天列表方向与列表项契约** | 永远正向列表 + 单消息单列表项（禁拆多行，按 Turn 聚合单头像与事件分流）+ 用户气泡底边贴顶阶段锚定 + `ViewportClampedGlassSurface` 视口钳制 | 同上（移植 Android `FollowState` 28px/12px 滞回 + `TopStageAnchor` + `use-stick-to-bottom` + `turnGrouping.ts` 历史前缀零重读） | 已对齐 |
+| **思考/工具/钩子与多气泡回合呈现** | 回合顶栏右侧胶囊 `TurnProcessPill` + 两档底抽屉 `ProcessExecutionSheet`（50%→95%，折入 `GOAL`/`SAME_RUN` 回执）+ 同回合多段正文气泡 `CardGroup` 圆角融合 + 底部 `DeliverableBar` + `Summary` 免气泡壳 | 气泡内无框透明折叠时间线 `ProcessFoldRow.tsx` + 独立圆角 `MessageBubble.tsx` + `EventTriggerCard.tsx`（**无底抽屉，无多气泡 `CardGroup` 融合**） | **刻意平台差异**（大屏内联直读 vs 移动端省空间底抽屉） |
 | **工具 10 态与流式入参** | 全部 10 态 + 实时字节计数 + 流中即展开 | 全部 10 态 + 实时字节计数 + 流中即展开 | 已对齐 |
 | **Markdown / 代码 / 数学渲染** | `client/contentui` 自研 AST 4 路径编译器 + `.mdpack` v5 二进制缓存 + `SettledProse` / `VirtualizedMarkdownColumn` | `isPlainProseText` 快路径 + `streamdown ^2.8.2` + `mioSlimShikiPlugin`（48 语言/2 主题）+ KaTeX | **刻意平台差异**（原生 Compose vs Web DOM） |
 | **流式出字平滑** | `AdaptiveDeltaDepot`（储煤仓 16ms/50ms EMA 追赶 + 滑动无损暂存） | React 批处理 + `PartPatch` 差量应用 | 刻意差异 |

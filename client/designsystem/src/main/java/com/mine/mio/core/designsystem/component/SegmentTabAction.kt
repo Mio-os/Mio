@@ -22,6 +22,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.mioBorders
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
 private val SegmentTabActionIconSize = 20.dp
@@ -70,7 +71,7 @@ fun SegmentTabAction(
                 if (spinning) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(SegmentTabActionIconSize),
-                        strokeWidth = 2.dp,
+                        strokeWidth = MaterialTheme.mioBorders.strong,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {

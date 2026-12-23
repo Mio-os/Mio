@@ -40,6 +40,7 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.LocalListAnchor
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 摘要卡私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；与思考卡同族）
 private val SummaryCardShape = RoundedCornerShape(16.dp)
@@ -139,7 +140,7 @@ private fun SummaryHeaderRow(
                     .padding(end = SummaryIconGap)
                     .clip(MaterialTheme.shapes.small)
                     .clickable(onClick = onUnfold)
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
             )
         }
         Text(

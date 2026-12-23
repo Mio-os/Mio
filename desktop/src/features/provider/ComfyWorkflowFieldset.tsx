@@ -119,7 +119,7 @@ export function ComfyWorkflowFieldset({
   return (
     <Surface slot="inset" radius="md" className="flex flex-col gap-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[12px] font-medium text-[var(--mio-text)]">{title}</span>
+        <span className="text-mio-sm font-medium text-[var(--mio-text)]">{title}</span>
         <div className="flex items-center gap-1.5">
           {showFetchDefinitions && (
             <Button variant="secondary" disabled={disabled} onClick={() => void handleFetchDefs()}>
@@ -137,9 +137,9 @@ export function ComfyWorkflowFieldset({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         mono
-        className="text-[11.5px]"
+        className="text-mio-xs"
       />
-      {msg && <div className="text-[11.5px] text-[var(--mio-accent)]">{msg}</div>}
+      {msg && <div className="text-mio-xs text-[var(--mio-accent)]">{msg}</div>}
     </Surface>
   );
 }

@@ -44,6 +44,7 @@ private val ImageBlockInnerPadding = 8.dp
 private val ImageBlockInnerCorner = 10.dp
 private val ImageBlockMinHeight = 72.dp
 private val ImageBlockMaxHeight = 420.dp
+private val ImageBlockMinSafeWidth = 1.dp
 private val ImageBlockErrorIconSize = 40.dp
 private const val ImageBlockDefaultPlaceholderAspect = 1.6f
 private const val ImageBlockHeightAnimMillis = 220
@@ -62,7 +63,7 @@ internal fun computeMarkdownImageGeometry(
     aspectRatio: Float?,
     maxHeight: Dp = ImageBlockMaxHeight,
 ): MarkdownImageBoxGeometry {
-    val safeWidth = availableWidth.coerceAtLeast(1.dp)
+    val safeWidth = availableWidth.coerceAtLeast(ImageBlockMinSafeWidth)
     if (aspectRatio == null || !aspectRatio.isFinite() || aspectRatio <= 0f) {
         val placeholder = (safeWidth / ImageBlockDefaultPlaceholderAspect).coerceIn(ImageBlockMinHeight, maxHeight)
         return MarkdownImageBoxGeometry(height = placeholder, cropped = false)

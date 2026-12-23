@@ -309,7 +309,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-[var(--mio-text-muted)]">
+      <div className="flex items-center justify-center gap-2 py-12 text-mio-base text-[var(--mio-text-muted)]">
         <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
         <span>正在加载插件界面…</span>
       </div>
@@ -317,7 +317,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
   }
   if (error) {
     return (
-      <div className="rounded-[12px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--mio-danger)]">
+      <div className="rounded-mio-md border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-danger)]">
         {error}
       </div>
     );
@@ -330,7 +330,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
       title={pluginName}
       sandbox="allow-scripts allow-forms"
       srcDoc={html}
-      className="h-[460px] w-full rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]"
+      className="h-[460px] w-full rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]"
     />
   );
 }

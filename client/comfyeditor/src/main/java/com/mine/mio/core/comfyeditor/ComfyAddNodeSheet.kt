@@ -44,6 +44,9 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val CatalogCardBorderWidth = 0.8.dp
 
 private val CatalogCardCorner = 12.dp
 private val CatalogListMaxHeight = 420.dp
@@ -136,14 +139,14 @@ private fun AddNodeCard(item: ComfyCatalogItem, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick),
         shape = shape,
         color = colors.surfaceContainerLow,
-        border = BorderStroke(0.8.dp, colors.outlineVariant.copy(alpha = 0.6f)),
+        border = BorderStroke(CatalogCardBorderWidth, colors.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.compact),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs)) {
                 Text(
                     text = item.title,
                     style = MaterialTheme.typography.bodyMedium,

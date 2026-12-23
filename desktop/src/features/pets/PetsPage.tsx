@@ -154,11 +154,11 @@ export function PetsPage({ visible = true }: PetsPageProps) {
 
           {tab === "stage" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
-              <Surface slot="card" className="flex flex-col gap-4 rounded-[15px] p-5">
+              <Surface slot="card" className="flex flex-col gap-4 rounded-mio-lg p-5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">当前动画包</div>
-                    <div className="mio-ink-heading truncate text-[16px] font-semibold">
+                    <div className="text-mio-xs text-[var(--mio-text-muted)]">当前动画包</div>
+                    <div className="mio-ink-heading truncate text-mio-lg font-semibold">
                       {pet.loadedPack?.entry.name ?? "Mio 小团子"}
                     </div>
                   </div>
@@ -188,26 +188,26 @@ export function PetsPage({ visible = true }: PetsPageProps) {
               <div className="flex flex-col gap-5">
                 <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-2 pt-1">
                   <div>
-                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">运行状态</div>
-                    <div className="mio-ink-metric mt-0.5 text-[22px] font-semibold">
+                    <div className="text-mio-xs text-[var(--mio-text-muted)]">运行状态</div>
+                    <div className="mio-ink-metric mt-0.5 text-mio-xl font-semibold">
                       {pet.running ? "运行中" : "已休眠"}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">可用动作</div>
-                    <div className="mio-ink-metric mt-0.5 font-mono text-[22px] font-semibold">
+                    <div className="text-mio-xs text-[var(--mio-text-muted)]">可用动作</div>
+                    <div className="mio-ink-metric mt-0.5 font-mono text-mio-xl font-semibold">
                       {pet.loadedPack?.entry.clipCount ?? 12}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">绑定目标</div>
-                    <div className="mt-0.5 truncate text-[15px] font-medium text-[var(--mio-text)]">
+                    <div className="text-mio-xs text-[var(--mio-text-muted)]">绑定目标</div>
+                    <div className="mt-0.5 truncate text-mio-md font-medium text-[var(--mio-text)]">
                       {bindSummary}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11.5px] text-[var(--mio-text-muted)]">显示宿主</div>
-                    <div className="mt-0.5 truncate text-[15px] font-medium text-[var(--mio-text)]">
+                    <div className="text-mio-xs text-[var(--mio-text-muted)]">显示宿主</div>
+                    <div className="mt-0.5 truncate text-mio-md font-medium text-[var(--mio-text)]">
                       {hostSummary}
                     </div>
                   </div>

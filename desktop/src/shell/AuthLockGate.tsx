@@ -364,13 +364,13 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
             </div>
 
             <div className="mt-5 flex w-full flex-1 flex-col items-center px-2 text-center">
-              <span className="max-w-full truncate text-[10px] font-medium uppercase tracking-[0.15em] text-[var(--mio-text-muted)]">
+              <span className="max-w-full truncate text-mio-2xs font-medium uppercase tracking-[0.15em] text-[var(--mio-text-muted)]">
                 {nodeName}
               </span>
-              <h1 className="mt-1.5 max-w-full truncate text-[26px] font-light leading-tight tracking-[-0.025em] text-[var(--mio-text)]">
+              <h1 className="mt-1.5 max-w-full truncate text-mio-2xl font-light leading-tight tracking-[-0.025em] text-[var(--mio-text)]">
                 {displayName}
               </h1>
-              <p className="mt-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">{clockLabel}</p>
+              <p className="mt-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">{clockLabel}</p>
             </div>
 
             <div className="mt-5 flex flex-col items-center gap-2">
@@ -379,7 +379,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                   <div
                     role="alert"
                     data-testid="lock-bootstrap-error"
-                    className="max-w-full rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-[11.5px] text-[var(--mio-danger)]"
+                    className="max-w-full rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-mio-xs text-[var(--mio-danger)]"
                   >
                     {error || "无法连接认证服务，请重试"}
                   </div>
@@ -399,7 +399,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                     <div
                       role="alert"
                       data-testid="lock-status-error"
-                      className="max-w-full rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-[11.5px] text-[var(--mio-danger)]"
+                      className="max-w-full rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-mio-xs text-[var(--mio-danger)]"
                     >
                       {error}
                     </div>
@@ -423,7 +423,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                   </button>
                 </>
               )}
-              <span className="text-[10.5px] text-[var(--mio-text-muted)]/75">安全锁屏</span>
+              <span className="text-mio-2xs text-[var(--mio-text-muted)]/75">安全锁屏</span>
             </div>
           </section>
 
@@ -447,10 +447,10 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                       )}
                     </div>
                     <div className="min-w-0">
-                      <h2 id="mio-login-title" className="truncate text-[16px] font-semibold text-[var(--mio-text)]">
+                      <h2 id="mio-login-title" className="truncate text-mio-lg font-semibold text-[var(--mio-text)]">
                         登录 {displayName}
                       </h2>
-                      <p className="truncate text-[12px] text-[var(--mio-text-muted)]">{nodeName}</p>
+                      <p className="truncate text-mio-sm text-[var(--mio-text-muted)]">{nodeName}</p>
                     </div>
                   </div>
 
@@ -470,7 +470,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
 
                 <form onSubmit={(e) => void handleLoginSubmit(e)} className="mt-5 flex flex-col gap-3.5">
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="mio-lock-username" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+                    <label htmlFor="mio-lock-username" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
                       用户名
                     </label>
                     <TextInput
@@ -484,12 +484,12 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                         if (error) useWebAuthStore.getState().clearError();
                       }}
                       placeholder="输入管理员用户名"
-                      className="h-10 rounded-[12px] px-3.5 text-[13.5px]"
+                      className="h-10 rounded-mio-md px-3.5 text-mio-base"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="mio-lock-password" className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+                    <label htmlFor="mio-lock-password" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
                       密码
                     </label>
                     <div className="relative flex items-center">
@@ -504,7 +504,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                           if (error) useWebAuthStore.getState().clearError();
                         }}
                         placeholder="输入管理员登录密码"
-                        className="h-10 rounded-[12px] pl-3.5 pr-10 text-[13.5px]"
+                        className="h-10 rounded-mio-md pl-3.5 pr-10 text-mio-base"
                       />
                       <button
                         type="button"
@@ -518,7 +518,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                     </div>
                   </div>
 
-                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-[var(--mio-text-muted)]">
+                  <label className="flex cursor-pointer items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
                     <Checkbox checked={remember} onChange={setRemember} />
                     <span>在此浏览器保持登录 30 天</span>
                   </label>
@@ -526,7 +526,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                   {(activeError || lockedOut) && (
                     <div
                       role="alert"
-                      className="rounded-[12px] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-[12px] text-[var(--mio-danger)]"
+                      className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
                     >
                       {lockedOut ? `登录尝试过于频繁，请 ${retryAfterSeconds} 秒后再试` : activeError}
                     </div>

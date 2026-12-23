@@ -34,6 +34,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val MinMinorGridStep = 10.dp
+private val MinMajorGridStep = 18.dp
+
 private val WireMainStroke = Stroke(width = 3.2f, cap = StrokeCap.Round)
 private val WireHaloStroke = Stroke(width = 5.4f, cap = StrokeCap.Round)
 private const val GridMinorStep = 24f
@@ -93,8 +96,8 @@ internal fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
         val origin = state.pan * density
         val minorStep = GridMinorStep * unit
         val majorStep = minorStep * GridMajorEvery
-        if (minorStep >= 10.dp.toPx()) drawGridLines(origin, minorStep, minorGrid, 0.7f)
-        if (majorStep >= 18.dp.toPx()) drawGridLines(origin, majorStep, majorGrid, 1.1f)
+        if (minorStep >= MinMinorGridStep.toPx()) drawGridLines(origin, minorStep, minorGrid, 0.7f)
+        if (majorStep >= MinMajorGridStep.toPx()) drawGridLines(origin, majorStep, majorGrid, 1.1f)
         withTransform({ translate(origin.x, origin.y); scale(unit, unit, Offset.Zero) }) {
             for ((title, rect) in groups) {
                 drawRoundRect(groupColor, rect.topLeft, rect.size, CornerRadius(10f))

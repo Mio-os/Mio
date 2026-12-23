@@ -151,16 +151,16 @@ export function LegacyObserverV1View({
   const phaseLabel = PHASE_LABELS[telemetry.phase] ?? telemetry.phase;
 
   return (
-    <div className="mio-scroll-reserved min-h-0 flex-1 pl-6 pr-[18px] pb-8 pt-[calc(var(--mio-top-bar-inset,54px)+18px)]">
+    <div className="mio-scroll-reserved min-h-0 flex-1 pl-6 pr-mio-xl pb-8 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-xl))]">
       <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="text-[15px] font-semibold text-[var(--mio-text)]">运行实况（兼容投影）</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 text-[12px] text-[var(--mio-text-muted)]">
+            <span className="text-mio-md font-semibold text-[var(--mio-text)]">运行实况（兼容投影）</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 text-mio-sm text-[var(--mio-text-muted)]">
               {phaseLabel}
             </span>
             {activeModel && (
-              <Surface as="span" slot="pill" className="rounded-full px-2.5 py-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              <Surface as="span" slot="pill" className="rounded-full px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                 {activeModel.name}
               </Surface>
             )}
@@ -177,7 +177,7 @@ export function LegacyObserverV1View({
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.45fr_1fr]">
           <EntityCard padding="sm" className="flex flex-col gap-3">
-            <div className="relative w-full overflow-hidden rounded-[16px] border border-[var(--mio-border)]/65 bg-[var(--mio-bg)]/70">
+            <div className="relative w-full overflow-hidden rounded-mio-lg border border-[var(--mio-border)]/65 bg-[var(--mio-bg)]/70">
               <div className="relative w-full" style={{ aspectRatio: `${CANVAS_W} / ${CANVAS_H}` }}>
                 <svg viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`} className="pointer-events-none absolute inset-0 h-full w-full">
                   {EDGE_GEOMS.map((edge) => {
@@ -224,19 +224,19 @@ export function LegacyObserverV1View({
                         top: `${(y / CANVAS_H) * 100}%`,
                         width: "18.5%",
                       }}
-                      className={`mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-[14px] px-3 py-2.5 text-left ${
+                      className={`mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-mio-lg px-3 py-2.5 text-left ${
                         selected
                           ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
                           : ""
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1.5">
-                        <span className="truncate text-[12.5px] font-semibold text-[var(--mio-text)]">
+                        <span className="truncate text-mio-sm font-semibold text-[var(--mio-text)]">
                           {meta.title}
                         </span>
                         <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(rt.status)}`} />
                       </div>
-                      <div className="mt-1 truncate text-[11px] text-[var(--mio-text-muted)]">
+                      <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
                         {rt.summary}
                       </div>
                     </Surface>

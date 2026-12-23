@@ -78,7 +78,7 @@ function AuthImageTile({
       type="button"
       slot="card"
       onClick={() => cachedUrl && onOpen(cachedUrl)}
-      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
+      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-mio-lg text-left"
     >
       <div className="relative aspect-square min-h-[120px] w-full overflow-hidden bg-[var(--mio-surface-container)]">
         {cachedUrl && !imgError ? (
@@ -89,7 +89,7 @@ function AuthImageTile({
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           />
         ) : failed || imgError ? (
-          <div className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-mio-xs text-[var(--mio-text-muted)]">
             <AppIcons.Image className="h-5 w-5 opacity-45" />
             <span>{imgError ? "图片加载或解码失败" : "加载失败"}</span>
           </div>
@@ -100,20 +100,20 @@ function AuthImageTile({
         )}
         {entry.creation && (
           <div className="absolute left-2 top-2 flex items-center gap-1">
-            <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-[10px] font-medium text-[var(--mio-text)]">
+            <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs font-medium text-[var(--mio-text)]">
               {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
             </span>
             {entry.creation.origin === "TOOLCALL" && (
-              <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+              <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                 对话
               </span>
             )}
           </div>
         )}
       </div>
-      <div className="flex flex-col gap-0.5 px-3 py-2 text-[11px] text-[var(--mio-text-muted)]">
+      <div className="flex flex-col gap-0.5 px-3 py-2 text-mio-xs text-[var(--mio-text-muted)]">
         {entry.creation?.prompt && (
-          <span className="line-clamp-2 text-[12px] text-[var(--mio-text)]">
+          <span className="line-clamp-2 break-words text-mio-sm text-[var(--mio-text)]">
             {entry.creation.prompt}
           </span>
         )}
@@ -142,28 +142,28 @@ function AuthVideoTile({
       type="button"
       slot="card"
       onClick={onOpen}
-      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-[16px] text-left"
+      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-mio-lg text-left"
     >
       <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[var(--mio-surface-container)]">
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent)] transition-transform duration-200 group-hover:scale-105">
           <AppIcons.Video className="h-5 w-5" />
         </div>
         {task.profileName && (
-          <span className="absolute left-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]">
+          <span className="absolute left-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs text-[var(--mio-text)]">
             {task.profileName}
           </span>
         )}
         {dur && (
-          <span className="absolute right-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text)]">
+          <span className="absolute right-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text)]">
             {dur}
           </span>
         )}
       </div>
       <div className="flex flex-col gap-0.5 px-3 py-2.5">
-        <div className="line-clamp-2 text-[12.5px] font-medium text-[var(--mio-text)]">
+        <div className="line-clamp-2 break-words text-mio-sm font-medium text-[var(--mio-text)]">
           {task.prompt || task.profileName || "视频作品"}
         </div>
-        <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
+        <div className="flex items-center justify-between text-mio-xs text-[var(--mio-text-muted)]">
           <span className="truncate font-mono">
             {task.width && task.height ? `${task.width}×${task.height}` : task.profileName}
           </span>
@@ -257,14 +257,14 @@ export function CreationGallery({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between px-1">
-        <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+        <span className="text-mio-base font-semibold text-[var(--mio-text)]">
           {mode === "image" ? "近期图片作品" : "已完成视频作品"}
         </span>
-        <span className="font-mono text-[12px] text-[var(--mio-text-muted)]">{count} 项</span>
+        <span className="font-mono text-mio-sm text-[var(--mio-text-muted)]">{count} 项</span>
       </div>
 
       {count === 0 ? (
-        <Surface slot="card" className="flex min-h-[248px] items-center justify-center rounded-[20px]">
+        <Surface slot="card" className="flex min-h-[248px] items-center justify-center rounded-mio-xl">
           <EmptyState size="panel" icon={mode === "image" ? "Image" : "Video"} />
         </Surface>
       ) : mode === "image" ? (
@@ -305,12 +305,12 @@ export function CreationGallery({
       <ModalDialog
         open={preview !== null}
         onClose={() => setPreviewState(null)}
-        maxWidthClass="max-w-[780px]"
+        maxWidthClass="max-w-[min(calc(100vw-var(--mio-space-2xl)),780px)]"
       >
         {preview && (
           <>
-            <div className="flex h-[52px] items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="truncate text-[14px] font-semibold text-[var(--mio-text)]">
+            <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+              <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {preview.label || "作品预览"}
               </span>
               <div className="flex shrink-0 items-center gap-1">
@@ -363,10 +363,10 @@ export function CreationGallery({
                 </IconButton>
               </div>
             </div>
-            <div className="flex max-h-[68vh] min-h-[200px] items-center justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
+            <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
               {preview.kind === "image" ? (
                 lightboxImgError ? (
-                  <div className="flex min-h-[200px] w-full flex-col items-center justify-center gap-2 py-10 text-[13px] text-[var(--mio-text-muted)]">
+                  <div className="my-auto flex min-h-[200px] w-full flex-col items-center justify-center gap-2 py-10 text-mio-base text-[var(--mio-text-muted)]">
                     <AppIcons.Image className="h-7 w-7 opacity-45" />
                     <span>图片加载或解码失败</span>
                   </div>
@@ -375,11 +375,11 @@ export function CreationGallery({
                     src={preview.url}
                     alt="作品大图"
                     onError={() => setLightboxImgError(true)}
-                    className="max-h-[62vh] max-w-full rounded-[12px] object-contain"
+                    className="max-h-full max-w-full rounded-mio-md object-contain"
                   />
                 )
               ) : preview.loading ? (
-                <div className="flex items-center gap-2 py-16 text-[13px] text-[var(--mio-text-muted)]">
+                <div className="my-auto flex items-center gap-2 py-16 text-mio-base text-[var(--mio-text-muted)]">
                   <AppIcons.Loading className="h-5 w-5 animate-spin" />
                   <span>正在加载视频流…</span>
                 </div>
@@ -388,21 +388,21 @@ export function CreationGallery({
                   src={preview.url}
                   controls
                   autoPlay
-                  className="max-h-[62vh] max-w-full rounded-[12px]"
+                  className="max-h-full max-w-full rounded-mio-md object-contain"
                 />
               ) : (
-                <div className="py-16 text-[13px] text-[var(--mio-danger)]">视频加载失败</div>
+                <div className="my-auto py-16 text-mio-base text-[var(--mio-danger)]">视频加载失败</div>
               )}
             </div>
             {(imageInfo || effectivePrompt) && (
-              <div className="flex flex-col gap-1.5 border-t border-[var(--mio-border)]/70 px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
+              <div className="flex max-h-[min(160px,32dvh)] shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-[var(--mio-border)]/70 px-5 py-3 text-mio-sm text-[var(--mio-text-muted)]">
                 {effectivePrompt && (
-                  <div className="select-text text-[12.5px] text-[var(--mio-text)]">
+                  <div className="select-text break-words text-mio-sm text-[var(--mio-text)]">
                     {effectivePrompt}
                   </div>
                 )}
                 {imageInfo && (
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-mio-xs">
                     {imageInfo.width && imageInfo.height && (
                       <span>
                         {imageInfo.width}×{imageInfo.height}

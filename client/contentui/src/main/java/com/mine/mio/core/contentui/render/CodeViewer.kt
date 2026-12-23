@@ -46,6 +46,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.R
+import com.mine.mio.core.designsystem.theme.mioIcons
 
 // 完整代码查看器（2026-11-08 预览方案 P0）：>50 行代码块的全屏阅读面——
 // 行号 + 语法高亮 + 复制全部 + 独立纵横滚动；壳走 FoldedBoxDialog 槽（独立窗口恒颗粒，ui-rules §3.11）。
@@ -141,7 +142,7 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
                 imageVector = AppIcons.Chat_CopyOutline,
                 contentDescription = stringResource(R.string.chat_copy),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(MaterialTheme.mioIcons.md),
             )
         }
         IconButton(onClick = onDismiss) {
@@ -149,7 +150,7 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
                 imageVector = AppIcons.Close,
                 contentDescription = stringResource(R.string.chat_subagent_close),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(MaterialTheme.mioIcons.md),
             )
         }
     }

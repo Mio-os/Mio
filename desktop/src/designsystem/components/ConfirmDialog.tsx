@@ -60,21 +60,21 @@ export function ConfirmDialog({
   }
 
   return (
-    <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[400px]">
-      <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-        <span className="truncate text-[14.5px] font-semibold text-[var(--mio-text)]">{title}</span>
+    <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[var(--mio-dialog-w-sm)]">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">{title}</span>
         <IconButton label="关闭" size="sm" onClick={onClose}>
           <AppIcons.Close className="h-4 w-4" />
         </IconButton>
       </div>
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
         {description && (
-          <div className="text-[13px] leading-relaxed text-[var(--mio-text-muted)]">
+          <div className="text-mio-base leading-relaxed text-[var(--mio-text-muted)]">
             {description}
           </div>
         )}
         {errorText && (
-          <div className="rounded-lg border border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+          <div className="rounded-lg border border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
             {errorText}
           </div>
         )}

@@ -12,6 +12,32 @@ const val VirtualizeMinComplexityWeight = 40
 const val VirtualizeMinViewportHeightRatio = 1.5f
 internal const val DefaultFallbackViewportPx = 1600f
 
+private val EstimateDividerHeight = 1.dp
+private val EstimateProseLineHeight = 22.sp
+private val EstimateHeadingLineHeight = 24.sp
+private val EstimateCodeLineHeight = 16.sp
+private val EstimateH1Pad = 24.dp
+private val EstimateH2Pad = 20.dp
+private val EstimateH3Pad = 16.dp
+private val EstimateH4Pad = 12.dp
+private val EstimateHeadingBlockPad = 6.dp
+private val EstimateProseMinHeight = 16.dp
+private val EstimateCodePad = 20.dp
+private val EstimateCodeFooterHeight = 36.dp
+private val EstimateCodeMinHeight = 40.dp
+private val EstimateListIndent = 20.dp
+private val EstimateListItemGap = 4.dp
+private val EstimateListMinHeight = 24.dp
+private val EstimateQuoteIndent = 16.dp
+private val EstimateQuotePad = 8.dp
+private val EstimateQuoteMinHeight = 28.dp
+private val EstimateRuleHeight = 16.dp
+private val EstimateImageHeight = 180.dp
+private val EstimateDetailsHeaderHeight = 36.dp
+private val EstimateStyledContainerPad = 8.dp
+private val EstimateStyledContainerMinHeight = 24.dp
+private val EstimateMathMinHeight = 56.dp
+
 /**
  * Post-batching complexity weight for virtualization threshold evaluation.
  * Heavy leaves (tables, code fences, math, media, unbatched containers) carry higher weights than
@@ -138,11 +164,11 @@ private fun estimateFlattenedEntriesHeightPx(
         val availDp = (safeWidthDp - entry.contentStartDp).coerceAtLeast(80f)
         val charsPerLine = (availDp / 9f).coerceAtLeast(12f)
         sum += when (entry) {
-            is FlattenedProseEntry.Divider -> 1.dp.roundToPx().coerceAtLeast(1)
+            is FlattenedProseEntry.Divider -> EstimateDividerHeight.roundToPx().coerceAtLeast(1)
             is FlattenedProseEntry.Text -> {
                 val bulletPenalty = if (entry.bullet != null) 3 else 0
                 val lines = ceil((entry.charCount + bulletPenalty) / charsPerLine).toInt().coerceAtLeast(1)
-                (lines * 22.sp.toPx()).roundToInt()
+                (lines * EstimateProseLineHeight.toPx()).roundToInt()
             }
             is FlattenedProseEntry.Heading -> {
                 val scale = when (entry.level) {
@@ -154,16 +180,16 @@ private fun estimateFlattenedEntriesHeightPx(
                 val effChars = (charsPerLine / scale).coerceAtLeast(10f)
                 val lines = ceil(entry.charCount / effChars).toInt().coerceAtLeast(1)
                 val vPad = when (entry.level) {
-                    1 -> 24.dp.toPx()
-                    2 -> 20.dp.toPx()
-                    3 -> 16.dp.toPx()
-                    else -> 12.dp.toPx()
+                    1 -> EstimateH1Pad.toPx()
+                    2 -> EstimateH2Pad.toPx()
+                    3 -> EstimateH3Pad.toPx()
+                    else -> EstimateH4Pad.toPx()
                 }
-                (lines * 24.sp.toPx() * scale + vPad).roundToInt()
+                (lines * EstimateHeadingLineHeight.toPx() * scale + vPad).roundToInt()
             }
         }
     }
-    sum.coerceAtLeast(16.dp.roundToPx())
+    sum.coerceAtLeast(EstimateProseMinHeight.roundToPx())
 }
 
 internal fun estimateDocumentBlockHeightPx(
@@ -179,15 +205,15 @@ internal fun estimateDocumentBlockHeightPx(
             val lines = codeSource?.previewLines?.lineCount
                 ?: (block.code.count { it == '\n' } + 1).coerceAtMost(CodePreviewLines)
             val exceeds = codeSource?.exceedsPreview ?: (lines >= CodePreviewLines)
-            val linePx = 16.sp.toPx()
-            val padPx = 20.dp.toPx()
-            val footerPx = if (exceeds) 36.dp.toPx() else 0f
-            (lines * linePx + padPx + footerPx).roundToInt().coerceAtLeast(40.dp.toPx().roundToInt())
+            val linePx = EstimateCodeLineHeight.toPx()
+            val padPx = EstimateCodePad.toPx()
+            val footerPx = if (exceeds) EstimateCodeFooterHeight.toPx() else 0f
+            (lines * linePx + padPx + footerPx).roundToInt().coerceAtLeast(EstimateCodeMinHeight.toPx().roundToInt())
         }
         is DocumentBlock.Paragraph -> {
             val chars = estimateInlineChars(block.inlines, charsPerLine)
             val lines = ceil(chars / charsPerLine).toInt().coerceAtLeast(1)
-            (lines * 22.sp.toPx()).roundToInt()
+            (lines * EstimateProseLineHeight.toPx()).roundToInt()
         }
         is DocumentBlock.Heading -> {
             val scale = when (block.level) {
@@ -199,11 +225,11 @@ internal fun estimateDocumentBlockHeightPx(
             val effectiveCharsPerLine = (charsPerLine / scale).coerceAtLeast(10f)
             val chars = estimateInlineChars(block.inlines, effectiveCharsPerLine)
             val lines = ceil(chars / effectiveCharsPerLine).toInt().coerceAtLeast(1)
-            (lines * 24.sp.toPx() * scale + 6.dp.toPx()).roundToInt()
+            (lines * EstimateHeadingLineHeight.toPx() * scale + EstimateHeadingBlockPad.toPx()).roundToInt()
         }
         is DocumentBlock.ListBlock -> {
-            val innerWidth = (widthPx - 20.dp.toPx().roundToInt()).coerceAtLeast(120)
-            val itemGap = 4.dp.toPx().roundToInt()
+            val innerWidth = (widthPx - EstimateListIndent.toPx().roundToInt()).coerceAtLeast(120)
+            val itemGap = EstimateListItemGap.toPx().roundToInt()
             var sum = 0
             for (i in block.items.indices) {
                 for (child in block.items[i].blocks) {
@@ -211,36 +237,36 @@ internal fun estimateDocumentBlockHeightPx(
                 }
                 if (i < block.items.lastIndex) sum += itemGap
             }
-            sum.coerceAtLeast(24.dp.toPx().roundToInt())
+            sum.coerceAtLeast(EstimateListMinHeight.toPx().roundToInt())
         }
         is DocumentBlock.Blockquote -> {
-            val innerWidth = (widthPx - 16.dp.toPx().roundToInt()).coerceAtLeast(120)
-            var sum = 8.dp.toPx().roundToInt()
+            val innerWidth = (widthPx - EstimateQuoteIndent.toPx().roundToInt()).coerceAtLeast(120)
+            var sum = EstimateQuotePad.toPx().roundToInt()
             for (child in block.children) {
                 sum += estimateDocumentBlockHeightPx(child, null, innerWidth, density)
             }
-            sum.coerceAtLeast(28.dp.toPx().roundToInt())
+            sum.coerceAtLeast(EstimateQuoteMinHeight.toPx().roundToInt())
         }
         is DocumentBlock.Table -> estimateTableHeightPx(block, widthPx, density)
-        is DocumentBlock.ThematicBreak -> 16.dp.toPx().roundToInt()
+        is DocumentBlock.ThematicBreak -> EstimateRuleHeight.toPx().roundToInt()
         is DocumentBlock.MathBlock -> estimateMathBlockHeightPx(block.latex, density)
-        is DocumentBlock.ImageBlock -> 180.dp.toPx().roundToInt()
+        is DocumentBlock.ImageBlock -> EstimateImageHeight.toPx().roundToInt()
         is DocumentBlock.SvgBlock -> (if (block.heightDp > 0f) block.heightDp else 140f).dp.toPx().roundToInt()
         is DocumentBlock.Details -> {
-            val header = 36.dp.toPx().roundToInt()
+            val header = EstimateDetailsHeaderHeight.toPx().roundToInt()
             if (!block.openByDefault) header
             else header + block.children.sumOf { estimateDocumentBlockHeightPx(it, null, widthPx, density) }
         }
         is DocumentBlock.StyledContainer -> {
-            val pad = 8.dp.toPx().roundToInt()
+            val pad = EstimateStyledContainerPad.toPx().roundToInt()
             (pad + block.children.sumOf { estimateDocumentBlockHeightPx(it, null, widthPx, density) })
-                .coerceAtLeast(24.dp.toPx().roundToInt())
+                .coerceAtLeast(EstimateStyledContainerMinHeight.toPx().roundToInt())
         }
     }
 }
 
 internal fun estimateMathBlockHeightPx(latex: String, density: Density): Int = with(density) {
-    if (latex.isBlank()) return 56.dp.toPx().roundToInt()
+    if (latex.isBlank()) return EstimateMathMinHeight.toPx().roundToInt()
     var rowBreaks = 0
     var idx = latex.indexOf("\\\\")
     while (idx >= 0) {
@@ -263,12 +289,12 @@ internal fun estimateMathBlockHeightPx(latex: String, density: Density): Int = w
         latex.contains("\\prod")
     val rows = (rowBreaks + 1).coerceAtLeast(if (hasMultilineEnv) 2 else 1)
     if (rows == 1 && !hasTallOps) {
-        return 56.dp.toPx().roundToInt()
+        return EstimateMathMinHeight.toPx().roundToInt()
     }
     val perRowDp = if (hasTallOps) 38f else 30f
     val envMarginDp = if (hasMultilineEnv) 18f else 12f
     val padDp = 16f
-    (rows * perRowDp + envMarginDp + padDp).dp.toPx().roundToInt().coerceAtLeast(56.dp.toPx().roundToInt())
+    (rows * perRowDp + envMarginDp + padDp).dp.toPx().roundToInt().coerceAtLeast(EstimateMathMinHeight.toPx().roundToInt())
 }
 
 private fun estimateInlineChars(inlines: List<InlineNode>, charsPerLine: Float): Int {

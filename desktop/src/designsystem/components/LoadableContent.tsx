@@ -9,7 +9,7 @@ export interface ShimmerBoxProps {
 }
 
 /** 统一骨架屏微光占位原语（对齐安卓 `ShimmerBox.kt`，服从 `prefers-reduced-motion`）。 */
-export function ShimmerBox({ className = "h-4 w-full rounded-[8px]" }: ShimmerBoxProps) {
+export function ShimmerBox({ className = "h-4 w-full rounded-mio-sm" }: ShimmerBoxProps) {
   return <div aria-hidden="true" className={`mio-shimmer ${className}`.trim()} />;
 }
 
@@ -52,9 +52,9 @@ export function LoadableContent({
       <div role="status" aria-busy="true" aria-label="加载中" className={className}>
         {skeleton ?? (
           <div className="flex flex-col gap-2.5 p-2">
-            <ShimmerBox className="h-4 w-2/5 rounded-[7px]" />
-            <ShimmerBox className="h-10 w-full rounded-[10px]" />
-            <ShimmerBox className="h-10 w-5/6 rounded-[10px]" />
+            <ShimmerBox className="h-4 w-2/5 rounded-mio-xs" />
+            <ShimmerBox className="h-10 w-full rounded-mio-sm" />
+            <ShimmerBox className="h-10 w-5/6 rounded-mio-sm" />
           </div>
         )}
       </div>
@@ -68,7 +68,7 @@ export function LoadableContent({
         className={`flex flex-col items-center justify-center gap-2.5 px-4 py-6 text-center ${className}`.trim()}
       >
         <AppIcons.WorkenvInfo className="h-5 w-5 text-[var(--mio-danger)]" />
-        <p className="m-0 max-w-[360px] text-[12.5px] leading-relaxed text-[var(--mio-danger)]">
+        <p className="m-0 max-w-[var(--mio-popover-w-lg)] text-mio-sm leading-relaxed text-[var(--mio-danger)]">
           {error}
         </p>
         {onRetry && (

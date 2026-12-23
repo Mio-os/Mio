@@ -41,7 +41,7 @@ interface MessageTimelineProps {
 
 /**
  * 桌面端主聊天单轨时间线视图壳：
- * - 正向列表 + 一条消息一个完整气泡；
+ * - 正向列表 + 单消息单列表项（按 Turn 聚合单头像、分流 EventTriggerCard，历史切片 Turn 元信息零重读）；
  * - 滚动物理引擎与防跳约束收口至 `useTimelineScroll`（Vercel `use-stick-to-bottom` + 安卓 `FollowState`/`TopStageAnchor`/`SavedScroll`）。
  */
 export function MessageTimeline({
@@ -257,12 +257,12 @@ export function MessageTimeline({
 
   return (
     <ListAnchorProvider value={scroll.anchorActions}>
-      <div className="relative flex h-full w-full flex-col pt-[var(--mio-top-bar-inset,54px)]">
+      <div className="relative flex h-full w-full flex-col pt-[var(--mio-top-bar-inset)]">
         {showTopFadeOverlay && (
           <div
             aria-hidden="true"
             style={topFadeStyle}
-            className="mio-scroll-top-fade-overlay pointer-events-none absolute left-0 right-[6px] top-[var(--mio-top-bar-inset,54px)] z-10 h-[14px]"
+            className="mio-scroll-top-fade-overlay pointer-events-none absolute left-0 z-10"
           />
         )}
         <div
@@ -270,7 +270,7 @@ export function MessageTimeline({
           onScroll={scroll.handleScroll}
           onWheel={scroll.handleWheel}
           style={{ paddingBottom: `${bottomInset}px` }}
-          className="mio-scroll-reserved min-h-0 flex-1 pl-4 pr-[10px] pt-4 sm:pl-6 sm:pr-[18px]"
+          className="mio-scroll-reserved min-h-0 flex-1 pl-4 pr-mio-compact pt-4 sm:pl-6 sm:pr-mio-xl"
         >
           <div
             ref={scroll.setContentNode}
@@ -283,7 +283,7 @@ export function MessageTimeline({
                   type="button"
                   slot="pill"
                   onClick={scroll.loadOlderWindow}
-                  className="mio-tactile cursor-pointer rounded-full px-3.5 py-1 text-[12px] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                  className="mio-tactile cursor-pointer rounded-full px-3.5 py-1 text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                 >
                   加载更早消息（剩余 {scroll.hiddenOlderCount} 条）
                 </Surface>
@@ -348,7 +348,7 @@ export function MessageTimeline({
             })}
 
             {sessionBusy && !liveReply && (
-              <div className="flex select-none items-center gap-2 px-1 py-2.5 text-[12.5px] font-medium text-[var(--mio-accent)]">
+              <div className="flex select-none items-center gap-2 px-1 py-2.5 text-mio-sm font-medium text-[var(--mio-accent)]">
                 <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin" />
                 <span className="truncate">
                   {liveView?.retry

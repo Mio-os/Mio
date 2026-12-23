@@ -24,6 +24,7 @@ import org.intellij.markdown.parser.MarkdownParser
 import java.net.URI
 
 private const val TAG = "MioMarkdown"
+private val DefaultInlineMathFontSize = 16.sp
 
 internal fun AnnotatedString.Builder.appendMathInline(
     latex: String,
@@ -39,7 +40,7 @@ internal fun AnnotatedString.Builder.appendMathInline(
         return
     }
     // 占位与实际渲染同源测量（引擎内置 LRU 缓存）；预估字号与正文一致，高瘦公式（分式/根号）不溢出
-    val resolvedFont = textStyle.fontSize.takeOrElse { 16.sp }
+    val resolvedFont = textStyle.fontSize.takeOrElse { DefaultInlineMathFontSize }
     val content = measurer.inlineContent(latex, resolvedFont, color)
     if (content != null) {
         appendInlineContent(key, alternateText)

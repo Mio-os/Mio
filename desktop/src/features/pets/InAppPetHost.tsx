@@ -442,7 +442,7 @@ export function InAppPetHost() {
               setActionsOpen(false);
               setQuickInputOpen(false);
             }}
-            className={`pointer-events-auto absolute w-[224px] rounded-[14px] px-3 py-1.5 text-center text-[12px] leading-snug text-[var(--mio-text)] ${
+            className={`pointer-events-auto absolute w-[224px] rounded-mio-lg px-3 py-1.5 text-center text-mio-sm leading-snug text-[var(--mio-text)] ${
               snap.bubble.clickable ? "cursor-pointer" : "cursor-default"
             }`}
           >
@@ -526,7 +526,7 @@ export function InAppPetHost() {
         {menuOpen && actionsOpen && (
           <Surface
             style={{ left: actionsPos.left, top: actionsPos.top }}
-            slot="float" className="pointer-events-auto absolute flex w-[236px] flex-wrap justify-center gap-1 rounded-[16px] p-2"
+            slot="float" className="pointer-events-auto absolute flex w-[236px] flex-wrap justify-center gap-1 rounded-mio-lg p-2"
           >
             {availableClips.map((cid) => (
               <button
@@ -538,7 +538,7 @@ export function InAppPetHost() {
                   setActionsOpen(false);
                   setMenuOpen(false);
                 }}
-                className="mio-tactile h-6 cursor-pointer rounded-full bg-[var(--mio-surface-container)] px-2.5 text-[11px] text-[var(--mio-text)]"
+                className="mio-tactile h-6 cursor-pointer rounded-full bg-[var(--mio-surface-container)] px-2.5 text-mio-xs text-[var(--mio-text)]"
               >
                 {PET_CLIP_LABELS[cid]}
               </button>

@@ -85,22 +85,22 @@ export function HomeTrendChart({
   const avgY = hasAny && avgVal > 0 ? padTop + plotH * (1 - Math.min(1, avgVal / maxVal)) : null;
 
   return (
-    <Surface slot="card" className="flex flex-col justify-between gap-4 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col justify-between gap-4 rounded-mio-xl p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <AppIcons.Usage className="h-[18px] w-[18px] text-[var(--mio-accent)]" />
-          <span className="text-[14px] font-semibold text-[var(--mio-text)]">
+          <AppIcons.Usage className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />
+          <span className="text-mio-md font-semibold text-[var(--mio-text)]">
             {trendMetric === "tokens" ? "每日 Token 趋势" : "每日消息数趋势"}
           </span>
           {hasAny && (
-            <span className="font-mono text-[11px] text-[var(--mio-text-muted)]">
+            <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
               日均 {formatCompactCount(avgVal)} {trendMetric === "tokens" ? "tok" : "条"}
             </span>
           )}
         </div>
 
         {hasAny && activePoint && (
-          <div className="flex items-center gap-2 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="flex items-center gap-2 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 font-mono text-mio-xs text-[var(--mio-text-muted)]">
             <span>{shortDayLabel(activePoint.day)}</span>
             <span className="font-semibold text-[var(--mio-accent)]">
               {formatCompactCount(activeVal)} {trendMetric === "tokens" ? "tok" : "条"}
@@ -247,28 +247,28 @@ export function HomeTrendChart({
       )}
 
       {/* 底部窗口明细脚条：严格同口径聚合当前近 7/30 天窗口 */}
-      <div className="grid grid-cols-2 gap-3 border-t border-[var(--mio-border)]/65 pt-3 text-[12px] sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 border-t border-[var(--mio-border)]/65 pt-3 text-mio-sm sm:grid-cols-4">
         <div>
           <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天输入</div>
-          <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
+          <div className="mt-0.5 font-mono text-mio-base font-medium text-[var(--mio-text)]">
             {formatCompactCount(windowSummary.promptTokens)}
           </div>
         </div>
         <div>
           <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天输出</div>
-          <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
+          <div className="mt-0.5 font-mono text-mio-base font-medium text-[var(--mio-text)]">
             {formatCompactCount(windowSummary.completionTokens)}
           </div>
         </div>
         <div>
           <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天缓存</div>
-          <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
+          <div className="mt-0.5 font-mono text-mio-base font-medium text-[var(--mio-text)]">
             {formatCompactCount(windowSummary.cachedTokens)}
           </div>
         </div>
         <div>
           <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天请求</div>
-          <div className="mt-0.5 font-mono text-[13px] font-medium text-[var(--mio-text)]">
+          <div className="mt-0.5 font-mono text-mio-base font-medium text-[var(--mio-text)]">
             {formatCompactCount(windowSummary.requests)} 次
           </div>
         </div>

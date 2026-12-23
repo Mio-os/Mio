@@ -213,7 +213,7 @@ export function ChatSidebar({
               if (e.key === "Enter") commitRename(s.id);
               if (e.key === "Escape") setEditingId(null);
             }}
-            className="w-full rounded-full border border-[var(--mio-accent)]/75 bg-[var(--mio-surface)] px-3 py-[5px] text-[13px] leading-[20px] text-[var(--mio-text)] outline-none"
+            className="w-full rounded-full border border-[var(--mio-accent)]/75 bg-[var(--mio-surface)] px-3 py-mio-sm text-mio-base leading-[20px] text-[var(--mio-text)] outline-none"
           />
         ) : (
           <div
@@ -252,7 +252,7 @@ export function ChatSidebar({
               aria-current={active ? "page" : undefined}
               aria-pressed={batchMode ? checked : undefined}
               title={s.title || "新对话"}
-              className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-full py-[5.5px] text-left text-[13px] leading-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60 ${
+              className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-full py-mio-sm text-left text-mio-base leading-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60 ${
                 batchMode ? "pl-1 pr-3" : "px-3"
               } ${active ? "font-medium text-[var(--mio-text)]" : "text-[var(--mio-text)]/88"}`}
             >
@@ -322,18 +322,20 @@ export function ChatSidebar({
   return (
     <>
       <Surface
-        style={{ width: `${appliedWidth}px` }}
+        style={opaque ? { width: "100%" } : { width: `${appliedWidth}px` }}
         as="aside"
         slot={opaque ? "float" : "panel"}
         opaque={opaque}
-        className="relative z-10 flex h-full shrink-0 select-none flex-col rounded-[18px]"
+        className="relative z-10 flex h-full shrink-0 select-none flex-col rounded-mio-xl"
       >
-        <ResizeHandle
-          side="right"
-          onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
-          onReset={resetSidebarWidth}
-          onDraggingChange={onResizingChange}
-        />
+        {!opaque && (
+          <ResizeHandle
+            side="right"
+            onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
+            onReset={resetSidebarWidth}
+            onDraggingChange={onResizingChange}
+          />
+        )}
 
         {/* 1. 顶部：工作区切换头 */}
         <WorkspaceSwitcherBar
@@ -349,7 +351,7 @@ export function ChatSidebar({
 
         {/* 2. 上中：当前工作区时间线会话目录（1:1 对齐安卓：置顶 + 自然日统一主题色分区头 + 无左图标扁胶囊行） */}
         {batchMode && (
-          <div className="mx-2 mb-1 flex items-center justify-between rounded-[10px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/55 px-2.5 py-1 text-[11.5px]">
+          <div className="mx-2 mb-1 flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/55 px-2.5 py-1 text-mio-xs">
             <span className="text-[var(--mio-text-muted)]">
               已选 {selectedIds.length}/{sessions.length}
             </span>
@@ -379,7 +381,7 @@ export function ChatSidebar({
             <div className="flex flex-col gap-1">
               {groups.map((group, gi) => (
                 <div key={group.key}>
-                  <div className="flex items-center justify-between px-3 pb-1 pt-2.5 text-[12px] font-medium text-[var(--mio-accent)]">
+                  <div className="flex items-center justify-between px-3 pb-1 pt-2.5 text-mio-sm font-medium text-[var(--mio-accent)]">
                     <span>{group.label}</span>
                     {gi === 0 && (onBatchPinSessions || onBatchDeleteSessions) && !batchMode && (
                       <IconButton
@@ -402,7 +404,7 @@ export function ChatSidebar({
         </div>
 
         {batchMode && selectedIds.length > 0 && (
-          <div className="mx-2 mb-1.5 flex items-center justify-between gap-1 rounded-[11px] border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/70 px-2 py-1.5 text-[11.5px]">
+          <div className="mx-2 mb-1.5 flex items-center justify-between gap-1 rounded-mio-md border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/70 px-2 py-1.5 text-mio-xs">
             <div className="flex items-center gap-1">
               {onBatchPinSessions && (
                 <>
@@ -454,7 +456,7 @@ export function ChatSidebar({
           style={{ left: ctxMenu.x, top: ctxMenu.y }}
           onMouseDown={(e) => e.stopPropagation()}
           slot="float"
-          className={`mio-pop-in fixed ${Z_CLASS.modal} flex w-[164px] flex-col gap-0.5 rounded-[14px] p-1.5`}
+          className={`mio-pop-in fixed ${Z_CLASS.modal} flex w-[164px] flex-col gap-0.5 rounded-mio-lg p-1.5`}
         >
           {(onBatchPinSessions || onBatchDeleteSessions) && (
             <OptionRow

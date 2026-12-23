@@ -139,7 +139,7 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">
           已发现提示模板（{prompts.length}）
         </span>
         <Button size="sm" variant="secondary" disabled={loading} onClick={() => void load()}>
@@ -155,15 +155,15 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
           return (
             <div
               key={item.name}
-              className="rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+              className="rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="font-mono text-[12.5px] font-semibold text-[var(--mio-text)]">
+                  <div className="font-mono text-mio-sm font-semibold text-[var(--mio-text)]">
                     {item.name}
                   </div>
                   {item.description && (
-                    <div className="mt-0.5 text-[12px] text-[var(--mio-text-muted)]">
+                    <div className="mt-0.5 text-mio-sm text-[var(--mio-text-muted)]">
                       {item.description}
                     </div>
                   )}
@@ -228,13 +228,13 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
                     </Button>
                   </div>
                   {rendered && (
-                    <div className="flex flex-col gap-2 rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
+                    <div className="flex flex-col gap-2 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
                       {rendered.messages.map((msg, i) => (
                         <div key={i} className="flex flex-col gap-1">
                           <Badge tone="outline" mono>
                             {msg.role}
                           </Badge>
-                          <pre className="mio-scroll-hidden max-h-[200px] overflow-auto whitespace-pre-wrap break-words font-mono text-[11.5px] text-[var(--mio-text)]">
+                          <pre className="mio-scroll-hidden max-h-[200px] overflow-auto whitespace-pre-wrap break-words font-mono text-mio-xs text-[var(--mio-text)]">
                             {formatPromptContent(msg.content)}
                           </pre>
                         </div>
@@ -340,7 +340,7 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between">
-        <span className="text-[12px] text-[var(--mio-text-muted)]">
+        <span className="text-mio-sm text-[var(--mio-text-muted)]">
           已暴露资源（{resources.length}）
         </span>
         <Button size="sm" variant="secondary" disabled={loading} onClick={() => void load()}>
@@ -356,12 +356,12 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
           return (
             <div
               key={res.uri}
-              className="rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+              className="rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="text-[12.5px] font-semibold text-[var(--mio-text)]">
+                    <span className="text-mio-sm font-semibold text-[var(--mio-text)]">
                       {res.name}
                     </span>
                     {res.mimeType && (
@@ -370,11 +370,11 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
                       </Badge>
                     )}
                   </div>
-                  <div className="mt-0.5 truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                  <div className="mt-0.5 truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     {res.uri}
                   </div>
                   {res.description && (
-                    <div className="mt-1 text-[12px] text-[var(--mio-text-muted)]">
+                    <div className="mt-1 text-mio-sm text-[var(--mio-text-muted)]">
                       {res.description}
                     </div>
                   )}
@@ -389,7 +389,7 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
                 </Button>
               </div>
               {open && (
-                <pre className="mio-scroll-hidden mt-2.5 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5 font-mono text-[11.5px] text-[var(--mio-text)]">
+                <pre className="mio-scroll-hidden mt-2.5 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5 font-mono text-mio-xs text-[var(--mio-text)]">
                   {previewBody}
                 </pre>
               )}

@@ -353,7 +353,7 @@ export function PetOverlayWindowApp() {
             onClick={() => {
               if (bubble.clickable) void handleFocusMainChat();
             }}
-            className={`mb-1 max-w-[210px] rounded-[14px] px-2.5 py-1 text-center text-[11.5px] leading-snug text-[var(--mio-text)] ${
+            className={`mb-1 max-w-[210px] rounded-mio-lg px-2.5 py-1 text-center text-mio-xs leading-snug text-[var(--mio-text)] ${
               bubble.clickable ? "cursor-pointer" : "cursor-default"
             }`}
           >

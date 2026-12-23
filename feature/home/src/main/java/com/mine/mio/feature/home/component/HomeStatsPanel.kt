@@ -49,6 +49,7 @@ import com.mine.mio.feature.home.HomeRange
 import com.mine.mio.feature.home.R
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val panelGap = 12.dp
 private val rangeTrackPad = 3.dp
@@ -63,6 +64,9 @@ private val heroUnitBaseline = 5.dp
 private val splitPadH = 12.dp
 private val splitPadV = 14.dp
 private val splitDividerHeight = 28.dp
+private val StatBarTrackHeight = 6.dp
+private val StatLegendDotGap = 5.dp
+private val StatLegendDotSize = 6.dp
 private val borderWidth = 1.dp
 
 // 主页总览区：时间范围分段切换 + 紧凑 Token 主卡（含输入/输出/缓存拆分）+ 三格核心指标栏
@@ -165,7 +169,7 @@ private fun HomeTokenHero(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs),
             ) {
                 Text(
                     text = title,
@@ -200,7 +204,7 @@ private fun HomeTokenHero(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.72f))
                         .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = MaterialTheme.mioSpacing.compact, vertical = MaterialTheme.mioSpacing.xs),
                 )
             }
         }
@@ -256,10 +260,10 @@ private fun TokenCompositionBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(6.dp)
+            .height(StatBarTrackHeight)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.8f)),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         if (total > 0L) {
             if (input > 0L) {
@@ -284,15 +288,15 @@ private fun TokenSubColumn(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(StatLegendDotGap),
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .size(StatLegendDotSize)
                     .clip(CircleShape)
                     .background(dotColor),
             )
@@ -376,7 +380,7 @@ private fun CompactMetricCell(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         Text(
             text = label,

@@ -94,7 +94,7 @@ export function PreferenceChatPanel() {
           className="py-2.5"
         />
         <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-          <span className="text-[13px] font-medium text-[var(--mio-text)]">助手头标样式</span>
+          <span className="text-mio-base font-medium text-[var(--mio-text)]">助手头标样式</span>
           <SegmentedPill
             value={prefs.assistantHeaderMode}
             options={HEADER_MODE_OPTIONS}
@@ -184,8 +184,8 @@ export function PreferenceGeneralLayoutPanel() {
       <CardGroup title="通用" divided bodyClassName="flex flex-col">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">颜色模式</div>
-            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">颜色模式</div>
+            <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
               切换浅色、深色或跟随系统外观
             </div>
           </div>
@@ -198,8 +198,8 @@ export function PreferenceGeneralLayoutPanel() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">启动默认打开页面</div>
-            <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">启动默认打开页面</div>
+            <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
               冷启动桌面端时进入的首屏视图
             </div>
           </div>
@@ -242,8 +242,8 @@ export function PreferenceGeneralLayoutPanel() {
       >
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">会话侧边栏宽度</div>
-            <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">会话侧边栏宽度</div>
+            <div className="mt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
               {layout.sidebarWidth}px
             </div>
           </div>
@@ -259,8 +259,8 @@ export function PreferenceGeneralLayoutPanel() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">设置侧边栏宽度</div>
-            <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">设置侧边栏宽度</div>
+            <div className="mt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
               {layout.settingsNavWidth}px
             </div>
           </div>
@@ -276,8 +276,8 @@ export function PreferenceGeneralLayoutPanel() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">聊天内容区最大宽度</div>
-            <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">聊天内容区最大宽度</div>
+            <div className="mt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
               {layout.chatColumnWidth ? `${layout.chatColumnWidth}px` : "自适应"}
             </div>
           </div>
@@ -293,10 +293,10 @@ export function PreferenceGeneralLayoutPanel() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
           <div>
-            <div className="text-[13px] font-medium text-[var(--mio-text)]">
+            <div className="text-mio-base font-medium text-[var(--mio-text)]">
               设置与总览页内容宽度
             </div>
-            <div className="mt-0.5 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="mt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
               {layout.pageColumnWidth ? `${layout.pageColumnWidth}px` : "自适应"}
             </div>
           </div>

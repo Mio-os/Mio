@@ -342,32 +342,32 @@ export function ComposerBar({
         />
       )}
 
-      <Surface slot="float" className="pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-[24px] p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
+      <Surface slot="float" className="pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-mio-xl p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
         {(attachments.length > 0 || uploadingCount > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
             {attachments.map((att) => (
               <Surface
                 key={att.id}
-                slot="inset" className="flex items-center gap-1.5 rounded-[12px] py-1 pl-1.5 pr-2 text-[12px]"
+                slot="inset" className="flex items-center gap-1.5 rounded-mio-md py-1 pl-1.5 pr-2 text-mio-sm"
               >
                 {att.kind === "image" ? (
                   <ImageWithFallback
                     src={att.previewUrl}
                     alt={att.name}
-                    className="h-7 w-7 rounded-[8px] object-cover"
+                    className="h-7 w-7 rounded-mio-sm object-cover"
                     fallback={
                       <span
                         role="img"
                         aria-label="图片预览失败"
                         title="图片加载或解码失败"
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
                       >
                         <AppIcons.Image className="h-3.5 w-3.5 opacity-60" />
                       </span>
                     }
                   />
                 ) : (
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-[8px] bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-mio-sm bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
                     <AppIcons.Code className="h-4 w-4" />
                   </span>
                 )}
@@ -383,7 +383,7 @@ export function ComposerBar({
               </Surface>
             ))}
             {uploadingCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+              <span className="inline-flex items-center gap-1.5 text-mio-xs text-[var(--mio-text-muted)]">
                 <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-accent)]" />
                 <span>处理附件中…</span>
               </span>
@@ -405,7 +405,7 @@ export function ComposerBar({
             }
           }}
           placeholder={generating ? "生成中，输入可排队插话…" : "输入消息…（支持粘贴图片）"}
-          className="max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-[14.5px] leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
+          className="max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-mio-md leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
         />
 
         <input
@@ -441,7 +441,7 @@ export function ComposerBar({
               data-model-trigger-mode={hasModelBrandAsset ? "bare-brand" : "single-fallback"}
               aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
               title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-              className={`mio-tactile inline-flex h-[36px] w-[36px] cursor-pointer items-center justify-center rounded-full transition-colors ${
+              className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors ${
                 hasModelBrandAsset
                   ? "mio-icon-btn text-[var(--mio-text)]"
                   : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
@@ -472,7 +472,7 @@ export function ComposerBar({
                 disabled={disabled || uploadingCount > 0}
                 onClick={() => void submit()}
                 title="加入排队队列，当前轮结束后自动发送 (Enter)"
-                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-[12px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
               >
                 <AppIcons.Send className="h-3.5 w-3.5" />
                 <span>排队</span>
@@ -493,11 +493,11 @@ export function ComposerBar({
                 }`}
               >
                 {transcribing ? (
-                  <AppIcons.Loading className="h-[18px] w-[18px] animate-spin text-[var(--mio-accent)]" />
+                  <AppIcons.Loading className="h-mio-icon-md w-mio-icon-md animate-spin text-[var(--mio-accent)]" />
                 ) : recording ? (
-                  <AppIcons.MicOff className="h-[18px] w-[18px]" />
+                  <AppIcons.MicOff className="h-mio-icon-md w-mio-icon-md" />
                 ) : (
-                  <AppIcons.Mic className="h-[18px] w-[18px]" />
+                  <AppIcons.Mic className="h-mio-icon-md w-mio-icon-md" />
                 )}
               </button>
             )}
@@ -519,7 +519,7 @@ export function ComposerBar({
                 title="停止 (Esc)"
                 className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
               >
-                <AppIcons.Stop className="h-[18px] w-[18px]" />
+                <AppIcons.Stop className="h-mio-icon-md w-mio-icon-md" />
               </button>
             ) : (
               <button

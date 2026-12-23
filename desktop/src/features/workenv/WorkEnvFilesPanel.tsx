@@ -309,8 +309,8 @@ export function WorkEnvFilesPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-[11px] border border-[var(--mio-border)]/70 px-3 py-2">
-        <div className="min-w-0 truncate font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2">
+        <div className="min-w-0 truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
           /{relPath}
           {stats ? ` · ${stats.fileCount} 文件 · ${formatBytes(stats.totalBytes)}` : ""}
         </div>
@@ -337,7 +337,7 @@ export function WorkEnvFilesPanel({
               <IconButton label="返回目录" size="sm" onClick={() => setEditingFile(null)}>
                 <AppIcons.ChevronLeft className="h-4 w-4" />
               </IconButton>
-              <span className="font-mono text-[12.5px] font-medium text-[var(--mio-text)]">
+              <span className="font-mono text-mio-sm font-medium text-[var(--mio-text)]">
                 {editingFile.relPath}
               </span>
             </div>
@@ -358,7 +358,7 @@ export function WorkEnvFilesPanel({
             rows={14}
             value={editingFile.content}
             onChange={(e) => setEditingFile({ ...editingFile, content: e.target.value })}
-            mono className="text-[12px] leading-relaxed"
+            mono className="text-mio-sm leading-relaxed"
           />
         </div>
       ) : (
@@ -413,7 +413,7 @@ export function WorkEnvFilesPanel({
           </div>
 
           {creatingKind && (
-            <div className="flex items-center gap-2 rounded-[12px] border border-[var(--mio-border)]/70 p-2.5">
+            <div className="flex items-center gap-2 rounded-mio-md border border-[var(--mio-border)]/70 p-2.5">
               <TextInput
                 autoFocus
                 value={newEntryName}
@@ -447,11 +447,11 @@ export function WorkEnvFilesPanel({
           {entries.length === 0 ? (
             <EmptyState label="暂无" className="py-8" />
           ) : (
-            <div className="divide-y divide-[var(--mio-border)]/60 rounded-[12px] border border-[var(--mio-border)]/70">
+            <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70">
               {entries.map((entry) => (
                 <div
                   key={entry.relPath}
-                  className="mio-pressable flex items-center justify-between gap-2 px-3 py-2 text-[12.5px]"
+                  className="mio-pressable flex items-center justify-between gap-2 px-3 py-2 text-mio-sm"
                 >
                   <button
                     type="button"
@@ -465,7 +465,7 @@ export function WorkEnvFilesPanel({
                     )}
                     <span className="truncate font-mono text-[var(--mio-text)]">{entry.name}</span>
                     {!entry.isDirectory && (
-                      <span className="shrink-0 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         {formatBytes(entry.sizeBytes)}
                       </span>
                     )}

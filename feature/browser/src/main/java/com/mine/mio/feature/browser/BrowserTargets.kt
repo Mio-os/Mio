@@ -47,6 +47,12 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val TargetSheetElevation = 10.dp
+private val TargetDividerThickness = 0.5.dp
+private val TargetTagPadV = 3.dp
 
 private val SheetTopCorner = 24.dp
 private val DragHandleWidth = 36.dp
@@ -77,7 +83,7 @@ internal fun BrowserTargetsSheet(
         Surface(
             shape = RoundedCornerShape(topStart = SheetTopCorner, topEnd = SheetTopCorner),
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 10.dp,
+            shadowElevation = TargetSheetElevation,
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.72f)
@@ -139,7 +145,7 @@ internal fun BrowserTargetsSheet(
                         label = { Text(stringResource(R.string.browser_loaded)) },
                     )
                 }
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                HorizontalDivider(thickness = TargetDividerThickness, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 if (items.isEmpty()) {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -156,7 +162,7 @@ internal fun BrowserTargetsSheet(
                         items(items, key = { it.id }) { item ->
                             BrowserTargetRow(item) { onSelect(item.id) }
                             HorizontalDivider(
-                                thickness = 0.5.dp,
+                                thickness = TargetDividerThickness,
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                             )
                         }
@@ -190,7 +196,7 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(MaterialTheme.mioShapes.smallCorner),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
         ) {
             Text(
@@ -198,7 +204,7 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.s, vertical = TargetTagPadV),
             )
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {

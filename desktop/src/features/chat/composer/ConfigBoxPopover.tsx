@@ -44,9 +44,9 @@ function PermissionModeIcon({ mode }: { mode: SessionPermission }) {
         ? "bg-[var(--mio-danger)]"
         : "bg-[var(--mio-surface)]";
   return (
-    <span className="relative inline-flex h-[18px] w-[18px] items-center justify-center">
+    <span className="relative inline-flex h-mio-icon-md w-mio-icon-md items-center justify-center">
       <span className={`h-[5px] w-[5px] rounded-full border border-current ${dotColor}`} />
-      <AppIcons.Permission className="absolute inset-0 h-[18px] w-[18px]" />
+      <AppIcons.Permission className="absolute inset-0 h-mio-icon-md w-mio-icon-md" />
     </span>
   );
 }
@@ -88,21 +88,21 @@ export function ConfigBoxPopover({
 
   const valueText = (text?: string) =>
     text ? (
-      <span className="max-w-[96px] truncate text-[12px] text-[var(--mio-text-muted)]">{text}</span>
+      <span className="max-w-[96px] truncate text-mio-sm text-[var(--mio-text-muted)]">{text}</span>
     ) : undefined;
 
   return (
-    <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[254px]">
+    <Popover open={open} onClose={onClose} align="right" side="bottom" widthClass="w-[var(--mio-popover-w-sm)]">
       {subPage === null && (
         <div className="flex flex-col gap-0.5 p-1">
           <OptionRow
-            leading={<AppIcons.Thinking className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.Thinking className="h-mio-icon-md w-mio-icon-md" />}
             title="思考"
             trailing={valueText(thinkingLabel)}
             onClick={() => openTab("thinking")}
           />
           <OptionRow
-            leading={<AppIcons.Tool className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.Tool className="h-mio-icon-md w-mio-icon-md" />}
             title="工具"
             trailing={valueText(toolValue)}
             onClick={() => openTab("tools")}
@@ -114,20 +114,20 @@ export function ConfigBoxPopover({
             onClick={() => setSubPage("permission")}
           />
           <OptionRow
-            leading={<AppIcons.Memory className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.Memory className="h-mio-icon-md w-mio-icon-md" />}
             title="记忆"
             trailing={valueText(workspaceName || "工作区")}
             onClick={() => openTab("memory")}
           />
           {hasActiveSession && (
             <OptionRow
-              leading={<AppIcons.Agent className="h-[18px] w-[18px]" />}
+              leading={<AppIcons.Agent className="h-mio-icon-md w-mio-icon-md" />}
               title="自动化"
               onClick={() => openTab("automation")}
             />
           )}
           <OptionRow
-            leading={<AppIcons.Layers className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.Layers className="h-mio-icon-md w-mio-icon-md" />}
             title="绑定"
             trailing={valueText(bindingSummary || "默认预设")}
             onClick={() => openTab("binding")}
@@ -137,7 +137,7 @@ export function ConfigBoxPopover({
           <div className="flex items-center justify-between gap-1 pr-1">
             <OptionRow
               className="min-w-0 flex-1"
-              leading={<AppIcons.ContextCompress className="h-[18px] w-[18px]" />}
+              leading={<AppIcons.ContextCompress className="h-mio-icon-md w-mio-icon-md" />}
               title="上下文压缩"
               onClick={() => openTab("compress")}
             />
@@ -148,7 +148,7 @@ export function ConfigBoxPopover({
                 onClose();
                 onCompressNow();
               }}
-              className="mio-tactile shrink-0 cursor-pointer rounded-[9px] px-2.5 py-1 text-[12px] font-medium text-[var(--mio-accent)] disabled:opacity-45"
+              className="mio-tactile shrink-0 cursor-pointer rounded-mio-sm px-2.5 py-1 text-mio-sm font-medium text-[var(--mio-accent)] disabled:opacity-45"
             >
               {compressing ? "压缩中…" : "立即压缩"}
             </button>
@@ -177,14 +177,14 @@ export function ConfigBoxPopover({
             );
           })}
           {permissionChallengeId && (
-            <div className="mt-1 flex items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-2.5 py-2 text-[11.5px] text-[var(--mio-danger)]">
+            <div className="mt-1 flex items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-2.5 py-2 text-mio-xs text-[var(--mio-danger)]">
               <span>切换完全放行需确认</span>
               <div className="flex shrink-0 items-center gap-1">
                 {onCancelPermission && (
                   <button
                     type="button"
                     onClick={() => onCancelPermission()}
-                    className="mio-tactile cursor-pointer rounded-[8px] border border-[var(--mio-danger)]/40 px-2 py-1 text-[11.5px] font-medium text-[var(--mio-danger)]"
+                    className="mio-tactile cursor-pointer rounded-mio-sm border border-[var(--mio-danger)]/40 px-2 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
                   >
                     取消
                   </button>
@@ -195,7 +195,7 @@ export function ConfigBoxPopover({
                     onConfirmPermission();
                     onClose();
                   }}
-                  className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-danger-fg)]"
+                  className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-danger)] px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-danger-fg)]"
                 >
                   确认
                 </button>

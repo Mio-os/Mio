@@ -9,9 +9,9 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.DocumentBlock
 import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 原生 HTML 块容器（div/section/… 及含块级子元素的自定义标签）：直接消费 DocumentBlock.StyledContainer。
 @Composable
@@ -26,7 +26,7 @@ fun HtmlBlockContainer(
     } else null
     val content: @Composable () -> Unit = {
         val align = if (htmlEnabled) block.textAlign else null
-        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m)) {
             ForEachKeyedBlock(block.children) { child ->
                 val alignedChild = if (align != null && child is DocumentBlock.Paragraph && child.textAlign == null) {
                     child.copy(textAlign = align)

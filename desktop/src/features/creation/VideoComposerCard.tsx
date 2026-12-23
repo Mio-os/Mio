@@ -123,7 +123,7 @@ export function VideoComposerCard({
   }
 
   return (
-    <Surface slot="card" className="flex flex-col gap-3.5 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col gap-3.5 rounded-mio-xl p-5">
       {needsMainPrompt && (
         <TextArea
           rows={3}
@@ -136,7 +136,7 @@ export function VideoComposerCard({
             }
           }}
           placeholder="描述你想生成的视频镜头、动作与氛围…（Ctrl+Enter 快速生成）"
-          className="min-h-[82px] py-2.5 text-[13.5px] leading-relaxed"
+          className="min-h-[82px] py-2.5 text-mio-base leading-relaxed"
         />
       )}
 
@@ -153,7 +153,7 @@ export function VideoComposerCard({
                 ? setPickerOpen(true)
                 : openSettingsSection("providers_video")
             }
-            className="mio-tactile inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-[12.5px] font-medium text-[var(--mio-text)]"
+            className="mio-tactile inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
           >
             <AppIcons.Video className="h-4 w-4 text-[var(--mio-accent)]" />
             <span className="max-w-[240px] truncate">
@@ -162,7 +162,7 @@ export function VideoComposerCard({
           </button>
 
           {activeProfile && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="flex flex-wrap items-center gap-1.5 text-mio-xs text-[var(--mio-text-muted)]">
               {activeProfile.aspectRatio && (
                 <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono">
                   {activeProfile.aspectRatio}
@@ -190,7 +190,7 @@ export function VideoComposerCard({
             <button
               type="button"
               onClick={() => openSettingsSection("providers_video")}
-              className="mio-tactile cursor-pointer text-[12px] font-medium text-[var(--mio-accent)]"
+              className="mio-tactile cursor-pointer text-mio-sm font-medium text-[var(--mio-accent)]"
             >
               前往配置视频渠道 →
             </button>
@@ -213,7 +213,7 @@ export function VideoComposerCard({
 
       {queueTasks.length > 0 && (
         <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/65 pt-3">
-          <div className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+          <div className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             任务队列（{queueTasks.length}）
           </div>
           {queueTasks.map((task) => {
@@ -222,12 +222,12 @@ export function VideoComposerCard({
             return (
               <div
                 key={task.id}
-                className="flex items-center justify-between gap-3 rounded-[12px] bg-[var(--mio-surface-container)]/65 px-3.5 py-2.5 text-[12.5px]"
+                className="flex items-center justify-between gap-3 rounded-mio-md bg-[var(--mio-surface-container)]/65 px-3.5 py-2.5 text-mio-sm"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
+                      className={`rounded-full px-2 py-0.5 text-mio-2xs font-medium ${
                         active
                           ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
                           : "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
@@ -240,7 +240,7 @@ export function VideoComposerCard({
                     </span>
                   </div>
                   {task.detail && (
-                    <div className="mt-0.5 truncate text-[11px] text-[var(--mio-text-muted)]">
+                    <div className="mt-0.5 truncate text-mio-xs text-[var(--mio-text-muted)]">
                       {task.detail}
                     </div>
                   )}
@@ -267,14 +267,14 @@ export function VideoComposerCard({
         </div>
       )}
 
-      <ModalDialog open={pickerOpen} onClose={() => setPickerOpen(false)} maxWidthClass="max-w-[460px]">
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-          <span className="text-[15px] font-semibold text-[var(--mio-text)]">选择视频渠道</span>
+      <ModalDialog open={pickerOpen} onClose={() => setPickerOpen(false)} maxWidthClass="max-w-[var(--mio-dialog-w-md)]">
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <span className="text-mio-md font-semibold text-[var(--mio-text)]">选择视频渠道</span>
           <IconButton label="关闭" size="sm" onClick={() => setPickerOpen(false)}>
             <AppIcons.Close className="h-4 w-4" />
           </IconButton>
         </div>
-        <div className="flex max-h-[68vh] flex-col gap-0.5 overflow-y-auto p-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-4">
           {videoProfiles.map((p) => {
             const active = p.id === profileId;
             return (
@@ -293,7 +293,7 @@ export function VideoComposerCard({
                   .join(" · ")}
                 subtitleMono
                 trailing={
-                  <span className="shrink-0 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                  <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     {p.protocol}
                   </span>
                 }

@@ -39,12 +39,14 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetFontGroup
 import com.mine.mio.core.designsystem.theme.PresetFontGroups
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.mioBorders
 
 // 预设字体按钮尺寸
 private val PresetFontBoxWidth = 88.dp
 private val PresetFontBoxHeight = 52.dp
 private val PresetFontBoxShape = RoundedCornerShape(12.dp)
 private val PresetFontCheckSize = 16.dp
+private val PresetFontCheckIconSize = 12.dp
 
 // 单个预设字体按钮：预览框 + 选中描边与打勾 + 字体组名
 @Composable
@@ -73,7 +75,7 @@ internal fun PresetFontButton(
                 .clip(PresetFontBoxShape)
                 .surface(solidStyle(SchemeColorSlot.SurfaceContainerHighest), PresetFontBoxShape)
                 .border(
-                    width = 2.dp,
+                    width = MaterialTheme.mioBorders.strong,
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     shape = PresetFontBoxShape,
                 ),
@@ -109,7 +111,7 @@ private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
             imageVector = AppIcons.Settings_Check,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(12.dp),
+            modifier = Modifier.size(PresetFontCheckIconSize),
         )
     }
 }

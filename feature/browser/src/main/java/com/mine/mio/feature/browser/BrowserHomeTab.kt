@@ -26,6 +26,8 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
+private val QuickLinkIconSize = 26.dp
+
 private val HomeBadgeSize = 52.dp
 private val HomeSearchHeight = 50.dp
 
@@ -53,7 +55,7 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                         Icon(
                             imageVector = AppIcons.Tool_Browser,
                             contentDescription = null,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(QuickLinkIconSize),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }

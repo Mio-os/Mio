@@ -63,7 +63,7 @@ export function WebSearchReportCard({ report }: { report: unknown }) {
   return (
     <Surface
       slot="inset"
-      className="my-2 flex flex-col gap-1.5 rounded-[12px] px-3.5 py-2.5 text-[12px]"
+      className="my-2 flex flex-col gap-1.5 rounded-mio-md px-3.5 py-2.5 text-mio-sm"
     >
       <div className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
         {normalized.running ? (
@@ -77,7 +77,7 @@ export function WebSearchReportCard({ report }: { report: unknown }) {
         </span>
       </div>
       {normalized.error && (
-        <div className="text-[11.5px] text-[var(--mio-danger)]">{normalized.error}</div>
+        <div className="text-mio-xs text-[var(--mio-danger)]">{normalized.error}</div>
       )}
       {normalized.sources.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -91,14 +91,14 @@ export function WebSearchReportCard({ report }: { report: unknown }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 title={s.url}
-                className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-accent)] underline-offset-2 hover:underline"
+                className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-mio-xs text-[var(--mio-accent)] underline-offset-2 hover:underline"
               >
                 {label}
               </a>
             ) : (
               <span
                 key={si}
-                className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-[11px] text-[var(--mio-text-muted)]"
+                className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-mio-xs text-[var(--mio-text-muted)]"
               >
                 {label}
               </span>

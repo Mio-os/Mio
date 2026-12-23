@@ -46,6 +46,7 @@ import com.mine.mio.core.domain.command.SlashCommandResult
 import com.mine.mio.core.domain.command.SlashCommandSource
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val slashPanelCorner = 20.dp
 private val slashPanelBottomGap = 6.dp
@@ -170,7 +171,7 @@ private fun SlashPopupHeader(count: Int) {
             .fillMaxWidth()
             .padding(horizontal = slashHeaderHorizontal, vertical = slashHeaderVertical),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
     ) {
         Icon(
             imageVector = AppIcons.Workenv_Shell,
@@ -237,10 +238,10 @@ private fun SlashCommandRow(
                 modifier = Modifier.size(slashBadgeIconSize),
             )
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
             ) {
                 Text(
                     text = "/${command.name}",

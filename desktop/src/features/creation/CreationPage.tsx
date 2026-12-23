@@ -90,7 +90,7 @@ export function CreationPage({ visible = true }: CreationPageProps) {
   return (
     <PageStageShell contentClassName="gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>
+          <div className="text-mio-base font-medium text-[var(--mio-text-muted)]">图片与视频创作工作台</div>
           <SegmentedPill value={mode} options={tabs} onChange={handleModeChange} size="sm" />
         </div>
         {!client ? (

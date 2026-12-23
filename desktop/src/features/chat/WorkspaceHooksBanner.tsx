@@ -25,7 +25,7 @@ interface WorkspaceHooksBannerProps {
  */
 export function WorkspaceHooksBanner({
   workspaceId,
-  topOffsetClass = "top-[calc(var(--mio-top-bar-inset,54px)+10px)]",
+  topOffsetClass = "top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))]",
 }: WorkspaceHooksBannerProps) {
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
@@ -124,7 +124,7 @@ export function WorkspaceHooksBanner({
     <>
       <Surface
         slot="float"
-        className={`pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2.5 rounded-[14px] px-3.5 py-2 text-[12.5px] ${topOffsetClass} ${
+        className={`pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2.5 rounded-mio-lg px-3.5 py-2 text-mio-sm ${topOffsetClass} ${
           tampered || hasParseError
             ? "border-[var(--mio-danger)]/45 bg-[var(--mio-danger-soft)]/90 text-[var(--mio-danger)]"
             : "border-[var(--mio-flow-wait)]/45 text-[var(--mio-text)]"
@@ -170,21 +170,21 @@ export function WorkspaceHooksBanner({
       <ModalDialog
         open={reviewOpen}
         onClose={() => !busy && setReviewOpen(false)}
-        maxWidthClass="max-w-[560px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
           <div className="flex items-center gap-2">
             <AppIcons.Permission className="h-4 w-4 text-[var(--mio-accent)]" />
-            <span className="text-[14.5px] font-semibold">审核工作区钩子 (.mio/hooks.json)</span>
+            <span className="text-mio-md font-semibold">审核工作区钩子 (.mio/hooks.json)</span>
           </div>
           <IconButton label="关闭" size="sm" onClick={() => !busy && setReviewOpen(false)}>
             <AppIcons.Close className="h-4 w-4" />
           </IconButton>
         </div>
 
-        <div className="mio-scroll-hidden flex max-h-[440px] flex-col gap-3.5 overflow-y-auto p-5 text-[12.5px]">
+        <div className="mio-scroll-hidden flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5 text-mio-sm">
           <div
-            className={`rounded-[12px] border px-3.5 py-2.5 leading-relaxed ${
+            className={`rounded-mio-md border px-3.5 py-2.5 leading-relaxed ${
               tampered
                 ? "border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 text-[var(--mio-danger)]"
                 : "border-[var(--mio-flow-wait)]/40 bg-[var(--mio-flow-wait)]/10 text-[var(--mio-text)]"
@@ -195,7 +195,7 @@ export function WorkspaceHooksBanner({
               : "零信任默认拦截：此仓库携带了 .mio/hooks.json 自动钩子。启用后，Agent 回合将在匹配事件触发时运行以下本地命令。"}
           </div>
 
-          <div className="flex flex-col gap-1 rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-[11px] text-[var(--mio-text-muted)]">
+          <div className="flex flex-col gap-1 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
             <div className="truncate">当前 SHA-256：{status.sha256 || "—"}</div>
             {tampered && (
               <div className="truncate text-[var(--mio-danger)]">
@@ -205,18 +205,18 @@ export function WorkspaceHooksBanner({
           </div>
 
           <div className="flex flex-col gap-2">
-            <div className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+            <div className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
               声明的命令规则（{status.hooks.length}）
             </div>
             {status.hooks.length === 0 ? (
-              <div className="rounded-[10px] border border-[var(--mio-hairline)] px-3 py-4 text-center text-[12px] text-[var(--mio-text-muted)]">
+              <div className="rounded-mio-sm border border-[var(--mio-hairline)] px-3 py-4 text-center text-mio-sm text-[var(--mio-text-muted)]">
                 暂无可执行规则
               </div>
             ) : (
               status.hooks.map((rule, idx) => (
                 <div
                   key={`${rule.event}-${idx}`}
-                  className="flex flex-col gap-1.5 rounded-[12px] border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+                  className="flex flex-col gap-1.5 rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
                     <Badge tone="accent" mono>
@@ -229,7 +229,7 @@ export function WorkspaceHooksBanner({
                     )}
                     <Badge tone="outline">超时 {rule.timeoutSeconds}s</Badge>
                   </div>
-                  <pre className="mio-scroll-hidden overflow-x-auto whitespace-pre-wrap break-all rounded-[8px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-2 font-mono text-[11.5px] text-[var(--mio-text)]">
+                  <pre className="mio-scroll-hidden overflow-x-auto whitespace-pre-wrap break-all rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-2 font-mono text-mio-xs text-[var(--mio-text)]">
                     {rule.command}
                   </pre>
                 </div>
@@ -238,7 +238,7 @@ export function WorkspaceHooksBanner({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-[var(--mio-border)]/70 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--mio-border)]/70 px-5 py-3.5">
           <Button disabled={busy} variant="secondary" onClick={() => setReviewOpen(false)}>
             保持拦截
           </Button>

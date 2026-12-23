@@ -224,7 +224,7 @@ export function WebSearchServiceForm({
             />
           </FieldLabel>
 
-          <div className="flex items-center justify-between rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5 text-[length:var(--mio-text-sm)]">
+          <div className="flex items-center justify-between rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5 text-[length:var(--mio-text-sm)]">
             <span className="text-[var(--mio-text)]">启用此搜索服务（配置完备后自动注入工具）</span>
             <TactileSwitch
               checked={draft.service.enabled}

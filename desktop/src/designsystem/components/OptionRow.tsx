@@ -96,7 +96,7 @@ export function OptionRow({
         )}
         <span className="min-w-0 flex-1 text-left">
           <span
-            className={`block truncate text-[13px] leading-[1.35] ${
+            className={`block truncate text-mio-base leading-[1.35] ${
               danger
                 ? "font-medium text-[var(--mio-danger)]"
                 : selected
@@ -108,7 +108,7 @@ export function OptionRow({
           </span>
           {subtitle && (
             <span
-              className={`block truncate text-[11px] leading-[1.3] text-[var(--mio-text-muted)] ${
+              className={`block truncate text-mio-xs leading-[1.3] text-[var(--mio-text-muted)] ${
                 subtitleMono ? "font-mono" : ""
               }`.trim()}
             >
@@ -153,7 +153,7 @@ export function OptionSectionHeader({
     <div
       className={`flex items-center gap-2 px-2.5 pb-1 ${
         first ? "pt-1" : "pt-2.5"
-      } text-[11px] font-semibold tracking-wide text-[var(--mio-text-muted)] ${className}`.trim()}
+      } text-mio-xs font-semibold tracking-wide text-[var(--mio-text-muted)] ${className}`.trim()}
     >
       {icon && <span className="inline-flex shrink-0 items-center justify-center">{icon}</span>}
       <span className="truncate">{label}</span>
@@ -178,7 +178,7 @@ export function MenuSubHeader({ title, onBack, className = "" }: MenuSubHeaderPr
     <button
       type="button"
       onClick={onBack}
-      className={`mio-option-row mb-0.5 px-2 py-1.5 text-[12.5px] font-semibold text-[var(--mio-text-muted)] ${className}`.trim()}
+      className={`mio-option-row mb-0.5 px-2 py-1.5 text-mio-sm font-semibold text-[var(--mio-text-muted)] ${className}`.trim()}
     >
       <AppIcons.ChevronLeft className="h-4 w-4 shrink-0" />
       <span className="truncate">{title}</span>

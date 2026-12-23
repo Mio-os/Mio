@@ -1,7 +1,4 @@
 import {
-  Children,
-  Fragment,
-  isValidElement,
   useCallback,
   useEffect,
   useId,
@@ -10,29 +7,22 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
-  type ReactElement,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { AppIcons } from "../icons/AppIcons";
 import { Z_CLASS } from "../theme/layers";
+import {
+  computeSelectMenuCoords,
+  DEFAULT_POPOVER_IDEAL_MAX_H,
+  parseSelectOptionsFromChildren,
+  type SelectMenuCoords,
+  type SelectOptionItem,
+} from "./selectUtils";
 import { Surface } from "./Surface";
 
 export type SelectVariant = "field" | "inline";
-
-export interface SelectOption {
-  value: string;
-  label: string;
-  description?: string;
-  group?: string;
-  /** 可选稳定分组键（如 providerId），确保重名分组绝不误合并 */
-  groupKey?: string;
-  /** 可选分组段头小图标 */
-  groupIcon?: ReactNode;
-  icon?: ReactNode;
-  disabled?: boolean;
-  keywords?: string;
-}
+export type SelectOption = SelectOptionItem;
 
 export interface SelectChangeEvent {
   target: { value: string; name?: string };
@@ -61,89 +51,6 @@ export interface SelectProps {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
-}
-
-const VIEWPORT_MARGIN = 12;
-const MENU_GAP = 6;
-const ESTIMATED_MENU_MAX_H = 320;
-
-function extractNodeText(node: ReactNode): string {
-  if (node == null || typeof node === "boolean") return "";
-  if (typeof node === "string" || typeof node === "number") return String(node);
-  if (Array.isArray(node)) return node.map(extractNodeText).join("");
-  if (isValidElement<{ children?: ReactNode }>(node)) {
-    return extractNodeText(node.props.children);
-  }
-  return "";
-}
-
-function parseOptionsFromChildren(children: ReactNode, group?: string): SelectOption[] {
-  const result: SelectOption[] = [];
-  Children.forEach(children, (child) => {
-    if (!isValidElement(child)) return;
-    if (child.type === Fragment) {
-      const frag = child as ReactElement<{ children?: ReactNode }>;
-      result.push(...parseOptionsFromChildren(frag.props.children, group));
-      return;
-    }
-    if (child.type === "optgroup") {
-      const optgroup = child as ReactElement<{ label?: string; children?: ReactNode }>;
-      result.push(...parseOptionsFromChildren(optgroup.props.children, optgroup.props.label));
-      return;
-    }
-    if (child.type === "option") {
-      const opt = child as ReactElement<{
-        value?: string | number;
-        disabled?: boolean;
-        children?: ReactNode;
-      }>;
-      const label = extractNodeText(opt.props.children).trim();
-      const rawValue = opt.props.value !== undefined ? String(opt.props.value) : label;
-      result.push({
-        value: rawValue,
-        label: label || rawValue,
-        group,
-        disabled: Boolean(opt.props.disabled),
-      });
-    }
-  });
-  return result;
-}
-
-interface MenuCoords {
-  top: number;
-  left: number;
-  width: number;
-  placement: "bottom" | "top";
-}
-
-function computeMenuCoords(
-  triggerRect: DOMRect,
-  align: "left" | "right",
-  minWidth: number,
-  measuredH: number,
-): MenuCoords {
-  const vw = Math.max(window.innerWidth || 1024, 320);
-  const vh = Math.max(window.innerHeight || 768, 320);
-  const width = Math.min(Math.max(triggerRect.width, minWidth), vw - VIEWPORT_MARGIN * 2);
-
-  const rawLeft = align === "right" ? triggerRect.right - width : triggerRect.left;
-  const left = Math.max(VIEWPORT_MARGIN, Math.min(rawLeft, vw - VIEWPORT_MARGIN - width));
-
-  const spaceBelow = vh - triggerRect.bottom - VIEWPORT_MARGIN - MENU_GAP;
-  const spaceAbove = triggerRect.top - VIEWPORT_MARGIN - MENU_GAP;
-  const neededH = Math.min(measuredH || ESTIMATED_MENU_MAX_H, ESTIMATED_MENU_MAX_H);
-  const openAbove = spaceBelow < neededH && spaceAbove > spaceBelow;
-
-  if (openAbove) {
-    const top = Math.max(VIEWPORT_MARGIN, triggerRect.top - MENU_GAP - Math.min(neededH, spaceAbove));
-    return { top, left, width, placement: "top" };
-  }
-  const top = Math.min(
-    vh - VIEWPORT_MARGIN - Math.min(neededH, Math.max(120, spaceBelow)),
-    triggerRect.bottom + MENU_GAP,
-  );
-  return { top: Math.max(VIEWPORT_MARGIN, top), left, width, placement: "bottom" };
 }
 
 /**
@@ -179,11 +86,12 @@ export function Select({
   const listboxId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const optionElsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
 
   const allOptions = useMemo<SelectOption[]>(
-    () => (options ? [...options] : parseOptionsFromChildren(children)),
+    () => (options ? [...options] : parseSelectOptionsFromChildren(children)),
     [options, children],
   );
 
@@ -196,11 +104,11 @@ export function Select({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [coords, setCoords] = useState<MenuCoords>({
+  const [coords, setCoords] = useState<SelectMenuCoords>({
     top: 0,
     left: 0,
     width: menuMinWidth ?? (variant === "inline" ? 240 : 200),
-    placement: "bottom",
+    placement: "bottom", maxListHeight: DEFAULT_POPOVER_IDEAL_MAX_H,
   });
 
   const resolvedAlign = align ?? (variant === "inline" ? "right" : "left");
@@ -276,9 +184,11 @@ export function Select({
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
-    const measuredH = menuRef.current?.offsetHeight ?? ESTIMATED_MENU_MAX_H;
-    setCoords(computeMenuCoords(rect, resolvedAlign, resolvedMinWidth, measuredH));
-  }, [resolvedAlign, resolvedMinWidth]);
+    const naturalContentH = listboxRef.current?.scrollHeight ?? 0;
+    setCoords(
+      computeSelectMenuCoords(rect, resolvedAlign, resolvedMinWidth, naturalContentH, showSearch),
+    );
+  }, [resolvedAlign, resolvedMinWidth, showSearch]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -456,7 +366,7 @@ export function Select({
             onKeyDown={handleKeyNav}
             style={{
               position: "fixed",
-              top: coords.top,
+              ...(coords.placement === "top" ? { bottom: coords.bottom } : { top: coords.top }),
               left: coords.left,
               width: coords.width,
             }}
@@ -480,7 +390,7 @@ export function Select({
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={searchPlaceholder}
                     aria-label={searchPlaceholder}
-                    className="w-full border-0 bg-transparent text-[12.5px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
+                    className="w-full border-0 bg-transparent text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
                   />
                   {query && (
                     <button
@@ -499,14 +409,16 @@ export function Select({
               )}
 
               <div
+                ref={listboxRef}
                 id={listboxId}
                 role="listbox"
                 aria-label={ariaLabel}
                 onMouseLeave={() => setActiveIndex(-1)}
-                className="mio-scroll-hidden max-h-[268px] overflow-y-auto"
+                style={{ maxHeight: `${coords.maxListHeight}px` }}
+                className="mio-scroll-hidden overflow-y-auto"
               >
                 {filteredOptions.length === 0 ? (
-                  <div className="px-3 py-5 text-center text-[12px] text-[var(--mio-text-muted)]">
+                  <div className="px-3 py-5 text-center text-mio-sm text-[var(--mio-text-muted)]">
                     {emptyLabel}
                   </div>
                 ) : (
@@ -516,7 +428,7 @@ export function Select({
                       className={secIdx > 0 ? "mt-1 border-t border-[var(--mio-hairline)] pt-1" : ""}
                     >
                       {section.group && (
-                        <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1 text-[10.5px] font-semibold tracking-wide text-[var(--mio-text-muted)]/85">
+                        <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1 text-mio-2xs font-semibold tracking-wide text-[var(--mio-text-muted)]/85">
                           {section.groupIcon && (
                             <span className="inline-flex shrink-0 items-center justify-center">
                               {section.groupIcon}
@@ -556,11 +468,11 @@ export function Select({
                               </span>
                             )}
                             <span className="min-w-0 flex-1 text-left">
-                              <span className="block truncate text-[13px] font-medium leading-[1.35]">
+                              <span className="block truncate text-mio-base font-medium leading-[1.35]">
                                 {opt.label}
                               </span>
                               {opt.description && (
-                                <span className="block truncate font-mono text-[11px] leading-[1.3] text-[var(--mio-text-muted)]">
+                                <span className="block truncate font-mono text-mio-xs leading-[1.3] text-[var(--mio-text-muted)]">
                                   {opt.description}
                                 </span>
                               )}

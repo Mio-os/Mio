@@ -23,7 +23,7 @@ export interface ColumnResizeHandlesProps {
   padClassName?: string;
   /** 计算最大允许宽距时预留的水平边距（px），未传则按断点 32/48 自动计算 */
   horizontalPadPx?: number;
-  /** 顶部偏移类，默认对齐顶栏安全区 `top-[var(--mio-top-bar-inset,54px)]` */
+  /** 顶部偏移类，默认对齐顶栏安全区 `top-[var(--mio-top-bar-inset)]` */
   topOffsetClass?: string;
   label?: string;
   resetToast?: string;
@@ -50,7 +50,7 @@ export function ColumnResizeHandles({
   onResetWidth,
   padClassName = "px-4 sm:px-6",
   horizontalPadPx,
-  topOffsetClass = "top-[var(--mio-top-bar-inset,54px)]",
+  topOffsetClass = "top-[var(--mio-top-bar-inset)]",
   label = "拖动调整内容宽距（双击恢复默认）",
   resetToast = "已恢复默认内容宽距",
 }: ColumnResizeHandlesProps) {
@@ -177,7 +177,7 @@ export function ColumnResizeHandles({
         />
 
         {dragging && liveWidth != null && (
-          <div className="mio-slot-pill absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 font-mono text-[11.5px] text-[var(--mio-text)]">
+          <div className="mio-slot-pill absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 font-mono text-mio-xs text-[var(--mio-text)]">
             {liveWidth} px · 双击复位
           </div>
         )}

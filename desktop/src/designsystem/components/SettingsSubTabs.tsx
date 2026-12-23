@@ -71,7 +71,7 @@ export function SettingsSubTabs<T extends string>({
         slot="pill"
         radius="pill"
         role="tablist"
-        className="mio-scroll-hidden inline-flex h-[44px] max-w-full items-center gap-1 overflow-x-auto p-[5px]"
+        className="mio-scroll-hidden inline-flex h-mio-touch max-w-full items-center gap-1 overflow-x-auto p-mio-xs"
       >
         {options.map((opt) => {
           const active = opt.value === value;
@@ -87,7 +87,7 @@ export function SettingsSubTabs<T extends string>({
               aria-selected={active}
               onClick={() => onChange(opt.value)}
               style={active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined}
-              className={`inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium ${
+              className={`inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-mio-sm font-medium ${
                 active
                   ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-text)]"
                   : "mio-pressable border-transparent text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"

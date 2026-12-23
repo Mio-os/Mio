@@ -69,7 +69,7 @@ export function BackgroundJobCard({
   const durationLabel = formatDuration(job.startedAt, job.finishedAt);
 
   return (
-    <div className="rounded-[12px] border border-[var(--mio-border)]/70 p-3 text-[12.5px]">
+    <div className="rounded-mio-md border border-[var(--mio-border)]/70 p-3 text-mio-sm">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -78,7 +78,7 @@ export function BackgroundJobCard({
               {job.title || job.command || job.id}
             </span>
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[var(--mio-text-muted)]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-2 text-mio-xs text-[var(--mio-text-muted)]">
             <span
               className={
                 st.danger
@@ -95,12 +95,12 @@ export function BackgroundJobCard({
             {job.startedAt && <span className="font-mono">{formatShortTime(job.startedAt)}</span>}
           </div>
           {job.summary && (
-            <div className="mt-1 truncate text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
               {job.summary}
             </div>
           )}
           {job.error && (
-            <div className="mt-1.5 rounded-[8px] bg-[var(--mio-danger-soft)] px-2 py-1 text-[11px] text-[var(--mio-danger)]">
+            <div className="mt-1.5 rounded-mio-sm bg-[var(--mio-danger-soft)] px-2 py-1 text-mio-xs text-[var(--mio-danger)]">
               {job.error}
             </div>
           )}
@@ -132,7 +132,7 @@ export function BackgroundJobCard({
           <button
             type="button"
             onClick={onToggleOutput}
-            className="mio-tactile cursor-pointer rounded-[8px] border border-[var(--mio-border)]/70 px-2.5 py-1 text-[11.5px] text-[var(--mio-text-muted)]"
+            className="mio-tactile cursor-pointer rounded-mio-sm border border-[var(--mio-border)]/70 px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)]"
           >
             {expanded ? "收起输出" : "查看输出"}
           </button>
@@ -140,7 +140,7 @@ export function BackgroundJobCard({
             <button
               type="button"
               onClick={onCancel}
-              className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-danger-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--mio-danger)]"
+              className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-danger-soft)] px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
             >
               取消
             </button>
@@ -150,7 +150,7 @@ export function BackgroundJobCard({
 
       {expanded && (
         <div className="mt-2.5 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
+          <div className="flex items-center justify-between text-mio-xs text-[var(--mio-text-muted)]">
             <span className="truncate font-mono">{job.command || job.id}</span>
             <button
               type="button"
@@ -162,15 +162,15 @@ export function BackgroundJobCard({
             </button>
           </div>
           {loadingOutput && output === undefined ? (
-            <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
+            <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
               正在读取输出…
             </Surface>
           ) : output ? (
-            <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-[10px] px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
+            <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">
               {output}
             </Surface>
           ) : (
-            <Surface slot="codeBlock" className="rounded-[10px]">
+            <Surface slot="codeBlock" className="rounded-mio-sm">
               <EmptyState label="暂无输出" className="py-4" />
             </Surface>
           )}

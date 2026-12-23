@@ -44,7 +44,7 @@ function OfflineQrCodeSvg({ size, modules }: { size: number; modules: number[] }
       role="img"
       aria-label="身份验证器绑定二维码"
       data-testid="totp-qr-svg"
-      className="h-44 w-44 rounded-[12px] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2 shadow-sm"
+      className="h-44 w-44 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2 shadow-sm"
     >
       <rect x="0" y="0" width={viewSize} height={viewSize} fill="white" />
       <path d={pathData} fill="black" />
@@ -191,7 +191,7 @@ export function SecurityTotpCard({
       }
       bodyClassName="flex flex-col gap-3"
     >
-      <div className="text-[12px] text-[var(--mio-text-muted)]">
+      <div className="text-mio-sm text-[var(--mio-text-muted)]">
         兼容 Apple 密码、Google / Microsoft Authenticator、1Password、Bitwarden，完全离线计算 6 位动态码。如更换手机丢失验证器，可在宿主机终端运行{" "}
         <code>mio-server-rs --reset-2fa</code> 解救。
       </div>
@@ -201,10 +201,10 @@ export function SecurityTotpCard({
           data-testid="totp-recovery-box"
           className="flex flex-col gap-2.5 rounded-[var(--mio-radius-md)] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/50 p-3"
         >
-          <div className="text-[12.5px] font-semibold text-[var(--mio-text)]">
+          <div className="text-mio-sm font-semibold text-[var(--mio-text)]">
             请立即离线保存以下 8 个一次性应急恢复码（关闭后不可再次查看）
           </div>
-          <div className="grid grid-cols-2 gap-1.5 font-mono text-[12.5px] text-[var(--mio-text)] sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-1.5 font-mono text-mio-sm text-[var(--mio-text)] sm:grid-cols-4">
             {recoveryCodes.map((c) => (
               <div
                 key={c}
@@ -251,11 +251,11 @@ export function SecurityTotpCard({
         <div className="flex flex-col gap-3 rounded-[var(--mio-radius-md)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3.5 sm:flex-row sm:items-start">
           <OfflineQrCodeSvg size={pendingSetup.qrSize} modules={pendingSetup.qrModules} />
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <div className="text-[12.5px] font-medium text-[var(--mio-text)]">
+            <div className="text-mio-sm font-medium text-[var(--mio-text)]">
               第一步：用验证器 App 扫描左侧二维码，或手动录入密钥
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <code className="break-all rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono text-[12px] text-[var(--mio-text)]">
+              <code className="break-all rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono text-mio-sm text-[var(--mio-text)]">
                 {pendingSetup.secretBase32}
               </code>
               <Button
@@ -331,7 +331,7 @@ export function SecurityTotpCard({
               onSubmit={(e) => void handleManageSubmit(e)}
               className="flex flex-col gap-2 rounded-[var(--mio-radius-md)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3 sm:max-w-md"
             >
-              <div className="text-[12px] font-medium text-[var(--mio-text)]">
+              <div className="text-mio-sm font-medium text-[var(--mio-text)]">
                 {manageMode === "disable"
                   ? "停用二步验证（需确认密码与动态码或恢复码）"
                   : "重置 8 个应急恢复码（需确认密码与当前 6 位动态码）"}
@@ -374,7 +374,7 @@ export function SecurityTotpCard({
       )}
 
       {err && (
-        <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+        <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
           {err}
         </div>
       )}

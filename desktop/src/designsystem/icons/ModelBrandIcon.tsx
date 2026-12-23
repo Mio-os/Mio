@@ -91,7 +91,7 @@ interface ModelBrandIconProps {
 export function ModelBrandIcon({
   wireId,
   name,
-  className = "h-[18px] w-[18px]",
+  className = "h-mio-icon-md w-mio-icon-md",
   bareFallback = false,
 }: ModelBrandIconProps) {
   const asset = resolveModelBrandAsset(wireId, name);
@@ -102,7 +102,7 @@ export function ModelBrandIcon({
         <span
           aria-hidden="true"
           data-model-icon-fallback="bare"
-          className={`inline-flex shrink-0 select-none items-center justify-center text-[13px] font-semibold leading-none text-current ${className}`}
+          className={`inline-flex shrink-0 select-none items-center justify-center text-mio-base font-semibold leading-none text-current ${className}`}
         >
           {letter}
         </span>
@@ -112,7 +112,7 @@ export function ModelBrandIcon({
       <span
         aria-hidden="true"
         data-model-icon-fallback="badge"
-        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[10px] font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${className}`}
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-mio-2xs font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${className}`}
       >
         {letter}
       </span>

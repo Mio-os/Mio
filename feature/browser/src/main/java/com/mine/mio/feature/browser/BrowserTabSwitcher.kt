@@ -47,10 +47,20 @@ import com.mine.mio.core.browser.BrowserTabPreview
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioControls
+import com.mine.mio.core.designsystem.theme.mioIcons
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val ActiveBorderWidth = 2.dp
+private val SwitcherTopBarHeight = 48.dp
+private val SwitcherNewTabHeight = 34.dp
+private val SwitcherDividerThickness = 0.5.dp
+private val SwitcherEmptyIconSize = 22.dp
 private val FaviconSize = 18.dp
 private val CloseButtonSize = 28.dp
+private val FaviconInitialFontSize = 10.sp
+private val FaviconFallbackIconSize = 12.dp
 
 /**
  * Chrome Android 双列网格标签切换器（对齐 `tab_grid_card_item.xml`）：
@@ -72,7 +82,7 @@ internal fun BrowserTabSwitcher(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .height(SwitcherTopBarHeight)
                     .padding(horizontal = Dimens.spacingS),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -80,9 +90,9 @@ internal fun BrowserTabSwitcher(
                 FilledTonalButton(
                     onClick = onNewTab,
                     contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = 0.dp),
-                    modifier = Modifier.height(34.dp),
+                    modifier = Modifier.height(SwitcherNewTabHeight),
                 ) {
-                    Icon(AppIcons.Add, null, Modifier.size(16.dp))
+                    Icon(AppIcons.Add, null, Modifier.size(MaterialTheme.mioIcons.sm))
                     Text(
                         text = stringResource(R.string.browser_new_tab),
                         style = MaterialTheme.typography.labelLarge,
@@ -97,7 +107,7 @@ internal fun BrowserTabSwitcher(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onDone, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onDone, modifier = Modifier.size(MaterialTheme.mioControls.heightMd)) {
                     Icon(
                         imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.browser_page),
@@ -105,13 +115,13 @@ internal fun BrowserTabSwitcher(
                     )
                 }
             }
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            HorizontalDivider(thickness = SwitcherDividerThickness, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(Dimens.spacingM),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
             ) {
                 items(tabs, key = { it.id }) { tab ->
                     ChromeTabGridCard(
@@ -145,7 +155,7 @@ private fun ChromeTabGridCard(
     val border = if (active) {
         BorderStroke(ActiveBorderWidth, MaterialTheme.colorScheme.primary)
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     }
     val thumbShape = RoundedCornerShape(
         topStart = BrowserWindowDimens.tabThumbTopCorner,
@@ -167,9 +177,9 @@ private fun ChromeTabGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(BrowserWindowDimens.tabCardHeaderHeight)
-                    .padding(start = 10.dp, end = 4.dp),
+                    .padding(start = MaterialTheme.mioSpacing.compact, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
             ) {
                 TabFaviconBadge(favicon = preview?.favicon, host = host)
                 Text(
@@ -184,7 +194,7 @@ private fun ChromeTabGridCard(
                     Icon(
                         imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.browser_tab_close),
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(MaterialTheme.mioIcons.xs),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -192,7 +202,7 @@ private fun ChromeTabGridCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
+                    .padding(start = MaterialTheme.mioSpacing.sm, end = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm)
                     .aspectRatio(0.86f)
                     .clip(thumbShape)
                     .background(MaterialTheme.colorScheme.surface),
@@ -212,12 +222,12 @@ private fun ChromeTabGridCard(
                     Column(
                         modifier = Modifier.padding(Dimens.spacingS),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs),
                     ) {
                         Icon(
                             imageVector = AppIcons.Tool_Browser,
                             contentDescription = null,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(SwitcherEmptyIconSize),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         )
                         if (host.isNotBlank()) {
@@ -259,14 +269,14 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
                 if (initial != null) {
                     Text(
                         text = initial.toString(),
-                        style = compactBadgeTextStyle(10.sp, MaterialTheme.colorScheme.primary),
+                        style = compactBadgeTextStyle(FaviconInitialFontSize, MaterialTheme.colorScheme.primary),
                         maxLines = 1,
                     )
                 } else {
                     Icon(
                         imageVector = AppIcons.Tool_Browser,
                         contentDescription = null,
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(FaviconFallbackIconSize),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

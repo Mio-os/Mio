@@ -59,11 +59,11 @@ export function KnowledgeDocsTab({
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-semibold text-[var(--mio-text)]">
+          <span className="text-mio-base font-semibold text-[var(--mio-text)]">
             文档（{docs.length}）
           </span>
           {staleCount > 0 && (
-            <span className="rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]">
+            <span className="rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
               {staleCount} 份待重建索引
             </span>
           )}
@@ -95,7 +95,7 @@ export function KnowledgeDocsTab({
           {docs.map((d) => (
             <div
               key={d.id}
-              className="flex items-center justify-between gap-2 py-2 text-[12.5px]"
+              className="flex items-center justify-between gap-2 py-2 text-mio-sm"
             >
               {renamingDoc?.id === d.id ? (
                 <TextInput
@@ -119,7 +119,7 @@ export function KnowledgeDocsTab({
                 <span className="truncate text-[var(--mio-text)]">{d.name}</span>
               )}
               <div className="flex shrink-0 items-center gap-1.5">
-                <span className="text-[11px] text-[var(--mio-text-muted)]">
+                <span className="text-mio-xs text-[var(--mio-text-muted)]">
                   {d.status === "READY"
                     ? "就绪"
                     : d.status === "INDEXING"
@@ -161,7 +161,7 @@ export function KnowledgeDocsTab({
       )}
 
       <div className="flex flex-col gap-2.5 border-t border-[var(--mio-border)]/70 pt-3">
-        <span className="text-[13px] font-semibold text-[var(--mio-text)]">检索测试</span>
+        <span className="text-mio-base font-semibold text-[var(--mio-text)]">检索测试</span>
         <div className="flex gap-2">
           <TextInput
             value={query}
@@ -174,26 +174,26 @@ export function KnowledgeDocsTab({
           </Button>
         </div>
         {searching ? (
-          <div className="py-2 text-[12px] text-[var(--mio-text-muted)]">正在检索匹配片段…</div>
+          <div className="py-2 text-mio-sm text-[var(--mio-text-muted)]">正在检索匹配片段…</div>
         ) : searchedQuery !== null && hits.length === 0 ? (
           <Surface
             slot="inset"
-            className="rounded-[10px] px-3 py-3 text-[12px] text-[var(--mio-text-muted)]"
+            className="rounded-mio-sm px-3 py-3 text-mio-sm text-[var(--mio-text-muted)]"
           >
             暂无匹配片段（关键词：「{searchedQuery}」）
           </Surface>
         ) : hits.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               命中 {hits.length} 条匹配片段
             </div>
             {hits.map((h, i) => (
               <Surface
                 key={h.chunkId || i}
                 slot="inset"
-                className="rounded-[10px] p-2.5 text-[12px]"
+                className="rounded-mio-sm p-2.5 text-mio-sm"
               >
-                <div className="flex justify-between text-[11px] text-[var(--mio-text-muted)]">
+                <div className="flex justify-between text-mio-xs text-[var(--mio-text-muted)]">
                   <span>{h.docName || "命中片段"}</span>
                   <span>{(h.score * 100).toFixed(1)}%</span>
                 </div>

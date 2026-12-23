@@ -102,7 +102,7 @@ export function SecurityTokensCard({
         title="API 连接令牌（PAT）"
         bodyClassName="flex flex-col gap-4"
       >
-        <div className="text-[12px] text-[var(--mio-text-muted)]">
+        <div className="text-mio-sm text-[var(--mio-text-muted)]">
           专供 Android App、桌面客户端与脚本在请求头连接使用；数据库仅存不可逆哈希，严禁用于网页登录或修改密码。
         </div>
 
@@ -129,7 +129,7 @@ export function SecurityTokensCard({
         </form>
 
         {error && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-[12px] text-[var(--mio-danger)]">
+          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {error}
           </div>
         )}
@@ -140,7 +140,7 @@ export function SecurityTokensCard({
             className="flex flex-col gap-2 rounded-[var(--mio-radius-md)] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/35 p-3"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-semibold text-[var(--mio-text)]">
+              <span className="text-mio-sm font-semibold text-[var(--mio-text)]">
                 请立即复制新令牌（关闭后将永久无法再次查看）
               </span>
               <Button size="sm" variant="ghost" onClick={() => setRevealedToken(null)}>
@@ -148,7 +148,7 @@ export function SecurityTokensCard({
               </Button>
             </div>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-bg)] px-2.5 py-1.5 font-mono text-[12px] text-[var(--mio-text)]">
+              <code className="min-w-0 flex-1 overflow-x-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-bg)] px-2.5 py-1.5 font-mono text-mio-sm text-[var(--mio-text)]">
                 {revealedToken}
               </code>
               <Button
@@ -171,12 +171,12 @@ export function SecurityTokensCard({
               <div key={tok.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="truncate text-[13px] font-medium text-[var(--mio-text)]">
+                    <span className="truncate text-mio-base font-medium text-[var(--mio-text)]">
                       {tok.name}
                     </span>
                     <Badge tone="neutral">{tok.prefix}</Badge>
                   </div>
-                  <div className="mt-0.5 text-[11.5px] text-[var(--mio-text-muted)]">
+                  <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
                     创建于 {formatTs(tok.createdAt)} · 最近使用：{formatTs(tok.lastUsedAt)}
                   </div>
                 </div>

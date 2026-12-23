@@ -27,7 +27,7 @@ export function TactileSwitch({
           ? "var(--mio-shadow-switch-track-checked)"
           : "var(--mio-shadow-switch-track)",
       }}
-      className={`relative inline-flex h-[22px] w-[38px] shrink-0 cursor-pointer select-none items-center rounded-full p-[3px] transition-[background-color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-45 ${
+      className={`mio-tactile-switch relative inline-flex shrink-0 cursor-pointer select-none items-center rounded-full transition-[background-color,box-shadow] duration-150 disabled:cursor-default disabled:opacity-45 ${
         checked ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-segment-track)]"
       }`}
     >
@@ -36,9 +36,7 @@ export function TactileSwitch({
           boxShadow: "var(--mio-shadow-switch-thumb)",
           transitionTimingFunction: "var(--mio-ease-out)",
         }}
-        className={`block h-[16px] w-[16px] rounded-full bg-[var(--mio-switch-thumb)] transition-transform duration-150 ${
-          checked ? "translate-x-[16px]" : "translate-x-0"
-        }`}
+        className="mio-tactile-switch-thumb block rounded-full bg-[var(--mio-switch-thumb)] transition-transform duration-150"
       />
     </button>
   );

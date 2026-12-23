@@ -10,7 +10,22 @@ export {
   type SelectVariant,
 } from "./Select";
 
-const FIELD_BASE_CLS = "mio-field px-3 py-[7px] text-[length:var(--mio-text-base)] leading-[1.45]";
+const HAS_PAD_X_CLS_RE = /(?:^|\s)(?:p|px)-[^\s]+/;
+const HAS_PAD_Y_CLS_RE = /(?:^|\s)(?:p|py)-[^\s]+/;
+const HAS_RESIZE_CLS_RE = /(?:^|\s)resize(?:-[^\s]+)?(?:\s|$)/;
+const HAS_TEXT_SIZE_CLS_RE =
+  /(?:^|\s)text-(?:mio-(?:2xs|xs|sm|base|md|lg|xl|2xl)|xs|sm|base|lg|xl|2xl|\[length:)/;
+
+function buildFieldBaseClass(className: string): string {
+  return [
+    "mio-field leading-[1.45]",
+    HAS_PAD_X_CLS_RE.test(className) ? "" : "px-3",
+    HAS_PAD_Y_CLS_RE.test(className) ? "" : "py-mio-sm",
+    HAS_TEXT_SIZE_CLS_RE.test(className) ? "" : "text-mio-base",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 /** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片）。 */
 export function FieldLabel({
@@ -25,13 +40,13 @@ export function FieldLabel({
   children: ReactNode;
 }) {
   return (
-    <label className="flex flex-col gap-1.5 text-[12px] font-medium text-[var(--mio-text)]/80">
+    <label className="flex flex-col gap-1.5 text-mio-sm font-medium text-[var(--mio-text)]/80">
       <span>{label}</span>
       {children}
       {error ? (
-        <span className="font-normal text-[11px] text-[var(--mio-danger)]">{error}</span>
+        <span className="font-normal text-mio-xs text-[var(--mio-danger)]">{error}</span>
       ) : hint ? (
-        <span className="font-normal text-[11px] text-[var(--mio-text-muted)]">{hint}</span>
+        <span className="font-normal text-mio-xs text-[var(--mio-text-muted)]">{hint}</span>
       ) : null}
     </label>
   );
@@ -46,7 +61,7 @@ export function TextInput({
 }: ComponentPropsWithRef<"input"> & { mono?: boolean; invalid?: boolean }) {
   return (
     <input
-      className={`${FIELD_BASE_CLS} ${mono ? "font-mono" : ""} ${invalid ? "border-[var(--mio-danger)]" : ""} ${className}`.trim()}
+      className={`${buildFieldBaseClass(className)} ${mono ? "font-mono" : ""} ${invalid ? "border-[var(--mio-danger)]" : ""} ${className}`.trim()}
       {...rest}
     />
   );
@@ -58,9 +73,10 @@ export function TextArea({
   className = "",
   ...rest
 }: ComponentPropsWithRef<"textarea"> & { mono?: boolean }) {
+  const resizeCls = HAS_RESIZE_CLS_RE.test(className) ? "" : "resize-y";
   return (
     <textarea
-      className={`${FIELD_BASE_CLS} resize-y ${mono ? "font-mono" : ""} ${className}`.trim()}
+      className={`${buildFieldBaseClass(className)} ${resizeCls} ${mono ? "font-mono" : ""} ${className}`.trim()}
       {...rest}
     />
   );
@@ -122,11 +138,11 @@ export function NumberField({
     <span className={`mio-number-field ${widthClass} ${className}`.trim()}>
       <input
         type="number"
-        className="mio-number-no-spin w-full min-w-0 border-0 bg-transparent text-right font-mono text-[13px] font-medium text-[var(--mio-text)] outline-none disabled:cursor-default disabled:opacity-55"
+        className="mio-number-no-spin w-full min-w-0 border-0 bg-transparent text-right font-mono text-mio-base font-medium text-[var(--mio-text)] outline-none disabled:cursor-default disabled:opacity-55"
         {...rest}
       />
       {suffix && (
-        <span className="shrink-0 select-none font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+        <span className="shrink-0 select-none font-mono text-mio-xs text-[var(--mio-text-muted)]">
           {suffix}
         </span>
       )}
@@ -197,7 +213,7 @@ export function Checkbox({
       disabled={disabled}
       onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
       onChange={(e) => onChange(e.target.checked)}
-      className={`h-3.5 w-3.5 shrink-0 cursor-pointer rounded-[4px] accent-[var(--mio-accent)] disabled:cursor-default disabled:opacity-45 ${className}`.trim()}
+      className={`h-3.5 w-3.5 shrink-0 cursor-pointer rounded-mio-xs accent-[var(--mio-accent)] disabled:cursor-default disabled:opacity-45 ${className}`.trim()}
     />
   );
 }

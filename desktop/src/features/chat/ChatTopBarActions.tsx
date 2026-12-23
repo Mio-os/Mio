@@ -304,7 +304,7 @@ export function ChatTopBarRightActions({
         >
           <AppIcons.BackgroundCenter style={icoStyle} />
           {bgActiveCount > 0 && (
-            <span className="absolute right-1 top-0.5 text-[10px] font-bold leading-none text-[var(--mio-accent)]">
+            <span className="absolute right-1 top-0.5 text-mio-2xs font-bold leading-none text-[var(--mio-accent)]">
               {bgActiveCount}
             </span>
           )}

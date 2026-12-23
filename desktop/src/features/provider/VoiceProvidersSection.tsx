@@ -270,7 +270,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
             title={v.name || v.model || "未命名"}
             badge={
               v.enabled ? (
-                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-[10px] font-medium text-[var(--mio-accent-soft-fg)]">
+                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
                   启用
                 </span>
               ) : undefined
@@ -293,7 +293,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                 subtitle={<span className="font-mono">{draft.protocol}</span>}
                 actions={
                   <div className="flex items-center gap-2.5">
-                    <span className="text-[12px] text-[var(--mio-text-muted)]">启用</span>
+                    <span className="text-mio-sm text-[var(--mio-text-muted)]">启用</span>
                     <TactileSwitch
                       checked={draft.enabled}
                       disabled={busy}

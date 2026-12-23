@@ -9,7 +9,7 @@ Enforces:
      - test files <= 800
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
-  5. Desktop 22 architecture gates when any `desktop/src/` file is staged.
+  5. Desktop 23 architecture gates when any `desktop/src/` file is staged.
 """
 
 from __future__ import annotations
@@ -145,7 +145,7 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ changed, run Desktop 22 architecture gates (~0.3s)
+    # If desktop/src/ changed, run Desktop 23 architecture gates (~0.3s)
     if any(f.startswith("desktop/src/") for f in files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],

@@ -52,6 +52,8 @@ import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.newCustomThemeTemplate
 import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.R as DesignR
+import com.mine.mio.core.designsystem.theme.mioIcons
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 自定义主题列表项四象限色块圆尺寸
 private val CustomSwatchSize = 40.dp
@@ -77,8 +79,8 @@ internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
             color = MaterialTheme.textColors.link,
         )
         FilledTonalButton(onClick = onCreateClick) {
-            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
+            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(MaterialTheme.mioIcons.smMd))
+            Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
             Text(stringResource(R.string.settings_add_theme))
         }
     }

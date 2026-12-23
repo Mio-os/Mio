@@ -35,6 +35,10 @@ import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val CapsuleFaviconSize = 22.dp
+private val CapsuleStatusDotSize = 7.dp
 
 /** 最小化悬浮胶囊：遵循应用主题色板，展示站点图标、标题/标签数与还原入口；AI 操控中带轻呼吸点。 */
 @Composable
@@ -72,16 +76,16 @@ internal fun BrowserWindowCapsule(
         shadowElevation = BrowserWindowDimens.shadow,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp),
+            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
         ) {
             Box(contentAlignment = Alignment.BottomEnd) {
-                TabFaviconBadge(favicon = activeFavicon, host = host, modifier = Modifier.size(22.dp))
+                TabFaviconBadge(favicon = activeFavicon, host = host, modifier = Modifier.size(CapsuleFaviconSize))
                 if (isWorking) {
                     Box(
                         modifier = Modifier
-                            .size(7.dp)
+                            .size(CapsuleStatusDotSize)
                             .background(colors.primary, CircleShape),
                     )
                 }

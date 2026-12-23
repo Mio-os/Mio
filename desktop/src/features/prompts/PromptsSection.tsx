@@ -387,11 +387,11 @@ export function PromptsSection({
                 onClick={() =>
                   setEditingPreset({ ...p, entries: p.entries.map((e) => ({ ...e })) })
                 }
-                leading={<AppIcons.Preset className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+                leading={<AppIcons.Preset className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />}
                 title={p.name}
                 badge={
                   isBuiltin ? (
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                       内置
                     </span>
                   ) : undefined
@@ -452,7 +452,7 @@ export function PromptsSection({
                 title={r.name}
                 badge={
                   r.groupId && groupNameMap.has(r.groupId) ? (
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                       {groupNameMap.get(r.groupId)}
                     </span>
                   ) : undefined

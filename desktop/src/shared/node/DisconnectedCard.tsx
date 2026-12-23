@@ -9,7 +9,7 @@ export function DisconnectedCard() {
   const openSettingsSection = useNavStore((s) => s.openSettingsSection);
   return (
     <EntityCard className="flex items-center justify-between gap-3">
-      <div className="flex items-center gap-2.5 text-[13px] text-[var(--mio-text-muted)]">
+      <div className="flex items-center gap-2.5 text-mio-base text-[var(--mio-text-muted)]">
         <AppIcons.Offline className="h-4 w-4 shrink-0" />
         <span>未连接节点，请先在「服务器节点」连接后端。</span>
       </div>

@@ -39,6 +39,12 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val NodeHeaderGap = 7.dp
+private val PortHighlightBorder = 2.5.dp
+private val PortNormalBorder = 1.8.dp
 
 private val CardCorner = 12.dp
 private val HeaderSidePadding = 10.dp
@@ -125,7 +131,7 @@ private fun NodeHeader(
             .semantics { onClick("编辑节点") { state.openInspector(card.id); true } }
             .padding(horizontal = HeaderSidePadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(NodeHeaderGap),
     ) {
         Box(Modifier.size(StatusDotSize).clip(CircleShape).background(dotColor))
         Text(
@@ -142,9 +148,9 @@ private fun NodeHeader(
                 style = MaterialTheme.typography.labelSmall,
                 color = outputDotColor,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(MaterialTheme.mioShapes.xsCorner))
                     .background(outputDotColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
             )
         }
     }
@@ -165,7 +171,7 @@ private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorSt
                 .clip(CircleShape)
                 .background(fill)
                 .border(
-                    width = if (highlight) 2.5.dp else 1.8.dp,
+                    width = if (highlight) PortHighlightBorder else PortNormalBorder,
                     color = if (highlight) MaterialTheme.colorScheme.primary else tint,
                     shape = CircleShape,
                 ),
@@ -178,7 +184,7 @@ private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorSt
                 contentDescription = (if (socket.output) "输出 " else "输入 ") + socket.name + " · " + socket.type
                 onClick { state.tap(socket); true }
             },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!socket.output) dot()

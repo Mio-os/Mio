@@ -60,31 +60,31 @@ function SignalCard({
   return (
     <Surface
       onClick={onClick}
-      slot="inset" className={`rounded-[10px] px-3 py-2 text-[11.5px] ${
+      slot="inset" className={`rounded-mio-sm px-3 py-2 text-mio-xs ${
         onClick ? "mio-pressable cursor-pointer" : ""
       }`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${phaseBadgeClass(sig.phase)}`}
+            className={`shrink-0 rounded-full px-2 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
           >
             {PHASE_LABELS[sig.phase] ?? sig.phase}
           </span>
-          <span className="truncate font-mono text-[10.5px] font-medium text-[var(--mio-text)]">
+          <span className="truncate font-mono text-mio-2xs font-medium text-[var(--mio-text)]">
             {sig.fromPort ? `${sig.from}:${sig.fromPort}` : sig.from} →{" "}
             {sig.toPort ? `${sig.to}:${sig.toPort}` : sig.to}
           </span>
         </div>
-        <span className="shrink-0 font-mono text-[10px] text-[var(--mio-text-muted)]">
+        <span className="shrink-0 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
           {sig.durationMs != null && sig.durationMs > 0 ? `${fmtDuration(sig.durationMs)} · ` : ""}
           {fmtClock(sig.ts)}
         </span>
       </div>
 
-      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--mio-text)]">
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-mio-xs text-[var(--mio-text)]">
         <span className="truncate">{sig.label || "数据流脉冲"}</span>
-        <span className="font-mono text-[10px] text-[var(--mio-text-muted)]">
+        <span className="font-mono text-mio-2xs text-[var(--mio-text-muted)]">
           {[
             sig.subTarget,
             bytesText,
@@ -96,7 +96,7 @@ function SignalCard({
       </div>
 
       {sig.detail && (
-        <div className="mio-selectable mt-1.5 max-h-[84px] overflow-y-auto rounded-[7px] bg-[var(--mio-bg)]/70 px-2 py-1 font-mono text-[10.5px] break-all text-[var(--mio-text-muted)]">
+        <div className="mio-selectable mt-1.5 max-h-[84px] overflow-y-auto rounded-mio-xs bg-[var(--mio-bg)]/70 px-2 py-1 font-mono text-mio-2xs break-all text-[var(--mio-text-muted)]">
           {sig.detail}
         </div>
       )}
@@ -235,18 +235,18 @@ export function LiveFlowInspector({
     selection?.kind === "card" && selection.moduleIds.includes("storage");
 
   return (
-    <Surface as="aside" slot="float" className="mio-drawer-in absolute top-2 right-2 bottom-2 z-20 flex w-[min(390px,calc(100%-16px))] flex-col overflow-hidden rounded-[15px]">
+    <Surface as="aside" slot="float" className="mio-drawer-in absolute top-2 right-2 bottom-2 z-20 flex w-[min(390px,calc(100%-16px))] flex-col overflow-hidden rounded-mio-lg">
       {/* 抽屉头 */}
       <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px] bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
             <primaryMeta.Icon className="h-3.5 w-3.5" />
           </span>
           <div className="min-w-0">
-            <div className="truncate text-[13px] font-semibold text-[var(--mio-text)]">
+            <div className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
               {headerTitle}
             </div>
-            <div className="truncate font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+            <div className="truncate font-mono text-mio-2xs text-[var(--mio-text-muted)]">
               {headerSubtitle}
             </div>
           </div>
@@ -303,11 +303,11 @@ export function LiveFlowInspector({
             </div>
           )
         ) : (
-          <div className="flex flex-col gap-3 text-[12px]">
+          <div className="flex flex-col gap-3 text-mio-sm">
             {/* 1. 光纤或模块汇总卡 */}
             {selection?.kind === "fiber" && selectedEdge ? (
-              <Surface slot="inset" className="rounded-[11px] px-3 py-2.5">
-                <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
+              <Surface slot="inset" className="rounded-mio-md px-3 py-2.5">
+                <div className="flex items-center justify-between text-mio-xs text-[var(--mio-text-muted)]">
                   <span>
                     累计 {selectedEdge.hitCount} 次 · 耗时 {fmtDuration(selectedEdge.lastDurationMs)}
                   </span>
@@ -315,7 +315,7 @@ export function LiveFlowInspector({
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${phaseBadgeClass(selectedEdge.lastPhase)}`}
+                    className={`rounded-full px-2 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(selectedEdge.lastPhase)}`}
                   >
                     {PHASE_LABELS[selectedEdge.lastPhase] ?? selectedEdge.lastPhase}
                   </span>
@@ -325,8 +325,8 @@ export function LiveFlowInspector({
                 </div>
               </Surface>
             ) : (
-              <Surface slot="inset" className="rounded-[11px] px-3 py-2.5">
-                <div className="flex items-center justify-between text-[11px] text-[var(--mio-text-muted)]">
+              <Surface slot="inset" className="rounded-mio-md px-3 py-2.5">
+                <div className="flex items-center justify-between text-mio-xs text-[var(--mio-text-muted)]">
                   <span>
                     在飞 {filteredActive.length} · 近期匹配 {filteredRecent.length} 条
                   </span>
@@ -343,7 +343,7 @@ export function LiveFlowInspector({
             {/* 2. 正在飞行中的流 */}
             {filteredActive.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <div className="text-[11px] font-semibold text-[var(--mio-flow-active)]">
+                <div className="text-mio-xs font-semibold text-[var(--mio-flow-active)]">
                   正在传输（{filteredActive.length}）
                 </div>
                 {filteredActive.map((sig) => (
@@ -355,14 +355,14 @@ export function LiveFlowInspector({
             {/* 3. 特定卡片附加信息 */}
             {showLlmBox && (
               <div className="flex flex-col gap-2">
-                <Surface slot="inset" className="flex items-center justify-between rounded-[10px] px-3 py-1.5 text-[11.5px]">
+                <Surface slot="inset" className="flex items-center justify-between rounded-mio-sm px-3 py-1.5 text-mio-xs">
                   <span className="text-[var(--mio-text-muted)]">当前模型</span>
                   <span className="truncate font-mono text-[var(--mio-text)]">
                     {activeModel?.name || "未指定"}
                   </span>
                 </Surface>
                 {extractText(liveOrLastParts) && (
-                  <Surface slot="codeBlock" className="mio-selectable max-h-[120px] overflow-y-auto rounded-[10px] p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                  <Surface slot="codeBlock" className="mio-selectable max-h-[120px] overflow-y-auto rounded-mio-sm p-2.5 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                     {extractText(liveOrLastParts).slice(-420)}
                   </Surface>
                 )}
@@ -377,12 +377,12 @@ export function LiveFlowInspector({
                     type="button"
                     slot="inset"
                     onClick={() => onOpenSubagent(selection.subagentId!)}
-                    className="mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-2 text-left"
+                    className="mio-pressable flex w-full cursor-pointer items-center justify-between rounded-mio-sm px-3 py-2 text-left"
                   >
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       打开此子代理会话
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] text-[var(--mio-accent)]">
+                    <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-accent)]">
                       进入 →
                     </span>
                   </Surface>
@@ -394,12 +394,12 @@ export function LiveFlowInspector({
                     type="button"
                     slot="inset"
                     onClick={() => onOpenSubagent(sa.id)}
-                    className="mio-pressable flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3 py-1.5 text-left"
+                    className="mio-pressable flex w-full cursor-pointer items-center justify-between rounded-mio-sm px-3 py-1.5 text-left"
                   >
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       {sa.title || "子代理"}
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] text-[var(--mio-accent)]">
+                    <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-accent)]">
                       进入 →
                     </span>
                   </Surface>
@@ -407,10 +407,10 @@ export function LiveFlowInspector({
                 {jobs.slice(0, 4).map((j) => (
                   <Surface
                     key={j.id}
-                    slot="inset" className="flex items-center justify-between rounded-[10px] px-3 py-1.5 text-[11px]"
+                    slot="inset" className="flex items-center justify-between rounded-mio-sm px-3 py-1.5 text-mio-xs"
                   >
                     <span className="truncate font-mono">{j.title || j.command || j.id}</span>
-                    <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10px] text-[var(--mio-text-muted)]">
+                    <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                       {j.state}
                     </span>
                   </Surface>
@@ -419,9 +419,9 @@ export function LiveFlowInspector({
             )}
 
             {showStorageBox && (
-              <Surface slot="inset" className="flex items-center justify-between rounded-[10px] px-3 py-2 text-[11.5px]">
+              <Surface slot="inset" className="flex items-center justify-between rounded-mio-sm px-3 py-2 text-mio-xs">
                 <span className="text-[var(--mio-text-muted)]">当前会话已落库消息</span>
-                <span className="font-mono text-[13.5px] font-semibold text-[var(--mio-text)]">
+                <span className="font-mono text-mio-base font-semibold text-[var(--mio-text)]">
                   {messages.length}
                 </span>
               </Surface>
@@ -429,7 +429,7 @@ export function LiveFlowInspector({
 
             {/* 4. 匹配的近期数据流记录 */}
             <div className="flex flex-col gap-1.5">
-              <div className="text-[11px] font-medium text-[var(--mio-text-muted)]">
+              <div className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
                 近期数据流（{filteredRecent.length}）
               </div>
               {filteredRecent.length === 0 ? (

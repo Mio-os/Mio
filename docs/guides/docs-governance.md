@@ -1,6 +1,6 @@
 # 文档治理与防漂移规约
 
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：全仓（Rust / Android / Desktop / Web / Website）
+> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：全仓（Rust / Android / Desktop / Web / Website）
 
 本规约采用 **模块化 Diátaxis + Docs-as-Code 机械门禁**，把权威文档按清晰业务模块建文件夹管理，并以确定性门禁杜绝断链与漂移。
 
@@ -48,7 +48,7 @@ python tools/test_gates.py
 2. **`contractGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) + [schema_contract_gate.py](../../tools/schema_contract_gate.py)）**：
    - 以 [contracts.json](../specs/contracts.json) 与 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 为真相源；
    - 机械比对 **19** `nodeCapabilities`、**32** `invalidateScopes`、**6** `errorCodes`、**10** 态 `ToolCallStatus`、**14** 项 `agentLimits`、**7 大核心 DTO（99 字段）**与 **3 库 26 表 239 列**。
-3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，共 18 条规则 H1–H18）**：
+3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，共 19 条规则 H1–H19）**：
    - **H1–H2**：禁 Kotlin 静默吞错（缺 `.onFailure` 的 `runCatching.onSuccess` 与空 `catch`）；
    - **H3**：禁 Rust `crates/` 与 `platforms/` 丢弃子进程 `.stderr(Stdio::null())`；
    - **H4**：禁 Android `ViewModel` 无兜底辅助流接入骨架屏 `combine(...)`；
@@ -58,5 +58,6 @@ python tools/test_gates.py
    - **H12–H15**：禁 Rust 无界通道 `unbounded_channel`、Windows 裸 Shell 调用等；
    - **H16**：禁 Android WebView `shouldOverrideUrlLoading` 主线程阻塞 DNS；
    - **H17**：禁 Kotlin 生产代码裸用 `deleteRecursively()`（须用不跟随符号链接的 `deleteTreeNoFollow`）；
-   - **H18**：禁 Rust 生产代码对环境变量开关、RFC 协议前缀（`http(s)://`/`ws(s)://`/`file://`/`bytes=`/`Bearer `）、`.git` 目录名与 `path.extension()` 做大小写敏感比对（须统一走 `mio_model::text_case` 原语）。
-4. **Desktop 22 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate`）**：连同本地 `pre-commit`（禁暂存 `keystore/`/`.env*`/`local.properties`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）及云端 `.github/workflows/gates.yml` 构成全栈防线。
+   - **H18**：禁 Rust 生产代码对环境变量开关、RFC 协议前缀（`http(s)://`/`ws(s)://`/`file://`/`bytes=`/`Bearer `）、`.git` 目录名与 `path.extension()` 做大小写敏感比对（须统一走 `mio_model::text_case` 原语）；
+   - **H19**：禁 Kotlin 生产代码在 Android XML 解析器上调用 `isXIncludeAware` / `setXIncludeAware(...)`（Android Harmony `DocumentBuilderFactoryImpl` / `SAXParserFactoryImpl` 运行期抛 `UnsupportedOperationException`）。
+4. **Desktop 23 项门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**与 **Android Gradle 门禁（`lineGate` / `architectureBoundaryGate` / `popoverGate` / `dimensGate`）**：连同本地 `pre-commit`（禁暂存 `keystore/`/`.env*`/`local.properties`/`__pycache__`/`*.pyc`/`*.tsbuildinfo`，超 85% 行数预警，改 `tools/` 自动跑 `test_gates.py`）及云端 `.github/workflows/gates.yml` 构成全栈防线。

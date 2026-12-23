@@ -22,6 +22,8 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
 
+private val CompressButtonMinDim = 1.dp
+
 private val compressRowStartPadding = 12.dp
 private val compressRowVerticalPadding = 12.dp
 private val compressRowIconSize = 18.dp
@@ -61,7 +63,7 @@ internal fun ConfigBoxCompressRow(config: SessionConfig?, onConfigure: () -> Uni
                 vertical = compressActionInnerVertical,
             ),
             modifier = Modifier
-                .defaultMinSize(minWidth = 1.dp, minHeight = 1.dp)
+                .defaultMinSize(minWidth = CompressButtonMinDim, minHeight = CompressButtonMinDim)
                 .padding(end = compressActionEndPadding),
         ) {
             Text(

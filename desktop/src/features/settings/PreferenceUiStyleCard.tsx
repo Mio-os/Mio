@@ -22,7 +22,7 @@ function StyleKitWireframePreview({ kit }: { kit: StyleKitDefinition }) {
       className="mio-bg-canvas relative flex h-[112px] w-full flex-col overflow-hidden border border-[var(--mio-hairline)] p-1.5"
     >
       {/* 顶部双凸耳画框与居中悬浮胶囊示意 */}
-      <div className="mb-1.5 flex h-[18px] shrink-0 items-center justify-between px-1">
+      <div className="mb-1.5 flex h-4.5 shrink-0 items-center justify-between px-1">
         <span className="h-2.5 w-10 rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface)]/85" />
         <span className="flex items-center gap-1 rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface)]/90 px-2 py-0.5">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-accent)]" />
@@ -63,7 +63,7 @@ function StyleKitWireframePreview({ kit }: { kit: StyleKitDefinition }) {
           >
             <span className="h-1.5 w-4/5 rounded-full bg-[var(--mio-text)]/35" />
             <span className="h-1.5 w-3/5 rounded-full bg-[var(--mio-text-muted)]/25" />
-            <span className="mt-0.5 h-3 w-full rounded-[4px] border border-[var(--mio-hairline)] bg-[var(--mio-bg)]/70" />
+            <span className="mt-0.5 h-3 w-full rounded-mio-xs border border-[var(--mio-hairline)] bg-[var(--mio-bg)]/70" />
           </div>
         </div>
       </div>
@@ -105,7 +105,7 @@ export function PreferenceUiStyleCard() {
 
               <div className="flex flex-col gap-1 px-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate text-[13.5px] font-semibold text-[var(--mio-text)]">
+                  <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
                     {kit.label}
                   </span>
                   {active && (
@@ -117,7 +117,7 @@ export function PreferenceUiStyleCard() {
                     </span>
                   )}
                 </div>
-                <div className="text-[11.5px] leading-relaxed text-[var(--mio-text-muted)]">
+                <div className="text-mio-xs leading-relaxed text-[var(--mio-text-muted)]">
                   {kit.description}
                 </div>
               </div>

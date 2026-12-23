@@ -256,14 +256,14 @@ export function DesktopFolderFrame({
                   opacity: fluid.titleOpacity,
                   transform: `translateX(${(1 - fluid.titleT) * -4}px)`,
                 }}
-                className={`overflow-hidden whitespace-nowrap text-[17px] font-semibold tracking-tight text-[var(--mio-text)] ${
+                className={`overflow-hidden whitespace-nowrap text-mio-lg font-semibold tracking-tight text-[var(--mio-text)] ${
                   hasActiveWallpaper ? "drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]" : ""
                 }`}
               >
                 {getAppPageTitle(activePage)}
               </span>
               {fluid.labelT > 0.85 && leftSubtitle && !leftSlot && activePage === "chat" && (
-                <span className="ml-2 hidden max-w-[116px] truncate text-[12px] text-[var(--mio-text-muted)] 2xl:inline">
+                <span className="ml-2 hidden max-w-[116px] truncate text-mio-sm text-[var(--mio-text-muted)] 2xl:inline">
                   {leftSubtitle}
                 </span>
               )}
@@ -292,7 +292,7 @@ export function DesktopFolderFrame({
           {/* 中间凹槽：5 枚流体导航胶囊（与底层画布同源镂空剪裁，仅胶囊周围空余处露槽底） */}
           <nav
             aria-label="主功能导航"
-            className="flex min-w-0 flex-1 items-center justify-center px-1 pb-[8px]"
+            className="flex min-w-0 flex-1 items-center justify-center px-1 pb-mio-md"
           >
             <div
               ref={navGroupRef}
@@ -339,7 +339,7 @@ export function DesktopFolderFrame({
                         ? "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent)"
                         : undefined,
                     }}
-                    className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border text-[13px] transition-colors ${
+                    className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border text-mio-base transition-colors ${
                       active
                         ? "border-transparent bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
                         : hasActiveWallpaper
@@ -432,7 +432,7 @@ export function DesktopFolderFrame({
                     aria-label="锁屏"
                     title="立即锁屏 / 退出登录"
                     style={{ width: btnPx, height: btnPx }}
-                    className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                    className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
                   >
                     <AppIcons.Lock className="h-3.5 w-3.5" />
                   </Surface>
@@ -447,7 +447,7 @@ export function DesktopFolderFrame({
                       aria-label="最小化"
                       title="最小化"
                       style={{ width: btnPx, height: btnPx }}
-                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
                     >
                       <AppIcons.Minus className="h-4 w-4" />
                     </Surface>
@@ -459,7 +459,7 @@ export function DesktopFolderFrame({
                       aria-label={maximized ? "还原窗口" : "最大化窗口"}
                       title={maximized ? "还原" : "最大化 / 全屏"}
                       style={{ width: btnPx, height: btnPx }}
-                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
                     >
                       {maximized ? (
                         <AppIcons.WindowRestore className="h-3.5 w-3.5" />

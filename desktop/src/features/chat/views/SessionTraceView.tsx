@@ -121,11 +121,11 @@ export function SessionTraceView({
   }, [turns, filter]);
 
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] flex min-h-0 flex-1 flex-col pl-6 pr-[18px] pb-8 pt-4">
+    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset)] flex min-h-0 flex-1 flex-col pl-6 pr-mio-xl pb-8 pt-4">
       <div className="mx-auto flex min-h-full w-full max-w-[1060px] flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-[15px] font-semibold text-[var(--mio-text)]">会话轨迹</span>
+            <span className="text-mio-md font-semibold text-[var(--mio-text)]">会话轨迹</span>
             <SegmentedPill
               size="sm"
               value={source}
@@ -176,11 +176,11 @@ export function SessionTraceView({
                     <button
                       type="button"
                       onClick={() => setExpandedId(open ? null : entry.id)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-[12.5px]"
+                      className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-mio-sm"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold ${
+                          className={`rounded-full px-2 py-0.5 font-mono text-mio-2xs font-semibold ${
                             ok
                               ? "bg-[var(--mio-surface-container)] text-[var(--mio-text)]"
                               : "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
@@ -188,17 +188,17 @@ export function SessionTraceView({
                         >
                           {entry.method} {entry.responseCode ?? "ERR"}
                         </span>
-                        <span className="truncate font-mono text-[12px] text-[var(--mio-text)]">
+                        <span className="truncate font-mono text-mio-sm text-[var(--mio-text)]">
                           {entry.url}
                         </span>
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         {entry.durationMs != null ? fmtTraceDuration(entry.durationMs) : "—"} ·{" "}
                         {fmtTraceClock(entry.timestamp)}
                       </span>
                     </button>
                     {open && (
-                      <pre className="m-0 max-h-[260px] overflow-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-[11px] leading-relaxed text-[var(--mio-text)]">
+                      <pre className="m-0 max-h-[260px] overflow-auto rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
                         {entry.error || entry.responseBody || "（无响应正文）"}
                       </pre>
                     )}
@@ -218,16 +218,16 @@ export function SessionTraceView({
               <EntityCard key={`turn-${turn.index}-${turn.startMs}`} className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 pb-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+                    <span className="text-mio-base font-semibold text-[var(--mio-text)]">
                       第 {turn.index} 轮
                     </span>
                     {turn.model && (
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         {turn.model}
                       </span>
                     )}
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      className={`rounded-full px-2 py-0.5 text-mio-xs font-medium ${
                         isErrorTraceTurnReason(turn.reason)
                           ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
                           : "bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent-soft-fg)]"
@@ -236,7 +236,7 @@ export function SessionTraceView({
                       {formatTraceTurnReason(turn.reason)}
                     </span>
                   </div>
-                  <span className="font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     {fmtTraceClock(turn.startMs)} · 总耗时 {fmtTraceDuration(turn.endMs - turn.startMs)}
                   </span>
                 </div>
@@ -254,15 +254,15 @@ export function SessionTraceView({
                         <button
                           type="button"
                           onClick={() => setExpandedId(open ? null : span.id)}
-                          className="grid w-full cursor-pointer grid-cols-[minmax(240px,1.75fr)_minmax(140px,1.6fr)_68px] items-center gap-3 rounded-[10px] px-2.5 py-1.5 text-left"
+                          className="grid w-full cursor-pointer grid-cols-[minmax(240px,1.75fr)_minmax(140px,1.6fr)_68px] items-center gap-3 rounded-mio-sm px-2.5 py-1.5 text-left"
                         >
                           <div className="flex min-w-0 items-center gap-2">
                             <span className={`h-2 w-2 shrink-0 rounded-full ${spanBarColor(span)}`} />
-                            <span className="truncate text-[12.5px] text-[var(--mio-text)]">
+                            <span className="truncate text-mio-sm text-[var(--mio-text)]">
                               {span.label}
                             </span>
                             {span.sublabel && (
-                              <span className="shrink-0 font-mono text-[10.5px] text-[var(--mio-text-muted)]">
+                              <span className="shrink-0 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                                 {span.sublabel}
                               </span>
                             )}
@@ -275,14 +275,14 @@ export function SessionTraceView({
                             />
                           </div>
 
-                          <span className="text-right font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                          <span className="text-right font-mono text-mio-xs text-[var(--mio-text-muted)]">
                             {dur > 0 ? fmtTraceDuration(dur) : "瞬时"}
                           </span>
                         </button>
 
                         {open && (
                           <div className="mx-2.5 my-1.5 flex flex-col gap-2">
-                            <pre className="m-0 max-h-[240px] overflow-auto rounded-[10px] border border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                            <pre className="m-0 max-h-[240px] overflow-auto rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                               {span.detailText || JSON.stringify(span.raw, null, 2)}
                             </pre>
                             {span.snapshotHash && (
@@ -292,14 +292,14 @@ export function SessionTraceView({
                                     type="button"
                                     disabled={loadingHash === span.snapshotHash}
                                     onClick={() => void loadPromptSnapshot(span.snapshotHash!)}
-                                    className="mio-tactile w-fit cursor-pointer rounded-full border border-[var(--mio-accent)]/50 bg-[var(--mio-accent-soft)]/50 px-3 py-1 text-[11.5px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-50"
+                                    className="mio-tactile w-fit cursor-pointer rounded-full border border-[var(--mio-accent)]/50 bg-[var(--mio-accent-soft)]/50 px-3 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-50"
                                   >
                                     {loadingHash === span.snapshotHash
                                       ? "拉取 Prompt 快照中…"
                                       : "查看完整 Prompt 原文快照"}
                                   </button>
                                 ) : (
-                                  <Surface as="pre" slot="codeBlock" className="m-0 max-h-[320px] overflow-auto rounded-[10px] border-[var(--mio-accent)]/35 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                                  <Surface as="pre" slot="codeBlock" className="m-0 max-h-[320px] overflow-auto rounded-mio-sm border-[var(--mio-accent)]/35 p-3 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                                     {snapText}
                                   </Surface>
                                 )}

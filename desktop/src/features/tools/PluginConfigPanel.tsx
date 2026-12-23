@@ -107,12 +107,12 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
               return (
                 <div
                   key={spec.key}
-                  className="flex items-center justify-between gap-3 rounded-[12px] border border-[var(--mio-border)]/70 px-3.5 py-2.5"
+                  className="flex items-center justify-between gap-3 rounded-mio-md border border-[var(--mio-border)]/70 px-3.5 py-2.5"
                 >
                   <div className="min-w-0">
-                    <div className="text-[13px] font-medium text-[var(--mio-text)]">{label}</div>
+                    <div className="text-mio-base font-medium text-[var(--mio-text)]">{label}</div>
                     {spec.description && (
-                      <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+                      <div className="text-mio-xs text-[var(--mio-text-muted)]">
                         {spec.description}
                       </div>
                     )}
@@ -158,7 +158,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                     ))}
                   </Select>
                   {spec.description && (
-                    <div className="mt-1 text-[11px] text-[var(--mio-text-muted)]">
+                    <div className="mt-1 text-mio-xs text-[var(--mio-text-muted)]">
                       {spec.description}
                     </div>
                   )}
@@ -199,7 +199,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                   </Button>
                 </div>
                 {spec.description && (
-                  <div className="mt-1 text-[11px] text-[var(--mio-text-muted)]">
+                  <div className="mt-1 text-mio-xs text-[var(--mio-text-muted)]">
                     {spec.description}
                   </div>
                 )}
@@ -215,7 +215,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
             <div className="flex flex-col gap-2">
               {extraEntries.map(([key, val]) => (
                 <div key={key} className="flex items-center gap-2">
-                  <span className="w-[128px] shrink-0 truncate font-mono text-[12px] text-[var(--mio-text-muted)]">
+                  <span className="w-[128px] shrink-0 truncate font-mono text-mio-sm text-[var(--mio-text-muted)]">
                     {key}
                   </span>
                   <TextInput

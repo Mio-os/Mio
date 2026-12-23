@@ -58,8 +58,9 @@ summary:focus-visible,
 :root[data-keyboard-nav="true"] a:focus-visible,
 :root[data-keyboard-nav="true"] summary:focus-visible,
 :root[data-keyboard-nav="true"] [tabindex]:focus-visible {
-  outline: 1.5px solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
-  outline-offset: 2px;
+  --_focus-ring-w: 1.5px;
+  outline: var(--_focus-ring-w) solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
+  outline-offset: var(--mio-space-2xs);
 }
 
 .font-mono {
@@ -79,15 +80,15 @@ summary:focus-visible,
 
 /* 细腻滚动条（全局基线） */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: var(--mio-space-sm);
+  height: var(--mio-space-sm);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--mio-text-muted) 24%, transparent);
-  border-radius: 999px;
+  border-radius: var(--mio-radius-pill);
 }
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--mio-text-muted) 44%, transparent);
@@ -98,8 +99,9 @@ summary:focus-visible,
 
 /* 顶栏下方内容滚动区顶部微羽化遮罩（不遮挡右侧滚动条，彻底杜绝内容穿入顶栏双凸耳与窗口三键） */
 .mio-scroll-top-fade {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black 14px);
-  mask-image: linear-gradient(to bottom, transparent 0px, black 14px);
+  --_fade-h: 14px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black var(--_fade-h));
+  mask-image: linear-gradient(to bottom, transparent 0px, black var(--_fade-h));
 }
 
 /* 隐藏态后台标签页彻底剥离遮罩，避免离屏 DOM 残留 mask-image 合成层 */
@@ -110,6 +112,10 @@ summary:focus-visible,
 
 /* 聊天主时间线轻量顶部微羽化覆盖条（替代整容器 mask-image，消除每帧整屏 DstIn 离屏 RenderPass） */
 .mio-scroll-top-fade-overlay {
+  --_fade-h: 14px;
+  top: var(--mio-top-bar-inset);
+  right: var(--mio-space-sm);
+  height: var(--_fade-h);
   background: linear-gradient(to bottom, var(--mio-top-fade-color, var(--mio-bg)) 0%, transparent 100%);
 }
 
@@ -134,20 +140,20 @@ summary:focus-visible,
   height: 0;
 }
 
-/* 主内容区隐身占位滚动条（恒定预留 6px 透明轨道，内容展开可滚时 0px 横移；悬停才柔和显形） */
+/* 主内容区隐身占位滚动条（恒定预留透明轨道，内容展开可滚时 0px 横移；悬停才柔和显形） */
 .mio-scroll-reserved {
   overflow-y: scroll;
 }
 .mio-scroll-reserved::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: var(--mio-space-sm);
+  height: var(--mio-space-sm);
 }
 .mio-scroll-reserved::-webkit-scrollbar-track {
   background: transparent;
 }
 .mio-scroll-reserved::-webkit-scrollbar-thumb {
   background: transparent;
-  border-radius: 999px;
+  border-radius: var(--mio-radius-pill);
 }
 .mio-scroll-reserved:hover::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--mio-text-muted) 28%, transparent);

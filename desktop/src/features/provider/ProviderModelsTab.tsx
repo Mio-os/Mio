@@ -69,7 +69,7 @@ export function ProviderModelsTab({
   return (
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[12.5px] font-semibold text-[var(--mio-text)]">
+        <span className="text-mio-sm font-semibold text-[var(--mio-text)]">
           已添加模型（{models.length}）· 点击任意模型可编辑参数与思考映射
         </span>
         <Button disabled={busy} onClick={onFetchRemote} variant="primary">
@@ -79,7 +79,7 @@ export function ProviderModelsTab({
       </div>
 
       {pickerOpen && (
-        <div className="flex flex-col gap-2.5 rounded-[13px] border border-[var(--mio-accent)]/35 bg-[var(--mio-surface-container)]/45 p-3">
+        <div className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-accent)]/35 bg-[var(--mio-surface-container)]/45 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="relative flex-1">
               <TextInput
@@ -114,7 +114,7 @@ export function ProviderModelsTab({
                     subtitleMono
                     trailing={
                       <span
-                        className={`shrink-0 text-[11.5px] font-medium ${
+                        className={`shrink-0 text-mio-xs font-medium ${
                           added ? "text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
                         }`}
                       >
@@ -166,7 +166,7 @@ export function ProviderModelsTab({
       {models.length === 0 ? (
         <EmptyState className="py-6" />
       ) : (
-        <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-1">
+        <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-1">
           {models.map((m) => {
             const typeLabel = MODEL_TYPE_LABELS[m.type as ModelType] ?? String(m.type);
             const paramHints: string[] = [];
@@ -193,7 +193,7 @@ export function ProviderModelsTab({
                 }
                 trailing={
                   <>
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-[10.5px] text-[var(--mio-text-muted)]">
+                    <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                       {typeLabel}
                     </span>
                     <IconButton label="编辑模型参数" size="sm" onClick={() => onEditModel(m)}>

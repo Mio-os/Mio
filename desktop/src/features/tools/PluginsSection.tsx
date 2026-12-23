@@ -260,7 +260,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 leading={<AppIcons.Add className="h-4 w-4 text-[var(--mio-accent)]" />}
                 title={staged.manifest.name || staged.manifest.id}
                 badge={
-                  <span className="rounded-full bg-[var(--mio-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--mio-accent-soft-fg)]">
+                  <span className="rounded-full bg-[var(--mio-accent-soft)] px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
                     待安装
                   </span>
                 }
@@ -285,7 +285,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   leading={<AppIcons.Layers className="h-4 w-4 text-[var(--mio-accent)]" />}
                   title={name}
                   badge={
-                    <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${tier.badgeCls}`}>
+                    <span className={`rounded-full px-1.5 py-0.5 text-mio-2xs font-medium ${tier.badgeCls}`}>
                       {tier.label}
                     </span>
                   }
@@ -325,7 +325,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tierMetaOf(activePlugin.risk?.tier).badgeCls}`}
+                      className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${tierMetaOf(activePlugin.risk?.tier).badgeCls}`}
                     >
                       {tierMetaOf(activePlugin.risk?.tier).label}
                     </span>
@@ -357,7 +357,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                       return (
                         <span
                           title={runtimeMap[activeId].detail || runtimeMap[activeId].state}
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${rt.cls}`}
+                          className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${rt.cls}`}
                         >
                           {rt.label}
                         </span>
@@ -366,7 +366,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   </div>
 
                   {activePlugin.manifest?.description && (
-                    <div className="text-[12.5px] leading-relaxed text-[var(--mio-text-muted)]">
+                    <div className="text-mio-sm leading-relaxed text-[var(--mio-text-muted)]">
                       {activePlugin.manifest.description}
                     </div>
                   )}
@@ -388,7 +388,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
                   {(activePlugin.skillNames?.length ?? 0) > 0 && (
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                      <span className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
                         内附技能（自动并入统一技能目录）
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -403,7 +403,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
                   {(activePlugin.manifest?.mcpServers?.length ?? 0) > 0 && (
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                      <span className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
                         附带 MCP 服务（mcp.json）
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -418,14 +418,14 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
 
                   {(activePlugin.manifest?.permissions?.length ?? 0) > 0 && (
                     <div className="flex flex-col gap-1.5">
-                      <span className="text-[11.5px] font-medium text-[var(--mio-text-muted)]">
+                      <span className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
                         声明权限
                       </span>
                       <div className="flex flex-wrap gap-1.5">
                         {activePlugin.manifest.permissions.map((perm) => (
                           <span
                             key={perm}
-                            className="rounded-md bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[11px] text-[var(--mio-text-muted)]"
+                            className="rounded-md bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]"
                           >
                             {perm}
                           </span>
@@ -434,8 +434,8 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                     </div>
                   )}
 
-                  <div className="divide-y divide-[var(--mio-hairline)] rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
-                    <div className="flex items-center justify-between py-2.5 text-[13px]">
+                  <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+                    <div className="flex items-center justify-between py-2.5 text-mio-base">
                       <span className="font-medium text-[var(--mio-text)]">启用插件</span>
                       <TactileSwitch
                         checked={activePlugin.enabled}
@@ -453,7 +453,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                       />
                     </div>
                     {activeHasUi && (
-                      <div className="flex items-center justify-between py-2.5 text-[13px]">
+                      <div className="flex items-center justify-between py-2.5 text-mio-base">
                         <span className="font-medium text-[var(--mio-text)]">允许插件界面展示</span>
                         <TactileSwitch
                           checked={activePlugin.uiEnabled !== false}

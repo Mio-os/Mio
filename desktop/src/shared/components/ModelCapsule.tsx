@@ -21,7 +21,7 @@ export function ModelCapsule({
   if (!display) {
     return (
       <span
-        className={`inline-flex items-center rounded-full border border-[var(--mio-hairline)] px-2.5 py-0.5 text-[12px] text-[var(--mio-text-muted)] ${className}`.trim()}
+        className={`inline-flex items-center rounded-full border border-[var(--mio-hairline)] px-2.5 py-0.5 text-mio-sm text-[var(--mio-text-muted)] ${className}`.trim()}
       >
         {noneText}
       </span>
@@ -29,7 +29,7 @@ export function ModelCapsule({
   }
   return (
     <span
-      className={`inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--mio-text)] ${className}`.trim()}
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-0.5 text-mio-sm font-medium text-[var(--mio-text)] ${className}`.trim()}
     >
       <ModelBrandIcon wireId={wireId || display} name={display} className="h-3.5 w-3.5 shrink-0" />
       <span className="truncate">{display}</span>

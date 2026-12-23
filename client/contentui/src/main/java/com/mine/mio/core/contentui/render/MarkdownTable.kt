@@ -39,6 +39,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.mine.mio.core.designsystem.theme.mioBorders
 
 // 表格单元格私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
 internal val CellPaddingHorizontal = 8.dp
@@ -202,7 +203,7 @@ fun MarkdownTable(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+            .border(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant, shape),
     ) {
         val scrollModifier = Modifier.fillMaxWidth().horizontalScroll(scrollState)
         if (viewport != null) {

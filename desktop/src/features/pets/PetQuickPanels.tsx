@@ -75,8 +75,22 @@ export function computeAllPetPopupPlacements(
     prefer: capsule.side === "below" ? "below" : "above",
     gap: 50,
   });
-  const quickInput = computePetPopupPlacement({ ...base, popupW: 268, popupH: 96, prefer: "above", gap: 8 });
-  const taskCard = computePetPopupPlacement({ ...base, popupW: 276, popupH: 172, prefer: "above", gap: 8 });
+  // 与 CSS `w-[var(--mio-popover-w-sm)]`（260px）及 `w-[var(--mio-popover-w-md)]`（300px）严格同源防右溢
+  const maxPopW = Math.max(180, viewW - 24);
+  const quickInput = computePetPopupPlacement({
+    ...base,
+    popupW: Math.min(260, maxPopW),
+    popupH: 96,
+    prefer: "above",
+    gap: 8,
+  });
+  const taskCard = computePetPopupPlacement({
+    ...base,
+    popupW: Math.min(300, maxPopW),
+    popupH: 172,
+    prefer: "above",
+    gap: 8,
+  });
   return { bubble, capsule, actions, quickInput, taskCard };
 }
 
@@ -209,10 +223,10 @@ export function PetQuickInputPanel({
   return (
     <Surface
       style={{ left: position.left, top: position.top }}
-      slot="float" className="pointer-events-auto absolute w-[268px] rounded-[16px] p-2.5"
+      slot="float" className="pointer-events-auto absolute w-[var(--mio-popover-w-sm)] rounded-mio-lg p-2.5"
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
-        <span className="truncate text-[11px] text-[var(--mio-text-muted)]">
+        <span className="truncate text-mio-xs text-[var(--mio-text-muted)]">
           发送至 · {sessionTitle}
         </span>
         <IconButton label="关闭快捷输入" size="sm" onClick={onClose}>
@@ -237,7 +251,7 @@ export function PetQuickInputPanel({
           }}
           placeholder={transcribing ? "语音识别中…" : "给伙伴派个任务…"}
           disabled={sending || transcribing}
-          className="h-8 min-w-0 flex-1 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/75 px-3 text-[12px] text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)] focus:border-[var(--mio-accent)]"
+          className="h-8 min-w-0 flex-1 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/75 px-3 text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)] focus:border-[var(--mio-accent)]"
         />
 
         {voiceSupported && (
@@ -274,7 +288,7 @@ export function PetQuickInputPanel({
         </button>
       </div>
 
-      {err && <div className="mt-1.5 px-1 text-[11px] text-[var(--mio-danger)]">{err}</div>}
+      {err && <div className="mt-1.5 px-1 text-mio-xs text-[var(--mio-danger)]">{err}</div>}
     </Surface>
   );
 }
@@ -305,14 +319,14 @@ export function PetTaskSummaryCard({
   return (
     <Surface
       style={{ left: position.left, top: position.top }}
-      slot="float" className="pointer-events-auto absolute w-[276px] rounded-[16px] p-3"
+      slot="float" className="pointer-events-auto absolute w-[var(--mio-popover-w-md)] rounded-mio-lg p-3"
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${moodBadgeCls}`}>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-mio-2xs font-medium ${moodBadgeCls}`}>
             {MOOD_LABELS[summary.mood]}
           </span>
-          <span className="truncate text-[12px] font-medium text-[var(--mio-text)]">
+          <span className="truncate text-mio-sm font-medium text-[var(--mio-text)]">
             {summary.sessionTitle}
           </span>
         </div>
@@ -321,7 +335,7 @@ export function PetTaskSummaryCard({
         </IconButton>
       </div>
 
-      <div className="mt-2 text-[12px] leading-relaxed text-[var(--mio-text)]">
+      <div className="mt-2 text-mio-sm leading-relaxed text-[var(--mio-text)]">
         {summary.latestReply || summary.statusText}
       </div>
 
@@ -330,7 +344,7 @@ export function PetTaskSummaryCard({
           {summary.toolSteps.map((tool, i) => (
             <span
               key={`${tool}-${i}`}
-              className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-[10.5px] text-[var(--mio-text-muted)]"
+              className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]"
             >
               {tool}
             </span>
@@ -339,7 +353,7 @@ export function PetTaskSummaryCard({
       )}
 
       {(summary.pendingApprovalCount > 0 || summary.pendingQuestionCount > 0) && (
-        <div className="mt-2 rounded-[10px] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)] px-2.5 py-1.5 text-[11px] text-[var(--mio-accent-soft-fg)]">
+        <div className="mt-2 rounded-mio-sm border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-accent-soft-fg)]">
           {summary.pendingApprovalCount > 0
             ? `有 ${summary.pendingApprovalCount} 项工具审批待你处理`
             : `有 ${summary.pendingQuestionCount} 个提问待你回复`}
@@ -351,7 +365,7 @@ export function PetTaskSummaryCard({
           <button
             type="button"
             onClick={onStopTask}
-            className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-danger-soft)] px-2.5 text-[11.5px] font-medium text-[var(--mio-danger)]"
+            className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-danger-soft)] px-2.5 text-mio-xs font-medium text-[var(--mio-danger)]"
           >
             <AppIcons.Stop className="h-3 w-3" />
             <span>停止</span>
@@ -363,7 +377,7 @@ export function PetTaskSummaryCard({
             onClose();
             onOpenChat();
           }}
-          className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent)] px-3 text-[11.5px] font-medium text-[var(--mio-accent-fg)]"
+          className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent)] px-3 text-mio-xs font-medium text-[var(--mio-accent-fg)]"
         >
           <AppIcons.Work className="h-3 w-3" />
           <span>打开对话</span>

@@ -29,6 +29,11 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val WidgetBorderWidth = 0.8.dp
+private val WidgetMicroGap = 3.dp
+private val WidgetInlineGap = 5.dp
 
 private val CapsuleCorner = 13.dp
 private val MultilineCorner = 8.dp
@@ -63,8 +68,8 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
             .height(widget.height.dp)
             .clip(shape)
             .background(colors.surfaceContainerLowest)
-            .border(0.8.dp, colors.outlineVariant.copy(alpha = 0.5f), shape)
-            .padding(horizontal = 6.dp),
+            .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
+            .padding(horizontal = MaterialTheme.mioSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -73,10 +78,10 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
             tint = MaterialTheme.textColors.tertiary,
             modifier = Modifier.size(ChevronIconSize),
         )
-        Spacer(Modifier.width(3.dp))
+        Spacer(Modifier.width(WidgetMicroGap))
         if (widget.exposedKey != null) {
             Box(Modifier.size(ExposedDotSize).clip(CircleShape).background(colors.primary))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
         }
         Text(
             text = widget.label,
@@ -85,7 +90,7 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(MaterialTheme.mioSpacing.s))
         Text(
             text = shownValue,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
@@ -99,7 +104,7 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.End,
         )
-        Spacer(Modifier.width(3.dp))
+        Spacer(Modifier.width(WidgetMicroGap))
         Icon(
             imageVector = AppIcons.Chevron_Right,
             contentDescription = null,
@@ -120,13 +125,13 @@ private fun BooleanWidgetRow(widget: CardWidget) {
             .height(widget.height.dp)
             .clip(shape)
             .background(colors.surfaceContainerLowest)
-            .border(0.8.dp, colors.outlineVariant.copy(alpha = 0.5f), shape)
-            .padding(horizontal = 10.dp),
+            .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
+            .padding(horizontal = MaterialTheme.mioSpacing.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (widget.exposedKey != null) {
             Box(Modifier.size(ExposedDotSize).clip(CircleShape).background(colors.primary))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
         }
         Text(
             text = widget.label,
@@ -153,11 +158,11 @@ private fun MultilineWidgetBox(widget: CardWidget) {
             .height(widget.height.dp)
             .clip(shape)
             .background(colors.surfaceContainerLowest)
-            .border(0.8.dp, colors.outlineVariant.copy(alpha = 0.5f), shape)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
+            .padding(horizontal = MaterialTheme.mioSpacing.s, vertical = MaterialTheme.mioSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(WidgetMicroGap),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WidgetInlineGap)) {
             if (widget.exposedKey != null) {
                 Box(Modifier.size(ExposedDotSize).clip(CircleShape).background(colors.primary))
             }

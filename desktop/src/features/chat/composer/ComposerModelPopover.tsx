@@ -24,7 +24,7 @@ export function ComposerModelPopover({
       onClose={onClose}
       align="left"
       side="top"
-      widthClass="w-[min(320px,calc(100vw-48px))]"
+      widthClass="w-[var(--mio-popover-w-md)]"
     >
       <ModelOptionList
         title="切换模型"

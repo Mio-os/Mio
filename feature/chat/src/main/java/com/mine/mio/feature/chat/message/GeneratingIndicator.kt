@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 生成中指示器尺寸（28dp）
 private val SpinnerSize = 28.dp
@@ -80,7 +81,7 @@ fun GeneratingIndicator(
         Row(
             modifier = modifier.height(SpinnerSize).testTag(GeneratingIndicatorTag),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         ) {
             ContainedLoadingIndicator(
                 modifier = Modifier.size(SpinnerSize),

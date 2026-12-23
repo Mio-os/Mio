@@ -27,6 +27,8 @@ import com.mine.mio.feature.settings.component.CustomThemeList
 import com.mine.mio.feature.settings.component.ThemeCreateModeDialog
 import com.mine.mio.feature.settings.component.ThemePresetSection
 import org.koin.androidx.compose.koinViewModel
+import androidx.compose.material3.MaterialTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 动态颜色提示外边距（页内区块 in-flow 提示用）
 private val SectionHintPadding = 32.dp
@@ -90,7 +92,7 @@ private fun SettingsThemeConfigScreenContent(
         title = stringResource(R.string.settings_theme),
         onBack = onBack,
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(MaterialTheme.mioSpacing.s))
         val effectiveDynamicColor = uiState.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         if (effectiveDynamicColor) {
             EmptyStateHint(

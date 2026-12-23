@@ -371,11 +371,11 @@ export function WebSearchPanel({
                   setNotice(null);
                   setError(null);
                 }}
-                leading={<AppIcons.Browser className="h-[18px] w-[18px] text-[var(--mio-accent)]" />}
+                leading={<AppIcons.Browser className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />}
                 title={title}
                 badge={
                   svc.connection?.engine ? (
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--mio-text-muted)]">
+                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                       {svc.connection.engine}
                     </span>
                   ) : undefined

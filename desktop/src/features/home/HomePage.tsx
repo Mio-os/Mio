@@ -141,7 +141,7 @@ export function HomePage({ visible = true }: HomePageProps) {
     <PageStageShell contentClassName="gap-6">
         {/* 页内轻量顶条：右侧时间范围切换 */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="text-[13px] font-medium text-[var(--mio-text-muted)]">用量与节点总览</div>
+          <div className="text-mio-base font-medium text-[var(--mio-text-muted)]">用量与节点总览</div>
           <SegmentedPill value={range} options={RANGE_TABS} onChange={setRange} size="sm" />
         </div>
 
@@ -161,7 +161,7 @@ export function HomePage({ visible = true }: HomePageProps) {
                   }
                 : undefined
             }
-            slot="card" className={`flex shrink-0 items-center gap-4 rounded-[20px] px-5 py-4 lg:w-[276px] ${
+            slot="card" className={`flex shrink-0 items-center gap-4 rounded-mio-xl px-5 py-4 lg:w-72 ${
               canOpenNodes ? "mio-pressable cursor-pointer" : ""
             }`}
           >
@@ -179,13 +179,13 @@ export function HomePage({ visible = true }: HomePageProps) {
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">
                 {serverInfo ? `${serverInfo.platform} · ${serverInfo.runtimeMode}` : "未连接节点"}
               </div>
-              <div className="mio-ink-heading truncate text-[16px] font-semibold tracking-tight">
+              <div className="mio-ink-heading truncate text-mio-lg font-semibold tracking-tight">
                 {serverInfo?.name || "点击配置节点"}
               </div>
-              <div className="mt-1 flex items-center gap-2 text-[11.5px] text-[var(--mio-text-muted)]">
+              <div className="mt-1 flex items-center gap-2 text-mio-xs text-[var(--mio-text-muted)]">
                 {canOpenNodes ? (
                   <span className="font-medium text-[var(--mio-accent)]">前往服务器节点 →</span>
                 ) : (
@@ -266,7 +266,7 @@ export function HomePage({ visible = true }: HomePageProps) {
                       </>
                     )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     <span>输入 {formatCompactCount(metrics?.promptTokens ?? 0)}</span>
                     <span>输出 {formatCompactCount(metrics?.completionTokens ?? 0)}</span>
                     <span>缓存 {formatCompactCount(metrics?.cachedTokens ?? 0)}</span>
@@ -323,7 +323,7 @@ export function HomePage({ visible = true }: HomePageProps) {
         </div>
 
         {/* 第三层：极简节点资产底条 */}
-        <Surface slot="card" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[16px] px-5 py-3 text-[12px] text-[var(--mio-text-muted)]">
+        <Surface slot="card" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-mio-lg px-5 py-3 text-mio-sm text-[var(--mio-text-muted)]">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             <span>
               工作区 <strong className="font-mono text-[var(--mio-text)]">{workspaces.length}</strong>
@@ -369,7 +369,7 @@ export function HomePage({ visible = true }: HomePageProps) {
               </strong>
             </span>
           </div>
-          <div className="font-mono text-[11.5px]">
+          <div className="font-mono text-mio-xs">
             启用日期 {formatFirstDate(nodeProfile?.firstUsedAt, activity.firstDay)} · 累计启动{" "}
             {activity.launchCount} 次
           </div>
@@ -389,11 +389,11 @@ function HeroMetric({
 }) {
   return (
     <div className="min-w-0">
-      <div className="truncate text-[11.5px] text-[var(--mio-text-muted)]">{label}</div>
-      <div className="mt-0.5 flex items-baseline gap-1 font-mono text-[26px] font-semibold leading-tight tracking-tight tabular-nums">
+      <div className="truncate text-mio-xs text-[var(--mio-text-muted)]">{label}</div>
+      <div className="mt-0.5 flex items-baseline gap-1 font-mono text-mio-2xl font-semibold leading-tight tracking-tight tabular-nums">
         <span className="mio-ink-metric">{value}</span>
         {unit && (
-          <span className="font-sans text-[13px] font-normal text-[var(--mio-text-muted)]">
+          <span className="font-sans text-mio-base font-normal text-[var(--mio-text-muted)]">
             {unit}
           </span>
         )}
@@ -417,7 +417,7 @@ function FilterPill({
       type="button"
       slot={active ? "pill" : "inset"}
       onClick={onClick}
-      className={`mio-tactile h-8 cursor-pointer select-none rounded-full px-3.5 text-[12.5px] transition-colors ${
+      className={`mio-tactile h-8 cursor-pointer select-none rounded-full px-3.5 text-mio-sm transition-colors ${
         active ? "font-medium text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
       }`}
     >

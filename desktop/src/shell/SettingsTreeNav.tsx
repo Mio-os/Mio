@@ -202,7 +202,7 @@ export function SettingsTreeNav({
                               : "mio-pressable border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                           }`}
                         >
-                          <ChildIcon className="h-[14px] w-[14px] shrink-0" />
+                          <ChildIcon className="h-mio-icon-xs w-mio-icon-xs shrink-0" />
                         </button>
                       );
                     })}
@@ -218,12 +218,12 @@ export function SettingsTreeNav({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-[44px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5">
+      <div className="flex h-mio-touch shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
             <AppIcons.Settings className="h-3.5 w-3.5" />
           </span>
-          <span className="truncate text-[13.5px] font-semibold tracking-[-0.01em] text-[var(--mio-text)]">
+          <span className="truncate text-mio-base font-semibold tracking-[-0.01em] text-[var(--mio-text)]">
             设置
           </span>
         </div>
@@ -262,7 +262,7 @@ export function SettingsTreeNav({
                     ? { boxShadow: "var(--mio-shadow-nav-parent)" }
                     : undefined
                 }
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-full px-3 py-[8.5px] text-left text-[13px] font-medium ${
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-full px-3 py-mio-md text-left text-mio-base font-medium ${
                   isParentHighlighted
                     ? "mio-tactile mio-nav-parent-active bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
                     : isBranchActive
@@ -272,7 +272,7 @@ export function SettingsTreeNav({
               >
                 <span className="flex min-w-0 items-center gap-2.5">
                   <GroupIcon
-                    className={`h-[16px] w-[16px] shrink-0 ${
+                    className={`h-mio-icon-sm w-mio-icon-sm shrink-0 ${
                       isParentHighlighted
                         ? "opacity-95"
                         : isBranchActive
@@ -301,7 +301,7 @@ export function SettingsTreeNav({
                 }`}
               >
                 <div className="min-h-0 overflow-hidden">
-                  <div className="relative mb-1.5 ml-[19px] mt-1.5 flex flex-col gap-1 pl-3.5">
+                  <div className="relative mb-1.5 ml-mio-xl mt-1.5 flex flex-col gap-1 pl-3.5">
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute bottom-3 left-0 top-3 w-px bg-[var(--mio-nav-guide)]"
@@ -325,7 +325,7 @@ export function SettingsTreeNav({
                             style={
                               active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined
                             }
-                            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-full border px-3 py-[7px] text-left text-[12.5px] ${
+                            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-full border px-3 py-mio-sm text-left text-mio-sm ${
                               active
                                 ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] font-medium text-[var(--mio-text)]"
                                 : "mio-pressable border-transparent text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"

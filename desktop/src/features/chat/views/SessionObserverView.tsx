@@ -122,7 +122,7 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-4 pb-3 pt-[calc(var(--mio-top-bar-inset,54px)+10px)]">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-hidden px-4 pb-3 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))]">
       {/* 1. 顶部极简 HUD 指标栏 */}
       <LiveFlowHud
         connected={connected}

@@ -60,7 +60,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
     -webkit-backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
-    border: 1px solid var(--mio-slot-panel-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-panel-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
     box-shadow: var(--mio-slot-panel-shadow, var(--mio-highlight-top));
     transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
   }
@@ -72,7 +72,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-card-backdrop, blur(20px) saturate(150%));
     -webkit-backdrop-filter: var(--mio-slot-card-backdrop, blur(20px) saturate(150%));
-    border: 1px solid var(--mio-slot-card-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-card-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
     box-shadow: var(--mio-slot-card-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
     transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
   }
@@ -84,7 +84,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
     -webkit-backdrop-filter: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
-    border: 1px solid var(--mio-slot-float-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-float-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
     box-shadow: var(--mio-slot-float-shadow, var(--mio-highlight-top), var(--mio-shadow-float));
     transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
   }
@@ -96,7 +96,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-inset-backdrop, none);
     -webkit-backdrop-filter: var(--mio-slot-inset-backdrop, none);
-    border: 1px solid var(--mio-slot-inset-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-inset-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
     box-shadow: var(--mio-slot-inset-shadow, none);
   }
 
@@ -107,7 +107,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-assistant-bubble-backdrop, blur(18px) saturate(148%));
     -webkit-backdrop-filter: var(--mio-slot-assistant-bubble-backdrop, blur(18px) saturate(148%));
-    border: 1px solid var(--mio-slot-assistant-bubble-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-assistant-bubble-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
     box-shadow: var(--mio-slot-assistant-bubble-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
     transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
   }
@@ -119,7 +119,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-user-bubble-backdrop, blur(14px) saturate(150%));
     -webkit-backdrop-filter: var(--mio-slot-user-bubble-backdrop, blur(14px) saturate(150%));
-    border: 1px solid var(--mio-slot-user-bubble-border, color-mix(in srgb, var(--mio-accent) 26%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-user-bubble-border, color-mix(in srgb, var(--mio-accent) 26%, transparent));
     box-shadow: var(--mio-slot-user-bubble-shadow, var(--mio-highlight-top), var(--mio-shadow-card));
     transition: background-color 220ms ease, border-color 180ms ease, box-shadow 200ms ease;
   }
@@ -131,7 +131,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
     -webkit-backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
-    border: 1px solid var(--mio-slot-pill-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-pill-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
     box-shadow: var(--mio-slot-pill-shadow, var(--mio-highlight-top), var(--mio-shadow-pill));
   }
 
@@ -142,7 +142,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-thinking-backdrop, none);
     -webkit-backdrop-filter: var(--mio-slot-thinking-backdrop, none);
-    border: 1px solid var(--mio-slot-thinking-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-thinking-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
     box-shadow: var(--mio-slot-thinking-shadow, none);
   }
 
@@ -153,7 +153,7 @@
     background-size: 140px 140px;
     backdrop-filter: var(--mio-slot-code-block-backdrop, none);
     -webkit-backdrop-filter: var(--mio-slot-code-block-backdrop, none);
-    border: 1px solid var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
+    border: var(--mio-border-hairline) solid var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
     box-shadow: var(--mio-slot-code-block-shadow, none);
   }
 

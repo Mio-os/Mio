@@ -162,56 +162,56 @@ export function SessionStatsView({
     contextLimit > 0 ? Math.min(100, (summary.latestPromptTokens / contextLimit) * 100) : 0;
 
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset,54px)] min-h-0 flex-1 pl-6 pr-[18px] pb-8 pt-4">
+    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset)] min-h-0 flex-1 pl-6 pr-mio-xl pb-8 pt-4">
       <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
-        <div className="mio-ink-heading text-[15px] font-semibold">会话统计</div>
+        <div className="mio-ink-heading text-mio-md font-semibold">会话统计</div>
 
         {/* 1. 核心 4 指标卡 */}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <EntityCard>
-            <div className="text-[12px] text-[var(--mio-text-muted)]">消息 / 轮次</div>
-            <div className="mio-ink-metric mt-1.5 font-mono text-[22px] font-semibold">
+            <div className="text-mio-sm text-[var(--mio-text-muted)]">消息 / 轮次</div>
+            <div className="mio-ink-metric mt-1.5 font-mono text-mio-xl font-semibold">
               {messages.length}
             </div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               用户 {summary.userCount} · 助手 {summary.assistantList.length}
             </div>
           </EntityCard>
 
           <EntityCard>
-            <div className="text-[12px] text-[var(--mio-text-muted)]">累计 Token</div>
-            <div className="mio-ink-metric mt-1.5 font-mono text-[22px] font-semibold">
+            <div className="text-mio-sm text-[var(--mio-text-muted)]">累计 Token</div>
+            <div className="mio-ink-metric mt-1.5 font-mono text-mio-xl font-semibold">
               {summary.totalTokens.toLocaleString()}
             </div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               入 {summary.promptTokens.toLocaleString()} · 出{" "}
               {summary.completionTokens.toLocaleString()}
             </div>
           </EntityCard>
 
           <EntityCard>
-            <div className="text-[12px] text-[var(--mio-text-muted)]">平均耗时 / 首字</div>
-            <div className="mio-ink-metric mt-1.5 font-mono text-[22px] font-semibold">
+            <div className="text-mio-sm text-[var(--mio-text-muted)]">平均耗时 / 首字</div>
+            <div className="mio-ink-metric mt-1.5 font-mono text-mio-xl font-semibold">
               {fmtDur(summary.avgDurationMs)}
             </div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               平均首字 {fmtDur(summary.avgTtftMs)}
             </div>
           </EntityCard>
 
           <EntityCard>
-            <div className="text-[12px] text-[var(--mio-text-muted)]">平均速率 / 工具调用</div>
-            <div className="mt-1.5 font-mono text-[22px] font-semibold">
+            <div className="text-mio-sm text-[var(--mio-text-muted)]">平均速率 / 工具调用</div>
+            <div className="mt-1.5 font-mono text-mio-xl font-semibold">
               <span className="mio-ink-metric">
                 {summary.avgTps > 0 ? `${summary.avgTps.toFixed(1)}` : "—"}
               </span>
               {summary.avgTps > 0 && (
-                <span className="ml-1 text-[12px] font-normal text-[var(--mio-text-muted)]">
+                <span className="ml-1 text-mio-sm font-normal text-[var(--mio-text-muted)]">
                   tok/s
                 </span>
               )}
             </div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               工具调用 {summary.totalToolCalls} 次
             </div>
           </EntityCard>
@@ -220,11 +220,11 @@ export function SessionStatsView({
         {/* 2. 上下文窗口占用仪表 */}
         {contextLimit > 0 && (
           <EntityCard className="flex flex-col gap-2">
-            <div className="flex items-center justify-between text-[12.5px]">
+            <div className="flex items-center justify-between text-mio-sm">
               <span className="font-medium text-[var(--mio-text)]">
                 上下文窗口占用（{activeModel?.name}）
               </span>
-              <span className="font-mono text-[12px] text-[var(--mio-text-muted)]">
+              <span className="font-mono text-mio-sm text-[var(--mio-text-muted)]">
                 {summary.latestPromptTokens.toLocaleString()} / {contextLimit.toLocaleString()} (
                 {contextPct.toFixed(1)}%)
               </span>
@@ -243,10 +243,10 @@ export function SessionStatsView({
         {/* 3. 分工具调用明细与成功率 */}
         <EntityCard className="flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-[13.5px] font-semibold text-[var(--mio-text)]">
+            <span className="text-mio-base font-semibold text-[var(--mio-text)]">
               工具执行统计（{summary.toolRows.length} 个工具）
             </span>
-            <span className="font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+            <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
               总调用 {summary.totalToolCalls} 次
             </span>
           </div>
@@ -264,7 +264,7 @@ export function SessionStatsView({
                 return (
                   <div
                     key={row.name}
-                    className="grid grid-cols-[minmax(140px,1.2fr)_minmax(120px,1.5fr)_76px_76px_68px] items-center gap-3 rounded-[10px] border border-[var(--mio-border)]/60 px-3 py-2 text-[12.5px]"
+                    className="grid grid-cols-[minmax(140px,1.2fr)_minmax(120px,1.5fr)_76px_76px_68px] items-center gap-3 rounded-mio-sm border border-[var(--mio-border)]/60 px-3 py-2 text-mio-sm"
                   >
                     <span className="truncate font-mono font-medium text-[var(--mio-text)]">
                       {row.name}
@@ -277,14 +277,14 @@ export function SessionStatsView({
                         }`}
                       />
                     </div>
-                    <span className="text-right font-mono text-[11.5px] text-[var(--mio-text)]">
+                    <span className="text-right font-mono text-mio-xs text-[var(--mio-text)]">
                       {row.calls} 次
                     </span>
-                    <span className="text-right font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                    <span className="text-right font-mono text-mio-xs text-[var(--mio-text-muted)]">
                       {fmtDur(avgMs)}
                     </span>
                     <span
-                      className={`text-right font-mono text-[11.5px] ${
+                      className={`text-right font-mono text-mio-xs ${
                         row.errors > 0 ? "text-[var(--mio-danger)]" : "text-[var(--mio-success)]"
                       }`}
                     >
@@ -300,7 +300,7 @@ export function SessionStatsView({
         {/* 4. 最近回复分轮指标 */}
         {summary.assistantList.length > 0 && (
           <EntityCard className="flex flex-col gap-2.5">
-            <div className="text-[13.5px] font-semibold text-[var(--mio-text)]">分轮生成明细</div>
+            <div className="text-mio-base font-semibold text-[var(--mio-text)]">分轮生成明细</div>
             <div className="flex flex-col gap-1.5">
               {[...summary.assistantList]
                 .reverse()
@@ -326,7 +326,7 @@ export function SessionStatsView({
                   return (
                     <div
                       key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-border)]/55 px-3 py-1.5 font-mono text-[11.5px]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-border)]/55 px-3 py-1.5 font-mono text-mio-xs"
                     >
                       <span className="font-sans font-medium text-[var(--mio-text)]">
                         回复 #{turnNo}

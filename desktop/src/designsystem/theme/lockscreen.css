@@ -1,15 +1,16 @@
-/* Mio 锁屏竖向毛玻璃胶囊 & 二段式弹出登录层（零硬编码色值，严格遵循四层主题变量） */
+/* Mio 锁屏竖向毛玻璃胶囊 & 二段式弹出登录层（零硬编码色值，严格遵循 L1 风格槽位 + L2 护栏 + L3 私有变量 `--_`） */
 
 .mio-lock-stage {
   position: relative;
   width: 100%;
   height: 100%;
   height: 100dvh;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom));
+  padding: var(--mio-safe-top) var(--mio-space-lg) var(--mio-safe-bottom);
 }
 
 /* 主题默认画布下叠加柔和景深氛围光斑，让毛玻璃竖胶囊天然有层次可折射 */
@@ -21,16 +22,18 @@
 }
 
 .mio-lock-orb {
+  --_orb-blur: 72px;
   position: absolute;
-  border-radius: 9999px;
-  filter: blur(72px);
+  border-radius: var(--mio-radius-pill);
+  filter: blur(var(--_orb-blur));
   opacity: 0.42;
   will-change: transform;
 }
 
 .mio-lock-orb-a {
-  width: min(56vw, 520px);
-  height: min(56vw, 520px);
+  --_orb-a-size: clamp(220px, 56vw, 520px);
+  width: var(--_orb-a-size);
+  height: var(--_orb-a-size);
   top: -12%;
   right: -8%;
   background: radial-gradient(
@@ -41,8 +44,9 @@
 }
 
 .mio-lock-orb-b {
-  width: min(58vw, 540px);
-  height: min(58vw, 540px);
+  --_orb-b-size: clamp(230px, 58vw, 540px);
+  width: var(--_orb-b-size);
+  height: var(--_orb-b-size);
   bottom: -16%;
   left: -10%;
   background: radial-gradient(
@@ -56,14 +60,21 @@
   opacity: 0.28;
 }
 
-/* 第一态：修长竖向全圆角毛玻璃胶囊（严格同心圆几何，比例 ~1:2.2） */
+/* 第一态：修长竖向全圆角毛玻璃胶囊（组件私有 `--_capsule-*` + clamp 响应式防手机超大，margin: auto 居中且矮屏绝不截顶） */
 .mio-lock-capsule {
+  --_capsule-w: clamp(164px, 44vw, 214px);
+  --_capsule-h: clamp(320px, 56dvh, 468px);
+  --_capsule-pad-x: var(--mio-space-base);
+  --_capsule-pad-bottom: var(--mio-space-2xl);
+
   position: relative;
   z-index: 10;
-  width: min(214px, calc(100vw - 56px));
-  min-height: 468px;
-  border-radius: 9999px;
-  padding: 12px 12px 26px;
+  margin: auto;
+  flex-shrink: 0;
+  width: var(--_capsule-w);
+  min-height: var(--_capsule-h);
+  border-radius: var(--mio-radius-pill);
+  padding: var(--_capsule-pad-x) var(--_capsule-pad-x) var(--_capsule-pad-bottom);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -75,14 +86,14 @@
   );
   backdrop-filter: blur(32px) saturate(175%);
   -webkit-backdrop-filter: blur(32px) saturate(175%);
-  border: 1px solid color-mix(in srgb, var(--mio-surface) 58%, var(--mio-border) 42%);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-surface) 58%, var(--mio-border) 42%);
   box-shadow:
     inset 0 1px 1px color-mix(in srgb, var(--mio-surface) 74%, transparent),
     inset 0 -1px 1px color-mix(in srgb, var(--mio-text) 5%, transparent),
     0 24px 60px -18px color-mix(in srgb, var(--mio-text) 18%, transparent),
     0 6px 20px -8px color-mix(in srgb, var(--mio-text) 8%, transparent);
   transition:
-    transform 260ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 260ms var(--mio-ease-out),
     opacity 220ms ease,
     filter 240ms ease;
 }
@@ -112,7 +123,7 @@
 .mio-lock-avatar-window {
   width: 100%;
   aspect-ratio: 1 / 1;
-  border-radius: 9999px;
+  border-radius: var(--mio-radius-pill);
   overflow: hidden;
   position: relative;
   flex-shrink: 0;
@@ -121,7 +132,7 @@
     color-mix(in srgb, var(--mio-accent-soft) 72%, var(--mio-surface)) 0%,
     color-mix(in srgb, var(--mio-surface-container) 92%, var(--mio-bg)) 100%
   );
-  border: 1px solid color-mix(in srgb, var(--mio-surface) 70%, var(--mio-border) 30%);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-surface) 70%, var(--mio-border) 30%);
   box-shadow:
     inset 0 2px 10px color-mix(in srgb, var(--mio-text) 10%, transparent),
     0 4px 16px -6px color-mix(in srgb, var(--mio-text) 16%, transparent);
@@ -131,34 +142,36 @@
   border-color: color-mix(in srgb, var(--mio-text) 16%, transparent);
 }
 
-/* 底部高对比主胶囊按钮（修长精巧比例，与竖胶囊底部圆弧保持舒适留白） */
+/* 底部高对比主胶囊按钮（随视口平滑缩放，与竖胶囊底部圆弧保持舒适留白） */
 .mio-lock-cta {
-  height: 40px;
-  min-width: 148px;
-  padding: 0 22px;
-  border-radius: 9999px;
+  --_cta-min-w: clamp(120px, 34vw, 148px);
+
+  height: var(--mio-control-h-lg);
+  min-width: var(--_cta-min-w);
+  padding: 0 var(--mio-space-xl);
+  border-radius: var(--mio-radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  font-size: 13px;
+  gap: var(--mio-space-sm);
+  font-size: var(--mio-text-base);
   font-weight: 600;
   letter-spacing: 0.02em;
   background: var(--mio-text);
   color: var(--mio-bg);
-  border: 1px solid color-mix(in srgb, var(--mio-text) 85%, transparent);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-text) 85%, transparent);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mio-bg) 20%, transparent),
     0 10px 24px -10px color-mix(in srgb, var(--mio-text) 48%, transparent);
   cursor: pointer;
   transition:
-    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 160ms ease,
+    transform var(--mio-press-duration) var(--mio-ease-out),
+    opacity var(--mio-press-duration) ease,
     box-shadow 180ms ease;
 }
 
 .mio-lock-cta:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(var(--mio-press-scale));
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -170,15 +183,16 @@
   }
 }
 
-/* 第二态：居中磨砂玻璃登录弹层 */
+/* 第二态：居中磨砂玻璃登录弹层（消费 L2 全局防爆屏流体护栏 + 矮屏可滚动且 margin: auto 绝不截顶） */
 .mio-lock-modal-backdrop {
   position: fixed;
   inset: 0;
   z-index: 30;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 20px;
+  overflow-y: auto;
+  padding: var(--mio-safe-top) var(--mio-space-lg) var(--mio-safe-bottom);
   background: color-mix(in srgb, var(--mio-bg) 30%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
@@ -186,18 +200,30 @@
 }
 
 .mio-lock-modal {
-  width: min(376px, calc(100vw - 32px));
-  border-radius: 28px;
-  padding: 24px;
+  --_modal-pad: var(--mio-space-2xl);
+
+  margin: auto;
+  flex-shrink: 0;
+  width: min(100%, var(--mio-dialog-w-sm));
+  max-height: var(--mio-dialog-max-h);
+  overflow-y: auto;
+  border-radius: var(--mio-radius-xl);
+  padding: var(--_modal-pad);
   background: color-mix(in srgb, var(--mio-surface) 84%, transparent);
   backdrop-filter: blur(28px) saturate(165%);
   -webkit-backdrop-filter: blur(28px) saturate(165%);
-  border: 1px solid color-mix(in srgb, var(--mio-surface) 60%, var(--mio-border) 40%);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-surface) 60%, var(--mio-border) 40%);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mio-surface) 72%, transparent),
     0 24px 64px -16px color-mix(in srgb, var(--mio-text) 24%, transparent);
   transform-origin: center;
-  animation: mio-lock-modal-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: mio-lock-modal-in 220ms var(--mio-ease-out);
+}
+
+@media (max-width: 480px) {
+  .mio-lock-modal {
+    --_modal-pad: var(--mio-space-lg);
+  }
 }
 
 :root[data-mode="dark"] .mio-lock-modal {
@@ -248,7 +274,7 @@
 }
 
 .mio-lock-shake {
-  animation: mio-lock-shake 320ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: mio-lock-shake 320ms var(--mio-ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {

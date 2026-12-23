@@ -399,6 +399,23 @@
       ]
     },
     {
+      "path": "docs/clients/stylekit-dimension-slots.md",
+      "domain": "双端 UI 风格尺寸槽位契约（G1~G7）、系统硬底线护栏、组件私有变量边界与尺寸门禁",
+      "codePrefixes": [
+        "desktop/src/designsystem/theme/kits",
+        "desktop/src/designsystem/theme/tokens.css",
+        "desktop/src/designsystem/theme/index.css",
+        "desktop/src/designsystem/theme/styleKits.ts",
+        "desktop/src/designsystem/theme/lockscreen.css",
+        "desktop/scripts/check-gates.mjs",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Dimens.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt",
+        "tools/dimens_gate.py",
+        "build.gradle.kts"
+      ]
+    },
+    {
       "path": "docs/specs/api-and-protocol.md",
       "domain": "Client-Server 线协议与机器契约锚点",
       "codePrefixes": [

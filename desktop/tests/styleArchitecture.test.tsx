@@ -77,9 +77,8 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(root.dataset.shellVariant).toBe("folder_frame");
     expect(root.dataset.surfacePack).toBe("grain");
     expect(root.dataset.surfaceCanvas).toBe("grain");
-    expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("16px");
-    expect(root.style.getPropertyValue("--mio-press-duration")).toBe("160ms");
-    expect(root.style.getPropertyValue("--mio-press-scale")).toBe("0.97");
+    // 风格几何与动效刻度现由 kits/mio-fluid.css 按 [data-style-kit] 原生级联接管，不写内联 style 覆写
+    expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("");
     expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toBe("none");
     expect(root.style.getPropertyValue("--mio-slot-card-grain-image")).toContain("data:image/svg+xml");
     expect(root.style.getPropertyValue("--mio-slot-inset-grain-image")).toBe("none");

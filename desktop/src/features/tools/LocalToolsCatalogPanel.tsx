@@ -201,7 +201,7 @@ export function LocalToolsCatalogPanel({
           <div className="flex flex-col gap-2.5">
             {sections.map((sec) => (
               <div key={sec.id} className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
+                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                   {sec.title}
                 </div>
                 {sec.groups.map(({ meta }) => {
@@ -257,7 +257,7 @@ export function LocalToolsCatalogPanel({
               />
 
               {activeGroup.meta.id === "vercel_gateway" && (
-                <div className="flex flex-col gap-2 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
+                <div className="flex flex-col gap-2 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Vercel Gateway API Key">
                     <TextInput
                       type="password"
@@ -267,7 +267,7 @@ export function LocalToolsCatalogPanel({
                     />
                   </FieldLabel>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+                    <span className="text-mio-xs text-[var(--mio-text-muted)]">
                       {toolSettings?.vercelGatewayApiKey ? "已配置密钥" : "尚未配置密钥"}
                     </span>
                     <div className="flex items-center gap-2">
@@ -298,18 +298,18 @@ export function LocalToolsCatalogPanel({
               )}
 
               {activeGroup.meta.id === "hanime" && (
-                <div className="flex flex-col gap-2 rounded-[11px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
+                <div className="flex flex-col gap-2 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Hanime1 Cookie（可选，被 Cloudflare 拦截时填写）">
                     <TextArea
                       rows={2}
                       value={hanimeCookieDraft}
                       onChange={(e) => setHanimeCookieDraft(e.target.value)}
                       placeholder="粘贴浏览器完整 Cookie 串（含 cf_clearance），留空保存即清除"
-                      mono className="text-[11.5px]"
+                      mono className="text-mio-xs"
                     />
                   </FieldLabel>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+                    <span className="text-mio-xs text-[var(--mio-text-muted)]">
                       {toolSettings?.hanimeCookie ? "已配置 Cookie" : "未配置 Cookie"}
                     </span>
                     <Button

@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.SettingsPage
@@ -28,6 +27,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import org.koin.androidx.compose.koinViewModel
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 记忆文件编辑页（整页路由宿主：全局/工作区两级）：四字段 + 保存直写（改名 = 重命名文件）。
 // 保存 = 标题栏右上角动作；删除只走列表行三点（本页无删除入口）；
@@ -110,7 +110,7 @@ private fun MemoryFileEditFields(
         minLines = 6,
     )
     MemoryFileEditPinRow(pinned = state.pinned, onPinnedChange = onPinnedChange)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs), modifier = Modifier.padding(top = MaterialTheme.mioSpacing.xs)) {
         Text(
             text = stringResource(R.string.memory_edit_bytes, state.bytes),
             style = MaterialTheme.typography.labelSmall,
@@ -140,7 +140,7 @@ private fun MemoryFileEditPinRow(pinned: Boolean, onPinnedChange: (Boolean) -> U
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 4.dp),
+            .padding(top = MaterialTheme.mioSpacing.xs),
     ) {
         Text(
             text = stringResource(R.string.memory_pin_switch),

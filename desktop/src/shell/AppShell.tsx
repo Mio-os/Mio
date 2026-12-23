@@ -291,7 +291,7 @@ export function AppShell() {
       activePage={activePage}
       generatingSessions={generatingSessions}
       connected={connected}
-      widthOverride={fluid.isMobile ? 280 : effectiveSidebarWidth}
+      widthOverride={fluid.isMobile ? undefined : effectiveSidebarWidth}
       opaque={fluid.isMobile}
       onResizingChange={setSidebarResizing}
       onSelectWorkspace={(id) => {
@@ -368,7 +368,7 @@ export function AppShell() {
               onClick={() => setMobileSidebarOpen((v) => !v)}
               className="h-8 w-8 rounded-full"
             >
-              <AppIcons.SidebarToggle className="h-[18px] w-[18px]" />
+              <AppIcons.SidebarToggle className="h-mio-icon-md w-mio-icon-md" />
             </IconButton>
           ) : (
             <ChatTopBarLeftActions
@@ -409,7 +409,7 @@ export function AppShell() {
                   : "transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
               } ${sidebarVisible ? "pointer-events-auto" : "pointer-events-none"}`}
             >
-              <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset,54px)+8px)]">
+              <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))]">
                 {chatSidebarElement}
               </div>
             </div>
@@ -427,10 +427,10 @@ export function AppShell() {
                 <div
                   onClick={(e) => e.stopPropagation()}
                   style={{
-                    top: "max(12px, env(safe-area-inset-top))",
-                    bottom: "max(12px, env(safe-area-inset-bottom))",
+                    top: "var(--mio-safe-top)",
+                    bottom: "var(--mio-safe-bottom)",
                   }}
-                  className="mio-drawer-in-left absolute left-3 flex w-[min(292px,calc(100vw-32px))] flex-col overflow-hidden"
+                  className="mio-drawer-in-left absolute left-3 flex w-[var(--mio-popover-w-md)] flex-col overflow-hidden"
                 >
                   {chatSidebarElement}
                 </div>

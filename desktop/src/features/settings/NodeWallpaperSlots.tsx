@@ -62,8 +62,8 @@ function WallpaperSlotCard({
       />
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-[12.5px] font-medium text-[var(--mio-text)]">{title}</div>
-          <div className="mt-0.5 text-[11px] text-[var(--mio-text-muted)]">{subtitle}</div>
+          <div className="text-mio-sm font-medium text-[var(--mio-text)]">{title}</div>
+          <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">{subtitle}</div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           <Button
@@ -95,7 +95,7 @@ function WallpaperSlotCard({
               style={{ opacity }}
               className="h-full w-full object-cover"
               fallback={
-                <div className="flex h-full w-full items-center justify-center text-[11.5px] text-[var(--mio-text-muted)]">
+                <div className="flex h-full w-full items-center justify-center text-mio-xs text-[var(--mio-text-muted)]">
                   预览加载失败
                 </div>
               }
@@ -104,18 +104,18 @@ function WallpaperSlotCard({
               as="span"
               slot="pill"
               radius="pill"
-              className="absolute bottom-1.5 right-1.5 px-2 py-0.5 text-[10.5px] text-[var(--mio-text)]"
+              className="absolute bottom-1.5 right-1.5 px-2 py-0.5 text-mio-2xs text-[var(--mio-text)]"
             >
               云端已托管
             </Surface>
           </>
         ) : hasImage && syncing ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-mio-xs text-[var(--mio-text-muted)]">
             <AppIcons.Loading className="h-4 w-4 animate-spin opacity-60" />
             <span>正在加载云端壁纸预览…</span>
           </div>
         ) : hasImage ? (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-mio-xs text-[var(--mio-text-muted)]">
             <span>云端壁纸预览加载失败</span>
             {onRetrySync && (
               <Button size="sm" variant="ghost" disabled={busy} onClick={onRetrySync}>
@@ -124,7 +124,7 @@ function WallpaperSlotCard({
             )}
           </div>
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[11.5px] text-[var(--mio-text-muted)]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-mio-xs text-[var(--mio-text-muted)]">
             <AppIcons.Image className="h-4 w-4 opacity-50" />
             <span>{otherSlotHasImage ? "暂无（将自动回退复用另一槽位）" : "暂无"}</span>
           </div>
@@ -151,7 +151,7 @@ export function NodeWallpaperSlots({
   const effectiveOpacity = opacityValue ?? nodeBg.imageOpacity;
   return (
     <div className="flex flex-col gap-3.5 border-t border-[var(--mio-hairline)] pt-3.5">
-      <div className="text-[11.5px] text-[var(--mio-text-muted)]">
+      <div className="text-mio-xs text-[var(--mio-text-muted)]">
         支持 PNG / JPEG / WebP / GIF（单张 ≤ 16 MiB），只传一张时横竖屏自动互补复用。
       </div>
 
@@ -188,7 +188,7 @@ export function NodeWallpaperSlots({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 text-[12.5px]">
+      <div className="flex items-center justify-between gap-3 text-mio-sm">
         <span className="text-[var(--mio-text-muted)]">
           背景不透明度：{Math.round(effectiveOpacity * 100)}%
         </span>
@@ -205,10 +205,10 @@ export function NodeWallpaperSlots({
 
       <div className="flex items-center justify-between gap-3 border-t border-[var(--mio-hairline)] pt-3">
         <div className="min-w-0">
-          <div className="text-[12.5px] font-medium text-[var(--mio-text)]">
+          <div className="text-mio-sm font-medium text-[var(--mio-text)]">
             允许在 Web 锁屏页展示壁纸
           </div>
-          <div className="mt-0.5 text-[11px] text-[var(--mio-text-muted)]">
+          <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
             开启后未登录云端页面即可看到背景；服务端启用 --hide-lock-profile 时强制隐藏
           </div>
         </div>

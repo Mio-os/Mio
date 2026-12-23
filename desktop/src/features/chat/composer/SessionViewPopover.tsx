@@ -146,7 +146,7 @@ export function SessionViewPopover({
 
   return (
     <>
-      <Popover open={open} onClose={onClose} align="left" side="bottom" widthClass="w-[232px]">
+      <Popover open={open} onClose={onClose} align="left" side="bottom" widthClass="w-[var(--mio-popover-w-sm)]">
         <div className="flex flex-col gap-0.5 p-1">
           {VIEW_ROWS.map(({ id, label, icon }) => {
             const Icon = AppIcons[icon];
@@ -156,7 +156,7 @@ export function SessionViewPopover({
                 key={id}
                 dataValue={id}
                 selected={active}
-                leading={<Icon className="h-[18px] w-[18px]" />}
+                leading={<Icon className="h-mio-icon-md w-mio-icon-md" />}
                 title={label}
                 onMouseEnter={() => {
                   if (id === "chat") return;
@@ -180,7 +180,7 @@ export function SessionViewPopover({
           <MenuDivider />
 
           <OptionRow
-            leading={<AppIcons.Workspace className="h-[18px] w-[18px]" />}
+            leading={<AppIcons.Workspace className="h-mio-icon-md w-mio-icon-md" />}
             title="工作目录"
             subtitle={compactPath(workspacePath)}
             subtitleMono
@@ -195,7 +195,7 @@ export function SessionViewPopover({
       <ModalDialog
         open={dirModalOpen}
         onClose={() => setDirModalOpen(false)}
-        maxWidthClass="max-w-[540px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
         <HostDirectoryBrowserPanel
           title="工作目录"

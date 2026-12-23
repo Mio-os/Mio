@@ -33,7 +33,7 @@ export function WebSearchTestTab({
       </div>
 
       {result?.error && (
-        <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[12px] text-[var(--mio-danger)]">
+        <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
           {result.error}
         </div>
       )}
@@ -47,11 +47,11 @@ export function WebSearchTestTab({
               const safeUrl = /^https?:\/\//i.test(hit.url.trim()) ? hit.url.trim() : null;
               const inner = (
                 <>
-                  <div className="truncate text-[13px] font-medium text-[var(--mio-accent)]">
+                  <div className="truncate text-mio-base font-medium text-[var(--mio-accent)]">
                     {hit.title || hit.url}
                   </div>
                   {hit.snippet && (
-                    <div className="mt-1 line-clamp-2 text-[12px] text-[var(--mio-text-muted)]">
+                    <div className="mt-1 line-clamp-2 text-mio-sm text-[var(--mio-text-muted)]">
                       {hit.snippet}
                     </div>
                   )}
@@ -63,14 +63,14 @@ export function WebSearchTestTab({
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mio-pressable block rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2"
+                  className="mio-pressable block rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2"
                 >
                   {inner}
                 </a>
               ) : (
                 <div
                   key={`${hit.url}-${i}`}
-                  className="block rounded-[12px] border border-[var(--mio-border)]/70 px-3 py-2"
+                  className="block rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2"
                 >
                   {inner}
                 </div>

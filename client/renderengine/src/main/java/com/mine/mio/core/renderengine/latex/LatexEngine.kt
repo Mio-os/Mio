@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.hrm.latex.renderer.export.ExportConfig
@@ -109,6 +108,8 @@ private val BlockExportConfig = ExportConfig(
     transparentBackground = true,
 )
 
+private val DefaultBlockFormulaFontSize = 20.sp
+
 // 屏幕级公式测量器通道：宿主创建一次并 provide，行内段落与块级占位共享同一实例；无 provider 读到 null 时各自回退。
 val LocalLatexMeasurer = staticCompositionLocalOf<LatexInlineMeasurer?> { null }
 
@@ -118,7 +119,7 @@ val LocalLatexMeasurer = staticCompositionLocalOf<LatexInlineMeasurer?> { null }
 fun LatexFormula(
     latex: String,
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 20.sp,
+    fontSize: TextUnit = DefaultBlockFormulaFontSize,
     color: Color = Color.Black,
 ) {
     val config = remember(fontSize, color) { latexConfig(fontSize, color) }

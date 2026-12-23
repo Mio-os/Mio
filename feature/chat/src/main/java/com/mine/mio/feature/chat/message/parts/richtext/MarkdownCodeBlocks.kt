@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.render.MarkdownCodeBlock
 import com.mine.mio.core.contentui.render.MarkdownCodeSource
@@ -18,6 +17,8 @@ import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentR
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichRoute
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.rememberRichContentActivator
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.material3.MaterialTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 代码块提取 + 富内容路由：聊天流统一以代码预览卡呈现；
 // 仅 HTML 与开启开关的 Mermaid 在右上角悬浮放大钮，点击进入全屏 WebView 渲染。
@@ -49,7 +50,7 @@ internal fun MarkdownCodeBlockElement(
     }
     MarkdownCodeBlock(
         source = source,
-        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = MaterialTheme.mioSpacing.xs),
         hazeState = hazeState,
         copyText = if (html) source.rawCode else code,
         onExpand = onExpand,

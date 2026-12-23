@@ -13,14 +13,14 @@
 | **HTTP/SSE 接口（`docs/api/`）** | [docs/api/README.md](api/README.md) | **全部 295 唯一路径 / 344 个 HTTP+SSE 端点**端到端跨模块多逻辑调用链（单接口覆盖的所有下游子系统、事务/副作用、SSE 失效广播与鉴权/Sidecar/CLI 规范） |
 | **插件、钩子、技能与 MCP（`docs/plugins/`）** | [docs/plugins/README.md](plugins/README.md) | Agent Plugins 1.0.0（30 命名空间 / 107 `mio.*` API / 53 项 Tier-2/3 权限 + QuickJS/Daemon）、28 `HookEvent`（16 活跃 / 12 未发射）与 `.mio/hooks.json`、统一 `SKILL.md` 及 MCP 4 传输 / OAuth 2.1 |
 | **Rust 无头真核引擎（`docs/core/`）** | [docs/core/README.md](core/README.md) | Rust 唯一正式真核（原 JVM 后端核物理退役）11 大内部子系统：Agent 循环、5 协议 LLM、Prompt/三层漏斗（162K·50%/75%）、OS 沙箱、权限安全、三层认证/TOTP、子代理/目标/自动化、RAG/记忆、3 库 26 表 239 列存储、创作/语音、FlowHub 12×7×34 可观测与评测 |
-| **三端客户端外壳（`docs/clients/`）** | [docs/clients/README.md](clients/README.md) | Android（53 Gradle 模块 + 9 域 JNI 桥 + 流体云 + 3 模玻璃）与 Desktop/Web（Tauri 2 + 10 IPC + 12 Zustand Store + 22 门禁）全业务/能力/渲染对齐矩阵与深度架构 |
+| **三端客户端外壳（`docs/clients/`）** | [docs/clients/README.md](clients/README.md) | Android（53 Gradle 模块 + 9 域 JNI 桥 + 流体云 + 3 模玻璃 + `dimensGate`）与 Desktop/Web（Tauri 2 + 10 IPC + 12 Zustand Store + 23 门禁）全业务/能力/渲染/StyleKit 尺寸槽位对齐矩阵与深度架构 |
 | **机器契约与规范（`docs/specs/`）** | [api-and-protocol.md](specs/api-and-protocol.md) | 三方锁死契约 [contracts.json](specs/contracts.json)、单源提供商词典 [provider_catalog.json](specs/provider_catalog.json)、三库黄金列定义 [sqlite_columns_golden.json](specs/sqlite_columns_golden.json) 与 [agent-limits.md](specs/agent-limits.md) |
 | **工程与治理指南（`docs/guides/`）** | [engineering-standards.md](guides/engineering-standards.md) | 标准开发手册、踩坑防呆手册、架构边界与存储规则、UI 开发规范、构建运维手册、文档治理与防漂移规约 |
 | **架构决策录（`docs/adr/`）** | [docs/adr/README.md](adr/README.md) | 不可变重大架构决策（ADR-0001..0008，含 Rust 单核收口 ADR-0007 与工具前后台占用十态生命周期 ADR-0008） |
 
 ---
 
-## 2. 按模块快速索引（44 篇权威文档）
+## 2. 按模块快速索引（45 篇权威文档）
 
 ### 2.1 工具系统（`docs/tools/` · 7 篇）
 - [工具模块总览：格式规范、前后台占用模型与 25 组工具总目录](tools/README.md)
@@ -59,13 +59,14 @@
 - [ComfyUI 节点图编译、视频异步 Worker、R2 媒体与 6 ASR / 11 TTS 语音](core/creation-media-and-voice.md)
 - [`FlowHub` 12×7×34 实时拓扑、JSONL 轨迹、`NetworkLogRing` 与 `mio-eval`](core/observability-and-eval.md)
 
-### 2.5 三端客户端外壳（`docs/clients/` · 6 篇）
+### 2.5 三端客户端外壳（`docs/clients/` · 7 篇）
 - [客户端外壳模块总览](clients/README.md)
 - [Desktop/Web 与 Android 全功能 / 19 能力 / 渲染对齐与差异矩阵](clients/parity-matrix.md)
 - [主聊天渲染引擎、平滑出字、AST 编译与 `.mdpack` v5、WebView 沙箱与滚动锚定](clients/chat-render-and-playout.md)
 - [Android 53 Gradle 模块、冷启优化、`BackendRouter`、9 域 JNI 桥、远端层与流体云](clients/android-host-and-jni.md)
 - [Android 3 层主题与 3 模玻璃 GPU 管线、编辑器、无障碍/虚拟副屏与桌宠](clients/android-appearance-and-platform.md)
 - [Desktop/Web（Tauri 2 + React）10 IPC、窗口 ACL、Sidecar 生命周期、12 Store 与 Web 鉴权](clients/desktop-shell-and-stores.md)
+- [双端 UI 风格尺寸槽位契约、四层归属标准与第二套风格接入](clients/stylekit-dimension-slots.md)
 
 ### 2.6 协议与机器契约（`docs/specs/` · 3 篇 + 3 JSON）
 - [Client-Server 线协议与机器契约锚点](specs/api-and-protocol.md)

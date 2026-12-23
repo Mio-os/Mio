@@ -7,7 +7,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { Z_CLASS } from "../theme/layers";
+import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX, Z_CLASS } from "../theme/layers";
 
 interface PopoverProps {
   open: boolean;
@@ -34,15 +34,14 @@ interface MorphGeometry {
   contentW: number;
   contentH: number;
   anchorCorner: number;
+  targetCorner: number;
 }
 
 // 1:1 对齐安卓 `MorphPopupMath.kt` 物理规格（临界阻尼弹簧：无超调、亚像素收尾）
 const OPEN_STIFFNESS = 520;
 const CLOSE_STIFFNESS = 650;
 const SETTLE_EPSILON = 0.0015;
-const TARGET_CORNER_PX = 20;
-const VIEWPORT_MARGIN_PX = 12;
-const ANCHOR_GAP_PX = 6;
+const DEFAULT_TARGET_CORNER_PX = 20;
 const MIN_MORPH_SCALE = 0.05;
 const SURFACE_REVEAL_END = 0.16;
 const CONTENT_REVEAL_START = 0.14;
@@ -78,20 +77,20 @@ function computeTargetRect(
   align: "left" | "right",
   side: "top" | "bottom",
 ): BoxRect {
-  const vw = Math.max(window.innerWidth, contentW + VIEWPORT_MARGIN_PX * 2);
-  const vh = Math.max(window.innerHeight, contentH + VIEWPORT_MARGIN_PX * 2);
+  const vw = Math.max(window.innerWidth, contentW + VIEWPORT_EDGE_GAP_PX * 2);
+  const vh = Math.max(window.innerHeight, contentH + VIEWPORT_EDGE_GAP_PX * 2);
 
   const rawLeft = align === "left" ? anchor.left : anchor.right - contentW;
   const left = clamp(
     rawLeft,
-    VIEWPORT_MARGIN_PX,
-    Math.max(VIEWPORT_MARGIN_PX, vw - VIEWPORT_MARGIN_PX - contentW),
+    VIEWPORT_EDGE_GAP_PX,
+    Math.max(VIEWPORT_EDGE_GAP_PX, vw - VIEWPORT_EDGE_GAP_PX - contentW),
   );
 
   const belowTop = anchor.bottom + ANCHOR_GAP_PX;
   const aboveTop = anchor.top - ANCHOR_GAP_PX - contentH;
-  const fitsBelow = belowTop + contentH <= vh - VIEWPORT_MARGIN_PX;
-  const fitsAbove = aboveTop >= VIEWPORT_MARGIN_PX;
+  const fitsBelow = belowTop + contentH <= vh - VIEWPORT_EDGE_GAP_PX;
+  const fitsAbove = aboveTop >= VIEWPORT_EDGE_GAP_PX;
 
   let rawTop: number;
   if (side === "top") {
@@ -101,8 +100,8 @@ function computeTargetRect(
   }
   const top = clamp(
     rawTop,
-    VIEWPORT_MARGIN_PX,
-    Math.max(VIEWPORT_MARGIN_PX, vh - VIEWPORT_MARGIN_PX - contentH),
+    VIEWPORT_EDGE_GAP_PX,
+    Math.max(VIEWPORT_EDGE_GAP_PX, vh - VIEWPORT_EDGE_GAP_PX - contentH),
   );
 
   return {
@@ -126,7 +125,7 @@ export function Popover({
   onClose,
   align = "right",
   side = "bottom",
-  widthClass = "w-[280px]",
+  widthClass = "w-[var(--mio-popover-w-md)]",
   anchorRef,
   children,
 }: PopoverProps) {
@@ -174,12 +173,18 @@ export function Popover({
       height: aRect.height,
     };
     const target = computeTargetRect(anchor, contentW, contentH, align, side);
+    const rawRadius =
+      typeof document !== "undefined"
+        ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mio-radius-xl"))
+        : NaN;
+    const targetCorner = Number.isFinite(rawRadius) && rawRadius >= 0 ? rawRadius : DEFAULT_TARGET_CORNER_PX;
     const geo: MorphGeometry = {
       anchor,
       target,
       contentW,
       contentH,
       anchorCorner: Math.min(anchor.width, anchor.height) / 2,
+      targetCorner,
     };
     geoRef.current = geo;
     return geo;
@@ -192,7 +197,7 @@ export function Popover({
     const geo = geoRef.current;
     if (!shell || !scaler || !geo) return;
 
-    const { anchor, target, contentW, contentH, anchorCorner } = geo;
+    const { anchor, target, contentW, contentH, anchorCorner, targetCorner } = geo;
     const clampedP = clamp(p, 0, 1);
 
     const left = lerp(anchor.left, target.left, clampedP);
@@ -202,7 +207,7 @@ export function Popover({
     const w = Math.max(1, right - left);
     const h = Math.max(1, bottom - top);
 
-    const cornerRadius = clamp(lerp(anchorCorner, TARGET_CORNER_PX, clampedP), 0, Math.min(w, h) / 2);
+    const cornerRadius = clamp(lerp(anchorCorner, targetCorner, clampedP), 0, Math.min(w, h) / 2);
 
     const scale = clamp(Math.min(w / contentW, h / contentH), MIN_MORPH_SCALE, 1);
     const tx = (w - contentW * scale) / 2;
@@ -347,7 +352,7 @@ export function Popover({
               top: 0,
               width: 0,
               height: 0,
-              borderRadius: TARGET_CORNER_PX,
+              borderRadius: DEFAULT_TARGET_CORNER_PX,
               opacity: 0,
               pointerEvents: open ? "auto" : "none",
             }}

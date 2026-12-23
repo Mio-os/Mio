@@ -37,41 +37,23 @@
   --mio-flow-thinking: #7c5cbf;
   --mio-flow-subagent: #0f766e;
 
-  /* 2. 外壳画框与顶栏几何（由 styleKits.ts 按当前骨相实时同步） */
+  /* 2. 外壳画框槽位色（几何尺寸刻度见 kits/<style-kit>.css，切换风格直接整套替换） */
   --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
   --mio-frame-border: color-mix(in srgb, var(--mio-border) 82%, transparent);
-  --mio-top-bar-inset: 54px;
-  --mio-frame-outer-radius: 20px;
 
-  /* 3. 统一圆角刻度（xs 徽标/小钮 / sm 控件 / md 卡片 / lg 大容器 / xl 浮窗 / pill 胶囊，由 styleKits.ts 同步） */
-  --mio-radius-xs: 6px;
-  --mio-radius-sm: 9px;
-  --mio-radius-md: 12px;
-  --mio-radius-lg: 16px;
-  --mio-radius-xl: 20px;
-  --mio-radius-pill: 9999px;
-
-  /* 4. 统一 UI 排版字阶（控件 / 说明 / 正文 / 标题 / 指标） */
-  --mio-text-2xs: 10.5px;
-  --mio-text-xs: 11.5px;
-  --mio-text-sm: 12.5px;
-  --mio-text-base: 13px;
-  --mio-text-md: 14.5px;
-  --mio-text-lg: 16px;
-  --mio-text-xl: 20px;
-
-  /* 5. 统一图标尺寸刻度（由 <AppIcon size="..." /> 消费） */
-  --mio-icon-xs: 14px;
-  --mio-icon-sm: 16px;
-  --mio-icon-md: 18px;
-  --mio-icon-lg: 20px;
-  --mio-icon-xl: 22px;
-
-  /* 6. 交互缓动与动效刻度（由 styleKits.ts 按当前骨相实时同步） */
-  --mio-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --mio-press-duration: 160ms;
-  --mio-press-scale: 0.97;
-  --mio-view-fade-duration: 165ms;
+  /* 3. 系统不可破坏硬底线（Fixed Invariants：触控热区、安全区、弹层防爆屏流体护栏） */
+  --mio-touch-min: 44px;
+  --mio-viewport-edge-gap: 12px;
+  --mio-safe-top: max(var(--mio-space-base), env(safe-area-inset-top));
+  --mio-safe-bottom: max(var(--mio-space-base), env(safe-area-inset-bottom));
+  --mio-dialog-w-sm: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-sm));
+  --mio-dialog-w-md: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-md));
+  --mio-dialog-w-lg: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-lg));
+  --mio-dialog-max-h: min(85dvh, var(--mio-dialog-ideal-max-h));
+  --mio-popover-w-sm: min(var(--mio-popover-ideal-sm), calc(100vw - var(--mio-viewport-edge-gap) * 2));
+  --mio-popover-w-md: min(var(--mio-popover-ideal-md), calc(100vw - var(--mio-viewport-edge-gap) * 2));
+  --mio-popover-w-lg: min(var(--mio-popover-ideal-lg), calc(100vw - var(--mio-viewport-edge-gap) * 2));
+  --mio-popover-max-h: min(68dvh, var(--mio-popover-ideal-max-h));
 
   /* 7. 控件专属语义色阶：内凹表单底、发丝分隔线、分段轨道与悬停填充 */
   --mio-hairline: color-mix(in srgb, var(--mio-border) 68%, transparent);

@@ -87,11 +87,11 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
   const hasMore = totalCount > DEFAULT_VISIBLE_LIMIT;
 
   return (
-    <Surface slot="card" className="flex flex-col gap-3.5 rounded-[20px] p-5">
+    <Surface slot="card" className="flex flex-col gap-3.5 rounded-mio-xl p-5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <AppIcons.Layers className="h-[18px] w-[18px] text-[var(--mio-accent)]" />
-          <span className="text-[14px] font-semibold text-[var(--mio-text)]">用量分布</span>
+          <AppIcons.Layers className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />
+          <span className="text-mio-md font-semibold text-[var(--mio-text)]">用量分布</span>
         </div>
         <SegmentedPill
           value={tab}
@@ -121,7 +121,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
               ].filter(Boolean);
               return (
                 <div key={m.modelWireId} className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                  <div className="flex items-center justify-between gap-2 text-mio-sm">
                     <span className="flex min-w-0 items-center gap-2">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--mio-surface-container)]">
                         <ModelBrandIcon
@@ -131,15 +131,15 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
                         />
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate font-mono text-[12.5px] font-medium text-[var(--mio-text)]">
+                        <span className="block truncate font-mono text-mio-sm font-medium text-[var(--mio-text)]">
                           {m.modelWireId}
                         </span>
-                        <span className="block truncate text-[11px] text-[var(--mio-text-muted)]">
+                        <span className="block truncate text-mio-xs text-[var(--mio-text-muted)]">
                           {subParts.join(" · ")}
                         </span>
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                    <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                       {formatCompactCount(total)} · {sharePct}%
                     </span>
                   </div>
@@ -169,7 +169,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
             const msgCount = a.userMessages + a.assistantMessages;
             return (
               <div key={a.assistantId} className="flex flex-col gap-1.5">
-                <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                <div className="flex items-center justify-between gap-2 text-mio-sm">
                   <span className="flex min-w-0 items-center gap-2">
                     <EntityIcon
                       name={a.name || a.assistantId}
@@ -181,12 +181,12 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
                       <span className="block truncate font-medium text-[var(--mio-text)]">
                         {a.name || a.assistantId}
                       </span>
-                      <span className="block truncate text-[11px] text-[var(--mio-text-muted)]">
+                      <span className="block truncate text-mio-xs text-[var(--mio-text-muted)]">
                         {msgCount} 条消息 · {a.requestCount} 次请求
                       </span>
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                  <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                     {formatCompactCount(total)} · {sharePct}%
                   </span>
                 </div>
@@ -208,7 +208,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="mio-tactile mt-1 flex w-full cursor-pointer items-center justify-center gap-1 rounded-[10px] border border-[var(--mio-border)]/70 py-1.5 text-[12px] text-[var(--mio-text-muted)]"
+          className="mio-tactile mt-1 flex w-full cursor-pointer items-center justify-center gap-1 rounded-mio-sm border border-[var(--mio-border)]/70 py-1.5 text-mio-sm text-[var(--mio-text-muted)]"
         >
           <span>{expanded ? "收起" : `展开全部 (${totalCount})`}</span>
         </button>

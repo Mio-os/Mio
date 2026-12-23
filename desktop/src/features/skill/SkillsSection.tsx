@@ -210,7 +210,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
           <div className="flex flex-col gap-2">
             {skills.length > 0 && (
               <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
+                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                   自定义技能（{skills.length}）
                 </div>
                 {skills.map((s) => (
@@ -231,7 +231,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
             )}
             {pluginSkills.length > 0 && (
               <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
+                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                   插件附带技能（{pluginSkills.length}）
                 </div>
                 {pluginSkills.map((item) => (
@@ -253,7 +253,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
             )}
             {mcpSkills.length > 0 && (
               <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
+                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                   MCP 远端技能（{mcpSkills.length}）
                 </div>
                 {mcpSkills.map((item) => (
@@ -275,7 +275,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
             )}
             {bundled.length > 0 && (
               <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-[var(--mio-text-muted)]">
+                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
                   内置技能（{bundled.length}）
                 </div>
                 {bundled.map((b) => (
@@ -370,7 +370,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 title={`内置技能 · ${selection.skill.name}`}
                 subtitle={selection.skill.description || "系统只读内置技能"}
               />
-              <pre className="mio-scroll-reserved max-h-[460px] select-text whitespace-pre-wrap rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-[12px] leading-relaxed text-[var(--mio-text)]">
+              <pre className="mio-scroll-reserved max-h-[56dvh] select-text whitespace-pre-wrap rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
                 {selection.content || "暂无"}
               </pre>
             </CardGroup>
@@ -390,12 +390,12 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 }
               />
               {selection.item.description && (
-                <div className="text-[13px] leading-relaxed text-[var(--mio-text)]">
+                <div className="text-mio-base leading-relaxed text-[var(--mio-text)]">
                   {selection.item.description}
                 </div>
               )}
               {selection.item.groupOrServer && (
-                <div className="flex items-center gap-2 text-[12px] text-[var(--mio-text-muted)]">
+                <div className="flex items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
                   <span>归属来源：</span>
                   <Badge tone="neutral" mono>
                     {selection.item.groupOrServer}
@@ -404,7 +404,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
               )}
               {(selection.item.toolNames?.length ?? 0) > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  <span className="text-[12px] font-medium text-[var(--mio-text-muted)]">
+                  <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
                     按需揭示工具清单（{selection.item.toolNames!.length}）
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -416,7 +416,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                   </div>
                 </div>
               )}
-              <div className="rounded-[10px] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 py-2.5 text-[12px] text-[var(--mio-text-muted)]">
+              <div className="rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]">
                 模型在对话中可通过 <span className="font-mono text-[var(--mio-text)]">skill</span>{" "}
                 工具按 URI <span className="font-mono text-[var(--mio-text)]">{selection.item.uri}</span>{" "}
                 渐进式加载完整正文并自动揭示关联工具，避免平时占用上下文 Token。

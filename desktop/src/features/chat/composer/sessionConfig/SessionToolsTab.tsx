@@ -129,7 +129,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-10 text-[12.5px] text-[var(--mio-text-muted)]">
+      <div className="flex items-center justify-center py-10 text-mio-sm text-[var(--mio-text-muted)]">
         <AppIcons.Loading className="mr-2 h-4 w-4 animate-spin" />
         正在加载本地工具目录…
       </div>
@@ -142,7 +142,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between px-1.5 text-[12px] text-[var(--mio-text-muted)]">
+      <div className="flex items-center justify-between px-1.5 text-mio-sm text-[var(--mio-text-muted)]">
         <span>
           {isNewChatScope
             ? "新对话草稿：仅对本条待发会话生效，可一键设为当前工作区默认"
@@ -170,7 +170,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
                 }
                 title={meta.name}
                 badge={
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-[10px] text-[var(--mio-text-muted)]">
+                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                     {tools.length > 0 ? `${tools.length} 项` : "未就绪"}
                   </span>
                 }

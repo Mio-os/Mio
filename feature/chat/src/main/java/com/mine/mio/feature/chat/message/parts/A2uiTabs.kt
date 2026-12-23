@@ -36,6 +36,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.mioIcons
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // [Mio patch] Tabs 渲染器（2026-11-14）——唯一自研 catalog 组件，替换官方 MaterialA2uiBasicCatalogV1Tabs。
 // 换掉的理由只有一条（官方 alpha02 反汇编实证）：官方 Tabs 用**固定** PrimaryTabRow（TabRowWithSubcomposeImpl）
@@ -142,7 +144,7 @@ private fun A2uiTabLoading() {
         modifier = Modifier.fillMaxWidth().height(TabLoadingHeight),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.height(24.dp))
+        CircularProgressIndicator(modifier = Modifier.height(MaterialTheme.mioIcons.lg))
     }
 }
 
@@ -153,7 +155,7 @@ private fun A2uiTabError(message: String?) {
         text = message ?: "内容加载失败",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.mioSpacing.s),
     )
 }
 

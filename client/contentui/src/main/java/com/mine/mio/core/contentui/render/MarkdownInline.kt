@@ -5,9 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.InlineNode
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.material3.MaterialTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 行内段落：AST InlineNode → 单个 AnnotatedString；顶层 InlineImage 与其它内容同段时按图切分成段。
 @Composable
@@ -25,7 +26,7 @@ internal fun InlineParagraphBlock(
     }
     val segments = nodes.splitByImages()
     if (segments.any { it is ParagraphSegment.Img }) {
-        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs)) {
             var inlineOrdinal = 0
             var imageOrdinal = 0
             segments.forEach { segment ->

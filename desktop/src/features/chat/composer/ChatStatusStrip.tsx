@@ -143,7 +143,7 @@ export function ChatStatusStrip({
                 ? "任务清单详情"
                 : "排队待发详情"
           }
-          className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-[16px] p-3 text-[12px]"
+          className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-mio-lg p-3 text-mio-sm"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-medium text-[var(--mio-text)]">
@@ -159,9 +159,9 @@ export function ChatStatusStrip({
           </div>
 
           {effectiveOpenDetail === "goal" && normalizedGoal && (
-            <div className="flex flex-col gap-1 text-[12px]">
+            <div className="flex flex-col gap-1 text-mio-sm">
               <div className="font-medium text-[var(--mio-text)]">{normalizedGoal.text}</div>
-              <div className="font-mono text-[11px] text-[var(--mio-accent)]">
+              <div className="font-mono text-mio-xs text-[var(--mio-accent)]">
                 {formatGoalProgress(normalizedGoal)}
               </div>
             </div>
@@ -175,7 +175,7 @@ export function ChatStatusStrip({
                 return (
                   <li
                     key={`${idx}-${todoLabel(item)}`}
-                    className="flex items-start gap-2 text-[12px] leading-snug"
+                    className="flex items-start gap-2 text-mio-sm leading-snug"
                   >
                     <span
                       className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
@@ -210,10 +210,10 @@ export function ChatStatusStrip({
                 return (
                   <Surface
                     key={item.id}
-                    slot="inset" className="flex items-center justify-between gap-2 rounded-[10px] px-2.5 py-1.5"
+                    slot="inset" className="flex items-center justify-between gap-2 rounded-mio-sm px-2.5 py-1.5"
                   >
-                    <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--mio-text)]">
-                      <span className="mr-1.5 font-mono text-[11px] text-[var(--mio-text-muted)]">
+                    <span className="min-w-0 flex-1 truncate text-mio-sm text-[var(--mio-text)]">
+                      <span className="mr-1.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         #{idx + 1}
                       </span>
                       {label}
@@ -237,7 +237,7 @@ export function ChatStatusStrip({
                         onClick={() =>
                           void runQueueAction(item.id, () => onStopAndSendPending(item.id))
                         }
-                        className="mio-tactile cursor-pointer rounded-[8px] bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
+                        className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
                       >
                         打断直发
                       </button>
@@ -268,7 +268,7 @@ export function ChatStatusStrip({
             as="span"
             slot="pill"
             opaque
-            className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${
+            className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium ${
               liveBanner.tone === "danger"
                 ? "border-[var(--mio-danger)]/40 text-[var(--mio-danger)]"
                 : liveBanner.tone === "accent"
@@ -289,7 +289,7 @@ export function ChatStatusStrip({
             opaque
             aria-expanded={effectiveOpenDetail === "queue"}
             onClick={() => toggleDetail("queue")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "queue"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -308,7 +308,7 @@ export function ChatStatusStrip({
             opaque
             aria-expanded={effectiveOpenDetail === "goal"}
             onClick={() => toggleDetail("goal")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "goal"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -327,7 +327,7 @@ export function ChatStatusStrip({
             opaque
             aria-expanded={effectiveOpenDetail === "todos"}
             onClick={() => toggleDetail("todos")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "todos"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"

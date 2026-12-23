@@ -22,6 +22,10 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val MarkdownRuleThickness = 0.5.dp
+private val MarkdownListRowPadV = 1.dp
 
 // AST-first 块级渲染实现：直接分派 DocumentBlock 到原生 Compose 组件，零 Jsoup DOM 接触。
 private val BlockQuoteBarWidth = 3.dp
@@ -44,7 +48,7 @@ fun MarkdownDocumentBlock(
         is DocumentBlock.ThematicBreak -> HorizontalDivider(
             modifier = Modifier,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
-            thickness = 0.5.dp,
+            thickness = MarkdownRuleThickness,
         )
         is DocumentBlock.MathBlock -> MathBlock(block.latex, modifier = Modifier.fillMaxWidth())
         is DocumentBlock.ImageBlock -> LocalContentComponents.current.Image(block.src, hazeState)
@@ -52,7 +56,7 @@ fun MarkdownDocumentBlock(
         is DocumentBlock.Details -> if (htmlEnabled) {
             MarkdownDetailsBlock(block, hazeState)
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m)) {
                 if (block.summary.isNotEmpty()) InlineParagraphBlock(block.summary, htmlEnabled = false, hazeState = hazeState)
                 ForEachKeyedBlock(block.children) { child ->
                     MarkdownDocumentBlock(child, hazeState, htmlEnabled = false)
@@ -62,7 +66,7 @@ fun MarkdownDocumentBlock(
         is DocumentBlock.StyledContainer -> if (htmlEnabled) {
             HtmlBlockContainer(block, hazeState, htmlEnabled = true)
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m)) {
                 ForEachKeyedBlock(block.children) { child ->
                     MarkdownDocumentBlock(child, hazeState, htmlEnabled = false)
                 }
@@ -120,7 +124,7 @@ private fun MarkdownHeadingBlock(
         else -> MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
     }
     val vertical = when (block.level) {
-        1 -> 12.dp; 2 -> 10.dp; 3 -> 8.dp; else -> 6.dp
+        1 -> MaterialTheme.mioSpacing.m; 2 -> MaterialTheme.mioSpacing.compact; 3 -> MaterialTheme.mioSpacing.s; else -> MaterialTheme.mioSpacing.sm
     }
     val align = if (htmlEnabled) block.textAlign?.toComposeTextAlign() else null
     val modifier = if (align != null) {
@@ -147,11 +151,11 @@ private fun MarkdownListBlock(
     hazeState: HazeState? = null,
     htmlEnabled: Boolean = false,
 ) {
-    val itemSpacing = if (block.tight) 4.dp else 12.dp
+    val itemSpacing = if (block.tight) MaterialTheme.mioSpacing.xs else MaterialTheme.mioSpacing.m
     // 递归列表已由父项 Row(bullet + Column) 自然提供线性层级缩进，禁止再叠 level*N 的平方缩进；
     // 达到 MaxListIndentDepth 后将深层子列表扁平落在当前列内，防止极深嵌套把正文压成单字竖排。
     Column(
-        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp),
+        modifier = Modifier.padding(vertical = MaterialTheme.mioSpacing.xxs),
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
     ) {
         val seenItemKeys = if (block.items.size > 1) HashMap<String, Int>(block.items.size) else null
@@ -168,7 +172,7 @@ private fun MarkdownListBlock(
                 val bullet = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
                 val nestedLists = if (level >= MaxListIndentDepth) item.blocks.filterIsInstance<DocumentBlock.ListBlock>() else emptyList()
                 val rowBlocks = if (nestedLists.isEmpty()) item.blocks else item.blocks.filterNot { it is DocumentBlock.ListBlock }
-                Row(modifier = Modifier.padding(vertical = 1.dp)) {
+                Row(modifier = Modifier.padding(vertical = MarkdownListRowPadV)) {
                     Text(
                         text = LocalBodyFonts.current.rememberText(bullet),
                         color = MaterialTheme.textColors.link,
@@ -212,7 +216,7 @@ private fun MarkdownBlockquoteBlock(
                     drawContent()
                 }
                 .padding(start = BlockQuoteContentInset),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m),
         ) {
             ForEachKeyedBlock(block.children) { child ->
                 MarkdownDocumentBlock(child, hazeState, htmlEnabled)

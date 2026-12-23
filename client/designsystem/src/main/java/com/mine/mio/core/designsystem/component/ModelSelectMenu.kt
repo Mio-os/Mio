@@ -38,6 +38,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 模型锚定菜单私有尺寸（集中声明）
 private val ModelMenuWidth = 320.dp
@@ -159,7 +160,7 @@ private fun ProviderSectionHeader(providerName: String, isFirst: Boolean) {
             type = BrandIconType.Provider,
             style = EntityIconStyle(size = ProviderIconSize, contentSize = ProviderIconSize),
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(MaterialTheme.mioSpacing.s))
         Text(
             text = providerName,
             style = MaterialTheme.typography.labelLarge,

@@ -309,10 +309,10 @@ export function WorkspaceSwitcherBar({
           size={40}
           shape="circle"
         />
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight text-[var(--mio-text)]">
+        <span className="min-w-0 flex-1 truncate text-mio-md font-semibold tracking-tight text-[var(--mio-text)]">
           {activeWs?.name || "工作区"}
         </span>
-        <AppIcons.ChevronDown className="h-[18px] w-[18px] shrink-0 text-[var(--mio-text-muted)]" />
+        <AppIcons.ChevronDown className="h-mio-icon-md w-mio-icon-md shrink-0 text-[var(--mio-text-muted)]" />
       </button>
 
       {/* 居中工作区切换弹窗（挂到 document.body，全窗居中） */}
@@ -322,13 +322,13 @@ export function WorkspaceSwitcherBar({
           setSwitcherOpen(false);
           setEditingId(null);
         }}
-        maxWidthClass="max-w-[400px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-sm)]"
       >
-        <div className="flex h-[52px] items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-          <span className="text-[15px] font-semibold text-[var(--mio-text)]">工作区</span>
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+          <span className="text-mio-md font-semibold text-[var(--mio-text)]">工作区</span>
           {connected && (
             <IconButton label="新建工作区" size="sm" onClick={() => void openCreateDialog()}>
-              <AppIcons.Add className="h-[18px] w-[18px]" />
+              <AppIcons.Add className="h-mio-icon-md w-mio-icon-md" />
             </IconButton>
           )}
         </div>
@@ -343,7 +343,7 @@ export function WorkspaceSwitcherBar({
             e.target.value = "";
           }}
         />
-        <div className="mio-scroll-hidden max-h-[380px] overflow-y-auto p-2.5">
+        <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-2.5">
           {sortedWorkspaces.length === 0 ? (
             <EmptyState className="py-8" />
           ) : (
@@ -354,7 +354,7 @@ export function WorkspaceSwitcherBar({
                 return (
                   <li
                     key={ws.id}
-                    className="group flex items-center gap-3 rounded-[14px] px-2.5 py-2 transition-colors"
+                    className="group flex items-center gap-3 rounded-mio-lg px-2.5 py-2 transition-colors"
                   >
                     <button
                       type="button"
@@ -382,12 +382,12 @@ export function WorkspaceSwitcherBar({
                               if (e.key === "Enter") commitRename(ws.id);
                               if (e.key === "Escape") setEditingId(null);
                             }}
-                            className="w-full rounded-[8px] border border-[var(--mio-accent)] bg-[var(--mio-surface)] px-2 py-0.5 text-[13px] text-[var(--mio-text)] outline-none"
+                            className="w-full rounded-mio-sm border border-[var(--mio-accent)] bg-[var(--mio-surface)] px-2 py-0.5 text-mio-base text-[var(--mio-text)] outline-none"
                           />
                         ) : (
                           <>
                             <span className="flex items-center gap-1.5">
-                              <span className="truncate text-[14px] font-medium text-[var(--mio-text)]">
+                              <span className="truncate text-mio-md font-medium text-[var(--mio-text)]">
                                 {ws.name}
                               </span>
                               {isActive && (
@@ -395,7 +395,7 @@ export function WorkspaceSwitcherBar({
                               )}
                             </span>
                             {ws.path && (
-                              <span className="block truncate font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+                              <span className="block truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
                                 {ws.path}
                               </span>
                             )}
@@ -463,7 +463,7 @@ export function WorkspaceSwitcherBar({
       <ModalDialog
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        maxWidthClass="max-w-[520px]"
+        maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
         <HostDirectoryBrowserPanel
           title="新建工作区"
@@ -488,7 +488,7 @@ export function WorkspaceSwitcherBar({
           }
           footer={
             <div className="flex items-center justify-between gap-3">
-              <span className="truncate font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+              <span className="truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
                 {selectedPath || "请选择目录"}
               </span>
               <div className="flex shrink-0 items-center gap-2">

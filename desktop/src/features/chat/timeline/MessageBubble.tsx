@@ -259,7 +259,7 @@ export const MessageBubble = memo(function MessageBubble({
   return (
     <div className={`group flex flex-col items-start gap-1.5 ${isTurnContinuation ? "pb-3 pt-1" : "py-3"}`}>
       {renderAssistantHeader && (
-        <div className="flex select-none items-center gap-2 px-1 text-[12px] text-[var(--mio-text-muted)]">
+        <div className="flex select-none items-center gap-2 px-1 text-mio-sm text-[var(--mio-text-muted)]">
           <span
             className={`inline-flex rounded-full ${
               streaming && avatarSurge ? "mio-avatar-surge" : ""
@@ -283,20 +283,20 @@ export const MessageBubble = memo(function MessageBubble({
               ? assistantName || "默认助手"
               : modelLabel || "Mio"}
           </span>
-          {timeLabel && <span className="font-mono text-[11px] opacity-70">{timeLabel}</span>}
+          {timeLabel && <span className="font-mono text-mio-xs opacity-70">{timeLabel}</span>}
         </div>
       )}
 
       <div
         className={
           showMessageBubble
-            ? `${surfaceSlotClass("assistantBubble")} w-full rounded-[20px] rounded-tl-[6px] px-5 py-4`
+            ? `${surfaceSlotClass("assistantBubble")} w-full rounded-mio-xl rounded-tl-mio-xs px-5 py-4`
             : "w-full px-1 py-1"
         }
       >
         {segments.length === 0 && streaming ? (
           <div
-            className={`flex select-none items-center gap-2 text-[13px] ${
+            className={`flex select-none items-center gap-2 text-mio-base ${
               tailStatus?.tone === "danger"
                 ? "text-[var(--mio-danger)]"
                 : "text-[var(--mio-text-muted)]"
@@ -350,7 +350,7 @@ export const MessageBubble = memo(function MessageBubble({
               return (
                 <Surface
                   key={`s-${idx}`}
-                  slot="inset" className="my-2 rounded-[12px] border-dashed px-3.5 py-2.5 text-[12.5px] text-[var(--mio-text-muted)]"
+                  slot="inset" className="my-2 rounded-mio-md border-dashed px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]"
                 >
                   <div className="mb-1 flex select-none items-center justify-between gap-2">
                     <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
@@ -361,7 +361,7 @@ export const MessageBubble = memo(function MessageBubble({
                           anchor.enterReading();
                           onUnfoldSummary(message.id);
                         }}
-                        className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)]"
+                        className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                       >
                         展开原文
                       </button>
@@ -394,7 +394,7 @@ export const MessageBubble = memo(function MessageBubble({
                     anchor.enterReading();
                     setPreviewDeliverable({ path: part.path, description: part.description });
                   }}
-                  className="mio-pressable my-2 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-[12px] px-3.5 py-2.5 text-left text-[12.5px]"
+                  className="mio-pressable my-2 flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-mio-md px-3.5 py-2.5 text-left text-mio-sm"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -402,12 +402,12 @@ export const MessageBubble = memo(function MessageBubble({
                       <div className="truncate font-medium text-[var(--mio-text)]">
                         {part.description || "交付文件"}
                       </div>
-                      <div className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+                      <div className="truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         {part.path}
                       </div>
                     </div>
                   </div>
-                  <span className="shrink-0 text-[11.5px] font-medium text-[var(--mio-accent)]">
+                  <span className="shrink-0 text-mio-xs font-medium text-[var(--mio-accent)]">
                     预览
                   </span>
                 </Surface>
@@ -434,7 +434,7 @@ export const MessageBubble = memo(function MessageBubble({
       {streaming ? (
         <div
           data-streaming-footer-placeholder="true"
-          className="flex h-7 select-none items-center gap-2 px-1 text-[12px]"
+          className="flex h-7 select-none items-center gap-2 px-1 text-mio-sm"
         >
           {segments.length > 0 && tailStatus && (
             <span
@@ -452,7 +452,7 @@ export const MessageBubble = memo(function MessageBubble({
           )}
         </div>
       ) : (
-        <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-[12px] text-[var(--mio-text-muted)]">
+        <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-mio-sm text-[var(--mio-text-muted)]">
           {/* 单轨语义：仅首条用户消息前的多版本开场白显示 < 1/N > 切换器；忙碌态禁点 */}
           {!isSummaryMsg && isGreeting && versionList && versionIdx >= 0 && onSelectVersion && (
             <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
@@ -468,7 +468,7 @@ export const MessageBubble = memo(function MessageBubble({
               >
                 <AppIcons.ChevronLeft className="h-3.5 w-3.5" />
               </button>
-              <span className="px-1 font-mono text-[11px]">
+              <span className="px-1 font-mono text-mio-xs">
                 {versionIdx + 1}/{versionList.length}
               </span>
               <button

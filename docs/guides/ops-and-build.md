@@ -1,6 +1,6 @@
 # 构建、门禁与运维手册
 
-> **状态**：CANONICAL · **最后核对**：2026-12-22 · **覆盖范围**：Rust 真核 / Android / Desktop / Web
+> **状态**：CANONICAL · **最后核对**：2026-12-23 · **覆盖范围**：Rust 真核 / Android / Desktop / Web
 
 ---
 
@@ -10,8 +10,8 @@
 |---|---|---|
 | **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
 | **Rust 真核** | `cd core-rs; cargo check --workspace; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
-| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（含 **22 项**架构门禁与真实最新 Sidecar 契约互测） |
+| **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate` |
+| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（含 **23 项**架构门禁与真实最新 Sidecar 契约互测） |
 | **官网与下载站** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1`（R2 发版自动归档历史）· `.\website\scripts\check-stats.ps1`（D1 匿名下载统计） |
 | **提供商词典代码生成** | `python tools/codegen/generate_provider_catalog.py` | 同步 `provider_catalog.json` → Kotlin & TypeScript |
 

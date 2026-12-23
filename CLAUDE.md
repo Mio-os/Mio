@@ -8,8 +8,8 @@
 |---|---|---|
 | **文档、契约与卫生** | `python tools/check_docs_and_contracts.py` · `python tools/test_gates.py` | `./gradlew docGate contractGate hygieneGate`（`pre-commit` 自动跑） |
 | **Rust 真核** | `cd core-rs; cargo test --workspace` | `cargo clippy --workspace --all-targets -- -D warnings` |
-| **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate` |
-| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（22 项门禁 + 真 Sidecar 契约互测） |
+| **Android** | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate` |
+| **桌面端** | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check`（23 项门禁 + 真 Sidecar 契约互测） |
 | **官网与下载站** | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1` · `.\website\scripts\check-stats.ps1` |
 
 ## 2. 硬红线
@@ -20,7 +20,7 @@
 4. **权威文档唯一真相**：查当前真实实现只读 `docs/`（见 [docs/README.md](docs/README.md)）；`docs/plans/` 为临时草案区，**严禁作为现态依据或长期参考**。凡改动架构、协议、能力表、数据结构或核心状态机，**必须同提交同步更新对应 `docs/` 文档并通过 `docGate` + `contractGate`**。
 5. **代码与交付纪律**：
    - 主干 `main` 已绑定 GitHub 私有远端 `origin`（默认本地验证并提交，推远端须经明确指令或确认；`keystore/`、`website/.env.local` 等敏感凭证绝不入库）；指令即授权，一次做到产物落地 + 机器验证 + 文档同步 + 本地提交（破坏性操作或需拍板处停手）；解释一律**大白话 + 具体例子**，空态默认「暂无」。
-   - UI 改动默认交付代码、机器验证与简明验收清单，仅在用户明确要求时接管实测；主聊天列表永远正向 + 一条消息一气泡。
+   - UI 改动默认交付代码、机器验证与简明验收清单，仅在用户明确要求时接管实测；主聊天列表永远正向 + 单消息单列表项（禁拆多行，按回合聚合单头像/过程并组合续答气泡）。
    - 复杂新设计先上网查行业实践；同问题连打 3 补丁未根治即作废重设计；守卫只设入口一道，属底座缺口直修底座并扫全仓同类；**发现真实 Bug 或复核缺陷一律默认自动闭环**（复现红测 + 扫全仓同类 + 补反例测试/门禁 + 合并归档进 [踩坑防呆手册](docs/guides/pitfalls.md)，**严禁反问用户“要不要登记”**），禁静默吞错、禁丢子进程 `stderr`，详见 [标准开发手册](docs/guides/engineering-standards.md)。
    - 行数硬门：生产 `.kt` / `.ts` / `.tsx` / `.css` ≤ **600**（`.kt` 400 提醒、`*Screen.kt` 250 提醒）；生产 `.rs` ≤ **800**（600 提醒，不含 `#[cfg(test)]`）；测试 ≤ **800**。
 

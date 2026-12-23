@@ -42,6 +42,14 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private val MinimapCloseButtonSize = 22.dp
+private val MinimapCanvasCorner = 8.dp
+private val MinimapNodeCorner = 2.dp
+private val MinimapViewportCorner = 3.dp
+private val MinimapViewportStroke = 1.2.dp
 
 private val MinimapButtonSize = 40.dp
 private val MinimapButtonIcon = 18.dp
@@ -70,14 +78,14 @@ internal fun ComfyMinimap(
         shape = RoundedCornerShape(MinimapCorner),
         color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
         shadowElevation = MinimapElevation,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Column {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(MinimapHeaderHeight)
-                    .padding(horizontal = 10.dp),
+                    .padding(horizontal = MaterialTheme.mioSpacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -88,7 +96,7 @@ internal fun ComfyMinimap(
                 )
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(MinimapCloseButtonSize)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) { state.minimapExpanded = false },
                     contentAlignment = Alignment.Center,
@@ -114,7 +122,7 @@ private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier
         shape = CircleShape,
         color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
         shadowElevation = MinimapElevation,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(MaterialTheme.mioBorders.hairline, colors.outlineVariant.copy(alpha = 0.7f)),
     ) {
         Box(
             modifier = Modifier
@@ -155,7 +163,7 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
         modifier = Modifier
             .fillMaxWidth()
             .height(MinimapCanvasHeight)
-            .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
+            .padding(start = MaterialTheme.mioSpacing.sm, end = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm)
             .pointerInput(state) {
                 detectTapGestures { pos -> moveViewportTo(pos, Size(size.width.toFloat(), size.height.toFloat())) }
             }
@@ -168,10 +176,10 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     ) {
         drawRoundRect(
             color = colors.surfaceContainerLowest,
-            cornerRadius = CornerRadius(8.dp.toPx()),
+            cornerRadius = CornerRadius(MinimapCanvasCorner.toPx()),
         )
         val projection = projectBounds(bounds, size) ?: return@Canvas
-        val nodeCorner = CornerRadius(2.dp.toPx())
+        val nodeCorner = CornerRadius(MinimapNodeCorner.toPx())
         for (card in layout.cards.values) {
             val pos = state.position(card.id)
             val left = projection.offsetX + (pos.x - bounds.left) * projection.scale
@@ -196,8 +204,8 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
                 color = colors.onSurface.copy(alpha = 0.85f),
                 topLeft = Offset(vx, vy),
                 size = Size(vw.coerceAtLeast(8f), vh.coerceAtLeast(8f)),
-                cornerRadius = CornerRadius(3.dp.toPx()),
-                style = Stroke(width = 1.2.dp.toPx()),
+                cornerRadius = CornerRadius(MinimapViewportCorner.toPx()),
+                style = Stroke(width = MinimapViewportStroke.toPx()),
             )
         }
     }

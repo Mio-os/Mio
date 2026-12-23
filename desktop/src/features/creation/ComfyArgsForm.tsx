@@ -84,7 +84,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
   }
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 rounded-[12px] border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2.5 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-3 sm:grid-cols-2">
       {params.map((field) => {
         const label = field.label || field.description || field.key;
         const kind = (field.type || "string").toLowerCase();
@@ -97,9 +97,9 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
           return (
             <div
               key={field.key}
-              className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/55 px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/55 px-3 py-2"
             >
-              <span className="truncate text-[12px] text-[var(--mio-text)]">{label}</span>
+              <span className="truncate text-mio-sm text-[var(--mio-text)]">{label}</span>
               <TactileSwitch
                 checked={checked}
                 onChange={(v) => setField(field.key, String(v))}
@@ -113,7 +113,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
           const uploading = uploadingKey === field.key;
           return (
             <div key={field.key} className="flex flex-col gap-1">
-              <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+              <span className="text-mio-xs text-[var(--mio-text-muted)]">
                 {label}
                 {field.required ? " *" : ""}
               </span>
@@ -136,7 +136,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
                   value={current}
                   onChange={(e) => setField(field.key, e.target.value)}
                   placeholder="mio-image:// 或上传"
-                  mono className="min-w-0 flex-1 text-[11.5px]"
+                  mono className="min-w-0 flex-1 text-mio-xs"
                 />
               </div>
             </div>
@@ -145,7 +145,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
 
         return (
           <label key={field.key} className="flex flex-col gap-1">
-            <span className="text-[11.5px] text-[var(--mio-text-muted)]">
+            <span className="text-mio-xs text-[var(--mio-text-muted)]">
               {label}
               {field.required ? " *" : ""}
             </span>

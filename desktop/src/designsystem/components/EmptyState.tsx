@@ -13,6 +13,10 @@ interface EmptyStateProps {
   className?: string;
 }
 
+const HAS_MIN_H_CLS_RE = /(?:^|\s)min-h-[^\s]+/;
+const HAS_TEXT_SIZE_CLS_RE =
+  /(?:^|\s)text-(?:mio-(?:2xs|xs|sm|base|md|lg|xl|2xl)|xs|sm|base|lg|xl|2xl|\[length:)/;
+
 /** 统一空态组件（1:1 对齐安卓 `EmptyStateHint`：默认「暂无」，盒内上下左右双轴居中）。 */
 export function EmptyState({
   label = "暂无",
@@ -31,7 +35,7 @@ export function EmptyState({
             <AppIcon name={icon} size="xl" />
           </span>
         )}
-        <span className="text-[13.5px] font-medium tracking-[0.01em] text-[var(--mio-text-muted)]">
+        <span className="text-mio-base font-medium tracking-[0.01em] text-[var(--mio-text-muted)]">
           {label}
         </span>
         {action && <div className="mt-0.5 flex items-center justify-center">{action}</div>}
@@ -39,10 +43,14 @@ export function EmptyState({
     );
   }
 
+  // Tailwind v4 下 min-h-mio-touch / text-mio-base 晚于内置类，调用方显式覆写时互斥剔除
+  const minHCls = HAS_MIN_H_CLS_RE.test(className) ? "" : "min-h-mio-touch";
+  const textCls = HAS_TEXT_SIZE_CLS_RE.test(className) ? "" : "text-mio-base";
+
   if (!icon && !action) {
     return (
       <div
-        className={`flex min-h-[44px] w-full flex-1 select-none items-center justify-center text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
+        className={`flex w-full flex-1 select-none items-center justify-center text-center text-[var(--mio-text-muted)] ${minHCls} ${textCls} ${className}`.trim()}
       >
         {label}
       </div>
@@ -51,7 +59,7 @@ export function EmptyState({
 
   return (
     <div
-      className={`flex min-h-[44px] w-full flex-1 select-none flex-col items-center justify-center gap-2 text-center text-[13px] text-[var(--mio-text-muted)] ${className}`.trim()}
+      className={`flex w-full flex-1 select-none flex-col items-center justify-center gap-2 text-center text-[var(--mio-text-muted)] ${minHCls} ${textCls} ${className}`.trim()}
     >
       {icon && <AppIcon name={icon} size="sm" className="text-[var(--mio-text-muted)]/75" />}
       <span>{label}</span>

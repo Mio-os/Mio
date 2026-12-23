@@ -183,14 +183,14 @@ export function McpAppCard({
   }, [activeApp, scope]);
 
   return (
-    <Surface slot="inset" className="my-2 overflow-hidden rounded-[14px]">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-3.5 py-2 text-[12px]">
+    <Surface slot="inset" className="my-2 overflow-hidden rounded-mio-lg">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-3.5 py-2 text-mio-sm">
         <div className="flex min-w-0 items-center gap-2">
           <AppIcons.Plugin className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate font-medium text-[var(--mio-text)]">
             {title || toolName || "MCP 应用"}
           </span>
-          <span className="truncate font-mono text-[11px] text-[var(--mio-text-muted)]">
+          <span className="truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
             {resourceUri}
           </span>
         </div>
@@ -198,14 +198,14 @@ export function McpAppCard({
           type="button"
           disabled={loading || !client}
           onClick={() => void loadApp()}
-          className="mio-tactile shrink-0 cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-[11px] font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
+          className="mio-tactile shrink-0 cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
         >
           {loading ? "加载中…" : activeApp ? "刷新视图" : "打开交互视图"}
         </button>
       </div>
 
       {error && (
-        <div className="px-3.5 py-2 text-[12px] text-[var(--mio-danger)]">{error}</div>
+        <div className="px-3.5 py-2 text-mio-sm text-[var(--mio-danger)]">{error}</div>
       )}
 
       {activeApp ? (
@@ -219,7 +219,7 @@ export function McpAppCard({
         />
       ) : (
         resultJson && (
-          <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[160px] select-text overflow-auto px-3.5 py-2 font-mono text-[11.5px] text-[var(--mio-text-muted)]">
+          <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[160px] select-text overflow-auto px-3.5 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
             {resultJson}
           </Surface>
         )

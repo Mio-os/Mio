@@ -196,7 +196,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-10 text-[12.5px] text-[var(--mio-text-muted)]">
+      <div className="flex items-center justify-center py-10 text-mio-sm text-[var(--mio-text-muted)]">
         <AppIcons.Loading className="mr-2 h-4 w-4 animate-spin" />
         正在加载可绑定资产…
       </div>
@@ -242,7 +242,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         </FieldLabel>
 
         <div className="flex items-center justify-between pt-0.5">
-          <span className="text-[12.5px] text-[var(--mio-text)]">启用显示正则</span>
+          <span className="text-mio-sm text-[var(--mio-text)]">启用显示正则</span>
           <TactileSwitch
             checked={effectiveCfg.regexEnabled ?? true}
             onChange={(v) => void chat.updateSessionConfig(client, { regexEnabled: v })}
@@ -251,13 +251,13 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <div className="flex items-center justify-between text-[12px] text-[var(--mio-text-muted)]">
+          <div className="flex items-center justify-between text-mio-sm text-[var(--mio-text-muted)]">
             <span>挂载正则分组</span>
             {selectedRegexIds.length > 0 && (
               <button
                 type="button"
                 onClick={() => void chat.updateSessionConfig(client, { regexGroupIds: [] })}
-                className="cursor-pointer text-[11.5px] text-[var(--mio-accent)]"
+                className="cursor-pointer text-mio-xs text-[var(--mio-accent)]"
               >
                 清空已选
               </button>
@@ -389,8 +389,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
         <div className="flex items-center justify-between pt-0.5">
           <div className="min-w-0 pr-2">
-            <div className="text-[12.5px] text-[var(--mio-text)]">注入工作区上下文</div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-sm text-[var(--mio-text)]">注入工作区上下文</div>
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               把当前工作区目录结构与项目规约文件注入系统提示
             </div>
           </div>
@@ -442,8 +442,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             {strictSandboxOn && (
               <div className="flex items-center justify-between pt-0.5">
                 <div className="min-w-0 pr-2">
-                  <div className="text-[12.5px] text-[var(--mio-text)]">沙箱内允许联网</div>
-                  <div className="text-[11px] text-[var(--mio-text-muted)]">
+                  <div className="text-mio-sm text-[var(--mio-text)]">沙箱内允许联网</div>
+                  <div className="text-mio-xs text-[var(--mio-text-muted)]">
                     关闭后将在支持的 OS 沙箱中断开子进程网络
                   </div>
                 </div>
@@ -460,7 +460,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             )}
 
             {strictSandboxOn && !sandbox.ready && (
-              <div className="rounded-[10px] border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-[11.5px] text-[var(--mio-danger)]">
+              <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-xs text-[var(--mio-danger)]">
                 当前节点沙箱（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed 拒绝执行 Shell 命令。
               </div>
             )}
@@ -469,8 +469,8 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
         <div className="flex items-center justify-between pt-0.5">
           <div className="min-w-0 pr-2">
-            <div className="text-[12.5px] text-[var(--mio-text)]">回合自动代码快照</div>
-            <div className="text-[11px] text-[var(--mio-text-muted)]">
+            <div className="text-mio-sm text-[var(--mio-text)]">回合自动代码快照</div>
+            <div className="text-mio-xs text-[var(--mio-text-muted)]">
               改文件前自动拍 Shadow-Git 快照，可在右上角后台中心一键回滚
             </div>
           </div>
@@ -484,13 +484,13 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         {hooksStatus?.exists && (
           <div className="flex items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-2.5">
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[12.5px] text-[var(--mio-text)]">
+              <div className="flex items-center gap-1.5 text-mio-sm text-[var(--mio-text)]">
                 <span>工作区钩子 (.mio/hooks.json)</span>
                 <Badge tone={hooksStatus.trusted ? "success" : "warning"}>
                   {hooksStatus.trusted ? "已信任" : "未信任·已拦截"}
                 </Badge>
               </div>
-              <div className="text-[11px] text-[var(--mio-text-muted)]">
+              <div className="text-mio-xs text-[var(--mio-text-muted)]">
                 {hooksStatus.hooks.length} 条命令规则
                 {hooksStatus.sha256 ? ` · SHA ${hooksStatus.sha256.slice(0, 10)}` : ""}
               </div>
