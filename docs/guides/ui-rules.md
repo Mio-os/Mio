@@ -19,6 +19,7 @@
 7. **三层正交外观与零造假**：双端共享 `骨相 (StyleKit) × 面料 (SurfacePack) × 色彩 (ColorTheme)` 纯函数合成模型；严禁假抽象、假接口、禁用占位卡与死 CSS 变量。
 8. **尺寸先定义再使用、按四层严格分流（风格槽位 ≠ 上帝对象）**：禁止在 JSX/CSS 规则体/Composable 函数体内裸写无名魔法尺寸；跨模块共享且随风格联动的 G1~G7 尺寸归口风格槽位（Desktop `kits/<id>.css` + `@theme inline` 语义类 / Android `LocalMioStyleKit` + `MaterialTheme.mio*`），触控下限/安全区/弹层防爆屏 `min()` 锁死为系统硬底线，单组件专属解剖几何保留为组件私有变量（CSS `--_xxx` / Kotlin 文件顶部 `private val`，≥100px/dp 大容器须带响应式约束），算法阈值保持私有常量（详见 [stylekit-dimension-slots.md](../clients/stylekit-dimension-slots.md)）。
 9. **技能页与工具页边界清晰**：技能页（Android `SkillListScreen` / Desktop `SkillsSection`）仅展示真正属于「技能」域的知识/操作包（用户自定义 `SKILL.md`、内置 `SKILL.md`、插件附带技能与 MCP 远端技能 SEP-2640）；内置工具组（`builtin`）属于工具域，归属工具页管理，严禁混入技能列表。
+10. **禁止保姆式替用户瞎操心、禁止过度设计**：界面如实反映当前能力与运行态，绝不以“怕用户搞混本机/远端或误操作”为由擅自隐藏可用入口、强行阉割本机可用工具或堆砌教程式干扰弹层；能一步直达的交互绝不绕弯或强加未要求的重型方案，把判断与选择权留给用户。
 
 ---
 
