@@ -83,7 +83,7 @@ pnpm build
 
 ## 质量门禁与验证命令
 
-本仓库坚持「机械门禁兜底、真相单源锁死」，改动对应域后需通过以下校验（云端 Pull Request 与 `main` 推送亦由 [.github/workflows/gates.yml](.github/workflows/gates.yml) 自动复验轻量门禁）：
+本仓库坚持「机械门禁兜底、真相单源锁死」，改动对应域后需通过以下校验（云端 Pull Request 与 `main` 推送由 [.github/workflows/gates.yml](.github/workflows/gates.yml) 自动复验轻量门禁；正式发版由 [.github/workflows/release.yml](.github/workflows/release.yml) 双触发并行打包正式签名 Android APK + Windows 便携 ZIP 并同步至 `mio.minestars.cn`）：
 
 | 校验范围 | 构建与测试 | 机械门禁 |
 |---|---|---|

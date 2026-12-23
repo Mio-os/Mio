@@ -97,11 +97,12 @@ Write-Host "[1/4] 命中最新 Rust 内核: $resolvedServer ($($resolvedServerIt
 # 3. 构建 Tauri 2 Release 可执行文件（内嵌 dist/ 前端静态资源，不打安装包）
 if (-not $SkipBuild) {
   Write-Host "[2/4] 构建前端与 Tauri 2 Windows x64 Release 可执行文件..."
+  $pnpmCmd = if (Get-Command pnpm.cmd -ErrorAction SilentlyContinue) { "pnpm.cmd" } else { "pnpm" }
   Push-Location $desktopDir
   try {
-    & pnpm.cmd tauri build --no-bundle
+    & $pnpmCmd tauri build --no-bundle
     if ($LASTEXITCODE -ne 0) {
-      throw "pnpm.cmd tauri build --no-bundle 失败（退出码 $LASTEXITCODE）"
+      throw "$pnpmCmd tauri build --no-bundle 失败（退出码 $LASTEXITCODE）"
     }
   } finally {
     Pop-Location

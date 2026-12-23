@@ -319,7 +319,7 @@ async function main() {
 
   const defaultHighlights = [
     "全平台唯一 Rust 无头真核（Android 主进程直嵌 libmio_ffi.so · Windows 便携版内置 mio-server-rs）",
-    "97 件内置工具 + OS 原生沙箱隔离（AppContainer / Landlock / PRoot）与高危命令两步审批",
+    "96+ 内置与动态联网工具 + OS 原生沙箱隔离（AppContainer / Landlock / PRoot）与高危命令两步审批",
     "本地 FTS5 + 向量混合知识库、因果长期记忆与 162K 三层上下文漏斗，全部数据本地加密留存",
   ];
 

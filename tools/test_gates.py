@@ -685,6 +685,14 @@ private fun ExprPreview() = Box(
 
 
 if __name__ == "__main__":
-    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    import test_release_version
+
+    loader = unittest.defaultTestLoader
+    suite = unittest.TestSuite(
+        [
+            loader.loadTestsFromModule(sys.modules[__name__]),
+            loader.loadTestsFromModule(test_release_version),
+        ]
+    )
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     raise SystemExit(0 if result.wasSuccessful() else 1)

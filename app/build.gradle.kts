@@ -21,6 +21,48 @@ val releaseKeystoreProperties = Properties().apply {
     }
 }
 
+val requireReleaseSigning =
+    (providers.gradleProperty("mioRequireReleaseSigning").orNull
+        ?: System.getenv("MIO_REQUIRE_RELEASE_SIGNING"))
+        .equals("true", ignoreCase = true)
+
+val releaseSigningReady: Boolean = run {
+    val storePath = releaseKeystoreProperties.getProperty("STORE_FILE")?.trim().orEmpty()
+    val storePassword = releaseKeystoreProperties.getProperty("STORE_PASSWORD")?.trim().orEmpty()
+    val keyAlias = releaseKeystoreProperties.getProperty("KEY_ALIAS")?.trim().orEmpty()
+    val keyPassword = releaseKeystoreProperties.getProperty("KEY_PASSWORD")?.trim().orEmpty()
+    val ready = storePath.isNotEmpty() &&
+        storePassword.isNotEmpty() &&
+        keyAlias.isNotEmpty() &&
+        keyPassword.isNotEmpty() &&
+        rootProject.file(storePath).isFile
+    if (requireReleaseSigning && !ready) {
+        throw GradleException(
+            "Formal Android release signing is required (mioRequireReleaseSigning=true), " +
+                "but keystore/keystore.properties or its STORE_FILE/credentials are missing."
+        )
+    }
+    ready
+}
+
+val resolvedVersionName: String =
+    (providers.gradleProperty("mioVersionName").orNull
+        ?: System.getenv("MIO_VERSION_NAME"))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?: "0.0.1-beta.1"
+
+val resolvedVersionCode: Int =
+    (providers.gradleProperty("mioVersionCode").orNull
+        ?: System.getenv("MIO_VERSION_CODE"))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.let { raw ->
+            raw.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw GradleException("Invalid mioVersionCode: $raw (must be positive integer)")
+        }
+        ?: 1
+
 android {
     namespace = "com.mine.mio"
     // 37.1（minorApiLevel=1）：a2ui alpha 工件的 minCompileSdk 硬要求（消费 feature:chat 传递面，2026-11-12 A2UI 迁入）
@@ -32,8 +74,8 @@ android {
         applicationId = "com.mine.mio"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.0.1-beta.1"
+        versionCode = resolvedVersionCode
+        versionName = resolvedVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -43,7 +85,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = if (releaseKeystoreProperties.isNotEmpty()) {
+            signingConfig = if (releaseSigningReady) {
                 signingConfigs.create("release") {
                     storeFile = rootProject.file(releaseKeystoreProperties.getProperty("STORE_FILE"))
                     storePassword = releaseKeystoreProperties.getProperty("STORE_PASSWORD")
@@ -77,7 +119,7 @@ android {
         // （debug 原本用 debug key，与 release 签名不一致会被拒装；卸载重装 = 清数据）。
         // 只影响本机构建；StrictMode 由 FLAG_DEBUGGABLE 门控，release 零开销。
         debug {
-            signingConfig = if (releaseKeystoreProperties.isNotEmpty()) {
+            signingConfig = if (releaseSigningReady) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")

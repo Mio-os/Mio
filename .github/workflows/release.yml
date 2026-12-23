@@ -1,0 +1,551 @@
+name: Release Build & Publish
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "发布版本号标签（必填，如 v0.2.0 或 v0.2.0-beta.1）"
+        required: true
+        type: string
+      channel:
+        description: "官网发布通道（auto：预发布走 beta，正式版走 stable）"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - beta
+          - stable
+      notes:
+        description: "更新亮点（多条用分号 ; 或换行分隔；留空则自动生成日志）"
+        required: false
+        default: ""
+        type: string
+      publish_to_website:
+        description: "同时自动同步发布到官网 https://mio.minestars.cn"
+        required: false
+        default: true
+        type: boolean
+      draft:
+        description: "仅保存为 GitHub Release 草稿（勾选时跳过官网同步）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate Tag, Signing Secrets & Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+      version_code: ${{ steps.ver.outputs.version_code }}
+      channel: ${{ steps.ver.outputs.channel }}
+      is_prerelease: ${{ steps.ver.outputs.is_prerelease }}
+      publish_to_website: ${{ steps.flags.outputs.publish_to_website }}
+      is_draft: ${{ steps.flags.outputs.is_draft }}
+      need_create_tag: ${{ steps.flags.outputs.need_create_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve release flags
+        id: flags
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PUBLISH_WEBSITE: ${{ inputs.publish_to_website }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            NEED_TAG="true"
+            IS_DRAFT="${INPUT_DRAFT:-false}"
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              PUB_WEB="false"
+            else
+              PUB_WEB="${INPUT_PUBLISH_WEBSITE:-true}"
+            fi
+          else
+            NEED_TAG="false"
+            IS_DRAFT="false"
+            PUB_WEB="true"
+          fi
+          echo "need_create_tag=$NEED_TAG" >> "$GITHUB_OUTPUT"
+          echo "is_draft=$IS_DRAFT" >> "$GITHUB_OUTPUT"
+          echo "publish_to_website=$PUB_WEB" >> "$GITHUB_OUTPUT"
+
+      - name: Parse and validate release SemVer tag
+        id: ver
+        shell: bash
+        env:
+          RAW_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'auto' }}
+        run: |
+          set -euo pipefail
+          python tools/release_version.py parse \
+            --tag "$RAW_TAG" \
+            --channel "$CHANNEL" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Reject duplicate tag on manual workflow_dispatch
+        if: steps.flags.outputs.need_create_tag == 'true'
+        shell: bash
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::标签 $TAG 在远端已存在！请换一个新版本号，避免覆盖历史发布。"
+            exit 1
+          fi
+
+      - name: Fail-closed check for formal Android release signing secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -z "$ANDROID_KEYSTORE_BASE64" ]] && missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -z "$ANDROID_KEYSTORE_PASSWORD" ]] && missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -z "$ANDROID_KEY_ALIAS" ]] && missing+=("ANDROID_KEY_ALIAS")
+          [[ -z "$ANDROID_KEY_PASSWORD" ]] && missing+=("ANDROID_KEY_PASSWORD")
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::缺少 Android 正式签名 Secrets：${missing[*]}。按发版红线未配置正式签名时拒绝打 Release APK，请先在仓库 Settings -> Secrets and variables -> Actions 中补齐。"
+            exit 1
+          fi
+          python - <<'PY'
+          import base64, os, sys
+          raw = os.environ["ANDROID_KEYSTORE_BASE64"].strip()
+          try:
+              data = base64.b64decode(raw, validate=True)
+          except Exception as exc:
+              print(f"::error::ANDROID_KEYSTORE_BASE64 不是合法 Base64 字符串：{exc}", file=sys.stderr)
+              raise SystemExit(1)
+          if len(data) < 64:
+              print("::error::ANDROID_KEYSTORE_BASE64 解码体积异常过小，请检查是否完整复制了 .jks 文件。", file=sys.stderr)
+              raise SystemExit(1)
+          print(f"Android signing secrets verified (keystore decoded size: {len(data)} bytes)")
+          PY
+
+      - name: Fail-closed check for website publish token
+        if: steps.flags.outputs.publish_to_website == 'true'
+        shell: bash
+        env:
+          MIO_RELEASE_TOKEN: ${{ secrets.MIO_RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$MIO_RELEASE_TOKEN" ]]; then
+            echo "::error::已开启官网同步发布（publish_to_website=true），但未配置 Secret：MIO_RELEASE_TOKEN。请在仓库 Settings -> Secrets and variables -> Actions 中添加，或取消勾选官网同步。"
+            exit 1
+          fi
+          echo "Website release token secret verified."
+
+      - name: Run mechanical gates before building release artifacts
+        run: |
+          python -m pip install --disable-pip-version-check ast-grep-py
+          python tools/check_docs_and_contracts.py
+          python tools/test_gates.py
+          node desktop/scripts/check-gates.mjs
+
+  build-android:
+    name: Build Signed Android Release APK (arm64-v8a)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Rust stable with aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust Android cross-build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core-rs
+          key: android-ffi-release
+
+      - name: Setup Android SDK and install API 37.1 + NDK 28.2
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 37.1, build-tools 36.0.0 and NDK 28.2.13676358
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager --install \
+            "platforms;android-37.1" \
+            "build-tools;36.0.0" \
+            "ndk;28.2.13676358"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Build 16KB-aligned Release libmio_ffi.so
+        shell: bash
+        run: bash core-rs/scripts/build-android-so.sh release
+
+      - name: Materialize formal Android keystore from Secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p keystore
+          chmod 700 keystore
+          python - <<'PY'
+          import base64, os
+          from pathlib import Path
+
+          ks_dir = Path("keystore")
+          jks_path = ks_dir / "release.jks"
+          jks_path.write_bytes(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"].strip(), validate=True))
+          os.chmod(jks_path, 0o600)
+
+          def escape_prop(val: str) -> str:
+              return val.replace("\\", "\\\\").replace(":", "\\:").replace("=", "\\=")
+
+          props = "\n".join([
+              "STORE_FILE=keystore/release.jks",
+              f"STORE_PASSWORD={escape_prop(os.environ['ANDROID_KEYSTORE_PASSWORD'])}",
+              f"KEY_ALIAS={escape_prop(os.environ['ANDROID_KEY_ALIAS'])}",
+              f"KEY_PASSWORD={escape_prop(os.environ['ANDROID_KEY_PASSWORD'])}",
+          ]) + "\n"
+          prop_path = ks_dir / "keystore.properties"
+          prop_path.write_text(props, encoding="utf-8")
+          os.chmod(prop_path, 0o600)
+          PY
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Assemble signed Android Release APK
+        shell: bash
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4096m -Dfile.encoding=UTF-8"
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease \
+            -PmioRequireReleaseSigning=true \
+            -PmioVersionName="${{ needs.prepare.outputs.version }}" \
+            -PmioVersionCode="${{ needs.prepare.outputs.version_code }}" \
+            --no-daemon
+
+      - name: Verify APK signature (must NOT be Android Debug) and stage artifact
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          APK_SRC="$(ls -t app/build/outputs/apk/release/*.apk | head -n 1)"
+          if [[ -z "$APK_SRC" || ! -f "$APK_SRC" ]]; then
+            echo "::error::未找到编译产出的 Release APK"
+            exit 1
+          fi
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -r | head -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo "::error::未找到 Android build-tools apksigner"
+            exit 1
+          fi
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK_SRC")"
+          echo "$CERT_INFO"
+          if echo "$CERT_INFO" | grep -qi "CN=Android Debug"; then
+            echo "::error::检测到 APK 使用了 Android Debug 签名，违反正式发版红线，已中止！"
+            exit 1
+          fi
+          mkdir -p dist-release
+          cp -f "$APK_SRC" "dist-release/Mio-${VERSION}-arm64.apk"
+          ls -lh "dist-release/Mio-${VERSION}-arm64.apk"
+
+      - name: Scrub temporary keystore files
+        if: always()
+        shell: bash
+        run: rm -rf keystore
+
+      - name: Upload Android Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: dist-release/Mio-${{ needs.prepare.outputs.version }}-arm64.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows:
+    name: Build Windows x64 Portable ZIP
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Setup pnpm 11
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+
+      - name: Setup Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust workspaces (core-rs & Tauri shell)
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            core-rs
+            desktop/src-tauri
+          key: windows-portable-release
+
+      - name: Install desktop frontend dependencies
+        shell: pwsh
+        run: pnpm --dir desktop install --frozen-lockfile
+
+      - name: Inject release version into desktop manifests (CI workspace only)
+        shell: pwsh
+        run: python tools/release_version.py apply-desktop-version --version "${{ needs.prepare.outputs.version }}"
+
+      - name: Build Mio Desktop Windows x64 Portable ZIP
+        shell: pwsh
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File desktop/scripts/build-portable.ps1
+
+      - name: Verify portable ZIP contents and stage artifact
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $src = "desktop\out\Mio-Portable-win-x64.zip"
+          if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+            throw "未找到便携版压缩包：$src"
+          }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $src).Path)
+          try {
+            $entries = $zip.Entries | ForEach-Object { $_.FullName }
+            foreach ($req in @("Mio.exe", "mio-server-rs.exe", "portable.flag", "build-stamp.json")) {
+              if ($entries -notcontains $req) {
+                throw "便携版压缩包缺少必需文件：$req"
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+          New-Item -ItemType Directory -Path "dist-release" -Force | Out-Null
+          $dst = "dist-release\Mio-Portable-$($env:VERSION)-win-x64.zip"
+          Copy-Item -LiteralPath $src -Destination $dst -Force
+          Get-Item -LiteralPath $dst | Select-Object Name, Length
+
+      - name: Upload Windows Portable ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist-release/Mio-Portable-${{ needs.prepare.outputs.version }}-win-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Create GitHub Release & Sync mio.minestars.cn
+    needs: [prepare, build-android, build-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-release
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist-release && sha256sum Mio-*-arm64.apk Mio-Portable-*-win-x64.zip > SHA256SUMS.txt)
+          cat dist-release/SHA256SUMS.txt
+
+      - name: Create Git tag for manual workflow_dispatch release
+        if: needs.prepare.outputs.need_create_tag == 'true'
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Create or update GitHub Release with assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
+          RAW_NOTES: ${{ github.event_name == 'workflow_dispatch' && inputs.notes || '' }}
+        run: |
+          set -euo pipefail
+          APK="dist-release/Mio-${VERSION}-arm64.apk"
+          WIN="dist-release/Mio-Portable-${VERSION}-win-x64.zip"
+          SUMS="dist-release/SHA256SUMS.txt"
+
+          NOTES_FILE="dist-release/RELEASE_NOTES.md"
+          python - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          raw = os.environ.get("RAW_NOTES", "").strip()
+          tag = os.environ["TAG"]
+          sums = Path("dist-release/SHA256SUMS.txt").read_text(encoding="utf-8").strip()
+          lines = []
+          if raw:
+              items = [s.strip(" -•\t") for s in re.split(r"[;\r\n]+", raw) if s.strip(" -•\t")]
+              lines.append("## 更新亮点")
+              lines.extend(f"- {item}" for item in items)
+              lines.append("")
+          lines.extend([
+              "## 下载与校验",
+              "- 官方下载站：https://mio.minestars.cn （历史版本：https://mio.minestars.cn/changelog ）",
+              "",
+              "```text",
+              sums,
+              "```",
+          ])
+          Path("dist-release/RELEASE_NOTES.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$WIN" "$SUMS" --clobber
+          else
+            FLAGS=(--title "Mio $TAG" --notes-file "$NOTES_FILE")
+            if [[ -z "$RAW_NOTES" ]]; then
+              FLAGS+=(--generate-notes)
+            fi
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              FLAGS+=(--prerelease)
+            fi
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              FLAGS+=(--draft)
+            fi
+            gh release create "$TAG" "$APK" "$WIN" "$SUMS" "${FLAGS[@]}"
+          fi
+
+      - name: Sync release artifacts to https://mio.minestars.cn
+        if: needs.prepare.outputs.publish_to_website == 'true'
+        shell: bash
+        env:
+          MIO_RELEASE_TOKEN: ${{ secrets.MIO_RELEASE_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          RAW_NOTES: ${{ github.event_name == 'workflow_dispatch' && inputs.notes || '' }}
+        run: |
+          set -euo pipefail
+          NOTES_SEMICOLON="$(python - <<'PY'
+          import os, re
+          raw = os.environ.get("RAW_NOTES", "").strip()
+          items = [s.strip(" -•\t") for s in re.split(r"[;\r\n]+", raw) if s.strip(" -•\t")]
+          print(";".join(items))
+          PY
+          )"
+          ARGS=(
+            website/scripts/publish-release.mjs
+            --site "https://mio.minestars.cn"
+            --apk "dist-release/Mio-${VERSION}-arm64.apk"
+            --win-zip "dist-release/Mio-Portable-${VERSION}-win-x64.zip"
+            --android-version "$VERSION"
+            --windows-version "$VERSION"
+            --channel "$CHANNEL"
+          )
+          if [[ -n "$NOTES_SEMICOLON" ]]; then
+            ARGS+=(--notes "$NOTES_SEMICOLON")
+          fi
+          node "${ARGS[@]}"
+
+      - name: Write workflow summary
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION_CODE: ${{ needs.prepare.outputs.version_code }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          PUB_WEB: ${{ needs.prepare.outputs.publish_to_website }}
+          IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Mio $TAG 发布完成"
+            echo ""
+            echo "- **统一版本号**：\`$VERSION\`（Android \`versionCode=$VERSION_CODE\` · 通道 \`$CHANNEL\`）"
+            echo "- **GitHub Release**：https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}（草稿：\`$IS_DRAFT\`）"
+            echo "- **官网同步（https://mio.minestars.cn）**：\`$PUB_WEB\`"
+            echo ""
+            echo "### SHA-256 校验"
+            echo '```text'
+            cat dist-release/SHA256SUMS.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
