@@ -178,6 +178,7 @@ internal fun MessageBubble(
                                     TurnProcessPill(
                                         timeline = resolvedTimeline,
                                         turnHeadMessageId = turnHeadId,
+                                        hazeState = config.hazeState,
                                     )
                                 }
                             } else {

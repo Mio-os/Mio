@@ -10,19 +10,28 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.designsystem.component.BrandIconType
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.EntityIconBackground
 import com.mine.mio.core.designsystem.component.EntityIconStyle
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
+import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
+import com.mine.mio.core.designsystem.theme.style.backdropHazeFor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ModelInfo
+import dev.chrisbanes.haze.HazeState
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -90,11 +99,18 @@ internal fun MessageHeader(
                 modifier = Modifier.weight(1f, fill = false),
             )
             Spacer(Modifier.width(HeaderAvatarGap))
-            EntityIcon(
-                name = config.userName.trim().take(1).ifEmpty { "M" },
-                image = config.userAvatarImage.takeIf { it.isNotBlank() },
-                style = entityAvatarStyle(HeaderAvatarSize),
-            )
+            HeaderAvatarSurface(
+                shape = CircleShape,
+                hazeState = config.hazeState,
+            ) {
+                EntityIcon(
+                    name = config.userName.trim().take(1).ifEmpty { "M" },
+                    image = config.userAvatarImage.takeIf { it.isNotBlank() },
+                    style = entityAvatarStyle(HeaderAvatarSize).copy(
+                        background = EntityIconBackground.None,
+                    ),
+                )
+            }
         }
     }
 }
@@ -127,6 +143,43 @@ private fun HeaderTextColumn(
     }
 }
 
+// 头像通用表面容器：与同排流程胶囊共用 SurfaceSlot.Pill + ViewportClampedGlassSurface，
+// 完整吃透背景毛玻璃 / 液态玻璃 / 细颗粒 / 新拟态，消除硬编码纯白圆底与背景冲突。
+@Composable
+private fun HeaderAvatarSurface(
+    shape: Shape,
+    hazeState: HazeState?,
+    surging: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val resolvedHaze = hazeState ?: backdropHazeFor(LocalBackdrop.current)
+    val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, resolvedHaze)
+    // 涌动花边旋转态由 rotatingAvatarOutline() 裁剪轮廓，移除方形外框与阴影避免边线侵入花边
+    val surfaceStyle = if (surging) {
+        baseStyle.copy(
+            stroke = null,
+            rimStroke = null,
+            elevation = 0.dp,
+            outerShadows = emptyList(),
+            innerShadows = emptyList(),
+        )
+    } else {
+        baseStyle
+    }
+    val viewport = LocalContentViewport.current
+    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
+    ViewportClampedGlassSurface(
+        style = surfaceStyle,
+        shape = shape,
+        hazeState = resolvedHaze,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        viewportBounds = viewportBounds,
+        modifier = modifier,
+        content = content,
+    )
+}
+
 // 助手消息头部头像：二选一——助手头像或模型品牌 logo；surging 时轮廓随花边旋转涌动。
 // ownModel 非空 = 本条消息当时那轮的模型（图标认 wire 名，中文显示名归一化后命不中品牌表）。
 @Composable
@@ -140,24 +193,32 @@ private fun AssistantHeaderAvatar(
     val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
     val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
     val shape = if (surging) RectangleShape else CircleShape
-    when (config.assistantHeader) {
-        AssistantHeaderDisplay.Assistant -> EntityIcon(
-            name = config.assistantName.trim().take(1).ifEmpty { "A" },
-            modifier = outline,
-            image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
-            style = entityAvatarStyle(HeaderAvatarSize, shape),
-        )
-        AssistantHeaderDisplay.Model -> EntityIcon(
-            name = iconName,
-            modifier = outline,
-            type = BrandIconType.Model,
-            style = EntityIconStyle(
-                size = HeaderAvatarSize,
-                contentSize = HeaderAvatarSize - ModelLogoInset,
-                shape = shape,
-                background = EntityIconBackground.SurfaceBright,
-            ),
-        )
+    HeaderAvatarSurface(
+        shape = shape,
+        hazeState = config.hazeState,
+        surging = surging,
+        modifier = outline,
+    ) {
+        when (config.assistantHeader) {
+            AssistantHeaderDisplay.Assistant -> EntityIcon(
+                name = config.assistantName.trim().take(1).ifEmpty { "A" },
+                image = config.assistantAvatarImage.takeIf { it.isNotBlank() },
+                style = entityAvatarStyle(HeaderAvatarSize, shape).copy(
+                    background = EntityIconBackground.None,
+                ),
+            )
+            AssistantHeaderDisplay.Model -> EntityIcon(
+                name = iconName,
+                type = BrandIconType.Model,
+                style = EntityIconStyle(
+                    size = HeaderAvatarSize,
+                    contentSize = HeaderAvatarSize - ModelLogoInset,
+                    shape = shape,
+                    background = EntityIconBackground.None,
+                    fallbackColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+        }
     }
 }
 

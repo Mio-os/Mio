@@ -34,18 +34,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceRimStroke
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
-import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
+import com.mine.mio.core.designsystem.theme.style.backdropHazeFor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
+import dev.chrisbanes.haze.HazeState
 
 internal const val TurnProcessPillTagPrefix = "turn-process-pill:"
 internal fun turnProcessPillTag(turnHeadMessageId: String): String = "$TurnProcessPillTagPrefix$turnHeadMessageId"
@@ -72,6 +76,7 @@ internal fun TurnProcessPill(
     timeline: AssistantProcessTimeline,
     turnHeadMessageId: String,
     modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val openSheet = LocalOpenProcessSheet.current
@@ -111,8 +116,9 @@ internal fun TurnProcessPill(
         timeline.hasFailedStep -> MaterialTheme.textColors.danger
         else -> MaterialTheme.textColors.secondary
     }
+    val resolvedHaze = hazeState ?: backdropHazeFor(LocalBackdrop.current)
     val engine = LocalSurfaceEngine.current
-    val basePillStyle = engine.surface(SurfaceSlot.Pill)
+    val basePillStyle = engine.surface(SurfaceSlot.Pill, resolvedHaze)
     val accentStrokeColor = when {
         running -> MaterialTheme.colorScheme.primary.copy(alpha = PillActiveBorderAlpha)
         timeline.hasFailedStep -> MaterialTheme.textColors.danger.copy(alpha = PillActiveBorderAlpha)
@@ -126,6 +132,8 @@ internal fun TurnProcessPill(
     } else {
         basePillStyle
     }
+    val viewport = LocalContentViewport.current
+    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
 
     Box(
         modifier = modifier
@@ -143,14 +151,19 @@ internal fun TurnProcessPill(
             ),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        Row(
-            modifier = Modifier
-                .widthIn(max = PillMaxWidth)
-                .surface(pillStyle, CircleShape)
-                .padding(horizontal = PillPaddingH, vertical = PillPaddingV),
-            horizontalArrangement = Arrangement.spacedBy(PillItemGap),
-            verticalAlignment = Alignment.CenterVertically,
+        ViewportClampedGlassSurface(
+            style = pillStyle,
+            shape = CircleShape,
+            hazeState = resolvedHaze,
+            viewportBounds = viewportBounds,
         ) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = PillMaxWidth)
+                    .padding(horizontal = PillPaddingH, vertical = PillPaddingV),
+                horizontalArrangement = Arrangement.spacedBy(PillItemGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             if (running && reducedMotion) {
                 Box(
                     modifier = Modifier
@@ -180,12 +193,13 @@ internal fun TurnProcessPill(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Icon(
-                imageVector = AppIcons.Chevron_Right,
-                contentDescription = null,
-                tint = labelColor.copy(alpha = 0.8f),
-                modifier = Modifier.size(PillIconSize),
-            )
+                Icon(
+                    imageVector = AppIcons.Chevron_Right,
+                    contentDescription = null,
+                    tint = labelColor.copy(alpha = 0.8f),
+                    modifier = Modifier.size(PillIconSize),
+                )
+            }
         }
     }
 }
