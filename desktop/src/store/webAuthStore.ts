@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { NodeBackground } from "@/api/configTypes";
 import {
   fetchWebAuthStatus,
   isBrowserWebRuntime,
@@ -10,6 +11,7 @@ import {
 } from "@/api/webAuth";
 import { captureEpoch } from "./epochGuard";
 import { registerNodeScopeReset } from "./nodeScopeReset";
+import { writeCachedLockWallpaper } from "./wallpaperStorage";
 
 export type WebAuthPhase =
   | "idle"
@@ -47,6 +49,8 @@ interface WebAuthState {
   cancelTotp: () => void;
   setScopedAdminToken: (nodeId: string, token: string | null, baseUrl?: string) => void;
   clearScopedAdminTokenIfMatch: (nodeId: string, expectedToken: string | null) => boolean;
+  syncLockWallpaperFromNodeBg: (dto: NodeBackground) => void;
+  syncLockProfileAfterMutation: (clearAvatar?: boolean) => void;
   lockNow: (revokeAll?: boolean) => Promise<void>;
   handleSessionExpired: (silent?: boolean) => void;
   clearError: () => void;
@@ -81,8 +85,12 @@ function mergeAuthedStatus(
 
 export const useWebAuthStore = create<WebAuthState>((set, get) => {
   let authEpoch = 0;
+  let lockWallpaperSeq = 0;
+  let lockProfileSeq = 0;
   const nextAuthGuard = () => {
     authEpoch += 1;
+    lockWallpaperSeq += 1;
+    lockProfileSeq += 1;
     return captureEpoch(() => authEpoch);
   };
 
@@ -93,6 +101,9 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
   ): Promise<boolean> {
     const refreshed = await fetchWebAuthStatus().catch(() => null);
     if (!guard.isFresh()) return false;
+    if (refreshed) {
+      writeCachedLockWallpaper(refreshed.lockWallpaper);
+    }
     if (refreshed && refreshed.authRequired && !refreshed.authenticated) {
       set({
         phase: "locked",
@@ -152,9 +163,11 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
         const status = await fetchWebAuthStatus();
         if (!guard.isFresh()) return;
         if (!status) {
+          writeCachedLockWallpaper(null);
           set({ phase: "bypass", status: null, error: null });
           return;
         }
+        writeCachedLockWallpaper(status.lockWallpaper);
         if (status.setupRequired) {
           set({ phase: "setup_required", status, error: null, retryAfterSeconds: 0 });
           return;
@@ -327,6 +340,108 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
       return false;
     },
 
+    syncLockWallpaperFromNodeBg(dto) {
+      if (!isBrowserWebRuntime()) return;
+      const wallSeq = ++lockWallpaperSeq;
+      const shouldShow =
+        dto.showOnLockScreen && dto.mode === "image" && (dto.hasLandscape || dto.hasPortrait);
+      if (!shouldShow) {
+        writeCachedLockWallpaper(null);
+        set((prev) =>
+          prev.status?.lockWallpaper
+            ? { status: { ...prev.status, lockWallpaper: null } }
+            : prev,
+        );
+        return;
+      }
+      const nextLock = {
+        hasLandscape: dto.hasLandscape,
+        landscapeVersion: dto.landscapeVersion,
+        hasPortrait: dto.hasPortrait,
+        portraitVersion: dto.portraitVersion,
+        imageOpacity: dto.imageOpacity,
+      };
+      const cur = get().status;
+      if (cur?.lockWallpaper) {
+        writeCachedLockWallpaper(nextLock);
+        set((prev) =>
+          prev.status
+            ? { status: { ...prev.status, lockWallpaper: nextLock } }
+            : prev,
+        );
+        return;
+      }
+      // 原先 lockWallpaper 为 null 时，必须向服务端静默对账，严格尊重 --hide-lock-profile
+      if (get().phase !== "authenticated") return;
+      const epoch = get().webSessionEpoch;
+      void fetchWebAuthStatus()
+        .then((refreshed) => {
+          if (
+            !refreshed ||
+            wallSeq !== lockWallpaperSeq ||
+            get().phase !== "authenticated" ||
+            get().webSessionEpoch !== epoch
+          ) {
+            return;
+          }
+          writeCachedLockWallpaper(refreshed.lockWallpaper);
+          set((prev) => ({
+            status: prev.status
+              ? { ...prev.status, lockWallpaper: refreshed.lockWallpaper }
+              : refreshed,
+          }));
+        })
+        .catch(() => undefined);
+    },
+
+    syncLockProfileAfterMutation(clearAvatar = false) {
+      if (!isBrowserWebRuntime()) return;
+      const profSeq = ++lockProfileSeq;
+      const wallSeq = lockWallpaperSeq;
+      if (clearAvatar) {
+        set((prev) =>
+          prev.status && (prev.status.hasAvatar || prev.status.avatarUrl)
+            ? { status: { ...prev.status, hasAvatar: false, avatarUrl: null } }
+            : prev,
+        );
+      }
+      if (get().phase !== "authenticated") return;
+      const epoch = get().webSessionEpoch;
+      void fetchWebAuthStatus()
+        .then((refreshed) => {
+          if (
+            !refreshed ||
+            profSeq !== lockProfileSeq ||
+            get().phase !== "authenticated" ||
+            get().webSessionEpoch !== epoch
+          ) {
+            return;
+          }
+          const canUpdateWallpaper = wallSeq === lockWallpaperSeq;
+          if (canUpdateWallpaper) {
+            lockWallpaperSeq += 1;
+            writeCachedLockWallpaper(refreshed.lockWallpaper);
+          }
+          set((prev) => {
+            if (!prev.status) {
+              return canUpdateWallpaper
+                ? { status: refreshed }
+                : { status: { ...refreshed, lockWallpaper: null } };
+            }
+            return {
+              status: {
+                ...prev.status,
+                displayName: refreshed.displayName,
+                hasAvatar: refreshed.hasAvatar,
+                avatarUrl: refreshed.avatarUrl,
+                ...(canUpdateWallpaper ? { lockWallpaper: refreshed.lockWallpaper } : {}),
+              },
+            };
+          });
+        })
+        .catch(() => undefined);
+    },
+
     async lockNow(revokeAll = false) {
       const guard = nextAuthGuard();
       const prev = get().status;
@@ -346,6 +461,9 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
       if (!guard.isFresh()) return;
       const refreshed = await fetchWebAuthStatus().catch(() => null);
       if (!guard.isFresh()) return;
+      if (refreshed) {
+        writeCachedLockWallpaper(refreshed.lockWallpaper);
+      }
       const stillAuthenticated = !loggedOut || Boolean(refreshed?.authenticated);
       const logoutWarn = stillAuthenticated
         ? "服务端退出登录未完成，当前浏览器会话可能仍有效，请检查网络后重试退出或关闭浏览器"
@@ -401,6 +519,7 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
       void fetchWebAuthStatus()
         .then((refreshed) => {
           if (!guard.isFresh() || !refreshed) return;
+          writeCachedLockWallpaper(refreshed.lockWallpaper);
           if (refreshed.setupRequired) {
             set({ phase: "setup_required", status: refreshed, error: null, submitting: false });
             return;

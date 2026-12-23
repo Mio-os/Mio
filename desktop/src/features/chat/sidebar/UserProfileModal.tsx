@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AppIcons,
   Button,
@@ -12,9 +12,15 @@ import {
   TextArea,
   TextInput,
 } from "@/designsystem";
-import { useClientScope } from "@/shared";
+import {
+  optimizeImageForUpload,
+  purgeUserAvatarCache,
+  seedUserAvatarCache,
+  useClientScope,
+} from "@/shared";
 import { readNodeUserProfileRaw, writeNodeUserProfileRaw } from "@/store/nodeScopeReset";
-import { useNodeStore } from "@/store/nodeStore";
+import { isSameOriginWebNode, useNodeStore } from "@/store/nodeStore";
+import { useWebAuthStore } from "@/store/webAuthStore";
 
 export interface LocalUserProfile {
   name: string;
@@ -75,52 +81,85 @@ export function UserProfileModal({
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setUploadingAvatar(false);
+    setSaving(false);
+  }, [activeNodeId, client]);
 
   useEffect(() => {
     if (!open) return;
     setName(profile.name);
     setPersona(profile.persona);
-    setSaving(false);
-    setUploadingAvatar(false);
     setError(null);
   }, [open, activeNodeId, profile.name, profile.persona]);
 
   async function handleUploadAvatar(file: File) {
     if (uploadingAvatar) return;
-    const run = scope.begin();
+    const run = scope.beginChannel("avatar");
     if (!run) return;
     const targetNodeId = activeNodeId;
+    const isScopeLive = () =>
+      run.isCurrent() &&
+      useNodeStore.getState().client === run.client &&
+      useNodeStore.getState().activeNodeId === targetNodeId;
     setUploadingAvatar(true);
     setError(null);
     try {
-      const synced = await run.client.uploadUserAvatar(file);
+      const prepared = await optimizeImageForUpload(file, "avatar");
+      if (!isScopeLive()) return;
+      const synced = await run.client.uploadUserAvatar(prepared.blob);
+      if (!isScopeLive()) return;
+      const nextVersion = synced.avatarVersion ?? String(Date.now());
+      seedUserAvatarCache(targetNodeId, nextVersion, prepared.blob);
       const next: LocalUserProfile = {
         name: synced.name?.trim() || name.trim() || "Mio 用户",
         persona: synced.persona ?? persona.trim(),
         hasAvatar: Boolean(synced.hasAvatar),
-        avatarVersion: synced.avatarVersion ?? String(Date.now()),
+        avatarVersion: nextVersion,
       };
       writeCachedUserProfile(next, targetNodeId);
-      run.apply(() => {
+      if (isSameOriginWebNode(targetNodeId)) {
+        useWebAuthStore.getState().syncLockProfileAfterMutation(false);
+      }
+      if (mountedRef.current) {
         onSaved(next);
         showToast("用户头像已更新", "success");
-      });
+      }
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      if (mountedRef.current && isScopeLive()) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      run.apply(() => setUploadingAvatar(false));
+      if (mountedRef.current && isScopeLive()) {
+        setUploadingAvatar(false);
+      }
     }
   }
 
   async function handleClearAvatar() {
     if (uploadingAvatar) return;
-    const run = scope.begin();
+    const run = scope.beginChannel("avatar");
     if (!run) return;
     const targetNodeId = activeNodeId;
+    const isScopeLive = () =>
+      run.isCurrent() &&
+      useNodeStore.getState().client === run.client &&
+      useNodeStore.getState().activeNodeId === targetNodeId;
     setUploadingAvatar(true);
     setError(null);
     try {
       const synced = await run.client.updateUserProfile({ clearAvatar: true });
+      if (!isScopeLive()) return;
+      purgeUserAvatarCache(targetNodeId);
       const next: LocalUserProfile = {
         name: synced.name?.trim() || name.trim() || "Mio 用户",
         persona: synced.persona ?? persona.trim(),
@@ -128,14 +167,21 @@ export function UserProfileModal({
         avatarVersion: "",
       };
       writeCachedUserProfile(next, targetNodeId);
-      run.apply(() => {
+      if (isSameOriginWebNode(targetNodeId)) {
+        useWebAuthStore.getState().syncLockProfileAfterMutation(true);
+      }
+      if (mountedRef.current) {
         onSaved(next);
         showToast("已恢复默认头像", "info");
-      });
+      }
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      if (mountedRef.current && isScopeLive()) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     } finally {
-      run.apply(() => setUploadingAvatar(false));
+      if (mountedRef.current && isScopeLive()) {
+        setUploadingAvatar(false);
+      }
     }
   }
 
@@ -143,6 +189,11 @@ export function UserProfileModal({
     if (saving) return;
     const targetNodeId = activeNodeId;
     const run = scope.begin();
+    const isScopeLive = () =>
+      !run ||
+      (run.isCurrent() &&
+        useNodeStore.getState().client === run.client &&
+        useNodeStore.getState().activeNodeId === targetNodeId);
     const next: LocalUserProfile = {
       name: name.trim() || "Mio 用户",
       persona: persona.trim(),
@@ -157,6 +208,7 @@ export function UserProfileModal({
           name: next.name,
           persona: next.persona,
         });
+        if (!isScopeLive()) return;
         const finalProfile: LocalUserProfile = {
           name: synced.name?.trim() || next.name,
           persona: synced.persona ?? next.persona,
@@ -164,21 +216,24 @@ export function UserProfileModal({
           avatarVersion: synced.avatarVersion ?? next.avatarVersion,
         };
         writeCachedUserProfile(finalProfile, targetNodeId);
-        run.apply(() => {
+        if (isSameOriginWebNode(targetNodeId)) {
+          useWebAuthStore.getState().syncLockProfileAfterMutation(false);
+        }
+        if (mountedRef.current) {
           onSaved(finalProfile);
           onClose();
-        });
+        }
       } else {
         writeCachedUserProfile(next, targetNodeId);
         onSaved(next);
         onClose();
       }
     } catch (e) {
-      if (!run || run.isCurrent()) {
+      if (mountedRef.current && isScopeLive()) {
         setError(e instanceof Error ? e.message : String(e));
       }
     } finally {
-      if (!run || run.isCurrent()) {
+      if (mountedRef.current && isScopeLive()) {
         setSaving(false);
       }
     }

@@ -5,25 +5,31 @@ use crate::auth_routes::{
     require_admin_session, OkResponse,
 };
 use crate::auth_store::AuthStoreError;
-use crate::routes::node_background::build_wallpaper_image_response;
+use crate::routes::node_background::{
+    build_avatar_image_response, build_wallpaper_image_response,
+};
 use crate::web_auth::{
     build_set_cookie, is_secure_request, resolve_rate_limit_key, AuthRouterState,
     EPHEMERAL_SESSION_TTL_SECS, REMEMBER_SESSION_TTL_SECS, SCOPED_ADMIN_SESSION_TTL_SECS,
 };
 use crate::{attach_protocol_header, bad_request, internal_error, not_found};
-use axum::extract::{Path as AxumPath, State};
-use axum::http::header::{
-    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, SET_COOKIE,
-    X_CONTENT_TYPE_OPTIONS,
-};
+use axum::extract::{Path as AxumPath, Query, State};
+use axum::http::header::SET_COOKIE;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use mio_model::{
     error_codes, AuthLoginResponseDto, AuthTotpDisableRequestDto, AuthTotpEnableRequestDto,
     AuthTotpSetupRequestDto, AuthTotpVerifyLoginDto,
 };
+use serde::Deserialize;
+
+#[derive(Debug, Deserialize, Default)]
+struct LockAssetQuery {
+    #[serde(default)]
+    v: Option<String>,
+}
 
 pub(crate) fn totp_routes() -> Router<AuthRouterState> {
     Router::new()
@@ -288,31 +294,19 @@ async fn auth_totp_regenerate_recovery_handler(
     }
 }
 
-async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response {
+async fn auth_lock_avatar_handler(
+    State(st): State<AuthRouterState>,
+    Query(query): Query<LockAssetQuery>,
+    headers: HeaderMap,
+) -> Response {
     if st.web_auth.hide_lock_profile() || st.web_auth.is_sidecar_mode() {
         return not_found("Lock profile avatar is hidden");
     }
     let store = st.app.kernel.user_profile().clone();
-    match tokio::task::spawn_blocking(move || store.read_avatar_bytes()).await {
-        Ok(Some(bytes)) => {
-            let (mime, force_attachment) =
-                crate::routes::files::detect_safe_image_headers(&bytes);
-            let mut builder = axum::response::Response::builder()
-                .status(StatusCode::OK)
-                .header(CONTENT_TYPE, mime)
-                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-                .header(
-                    CONTENT_SECURITY_POLICY,
-                    crate::routes::files::FILE_RAW_CSP_HEADER,
-                )
-                .header(CACHE_CONTROL, "no-cache");
-            if force_attachment {
-                builder = builder.header(CONTENT_DISPOSITION, "attachment");
-            }
-            let mut resp = builder
-                .body(axum::body::Body::from(bytes))
-                .map(IntoResponse::into_response)
-                .unwrap_or_else(|e| internal_error(e.to_string()));
+    match tokio::task::spawn_blocking(move || store.read_avatar_with_version()).await {
+        Ok(Some((bytes, version))) => {
+            let mut resp =
+                build_avatar_image_response(bytes, &version, &headers, query.v.as_deref());
             attach_protocol_header(&mut resp);
             resp
         }
@@ -324,6 +318,7 @@ async fn auth_lock_avatar_handler(State(st): State<AuthRouterState>) -> Response
 async fn auth_lock_wallpaper_handler(
     State(st): State<AuthRouterState>,
     AxumPath(raw_slot): AxumPath<String>,
+    Query(query): Query<LockAssetQuery>,
     headers: HeaderMap,
 ) -> Response {
     if st.web_auth.hide_lock_profile() || st.web_auth.is_sidecar_mode() {
@@ -335,7 +330,8 @@ async fn auth_lock_wallpaper_handler(
     let store = st.app.kernel.node_background().clone();
     match tokio::task::spawn_blocking(move || store.resolve_lock_wallpaper_image(slot)).await {
         Ok(Some(resolved)) => {
-            let mut resp = build_wallpaper_image_response(resolved, &headers).await;
+            let mut resp =
+                build_wallpaper_image_response(resolved, &headers, query.v.as_deref()).await;
             attach_protocol_header(&mut resp);
             resp
         }

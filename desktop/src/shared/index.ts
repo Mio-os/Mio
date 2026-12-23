@@ -42,6 +42,16 @@ export {
   type AvatarRefItem,
 } from "./media/assistantAvatar";
 export {
+  optimizeImageForUpload,
+  type UploadImagePreset,
+  type OptimizedUploadImage,
+} from "./media/imageUploadOptimizer";
+export {
+  seedUserAvatarCache,
+  purgeUserAvatarCache,
+  useUserAvatarUrl,
+} from "./media/userAvatar";
+export {
   LOCAL_TOOL_SECTIONS,
   CANONICAL_LOCAL_TOOL_GROUP_IDS,
   isCanonicalLocalToolGroup,

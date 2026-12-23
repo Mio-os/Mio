@@ -5,8 +5,8 @@ use crate::{bad_request, internal_error, not_found, AppState};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE, ETAG, IF_NONE_MATCH,
-    X_CONTENT_TYPE_OPTIONS,
+    CACHE_CONTROL, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    ETAG, IF_NONE_MATCH, X_CONTENT_TYPE_OPTIONS,
 };
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -41,6 +41,8 @@ pub fn node_background_routes() -> Router<Arc<AppState>> {
 struct ImageFetchQuery {
     #[serde(default = "default_fallback_true", deserialize_with = "deserialize_opt_bool")]
     fallback: bool,
+    #[serde(default)]
+    v: Option<String>,
 }
 
 fn default_fallback_true() -> bool {
@@ -110,7 +112,9 @@ async fn get_node_background_image(
     let allow_fallback = query.fallback;
     match tokio::task::spawn_blocking(move || store.resolve_slot_image(slot, allow_fallback)).await
     {
-        Ok(Some(resolved)) => build_wallpaper_image_response(resolved, &headers).await,
+        Ok(Some(resolved)) => {
+            build_wallpaper_image_response(resolved, &headers, query.v.as_deref()).await
+        }
         Ok(None) => not_found("Node background image not set"),
         Err(e) => internal_error(e.to_string()),
     }
@@ -160,19 +164,38 @@ async fn delete_node_background_image(
 pub(crate) async fn build_wallpaper_image_response(
     resolved: ResolvedWallpaperImage,
     headers: &HeaderMap,
+    requested_version: Option<&str>,
 ) -> Response {
     let clean_ver: String = resolved
         .version
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
         .collect();
-    let etag = format!("\"{}\"", if clean_ver.is_empty() { "1" } else { clean_ver.as_str() });
-    if let Some(inm) = headers.get(IF_NONE_MATCH).and_then(|v| v.to_str().ok()) {
-        if etag_matches(inm, &etag) {
+    let etag = if clean_ver.is_empty() {
+        None
+    } else {
+        Some(format!("\"{clean_ver}\""))
+    };
+    let cache_control = if !clean_ver.is_empty()
+        && requested_version
+            .map(str::trim)
+            .is_some_and(|v| v == clean_ver)
+    {
+        "private, max-age=31536000, immutable"
+    } else {
+        "private, no-cache"
+    };
+    if let Some(ref tag) = etag {
+        if headers
+            .get_all(IF_NONE_MATCH)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .any(|inm| etag_matches(inm, tag))
+        {
             return axum::response::Response::builder()
                 .status(StatusCode::NOT_MODIFIED)
-                .header(ETAG, &etag)
-                .header(CACHE_CONTROL, "private, no-cache")
+                .header(ETAG, tag)
+                .header(CACHE_CONTROL, cache_control)
                 .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
                 .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
                 .header(HEADER_RESOLVED_SLOT, HeaderValue::from_static(resolved.slot.as_str()))
@@ -183,26 +206,93 @@ pub(crate) async fn build_wallpaper_image_response(
     }
 
     match stream_file_range(resolved.path, 0, resolved.size_bytes).await {
-        Ok(body) => axum::response::Response::builder()
-            .status(StatusCode::OK)
-            .header(CONTENT_TYPE, resolved.mime)
-            .header(CONTENT_LENGTH, resolved.size_bytes.to_string())
-            .header(ETAG, &etag)
-            .header(CACHE_CONTROL, "private, no-cache")
-            .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-            .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
-            .header(
-                HEADER_RESOLVED_SLOT,
-                HeaderValue::from_static(resolved.slot.as_str()),
-            )
-            .body(body)
-            .map(IntoResponse::into_response)
-            .unwrap_or_else(|e| internal_error(e.to_string())),
+        Ok(body) => {
+            let mut builder = axum::response::Response::builder()
+                .status(StatusCode::OK)
+                .header(CONTENT_TYPE, resolved.mime)
+                .header(CONTENT_LENGTH, resolved.size_bytes.to_string())
+                .header(CACHE_CONTROL, cache_control)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
+                .header(
+                    HEADER_RESOLVED_SLOT,
+                    HeaderValue::from_static(resolved.slot.as_str()),
+                );
+            if let Some(ref tag) = etag {
+                builder = builder.header(ETAG, tag);
+            }
+            builder
+                .body(body)
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()))
+        }
         Err(e) => internal_error(e.to_string()),
     }
 }
 
-fn etag_matches(header_value: &str, expected: &str) -> bool {
+pub(crate) fn build_avatar_image_response(
+    bytes: Vec<u8>,
+    version: &str,
+    headers: &HeaderMap,
+    requested_version: Option<&str>,
+) -> Response {
+    let clean_ver: String = version
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
+        .collect();
+    let etag = if clean_ver.is_empty() {
+        None
+    } else {
+        Some(format!("\"{clean_ver}\""))
+    };
+    let cache_control = if !clean_ver.is_empty()
+        && requested_version
+            .map(str::trim)
+            .is_some_and(|v| v == clean_ver)
+    {
+        "private, max-age=31536000, immutable"
+    } else {
+        "private, no-cache"
+    };
+    if let Some(ref tag) = etag {
+        if headers
+            .get_all(IF_NONE_MATCH)
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .any(|inm| etag_matches(inm, tag))
+        {
+            return axum::response::Response::builder()
+                .status(StatusCode::NOT_MODIFIED)
+                .header(ETAG, tag)
+                .header(CACHE_CONTROL, cache_control)
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER)
+                .body(axum::body::Body::empty())
+                .map(IntoResponse::into_response)
+                .unwrap_or_else(|e| internal_error(e.to_string()));
+        }
+    }
+    let (mime, force_attachment) = crate::routes::files::detect_safe_image_headers(&bytes);
+    let mut builder = axum::response::Response::builder()
+        .status(StatusCode::OK)
+        .header(CONTENT_TYPE, mime)
+        .header(CONTENT_LENGTH, bytes.len().to_string())
+        .header(CACHE_CONTROL, cache_control)
+        .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+        .header(CONTENT_SECURITY_POLICY, FILE_RAW_CSP_HEADER);
+    if let Some(ref tag) = etag {
+        builder = builder.header(ETAG, tag);
+    }
+    if force_attachment {
+        builder = builder.header(CONTENT_DISPOSITION, "attachment");
+    }
+    builder
+        .body(axum::body::Body::from(bytes))
+        .map(IntoResponse::into_response)
+        .unwrap_or_else(|e| internal_error(e.to_string()))
+}
+
+pub(crate) fn etag_matches(header_value: &str, expected: &str) -> bool {
     header_value.split(',').any(|item| {
         let token = item.trim();
         token == "*" || token == expected || token.strip_prefix("W/") == Some(expected)
@@ -423,6 +513,46 @@ mod tests {
         assert_eq!(
             lock_ok.headers().get(HEADER_RESOLVED_SLOT).unwrap(),
             "landscape"
+        );
+        assert_eq!(
+            lock_ok.headers().get(CACHE_CONTROL).unwrap(),
+            "private, no-cache"
+        );
+
+        // 带精确匹配 ?v=<version> 返回不可变强缓存；版本过期回落 no-cache
+        let lock_imm = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!(
+                        "/api/v1/auth/lock-wallpaper/portrait?v={}",
+                        up_dto.landscape_version
+                    ))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(lock_imm.status(), StatusCode::OK);
+        assert_eq!(
+            lock_imm.headers().get(CACHE_CONTROL).unwrap(),
+            "private, max-age=31536000, immutable"
+        );
+
+        let lock_stale = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/auth/lock-wallpaper/portrait?v=stale_old_ver")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(lock_stale.status(), StatusCode::OK);
+        assert_eq!(
+            lock_stale.headers().get(CACHE_CONTROL).unwrap(),
+            "private, no-cache"
         );
 
         // hide_lock_profile=true 时即使 showOnLockScreen=true 也严禁暴露锁屏壁纸

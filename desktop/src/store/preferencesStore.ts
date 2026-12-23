@@ -1,247 +1,61 @@
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
+  LockWallpaperMeta,
   NodeBackground,
   NodeBackgroundPatch,
   NodeBackgroundSlot,
 } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/socketContract";
-import { isBrowserWebRuntime } from "@/api/webAuth";
-import {
-  DEFAULT_BG_GRADIENT_ID,
-  DEFAULT_BG_SOLID_COLOR,
-  DEFAULT_CHAT_FONT_SIZE,
-  DEFAULT_CHAT_FONT_WEIGHT,
-  DEFAULT_FONT_FAMILY_ID,
-  resolveFontFamilyPreset,
-} from "@/designsystem";
+import { optimizeImageForUpload } from "@/shared";
 import { captureEpoch } from "./epochGuard";
 import {
+  buildLockWallpaperSeedPatch,
+  commitUploadedSlotBlob,
   detectViewportSlot,
+  EMPTY_NODE_BG,
+  hydrateCachedNodeBackground,
   hydrateNodeSlotBlobs,
   revokeBlobUrl,
 } from "./nodeBackgroundSync";
 import { registerNodeScopeReset } from "./nodeScopeReset";
-import { safeStorageGet, safeStorageSet } from "./safeStorage";
+import { isSameOriginWebNode } from "./nodeStore";
+import {
+  applyPreferencesToDocument,
+  DEFAULT_PREFS,
+  extractPreferencesData,
+  loadPreferences,
+  PREFERENCES_STORAGE_KEY,
+  resolveEffectiveBgImage,
+  resolveEffectiveBgView,
+  type AssistantHeaderMode,
+  type BgImageSource,
+  type BgSourcePolicy,
+  type ChatBgMode,
+  type DesktopPreferences,
+  type EffectiveBackgroundView,
+  type StartupPage,
+} from "./preferencesResolve";
+import { safeStorageSet } from "./safeStorage";
 import {
   clearLocalWallpaperBlob,
   loadLocalWallpaperBlob,
   saveLocalWallpaperBlob,
 } from "./wallpaperStorage";
+import { useWebAuthStore } from "./webAuthStore";
 
-export type ChatBgMode = "default" | "solid" | "gradient" | "image";
-export type BgImageSource = "local" | "url";
-export type BgSourcePolicy = "follow_node" | "local";
-export type AssistantHeaderMode = "model" | "assistant" | "hidden";
-export type StartupPage = "chat" | "home";
-
-export interface DesktopPreferences {
-  // 聊天背景（本机覆盖偏好 + 来源策略）
-  bgSourcePolicy: BgSourcePolicy;
-  bgMode: ChatBgMode;
-  bgSolidColor: string;
-  bgGradientId: string;
-  bgImageSource: BgImageSource;
-  bgImageUrl: string;
-  bgLocalName: string;
-  bgOpacity: number;
-  // 字体
-  fontFamilyId: string;
-  fontSize: number;
-  fontWeight: number;
-  // 内容渲染
-  renderMarkdown: boolean;
-  renderLatex: boolean;
-  // 消息展示
-  showUserAvatar: boolean;
-  assistantHeaderMode: AssistantHeaderMode;
-  showMessageBubble: boolean;
-  showDateTime: boolean;
-  showTokenStats: boolean;
-  // 动效与交互
-  avatarSurge: boolean;
-  autoScroll: boolean;
-  pinUserMessage: boolean;
-  showMessageNav: boolean;
-  // 启动逻辑
-  startupPage: StartupPage;
-  autoReconnectLastNode: boolean;
-}
-
-const DEFAULT_PREFS: DesktopPreferences = {
-  bgSourcePolicy: "follow_node",
-  bgMode: "default",
-  bgSolidColor: DEFAULT_BG_SOLID_COLOR,
-  bgGradientId: DEFAULT_BG_GRADIENT_ID,
-  bgImageSource: "local",
-  bgImageUrl: "",
-  bgLocalName: "",
-  bgOpacity: 0.45,
-  fontFamilyId: DEFAULT_FONT_FAMILY_ID,
-  fontSize: DEFAULT_CHAT_FONT_SIZE,
-  fontWeight: DEFAULT_CHAT_FONT_WEIGHT,
-  renderMarkdown: true,
-  renderLatex: true,
-  showUserAvatar: false,
-  assistantHeaderMode: "model",
-  showMessageBubble: true,
-  showDateTime: false,
-  showTokenStats: true,
-  avatarSurge: true,
-  autoScroll: true,
-  pinUserMessage: false,
-  showMessageNav: false,
-  startupPage: "chat",
-  autoReconnectLastNode: true,
+export {
+  applyPreferencesToDocument,
+  resolveEffectiveBgImage,
+  resolveEffectiveBgView,
+  type AssistantHeaderMode,
+  type BgImageSource,
+  type BgSourcePolicy,
+  type ChatBgMode,
+  type DesktopPreferences,
+  type EffectiveBackgroundView,
+  type StartupPage,
 };
-
-const STORAGE_KEY = "mio.desktop.preferences.v1";
-
-function loadPreferences(): DesktopPreferences {
-  try {
-    const raw = safeStorageGet(STORAGE_KEY);
-    if (!raw) return DEFAULT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<DesktopPreferences>;
-    // 兼容老用户：此前已选过本机非默认背景且尚未写入 bgSourcePolicy 时，保留其本机覆盖不突兀重置
-    const hasLegacyLocalBg =
-      parsed.bgSourcePolicy === undefined &&
-      !isBrowserWebRuntime() &&
-      Boolean(parsed.bgMode && parsed.bgMode !== "default");
-    return {
-      ...DEFAULT_PREFS,
-      ...parsed,
-      bgSourcePolicy: hasLegacyLocalBg
-        ? "local"
-        : parsed.bgSourcePolicy === "local"
-          ? "local"
-          : "follow_node",
-    };
-  } catch (err) {
-    console.warn("[preferencesStore] 读取本地偏好失败，回退默认配置:", err);
-    return DEFAULT_PREFS;
-  }
-}
-
-export interface EffectiveBackgroundView {
-  bgMode: ChatBgMode;
-  bgSolidColor: string;
-  bgGradientId: string;
-  bgOpacity: number;
-  activeImageUrl: string;
-  isNodeManaged: boolean;
-}
-
-export function resolveEffectiveBgImage(state: {
-  bgImageSource: BgImageSource;
-  bgLocalObjectUrl: string;
-  bgImageUrl: string;
-}): string {
-  if (state.bgImageSource === "local" && state.bgLocalObjectUrl) {
-    return state.bgLocalObjectUrl;
-  }
-  if (state.bgImageSource === "url" && state.bgImageUrl.trim()) {
-    return state.bgImageUrl.trim();
-  }
-  return state.bgLocalObjectUrl || state.bgImageUrl.trim();
-}
-
-export function resolveEffectiveBgView(state: {
-  bgSourcePolicy: BgSourcePolicy;
-  bgMode: ChatBgMode;
-  bgSolidColor: string;
-  bgGradientId: string;
-  bgImageSource: BgImageSource;
-  bgLocalObjectUrl: string;
-  bgImageUrl: string;
-  bgOpacity: number;
-  nodeBg: NodeBackground | null;
-  nodeBgLandscapeUrl: string;
-  nodeBgPortraitUrl: string;
-  viewportSlot: NodeBackgroundSlot;
-}): EffectiveBackgroundView {
-  const forceNode = isBrowserWebRuntime();
-  if (forceNode && state.nodeBg === null) {
-    return {
-      bgMode: "default",
-      bgSolidColor: state.bgSolidColor,
-      bgGradientId: state.bgGradientId,
-      bgOpacity: state.bgOpacity,
-      activeImageUrl: "",
-      isNodeManaged: true,
-    };
-  }
-  const useNode = (forceNode || state.bgSourcePolicy === "follow_node") && state.nodeBg !== null;
-  if (useNode && state.nodeBg) {
-    const nb = state.nodeBg;
-    const mode: ChatBgMode =
-      nb.mode === "image"
-        ? "image"
-        : nb.mode === "gradient"
-          ? "gradient"
-          : nb.solidColor.trim()
-            ? "solid"
-            : "default";
-    const activeImageUrl =
-      mode === "image"
-        ? state.viewportSlot === "portrait"
-          ? state.nodeBgPortraitUrl || state.nodeBgLandscapeUrl
-          : state.nodeBgLandscapeUrl || state.nodeBgPortraitUrl
-        : "";
-    return {
-      bgMode: mode,
-      bgSolidColor: nb.solidColor.trim() || state.bgSolidColor,
-      bgGradientId: nb.gradientId || state.bgGradientId,
-      bgOpacity: nb.imageOpacity,
-      activeImageUrl,
-      isNodeManaged: true,
-    };
-  }
-  const activeImageUrl =
-    state.bgMode === "image"
-      ? resolveEffectiveBgImage({
-          bgImageSource: state.bgImageSource,
-          bgLocalObjectUrl: state.bgLocalObjectUrl,
-          bgImageUrl: state.bgImageUrl,
-        })
-      : "";
-  return {
-    bgMode: state.bgMode,
-    bgSolidColor: state.bgSolidColor,
-    bgGradientId: state.bgGradientId,
-    bgOpacity: state.bgOpacity,
-    activeImageUrl,
-    isNodeManaged: false,
-  };
-}
-
-export function applyPreferencesToDocument(
-  prefs: DesktopPreferences,
-  bgLocalObjectUrl = "",
-  nodeSlice?: {
-    nodeBg: NodeBackground | null;
-    nodeBgLandscapeUrl: string;
-    nodeBgPortraitUrl: string;
-    viewportSlot: NodeBackgroundSlot;
-  },
-) {
-  const root = document.documentElement;
-  const font = resolveFontFamilyPreset(prefs.fontFamilyId);
-  root.style.setProperty("--mio-chat-font-family", font.css);
-  root.style.setProperty("--mio-chat-font-size", `${prefs.fontSize}px`);
-  root.style.setProperty("--mio-chat-font-weight", String(prefs.fontWeight));
-  const resolved = resolveEffectiveBgView({
-    ...prefs,
-    bgLocalObjectUrl,
-    nodeBg: nodeSlice?.nodeBg ?? null,
-    nodeBgLandscapeUrl: nodeSlice?.nodeBgLandscapeUrl ?? "",
-    nodeBgPortraitUrl: nodeSlice?.nodeBgPortraitUrl ?? "",
-    viewportSlot: nodeSlice?.viewportSlot ?? detectViewportSlot(),
-  });
-  const hasRichBg =
-    resolved.bgMode === "gradient" ||
-    (resolved.bgMode === "image" && Boolean(resolved.activeImageUrl));
-  root.dataset.richBg = hasRichBg ? "true" : "false";
-}
 
 interface PreferencesState extends DesktopPreferences {
   bgLocalObjectUrl: string;
@@ -256,10 +70,15 @@ interface PreferencesState extends DesktopPreferences {
   viewportSlot: NodeBackgroundSlot;
   update: <K extends keyof DesktopPreferences>(key: K, value: DesktopPreferences[K]) => void;
   setViewportSlot: (slot: NodeBackgroundSlot) => void;
+  seedFromLockWallpaper: (meta: LockWallpaperMeta | null) => void;
   setLocalWallpaper: (file: File, nodeId?: string) => Promise<void>;
   clearLocalWallpaper: (nodeId?: string) => Promise<void>;
   hydrateLocalWallpaper: (nodeId?: string) => Promise<void>;
-  syncNodeBackground: (client: MioBackendClient | null, nodeId?: string) => Promise<void>;
+  syncNodeBackground: (
+    client: MioBackendClient | null,
+    nodeId?: string,
+    options?: { fromSse?: boolean },
+  ) => Promise<void>;
   updateNodeBackground: (
     client: MioBackendClient,
     patch: NodeBackgroundPatch,
@@ -279,14 +98,25 @@ interface PreferencesState extends DesktopPreferences {
 
 let wallpaperOpSeq = 0;
 let nodeBgOpSeq = 0;
+let nodeBgScopeEpoch = 0;
+let activeNodeBgMutations = 0;
+let deferredSseSyncClient: MioBackendClient | null = null;
 
 function applyDocFromState(s: PreferencesState) {
-  applyPreferencesToDocument(extractData(s), s.bgLocalObjectUrl, {
+  applyPreferencesToDocument(extractPreferencesData(s), s.bgLocalObjectUrl, {
     nodeBg: s.nodeBg,
     nodeBgLandscapeUrl: s.nodeBgLandscapeUrl,
     nodeBgPortraitUrl: s.nodeBgPortraitUrl,
     viewportSlot: s.viewportSlot,
   });
+}
+
+function flushDeferredSseSync(scopeEpoch: number, get: () => PreferencesState) {
+  if (scopeEpoch === nodeBgScopeEpoch && activeNodeBgMutations === 0 && deferredSseSyncClient) {
+    const trailing = deferredSseSyncClient;
+    deferredSseSyncClient = null;
+    void get().syncNodeBackground(trailing);
+  }
 }
 
 export const usePreferencesStore = create<PreferencesState>((set, get) => ({
@@ -304,8 +134,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
 
   update(key, value) {
     set({ [key]: value } as Partial<PreferencesState>);
-    const next = extractData(get());
-    safeStorageSet(STORAGE_KEY, JSON.stringify(next));
+    safeStorageSet(PREFERENCES_STORAGE_KEY, JSON.stringify(extractPreferencesData(get())));
     applyDocFromState(get());
   },
 
@@ -315,11 +144,23 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     applyDocFromState(get());
   },
 
+  seedFromLockWallpaper(meta) {
+    const cur = get();
+    const patch = buildLockWallpaperSeedPatch(meta, cur);
+    if (!patch) return;
+    set(patch);
+    applyDocFromState(get());
+    if (cur.nodeBgLandscapeUrl && cur.nodeBgLandscapeUrl !== patch.nodeBgLandscapeUrl) {
+      revokeBlobUrl(cur.nodeBgLandscapeUrl);
+    }
+    if (cur.nodeBgPortraitUrl && cur.nodeBgPortraitUrl !== patch.nodeBgPortraitUrl) {
+      revokeBlobUrl(cur.nodeBgPortraitUrl);
+    }
+  },
+
   async setLocalWallpaper(file: File, nodeId?: string) {
     const targetNode = (nodeId ?? get().activeBgNodeId).trim();
-    if (!targetNode) {
-      throw new Error("当前未选择节点，无法保存本机壁纸");
-    }
+    if (!targetNode) throw new Error("当前未选择节点，无法保存本机壁纸");
     wallpaperOpSeq += 1;
     const guard = captureEpoch(() => wallpaperOpSeq);
     const loaded = await saveLocalWallpaperBlob(file, targetNode);
@@ -328,9 +169,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       return;
     }
     const prevUrl = get().bgLocalObjectUrl;
-    if (prevUrl !== loaded.objectUrl) {
-      revokeBlobUrl(prevUrl);
-    }
+    if (prevUrl !== loaded.objectUrl) revokeBlobUrl(prevUrl);
     set({
       activeBgNodeId: targetNode,
       bgMode: "image",
@@ -339,8 +178,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       bgLocalObjectUrl: loaded.objectUrl,
       bgLocalSize: loaded.size,
     });
-    const next = extractData(get());
-    safeStorageSet(STORAGE_KEY, JSON.stringify(next));
+    safeStorageSet(PREFERENCES_STORAGE_KEY, JSON.stringify(extractPreferencesData(get())));
     applyDocFromState(get());
   },
 
@@ -355,12 +193,9 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       bgLocalSize: 0,
       bgImageSource: get().bgImageUrl.trim() ? "url" : "local",
     });
-    const next = extractData(get());
-    safeStorageSet(STORAGE_KEY, JSON.stringify(next));
+    safeStorageSet(PREFERENCES_STORAGE_KEY, JSON.stringify(extractPreferencesData(get())));
     applyDocFromState(get());
-    if (targetNode) {
-      await clearLocalWallpaperBlob(targetNode);
-    }
+    if (targetNode) await clearLocalWallpaperBlob(targetNode);
     if (!guard.isFresh()) return;
   },
 
@@ -391,9 +226,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       }
       return;
     }
-    if (prevUrl !== loaded.objectUrl) {
-      revokeBlobUrl(prevUrl);
-    }
+    if (prevUrl !== loaded.objectUrl) revokeBlobUrl(prevUrl);
     set({
       bgLocalObjectUrl: loaded.objectUrl,
       bgLocalName: loaded.name || get().bgLocalName,
@@ -402,27 +235,41 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     applyDocFromState(get());
   },
 
-  async syncNodeBackground(client, nodeId) {
+  async syncNodeBackground(client, nodeId, options) {
+    if (options?.fromSse && activeNodeBgMutations > 0) {
+      deferredSseSyncClient = client;
+      return;
+    }
     nodeBgOpSeq += 1;
     const guard = captureEpoch(() => nodeBgOpSeq);
     if (!client) {
       set({ nodeBgSyncing: false });
       return;
     }
-    if (nodeId) {
-      set({ activeBgNodeId: nodeId });
-    }
+    const targetNode = (nodeId ?? get().activeBgNodeId).trim();
+    if (nodeId) set({ activeBgNodeId: targetNode });
     set({ nodeBgSyncing: true });
+    let serverAuthoritative = false;
+    if (targetNode && (!get().nodeBg || (!get().nodeBgLandscapeUrl && !get().nodeBgPortraitUrl))) {
+      const cacheGuard = { isFresh: () => guard.isFresh() && !serverAuthoritative } as typeof guard;
+      void hydrateCachedNodeBackground(targetNode, cacheGuard, get, set, () =>
+        applyDocFromState(get()),
+      );
+    }
     try {
       const dto = await client.getNodeBackground();
       if (!guard.isFresh()) return;
+      serverAuthoritative = true;
       set({ nodeBg: dto });
-      applyDocFromState(get());
-      await hydrateNodeSlotBlobs(client, dto, guard, get, set, () => applyDocFromState(get()));
-    } catch (err) {
-      if (guard.isFresh()) {
-        console.warn("[preferencesStore] 同步节点云端背景失败:", err);
+      if (isSameOriginWebNode(targetNode)) {
+        useWebAuthStore.getState().syncLockWallpaperFromNodeBg(dto);
       }
+      applyDocFromState(get());
+      await hydrateNodeSlotBlobs(client, targetNode, dto, guard, get, set, () =>
+        applyDocFromState(get()),
+      );
+    } catch (err) {
+      if (guard.isFresh()) console.warn("[preferencesStore] 同步节点云端背景失败:", err);
     } finally {
       if (guard.isFresh()) set({ nodeBgSyncing: false });
     }
@@ -431,45 +278,85 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   async updateNodeBackground(client, patch) {
     nodeBgOpSeq += 1;
     const guard = captureEpoch(() => nodeBgOpSeq);
+    const scopeEpoch = nodeBgScopeEpoch;
+    const targetNode = get().activeBgNodeId.trim();
+    activeNodeBgMutations += 1;
     try {
       const dto = await client.updateNodeBackground(patch);
       if (!guard.isFresh()) return dto;
       set({ nodeBg: dto, nodeBgSyncing: Boolean(dto.hasLandscape || dto.hasPortrait) });
+      if (isSameOriginWebNode(targetNode)) {
+        useWebAuthStore.getState().syncLockWallpaperFromNodeBg(dto);
+      }
       applyDocFromState(get());
-      await hydrateNodeSlotBlobs(client, dto, guard, get, set, () => applyDocFromState(get()));
+      await hydrateNodeSlotBlobs(client, targetNode, dto, guard, get, set, () =>
+        applyDocFromState(get()),
+      );
       return dto;
     } finally {
-      if (guard.isFresh()) set({ nodeBgSyncing: false });
+      if (scopeEpoch === nodeBgScopeEpoch) {
+        activeNodeBgMutations = Math.max(0, activeNodeBgMutations - 1);
+        if (guard.isFresh()) set({ nodeBgSyncing: false });
+        flushDeferredSseSync(scopeEpoch, get);
+      }
     }
   },
 
   async uploadNodeWallpaper(client, slot, file) {
     nodeBgOpSeq += 1;
     const guard = captureEpoch(() => nodeBgOpSeq);
+    const scopeEpoch = nodeBgScopeEpoch;
+    const targetNode = get().activeBgNodeId.trim();
+    activeNodeBgMutations += 1;
     try {
-      const dto = await client.uploadNodeBackgroundImage(slot, file);
+      const preset = slot === "portrait" ? "wallpaper_portrait" : "wallpaper_landscape";
+      const prepared = await optimizeImageForUpload(file, preset);
+      if (!guard.isFresh()) return get().nodeBg ?? EMPTY_NODE_BG;
+      const dto = await client.uploadNodeBackgroundImage(slot, prepared.blob);
       if (!guard.isFresh()) return dto;
-      set({ nodeBg: dto, nodeBgSyncing: Boolean(dto.hasLandscape || dto.hasPortrait) });
-      applyDocFromState(get());
-      await hydrateNodeSlotBlobs(client, dto, guard, get, set, () => applyDocFromState(get()));
+      commitUploadedSlotBlob(targetNode, slot, dto, prepared.blob, get, set, () =>
+        applyDocFromState(get()),
+      );
+      if (isSameOriginWebNode(targetNode)) {
+        useWebAuthStore.getState().syncLockWallpaperFromNodeBg(dto);
+      }
+      await hydrateNodeSlotBlobs(client, targetNode, dto, guard, get, set, () =>
+        applyDocFromState(get()),
+      );
       return dto;
     } finally {
-      if (guard.isFresh()) set({ nodeBgSyncing: false });
+      if (scopeEpoch === nodeBgScopeEpoch) {
+        activeNodeBgMutations = Math.max(0, activeNodeBgMutations - 1);
+        if (guard.isFresh()) set({ nodeBgSyncing: false });
+        flushDeferredSseSync(scopeEpoch, get);
+      }
     }
   },
 
   async deleteNodeWallpaper(client, slot) {
     nodeBgOpSeq += 1;
     const guard = captureEpoch(() => nodeBgOpSeq);
+    const scopeEpoch = nodeBgScopeEpoch;
+    const targetNode = get().activeBgNodeId.trim();
+    activeNodeBgMutations += 1;
     try {
       const dto = await client.deleteNodeBackgroundImage(slot);
       if (!guard.isFresh()) return dto;
       set({ nodeBg: dto });
+      if (isSameOriginWebNode(targetNode)) {
+        useWebAuthStore.getState().syncLockWallpaperFromNodeBg(dto);
+      }
       applyDocFromState(get());
-      await hydrateNodeSlotBlobs(client, dto, guard, get, set, () => applyDocFromState(get()));
+      await hydrateNodeSlotBlobs(client, targetNode, dto, guard, get, set, () =>
+        applyDocFromState(get()),
+      );
       return dto;
     } finally {
-      if (guard.isFresh()) set({ nodeBgSyncing: false });
+      if (scopeEpoch === nodeBgScopeEpoch) {
+        activeNodeBgMutations = Math.max(0, activeNodeBgMutations - 1);
+        if (guard.isFresh()) set({ nodeBgSyncing: false });
+        flushDeferredSseSync(scopeEpoch, get);
+      }
     }
   },
 
@@ -477,11 +364,9 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
     wallpaperOpSeq += 1;
     revokeBlobUrl(get().bgLocalObjectUrl);
     const targetNode = get().activeBgNodeId.trim();
-    if (targetNode) {
-      void clearLocalWallpaperBlob(targetNode);
-    }
+    if (targetNode) void clearLocalWallpaperBlob(targetNode);
     set({ ...DEFAULT_PREFS, bgLocalObjectUrl: "", bgLocalSize: 0 });
-    safeStorageSet(STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
+    safeStorageSet(PREFERENCES_STORAGE_KEY, JSON.stringify(DEFAULT_PREFS));
     applyDocFromState(get());
   },
 
@@ -515,7 +400,10 @@ export function useEffectiveBackground(): EffectiveBackgroundView {
 
 registerNodeScopeReset((nextNodeId) => {
   nodeBgOpSeq += 1;
+  nodeBgScopeEpoch += 1;
   wallpaperOpSeq += 1;
+  activeNodeBgMutations = 0;
+  deferredSseSyncClient = null;
   const st = usePreferencesStore.getState();
   revokeBlobUrl(st.nodeBgLandscapeUrl);
   revokeBlobUrl(st.nodeBgPortraitUrl);
@@ -534,36 +422,15 @@ registerNodeScopeReset((nextNodeId) => {
     nodeBgPortraitVer: "",
   });
   if (resolvedNodeId) {
+    const hydrateGuard = captureEpoch(() => nodeBgOpSeq);
     void usePreferencesStore.getState().hydrateLocalWallpaper(resolvedNodeId);
+    void hydrateCachedNodeBackground(
+      resolvedNodeId,
+      hydrateGuard,
+      usePreferencesStore.getState,
+      usePreferencesStore.setState,
+      () => applyDocFromState(usePreferencesStore.getState()),
+    );
   }
   applyDocFromState(usePreferencesStore.getState());
 });
-
-function extractData(s: PreferencesState): DesktopPreferences {
-  return {
-    bgSourcePolicy: s.bgSourcePolicy,
-    bgMode: s.bgMode,
-    bgSolidColor: s.bgSolidColor,
-    bgGradientId: s.bgGradientId,
-    bgImageSource: s.bgImageSource,
-    bgImageUrl: s.bgImageUrl,
-    bgLocalName: s.bgLocalName,
-    bgOpacity: s.bgOpacity,
-    fontFamilyId: s.fontFamilyId,
-    fontSize: s.fontSize,
-    fontWeight: s.fontWeight,
-    renderMarkdown: s.renderMarkdown,
-    renderLatex: s.renderLatex,
-    showUserAvatar: s.showUserAvatar,
-    assistantHeaderMode: s.assistantHeaderMode,
-    showMessageBubble: s.showMessageBubble,
-    showDateTime: s.showDateTime,
-    showTokenStats: s.showTokenStats,
-    avatarSurge: s.avatarSurge,
-    autoScroll: s.autoScroll,
-    pinUserMessage: s.pinUserMessage,
-    showMessageNav: s.showMessageNav,
-    startupPage: s.startupPage,
-    autoReconnectLastNode: s.autoReconnectLastNode,
-  };
-}

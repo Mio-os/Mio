@@ -43,13 +43,13 @@
 
 ## 二、12 个 Zustand Store 与多节点隔离状态机
 
-`desktop/src/store/`（35 文件）与 `desktop/src/features/creation/creationStore.ts` 共托管 **12 个 Zustand Store**：
+`desktop/src/store/`（36 文件）与 `desktop/src/features/creation/creationStore.ts` 共托管 **12 个 Zustand Store**：
 
 | Store | 作用域 | 职责与内存边界 |
 |---|---|---|
 | `nodeStore` | 全局 | 节点列表、当前连接节点、Sidecar 启停、`ServerInfoResponse` (`nodeCapabilities`)、连接切换总控 |
 | `webAuthStore` | 全局 | Web 独立版锁屏鉴权状态机（阻塞 `AppShell` 挂载直至 `authenticated` 或 `bypass`） |
-| `preferencesStore` | 全局 + **节点云端背景切片** | 偏好与外观配置；托管节点云端双槽壁纸（`follow_node` / `local`、`landscape`/`portrait` 视口自动切换与跨槽回退），接入 `registerNodeScopeReset` 切节点释放 `ObjectURL` 并按 `nodeId` 隔离本地 IndexedDB 覆盖（[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)） |
+| `preferencesStore` | 全局 + **节点云端背景切片** | 偏好与外观配置；托管节点云端双槽壁纸（`follow_node` / `local`、`landscape`/`portrait` 视口自动切换与跨槽回退），按 `(nodeId, slot, version)` 持久化 IndexedDB 缓存与轻量元数据实现首帧秒开，接入 `registerNodeScopeReset` 切节点释放 `ObjectURL` 并按 `nodeId` 隔离本地覆盖（[wallpaperStorage.ts](../../desktop/src/store/wallpaperStorage.ts)） |
 | `themeStore` | 全局 | 主题预设、色板与跨窗 `storage` 同步 |
 | `layoutStore` / `navStore` | 全局 | 窗口档位、侧栏与路由状态 |
 | `chatStore` | **节点隔离** | 会话列表、当前时间线、5 域运行态快照（`chatStreamLifecycle.ts`：256 会话有界终态/错误表） |
@@ -72,6 +72,6 @@
 - **Web 锁屏三态门禁、TOTP 二步验证、安全中心与锁屏壁纸（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx) + [AuthLockPanels.tsx](../../desktop/src/shell/AuthLockPanels.tsx) + [SecuritySection.tsx](../../desktop/src/features/settings/SecuritySection.tsx) + [SecurityTotpCard.tsx](../../desktop/src/features/settings/SecurityTotpCard.tsx)）**：
   - `webAuthStore` 托管 `setup_required`（OOBE 管理员初始化 + 非回环引导码）→ `locked`（玻璃胶囊 → 用户名+密码弹窗，30 天记住选项 + 429 倒计时）→ `totp_required`（6 位动态码 / 恢复码第二步验证）→ `authenticated` / `bypass`，以及仅存内存且随 `registerNodeScopeReset` 清零的原生短命 `scopedAdminToken`；
   - 设置页「服务配置 → 安全中心」（`security`）提供 TOTP 离线 SVG 二维码绑定与 8 组应急恢复码下载/重置/停用、改密、多设备 PAT 令牌签发（一次性明文展示）/吊销、持久化网页会话查看与单台/全员踢下线；
-  - 锁屏底图联动 `/api/v1/auth/status` 的 `lockWallpaper`，按屏幕横/竖方向直拉 `/api/v1/auth/lock-wallpaper/{slot}?v={ver}`（服务端启用 `--hide-lock-profile` 或未开锁屏展示时自动退回主题背景）；
+  - 锁屏底图联动 `/api/v1/auth/status` 的 `lockWallpaper`，按屏幕横/竖方向直拉 `/api/v1/auth/lock-wallpaper/{slot}?v={ver}`（服务端命中版本返回 `private, max-age=31536000, immutable` 强缓存；启用 `--hide-lock-profile` 或关闭锁屏展示时立即清空缓存并退回主题背景）；登录进入工作区时 `syncNodeBackground` 与聊天水合并行启动，客户端头像与壁纸上传前经 `optimizeImageForUpload` 自动缩放转轻量 WebP，且 `web_static.rs` 对静态 JS/CSS/HTML/SVG 开启有界内存 Gzip 压缩；
   - 同源 401 监听原子断开并重置全部节点 Store；全设备登出统一发送 `POST /api/v1/auth/logout?all=true`。
 - **23 项前端机械门禁（[check-gates.mjs](../../desktop/scripts/check-gates.mjs)）**：`over600`、`cssOver600`、`fetchLeaks`、`iconLeaks`、`hoverLeaks`、`surfaceLeaks`、`designsystemPurity`、`sharedPurity`、`crossFeatureLeaks`、`hardcodedColorLeaks`、`settingsTreeDepthLeaks`、`settingsModalLeaks`、`dsBarrelLeaks`、`sharedBarrelLeaks`、`legacyDispatchLeaks`、`wholeStoreLeaks`、`assetPathLeaks`、`silentCatchLeaks`、`scrollJankLeaks`、`rawStorageLeaks`、`numberSnapbackLeaks`、`selectionMenuLeaks`、`hardcodedSizeLeaks`（StyleKit G1~G7 全局槽位与 CSS 组件私有 `--_*` 边界，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md)）。

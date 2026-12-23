@@ -1,4 +1,5 @@
 import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
+import { useUserAvatarUrl } from "@/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -31,6 +32,7 @@ interface ChatPageProps {
  */
 export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const chat = useChatStore(
     useShallow((s) => ({
       activeSessionId: s.activeSessionId,
@@ -117,7 +119,12 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       : chat.generatingSessions["__new__"],
   );
   const [userProfile, setUserProfile] = useState(() => readCachedUserProfile());
-  const [userAvatarUrl, setUserAvatarUrl] = useState<string | null>(null);
+  const userAvatarUrl = useUserAvatarUrl(
+    client,
+    activeNodeId,
+    Boolean(userProfile.hasAvatar),
+    userProfile.avatarVersion ?? "",
+  );
 
   const profileRev = usePageCacheStore(
     (s) => (s.scopeRevisions.user_profile ?? 0) + (s.scopeRevisions.all ?? 0),
@@ -126,7 +133,6 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   useEffect(() => {
     if (!client) {
       setUserProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
-      setUserAvatarUrl(null);
       return;
     }
     let cancelled = false;
@@ -156,30 +162,6 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       window.removeEventListener("mio:user-profile-updated", onProfileUpdated);
     };
   }, [client, profileRev]);
-
-  useEffect(() => {
-    if (!client || !userProfile.hasAvatar) {
-      setUserAvatarUrl(null);
-      return;
-    }
-    let cancelled = false;
-    let url: string | null = null;
-    setUserAvatarUrl(null);
-    client
-      .fetchUserAvatarBlob()
-      .then((blob) => {
-        if (cancelled) return;
-        url = URL.createObjectURL(blob);
-        setUserAvatarUrl(url);
-      })
-      .catch(() => {
-        if (!cancelled) setUserAvatarUrl(null);
-      });
-    return () => {
-      cancelled = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [client, userProfile.hasAvatar, userProfile.avatarVersion]);
 
   const subagentTitleMap = useMemo(() => {
     const map: Record<string, string> = {};

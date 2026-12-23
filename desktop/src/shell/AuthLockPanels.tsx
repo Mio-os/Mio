@@ -9,6 +9,7 @@ import {
 } from "@/designsystem";
 import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
+import { readCachedLockWallpaper } from "@/store/wallpaperStorage";
 
 export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | null }) {
   const bg = useEffectiveBackground();
@@ -16,7 +17,9 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
   const [lockWallpaperFailed, setLockWallpaperFailed] = useState(false);
 
-  const lockMeta = status?.lockWallpaper;
+  // 仅在首屏 status 尚未返回（checking 态 status===null）时使用同源上次缓存的锁屏壁纸提示防纯色闪烁；
+  // status 一旦返回（含 --hide-lock-profile 或关闭锁屏展示时 lockWallpaper===null）严格以服务端为准。
+  const lockMeta = status === null ? readCachedLockWallpaper() : status.lockWallpaper;
   const viewportSlot = usePreferencesStore((s) => s.viewportSlot);
   const isPortrait = viewportSlot === "portrait";
   const serverLockSlot =

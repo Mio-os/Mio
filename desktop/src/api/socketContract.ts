@@ -200,11 +200,15 @@ export interface MioBackendClient {
   // ── 3. 用户资料与全局配置 ──
   getUserProfile(): Promise<UserProfile>;
   updateUserProfile(patch: { name?: string; persona?: string; clearAvatar?: boolean }): Promise<UserProfile>;
-  fetchUserAvatarBlob(): Promise<Blob>;
+  fetchUserAvatarBlob(version?: string): Promise<Blob>;
   uploadUserAvatar(file: Blob): Promise<UserProfile>;
   getNodeBackground(): Promise<NodeBackground>;
   updateNodeBackground(patch: NodeBackgroundPatch): Promise<NodeBackground>;
-  fetchNodeBackgroundBlob(slot: NodeBackgroundSlot, fallback?: boolean): Promise<Blob>;
+  fetchNodeBackgroundBlob(
+    slot: NodeBackgroundSlot,
+    fallback?: boolean,
+    version?: string,
+  ): Promise<Blob>;
   uploadNodeBackgroundImage(slot: NodeBackgroundSlot, file: Blob): Promise<NodeBackground>;
   deleteNodeBackgroundImage(slot: NodeBackgroundSlot): Promise<NodeBackground>;
   getGlobalConfig(): Promise<SessionConfig>;

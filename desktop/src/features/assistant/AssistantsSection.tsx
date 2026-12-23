@@ -24,6 +24,7 @@ import {
   hasUploadedAssistantAvatar,
   invalidateAssistantAvatar,
   isDirectAvatarUrl,
+  optimizeImageForUpload,
   useAssistantAvatarMap,
   useClientScope,
 } from "@/shared";
@@ -198,8 +199,13 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
     setUploadingAvatar(true);
     setError(null);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const savedPath = await run.client.uploadAssistantAvatar(targetId, ext, file);
+      const prepared = await optimizeImageForUpload(file, "avatar");
+      if (!run.isCurrent()) return;
+      const savedPath = await run.client.uploadAssistantAvatar(
+        targetId,
+        prepared.ext || "jpg",
+        prepared.blob,
+      );
       run.apply(() => {
         invalidateAssistantAvatar(reqNodeId, targetId);
         setDraft((cur) => (cur?.id === targetId ? { ...cur, avatar: savedPath } : cur));

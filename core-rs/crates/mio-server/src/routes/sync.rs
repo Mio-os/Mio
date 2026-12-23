@@ -3,10 +3,7 @@
 use crate::{bad_request, internal_error, not_found, not_implemented, AppState};
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
-use axum::http::header::{
-    CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, X_CONTENT_TYPE_OPTIONS,
-};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
@@ -157,28 +154,25 @@ async fn update_user_profile(
     }
 }
 
-async fn get_user_avatar(State(state): State<Arc<AppState>>) -> Response {
+#[derive(Debug, Deserialize, Default)]
+struct AvatarVersionQuery {
+    #[serde(default)]
+    v: Option<String>,
+}
+
+async fn get_user_avatar(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<AvatarVersionQuery>,
+    headers: HeaderMap,
+) -> Response {
     let store = state.kernel.user_profile().clone();
-    match tokio::task::spawn_blocking(move || store.read_avatar_bytes()).await {
-        Ok(Some(bytes)) => {
-            let (mime, force_attachment) =
-                crate::routes::files::detect_safe_image_headers(&bytes);
-            let mut builder = axum::response::Response::builder()
-                .status(StatusCode::OK)
-                .header(CONTENT_TYPE, mime)
-                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
-                .header(
-                    CONTENT_SECURITY_POLICY,
-                    crate::routes::files::FILE_RAW_CSP_HEADER,
-                );
-            if force_attachment {
-                builder = builder.header(CONTENT_DISPOSITION, "attachment");
-            }
-            builder
-                .body(axum::body::Body::from(bytes))
-                .map(IntoResponse::into_response)
-                .unwrap_or_else(|e| internal_error(e.to_string()))
-        }
+    match tokio::task::spawn_blocking(move || store.read_avatar_with_version()).await {
+        Ok(Some((bytes, version))) => crate::routes::node_background::build_avatar_image_response(
+            bytes,
+            &version,
+            &headers,
+            query.v.as_deref(),
+        ),
         Ok(None) => not_found("User avatar not set"),
         Err(e) => internal_error(e.to_string()),
     }

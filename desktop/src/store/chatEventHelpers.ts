@@ -299,7 +299,7 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
     pageCache.markUsageStale();
     pageCache.markSessionLogsStale(null);
     useCreationStore.getState().invalidateProfiles();
-    void usePreferencesStore.getState().syncNodeBackground(client);
+    void usePreferencesStore.getState().syncNodeBackground(client, undefined, { fromSse: true });
     void get()
       .hydrateFromClient(client)
       .catch((err) => {
@@ -424,7 +424,7 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
     if (client) void useCreationStore.getState().refreshWorks(client);
   },
   node_background: ({ client }) => {
-    if (client) void usePreferencesStore.getState().syncNodeBackground(client);
+    if (client) void usePreferencesStore.getState().syncNodeBackground(client, undefined, { fromSse: true });
   },
   workspace: ({ set, get, client, isStale, targetId }) => {
     if (!client) return;

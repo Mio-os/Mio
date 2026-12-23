@@ -126,9 +126,9 @@ export function AppShell() {
 
     await nodeState.connectActiveNode(
       async (connectedClient) => {
-        await useChatStore.getState().hydrateFromClient(connectedClient);
-        if (useNodeStore.getState().client !== connectedClient) return;
+        // 壁纸同步与会话水合完全并行，避免被 11+ 个聊天/配置接口串行排队拖慢首帧背景展示
         void usePreferencesStore.getState().syncNodeBackground(connectedClient, targetNodeId);
+        await useChatStore.getState().hydrateFromClient(connectedClient);
       },
       (env) => {
         useChatStore.getState().handleServerEvent(useNodeStore.getState().client, env, (ms) =>
@@ -170,7 +170,9 @@ export function AppShell() {
         .getState()
         .ensureWebOriginNode(webAuth.status?.nodeName);
       usePageCacheStore.getState().switchNode(originNodeId);
+      // 先触发 handleConnect() 完成同步 notifyNodeScopeReset，再立刻用锁屏已解码图补种首帧，避免被同步清零
       void handleConnect();
+      usePreferencesStore.getState().seedFromLockWallpaper(webAuth.status?.lockWallpaper ?? null);
     } else if (prefs.autoReconnectLastNode && hadPreviousNodeConnection()) {
       usePageCacheStore.getState().switchNode(useNodeStore.getState().activeNodeId);
       void handleConnect();

@@ -192,7 +192,12 @@ export class HttpMioP1OpsClient {
     this.http.getBlob(`/workenvs/${enc(id)}/export-zip`);
 
   // ── 头像二进制资产、自动化高级操作、知识库/记忆/提供商/正则组/备份预检 ──
-  fetchUserAvatarBlob = (): Promise<Blob> => this.http.getBlob("/user-profile/avatar");
+  fetchUserAvatarBlob = (version?: string): Promise<Blob> => {
+    const cleanVer = version?.trim();
+    return this.http.getBlob(
+      cleanVer ? `/user-profile/avatar?v=${enc(cleanVer)}` : "/user-profile/avatar",
+    );
+  };
   uploadUserAvatar = (file: Blob): Promise<UserProfile> =>
     this.http.postBinaryJson("/user-profile/avatar", file);
   getNodeBackground = (): Promise<NodeBackground> =>
@@ -210,8 +215,15 @@ export class HttpMioP1OpsClient {
     });
   updateNodeBackground = (patch: NodeBackgroundPatch): Promise<NodeBackground> =>
     this.http.requestJson("PUT", "/node-background", patch);
-  fetchNodeBackgroundBlob = (slot: NodeBackgroundSlot, fallback = true): Promise<Blob> =>
-    this.http.getBlob(`/node-background/image/${enc(slot)}?fallback=${fallback ? "true" : "false"}`);
+  fetchNodeBackgroundBlob = (
+    slot: NodeBackgroundSlot,
+    fallback = true,
+    version?: string,
+  ): Promise<Blob> => {
+    const cleanVer = version?.trim();
+    const qs = `fallback=${fallback ? "true" : "false"}${cleanVer ? `&v=${enc(cleanVer)}` : ""}`;
+    return this.http.getBlob(`/node-background/image/${enc(slot)}?${qs}`);
+  };
   uploadNodeBackgroundImage = (slot: NodeBackgroundSlot, file: Blob): Promise<NodeBackground> =>
     this.http.postBinaryJson(`/node-background/image/${enc(slot)}`, file);
   deleteNodeBackgroundImage = (slot: NodeBackgroundSlot): Promise<NodeBackground> =>

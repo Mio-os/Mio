@@ -363,6 +363,7 @@ describe("Web Lock Screen, OOBE & PC/Mobile Dual Shell", () => {
       const guard = captureEpoch(() => epoch);
       const pending = hydrateNodeSlotBlobs(
         client,
+        "node-test-bg",
         dto,
         guard,
         () => state,

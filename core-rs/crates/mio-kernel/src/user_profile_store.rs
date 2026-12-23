@@ -67,8 +67,14 @@ impl UserProfileStore {
         let (loaded, migrated_legacy) = if !rows.is_empty() {
             let map: HashMap<String, String> = rows.into_iter().collect();
             let avatar_path = map.get("avatar").cloned().unwrap_or_default();
-            let avatar_version = resolve_contained_avatar_path(&avatar_dir, &avatar_path, "load")
-                .map(|p| avatar_version_for(&p))
+            let avatar_version = map
+                .get("avatar_version")
+                .cloned()
+                .filter(|v| !v.trim().is_empty())
+                .or_else(|| {
+                    resolve_contained_avatar_path(&avatar_dir, &avatar_path, "load")
+                        .map(|p| avatar_version_for(&p))
+                })
                 .unwrap_or_default();
             (
                 PersistedUserProfile {
@@ -131,12 +137,14 @@ impl UserProfileStore {
     }
 
     pub fn read_avatar_bytes(&self) -> Option<Vec<u8>> {
-        let path = self
-            .state
-            .lock()
-            .expect("user profile lock poisoned")
-            .avatar_path
-            .clone();
+        self.read_avatar_with_version().map(|(bytes, _)| bytes)
+    }
+
+    pub fn read_avatar_with_version(&self) -> Option<(Vec<u8>, String)> {
+        let (path, stored_version) = {
+            let guard = self.state.lock().expect("user profile lock poisoned");
+            (guard.avatar_path.clone(), guard.avatar_version.clone())
+        };
         let resolved = resolve_contained_avatar_path(&self.avatar_dir, &path, "read")?;
         let file = fs::File::open(&resolved).ok()?;
         let mut buf = Vec::new();
@@ -152,7 +160,12 @@ impl UserProfileStore {
             );
             return None;
         }
-        Some(buf)
+        let version = if stored_version.is_empty() {
+            avatar_version_for(&resolved)
+        } else {
+            stored_version
+        };
+        Some((buf, version))
     }
 
     /// 零堆分配校验当前头像是否合法且体积处于 `(0, MAX_AVATAR_BYTES]` 范围内（供未鉴权 `/auth/status` 调用）。
@@ -180,14 +193,28 @@ impl UserProfileStore {
         }
         fs::create_dir_all(&self.avatar_dir).map_err(|e| e.to_string())?;
         let now = now_ms();
-        let out = self.avatar_dir.join(format!("user_{now}.jpg"));
-        fs::write(&out, bytes).map_err(|e| e.to_string())?;
+        let rand_suffix = &uuid::Uuid::new_v4().simple().to_string()[..8];
+        let version = format!("{now}_{rand_suffix}");
+        let out = self.avatar_dir.join(format!("user_{version}.jpg"));
+        let tmp = self.avatar_dir.join(format!(".user_{version}.jpg.tmp"));
+        {
+            use std::io::Write;
+            let mut f = fs::File::create(&tmp).map_err(|e| e.to_string())?;
+            if let Err(err) = f.write_all(bytes).and_then(|()| f.sync_all()) {
+                let _ = fs::remove_file(&tmp);
+                return Err(err.to_string());
+            }
+        }
+        if let Err(err) = fs::rename(&tmp, &out) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err.to_string());
+        }
         let new_canon = fs::canonicalize(&out).ok();
 
         let mut guard = self.state.lock().expect("user profile lock poisoned");
         let mut next = guard.clone();
         next.avatar_path = out.to_string_lossy().to_string();
-        next.avatar_version = format!("{now}");
+        next.avatar_version = version;
         if let Err(err) = self.persist_locked(&next) {
             let _ = fs::remove_file(&out);
             return Err(err);
@@ -216,6 +243,8 @@ impl UserProfileStore {
             db.upsert_server_setting(NS_USER_PROFILE, "name", &state.name)
                 .map_err(|e| e.to_string())?;
             db.upsert_server_setting(NS_USER_PROFILE, "avatar", &state.avatar_path)
+                .map_err(|e| e.to_string())?;
+            db.upsert_server_setting(NS_USER_PROFILE, "avatar_version", &state.avatar_version)
                 .map_err(|e| e.to_string())?;
             db.upsert_server_setting(NS_USER_PROFILE, "persona", &state.persona)
                 .map_err(|e| e.to_string())?;

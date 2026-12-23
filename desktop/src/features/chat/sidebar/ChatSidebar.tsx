@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ChatSession, Workspace } from "@/api/types";
+import { useUserAvatarUrl } from "@/shared";
 import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -88,6 +89,7 @@ export function ChatSidebar({
   onResizingChange,
 }: ChatSidebarProps) {
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [batchMode, setBatchMode] = useState(false);
@@ -97,7 +99,12 @@ export function ChatSidebar({
     null,
   );
   const [profile, setProfile] = useState<LocalUserProfile>(() => readCachedUserProfile());
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const avatarUrl = useUserAvatarUrl(
+    client,
+    activeNodeId,
+    Boolean(profile.hasAvatar),
+    profile.avatarVersion ?? "",
+  );
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
@@ -111,7 +118,6 @@ export function ChatSidebar({
   useEffect(() => {
     if (!client) {
       setProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
-      setAvatarUrl(null);
       return;
     }
     let cancelled = false;
@@ -137,30 +143,6 @@ export function ChatSidebar({
       cancelled = true;
     };
   }, [client, profileRev]);
-
-  useEffect(() => {
-    if (!client || !profile.hasAvatar) {
-      setAvatarUrl(null);
-      return;
-    }
-    let cancelled = false;
-    let objUrl: string | null = null;
-    setAvatarUrl(null);
-    client
-      .fetchUserAvatarBlob()
-      .then((blob) => {
-        if (cancelled) return;
-        objUrl = URL.createObjectURL(blob);
-        setAvatarUrl(objUrl);
-      })
-      .catch(() => {
-        if (!cancelled) setAvatarUrl(null);
-      });
-    return () => {
-      cancelled = true;
-      if (objUrl) URL.revokeObjectURL(objUrl);
-    };
-  }, [client, profile.hasAvatar, profile.avatarVersion]);
 
   const groups = useMemo(() => groupSessionsByTimeline(sessions), [sessions]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
