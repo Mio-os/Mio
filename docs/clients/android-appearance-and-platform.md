@@ -1,6 +1,6 @@
 > **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Android 三层外观架构与 3 模玻璃 GPU 管线、`MotionPhotoReader`、共享编辑器、`BrowserBridge` 悬浮浏览器、`VirtualDisplay` 虚拟副屏与桌宠引擎
 
-# Android 视觉玻璃管线、共享编辑器与宿主机能力插头
+# Android 视觉玻璃管线、共享编辑器与宿主机能力适配
 
 本文记录 Android 客户端五组核心原生子系统：`client/designsystem`（259 文件 / 28K 行）、`client/{editor,comfyeditor,mediaview}`、`platform/android/browser` 与 `feature/browser`、`platform/android/mobile`（虚拟副屏）及 `client/pets-core` + `feature/pets`（桌宠悬浮窗）。
 

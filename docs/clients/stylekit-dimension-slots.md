@@ -67,10 +67,10 @@ Mio 的三层正交外观架构——风格骨架 (`StyleKit`) × 光学表面 (
 
 - **`hardcodedSizeLeaks`（第 23 项）与 `styleSocketLeaks`（第 24 项）门禁（`desktop/scripts/check-gates.mjs`）**：
   - 第 23 项扫描全仓 TSX 与非 Token / 非风格套件 CSS（支持嵌套 `@media` 解析与 CSS 字符串内 `"//"` 保护），拦截裸字号 `text-[Npx]`、裸圆角 `rounded-[Npx]` 及未走槽位的裸像素尺寸，CSS 中仅放行 `--mio-*` 与 `--_*` 变量声明；
-  - 第 24 项守卫 CPU 风格插槽纯度：`designsystem/theme/` 外禁止硬编码具体风格 ID 或 `baseKind` 材质判断，`kits/*.css` 禁止侵入具体控件选择器（仅声明纯 `--mio-*` 引脚表），`surfaces.css` 仅消费 `data-canvas-theme` / `data-surface-canvas` 能力属性；
+  - 第 24 项校验风格套件隔离边界：`designsystem/theme/` 外禁止硬编码具体风格 ID 或 `baseKind` 材质判断，`kits/*.css` 禁止侵入具体控件选择器（仅声明纯 `--mio-*` 风格令牌表），`surfaces.css` 仅消费 `data-canvas-theme` / `data-surface-canvas` 能力属性；
   - 契约单测：`desktop/tests/styleKitDimensionSlots.test.tsx` 校验全部 `kits/*.css` 与 `STYLE_KITS` 的 G1~G7 变量一致性、全仓 `--mio-*` 引用完整性及 Gate #23/#24 正反例自测。
 - **Tailwind v4 层级与组件私有变量约定**：
-  - `controls.css` 与 `controlSockets.css` 中的控件基类统一放入 `@layer components`，消费 `tokens.css` 声明的标准化 `--mio-*` 引脚，避免压过 Tailwind v4 `@layer utilities`；`IconButton`、`Button`、`EmptyState`、`TextInput` 设有级联互斥保护；
+  - `controls.css` 与 `controlSockets.css` 中的控件基类统一放入 `@layer components`，消费 `tokens.css` 声明的标准化 `--mio-*` 语义令牌，避免压过 Tailwind v4 `@layer utilities`；`IconButton`、`Button`、`EmptyState`、`TextInput` 设有级联互斥保护；
   - `base.css`、`controls.css`、`surfaces.css`、`swatchDeck.css`、`markdown.css` 中跨模块刻度统一引用 `var(--mio-*)`，单组件内部几何（如 `TactileSwitch` 的 `--_switch-*`、`lockscreen.css` 带 `clamp()` 的 `--_capsule-w` / `--_capsule-h`）声明为选择器顶部的 `--_*` 私有变量；
   - 响应式弹层与浮层：`LockScreenThemeBackdrop` 使用 `fixed inset-0`，锁屏舞台与弹层采用 `flex-direction: column` + 子项 `margin: auto` 防止横屏或软键盘顶起时裁切顶部；登录/OOBE 弹层消费 `min(100%, var(--mio-dialog-w-sm))` + `var(--mio-dialog-max-h)` + `overflow-y: auto`；`SessionConfigModal`、`UserProfileModal`、`ConfirmDialog`、`HostDirectoryBrowserPanel` 固定头部 `shrink-0` 与内容区 `min-h-0 flex-1 overflow-y-auto`；`Select` 向上展开采用 CSS `bottom` 锚定，并与 `Popover`、`PetQuickPanels` 共享视口碰撞上限。
 

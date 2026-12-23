@@ -10,7 +10,7 @@
 
 1. **三端业务共集与双能力表**：每套客户端实现完整业务功能，按当前所连节点 `/api/v1/info` 的 `nodeCapabilities` 动态展示或隐藏业务入口，不按客户端自身设备写死阉割；托盘、桌宠、窗口栏、流体云等宿主特性只读本机 `shellCapabilities`。
 2. **简洁文案与统一空态**：空列表、空卡片默认统一显示「暂无」，不塞冗长的教学说明或假示例数据。
-3. **不替用户藏入口**：界面如实反映当前节点能力与运行状态，不为“怕用户混淆本机/远端”私自隐藏可用功能或强加多余确认弹层。
+3. **完整呈现可用能力**：界面如实反映当前节点上报的能力与运行状态，不因主观预设用户容易混淆而隐藏可用入口或叠加冗余拦截弹层。
 4. **主聊天时间线约束**：
    - **正向列表**：消息与展开块统一向下生长，严禁设置 `reverseLayout = true`。
    - **单消息单列表项 + 回合级聚合**：单条 `ChatMessage` 对应外层列表一个 item，不拆成多行破坏滚动锚点。同一回合内的连续助手切片共用单个头像：Android 将思考、工具、钩子与回执收进回合头右侧 `TurnProcessPill` + `ProcessExecutionSheet` 底抽屉，正文气泡按 `CardGroup` 圆角组合，交付物置底 `DeliverableBar`；Desktop 在气泡内展示无框透明折叠行 `ProcessFoldRow`。
@@ -38,8 +38,8 @@
   - 列表卡用 `EntityCard`（只读条目保留一致的三点菜单入口，仅省略删除等写操作）；空态用 `EmptyStateHint`（传 `contentScrollable = items.isNotEmpty()`）；动作菜单用 `EntityActionSheet`。
   - 常规表单用 `EditorTextField`，单行紧凑并排用 `CompactTextField`。
   - 锚点菜单统一用 `AppPopover`（受 `./gradlew popoverGate` 检查）；无焦点弹窗用 `FocuslessScrimDialog` + `AppDialogSurface`。
-- **基础插槽控件、弹窗与底抽屉**：
-  - 按钮、开关、滑块与芯片统一使用 `:client:designsystem` 插槽原语 `MioButton`、`MioOutlinedButton`、`MioTonalButton`、`MioSwitch`、`MioSlider`、`MioChip`（禁止在业务模块直接调用裸 Material 3 `Button`、`Switch`、`Slider`、`FilterChip`、`Card` 等控件或写死风格 ID 分支，受 `./gradlew styleSocketGate` 检查）。
+- **标准设计系统控件、弹窗与底抽屉**：
+  - 按钮、开关、滑块与芯片统一使用 `:client:designsystem` 标准原语 `MioButton`、`MioOutlinedButton`、`MioTonalButton`、`MioSwitch`、`MioSlider`、`MioChip`（禁止在业务模块直接调用裸 Material 3 `Button`、`Switch`、`Slider`、`FilterChip`、`Card` 等控件或硬编码具体风格 ID 分支，受 `./gradlew styleSocketGate` 检查）。
   - 确认、删除、单行输入、单选弹窗统一复用 `ConfirmDialog`、`ConfirmDeleteDialog`、`TextInputDialog`、`SingleOptionPickerDialog`、`MioAlertDialog`，不在 `feature/*` 手写裸 `AlertDialog`；弹窗内嵌块用 `AppDialogInsetSurface`（禁用 `surfaceContainerLowest`）。
   - 只读属性详情走 `MioModalBottomSheet` + `SheetDetailSection` / `ReadOnlyFieldRow`（不可拖抽屉顶条用 `InertSheetDragHandle`），禁止底抽屉内再套底抽屉。
 - **图标、文字色与玻璃材质**：
