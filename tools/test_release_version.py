@@ -79,6 +79,29 @@ class ReleaseVersionTests(unittest.TestCase):
             self.assertIn('version = "0.2.0-beta.3"', cargo_txt)
             self.assertIn('tauri = { version = "2", features = [] }', cargo_txt)
 
+    def test_cli_survives_windows_cp1252_locale(self) -> None:
+        import os
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "desktop/src-tauri").mkdir(parents=True)
+            (root / "desktop/package.json").write_text('{"name":"mio-desktop","version":"0.1.0"}\n', encoding="utf-8")
+            (root / "desktop/src-tauri/tauri.conf.json").write_text('{"version":"0.1.0"}\n', encoding="utf-8")
+            (root / "desktop/src-tauri/Cargo.toml").write_text('[package]\nname = "mio-desktop"\nversion = "0.1.0"\n', encoding="utf-8")
+            env = os.environ.copy()
+            env["PYTHONIOENCODING"] = "cp1252"
+            env.pop("PYTHONUTF8", None)
+            proc = subprocess.run(
+                [sys.executable, str(TOOLS_DIR / "release_version.py"), "apply-desktop-version", "--version", "0.2.0-beta.1", "--root", str(root)],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 0, f"CLI failed under cp1252: {proc.stderr}")
+            self.assertIn("0.2.0-beta.1", proc.stdout)
+
     def test_release_workflow_enforces_formal_android_signing_and_dual_triggers(self) -> None:
         wf = (REPO_ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", wf)

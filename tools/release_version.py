@@ -133,6 +133,11 @@ def apply_desktop_version(repo_root: Path, version: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
     parser = argparse.ArgumentParser(description="Mio release version utility")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -164,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "apply-desktop-version":
         apply_desktop_version(Path(args.root), args.version)
-        print(f"apply-desktop-version ✓ 已同步桌面端版本号至 {args.version}")
+        print(f"apply-desktop-version OK: synced desktop manifests to {args.version}")
         return 0
 
     return 1
