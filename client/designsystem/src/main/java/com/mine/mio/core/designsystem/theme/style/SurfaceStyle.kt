@@ -56,15 +56,48 @@ sealed interface SurfaceFill {
 @Immutable
 data class SurfaceStroke(val width: Dp, val color: Color)
 
-// 单个表面槽位的完整外观说明书：填充 + 描边 + 投影；
-// 渲染唯一收口 = Modifier.surface，组件不得手拼 clip/hazeBlur/border 三件套
+// 渲染态阴影层（通道 1 外阴影 / 通道 3 内阴影）
+@Immutable
+data class SurfaceShadowLayer(
+    val radius: Dp,
+    val spread: Dp = 0.dp,
+    val offsetX: Dp = 0.dp,
+    val offsetY: Dp = 0.dp,
+    val color: Color,
+)
+
+// 渲染态方向性微描边（通道 4）
+sealed interface SurfaceRimStroke {
+    @Immutable
+    data class Uniform(val width: Dp, val color: Color) : SurfaceRimStroke
+
+    @Immutable
+    data class DirectionalBevel(
+        val width: Dp,
+        val lightColor: Color,
+        val darkColor: Color,
+        val angleDeg: Float = 135f,
+    ) : SurfaceRimStroke
+}
+
+// 单个表面槽位的完整外观说明书：4 通道（外影 + 填充 + 内影 + 方向微边）；
+// 渲染唯一收口 = Modifier.surface（及 ViewportClampedGlassSurface 复用同一组原语），组件不得手拼三件套
 @Immutable
 data class SurfaceStyle(
     val fill: SurfaceFill,
     val stroke: SurfaceStroke? = null,
     val elevation: Dp = 0.dp,
+    val outerShadows: List<SurfaceShadowLayer> = emptyList(),
+    val innerShadows: List<SurfaceShadowLayer> = emptyList(),
+    val rimStroke: SurfaceRimStroke? = null,
 )
 
-// 「气泡关闭」变体：纯色 / 质感 / 玻璃三档统一完全隐身（无填充、无模糊、无描边、无投影）
-fun SurfaceStyle.untinted(): SurfaceStyle =
-    copy(fill = SurfaceFill.Solid(Color.Transparent), stroke = null, elevation = 0.dp)
+// 「气泡关闭」变体：全部材质统一完全隐身（无填充、无模糊、无描边、无内外阴影）
+fun SurfaceStyle.untinted(): SurfaceStyle = copy(
+    fill = SurfaceFill.Solid(Color.Transparent),
+    stroke = null,
+    elevation = 0.dp,
+    outerShadows = emptyList(),
+    innerShadows = emptyList(),
+    rimStroke = null,
+)

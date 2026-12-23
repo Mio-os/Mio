@@ -91,7 +91,7 @@ export function ColumnResizeHandles({
   }
 
   function startDrag(side: "left" | "right", e: ReactPointerEvent<HTMLDivElement>) {
-    if (e.button !== 0) return;
+    if (e.pointerType === "touch" || e.button !== 0) return;
     e.preventDefault();
     const frameEl = frameRef.current;
     const stageEl = stageRef.current;

@@ -268,14 +268,14 @@ export function PresetEditorPanel({
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => setExpandedKey(isOpen ? null : rowKey)}
-                      className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-mio-xs px-1.5 py-1 text-left"
+                      className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-mio-xs px-1.5 py-1 text-left"
                     >
                       <AppIcons.ChevronRight
                         className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)] transition-transform duration-150 ${
                           isOpen ? "rotate-90" : ""
                         }`}
                       />
-                      <span className="shrink-0 truncate text-mio-base font-medium text-[var(--mio-text)] max-w-[180px]">
+                      <span className="min-w-0 truncate text-mio-base font-medium text-[var(--mio-text)] max-w-[180px]">
                         {entry.name || entry.identifier}
                       </span>
                       <span

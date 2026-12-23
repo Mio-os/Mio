@@ -188,7 +188,7 @@ export function NodeWallpaperSlots({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 text-mio-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-mio-sm">
         <span className="text-[var(--mio-text-muted)]">
           背景不透明度：{Math.round(effectiveOpacity * 100)}%
         </span>
@@ -199,7 +199,7 @@ export function NodeWallpaperSlots({
           step={0.02}
           value={effectiveOpacity}
           onChange={onOpacityChange}
-          className="w-44"
+          className="w-44 max-w-full"
         />
       </div>
 

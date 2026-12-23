@@ -174,9 +174,9 @@ export function ModelOptionList({
               type="button"
               aria-label="清空搜索"
               onClick={() => setQuery("")}
-              className="mio-icon-btn inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+              className="mio-icon-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
             >
-              <AppIcons.Close className="h-3 w-3" />
+              <AppIcons.Close className="h-3.5 w-3.5" />
             </button>
           )}
         </div>

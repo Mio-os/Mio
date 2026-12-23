@@ -23,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 
 // 分组气泡公共 API 面：DSL 标注 + CardGroupScope + CardGroup 容器；
@@ -96,20 +97,31 @@ fun CardGroup(
                 }
             }
         }
-        scope.entries.forEachIndexed { index, entry ->
-            // 子标题视作「分区边界」：紧邻它的 item 恢复外圆角，视觉上切成独立小段
-            val prevIsHeader = index > 0 && scope.entries[index - 1] is CardGroupEntry.Header
-            val nextIsHeader = index < scope.entries.lastIndex && scope.entries[index + 1] is CardGroupEntry.Header
-            val isFirst = index == 0 || prevIsHeader
-            val isLast = index == scope.entries.lastIndex || nextIsHeader
+        when (shapes.groupCardVariant) {
+            GroupCardVariant.Split -> {
+                scope.entries.forEachIndexed { index, entry ->
+                    // 子标题视作「分区边界」：紧邻它的 item 恢复外圆角，视觉上切成独立小段
+                    val prevIsHeader = index > 0 && scope.entries[index - 1] is CardGroupEntry.Header
+                    val nextIsHeader = index < scope.entries.lastIndex && scope.entries[index + 1] is CardGroupEntry.Header
+                    val isFirst = index == 0 || prevIsHeader
+                    val isLast = index == scope.entries.lastIndex || nextIsHeader
 
-            when (entry) {
-                is CardGroupEntry.Header -> CardGroupHeader(content = entry.content, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
-                is CardGroupEntry.Row -> CardGroupListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
-                is CardGroupEntry.Expandable -> CardGroupExpandableListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
+                    when (entry) {
+                        is CardGroupEntry.Header -> CardGroupHeader(content = entry.content, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
+                        is CardGroupEntry.Row -> CardGroupListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
+                        is CardGroupEntry.Expandable -> CardGroupExpandableListItem(item = entry.item, isFirst = isFirst, isLast = isLast, outerCorner = outerCorner)
+                    }
+                    if (index != scope.entries.lastIndex && entry !is CardGroupEntry.Header) {
+                        Spacer(modifier = Modifier.height(shapes.groupItemSpacing))
+                    }
+                }
             }
-            if (index != scope.entries.lastIndex && entry !is CardGroupEntry.Header) {
-                Spacer(modifier = Modifier.height(shapes.groupItemSpacing))
+            GroupCardVariant.SingleEtched, GroupCardVariant.SingleHairlineInset -> {
+                UnifiedShellCardGroupBody(
+                    entries = scope.entries,
+                    variant = shapes.groupCardVariant,
+                    outerCorner = outerCorner,
+                )
             }
         }
     }

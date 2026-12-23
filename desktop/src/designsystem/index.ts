@@ -16,6 +16,8 @@ export {
   type ShellVariant,
   type SlotElevation,
   type SlotTranslucency,
+  type GroupCardVariant,
+  type CornerCurve,
   type SlotTopology,
   type StyleKitChrome,
   type StyleKitTypography,
@@ -57,6 +59,23 @@ export {
   type SurfaceSlotSpec,
   type ComposedSurfacePack,
 } from "./theme/surfaceEngine";
+
+export {
+  parseHexRgb,
+  rgbToHex,
+  mixRgb,
+  rgbaStr,
+  srgbPerceptualLuma,
+  deriveMonolithPalette,
+  deriveLiquidGlassPalette,
+  buildMonolithCssVars,
+  buildLiquidGlassCssVars,
+  applyOpticalTokensToDocument,
+  type Rgb,
+  type OpticalPaletteInput,
+  type MonolithTokens,
+  type LiquidGlassTokens,
+} from "./theme/surfaceLighting";
 
 export {
   INK_PACK_LIST,
@@ -210,6 +229,7 @@ export {
 export { ModalDialog } from "./components/ModalDialog";
 export { ConfirmDialog, type ConfirmDialogProps } from "./components/ConfirmDialog";
 export { Popover } from "./components/Popover";
+export { pushEscapeHandler, hasActiveEscapeLayer } from "./components/escapeStack";
 export { ToastHost, showToast, dismissToast, type ToastTone, type ToastItem } from "./components/ToastHost";
 export { SegmentedPill, type SegmentedOption } from "./components/SegmentedPill";
 export { MasterDetailLayout, type MasterDetailLayoutProps } from "./components/MasterDetailLayout";

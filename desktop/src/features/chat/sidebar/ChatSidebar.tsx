@@ -5,11 +5,14 @@ import {
   EmptyState,
   IconButton,
   OptionRow,
+  pushEscapeHandler,
   ResizeHandle,
   Surface,
+  VIEWPORT_EDGE_GAP_PX,
   Z_CLASS,
 } from "@/designsystem";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { ChatSession, Workspace } from "@/api/types";
 import { useLayoutStore } from "@/store/layoutStore";
 import type { AppPage } from "@/store/navStore";
@@ -48,6 +51,8 @@ interface ChatSidebarProps {
   widthOverride?: number;
   /** 移动端滑出抽屉态启用实底浮层，杜绝底层正文与按钮透字 */
   opaque?: boolean;
+  /** 移动端抽屉右上角关闭回调 */
+  onCloseDrawer?: () => void;
   onResizingChange?: (resizing: boolean) => void;
 }
 
@@ -79,6 +84,7 @@ export function ChatSidebar({
   onBatchDeleteSessions,
   widthOverride,
   opaque = false,
+  onCloseDrawer,
   onResizingChange,
 }: ChatSidebarProps) {
   const client = useNodeStore((s) => s.client);
@@ -166,13 +172,23 @@ export function ChatSidebar({
     if (sessions.length === 0) setBatchMode(false);
   }, [sessions]);
 
+  const ctxMenuRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!ctxMenu) return;
+    const onOutside = (e: Event) => {
+      if (ctxMenuRef.current?.contains(e.target as Node | null)) return;
+      setCtxMenu(null);
+    };
     const close = () => setCtxMenu(null);
-    window.addEventListener("mousedown", close);
+    const popEscape = pushEscapeHandler(close);
+    window.addEventListener("pointerdown", onOutside, true);
+    window.addEventListener("mousedown", onOutside, true);
     window.addEventListener("resize", close);
     return () => {
-      window.removeEventListener("mousedown", close);
+      popEscape();
+      window.removeEventListener("pointerdown", onOutside, true);
+      window.removeEventListener("mousedown", onOutside, true);
       window.removeEventListener("resize", close);
     };
   }, [ctxMenu]);
@@ -211,7 +227,10 @@ export function ChatSidebar({
             onBlur={() => commitRename(s.id)}
             onKeyDown={(e) => {
               if (e.key === "Enter") commitRename(s.id);
-              if (e.key === "Escape") setEditingId(null);
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setEditingId(null);
+              }
             }}
             className="w-full rounded-full border border-[var(--mio-accent)]/75 bg-[var(--mio-surface)] px-3 py-mio-sm text-mio-base leading-[20px] text-[var(--mio-text)] outline-none"
           />
@@ -222,8 +241,14 @@ export function ChatSidebar({
               e.preventDefault();
               setCtxMenu({
                 session: s,
-                x: Math.min(e.clientX, window.innerWidth - 176),
-                y: Math.min(e.clientY, window.innerHeight - 210),
+                x: Math.max(
+                  VIEWPORT_EDGE_GAP_PX,
+                  Math.min(e.clientX, window.innerWidth - 164 - VIEWPORT_EDGE_GAP_PX),
+                ),
+                y: Math.max(
+                  VIEWPORT_EDGE_GAP_PX,
+                  Math.min(e.clientY, window.innerHeight - 216 - VIEWPORT_EDGE_GAP_PX),
+                ),
               });
             }}
             style={
@@ -267,37 +292,37 @@ export function ChatSidebar({
 
             {!batchMode && (
               <div
-                className="hidden shrink-0 items-center gap-0.5 pr-1.5 group-hover:flex group-focus-within:flex"
+                className="mio-hover-reveal flex shrink-0 items-center gap-0.5 pr-1.5"
                 onClick={(e) => e.stopPropagation()}
               >
                 <IconButton
                   label={s.pinned ? "取消置顶" : "置顶"}
                   size="sm"
                   onClick={() => onTogglePin(s.id, !s.pinned)}
-                  className="!h-5 !w-5 rounded-full"
+                  className="h-7 w-7 rounded-full"
                 >
                   {s.pinned ? (
-                    <AppIcons.Unpin className="h-3 w-3" />
+                    <AppIcons.Unpin className="h-3.5 w-3.5" />
                   ) : (
-                    <AppIcons.Pin className="h-3 w-3" />
+                    <AppIcons.Pin className="h-3.5 w-3.5" />
                   )}
                 </IconButton>
                 <IconButton
                   label="重命名"
                   size="sm"
                   onClick={() => startRename(s)}
-                  className="!h-5 !w-5 rounded-full"
+                  className="h-7 w-7 rounded-full"
                 >
-                  <AppIcons.Edit className="h-3 w-3" />
+                  <AppIcons.Edit className="h-3.5 w-3.5" />
                 </IconButton>
                 {onBranchSession && (
                   <IconButton
                     label="创建分支"
                     size="sm"
                     onClick={() => onBranchSession(s.id)}
-                    className="!h-5 !w-5 rounded-full"
+                    className="h-7 w-7 rounded-full"
                   >
-                    <AppIcons.Branch className="h-3 w-3" />
+                    <AppIcons.Branch className="h-3.5 w-3.5" />
                   </IconButton>
                 )}
                 <IconButton
@@ -305,9 +330,9 @@ export function ChatSidebar({
                   size="sm"
                   danger
                   onClick={() => onDeleteSession(s.id)}
-                  className="!h-5 !w-5 rounded-full"
+                  className="h-7 w-7 rounded-full"
                 >
-                  <AppIcons.Delete className="h-3 w-3" />
+                  <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
               </div>
             )}
@@ -337,17 +362,31 @@ export function ChatSidebar({
           />
         )}
 
-        {/* 1. 顶部：工作区切换头 */}
-        <WorkspaceSwitcherBar
-          workspaces={workspaces}
-          activeWorkspaceId={activeWorkspaceId}
-          connected={connected}
-          onSelectWorkspace={onSelectWorkspace}
-          onCreateWorkspace={onCreateWorkspace}
-          onRenameWorkspace={onRenameWorkspace}
-          onUpdateWorkspaceAvatar={onUpdateWorkspaceAvatar}
-          onDeleteWorkspace={onDeleteWorkspace}
-        />
+        {/* 1. 顶部：工作区切换头（移动抽屉态在右侧配关闭按钮） */}
+        <div className="flex items-center">
+          <div className="min-w-0 flex-1">
+            <WorkspaceSwitcherBar
+              workspaces={workspaces}
+              activeWorkspaceId={activeWorkspaceId}
+              connected={connected}
+              onSelectWorkspace={onSelectWorkspace}
+              onCreateWorkspace={onCreateWorkspace}
+              onRenameWorkspace={onRenameWorkspace}
+              onUpdateWorkspaceAvatar={onUpdateWorkspaceAvatar}
+              onDeleteWorkspace={onDeleteWorkspace}
+            />
+          </div>
+          {onCloseDrawer && (
+            <IconButton
+              label="关闭会话列表"
+              size="sm"
+              onClick={onCloseDrawer}
+              className="mr-2.5 h-8 w-8 shrink-0 rounded-full"
+            >
+              <AppIcons.Close className="h-4 w-4" />
+            </IconButton>
+          )}
+        </div>
 
         {/* 2. 上中：当前工作区时间线会话目录（1:1 对齐安卓：置顶 + 自然日统一主题色分区头 + 无左图标扁胶囊行） */}
         {batchMode && (
@@ -388,9 +427,9 @@ export function ChatSidebar({
                         label="批量管理会话"
                         size="sm"
                         onClick={() => setBatchMode(true)}
-                        className="!h-5 !w-5 rounded-full opacity-70"
+                        className="h-7 w-7 rounded-full opacity-75"
                       >
-                        <AppIcons.BatchSelect className="h-3 w-3" />
+                        <AppIcons.BatchSelect className="h-3.5 w-3.5" />
                       </IconButton>
                     )}
                   </div>
@@ -451,67 +490,72 @@ export function ChatSidebar({
         />
       </Surface>
 
-      {ctxMenu && (
-        <Surface
-          style={{ left: ctxMenu.x, top: ctxMenu.y }}
-          onMouseDown={(e) => e.stopPropagation()}
-          slot="float"
-          className={`mio-pop-in fixed ${Z_CLASS.modal} flex w-[164px] flex-col gap-0.5 rounded-mio-lg p-1.5`}
-        >
-          {(onBatchPinSessions || onBatchDeleteSessions) && (
+      {ctxMenu &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <Surface
+            ref={ctxMenuRef}
+            style={{ left: ctxMenu.x, top: ctxMenu.y }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            slot="float"
+            className={`mio-pop-in fixed ${Z_CLASS.modalPopover} flex w-[164px] flex-col gap-0.5 rounded-mio-lg p-1.5`}
+          >
+            {(onBatchPinSessions || onBatchDeleteSessions) && (
+              <OptionRow
+                leading={<AppIcons.BatchSelect className="h-3.5 w-3.5" />}
+                title="多选"
+                onClick={() => {
+                  setBatchMode(true);
+                  setSelectedIds([ctxMenu.session.id]);
+                  setCtxMenu(null);
+                }}
+              />
+            )}
             <OptionRow
-              leading={<AppIcons.BatchSelect className="h-3.5 w-3.5" />}
-              title="多选"
+              leading={
+                ctxMenu.session.pinned ? (
+                  <AppIcons.Unpin className="h-3.5 w-3.5" />
+                ) : (
+                  <AppIcons.Pin className="h-3.5 w-3.5" />
+                )
+              }
+              title={ctxMenu.session.pinned ? "取消置顶" : "置顶"}
               onClick={() => {
-                setBatchMode(true);
-                setSelectedIds([ctxMenu.session.id]);
+                onTogglePin(ctxMenu.session.id, !ctxMenu.session.pinned);
                 setCtxMenu(null);
               }}
             />
-          )}
-          <OptionRow
-            leading={
-              ctxMenu.session.pinned ? (
-                <AppIcons.Unpin className="h-3.5 w-3.5" />
-              ) : (
-                <AppIcons.Pin className="h-3.5 w-3.5" />
-              )
-            }
-            title={ctxMenu.session.pinned ? "取消置顶" : "置顶"}
-            onClick={() => {
-              onTogglePin(ctxMenu.session.id, !ctxMenu.session.pinned);
-              setCtxMenu(null);
-            }}
-          />
-          <OptionRow
-            leading={<AppIcons.Edit className="h-3.5 w-3.5" />}
-            title="重命名"
-            onClick={() => {
-              startRename(ctxMenu.session);
-              setCtxMenu(null);
-            }}
-          />
-          {onBranchSession && (
             <OptionRow
-              leading={<AppIcons.Branch className="h-3.5 w-3.5" />}
-              title="创建分支"
+              leading={<AppIcons.Edit className="h-3.5 w-3.5" />}
+              title="重命名"
               onClick={() => {
-                onBranchSession(ctxMenu.session.id);
+                startRename(ctxMenu.session);
                 setCtxMenu(null);
               }}
             />
-          )}
-          <OptionRow
-            danger
-            leading={<AppIcons.Delete className="h-3.5 w-3.5" />}
-            title="删除"
-            onClick={() => {
-              onDeleteSession(ctxMenu.session.id);
-              setCtxMenu(null);
-            }}
-          />
-        </Surface>
-      )}
+            {onBranchSession && (
+              <OptionRow
+                leading={<AppIcons.Branch className="h-3.5 w-3.5" />}
+                title="创建分支"
+                onClick={() => {
+                  onBranchSession(ctxMenu.session.id);
+                  setCtxMenu(null);
+                }}
+              />
+            )}
+            <OptionRow
+              danger
+              leading={<AppIcons.Delete className="h-3.5 w-3.5" />}
+              title="删除"
+              onClick={() => {
+                onDeleteSession(ctxMenu.session.id);
+                setCtxMenu(null);
+              }}
+            />
+          </Surface>,
+          document.body,
+        )}
 
       <UserProfileModal
         open={profileModalOpen}

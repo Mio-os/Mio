@@ -29,5 +29,7 @@ data class EffectSettings(
     companion object {
         const val DEFAULT_STYLE_KIT_ID = "mio_classic"
         const val FLOATING_STYLE_KIT_ID = "mio_floating"
+        const val NEUMORPHISM_STYLE_KIT_ID = "mio_neumorphism"
+        const val LIQUID_GLASS_STYLE_KIT_ID = "mio_liquid_glass"
     }
 }

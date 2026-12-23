@@ -1,6 +1,7 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Z_CLASS } from "../theme/layers";
+import { pushEscapeHandler } from "./escapeStack";
 
 interface ModalDialogProps {
   open: boolean;
@@ -11,7 +12,8 @@ interface ModalDialogProps {
 
 /**
  * 全站唯一居中弹窗容器（经 React Portal 挂到 `document.body`）。
- * 杜绝被左侧栏 `backdrop-filter` 或局部 `overflow-hidden` 截断压缩，始终在整窗正中弹出。
+ * 杜绝被左侧栏 `backdrop-filter` 或局部 `overflow-hidden` 截断压缩，始终在整窗正中弹出，
+ * 并适配刘海/手势安全区、防止内部划选松手到外部误关闭、阻断滚动穿透。
  */
 export function ModalDialog({
   open,
@@ -19,27 +21,61 @@ export function ModalDialog({
   maxWidthClass = "max-w-[var(--mio-dialog-w-md)]",
   children,
 }: ModalDialogProps) {
+  const backdropPressedRef = useRef<boolean | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
+    backdropPressedRef.current = null;
     if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+    return pushEscapeHandler(() => onCloseRef.current());
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
       data-no-drag
-      className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} flex flex-col items-center overflow-y-auto p-5`}
-      onMouseDown={(e) => e.stopPropagation()}
-      onClick={onClose}
+      data-mio-modal="true"
+      role="dialog"
+      aria-modal="true"
+      style={{
+        paddingTop: "var(--mio-safe-top)",
+        paddingBottom: "var(--mio-safe-bottom)",
+        paddingLeft: "var(--mio-safe-left)",
+        paddingRight: "var(--mio-safe-right)",
+      }}
+      className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} flex flex-col items-center overflow-y-auto overscroll-contain`}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        backdropPressedRef.current = e.target === e.currentTarget;
+      }}
+      onMouseDown={(e) => {
+        e.stopPropagation();
+        backdropPressedRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        const startedInside = backdropPressedRef.current === false;
+        backdropPressedRef.current = null;
+        if (e.target === e.currentTarget && !startedInside) {
+          onClose();
+        }
+      }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
-        className={`mio-slot-float mio-modal-surface mio-pop-in my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden rounded-[var(--mio-radius-xl)] text-[var(--mio-text)] ${maxWidthClass}`}
+        onPointerDown={(e) => {
+          backdropPressedRef.current = false;
+          e.stopPropagation();
+        }}
+        onMouseDown={(e) => {
+          backdropPressedRef.current = false;
+          e.stopPropagation();
+        }}
+        onClick={(e) => {
+          backdropPressedRef.current = null;
+          e.stopPropagation();
+        }}
+        className={`mio-slot-float mio-modal-surface mio-pop-in my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden overscroll-contain rounded-[var(--mio-radius-xl)] text-[var(--mio-text)] ${maxWidthClass}`}
       >
         {children}
       </div>

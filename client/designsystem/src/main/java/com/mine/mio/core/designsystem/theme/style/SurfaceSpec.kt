@@ -18,6 +18,21 @@ sealed interface ColorSpec {
 
     data object GlassBorder : ColorSpec
 
+    data object MonolithBase : ColorSpec
+    data object MonolithLightShadow : ColorSpec
+    data object MonolithDarkShadow : ColorSpec
+    data object MonolithRimLight : ColorSpec
+    data object MonolithRimDark : ColorSpec
+
+    data object LiquidGlassCanvas : ColorSpec
+    data object LiquidGlassSheet : ColorSpec
+    data object LiquidGlassCodeBg : ColorSpec
+    data object LiquidGlassFill : ColorSpec
+    data object LiquidGlassBorder : ColorSpec
+    data object LiquidGlassRimTop : ColorSpec
+    data object LiquidGlassRimBottom : ColorSpec
+    data object LiquidGlassSeparator : ColorSpec
+
     // 底色与叠色按 fraction 调和：MineSolid 混色配方（tint × 背景）的表达
     @Immutable
     data class Blend(val base: ColorSpec, val overlay: ColorSpec, val fraction: Float) : ColorSpec
@@ -29,7 +44,7 @@ sealed interface ColorSpec {
 enum class SchemeColorSlot {
     Background, Surface, SurfaceBright, SurfaceVariant,
     SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, SurfaceContainerHighest,
-    PrimaryContainer, SecondaryContainer, TertiaryContainer, Error,
+    Primary, PrimaryContainer, SecondaryContainer, TertiaryContainer, Error,
 }
 
 enum class ExtendColorSlot { Green1, Green2, Red1, Red2 }
@@ -87,6 +102,36 @@ data class StrokeSpec(
     val alpha: Float = 1f,
 )
 
+// 通道 1 / 通道 3：外阴影与内阴影单层规格（支持纯新拟态双影与液态玻璃顶/底微内高光）
+@Immutable
+data class ShadowLayerSpec(
+    val radiusDp: Float,
+    val spreadDp: Float = 0f,
+    val offsetXDp: Float = 0f,
+    val offsetYDp: Float = 0f,
+    val color: ColorSpec,
+    val alpha: Float = 1f,
+)
+
+// 通道 4：方向性微描边规格（Uniform 单色发丝线 vs DirectionalBevel 135° 斜面高光边）
+sealed interface RimStrokeSpec {
+    @Immutable
+    data class Uniform(
+        val widthDp: Float,
+        val color: ColorSpec,
+        val alpha: Float = 1f,
+    ) : RimStrokeSpec
+
+    @Immutable
+    data class DirectionalBevel(
+        val widthDp: Float,
+        val lightColor: ColorSpec,
+        val darkColor: ColorSpec,
+        val angleDeg: Float = 135f,
+        val alpha: Float = 1f,
+    ) : RimStrokeSpec
+}
+
 // 单表面完整外观说明书（配置态）→ SurfaceEngine.resolve → SurfaceStyle（渲染态）
 @Immutable
 data class SurfaceSpec(
@@ -94,4 +139,7 @@ data class SurfaceSpec(
     val effects: List<EffectSpec> = emptyList(),
     val stroke: StrokeSpec? = null,
     val elevationDp: Float = 0f,
+    val outerShadows: List<ShadowLayerSpec> = emptyList(),
+    val innerShadows: List<ShadowLayerSpec> = emptyList(),
+    val rimStroke: RimStrokeSpec? = null,
 )

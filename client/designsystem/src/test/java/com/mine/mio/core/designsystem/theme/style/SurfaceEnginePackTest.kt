@@ -64,12 +64,52 @@ class SurfaceEnginePackTest {
     }
 
     @Test
-    fun `MioStyleKits 两套内置骨相（经典简洁与沉浸悬浮）覆盖全 13 槽且未知 id 回退默认`() {
-        assertEquals(2, MioStyleKits.builtIn.size)
+    fun `MioStyleKits 四套内置骨相覆盖全 14 槽且未知 id 回退默认`() {
+        assertEquals(4, MioStyleKits.builtIn.size)
         assertEquals(MioPageChrome.Classic, MioStyleKits.resolve(MioStyleKits.ID_CLASSIC).pageChrome)
         assertEquals(MioPageChrome.Floating, MioStyleKits.resolve(MioStyleKits.ID_FLOATING).pageChrome)
-        assertEquals(SurfaceSlot.entries.toSet(), MioStyleKits.Default.slotTopology.keys)
+        assertEquals(MioPageChrome.Classic, MioStyleKits.resolve(MioStyleKits.ID_NEUMORPHISM).pageChrome)
+        assertEquals(MioPageChrome.Floating, MioStyleKits.resolve(MioStyleKits.ID_LIQUID_GLASS).pageChrome)
+        for (kit in MioStyleKits.builtIn) {
+            assertEquals(SurfaceSlot.entries.toSet(), kit.slotTopology.keys, "骨相 ${kit.id} 必须覆盖全 14 槽")
+        }
         assertEquals(MioStyleKits.ID_CLASSIC, MioStyleKits.resolve("unknown_id").id)
+    }
+
+    @Test
+    fun `纯新拟态与 iOS 液态玻璃通过同一 4 通道合成器映射外阴影内阴影与方向微边`() {
+        val neuEngine = SurfaceEngine(
+            activePack = SurfacePackRecipes.Neumorphism,
+            styleKit = MioStyleKits.Neumorphism,
+        )
+        assertTrue(neuEngine.isMonolith)
+        assertTrue(!neuEngine.isGlass)
+        val neuBubble = neuEngine.specFor(SurfaceSlot.AssistantBubble, hasGlassBackdrop = true)
+        assertTrue(neuBubble.effects.none { it is EffectSpec.Glass })
+        assertEquals(2, neuBubble.outerShadows.size)
+        assertTrue(neuBubble.innerShadows.isEmpty())
+        assertTrue(neuBubble.rimStroke is RimStrokeSpec.DirectionalBevel)
+
+        val neuCode = neuEngine.specFor(SurfaceSlot.CodeBlock, hasGlassBackdrop = true)
+        assertTrue(neuCode.outerShadows.isEmpty())
+        assertEquals(2, neuCode.innerShadows.size)
+        assertTrue(neuCode.rimStroke is RimStrokeSpec.DirectionalBevel)
+
+        val lgEngine = SurfaceEngine(
+            activePack = SurfacePackRecipes.LiquidGlass,
+            styleKit = MioStyleKits.LiquidGlass,
+        )
+        assertTrue(lgEngine.isGlass)
+        assertTrue(lgEngine.isLiquidGlass)
+        val lgPill = lgEngine.specFor(SurfaceSlot.Pill, hasGlassBackdrop = true)
+        assertTrue(lgPill.effects.any { it is EffectSpec.Glass })
+        assertEquals(2, lgPill.outerShadows.size)
+        assertEquals(2, lgPill.innerShadows.size)
+
+        val lgBubble = lgEngine.specFor(SurfaceSlot.AssistantBubble, hasGlassBackdrop = true)
+        assertTrue(lgBubble.effects.none { it is EffectSpec.Glass })
+        assertEquals(1, lgBubble.outerShadows.size)
+        assertTrue(lgBubble.innerShadows.isEmpty())
     }
 
     @Test

@@ -9,7 +9,8 @@ import {
   showToast,
   Surface,
 } from "@/designsystem";
-import { formatBytes } from "@/shared/node/DisconnectedCard";
+import { formatBytes } from "../node/DisconnectedCard";
+import { copyTextToClipboard } from "../utils/clipboard";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface NodeFilePreviewModalProps {
@@ -115,10 +116,10 @@ function NodeFilePreviewModalContent({
     <ModalDialog
       open
       onClose={onClose}
-      maxWidthClass="max-w-[min(780px,calc(100vw-48px))]"
+      maxWidthClass="max-w-[min(780px,100%)]"
     >
-      <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-        <div className="min-w-0">
+      <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 py-2 pl-4 pr-3 sm:pl-5">
+        <div className="min-w-0 flex-1">
           <div className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
             {title || stat?.name || path.split(/[\\/]/).pop() || "文件预览"}
           </div>
@@ -131,17 +132,10 @@ function NodeFilePreviewModalContent({
           {textData && (
             <Button
               onClick={() => {
-                void navigator.clipboard
-                  .writeText(textData.text)
-                  .then(() => {
-                    showToast("已复制文件内容", "success");
-                  })
-                  .catch((err) => {
-                    showToast(
-                      `复制文件内容失败：${err instanceof Error ? err.message : String(err)}`,
-                      "error",
-                    );
-                  });
+                void copyTextToClipboard(textData.text).then((ok) => {
+                  if (ok) showToast("已复制文件内容", "success");
+                  else showToast("复制文件内容失败：当前环境不支持自动复制，请长按手动复制", "error");
+                });
               }}
               variant="secondary"
             >

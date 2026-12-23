@@ -102,7 +102,7 @@ export function SettingRow({
     <div
       className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--mio-hairline)] py-3 first:pt-0.5 last:border-b-0 last:pb-0.5 ${className}`.trim()}
     >
-      <div className="min-w-[180px] flex-1">
+      <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="text-[length:var(--mio-text-base)] font-medium text-[var(--mio-text)]">
             {label}
@@ -115,7 +115,7 @@ export function SettingRow({
           </div>
         )}
       </div>
-      <div className="flex shrink-0 items-center justify-end">{children}</div>
+      <div className="flex min-w-0 max-w-full shrink-0 items-center justify-end">{children}</div>
     </div>
   );
 }
@@ -170,7 +170,7 @@ export function Slider({
   label,
   disabled = false,
   onChange,
-  className = "w-52",
+  className = "w-52 max-w-full",
 }: SliderProps) {
   return (
     <input
@@ -235,7 +235,10 @@ export function SwitchRow({
   className?: string;
 }) {
   return (
-    <div className={`flex items-center justify-between gap-4 py-1.5 ${className}`.trim()}>
+    <div
+      onClick={disabled ? undefined : () => onChange(!checked)}
+      className={`flex items-center justify-between gap-4 py-1.5 ${disabled ? "" : "cursor-pointer"} ${className}`.trim()}
+    >
       <div className="min-w-0">
         <div className="text-[length:var(--mio-text-base)] font-medium text-[var(--mio-text)]">{label}</div>
         {description && (
@@ -244,7 +247,9 @@ export function SwitchRow({
           </div>
         )}
       </div>
-      <TactileSwitch checked={checked} onChange={onChange} label={label} disabled={disabled} />
+      <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
+        <TactileSwitch checked={checked} onChange={onChange} label={label} disabled={disabled} />
+      </div>
     </div>
   );
 }
@@ -285,7 +290,7 @@ export function StatusBanner({
           aria-label="关闭提示"
           title="关闭提示"
           onClick={onDismiss}
-          className="mio-icon-btn mio-tactile -mr-1 -mt-0.5 inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:opacity-100"
+          className="mio-icon-btn mio-tactile -mr-1 -mt-0.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:opacity-100"
         >
           <AppIcons.Close className="h-3.5 w-3.5" />
         </button>

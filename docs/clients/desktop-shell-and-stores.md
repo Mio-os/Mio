@@ -43,7 +43,7 @@
 
 ## 二、12 个 Zustand Store 与多节点隔离状态机
 
-`desktop/src/store/`（33 文件）与 `desktop/src/features/creation/creationStore.ts` 共托管 **12 个 Zustand Store**：
+`desktop/src/store/`（35 文件）与 `desktop/src/features/creation/creationStore.ts` 共托管 **12 个 Zustand Store**：
 
 | Store | 作用域 | 职责与内存边界 |
 |---|---|---|
@@ -68,7 +68,7 @@
 
 ## 三、API 传输层、Web 锁屏与 23 项架构门禁
 
-- **契约客户端**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **268 个接口方法**（含节点背景配置与横/竖双槽壁纸 5 个方法），由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`。
+- **契约客户端与移动端适配**：[socketContract.ts](../../desktop/src/api/socketContract.ts) 定义 `MioBackendClient` **268 个接口方法**（含节点背景配置与横/竖双槽壁纸 5 个方法），由 `httpMioClient.ts` + `httpMioP1Ops.ts` + `httpMioMediaOps.ts` + `httpTransport.ts` 分拆实现；`src/api/generated/` 存放 `providerCatalog.generated.ts`（可经 `generate_provider_catalog.py` 生成）与 `mioModel.generated.ts`。移动端 Web 壳（`MobileShellFrame.tsx`）同步保留完整工作视图切换（`SessionViewPopover`）、仅文本输入控件聚焦时自动让位底栏、设置树抽屉展开不自关/记忆保持且随宽窗或切页自动卸载、`MasterDetailLayout` `drill`/`stack` 双模与 `.mio-hover-reveal` 触屏常显、全局 LIFO Escape 调度栈（`pushEscapeHandler`）防止弹窗/下拉/浮层串关与误停生成、悬浮桌宠触屏单指防多指冲突与底栏避让、HTTP 局域网 `copyTextToClipboard` 降级，以及未选模型回退 `AppIcons.Model`（对齐安卓 `ModelChipMenu` / `ModelCapsule`）。
 - **Web 锁屏三态门禁、TOTP 二步验证、安全中心与锁屏壁纸（[webAuth.ts](../../desktop/src/api/webAuth.ts) + [AuthLockGate.tsx](../../desktop/src/shell/AuthLockGate.tsx) + [AuthLockPanels.tsx](../../desktop/src/shell/AuthLockPanels.tsx) + [SecuritySection.tsx](../../desktop/src/features/settings/SecuritySection.tsx) + [SecurityTotpCard.tsx](../../desktop/src/features/settings/SecurityTotpCard.tsx)）**：
   - `webAuthStore` 托管 `setup_required`（OOBE 管理员初始化 + 非回环引导码）→ `locked`（玻璃胶囊 → 用户名+密码弹窗，30 天记住选项 + 429 倒计时）→ `totp_required`（6 位动态码 / 恢复码第二步验证）→ `authenticated` / `bypass`，以及仅存内存且随 `registerNodeScopeReset` 清零的原生短命 `scopedAdminToken`；
   - 设置页「服务配置 → 安全中心」（`security`）提供 TOTP 离线 SVG 二维码绑定与 8 组应急恢复码下载/重置/停用、改密、多设备 PAT 令牌签发（一次性明文展示）/吊销、持久化网页会话查看与单台/全员踢下线；

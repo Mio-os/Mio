@@ -151,7 +151,7 @@ export function ImageComposerCard({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() =>
@@ -159,10 +159,10 @@ export function ImageComposerCard({
                 ? setSourcePickerOpen(true)
                 : openSettingsSection("providers_image")
             }
-            className="mio-tactile inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
+            className="mio-tactile inline-flex h-9 max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
           >
-            <AppIcons.Image className="h-4 w-4 text-[var(--mio-accent)]" />
-            <span className="max-w-[240px] truncate">{activeSourceLabel}</span>
+            <AppIcons.Image className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+            <span className="min-w-0 max-w-[240px] truncate">{activeSourceLabel}</span>
           </button>
 
           {activeProfile && !isComfy && (

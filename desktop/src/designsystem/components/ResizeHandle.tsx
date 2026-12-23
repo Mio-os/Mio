@@ -22,6 +22,7 @@ export function ResizeHandle({
   const [dragging, setDragging] = useState(false);
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.pointerType === "touch") return;
     e.preventDefault();
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);

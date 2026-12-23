@@ -199,13 +199,21 @@
   display: inline-flex;
   align-items: center;
   gap: var(--mio-space-xs);
-  opacity: 0;
+  opacity: 0.94;
   transition: opacity 160ms ease;
 }
 
-.mio-swatch-card-wrap:hover .mio-swatch-actions,
-.mio-swatch-card-wrap:focus-within .mio-swatch-actions {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .mio-swatch-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .mio-swatch-card-wrap:hover .mio-swatch-actions,
+  .mio-swatch-card-wrap:focus-within .mio-swatch-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* ─── 文字墨水：同家族小一号的单渐变实体色卡 ─────────────────────────────────── */
@@ -217,6 +225,12 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_ink-card-min)), var(--_ink-card-max)));
   gap: var(--_ink-grid-gap);
+}
+
+@media (max-width: 639px) {
+  .mio-ink-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .mio-ink-card {

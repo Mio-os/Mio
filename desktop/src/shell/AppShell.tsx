@@ -4,7 +4,14 @@ import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
 import { getLocalSidecarStatus } from "@/api/localSidecar";
 import { isBrowserWebRuntime } from "@/api/webAuth";
-import { AppIcons, IconButton, ToastHost, Z_CLASS } from "@/designsystem";
+import {
+  AppIcons,
+  hasActiveEscapeLayer,
+  IconButton,
+  pushEscapeHandler,
+  ToastHost,
+  Z_CLASS,
+} from "@/designsystem";
 import { ShellFrameHost } from "./ShellFrameHost";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { ChatTopBarLeftActions, ChatTopBarRightActions } from "@/features/chat/ChatTopBarActions";
@@ -77,6 +84,7 @@ export function AppShell() {
   const sidebarWidth = useLayoutStore((s) => s.sidebarWidth);
   const [sidebarResizing, setSidebarResizing] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const chatDrawerSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const webAuthPhase = useWebAuthStore((s) => s.phase);
   const webAuthRequired = useWebAuthStore((s) => Boolean(s.status?.authRequired));
   const [visitedPages, setVisitedPages] = useState<ReadonlySet<AppPage>>(
@@ -190,10 +198,15 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (!fluid.isMobile && mobileSidebarOpen) {
+    if ((!fluid.isMobile || activePage !== "chat") && mobileSidebarOpen) {
       setMobileSidebarOpen(false);
     }
-  }, [fluid.isMobile, mobileSidebarOpen]);
+  }, [fluid.isMobile, activePage, mobileSidebarOpen]);
+
+  useEffect(() => {
+    if (!fluid.isMobile || activePage !== "chat" || !mobileSidebarOpen) return;
+    return pushEscapeHandler(() => setMobileSidebarOpen(false));
+  }, [fluid.isMobile, activePage, mobileSidebarOpen]);
 
   useEffect(() => {
     const syncOrientation = () => {
@@ -247,6 +260,7 @@ export function AppShell() {
         if (!sidebarAllowedRef.current) return;
         useChatStore.getState().setSidebarOpen(!useChatStore.getState().sidebarOpen);
       } else if (e.key === "Escape" && !e.defaultPrevented) {
+        if (hasActiveEscapeLayer()) return;
         if (useNavStore.getState().activePage !== "chat") return;
         if (document.querySelector('[role="dialog"], [data-mio-modal], .mio-modal-backdrop')) return;
         const s = useChatStore.getState();
@@ -293,6 +307,7 @@ export function AppShell() {
       connected={connected}
       widthOverride={fluid.isMobile ? undefined : effectiveSidebarWidth}
       opaque={fluid.isMobile}
+      onCloseDrawer={fluid.isMobile ? () => setMobileSidebarOpen(false) : undefined}
       onResizingChange={setSidebarResizing}
       onSelectWorkspace={(id) => {
         void useChatStore.getState().selectWorkspace(useNodeStore.getState().client, id);
@@ -362,14 +377,17 @@ export function AppShell() {
       leftSlot={
         isChat ? (
           fluid.isMobile ? (
-            <IconButton
-              label="展开会话列表"
-              size="md"
-              onClick={() => setMobileSidebarOpen((v) => !v)}
-              className="h-8 w-8 rounded-full"
-            >
-              <AppIcons.SidebarToggle className="h-mio-icon-md w-mio-icon-md" />
-            </IconButton>
+            <>
+              <IconButton
+                label="展开会话列表"
+                size="md"
+                onClick={() => setMobileSidebarOpen((v) => !v)}
+                className="h-8 w-8 rounded-full"
+              >
+                <AppIcons.SidebarToggle className="h-mio-icon-md w-mio-icon-md" />
+              </IconButton>
+              <ChatTopBarLeftActions sidebarAllowed={false} buttonSize={32} iconSize={17} />
+            </>
           ) : (
             <ChatTopBarLeftActions
               sidebarAllowed={fluid.sidebarAllowed}
@@ -416,21 +434,50 @@ export function AppShell() {
           )}
 
           {fluid.isMobile &&
+            isChat &&
             mobileSidebarOpen &&
             typeof document !== "undefined" &&
             createPortal(
               <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="会话列表"
                 data-testid="mobile-chat-drawer"
                 className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal}`}
                 onClick={() => setMobileSidebarOpen(false)}
               >
                 <div
                   onClick={(e) => e.stopPropagation()}
+                  onTouchStart={(e) => {
+                    if (!e.currentTarget.contains(e.target as Node) || e.touches.length !== 1) {
+                      chatDrawerSwipeStartRef.current = null;
+                      return;
+                    }
+                    const t = e.touches[0];
+                    chatDrawerSwipeStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+                  }}
+                  onTouchEnd={(e) => {
+                    const start = chatDrawerSwipeStartRef.current;
+                    chatDrawerSwipeStartRef.current = null;
+                    if (!e.currentTarget.contains(e.target as Node)) return;
+                    const t = e.changedTouches[0];
+                    if (!start || !t) return;
+                    const dx = t.clientX - start.x;
+                    const dy = t.clientY - start.y;
+                    if (dx < -56 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                      setMobileSidebarOpen(false);
+                    }
+                  }}
+                  onTouchCancel={() => {
+                    chatDrawerSwipeStartRef.current = null;
+                  }}
                   style={{
                     top: "var(--mio-safe-top)",
                     bottom: "var(--mio-safe-bottom)",
+                    left: "var(--mio-safe-left)",
+                    maxWidth: "calc(100vw - 56px)",
                   }}
-                  className="mio-drawer-in-left absolute left-3 flex w-[var(--mio-popover-w-md)] flex-col overflow-hidden"
+                  className="mio-drawer-in-left absolute flex w-[var(--mio-popover-w-md)] flex-col overflow-hidden"
                 >
                   {chatSidebarElement}
                 </div>
@@ -477,7 +524,11 @@ export function AppShell() {
             aria-hidden={!isSettings}
             className={isSettings ? "flex min-h-0 min-w-0 flex-1 overflow-hidden" : "hidden"}
           >
-            <SettingsPage onConnect={() => void handleConnect()} viewportWidth={fluid.viewportWidth} />
+            <SettingsPage
+              onConnect={() => void handleConnect()}
+              viewportWidth={fluid.viewportWidth}
+              visible={isSettings}
+            />
           </div>
         )}
 

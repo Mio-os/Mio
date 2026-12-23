@@ -10,8 +10,9 @@
 
 核心源码：[StaticBlurredBackdrop.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StaticBlurredBackdrop.kt) · [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) · [MotionPhotoReader.kt](../../client/mediaview/src/main/java/com/mine/mio/core/mediaview/MotionPhotoReader.kt)
 
-1. **三层正交外观架构**：
-   - **`MioStyleKit`**（2 套内置：`Classic` / `Floating`，控制 13 个 `SurfaceSlot` 拓扑及 `shapes` / `spacing` / `icons` / `controls` / `borders` 五组 `@Immutable` 可替换几何槽位，经 `LocalMioStyleKit` / `MaterialTheme.mio*` 派发并受 `./gradlew dimensGate` 守卫，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md)） × **`SurfacePackRecipe`**（材质与玻璃层级） × **Material Color Utilities HCT（2021 / 2025 / 2026）**；
+1. **三层正交外观架构与 4 通道光学底座**：
+   - **`MioStyleKit`**（4 套内置：`Classic` / `Floating` / `Neumorphism` / `LiquidGlass`，控制 14 个 `SurfaceSlot` 拓扑含 `Pill`、`GroupCardVariant` 三态分组与 `CornerCurve` 超椭圆曲率，以及 `shapes` / `spacing` / `icons` / `controls` / `borders` 五组 `@Immutable` 可替换几何槽位，经 `LocalMioStyleKit` / `MaterialTheme.mio*` 派发并受 `./gradlew dimensGate` 守卫，详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md) 与 [optical-surface-and-stylekits.md](optical-surface-and-stylekits.md)） × **`SurfacePackRecipe`**（5 种基底含 `Monolith` 一体压模与 `LiquidGlass` 无色光学水晶） × **Material Color Utilities HCT（2021 / 2025 / 2026）**；
+   - **4 通道统一渲染收口**：`SurfaceModifier.kt` 基于 Compose BOM `2026.11.01` 原生 `dropShadow` / `innerShadow` 与 135° `Brush.linearGradient` 斜面描边提供共享原语，`Modifier.surface` 与 `ViewportClampedGlassSurface` 全部 3 条分支统一复用；
    - 内置 5 套主题预设（`Claude`、`Holst`、`Indigo`、`Inkstone`、`PineInk`）与 96 个自定义 `ImageVector`（`AppIcons`）；
    - **`AppPopover`**：采用无焦点蒙层（focusless-scrim）架构，结合 `LocalNavForeground` 切页自动收起，严禁在 `feature/*` 裸用 `DropdownMenu`。
 2. **3 模玻璃 GPU 渲染分级（消除长列表掉帧）**：

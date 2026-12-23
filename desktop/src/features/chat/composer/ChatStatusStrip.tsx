@@ -1,5 +1,5 @@
 import { formatGoalProgress, normalizeActiveGoal } from "@/api/sessionGoal";
-import { AppIcons, IconButton, Surface } from "@/designsystem";
+import { AppIcons, IconButton, pushEscapeHandler, Surface } from "@/designsystem";
 import { useEffect, useState } from "react";
 import type {
   LiveViewInfo,
@@ -11,6 +11,7 @@ import type {
 type DetailKind = "goal" | "todos" | "queue";
 
 interface ChatStatusStripProps {
+  visible?: boolean;
   generating: boolean;
   hasLiveParts: boolean;
   liveView: LiveViewInfo | null;
@@ -70,6 +71,7 @@ function resolveLiveBanner(
  * - 横向单行紧凑胶囊（运行态提示 / 目标 / 任务清单 / 我的待发），点击在独立上浮层平滑展开，绝不顶跳上方聊天记录。
  */
 export function ChatStatusStrip({
+  visible = true,
   generating,
   hasLiveParts,
   liveView,
@@ -104,13 +106,15 @@ export function ChatStatusStrip({
   }, [openDetail, effectiveOpenDetail]);
 
   useEffect(() => {
-    if (effectiveOpenDetail === null) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpenDetail(null);
+    if (!visible && openDetail !== null) {
+      setOpenDetail(null);
     }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [effectiveOpenDetail]);
+  }, [visible, openDetail]);
+
+  useEffect(() => {
+    if (!visible || effectiveOpenDetail === null) return;
+    return pushEscapeHandler(() => setOpenDetail(null));
+  }, [visible, effectiveOpenDetail]);
 
   if (!liveBanner && !hasGoal && !hasTodos && !hasQueue) return null;
 

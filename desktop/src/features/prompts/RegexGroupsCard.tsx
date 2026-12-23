@@ -94,7 +94,10 @@ export function RegexGroupsCard({
               }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                if (e.key === "Escape") onCancelRename();
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onCancelRename();
+                }
               }}
               className="w-[160px] py-1 text-mio-sm"
             />
@@ -120,18 +123,18 @@ export function RegexGroupsCard({
                 size="sm"
                 disabled={renamingBusy}
                 onClick={() => onStartRename(g)}
-                className="!h-5 !w-5 rounded-full"
+                className="h-7 w-7 rounded-full"
               >
-                <AppIcons.Edit className="h-3 w-3" />
+                <AppIcons.Edit className="h-3.5 w-3.5" />
               </IconButton>
               <IconButton
                 label="删除分组"
                 size="sm"
                 danger
                 onClick={() => onRequestDeleteGroup(g)}
-                className="!h-5 !w-5 rounded-full"
+                className="h-7 w-7 rounded-full"
               >
-                <AppIcons.Close className="h-3 w-3" />
+                <AppIcons.Close className="h-3.5 w-3.5" />
               </IconButton>
             </div>
           ),

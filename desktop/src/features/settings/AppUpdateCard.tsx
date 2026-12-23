@@ -9,6 +9,7 @@ import {
   type ReleaseCheckResult,
 } from "@/api/releaseChecker";
 import { AppIcons, Badge, Button, CardGroup, showToast } from "@/designsystem";
+import { copyTextToClipboard } from "@/shared";
 
 export function AppUpdateCard() {
   const currentVersion = getCurrentDesktopVersion();
@@ -36,14 +37,11 @@ export function AppUpdateCard() {
   };
 
   const handleCopySha = async (sha256: string) => {
-    try {
-      await navigator.clipboard.writeText(sha256);
+    const ok = await copyTextToClipboard(sha256);
+    if (ok) {
       showToast("已复制安装包 SHA-256 校验值", "success");
-    } catch (error) {
-      showToast(
-        `复制失败：${error instanceof Error ? error.message : String(error)}`,
-        "error",
-      );
+    } else {
+      showToast("当前环境不支持自动复制，请长按手动复制", "error");
     }
   };
 

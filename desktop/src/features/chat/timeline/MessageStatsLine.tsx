@@ -33,6 +33,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
   stats,
   streaming = false,
 }: MessageStatsLineProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<"speed" | "tokens" | null>(null);
   const hoverTimerRef = useRef<number | null>(null);
 
@@ -62,7 +63,25 @@ export const MessageStatsLine = memo(function MessageStatsLine({
     [clearHoverTimer],
   );
 
+  const toggleTap = useCallback(
+    (target: "speed" | "tokens") => {
+      clearHoverTimer();
+      setHovered((cur) => (cur === target ? null : target));
+    },
+    [clearHoverTimer],
+  );
+
   useEffect(() => clearHoverTimer, [clearHoverTimer]);
+
+  useEffect(() => {
+    if (!hovered) return;
+    const onOutside = (e: Event) => {
+      if (rootRef.current?.contains(e.target as Node | null)) return;
+      setHovered(null);
+    };
+    window.addEventListener("pointerdown", onOutside, true);
+    return () => window.removeEventListener("pointerdown", onOutside, true);
+  }, [hovered]);
 
   const prompt = usage?.promptTokens ?? 0;
   const cached = usage?.cachedTokens ?? 0;
@@ -86,24 +105,33 @@ export const MessageStatsLine = memo(function MessageStatsLine({
   if (!hasSpeed && !hasTokens) return null;
 
   return (
-    <div className="flex select-none flex-wrap items-center gap-x-3.5 gap-y-1 px-1 pt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]/75">
+    <div
+      ref={rootRef}
+      className="relative flex select-none flex-wrap items-center gap-x-3.5 gap-y-1 px-1 pt-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]/75"
+    >
       {hasSpeed && (
         <div
-          className="relative inline-flex items-center gap-1"
+          className="inline-flex items-center gap-1 sm:relative"
           onMouseEnter={() => scheduleHoverOpen("speed")}
           onMouseLeave={() => cancelHover("speed")}
         >
-          <AppIcons.ViewStats
-            className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
-          />
-          <span>
-            {reqCount > 0 ? `${reqCount}req` : "1req"}
-            {tps > 0 ? ` · ${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s` : ""}
-            {stats?.interrupted ? " · 已中断" : ""}
-          </span>
+          <button
+            type="button"
+            onClick={() => toggleTap("speed")}
+            className="inline-flex cursor-pointer items-center gap-1 text-left text-inherit"
+          >
+            <AppIcons.ViewStats
+              className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
+            />
+            <span>
+              {reqCount > 0 ? `${reqCount}req` : "1req"}
+              {tps > 0 ? ` · ${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s` : ""}
+              {stats?.interrupted ? " · 已中断" : ""}
+            </span>
+          </button>
 
           {hovered === "speed" && (
-            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
+            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">模型用时</span>
                 <span>{formatMs(modelMs)}</span>
@@ -127,18 +155,24 @@ export const MessageStatsLine = memo(function MessageStatsLine({
 
       {hasTokens && (
         <div
-          className="relative inline-flex items-center gap-1"
+          className="inline-flex items-center gap-1 sm:relative"
           onMouseEnter={() => scheduleHoverOpen("tokens")}
           onMouseLeave={() => cancelHover("tokens")}
         >
-          <AppIcons.Knowledge className="h-3 w-3 shrink-0 opacity-80" />
-          <span>
-            {formatCompactTokens(total)} tok
-            {prompt > 0 ? ` · 缓存${cachePct}%` : ""}
-          </span>
+          <button
+            type="button"
+            onClick={() => toggleTap("tokens")}
+            className="inline-flex cursor-pointer items-center gap-1 text-left text-inherit"
+          >
+            <AppIcons.Knowledge className="h-3 w-3 shrink-0 opacity-80" />
+            <span>
+              {formatCompactTokens(total)} tok
+              {prompt > 0 ? ` · 缓存${cachePct}%` : ""}
+            </span>
+          </button>
 
           {hovered === "tokens" && (
-            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
+            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">缓存命中</span>
                 <span>{cachePct}%</span>

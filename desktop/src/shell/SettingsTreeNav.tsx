@@ -51,6 +51,13 @@ interface SettingsTreeNavProps {
   collapsed?: boolean;
   /** 一键收折/展开回调（移动抽屉态不传，隐藏收折按钮） */
   onToggleCollapsed?: () => void;
+  /** 点击折叠父分组展开时是否顺带跳进第 1 个子页（桌面常驻侧栏为 true，移动抽屉必须为 false） */
+  autoSelectFirstOnExpand?: boolean;
+  /** 受控展开映射（用于在移动端抽屉开关间保留用户已展开的分组） */
+  expandedMap?: Record<string, boolean>;
+  onExpandedMapChange?: (next: Record<string, boolean>) => void;
+  /** 移动端抽屉右上角关闭回调 */
+  onCloseDrawer?: () => void;
 }
 
 /**
@@ -64,6 +71,10 @@ export function SettingsTreeNav({
   onSelectSection,
   collapsed = false,
   onToggleCollapsed,
+  autoSelectFirstOnExpand = true,
+  expandedMap,
+  onExpandedMapChange,
+  onCloseDrawer,
 }: SettingsTreeNavProps) {
   const serverInfo = useNodeStore((s) => s.serverInfo);
 
@@ -85,18 +96,27 @@ export function SettingsTreeNav({
     return filterNodes(SETTINGS_TREE);
   }, [serverInfo]);
 
-  const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
+  const [localExpanded, setLocalExpanded] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
     for (const id of collectAncestorIds(SETTINGS_TREE, activeSection)) {
       init[id] = true;
     }
     return init;
   });
+  const expanded = expandedMap ?? localExpanded;
+  const updateExpanded = (updater: (prev: Record<string, boolean>) => Record<string, boolean>) => {
+    if (expandedMap && onExpandedMapChange) {
+      const next = updater(expandedMap);
+      if (next !== expandedMap) onExpandedMapChange(next);
+    } else {
+      setLocalExpanded(updater);
+    }
+  };
 
   useEffect(() => {
     const ancestors = collectAncestorIds(SETTINGS_TREE, activeSection);
     if (ancestors.length === 0) return;
-    setExpanded((prev) => {
+    updateExpanded((prev) => {
       let changed = false;
       const next = { ...prev };
       for (const id of ancestors) {
@@ -112,8 +132,8 @@ export function SettingsTreeNav({
   function handleNodeClick(node: SettingsTreeNode) {
     if (node.children && node.children.length > 0) {
       const willOpen = !expanded[node.id];
-      setExpanded((prev) => ({ ...prev, [node.id]: willOpen }));
-      if (willOpen && !containsSection(node, activeSection)) {
+      updateExpanded((prev) => ({ ...prev, [node.id]: willOpen }));
+      if (autoSelectFirstOnExpand && willOpen && !containsSection(node, activeSection)) {
         const first = findFirstSection(node);
         if (first) onSelectSection(first);
       }
@@ -236,6 +256,17 @@ export function SettingsTreeNav({
             className="mio-icon-btn mio-tactile flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
           >
             <AppIcons.ChevronLeft className="h-3.5 w-3.5" />
+          </button>
+        )}
+        {!onToggleCollapsed && onCloseDrawer && (
+          <button
+            type="button"
+            onClick={onCloseDrawer}
+            aria-label="关闭设置目录"
+            title="关闭设置目录"
+            className="mio-icon-btn mio-tactile flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+          >
+            <AppIcons.Close className="h-4 w-4" />
           </button>
         )}
       </div>

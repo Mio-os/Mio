@@ -44,9 +44,11 @@ Mio 三层正交外观架构（**骨相 `StyleKit` × 面料 `SurfacePack` × �
 
 ---
 
-## 3. 新增第二套 UI 风格接入步骤
+## 3. 多套 UI 风格落地与扩展步骤
 
-1. **Desktop / Web**：在 `desktop/src/designsystem/theme/kits/` 新增 `<style-id>.css`，在 `:root[data-style-kit="<style-id>"]` 内覆写 G1~G7 槽位（仅改 `--mio-density` 即可按比例联动全部 `--mio-space-*`），并在 `index.css` 引入、`styleKits.ts` 注册 `StyleKitDefinition` 即可；切风格由 `applyStyleKitToDocument()` 仅切 `data-style-kit` 属性完成，零内联覆写、零闪烁；`Popover` 动态读取 `--mio-radius-xl`，`Select` 动态读取 `--mio-popover-ideal-max-h`。
+目前已落盘 **Desktop 3 套**（`mio_fluid` / `mio_neumorphism` / `mio_liquid_glass`）与 **Android 4 套**（`mio_classic` / `mio_floating` / `mio_neumorphism` / `mio_liquid_glass`），完整光学 4 通道流水线与示例见 [optical-surface-and-stylekits.md](optical-surface-and-stylekits.md)。继续扩展新风格仅需：
+
+1. **Desktop / Web**：在 `desktop/src/designsystem/theme/kits/` 新增 `<style-id>.css`，在 `:root[data-style-kit="<style-id>"]` 内覆写 G1~G7 槽位（仅改 `--mio-density` 即可按比例联动全部 `--mio-space-*`），并在 `index.css` 引入、`styleKits.ts` 注册 `StyleKitDefinition` 即可；切风格由 `applyStyleKitToDocument()` 仅切 `data-style-kit` / `data-shell-variant` / `data-group-card` / `data-corner-curve` 属性完成，零内联覆写、零闪烁；`Popover` 动态读取 `--mio-radius-xl`，`Select` 动态读取 `--mio-popover-ideal-max-h`。
 2. **Android**：在 `MioStyleKits` 新增 `MioStyleKit` 预设对象，覆盖 `shapes` / `spacing` / `icons` / `controls` / `borders` 五个 `@Immutable` 块即可；`MioTheme` 通过 `LocalMioStyleKit`（`staticCompositionLocalOf`）向下派发，`toMaterialShapes()` 完整映射 `extraSmall`/`small`/`medium`/`large`，整树零多余重组切换。
 
 ---

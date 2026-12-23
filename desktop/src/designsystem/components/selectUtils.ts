@@ -90,12 +90,18 @@ export function computeSelectMenuCoords(
   naturalContentH: number,
   showSearch: boolean,
 ): SelectMenuCoords {
-  const vw = Math.max(window.innerWidth || 1024, 180);
-  const vh = Math.max(window.innerHeight || 768, 180);
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  const vpLeft = vv && vv.width > 0 ? vv.offsetLeft : 0;
+  const vpTop = vv && vv.height > 0 ? vv.offsetTop : 0;
+  const layoutVh = Math.max(window.innerHeight || 768, 180);
+  const vw = Math.max((vv && vv.width > 0 ? vv.width : window.innerWidth) || 1024, 180);
+  const vh = Math.max((vv && vv.height > 0 ? vv.height : layoutVh), 180);
   const width = Math.min(Math.max(triggerRect.width, minWidth), vw - VIEWPORT_EDGE_GAP_PX * 2);
 
+  const minLeft = vpLeft + VIEWPORT_EDGE_GAP_PX;
+  const maxRight = vpLeft + vw - VIEWPORT_EDGE_GAP_PX;
   const rawLeft = align === "right" ? triggerRect.right - width : triggerRect.left;
-  const left = Math.max(VIEWPORT_EDGE_GAP_PX, Math.min(rawLeft, vw - VIEWPORT_EDGE_GAP_PX - width));
+  const left = Math.max(minLeft, Math.min(rawLeft, maxRight - width));
 
   const rawIdeal =
     typeof document !== "undefined"
@@ -109,8 +115,10 @@ export function computeSelectMenuCoords(
   const chromeH = showSearch ? SEARCH_CHROME_H : PLAIN_CHROME_H;
   const idealTotalH = popoverMaxH + chromeH;
 
-  const spaceBelow = Math.max(0, vh - triggerRect.bottom - VIEWPORT_EDGE_GAP_PX - ANCHOR_GAP_PX);
-  const spaceAbove = Math.max(0, triggerRect.top - VIEWPORT_EDGE_GAP_PX - ANCHOR_GAP_PX);
+  const minTop = vpTop + VIEWPORT_EDGE_GAP_PX;
+  const maxBottom = vpTop + vh - VIEWPORT_EDGE_GAP_PX;
+  const spaceBelow = Math.max(0, maxBottom - triggerRect.bottom - ANCHOR_GAP_PX);
+  const spaceAbove = Math.max(0, triggerRect.top - minTop - ANCHOR_GAP_PX);
   const desiredH =
     naturalContentH > 0
       ? Math.min(naturalContentH + chromeH, idealTotalH)
@@ -121,9 +129,12 @@ export function computeSelectMenuCoords(
 
   if (openAbove) {
     // 向上展开直接锚定 bottom，彻底免疫首帧/旧 maxListHeight 误差，绝不遮盖触发器
-    const bottom = Math.max(VIEWPORT_EDGE_GAP_PX, vh - triggerRect.top + ANCHOR_GAP_PX);
+    const bottom = Math.max(
+      VIEWPORT_EDGE_GAP_PX + Math.max(0, layoutVh - (vpTop + vh)),
+      layoutVh - triggerRect.top + ANCHOR_GAP_PX,
+    );
     return { bottom, left, width, placement: "top", maxListHeight };
   }
-  const top = Math.max(VIEWPORT_EDGE_GAP_PX, triggerRect.bottom + ANCHOR_GAP_PX);
+  const top = Math.max(minTop, triggerRect.bottom + ANCHOR_GAP_PX);
   return { top, left, width, placement: "bottom", maxListHeight };
 }

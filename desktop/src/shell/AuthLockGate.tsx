@@ -252,11 +252,22 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
     }
   }
 
+  const preferAutoFocus =
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function" ||
+    !window.matchMedia("(pointer: coarse)").matches;
+
   return (
     <div className="mio-lock-stage" data-testid="auth-lock-screen">
       <LockScreenThemeBackdrop status={status} />
 
-      <div className="fixed right-4 top-4 z-20 flex items-center gap-2">
+      <div
+        style={{
+          top: "var(--mio-safe-top)",
+          right: "var(--mio-safe-right)",
+        }}
+        className="fixed z-20 flex items-center gap-2"
+      >
         <Surface
           as="button"
           type="button"
@@ -475,7 +486,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                     </label>
                     <TextInput
                       id="mio-lock-username"
-                      autoFocus
+                      autoFocus={preferAutoFocus}
                       autoComplete="username"
                       value={username}
                       disabled={submitting || lockedOut}

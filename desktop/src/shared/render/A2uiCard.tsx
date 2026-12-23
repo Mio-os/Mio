@@ -207,9 +207,9 @@ export const A2uiCard = memo(function A2uiCard({
         </button>
       </div>
 
-      <div className="p-3.5">
+      <div className="overflow-x-auto p-3.5">
         {surfaces.length > 0 ? (
-          <div className="flex flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-3">
             {surfaces.map((surface) => (
               <A2uiSurface key={surface.id} surface={surface} />
             ))}

@@ -201,17 +201,36 @@ async function playStreamingPcm(
   controller: AbortController,
   gen: number,
   onEnd?: () => void,
+  prewarmedCtx?: AudioContext | null,
 ): Promise<boolean> {
+  const abortStream = () => {
+    controller.abort();
+    void stream.cancel().catch(() => undefined);
+  };
   const AudioCtx =
     window.AudioContext ||
     (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  if (!AudioCtx) return false;
-  const ctx = new AudioCtx({ sampleRate: STREAM_PCM_RATE });
-  if (ctx.state === "suspended") {
-    await ctx.resume().catch(() => {});
+  if (!prewarmedCtx && !AudioCtx) {
+    abortStream();
+    return false;
   }
-  const reader = stream.getReader();
+  let ctx: AudioContext;
+  try {
+    ctx = prewarmedCtx ?? new AudioCtx({ sampleRate: STREAM_PCM_RATE });
+  } catch {
+    abortStream();
+    return false;
+  }
+  const closeCtx = () => {
+    void ctx.close().catch(() => undefined);
+  };
+  if (gen !== speechGen) {
+    closeCtx();
+    abortStream();
+    return false;
+  }
   const sources = new Set<AudioBufferSourceNode>();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let stopped = false;
   let scheduledAny = false;
   let streamFinished = false;
@@ -223,7 +242,11 @@ async function playStreamingPcm(
     stop: () => {
       stopped = true;
       controller.abort();
-      void reader.cancel().catch(() => {});
+      if (reader) {
+        void reader.cancel().catch(() => undefined);
+      } else {
+        void stream.cancel().catch(() => undefined);
+      }
       for (const s of sources) {
         try {
           s.stop();
@@ -232,14 +255,31 @@ async function playStreamingPcm(
         }
       }
       sources.clear();
-      void ctx.close().catch(() => {});
+      closeCtx();
     },
   };
+
+  if (ctx.state === "suspended") {
+    await ctx.resume().catch(() => undefined);
+  }
+  if (stopped || gen !== speechGen) {
+    closeCtx();
+    abortStream();
+    return false;
+  }
+  try {
+    reader = stream.getReader();
+  } catch {
+    closeCtx();
+    abortStream();
+    if (gen === speechGen) activeSpeech = null;
+    return false;
+  }
 
   try {
     while (!stopped && gen === speechGen) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done || stopped || gen !== speechGen) break;
       if (!value || value.byteLength === 0) continue;
       let bytes = value;
       if (leftoverByte !== null) {
@@ -277,9 +317,11 @@ async function playStreamingPcm(
       scheduledAny = true;
     }
     if (!scheduledAny) {
+      controller.abort();
+      void reader.cancel().catch(() => undefined);
+      closeCtx();
       if (gen === speechGen) {
         activeSpeech = null;
-        await ctx.close().catch(() => {});
       }
       return false;
     }
@@ -289,12 +331,17 @@ async function playStreamingPcm(
     }
     return true;
   } catch {
-    if (!scheduledAny && gen === speechGen) {
-      activeSpeech = null;
-      await ctx.close().catch(() => {});
+    controller.abort();
+    void reader.cancel().catch(() => undefined);
+    if (!scheduledAny) {
+      closeCtx();
+      if (gen === speechGen) {
+        activeSpeech = null;
+      }
       return false;
     }
     if (gen === speechGen) stopActiveSpeech();
+    else closeCtx();
     return scheduledAny;
   }
 }
@@ -321,11 +368,46 @@ export async function speakMessageText(
   stopActiveSpeech();
   const gen = speechGen;
   const prepController = new AbortController();
+
+  // 同步在用户点击手势栈内预热 AudioContext 与 Audio 实例，防止 iOS Safari 跨 await 自动播放拦截
+  let prewarmedCtx: AudioContext | null = null;
+  let prewarmedAudio: HTMLAudioElement | null = null;
+  if (typeof window !== "undefined") {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (AudioCtx) {
+      try {
+        prewarmedCtx = new AudioCtx({ sampleRate: STREAM_PCM_RATE });
+        if (prewarmedCtx.state === "suspended") {
+          void prewarmedCtx.resume().catch(() => undefined);
+        }
+      } catch {
+        prewarmedCtx = null;
+      }
+    }
+    if (typeof Audio !== "undefined") {
+      try {
+        prewarmedAudio = new Audio();
+        prewarmedAudio.preload = "auto";
+      } catch {
+        prewarmedAudio = null;
+      }
+    }
+  }
+  const disposeUnusedPrewarm = () => {
+    if (prewarmedCtx) {
+      const ctx = prewarmedCtx;
+      prewarmedCtx = null;
+      void ctx.close().catch(() => undefined);
+    }
+  };
   const registerPrepHandle = () => {
     activeSpeech = {
       onEnd: notifyEndOnce,
       stop: () => {
         prepController.abort();
+        disposeUnusedPrewarm();
       },
     };
   };
@@ -336,11 +418,13 @@ export async function speakMessageText(
   try {
     const profiles = await client.listVoiceProfiles();
     if (gen !== speechGen) {
+      disposeUnusedPrewarm();
       notifyEndOnce();
       return;
     }
     const tts = profiles.find((p) => p.kind === "TTS" && p.enabled);
     if (!tts) {
+      disposeUnusedPrewarm();
       throw new Error("尚未启用语音合成（TTS）渠道，请先在「设置 → 提供商 → 语音合成」中配置并启用。");
     }
     const protocol = tts.protocol || "OpenAICompat";
@@ -362,18 +446,22 @@ export async function speakMessageText(
         stop: () => {
           prepController.abort();
           controller.abort();
+          disposeUnusedPrewarm();
         },
       };
       try {
         const stream = await client.streamTtsPcm(req, controller.signal);
         if (gen !== speechGen) {
           controller.abort();
-          if (stream) void stream.cancel().catch(() => {});
+          disposeUnusedPrewarm();
+          if (stream) void stream.cancel().catch(() => undefined);
           notifyEndOnce();
           return;
         }
         if (stream) {
-          const played = await playStreamingPcm(stream, controller, gen, notifyEndOnce);
+          const ctxToUse = prewarmedCtx;
+          prewarmedCtx = null;
+          const played = await playStreamingPcm(stream, controller, gen, notifyEndOnce, ctxToUse);
           if (played) {
             handedOffToPlayback = true;
             return;
@@ -386,6 +474,7 @@ export async function speakMessageText(
         }
       } catch {
         if (gen !== speechGen) {
+          disposeUnusedPrewarm();
           notifyEndOnce();
           return;
         }
@@ -394,6 +483,7 @@ export async function speakMessageText(
       }
     }
 
+    disposeUnusedPrewarm();
     const blob = await client.synthesizeTts(req);
     if (gen !== speechGen) {
       notifyEndOnce();
@@ -403,7 +493,8 @@ export async function speakMessageText(
     const typedBlob =
       blob.type && blob.type !== "application/octet-stream" ? blob : new Blob([blob], { type: mime });
     const url = URL.createObjectURL(typedBlob);
-    const audio = new Audio(url);
+    const audio = prewarmedAudio ?? new Audio();
+    audio.src = url;
     activeSpeech = {
       onEnd: notifyEndOnce,
       stop: () => {
@@ -429,6 +520,7 @@ export async function speakMessageText(
       throw err;
     }
   } catch (err) {
+    disposeUnusedPrewarm();
     if (!playStartFailed && gen !== speechGen) {
       notifyEndOnce();
       return;

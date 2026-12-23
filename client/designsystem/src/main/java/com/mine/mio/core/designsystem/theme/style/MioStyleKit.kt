@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -14,7 +15,7 @@ import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipes
 
 // 全局界面骨相（StyleKit · 三层正交架构第 1 层：骨相 × 面料 × 色彩，与桌面端 styleKits.ts 契约同构）：
-// 骨相完整接管页面骨架形态（经典折叠顶栏 vs 透明悬浮大标题）、圆角/分组几何与 13 槽空间拓扑（投影 + 透光权限）。
+// 骨相完整接管页面骨架形态（经典折叠顶栏 vs 透明悬浮大标题）、圆角/分组几何与 14 槽空间拓扑（投影 + 透光权限）。
 
 enum class MioPageChrome {
     /** 经典折叠顶栏骨架 */
@@ -34,8 +35,27 @@ enum class SurfaceTranslucency {
 
 enum class SurfaceElevation(val dp: Float) {
     None(0f),
+    Inset(0f),
+    Card(0f),
+    Pill(0f),
     Raised(3f),
     FloatingBar(6f),
+}
+
+enum class GroupCardVariant {
+    /** 经典 2dp 拼缝分段卡片 */
+    Split,
+
+    /** 纯新拟态整壳外凸卡 + 2dp 双线物理蚀刻凹缝 */
+    SingleEtched,
+
+    /** iOS Inset Grouped 清爽整壳卡 + 16dp 缩进 0.5dp 发丝线 */
+    SingleHairlineInset,
+}
+
+enum class CornerCurve {
+    Circular,
+    Squircle,
 }
 
 @Immutable
@@ -53,7 +73,15 @@ data class MioStyleShapes(
     val groupOuterCorner: Dp,
     val groupInnerCorner: Dp,
     val groupItemSpacing: Dp,
+    val bubbleTailCorner: Dp = 6.dp,
+    val groupCardVariant: GroupCardVariant = GroupCardVariant.Split,
+    val cornerCurve: CornerCurve = CornerCurve.Circular,
 ) {
+    fun shapeFor(radius: Dp): Shape = when (cornerCurve) {
+        CornerCurve.Circular -> RoundedCornerShape(radius)
+        CornerCurve.Squircle -> ContinuousRoundedCornerShape(radius)
+    }
+
     /** 映射到 Material 3 Shapes；`extraSmall` 显式透传 `xsCorner`，与 `MaterialTheme.mioShapes.xsCorner` 同源 */
     fun toMaterialShapes(): Shapes = Shapes(
         extraSmall = RoundedCornerShape(xsCorner),
@@ -148,6 +176,67 @@ private val DefaultSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
     SurfaceSlot.BottomBar to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
     SurfaceSlot.FoldedBox to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Full),
     SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Pill to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Full),
+)
+
+private val NeumorphismSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
+    SurfaceSlot.AssistantBubble to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.UserBubble to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Composer to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Thinking to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Summary to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.CodeBlock to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Details to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ImageBlock to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.SnackbarSuccess to SurfaceSlotTopology(SurfaceElevation.Raised, SurfaceTranslucency.Opaque),
+    SurfaceSlot.SnackbarError to SurfaceSlotTopology(SurfaceElevation.Raised, SurfaceTranslucency.Opaque),
+    SurfaceSlot.BottomBar to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
+    SurfaceSlot.FoldedBox to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Pill to SurfaceSlotTopology(SurfaceElevation.Pill, SurfaceTranslucency.Opaque),
+)
+
+private val LiquidGlassSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
+    SurfaceSlot.AssistantBubble to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.UserBubble to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Composer to SurfaceSlotTopology(SurfaceElevation.Pill, SurfaceTranslucency.Full),
+    SurfaceSlot.Thinking to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Summary to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.CodeBlock to SurfaceSlotTopology(SurfaceElevation.Inset, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Details to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.ImageBlock to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.SnackbarSuccess to SurfaceSlotTopology(SurfaceElevation.Raised, SurfaceTranslucency.Opaque),
+    SurfaceSlot.SnackbarError to SurfaceSlotTopology(SurfaceElevation.Raised, SurfaceTranslucency.Opaque),
+    SurfaceSlot.BottomBar to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Full),
+    SurfaceSlot.FoldedBox to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
+    SurfaceSlot.FoldedBoxDialog to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Opaque),
+    SurfaceSlot.Pill to SurfaceSlotTopology(SurfaceElevation.Pill, SurfaceTranslucency.Full),
+)
+
+private val NeumorphismShapes = MioStyleShapes(
+    xsCorner = 10.dp,
+    smallCorner = 12.dp,
+    mediumCorner = 15.dp,
+    largeCorner = 18.dp,
+    groupOuterCorner = 18.dp,
+    groupInnerCorner = 14.dp,
+    groupItemSpacing = 12.dp,
+    bubbleTailCorner = 11.dp,
+    groupCardVariant = GroupCardVariant.SingleEtched,
+    cornerCurve = CornerCurve.Circular,
+)
+
+private val LiquidGlassShapes = MioStyleShapes(
+    xsCorner = 6.dp,
+    smallCorner = 10.dp,
+    mediumCorner = 13.dp,
+    largeCorner = 16.dp,
+    groupOuterCorner = 13.dp,
+    groupInnerCorner = 4.dp,
+    groupItemSpacing = 2.dp,
+    bubbleTailCorner = 6.dp,
+    groupCardVariant = GroupCardVariant.SingleHairlineInset,
+    cornerCurve = CornerCurve.Squircle,
 )
 
 private val DefaultShapes = MioStyleShapes(
@@ -162,12 +251,20 @@ private val DefaultShapes = MioStyleShapes(
 object MioStyleKits {
     const val ID_CLASSIC: String = EffectSettings.DEFAULT_STYLE_KIT_ID
     const val ID_FLOATING: String = EffectSettings.FLOATING_STYLE_KIT_ID
+    const val ID_NEUMORPHISM: String = EffectSettings.NEUMORPHISM_STYLE_KIT_ID
+    const val ID_LIQUID_GLASS: String = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID
     const val DEFAULT_ID: String = ID_CLASSIC
 
     private val AllSurfaceKinds = listOf(
         SurfaceBaseKind.Solid,
         SurfaceBaseKind.Grain,
         SurfaceBaseKind.Glass,
+    )
+
+    private val LiquidGlassSurfaceKinds = listOf(
+        SurfaceBaseKind.LiquidGlass,
+        SurfaceBaseKind.Glass,
+        SurfaceBaseKind.Solid,
     )
 
     val Classic: MioStyleKit = MioStyleKit(
@@ -196,9 +293,36 @@ object MioStyleKits {
         slotTopology = DefaultSlotTopology,
     )
 
+    val Neumorphism: MioStyleKit = MioStyleKit(
+        id = ID_NEUMORPHISM,
+        label = "纯新拟态",
+        description = "同色一体哑光母板、双影微浮雕、2dp 蚀刻缝与柔和尾角",
+        pageChrome = MioPageChrome.Classic,
+        shapes = NeumorphismShapes,
+        spacing = MioStyleSpacing(pageSideInset = 16.dp),
+        surfaceCapabilities = MioStyleSurfaceCapabilities(
+            defaultPresetId = SurfacePackRecipes.ID_NEUMORPHISM,
+            supportedKinds = listOf(SurfaceBaseKind.Monolith),
+        ),
+        slotTopology = NeumorphismSlotTopology,
+    )
+
+    val LiquidGlass: MioStyleKit = MioStyleKit(
+        id = ID_LIQUID_GLASS,
+        label = "iOS 液态玻璃",
+        description = "无色水晶折射悬浮栏、超椭圆连续圆角与 0.5dp 发丝分组",
+        pageChrome = MioPageChrome.Floating,
+        shapes = LiquidGlassShapes,
+        surfaceCapabilities = MioStyleSurfaceCapabilities(
+            defaultPresetId = SurfacePackRecipes.ID_LIQUID_GLASS,
+            supportedKinds = LiquidGlassSurfaceKinds,
+        ),
+        slotTopology = LiquidGlassSlotTopology,
+    )
+
     val Default: MioStyleKit = Classic
 
-    val builtIn: List<MioStyleKit> = listOf(Classic, Floating)
+    val builtIn: List<MioStyleKit> = listOf(Classic, Floating, Neumorphism, LiquidGlass)
 
     fun resolve(id: String = DEFAULT_ID): MioStyleKit =
         builtIn.firstOrNull { it.id == id } ?: Default

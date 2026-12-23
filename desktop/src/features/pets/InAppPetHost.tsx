@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AppIcons, IconButton, Z_CLASS, Surface } from "@/designsystem";
+import { AppIcons, IconButton, pushEscapeHandler, Z_CLASS, Surface } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 import { PetBehaviorEngine, type PetBehaviorSnapshot } from "./core/petBehaviorEngine";
@@ -52,6 +52,21 @@ export function InAppPetHost() {
   const clipStartRef = useRef(performance.now());
   const lastClipRef = useRef<PetClipId>("idle");
   const posInitializedRef = useRef(false);
+  const lastLongPressAtRef = useRef(-Infinity);
+  const [isTouchDevice, setIsTouchDevice] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(pointer: coarse)");
+    const sync = () => setIsTouchDevice(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const [snap, setSnap] = useState<PetBehaviorSnapshot>(() => engineRef.current!.snapshot());
   const [menuOpen, setMenuOpen] = useState(false);
@@ -82,17 +97,28 @@ export function InAppPetHost() {
   const visible = runtime.showInApp;
   const pack = pet.loadedPack;
 
-  // 隐藏或卸载时立即清理长按定时器与拖拽引用，防止晚到回调触发幽灵菜单
+  // 隐藏、切包或卸载时立即清理长按定时器/拖拽并平稳结束引擎 drag 态，防止指针死锁或幽灵浮卡
   useEffect(() => {
     const clearDrag = () => {
-      if (dragRef.current?.longPressTimer != null) {
-        window.clearTimeout(dragRef.current.longPressTimer);
-      }
+      const d = dragRef.current;
+      if (!d) return;
+      if (d.longPressTimer != null) window.clearTimeout(d.longPressTimer);
       dragRef.current = null;
+      if (d.moved && engineRef.current) {
+        engineRef.current.endDrag(0, 0, performance.now());
+        const latest = engineRef.current.snapshot();
+        savePetPos(latest.x, latest.y);
+      }
     };
-    if (!visible) clearDrag();
+    if (!visible || !pack) {
+      clearDrag();
+      setMenuOpen(false);
+      setActionsOpen(false);
+      setQuickInputOpen(false);
+      setTaskCardOpen(false);
+    }
     return clearDrag;
-  }, [visible]);
+  }, [visible, pack]);
 
   // 首次运行自动加载动画包
   useEffect(() => {
@@ -115,6 +141,7 @@ export function InAppPetHost() {
       engineRef.current?.configure({
         viewW: w,
         viewH: h,
+        bottomSafePx: w < 768 ? 78 : 0,
         size: pet.sizePx,
         autoRoam: pet.autoRoam,
         hasClimbClip,
@@ -144,10 +171,10 @@ export function InAppPetHost() {
     );
   }, [visible, runtime.signal]);
 
-  // 点外部或按 Escape 自动收起快捷菜单、动作条、快捷输入与任务浮卡
+  // 点外部或按 Escape 自动收起快捷菜单、动作条、快捷输入与任务浮卡（接入全局 LIFO escapeStack 防误停生成）
   useEffect(() => {
     const anyOpen = menuOpen || actionsOpen || quickInputOpen || taskCardOpen;
-    if (!anyOpen) return;
+    if (!visible || !pack || !anyOpen) return;
     const closeAll = () => {
       setMenuOpen(false);
       setActionsOpen(false);
@@ -160,22 +187,21 @@ export function InAppPetHost() {
       }
       closeAll();
     };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") {
-        closeAll();
-      }
-    };
+    const popEscape = pushEscapeHandler(closeAll);
     window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
+      popEscape();
     };
-  }, [menuOpen, actionsOpen, quickInputOpen, taskCardOpen]);
+  }, [visible, pack, menuOpen, actionsOpen, quickInputOpen, taskCardOpen]);
 
-  // 像素级透明区穿透：默认 pointer-events-none，仅当鼠标落入角色非透明像素（alpha ≥ 28）或拖拽中才启用命中
+  // 像素级透明区穿透：桌面鼠标走 pointermove 动态按 alpha>=28 命中；触屏无悬停事件直接保持可点并防滚动劫持
   useEffect(() => {
     if (!visible || !pack) return;
+    if (isTouchDevice) {
+      if (canvasRef.current) canvasRef.current.style.pointerEvents = "auto";
+      return;
+    }
     const setCanvasInteractive = (active: boolean) => {
       const target = active ? "auto" : "none";
       if (canvasRef.current && canvasRef.current.style.pointerEvents !== target) {
@@ -212,8 +238,12 @@ export function InAppPetHost() {
         setCanvasInteractive(true);
         return;
       }
-      const alpha = ctx.getImageData(px, py, 1, 1).data[3];
-      setCanvasInteractive(alpha >= ALPHA_HIT_THRESHOLD);
+      try {
+        const alpha = ctx.getImageData(px, py, 1, 1).data[3];
+        setCanvasInteractive(alpha >= ALPHA_HIT_THRESHOLD);
+      } catch {
+        setCanvasInteractive(true);
+      }
     };
 
     const onLeave = () => {
@@ -226,7 +256,7 @@ export function InAppPetHost() {
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("blur", onLeave);
     };
-  }, [visible, pack]);
+  }, [visible, pack, isTouchDevice]);
 
   // 主 60fps 物理 + 精灵帧循环（直接驱动 DOM transform + canvas 绘帧 + 挤压形变）
   useEffect(() => {
@@ -321,20 +351,22 @@ export function InAppPetHost() {
     if (px < 0 || py < 0 || px >= canvas.width || py >= canvas.height) return false;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return true;
-    return ctx.getImageData(px, py, 1, 1).data[3] >= ALPHA_HIT_THRESHOLD;
+    try {
+      return ctx.getImageData(px, py, 1, 1).data[3] >= ALPHA_HIT_THRESHOLD;
+    } catch {
+      return true;
+    }
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
-    if (e.button !== 0) return;
-    if (!isOpaquePixel(e)) return;
-    if (dragRef.current?.longPressTimer != null) {
-      window.clearTimeout(dragRef.current.longPressTimer);
-    }
+    if (e.button !== 0 || !e.isPrimary || dragRef.current) return;
+    if (e.pointerType !== "touch" && !isOpaquePixel(e)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const cur = engineRef.current!.snapshot();
     const timer = window.setTimeout(() => {
       if (dragRef.current && !dragRef.current.moved) {
         dragRef.current.longPressed = true;
+        lastLongPressAtRef.current = performance.now();
         setSnap(engineRef.current!.snapshot());
         setMenuOpen(true);
         setActionsOpen(false);
@@ -406,6 +438,19 @@ export function InAppPetHost() {
     }
   }
 
+  function handlePointerCancel(e: React.PointerEvent<HTMLCanvasElement>) {
+    const d = dragRef.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (d.longPressTimer != null) window.clearTimeout(d.longPressTimer);
+    dragRef.current = null;
+    if (d.moved && engineRef.current) {
+      engineRef.current.endDrag(0, 0, performance.now());
+      const latest = engineRef.current.snapshot();
+      savePetPos(latest.x, latest.y);
+      setSnap(latest);
+    }
+  }
+
   const declaredClips = pack.declaredClips ?? (Object.keys(pack.clips) as PetClipId[]);
   const availableClips = PET_CLIP_ORDER.filter((id) => declaredClips.includes(id));
   const {
@@ -414,7 +459,10 @@ export function InAppPetHost() {
     actions: actionsPos,
     quickInput: quickInputPos,
     taskCard: taskCardPos,
-  } = computeAllPetPopupPlacements(snap.x, snap.y, pet.sizePx, viewSize.w, viewSize.h);
+  } = computeAllPetPopupPlacements(snap.x, snap.y, pet.sizePx, viewSize.w, viewSize.h, {
+    topSafePx: viewSize.w < 768 ? 56 : 12,
+    bottomSafePx: viewSize.w < 768 ? 84 : 12,
+  });
 
   return (
     <div className={`pointer-events-none fixed inset-0 ${Z_CLASS.pet} overflow-hidden`}>
@@ -450,23 +498,25 @@ export function InAppPetHost() {
           </Surface>
         )}
 
-        {/* 小宠精灵画布：默认 pointer-events-none，仅在非透明像素处由 pointermove 动态激活 */}
+        {/* 小宠精灵画布：桌面按像素透明度动态穿透，触屏直接可点/可拖且禁用原生滚动劫持 */}
         <canvas
           ref={canvasRef}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
+          onPointerCancel={handlePointerCancel}
+          onLostPointerCapture={handlePointerCancel}
           onContextMenu={(e) => {
             e.preventDefault();
+            if (performance.now() - lastLongPressAtRef.current < 800) return;
             setSnap(engineRef.current!.snapshot());
             setMenuOpen((v) => !v);
             setActionsOpen(false);
             setQuickInputOpen(false);
             setTaskCardOpen(false);
           }}
-          style={{ width: pet.sizePx, height: pet.sizePx, pointerEvents: "none" }}
-          className="cursor-grab select-none active:cursor-grabbing"
+          style={{ width: pet.sizePx, height: pet.sizePx, pointerEvents: isTouchDevice ? "auto" : "none" }}
+          className="cursor-grab touch-none select-none active:cursor-grabbing"
         />
 
         {/* 单行紧凑快捷胶囊（4 键：快捷输入 / 点播动作 / 前往工作区 / 休眠伙伴） */}
@@ -475,48 +525,18 @@ export function InAppPetHost() {
             style={{ left: capsulePos.left, top: capsulePos.top }}
             slot="float" className="pointer-events-auto absolute flex items-center gap-0.5 rounded-full p-1"
           >
-            <IconButton
-              label="快捷输入"
-              size="sm"
-              onClick={() => {
-                setMenuOpen(false);
-                setActionsOpen(false);
-                setTaskCardOpen(false);
-                setQuickInputOpen(true);
-              }}
-              className="rounded-full"
-            >
+            <IconButton label="快捷输入" size="sm" className="rounded-full" onClick={() => {
+              setMenuOpen(false); setActionsOpen(false); setTaskCardOpen(false); setQuickInputOpen(true);
+            }}>
               <AppIcons.Chat className="h-4 w-4" />
             </IconButton>
-            <IconButton
-              label="点播动作"
-              size="sm"
-              onClick={() => setActionsOpen((v) => !v)}
-              className="rounded-full"
-            >
+            <IconButton label="点播动作" size="sm" className="rounded-full" onClick={() => setActionsOpen((v) => !v)}>
               <AppIcons.Pets className="h-4 w-4" />
             </IconButton>
-            <IconButton
-              label="前往绑定工作"
-              size="sm"
-              onClick={() => {
-                setMenuOpen(false);
-                runtime.openBoundChat();
-              }}
-              className="rounded-full"
-            >
+            <IconButton label="前往绑定工作" size="sm" className="rounded-full" onClick={() => { setMenuOpen(false); runtime.openBoundChat(); }}>
               <AppIcons.Work className="h-4 w-4" />
             </IconButton>
-            <IconButton
-              label="休眠伙伴"
-              size="sm"
-              danger
-              onClick={() => {
-                setMenuOpen(false);
-                pet.updateSettings({ running: false });
-              }}
-              className="rounded-full"
-            >
+            <IconButton label="休眠伙伴" size="sm" danger className="rounded-full" onClick={() => { setMenuOpen(false); pet.updateSettings({ running: false }); }}>
               <AppIcons.Close className="h-4 w-4" />
             </IconButton>
           </Surface>

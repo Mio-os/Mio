@@ -21,6 +21,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
@@ -167,6 +168,21 @@ private fun SettingsBackgroundScreenContent(
         title = stringResource(R.string.settings_item_background),
         onBack = onBack,
     ) {
+        if (LocalSurfaceEngine.current.isMonolith) {
+            CardGroup {
+                item(
+                    headlineContent = {
+                        Text(text = "纯新拟态已暂挂背景显示")
+                    },
+                    supportingContent = {
+                        Text(
+                            text = "为保持同色哑光压模质感，当前画布锁定母板底色；已保存的云端与本机壁纸完好保留，切回其他 UI 风格后自动恢复。",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+            }
+        }
         BackgroundSourcePolicyGroup(
             followNode = settings.followNodeBackground,
             onToggleFollowNode = onFollowNodeToggle,

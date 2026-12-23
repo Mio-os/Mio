@@ -230,7 +230,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
       <StatusBanner error={error} notice={notice} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <div className="flex h-[380px] flex-col rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35">
+        <div className="flex h-[240px] flex-col rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 lg:h-[380px]">
           <div className="flex items-center justify-between gap-1 border-b border-[var(--mio-border)]/60 px-2.5 py-2">
             <div className="flex min-w-0 items-center gap-1">
               {dirPath && (
@@ -290,7 +290,10 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                 onChange={(e) => setCreatingName(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") void handleCreateEntry();
-                  if (e.key === "Escape") setCreatingKind(null);
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setCreatingKind(null);
+                  }
                 }}
                 placeholder={creatingKind === "folder" ? "目录名" : "如 notes.md"}
                 className="h-7 min-w-0 flex-1 px-2 text-mio-xs"
@@ -361,9 +364,9 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                             e.stopPropagation();
                             setDeleteTarget(entry);
                           }}
-                          className="!h-5 !w-5 opacity-70 group-hover:opacity-100"
+                          className="h-7 w-7 opacity-75 group-hover:opacity-100"
                         >
-                          <AppIcons.Delete className="h-3 w-3" />
+                          <AppIcons.Delete className="h-3.5 w-3.5" />
                         </IconButton>
                       )}
                     </div>
@@ -374,7 +377,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
           </div>
         </div>
 
-        <div className="flex h-[380px] flex-col gap-2">
+        <div className="flex h-[280px] flex-col gap-2 lg:h-[380px]">
           <div className="flex items-center justify-between gap-2 text-mio-xs text-[var(--mio-text-muted)]">
             <span className="truncate font-mono">{selectedFile}</span>
             <Button

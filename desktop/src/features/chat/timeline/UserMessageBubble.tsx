@@ -95,7 +95,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
   return (
     <div className="group flex flex-col items-end gap-1 py-2.5">
       <div className="flex max-w-[82%] items-start gap-2.5">
-        <div className="flex flex-col items-end gap-1.5">
+        <div className="flex min-w-0 max-w-full flex-col items-end gap-1.5">
           {attachmentParts.length > 0 && (
             <div className="flex flex-wrap justify-end gap-2">
               {attachmentParts.map((part, idx) =>
@@ -113,7 +113,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
           )}
 
           {editing ? (
-            <Surface slot="float" className="flex w-[min(480px,72vw)] flex-col gap-2 rounded-mio-lg p-3">
+            <Surface slot="float" className="flex w-[min(480px,72vw)] max-w-full flex-col gap-2 rounded-mio-lg p-3">
               <TextArea
                 autoFocus
                 rows={3}
@@ -121,7 +121,10 @@ export const UserMessageBubble = memo(function UserMessageBubble({
                 disabled={savingEdit}
                 onChange={(e) => setEditDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Escape") setEditing(false);
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setEditing(false);
+                  }
                   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                     e.preventDefault();
                     void commitEdit();
@@ -188,9 +191,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
         {!editing && (
           <div
             className={`flex items-center gap-0.5 ${
-              alwaysShowActions
-                ? "opacity-100"
-                : "opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100"
+              alwaysShowActions ? "opacity-100" : "mio-hover-reveal"
             }`}
           >
             {copyableText && (

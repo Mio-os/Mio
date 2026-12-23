@@ -20,6 +20,7 @@ import { useNodeStore } from "@/store/nodeStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import {
   A2uiCard,
+  copyTextToClipboard,
   MarkdownRenderer,
   NodeFilePreviewModal,
   speakMessageText,
@@ -143,9 +144,14 @@ export const MessageBubble = memo(function MessageBubble({
 
   const handleCopy = useCallback(() => {
     if (!copyableText) return;
-    void navigator.clipboard.writeText(copyableText).catch(() => {});
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1400);
+    void copyTextToClipboard(copyableText).then((ok) => {
+      if (ok) {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1400);
+      } else {
+        showToast("当前环境不支持自动复制，请长按正文手动复制", "error");
+      }
+    });
   }, [copyableText]);
 
   const handleRequestRegenerate = useCallback(() => {
@@ -486,7 +492,7 @@ export const MessageBubble = memo(function MessageBubble({
             </Surface>
           )}
 
-          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+          <div className="mio-hover-reveal flex items-center gap-0.5">
             {copyableText && (
               <IconButton label={copied ? "已复制" : "复制正文"} size="sm" onClick={handleCopy}>
                 {copied ? (

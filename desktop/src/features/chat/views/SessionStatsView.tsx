@@ -254,7 +254,8 @@ export function SessionStatsView({
           {summary.toolRows.length === 0 ? (
             <EmptyState label="当前会话尚未触发工具调用" className="py-8" />
           ) : (
-            <div className="flex flex-col gap-2">
+            <div className="mio-scroll-hidden overflow-x-auto">
+            <div className="flex min-w-[528px] flex-col gap-2">
               {summary.toolRows.map((row) => {
                 const ratio =
                   summary.totalToolCalls > 0 ? (row.calls / summary.totalToolCalls) * 100 : 0;
@@ -293,6 +294,7 @@ export function SessionStatsView({
                   </div>
                 );
               })}
+            </div>
             </div>
           )}
         </EntityCard>

@@ -35,6 +35,7 @@ import { useAutoResizeTextarea } from "./useAutoResizeTextarea";
 
 interface ComposerBarProps {
   activeSessionId?: string | null;
+  visible?: boolean;
   subagentTitleMap?: Record<string, string>;
   models: ModelInfo[];
   selectedModelId: string;
@@ -71,6 +72,7 @@ interface ComposerBarProps {
  */
 export function ComposerBar({
   activeSessionId = null,
+  visible = true,
   subagentTitleMap = {},
   models,
   selectedModelId,
@@ -128,6 +130,13 @@ export function ComposerBar({
     setAttachMenuOpen(false);
     setInAppModalOpen(false);
   }, [activeNodeId]);
+
+  useEffect(() => {
+    if (visible) return;
+    setModelPopoverOpen(false);
+    setAttachMenuOpen(false);
+    setInAppModalOpen(false);
+  }, [visible]);
 
   useEffect(() => {
     const el = wrapperRef.current;
@@ -319,6 +328,7 @@ export function ComposerBar({
     >
       {onStopAndSendPending && onPromotePending && onDeletePending && (
         <ChatStatusStrip
+          visible={visible}
           generating={generating}
           hasLiveParts={hasLiveParts}
           liveView={liveView}
@@ -342,7 +352,11 @@ export function ComposerBar({
         />
       )}
 
-      <Surface slot="float" className="pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-mio-xl p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25">
+      <Surface
+        data-chat-composer="true"
+        slot="float"
+        className="pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-mio-xl p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25"
+      >
         {(attachments.length > 0 || uploadingCount > 0) && (
           <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
             {attachments.map((att) => (
@@ -376,9 +390,9 @@ export function ComposerBar({
                   type="button"
                   aria-label={`移除 ${att.name}`}
                   onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                  className="mio-tactile ml-0.5 inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                  className="mio-tactile ml-0.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
                 >
-                  <AppIcons.Close className="h-3 w-3" />
+                  <AppIcons.Close className="h-3.5 w-3.5" />
                 </button>
               </Surface>
             ))}
@@ -393,19 +407,40 @@ export function ComposerBar({
 
         <textarea
           ref={textareaRef}
+          data-chat-composer="true"
           rows={1}
           value={draft}
           disabled={disabled}
+          enterKeyHint={
+            typeof window !== "undefined" &&
+            typeof window.matchMedia === "function" &&
+            window.matchMedia("(pointer: coarse)").matches
+              ? "enter"
+              : "send"
+          }
           onChange={(e) => setDraft(e.target.value)}
           onPaste={handlePaste}
           onKeyDown={(e) => {
+            const isTouchSoftKeyboard =
+              typeof window !== "undefined" &&
+              typeof window.matchMedia === "function" &&
+              window.matchMedia("(pointer: coarse)").matches;
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (isTouchSoftKeyboard) return;
               e.preventDefault();
               void submit();
             }
           }}
-          placeholder={generating ? "生成中，输入可排队插话…" : "输入消息…（支持粘贴图片）"}
-          className="max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-mio-md leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
+          placeholder={
+            generating
+              ? "生成中，输入可排队插话…"
+              : typeof window !== "undefined" &&
+                  typeof window.matchMedia === "function" &&
+                  window.matchMedia("(pointer: coarse)").matches
+                ? "输入消息…"
+                : "输入消息…（支持粘贴图片）"
+          }
+          className="mio-chat-composer-input max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-mio-md leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
         />
 
         <input
@@ -433,26 +468,36 @@ export function ComposerBar({
         />
 
         <div className="mt-2.5 flex select-none items-center justify-between gap-3">
-          {/* 左侧：干净的模型切换入口（品牌彩色图标裸显、无图标时仅单层浅色圆形首字） */}
+          {/* 左侧：干净的模型切换入口（未选模型回退提供商模型矢量图标，已选则优先裸显品牌 SVG、无图标时单层浅色圆形首字） */}
           <div className="relative flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setModelPopoverOpen((v) => !v)}
-              data-model-trigger-mode={hasModelBrandAsset ? "bare-brand" : "single-fallback"}
+              data-model-trigger-mode={
+                !activeModel
+                  ? "unselected-icon"
+                  : hasModelBrandAsset
+                    ? "bare-brand"
+                    : "single-fallback"
+              }
               aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
               title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
               className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors ${
-                hasModelBrandAsset
+                !activeModel || hasModelBrandAsset
                   ? "mio-icon-btn text-[var(--mio-text)]"
                   : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
               }`}
             >
-              <ModelBrandIcon
-                wireId={activeModel?.wireId}
-                name={activeModel?.name}
-                bareFallback
-                className={hasModelBrandAsset ? "h-[24px] w-[24px]" : "h-[22px] w-[22px]"}
-              />
+              {!activeModel ? (
+                <AppIcons.Model className="h-[22px] w-[22px]" />
+              ) : (
+                <ModelBrandIcon
+                  wireId={activeModel.wireId}
+                  name={activeModel.name}
+                  bareFallback
+                  className={hasModelBrandAsset ? "h-[24px] w-[24px]" : "h-[22px] w-[22px]"}
+                />
+              )}
             </button>
 
             <ComposerModelPopover

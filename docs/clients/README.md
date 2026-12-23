@@ -19,5 +19,6 @@ Mio 的全部前端外壳（Android Jetpack Compose、Windows/macOS/Linux Tauri 
 | [android-appearance-and-platform.md](android-appearance-and-platform.md) | **Android 视觉玻璃管线、共享编辑器、浏览器/设备/桌宠** | `client/designsystem` 3 层正交主题与 **3 模玻璃 GPU 管线**（`PassthroughTint` / `PreBlurredImage` / `Dynamic`）+ `MotionPhotoReader`、`client/editor` 间隙缓冲、`client/comfyeditor` 节点画布、`BrowserBridge` 双世界、`VirtualDisplay` Root `app_process` IPC、`PetBehaviorEngine` 8 态与悬浮窗 |
 | [desktop-shell-and-stores.md](desktop-shell-and-stores.md) | **Desktop / Web 壳、Tauri 原生宿主与 12 个 Zustand Store** | Tauri 10 个 IPC 命令与主窗/桌宠窗 ACL、便携模式、Sidecar 握手与当前崩溃/孤儿缺口、12 个 Store（含 `creationStore`）多节点隔离与 `epochGuard`/`useClientScope`、Web 锁屏鉴权与 `?all=1` 线协议 Bug |
 | [stylekit-dimension-slots.md](stylekit-dimension-slots.md) | **双端 UI 风格尺寸槽位契约与四层归属标准** | 风格可替换几何槽位（G1~G7：`kits/<id>.css` + `@theme inline` / Android `LocalMioStyleKit` 五组 `@Immutable` 块）、系统硬底线护栏（44px 触控/安全区/弹层 `min()`）、组件私有 `--_xxx`/`private val` 与双端尺寸门禁 |
+| [optical-surface-and-stylekits.md](optical-surface-and-stylekits.md) | **4 通道光学底座与多风格 StyleKit 接入示例指南** | 双端共用 4 通道光学流水线（外影 / 填充模糊 / 内影 / 方向微边）、纯新拟态（`mio_neumorphism`）与 iOS 液态玻璃（`mio_liquid_glass`）契约示例及分阶段落盘档案 |
 
 > 工具卡片（10 态）、Diff、媒体卡、审批/钩子/追问弹窗、A2UI、MCP Apps 与 Plugin UI 沙盒的跨端契约集中在 [docs/tools/external-and-ui.md](../tools/external-and-ui.md)。

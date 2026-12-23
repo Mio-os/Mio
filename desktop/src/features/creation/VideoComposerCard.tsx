@@ -145,7 +145,7 @@ export function VideoComposerCard({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() =>
@@ -153,10 +153,10 @@ export function VideoComposerCard({
                 ? setPickerOpen(true)
                 : openSettingsSection("providers_video")
             }
-            className="mio-tactile inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
+            className="mio-tactile inline-flex h-9 max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
           >
-            <AppIcons.Video className="h-4 w-4 text-[var(--mio-accent)]" />
-            <span className="max-w-[240px] truncate">
+            <AppIcons.Video className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
+            <span className="min-w-0 max-w-[240px] truncate">
               {activeProfile ? `${activeProfile.name} (${activeProfile.protocol})` : "未配置视频渠道"}
             </span>
           </button>

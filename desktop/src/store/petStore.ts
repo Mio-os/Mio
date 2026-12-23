@@ -104,6 +104,7 @@ export async function syncDesktopOverlayWindow(
 interface PetStoreState extends PetSettings {
   packs: PetPackEntry[];
   loadedPack: LoadedPetPack | null;
+  pendingPackId: string | null;
   loadingPack: boolean;
   notice: string | null;
   error: string | null;
@@ -170,7 +171,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     const applied = guard.apply(() => {
       const prev = get().loadedPack;
       const next = persist(settingsPatch);
-      set({ ...next, ...extra, loadedPack: loaded, loadingPack: false });
+      set({ ...next, ...extra, loadedPack: loaded, pendingPackId: null, loadingPack: false });
       if (prev && prev !== loaded) prev.dispose();
     });
     if (!applied) loaded.dispose();
@@ -181,6 +182,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     desktopOverlayEnabled: getShellCapabilities().isTauri ? initial.desktopOverlayEnabled : false,
     packs: [],
     loadedPack: null,
+    pendingPackId: null,
     loadingPack: false,
     notice: null,
     error: null,
@@ -204,6 +206,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
         } catch (err) {
           guard.apply(() => {
             set({
+              pendingPackId: null,
               loadingPack: false,
               error: err instanceof Error ? err.message : String(err),
             });
@@ -222,7 +225,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     async selectPack(packId) {
       packOpSeq += 1;
       const guard = captureEpoch(() => packOpSeq);
-      set({ loadingPack: true, error: null, notice: null });
+      set({ pendingPackId: packId, loadingPack: true, error: null, notice: null });
       try {
         const loaded = await loadPetPack(packId);
         commitLoadedPack(
@@ -234,6 +237,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       } catch (err) {
         guard.apply(() => {
           set({
+            pendingPackId: null,
             loadingPack: false,
             error: err instanceof Error ? err.message : String(err),
           });
@@ -244,7 +248,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     async importZip(file) {
       packOpSeq += 1;
       const guard = captureEpoch(() => packOpSeq);
-      set({ loadingPack: true, error: null, notice: null });
+      set({ pendingPackId: null, loadingPack: true, error: null, notice: null });
       try {
         const entry = await importPetPackZip(file);
         const packs = await listPetPacks();
@@ -259,6 +263,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       } catch (err) {
         guard.apply(() => {
           set({
+            pendingPackId: null,
             loadingPack: false,
             error: err instanceof Error ? err.message : String(err),
           });
@@ -270,7 +275,7 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       if (isBuiltInPetPackId(packId)) return;
       packOpSeq += 1;
       const guard = captureEpoch(() => packOpSeq);
-      set({ error: null, notice: null });
+      set({ pendingPackId: null, error: null, notice: null });
       try {
         await deletePetPack(packId);
         const packs = await listPetPacks();
@@ -286,11 +291,12 @@ export const usePetStore = create<PetStoreState>((set, get) => {
             { packs, notice: "已删除动画包并回退至 Mio 小团子" },
           );
         } else {
-          set({ packs, loadingPack: false, notice: "已删除动画包" });
+          set({ packs, pendingPackId: null, loadingPack: false, notice: "已删除动画包" });
         }
       } catch (err) {
         guard.apply(() => {
           set({
+            pendingPackId: null,
             loadingPack: false,
             error: err instanceof Error ? err.message : String(err),
           });

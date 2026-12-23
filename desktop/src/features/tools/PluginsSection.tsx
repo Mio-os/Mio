@@ -62,6 +62,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
   const [confirmHighRisk, setConfirmHighRisk] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [stagingBusy, setStagingBusy] = useState(false);
+  const [stagedOpenSignal, setStagedOpenSignal] = useState(0);
   const [uninstallTarget, setUninstallTarget] = useState<InstalledPlugin | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -169,6 +170,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
       run.apply(() => {
         setStaged(result);
         setConfirmHighRisk(false);
+        setStagedOpenSignal((n) => n + 1);
       });
     } catch (e) {
       run.apply(() => setError(e instanceof Error ? e.message : String(e)));
@@ -250,6 +252,8 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         listTitle={`已安装插件（${plugins.length}）`}
         emptyIcon="Layers"
         listEmpty={plugins.length === 0 && !staged}
+        suppressAutoDetailOnCreate
+        openDetailSignal={stagedOpenSignal}
         listContent={
           <>
             {staged && (

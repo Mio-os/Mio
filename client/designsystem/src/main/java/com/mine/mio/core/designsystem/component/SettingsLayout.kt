@@ -120,7 +120,7 @@ internal fun SettingsFloatingScaffold(
     overlay: @Composable BoxScope.(glassBackdrop: Backdrop?) -> Unit = {},
     body: @Composable BoxScope.(topClearance: Dp, bottomInset: Dp, backdropModifier: Modifier) -> () -> Float,
 ) {
-    val pageBg = solidColor(SchemeColorSlot.SurfaceContainer)
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
     val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
         rememberLayerBackdrop {
             drawRect(pageBg)

@@ -13,7 +13,7 @@ import {
   showToast,
   Surface,
 } from "@/designsystem";
-import { formatBytes } from "@/shared";
+import { copyTextToClipboard, formatBytes } from "@/shared";
 import { extFromMime } from "./comfyFormUtils";
 import { useCreationStore } from "./creationStore";
 
@@ -309,25 +309,18 @@ export function CreationGallery({
       >
         {preview && (
           <>
-            <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
-              <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
+            <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 py-2 pl-4 pr-3 sm:pl-5">
+              <span className="min-w-0 flex-1 truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {preview.label || "作品预览"}
               </span>
               <div className="flex shrink-0 items-center gap-1">
                 {effectivePrompt && (
                   <Button
                     onClick={() => {
-                      void navigator.clipboard
-                        .writeText(effectivePrompt)
-                        .then(() => {
-                          showToast("已复制提示词", "success");
-                        })
-                        .catch((err) => {
-                          showToast(
-                            `复制提示词失败：${err instanceof Error ? err.message : String(err)}`,
-                            "error",
-                          );
-                        });
+                      void copyTextToClipboard(effectivePrompt).then((ok) => {
+                        if (ok) showToast("已复制提示词", "success");
+                        else showToast("复制提示词失败：当前环境不支持自动复制，请长按手动复制", "error");
+                      });
                     }}
                     variant="secondary"
                   >

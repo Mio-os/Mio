@@ -10,6 +10,7 @@ import {
   showToast,
   TextInput,
 } from "@/designsystem";
+import { copyTextToClipboard } from "@/shared";
 
 interface SecurityTokensCardProps {
   tokens: ApiTokenItem[];
@@ -48,15 +49,11 @@ export function SecurityTokensCard({
   }, [baseUrl, adminSessionToken]);
 
   async function handleCopyToken(token: string) {
-    if (!navigator.clipboard?.writeText) {
-      showToast("当前环境不支持自动复制，请手动选中令牌复制", "error");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(token);
+    const ok = await copyTextToClipboard(token);
+    if (ok) {
       showToast("已复制到剪贴板", "success");
-    } catch {
-      showToast("复制到剪贴板失败，请手动选中令牌复制", "error");
+    } else {
+      showToast("当前环境不支持自动复制，请手动选中令牌复制", "error");
     }
   }
 

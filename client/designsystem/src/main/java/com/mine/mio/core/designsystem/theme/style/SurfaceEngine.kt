@@ -10,6 +10,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.glassBorderColor
 import com.mine.mio.core.designsystem.theme.glassHazeStyle
@@ -23,14 +24,45 @@ import dev.chrisbanes.haze.HazeState
 // 表面引擎：玻璃判据唯一居住地（glassEnabled × 采样源在位）+ 槽位寻址 + 单槽解析。
 // 调用方只报「哪个槽 + 有无采样源」，不再自拼 glassBlur && hazeState != null 判据。
 
-// 色源解析：Spec 的主题引用 → 组合期实色
+// 色源解析：Spec 的主题引用 → 组合期实色（缓存 Monolith / LiquidGlass 派生板零帧分配）
 @Composable
 internal fun resolveColorSpec(spec: ColorSpec): Color = when (spec) {
     is ColorSpec.Scheme -> schemeColor(spec.slot)
     is ColorSpec.Extend -> extendColor(spec.slot)
     ColorSpec.GlassBorder -> glassBorderColor()
+    ColorSpec.MonolithBase -> rememberMonolithColors().base
+    ColorSpec.MonolithLightShadow -> rememberMonolithColors().lightShadow
+    ColorSpec.MonolithDarkShadow -> rememberMonolithColors().darkShadow
+    ColorSpec.MonolithRimLight -> rememberMonolithColors().rimLight
+    ColorSpec.MonolithRimDark -> rememberMonolithColors().rimDark
+    ColorSpec.LiquidGlassCanvas -> rememberLiquidGlassColors().canvas
+    ColorSpec.LiquidGlassSheet -> rememberLiquidGlassColors().sheet
+    ColorSpec.LiquidGlassCodeBg -> rememberLiquidGlassColors().codeBg
+    ColorSpec.LiquidGlassFill -> rememberLiquidGlassColors().glassBg
+    ColorSpec.LiquidGlassBorder -> rememberLiquidGlassColors().glassBorder
+    ColorSpec.LiquidGlassRimTop -> rememberLiquidGlassColors().rimTop
+    ColorSpec.LiquidGlassRimBottom -> rememberLiquidGlassColors().rimBottom
+    ColorSpec.LiquidGlassSeparator -> rememberLiquidGlassColors().separator
     is ColorSpec.Blend -> lerp(resolveColorSpec(spec.base), resolveColorSpec(spec.overlay), spec.fraction)
     is ColorSpec.Absolute -> Color(spec.argb)
+}
+
+@Composable
+fun rememberMonolithColors(): MonolithColors {
+    val scheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkMode.current
+    return remember(scheme.surfaceContainerHigh, scheme.surfaceContainer, isDark) {
+        deriveMonolithColors(scheme.surfaceContainerHigh, scheme.surfaceContainer, isDark)
+    }
+}
+
+@Composable
+fun rememberLiquidGlassColors(): LiquidGlassColors {
+    val scheme = MaterialTheme.colorScheme
+    val isDark = LocalDarkMode.current
+    return remember(scheme.surfaceContainer, isDark) {
+        deriveLiquidGlassColors(scheme.surfaceContainer, isDark)
+    }
 }
 
 @Composable
@@ -45,6 +77,7 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
         SchemeColorSlot.SurfaceContainerLow -> scheme.surfaceContainerLow
         SchemeColorSlot.SurfaceContainerHigh -> scheme.surfaceContainerHigh
         SchemeColorSlot.SurfaceContainerHighest -> scheme.surfaceContainerHighest
+        SchemeColorSlot.Primary -> scheme.primary
         SchemeColorSlot.PrimaryContainer -> scheme.primaryContainer
         SchemeColorSlot.SecondaryContainer -> scheme.secondaryContainer
         SchemeColorSlot.TertiaryContainer -> scheme.tertiaryContainer
@@ -105,7 +138,51 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
         val color = resolveColorSpec(it.color)
         SurfaceStroke(it.widthDp.dp, color.copy(alpha = color.alpha * it.alpha))
     }
-    return SurfaceStyle(fill, stroke, spec.elevationDp.dp)
+    val outerShadows = spec.outerShadows.map { layer ->
+        val c = resolveColorSpec(layer.color)
+        SurfaceShadowLayer(
+            radius = layer.radiusDp.dp,
+            spread = layer.spreadDp.dp,
+            offsetX = layer.offsetXDp.dp,
+            offsetY = layer.offsetYDp.dp,
+            color = c.copy(alpha = c.alpha * layer.alpha),
+        )
+    }
+    val innerShadows = spec.innerShadows.map { layer ->
+        val c = resolveColorSpec(layer.color)
+        SurfaceShadowLayer(
+            radius = layer.radiusDp.dp,
+            spread = layer.spreadDp.dp,
+            offsetX = layer.offsetXDp.dp,
+            offsetY = layer.offsetYDp.dp,
+            color = c.copy(alpha = c.alpha * layer.alpha),
+        )
+    }
+    val rimStroke = when (val rim = spec.rimStroke) {
+        is RimStrokeSpec.Uniform -> {
+            val c = resolveColorSpec(rim.color)
+            SurfaceRimStroke.Uniform(rim.widthDp.dp, c.copy(alpha = c.alpha * rim.alpha))
+        }
+        is RimStrokeSpec.DirectionalBevel -> {
+            val lc = resolveColorSpec(rim.lightColor)
+            val dc = resolveColorSpec(rim.darkColor)
+            SurfaceRimStroke.DirectionalBevel(
+                width = rim.widthDp.dp,
+                lightColor = lc.copy(alpha = lc.alpha * rim.alpha),
+                darkColor = dc.copy(alpha = dc.alpha * rim.alpha),
+                angleDeg = rim.angleDeg,
+            )
+        }
+        null -> null
+    }
+    return SurfaceStyle(
+        fill = fill,
+        stroke = stroke,
+        elevation = spec.elevationDp.dp,
+        outerShadows = outerShadows,
+        innerShadows = innerShadows,
+        rimStroke = rimStroke,
+    )
 }
 
 // 图片填充解析：Coil 异步加载 + 就绪态进渲染态。Coil3 的 painter.state 是 StateFlow
@@ -126,6 +203,102 @@ private fun resolveImageFill(spec: FillSpec.Image): SurfaceFill.Image {
     )
 }
 
+private val MonolithCardOuterShadows = listOf(
+    ShadowLayerSpec(radiusDp = 15f, offsetXDp = -7f, offsetYDp = -7f, color = ColorSpec.MonolithLightShadow),
+    ShadowLayerSpec(radiusDp = 15f, offsetXDp = 7f, offsetYDp = 7f, color = ColorSpec.MonolithDarkShadow),
+)
+private val MonolithSmallOuterShadows = listOf(
+    ShadowLayerSpec(radiusDp = 9f, offsetXDp = -4f, offsetYDp = -4f, color = ColorSpec.MonolithLightShadow),
+    ShadowLayerSpec(radiusDp = 9f, offsetXDp = 4f, offsetYDp = 4f, color = ColorSpec.MonolithDarkShadow),
+)
+private val MonolithFloatOuterShadows = listOf(
+    ShadowLayerSpec(radiusDp = 20f, offsetXDp = -9f, offsetYDp = -9f, color = ColorSpec.MonolithLightShadow),
+    ShadowLayerSpec(radiusDp = 20f, offsetXDp = 9f, offsetYDp = 9f, color = ColorSpec.MonolithDarkShadow),
+)
+private val MonolithInsetShadows = listOf(
+    ShadowLayerSpec(radiusDp = 9f, offsetXDp = 4f, offsetYDp = 4f, color = ColorSpec.MonolithDarkShadow),
+    ShadowLayerSpec(radiusDp = 9f, offsetXDp = -4f, offsetYDp = -4f, color = ColorSpec.MonolithLightShadow),
+)
+private val LiquidGlassIslandOuterShadows = listOf(
+    ShadowLayerSpec(radiusDp = 18f, offsetYDp = 4f, color = ColorSpec.Absolute(0x14000000L)),
+    ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.Absolute(0x0D000000L)),
+)
+private val LiquidGlassIslandInnerShadows = listOf(
+    ShadowLayerSpec(radiusDp = 1f, offsetYDp = 0.75f, color = ColorSpec.LiquidGlassRimTop),
+    ShadowLayerSpec(radiusDp = 0.75f, offsetYDp = -0.5f, color = ColorSpec.LiquidGlassRimBottom),
+)
+private val LiquidGlassCardOuterShadows = listOf(
+    ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.Absolute(0x0A000000L)),
+)
+
+private fun applyOpticalChannels(
+    baseSpec: SurfaceSpec,
+    pack: SurfacePackRecipe,
+    elevation: SurfaceElevation,
+): SurfaceSpec {
+    if (pack.baseKind == SurfaceBaseKind.Monolith) {
+        val hasBevel = pack.borderOpacity > 0.01f
+        val raisedBevel = if (hasBevel) {
+            RimStrokeSpec.DirectionalBevel(
+                widthDp = 1f,
+                lightColor = ColorSpec.MonolithRimLight,
+                darkColor = ColorSpec.MonolithRimDark,
+                alpha = pack.borderOpacity,
+            )
+        } else {
+            null
+        }
+        val insetBevel = if (hasBevel) {
+            RimStrokeSpec.DirectionalBevel(
+                widthDp = 1f,
+                lightColor = ColorSpec.MonolithRimDark,
+                darkColor = ColorSpec.MonolithRimLight,
+                alpha = pack.borderOpacity,
+            )
+        } else {
+            null
+        }
+        return when (elevation) {
+            SurfaceElevation.None -> baseSpec.copy(elevationDp = 0f)
+            SurfaceElevation.Inset -> baseSpec.copy(
+                elevationDp = 0f,
+                innerShadows = MonolithInsetShadows,
+                rimStroke = insetBevel,
+            )
+            SurfaceElevation.Card -> baseSpec.copy(
+                elevationDp = 0f,
+                outerShadows = MonolithCardOuterShadows,
+                rimStroke = raisedBevel,
+            )
+            SurfaceElevation.Pill, SurfaceElevation.Raised -> baseSpec.copy(
+                elevationDp = 0f,
+                outerShadows = MonolithSmallOuterShadows,
+                rimStroke = raisedBevel,
+            )
+            SurfaceElevation.FloatingBar -> baseSpec.copy(
+                elevationDp = 0f,
+                outerShadows = MonolithFloatOuterShadows,
+                rimStroke = raisedBevel,
+            )
+        }
+    }
+    if (pack.baseKind == SurfaceBaseKind.LiquidGlass) {
+        return when (elevation) {
+            SurfaceElevation.None, SurfaceElevation.Inset -> baseSpec.copy(elevationDp = 0f)
+            SurfaceElevation.Card -> baseSpec.copy(
+                elevationDp = 0f,
+                outerShadows = LiquidGlassCardOuterShadows,
+            )
+            SurfaceElevation.Pill, SurfaceElevation.Raised, SurfaceElevation.FloatingBar -> baseSpec.copy(
+                elevationDp = 0f,
+                outerShadows = LiquidGlassIslandOuterShadows,
+                innerShadows = LiquidGlassIslandInnerShadows,
+            )
+        }
+    }
+    return baseSpec.copy(elevationDp = elevation.dp)
+}
+
 // 纯函数合成器（标准材质包配方 × 骨相空间拓扑，与桌面端 composeSurfacePack 严格同构）：
 // 内置包与用户自定义包共享同一条编译与合成路径，严禁出现 `if (kit == ... && pack == ...)` 特判。
 internal fun composeSurfaceSpec(
@@ -135,11 +308,15 @@ internal fun composeSurfaceSpec(
     styleKit: MioStyleKit,
 ): SurfaceSpec {
     val topology = styleKit.topologyFor(slot)
-    val allowGlass = pack.baseKind == SurfaceBaseKind.Glass &&
+    val supportsGlass = pack.baseKind == SurfaceBaseKind.Glass || pack.baseKind == SurfaceBaseKind.LiquidGlass
+    val allowGlass = supportsGlass &&
         hasGlassBackdrop &&
         topology.translucency == SurfaceTranslucency.Full
-    return buildSurfaceSpecPack(pack, allowGlass = allowGlass)[slot]
-        .copy(elevationDp = topology.elevation.dp)
+    return applyOpticalChannels(
+        baseSpec = buildSurfaceSpecPack(pack, allowGlass = allowGlass)[slot],
+        pack = pack,
+        elevation = topology.elevation,
+    )
 }
 
 // 引擎本体：全局材质包配方与骨相拓扑由 Activity 根注入（rememberSurfaceEngine），采样源逐调用点上报。
@@ -148,20 +325,47 @@ class SurfaceEngine(
     val activePack: SurfacePackRecipe,
     val styleKit: MioStyleKit = MioStyleKits.Default,
 ) {
-    val isGlass: Boolean get() = activePack.baseKind == SurfaceBaseKind.Glass
+    val isGlass: Boolean
+        get() = activePack.baseKind == SurfaceBaseKind.Glass || activePack.baseKind == SurfaceBaseKind.LiquidGlass
 
-    // 预编译允许透光与实底兜底两张 13 槽索引表，组合期 O(1) 零分配查询
+    val isMonolith: Boolean
+        get() = activePack.baseKind == SurfaceBaseKind.Monolith
+
+    val isLiquidGlass: Boolean
+        get() = activePack.baseKind == SurfaceBaseKind.LiquidGlass
+
+    // 预编译允许透光与实底兜底两张 14 槽索引表，组合期 O(1) 零分配查询
     private val glassAllowedPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = true)
     private val opaqueFallbackPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = false)
 
     // 槽位解析：纯函数合并标准材质包与骨相槽位拓扑
     internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec {
         val topology = styleKit.topologyFor(slot)
-        val allowGlass = activePack.baseKind == SurfaceBaseKind.Glass &&
+        val allowGlass = isGlass &&
             hasGlassBackdrop &&
             topology.translucency == SurfaceTranslucency.Full
         val pack = if (allowGlass) glassAllowedPack else opaqueFallbackPack
-        return pack[slot].copy(elevationDp = topology.elevation.dp)
+        return applyOpticalChannels(
+            baseSpec = pack[slot],
+            pack = activePack,
+            elevation = topology.elevation,
+        )
+    }
+
+    /** 按当前材质基底返回用户气泡正文对比色（纯新拟态走 onSurface，液态玻璃走 onPrimary，其余走 onPrimaryContainer）。 */
+    @Composable
+    fun userBubbleContentColor(): Color = when (activePack.baseKind) {
+        SurfaceBaseKind.Monolith -> MaterialTheme.colorScheme.onSurface
+        SurfaceBaseKind.LiquidGlass -> MaterialTheme.colorScheme.onPrimary
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    /** 当前材质基底的页面画布底色：Monolith 锁唯一母板底，LiquidGlass 锁 Apple 浅/OLED 纯黑画布，其余回退默认槽位。 */
+    @Composable
+    fun pageCanvasColor(fallback: Color): Color = when (activePack.baseKind) {
+        SurfaceBaseKind.Monolith -> rememberMonolithColors().base
+        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().canvas
+        else -> fallback
     }
 
     // 槽位解析：只解析本槽，不再整包重建；若当前已处于外层毛玻璃气泡内，嵌套槽位降级为轻量半透明玻璃底色，

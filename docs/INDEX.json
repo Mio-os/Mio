@@ -416,6 +416,26 @@
       ]
     },
     {
+      "path": "docs/clients/optical-surface-and-stylekits.md",
+      "domain": "双端 4 通道共用光学底座、纯新拟态（mio_neumorphism）与 iOS 液态玻璃（mio_liquid_glass）StyleKit 接入示例指南",
+      "codePrefixes": [
+        "desktop/src/designsystem/theme/surfaceLighting.ts",
+        "desktop/src/designsystem/theme/surfaceEngine.ts",
+        "desktop/src/designsystem/theme/styleKits.ts",
+        "desktop/src/designsystem/theme/surfaces.css",
+        "desktop/src/designsystem/theme/kits/mio-neumorphism.css",
+        "desktop/src/designsystem/theme/kits/mio-liquid-glass.css",
+        "desktop/src/shell/DesktopMonolithFrame.tsx",
+        "desktop/src/shell/DesktopFloatingIslandsFrame.tsx",
+        "desktop/src/shell/ShellFrameHost.tsx",
+        "client/datastore/src/main/java/com/mine/mio/core/model/SurfacePackRecipe.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceOpticalMath.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceModifier.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt"
+      ]
+    },
+    {
       "path": "docs/specs/api-and-protocol.md",
       "domain": "Client-Server 线协议与机器契约锚点",
       "codePrefixes": [

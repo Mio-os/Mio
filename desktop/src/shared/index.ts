@@ -78,6 +78,7 @@ export {
   type ParsedKnowledgeConfigValues,
   type KnowledgeConfigValidationResult,
 } from "./validation";
+export { copyTextToClipboard } from "./utils/clipboard";
 export {
   UNGROUPED_REGEX_GROUP_ID,
   sortDisplayRegexScripts,

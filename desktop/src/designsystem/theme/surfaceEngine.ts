@@ -1,8 +1,17 @@
 import type { SlotElevation, StyleKitDefinition } from "./styleKits";
+import {
+  buildLiquidGlassSlotSpecs,
+  buildMonolithSlotSpecs,
+  buildSlotGrainImage,
+  LIQUID_GLASS_ELEVATION_SHADOW_MAP,
+  MONOLITH_ELEVATION_SHADOW_MAP,
+} from "./surfaceLighting";
+
+export { buildSlotGrainImage };
 
 /**
  * 桌面端全局表面材质引擎（单轨统一数据模型：内置包与自定义包共享同一份 `SurfacePackRecipe` 与同一条编译合成管线）：
- * - 内置 3 包（毛玻璃 glass / 细颗粒 grain / 纯色 clean）本质上是 3 份填好默认参数的 `SurfacePackRecipe` 数据；
+ * - 内置 5 包（毛玻璃 glass / 细颗粒 grain / 纯色 clean / 一体压模 neumorphism / 液态玻璃 liquid_glass）本质上是 5 份填好默认参数的 `SurfacePackRecipe` 数据；
  * - 用户新建的自定义材质包产出完全同构的 `SurfacePackRecipe`，经唯一编译器 `buildSurfaceMaterialPack`
  *   生成纯光学包，再由零特判纯函数 `composeSurfacePack(materialPack, styleKit)` 合成空间投影与透光权限；
  * - 内嵌槽（inset / thinking / codeBlock）在编译期与合成期双道焊死零模糊，防止长列表滚动掉帧。
@@ -22,14 +31,20 @@ export const SURFACE_SLOTS = [
 
 export type SurfaceSlot = (typeof SURFACE_SLOTS)[number];
 
-export const BUILTIN_SURFACE_PACK_IDS = ["glass", "grain", "clean"] as const;
+export const BUILTIN_SURFACE_PACK_IDS = [
+  "glass",
+  "grain",
+  "clean",
+  "neumorphism",
+  "liquid_glass",
+] as const;
 export type BuiltinSurfacePackId = (typeof BUILTIN_SURFACE_PACK_IDS)[number];
-/** 材质包 ID：内置 3 包沿用 "glass" | "grain" | "clean"，自定义包使用 "custom-*"。 */
+/** 材质包 ID：内置 5 包沿用标准标识，自定义包使用 "custom-*"。 */
 export type SurfacePackId = string;
 export const DEFAULT_SURFACE_PACK_ID: BuiltinSurfacePackId = "glass";
 
-export type SurfaceBaseKind = "solid" | "grain" | "glass";
-export type SurfaceCanvasMode = "ambient" | "grain" | "solid";
+export type SurfaceBaseKind = "solid" | "grain" | "glass" | "monolith" | "liquid_glass";
+export type SurfaceCanvasMode = "ambient" | "grain" | "solid" | "monolith";
 
 /**
  * 跨端同构标准材质包配方（与 Android `SurfacePackRecipe` 字段一一对应）：
@@ -41,7 +56,7 @@ export interface SurfacePackRecipe {
   baseKind: SurfaceBaseKind;
   /** 表面主体不透明度（0.45 ~ 1.0） */
   opacity: number;
-  /** 高斯模糊强度（px，0 ~ 32；仅 baseKind === "glass" 生效） */
+  /** 高斯模糊强度（px，0 ~ 32；仅 baseKind === "glass" 或 "liquid_glass" 生效） */
   blurPx: number;
   /** 纸纹颗粒噪点透明度（0 ~ 0.08；仅 baseKind === "grain" 生效） */
   grainOpacity: number;
@@ -82,12 +97,34 @@ export const BUILTIN_SURFACE_RECIPES: readonly SurfacePackRecipe[] = [
     borderOpacity: 1,
     builtIn: true,
   },
+  {
+    id: "neumorphism",
+    name: "一体压模",
+    baseKind: "monolith",
+    opacity: 1,
+    blurPx: 0,
+    grainOpacity: 0,
+    borderOpacity: 1,
+    builtIn: true,
+  },
+  {
+    id: "liquid_glass",
+    name: "液态玻璃",
+    baseKind: "liquid_glass",
+    opacity: 0.68,
+    blurPx: 22,
+    grainOpacity: 0,
+    borderOpacity: 1,
+    builtIn: true,
+  },
 ];
 
 export const SURFACE_BASE_KIND_OPTIONS: readonly { value: SurfaceBaseKind; label: string }[] = [
   { value: "solid", label: "纯色" },
   { value: "grain", label: "细颗粒" },
   { value: "glass", label: "毛玻璃" },
+  { value: "monolith", label: "一体压模" },
+  { value: "liquid_glass", label: "液态玻璃" },
 ];
 
 /** 纯光学单槽面料配方（零空间投影字段，投影完全归骨相拓扑决定）。 */
@@ -98,6 +135,10 @@ export interface SurfaceMaterialSlotSpec {
   saturatePct?: number;
   border: string;
   grainOpacity: number;
+  /** 通道 4：外凸态零伪元素 135° 斜面微描边背景图（仅不透明母板使用） */
+  raisedBgImage?: string;
+  /** 通道 4：内凹态零伪元素反向斜面微描边背景图（仅不透明母板使用） */
+  insetBgImage?: string;
 }
 
 export interface SurfaceMaterialPack {
@@ -105,6 +146,10 @@ export interface SurfaceMaterialPack {
   label: string;
   canvasMode: SurfaceCanvasMode;
   frameBorder: string;
+  /** 按基底材质提供的 6 档阴影映射表（缺省回退默认单向微影，合成期零 kit×pack 特判） */
+  elevationShadows?: Record<SlotElevation, string>;
+  /** 可选覆盖用户气泡文字前景变量（例如新拟态用 --mio-text、液态玻璃用 --mio-accent-fg） */
+  userBubbleFg?: string;
   slots: Record<SurfaceSlot, SurfaceMaterialSlotSpec>;
 }
 
@@ -116,6 +161,7 @@ export interface SurfaceSlotSpec {
   border: string;
   shadow: string;
   grainOpacity: number;
+  bgImage?: string;
 }
 
 export interface ComposedSurfacePack {
@@ -124,11 +170,13 @@ export interface ComposedSurfacePack {
   label: string;
   canvasMode: SurfaceCanvasMode;
   frameBorder: string;
+  userBubbleFg?: string;
   slots: Record<SurfaceSlot, SurfaceSlotSpec>;
 }
 
 const ELEVATION_SHADOW_MAP: Record<SlotElevation, string> = {
   none: "none",
+  inset: "none",
   subtle: "var(--mio-highlight-top)",
   card: "var(--mio-highlight-top), var(--mio-shadow-card)",
   float: "var(--mio-highlight-top), var(--mio-shadow-float)",
@@ -146,15 +194,20 @@ function roundInt(v: number): number {
 /** 入口归一校验：将任意外部/本地存储的配方钳位到安全可读区间，并按基底类型归零无效光学通道。 */
 export function normalizeSurfacePackRecipe(recipe: SurfacePackRecipe): SurfacePackRecipe {
   const baseKind: SurfaceBaseKind =
-    recipe.baseKind === "solid" || recipe.baseKind === "grain" || recipe.baseKind === "glass"
+    recipe.baseKind === "solid" ||
+    recipe.baseKind === "grain" ||
+    recipe.baseKind === "glass" ||
+    recipe.baseKind === "monolith" ||
+    recipe.baseKind === "liquid_glass"
       ? recipe.baseKind
       : "glass";
+  const supportsBlur = baseKind === "glass" || baseKind === "liquid_glass";
   return {
     id: recipe.id.trim() || `custom-${Date.now()}`,
     name: recipe.name.trim() || "自定义材质",
     baseKind,
-    opacity: Math.round(clamp(recipe.opacity, 0.45, 1) * 100) / 100,
-    blurPx: baseKind === "glass" ? roundInt(clamp(recipe.blurPx, 4, 32)) : 0,
+    opacity: baseKind === "monolith" ? 1 : Math.round(clamp(recipe.opacity, 0.45, 1) * 100) / 100,
+    blurPx: supportsBlur ? roundInt(clamp(recipe.blurPx, 4, 32)) : 0,
     grainOpacity:
       baseKind === "grain" ? Math.round(clamp(recipe.grainOpacity, 0.01, 0.08) * 1000) / 1000 : 0,
     borderOpacity: Math.round(clamp(recipe.borderOpacity, 0, 1) * 100) / 100,
@@ -163,7 +216,10 @@ export function normalizeSurfacePackRecipe(recipe: SurfacePackRecipe): SurfacePa
 }
 
 export function isBuiltinSurfacePackId(value: string | null | undefined): value is BuiltinSurfacePackId {
-  return value === "glass" || value === "grain" || value === "clean";
+  return (
+    typeof value === "string" &&
+    (BUILTIN_SURFACE_PACK_IDS as readonly string[]).includes(value)
+  );
 }
 
 /** 比较两份材质配方的光学参数是否等价（用于判断当前 UI 风格材质是否偏离默认）。 */
@@ -226,6 +282,30 @@ export function buildSurfaceMaterialPack(
 ): SurfaceMaterialPack {
   const r = normalizeSurfacePackRecipe(rawRecipe);
   const darkShift = isDark ? -0.06 : 0;
+
+  if (r.baseKind === "monolith") {
+    return {
+      id: r.id,
+      label: r.name,
+      canvasMode: "monolith",
+      frameBorder: "var(--mio-neu-rim-dark)",
+      elevationShadows: MONOLITH_ELEVATION_SHADOW_MAP,
+      userBubbleFg: "var(--mio-text)",
+      slots: buildMonolithSlotSpecs(r.borderOpacity),
+    };
+  }
+
+  if (r.baseKind === "liquid_glass") {
+    return {
+      id: r.id,
+      label: r.name,
+      canvasMode: "ambient",
+      frameBorder: "var(--mio-lg-glass-border)",
+      elevationShadows: LIQUID_GLASS_ELEVATION_SHADOW_MAP,
+      userBubbleFg: "var(--mio-accent-fg)",
+      slots: buildLiquidGlassSlotSpecs(r.opacity, r.blurPx, r.borderOpacity, isDark),
+    };
+  }
 
   if (r.baseKind === "solid") {
     const stroke = resolveStroke(r.borderOpacity, isDark, 86, 0.075);
@@ -399,19 +479,27 @@ export function composeSurfacePack(
   materialPack: SurfaceMaterialPack,
   styleKit: StyleKitDefinition,
 ): ComposedSurfacePack {
+  const shadowMap = materialPack.elevationShadows ?? ELEVATION_SHADOW_MAP;
   const slots = {} as Record<SurfaceSlot, SurfaceSlotSpec>;
   for (const slot of SURFACE_SLOTS) {
     const material = materialPack.slots[slot];
     const topology = styleKit.slotTopology[slot];
     const isOpaque = topology.translucency === "opaque";
     const blurPx = isOpaque ? 0 : material.blurPx;
+    const bgImage =
+      topology.elevation === "inset"
+        ? material.insetBgImage
+        : topology.elevation === "none"
+          ? undefined
+          : material.raisedBgImage;
     slots[slot] = {
       bg: isOpaque ? material.opaqueBg : material.bg,
       blurPx,
       saturatePct: blurPx > 0 ? material.saturatePct : undefined,
       border: material.border,
-      shadow: ELEVATION_SHADOW_MAP[topology.elevation],
+      shadow: shadowMap[topology.elevation],
       grainOpacity: material.grainOpacity,
+      bgImage,
     };
   }
   return {
@@ -420,6 +508,7 @@ export function composeSurfacePack(
     label: materialPack.label,
     canvasMode: materialPack.canvasMode,
     frameBorder: materialPack.frameBorder,
+    userBubbleFg: materialPack.userBubbleFg,
     slots,
   };
 }
@@ -436,60 +525,18 @@ const CSS_SLOT_KEYS: Record<SurfaceSlot, string> = {
   codeBlock: "code-block",
 };
 
-const GRAIN_TILE_CACHE = new Map<number, string>();
-
-/**
- * 在真实浏览器环境一次性用离屏 Canvas 烘焙 128×128 静态噪点 PNG 瓷砖并缓存，
- * 避免每个细颗粒卡片反复运行 SVG `<feTurbulence>` 实时滤镜导致滚动首帧卡顿；
- * 无 Canvas 上下文（如 jsdom 单测/SSR）时安全回退 SVG 兜底。
- */
-function bakeStaticGrainPngUrl(clampedOpacity: number): string | null {
-  if (typeof document === "undefined") return null;
-  if (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent)) return null;
-  const alphaByte = Math.max(1, Math.min(255, Math.round(clampedOpacity * 255)));
-  const cached = GRAIN_TILE_CACHE.get(alphaByte);
-  if (cached) return cached;
-  try {
-    const size = 128;
-    const canvas = document.createElement("canvas");
-    canvas.width = size;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return null;
-    const img = ctx.createImageData(size, size);
-    const data = img.data;
-    // 确定性 LCG 伪随机灰阶噪点，保证多次启动与主题切换外观完全一致
-    let seed = 0x5f3759df;
-    for (let i = 0; i < data.length; i += 4) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const v = (seed >>> 24) & 0xff;
-      data[i] = v;
-      data[i + 1] = v;
-      data[i + 2] = v;
-      data[i + 3] = alphaByte;
-    }
-    ctx.putImageData(img, 0, 0);
-    const url = `url("${canvas.toDataURL("image/png")}")`;
-    if (GRAIN_TILE_CACHE.size > 16) GRAIN_TILE_CACHE.clear();
-    GRAIN_TILE_CACHE.set(alphaByte, url);
-    return url;
-  } catch {
-    return null;
-  }
-}
-
-export function buildSlotGrainImage(opacity: number): string {
-  if (opacity <= 0) return "none";
-  const clamped = Math.min(1, Math.max(0, Math.round(opacity * 1000) / 1000));
-  const baked = bakeStaticGrainPngUrl(clamped);
-  if (baked) return baked;
-  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='${clamped}'/%3E%3C/svg%3E")`;
-}
-
 /** 将合成后的单槽说明书转为内联 CSS 变量，供实时预览卡片复用同一套合成结果。 */
 export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<string, string> {
+  const hasBevel = SURFACE_SLOTS.some((s) => {
+    const img = composed.slots[s].bgImage;
+    return Boolean(img && img !== "none");
+  });
   const vars: Record<string, string> = {
     "--mio-frame-border": composed.frameBorder,
+    "--mio-slot-bg-repeat": hasBevel ? "no-repeat" : "repeat",
+    "--mio-slot-bg-size": hasBevel ? "100% 100%" : "140px 140px",
+    "--mio-slot-bg-origin": hasBevel ? "border-box" : "padding-box",
+    "--mio-slot-bg-clip": hasBevel ? "padding-box, border-box" : "border-box",
   };
   for (const slot of SURFACE_SLOTS) {
     const spec = composed.slots[slot];
@@ -498,11 +545,13 @@ export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<
       spec.blurPx > 0
         ? `blur(${spec.blurPx}px) saturate(${spec.saturatePct ?? 150}%)`
         : "none";
+    const grainImg = buildSlotGrainImage(spec.grainOpacity);
     vars[`--mio-slot-${key}-bg`] = spec.bg;
     vars[`--mio-slot-${key}-backdrop`] = backdrop;
     vars[`--mio-slot-${key}-border`] = spec.border;
     vars[`--mio-slot-${key}-shadow`] = spec.shadow;
-    vars[`--mio-slot-${key}-grain-image`] = buildSlotGrainImage(spec.grainOpacity);
+    vars[`--mio-slot-${key}-grain-image`] = grainImg;
+    vars[`--mio-slot-${key}-bg-image`] = spec.bgImage ?? grainImg;
   }
   return vars;
 }

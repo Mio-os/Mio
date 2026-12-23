@@ -97,7 +97,7 @@ export function MessageImageAttachment({ url }: { url: string }) {
         <ImageWithFallback
           src={effectiveSrc}
           alt="图片附件"
-          className="max-h-[240px] max-w-[300px] object-cover"
+          className="max-h-[240px] max-w-[min(300px,100%)] object-cover"
           fallback={
             <div className="flex min-h-[84px] min-w-[168px] flex-col items-center justify-center gap-1.5 bg-[var(--mio-surface-container)]/75 px-4 py-3 text-mio-sm text-[var(--mio-text-muted)]">
               <AppIcons.Image className="h-5 w-5 opacity-55" />

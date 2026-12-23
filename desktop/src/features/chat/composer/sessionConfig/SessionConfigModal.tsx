@@ -155,14 +155,14 @@ export function SessionConfigModal({
     >
       {openTab && meta && (
         <>
-          <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/65 pl-5 pr-3">
+          <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/65 py-2 pl-4 pr-3 sm:pl-5">
             <div className="flex min-w-0 items-center gap-2">
               <HeaderIcon className="h-mio-icon-md w-mio-icon-md shrink-0 text-[var(--mio-accent)]" />
               <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {meta.title}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex max-w-full flex-wrap items-center gap-1.5">
               {meta.canReset && !activeSessionId && draftOverrideCount > 0 && (
                 <Button
                   disabled={promoting}

@@ -102,7 +102,7 @@ internal fun HomeFamilyContent(
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
     val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
         rememberLayerBackdrop {
             drawRect(pageBg)

@@ -4,6 +4,7 @@ import { hasNodeCapability } from "@/api/capabilities";
 import {
   AppIcons,
   ErrorBoundary,
+  pushEscapeHandler,
   ResizeHandle,
   SettingsCreateActionProvider,
   showToast,
@@ -47,6 +48,7 @@ import { SettingsTreeNav } from "./SettingsTreeNav";
 interface SettingsPageProps {
   onConnect: () => void;
   viewportWidth?: number;
+  visible?: boolean;
 }
 
 /**
@@ -55,7 +57,7 @@ interface SettingsPageProps {
  * - 左右两栏顶边严格平齐（侧栏 44px 头部 ↔ 右侧 44px 吸顶胶囊分段栏）；
  * - 所有列表类 `+ 新建 / + 安装` 一律就近下沉至对应 `MasterDetailLayout` 列表头，局部卡片操作留在对应卡片内。
  */
-export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
+export function SettingsPage({ onConnect, viewportWidth, visible = true }: SettingsPageProps) {
   const section = useNavStore((s) => s.settingsSection);
   const setSection = useNavStore((s) => s.setSettingsSection);
   const serverInfo = useNodeStore((s) => s.serverInfo);
@@ -67,8 +69,10 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   const toggleSettingsNavCollapsed = useLayoutStore((s) => s.toggleSettingsNavCollapsed);
 
   const detailScrollRef = useRef<HTMLDivElement>(null);
+  const drawerSwipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const [createSignal, setCreateSignal] = useState(0);
   const [narrowNavOpen, setNarrowNavOpen] = useState(false);
+  const [mobileNavExpanded, setMobileNavExpanded] = useState<Record<string, boolean>>({});
   const [navResizing, setNavResizing] = useState(false);
   const [dynamicCreate, setDynamicCreate] = useState<{
     section: SettingsSectionId;
@@ -103,13 +107,15 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
   }, [section]);
 
   useEffect(() => {
-    if (!narrowNavOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setNarrowNavOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [narrowNavOpen]);
+    if (narrowNavOpen && (viewportW >= 768 || !visible)) {
+      setNarrowNavOpen(false);
+    }
+  }, [narrowNavOpen, viewportW, visible]);
+
+  useEffect(() => {
+    if (!narrowNavOpen || !visible || viewportW >= 768) return;
+    return pushEscapeHandler(() => setNarrowNavOpen(false));
+  }, [narrowNavOpen, visible, viewportW]);
 
   const effectiveNavWidth = Math.min(
     settingsNavWidth,
@@ -173,26 +179,60 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
       </div>
 
       {narrowNavOpen &&
+        visible &&
+        viewportW < 768 &&
         typeof document !== "undefined" &&
         createPortal(
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="设置目录"
             data-testid="mobile-settings-drawer"
             className={`mio-modal-backdrop fixed inset-0 ${Z_CLASS.modal} md:hidden`}
             onClick={() => setNarrowNavOpen(false)}
           >
             <Surface
               onClick={(e) => e.stopPropagation()}
+              onTouchStart={(e) => {
+                if (!e.currentTarget.contains(e.target as Node) || e.touches.length !== 1) {
+                  drawerSwipeStartRef.current = null;
+                  return;
+                }
+                const t = e.touches[0];
+                drawerSwipeStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+              }}
+              onTouchEnd={(e) => {
+                const start = drawerSwipeStartRef.current;
+                drawerSwipeStartRef.current = null;
+                if (!e.currentTarget.contains(e.target as Node)) return;
+                const t = e.changedTouches[0];
+                if (!start || !t) return;
+                const dx = t.clientX - start.x;
+                const dy = t.clientY - start.y;
+                if (dx < -56 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+                  setNarrowNavOpen(false);
+                }
+              }}
+              onTouchCancel={() => {
+                drawerSwipeStartRef.current = null;
+              }}
               slot="float"
               opaque
               radius="xl"
               style={{
                 top: "var(--mio-safe-top)",
                 bottom: "var(--mio-safe-bottom)",
+                left: "var(--mio-safe-left)",
+                maxWidth: "calc(100vw - 56px)",
               }}
-              className="mio-drawer-in-left absolute left-3 flex w-[var(--mio-popover-w-md)] flex-col overflow-hidden"
+              className="mio-drawer-in-left absolute flex w-[var(--mio-popover-w-md)] flex-col overflow-hidden"
             >
               <SettingsTreeNav
                 activeSection={section}
+                autoSelectFirstOnExpand={false}
+                expandedMap={mobileNavExpanded}
+                onExpandedMapChange={setMobileNavExpanded}
+                onCloseDrawer={() => setNarrowNavOpen(false)}
                 onSelectSection={(next) => {
                   setSection(next, null);
                   setNarrowNavOpen(false);
@@ -213,8 +253,8 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
         resizePadClassName={undefined}
         resizeHorizontalPadPx={undefined}
       >
-        {/* 仅在窄屏隐藏左侧栏时显示目录入口与当前页标识，宽屏彻底省去重复标题 */}
-        <div className="flex items-center gap-2 md:hidden">
+        {/* 仅在窄屏隐藏左侧栏时显示目录入口与当前页标识（不抢占 SettingsSubTabs/返回栏吸顶位） */}
+        <div className="flex items-center gap-2 pt-1 md:hidden">
           <Surface
             as="button"
             type="button"
@@ -222,7 +262,7 @@ export function SettingsPage({ onConnect, viewportWidth }: SettingsPageProps) {
             radius="pill"
             onClick={() => setNarrowNavOpen((v) => !v)}
             aria-label="展开设置目录"
-            className="mio-tactile inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3 text-mio-sm text-[var(--mio-text)]"
+            className="mio-tactile inline-flex h-mio-control-md shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-mio-sm text-[var(--mio-text)]"
           >
             <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
             <span>目录</span>

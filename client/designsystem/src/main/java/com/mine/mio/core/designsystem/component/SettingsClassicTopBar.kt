@@ -52,8 +52,9 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.solidColor
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.channels.Channel
 import kotlin.math.roundToInt
@@ -76,10 +77,11 @@ internal fun SettingsCollapsingTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     collapsible: Boolean = true,
 ) {
+    val barBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(solidStyle(SchemeColorSlot.SurfaceContainer), RectangleShape)
+            .surface(SurfaceStyle(SurfaceFill.Solid(barBg)), RectangleShape)
             .statusBarsPadding()
             .height(SettingsTopBarHeight),
         verticalAlignment = Alignment.CenterVertically,
@@ -165,8 +167,9 @@ internal fun SimpleSettingsPage(
         }
     }
 
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
     Scaffold(
-        containerColor = solidColor(SchemeColorSlot.SurfaceContainer),
+        containerColor = pageBg,
         topBar = {
             SettingsCollapsingTopBar(
                 title = title,
@@ -290,7 +293,7 @@ internal fun SimpleSettingsTabsPage(
         pagerState?.let { consumeTabsDragCommands(it, dragCommands) }
     }
     val dragEnabled = pagerState != null && !keyboardVisible
-    val pageBg = solidColor(SchemeColorSlot.SurfaceContainer)
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
     val glassBackdrop = if (tabs != null && LocalSurfaceEngine.current.isGlass) {
         rememberLayerBackdrop {
             drawRect(pageBg)

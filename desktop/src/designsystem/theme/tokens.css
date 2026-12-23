@@ -46,6 +46,8 @@
   --mio-viewport-edge-gap: 12px;
   --mio-safe-top: max(var(--mio-space-base), env(safe-area-inset-top));
   --mio-safe-bottom: max(var(--mio-space-base), env(safe-area-inset-bottom));
+  --mio-safe-left: max(var(--mio-space-base), env(safe-area-inset-left));
+  --mio-safe-right: max(var(--mio-space-base), env(safe-area-inset-right));
   --mio-dialog-w-sm: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-sm));
   --mio-dialog-w-md: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-md));
   --mio-dialog-w-lg: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-lg));

@@ -21,7 +21,13 @@ import { SkillFilesPanel } from "./SkillFilesPanel";
 
 type ActiveSkillSelection =
   | { kind: "custom"; skill: SkillSummary }
-  | { kind: "bundled"; skill: BundledSkill; content: string }
+  | {
+      kind: "bundled";
+      skill: BundledSkill;
+      content: string;
+      status: "loading" | "ready" | "error";
+      loadError?: string;
+    }
   | { kind: "catalog"; item: UnifiedSkillItem }
   | { kind: "create" }
   | null;
@@ -45,6 +51,14 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const [bundled, setBundled] = useState<BundledSkill[]>([]);
   const [unifiedCatalog, setUnifiedCatalog] = useState<UnifiedSkillItem[]>([]);
   const [selection, setSelection] = useState<ActiveSkillSelection>(null);
+  const selectionRef = useRef<ActiveSkillSelection>(null);
+  selectionRef.current = selection;
+  const pendingPreferCustomRef = useRef<string | null>(null);
+  function updateSelection(next: ActiveSkillSelection) {
+    selectionRef.current = next;
+    setSelection(next);
+  }
+  const [loadingBundled, setLoadingBundled] = useState(false);
   const [newName, setNewName] = useState("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -54,29 +68,50 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const lastSignalRef = useRef(createSignal);
   const scope = useClientScope(client);
 
-  async function selectBundled(b: BundledSkill) {
+  async function selectBundled(b: BundledSkill, preserveError = false) {
     const run = scope.beginChannel("select");
     if (!run) return;
+    pendingPreferCustomRef.current = null;
+    if (!preserveError) setError(null);
+    setLoadingBundled(true);
+    updateSelection({ kind: "bundled", skill: b, content: "", status: "loading" });
     try {
       const content = await run.client.readBundledSkill(b.id);
-      run.apply(() => setSelection({ kind: "bundled", skill: b, content }));
+      run.apply(() => {
+        updateSelection({ kind: "bundled", skill: b, content, status: "ready" });
+        setLoadingBundled(false);
+      });
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      const msg = e instanceof Error ? e.message : String(e);
+      run.apply(() => {
+        setLoadingBundled(false);
+        updateSelection({ kind: "bundled", skill: b, content: "", status: "error", loadError: msg });
+        setError(msg);
+      });
     }
   }
 
-  async function reload(preferCustomName?: string | null) {
+  async function reload() {
     const run = scope.beginChannel("load");
     if (!run) return;
     let catalogError: string | null = null;
-    const [res, bList, catalog] = await Promise.all([
-      run.client.listSkills(),
-      run.client.listBundledSkills(),
-      run.client.listUnifiedSkillsCatalog().catch((e) => {
-        catalogError = `统一技能目录加载失败：${e instanceof Error ? e.message : String(e)}`;
-        return [] as UnifiedSkillItem[];
-      }),
-    ]);
+    let res: Awaited<ReturnType<typeof run.client.listSkills>>;
+    let bList: BundledSkill[];
+    let catalog: UnifiedSkillItem[];
+    try {
+      [res, bList, catalog] = await Promise.all([
+        run.client.listSkills(),
+        run.client.listBundledSkills(),
+        run.client.listUnifiedSkillsCatalog().catch((e) => {
+          catalogError = `统一技能目录加载失败：${e instanceof Error ? e.message : String(e)}`;
+          return [] as UnifiedSkillItem[];
+        }),
+      ]);
+    } catch (e) {
+      if (!run.isCurrent()) return;
+      pendingPreferCustomRef.current = null;
+      throw e;
+    }
     if (!run.isCurrent()) return;
     setSkills(res.summaries);
     setBundled(bList);
@@ -86,34 +121,60 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     } else if (catalogError) {
       setError(catalogError);
     }
-    if (preferCustomName) {
-      const hit = res.summaries.find((s) => s.name === preferCustomName);
-      if (hit) {
-        setSelection({ kind: "custom", skill: hit });
-        return;
-      }
-    }
     const extraCatalog = catalog.filter(
       (item) => item.source === "plugin" || item.source === "mcp",
     );
-    if (res.summaries.length > 0) {
-      setSelection({ kind: "custom", skill: res.summaries[0] });
-    } else if (bList.length > 0) {
-      await selectBundled(bList[0]);
-    } else if (extraCatalog.length > 0) {
-      setSelection({ kind: "catalog", item: extraCatalog[0] });
+    const targetCustom = pendingPreferCustomRef.current;
+    if (targetCustom) {
+      pendingPreferCustomRef.current = null;
+      scope.invalidateChannel("select");
+      setLoadingBundled(false);
+      const hit = res.summaries.find((s) => s.name === targetCustom);
+      if (hit) {
+        updateSelection({ kind: "custom", skill: hit });
+        return;
+      }
     } else {
-      setSelection(null);
+      const cur = selectionRef.current;
+      if (cur?.kind === "create") return;
+      if (cur?.kind === "custom") {
+        const hit = res.summaries.find((s) => s.name === cur.skill.name);
+        if (hit) {
+          updateSelection({ kind: "custom", skill: hit });
+          return;
+        }
+      } else if (cur?.kind === "bundled") {
+        if (bList.some((b) => b.id === cur.skill.id)) return;
+      } else if (cur?.kind === "catalog") {
+        const hit = extraCatalog.find((item) => item.uri === cur.item.uri);
+        if (hit) {
+          updateSelection({ kind: "catalog", item: hit });
+          return;
+        }
+      }
+    }
+    scope.invalidateChannel("select");
+    setLoadingBundled(false);
+    if (res.summaries.length > 0) {
+      updateSelection({ kind: "custom", skill: res.summaries[0] });
+    } else if (bList.length > 0) {
+      await selectBundled(bList[0], Boolean(res.errorMessage || catalogError));
+    } else if (extraCatalog.length > 0) {
+      updateSelection({ kind: "catalog", item: extraCatalog[0] });
+    } else {
+      updateSelection(null);
     }
   }
 
   useEffect(() => {
     scope.invalidateChannel("load");
     scope.invalidateChannel("select");
+    pendingPreferCustomRef.current = null;
+    setLoadingBundled(false);
     setSkills([]);
     setBundled([]);
     setUnifiedCatalog([]);
-    setSelection(null);
+    updateSelection(null);
     setNewName("");
     setNameError(null);
     setCreating(false);
@@ -122,7 +183,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setError(null);
     const run = scope.begin();
     if (!run) return;
-    reload(null).catch((e) => {
+    reload().catch((e) => {
       run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
   }, [client]);
@@ -139,9 +200,11 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       scope.invalidateChannel("select");
+      pendingPreferCustomRef.current = null;
+      setLoadingBundled(false);
       setNewName("");
       setNameError(null);
-      setSelection({ kind: "create" });
+      updateSelection({ kind: "create" });
       setNotice(null);
       setError(null);
     }
@@ -185,7 +248,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       }
       setNewName("");
       setNameError(null);
-      await reload(name);
+      pendingPreferCustomRef.current = name;
+      await reload();
       run.apply(() => setNotice(`已新建技能：${name}`));
     } catch (e) {
       run.apply(() => {
@@ -206,6 +270,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         listTitle={`统一技能目录（${totalSkillCount}）`}
         emptyIcon="Skill"
         listEmpty={totalSkillCount === 0}
+        detailPending={loadingBundled}
         listContent={
           <div className="flex flex-col gap-2">
             {skills.length > 0 && (
@@ -220,7 +285,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     active={selection?.kind === "custom" && selection.skill.name === s.name}
                     onClick={() => {
                       scope.invalidateChannel("select");
-                      setSelection({ kind: "custom", skill: s });
+                      pendingPreferCustomRef.current = null;
+                      setLoadingBundled(false);
+                      updateSelection({ kind: "custom", skill: s });
                     }}
                     leading={<AppIcons.Skill className="h-4 w-4 text-[var(--mio-accent)]" />}
                     title={<span className="font-mono">{s.name}</span>}
@@ -241,7 +308,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     active={selection?.kind === "catalog" && selection.item.uri === item.uri}
                     onClick={() => {
                       scope.invalidateChannel("select");
-                      setSelection({ kind: "catalog", item });
+                      pendingPreferCustomRef.current = null;
+                      setLoadingBundled(false);
+                      updateSelection({ kind: "catalog", item });
                     }}
                     leading={<AppIcons.Layers className="h-4 w-4 text-[var(--mio-accent)]" />}
                     title={<span className="font-mono">{item.name}</span>}
@@ -263,7 +332,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     active={selection?.kind === "catalog" && selection.item.uri === item.uri}
                     onClick={() => {
                       scope.invalidateChannel("select");
-                      setSelection({ kind: "catalog", item });
+                      pendingPreferCustomRef.current = null;
+                      setLoadingBundled(false);
+                      updateSelection({ kind: "catalog", item });
                     }}
                     leading={<AppIcons.Plugin className="h-4 w-4 text-[var(--mio-success)]" />}
                     title={<span className="font-mono">{item.name}</span>}
@@ -320,10 +391,12 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                   onClick={() => {
                     const run = scope.begin();
                     if (!run) return;
+                    pendingPreferCustomRef.current = null;
+                    updateSelection(null);
                     setNameError(null);
                     setError(null);
                     setNotice(null);
-                    void reload(null).catch((e) => {
+                    void reload().catch((e) => {
                       run.apply(() => setError(e instanceof Error ? e.message : String(e)));
                     });
                   }}
@@ -370,9 +443,29 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 title={`内置技能 · ${selection.skill.name}`}
                 subtitle={selection.skill.description || "系统只读内置技能"}
               />
-              <pre className="mio-scroll-reserved max-h-[56dvh] select-text whitespace-pre-wrap rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
-                {selection.content || "暂无"}
-              </pre>
+              {selection.status === "loading" ? (
+                <div className="flex min-h-[160px] items-center justify-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
+                  <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
+                  <span>加载内置技能内容中…</span>
+                </div>
+              ) : selection.status === "error" ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-danger)]/30 bg-[var(--mio-danger-soft)]/70 px-3.5 py-3 text-mio-sm text-[var(--mio-danger)]">
+                  <span className="min-w-0 flex-1 break-words">
+                    {selection.loadError || "加载内置技能失败"}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void selectBundled(selection.skill)}
+                  >
+                    重试
+                  </Button>
+                </div>
+              ) : (
+                <pre className="mio-scroll-reserved max-h-[56dvh] select-text whitespace-pre-wrap rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
+                  {selection.content || "暂无"}
+                </pre>
+              )}
             </CardGroup>
           ) : selection?.kind === "catalog" ? (
             <CardGroup bodyClassName="flex flex-col gap-3.5">
@@ -452,11 +545,12 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
           }
           if (!run.isCurrent()) return;
           setDeleteTarget(null);
-          if (selection?.kind === "custom" && selection.skill.name === name) {
-            setSelection(null);
+          pendingPreferCustomRef.current = null;
+          if (selectionRef.current?.kind === "custom" && selectionRef.current.skill.name === name) {
+            updateSelection(null);
           }
           setNotice(`已删除技能：${name}`);
-          await reload(null).catch((err) => {
+          void reload().catch((err) => {
             run.apply(() => setError(err instanceof Error ? err.message : String(err)));
           });
         }}

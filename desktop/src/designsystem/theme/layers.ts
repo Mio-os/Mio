@@ -16,10 +16,11 @@ export const Z_LAYER = {
   floating: 20,
   frame: 30,
   drawer: 30,
-  pet: 35,
   header: 40,
-  popover: 40,
+  pet: 42,
+  popover: 45,
   modal: 50,
+  modalPopover: 55,
   toast: 60,
 } as const;
 
@@ -31,9 +32,10 @@ export const Z_CLASS: Record<ZLayerName, string> = {
   floating: "z-20",
   frame: "z-30",
   drawer: "z-30",
-  pet: "z-[35]",
   header: "z-40",
-  popover: "z-40",
+  pet: "z-[42]",
+  popover: "z-[45]",
   modal: "z-50",
+  modalPopover: "z-[55]",
   toast: "z-[60]",
 };

@@ -75,6 +75,7 @@ export function ListRow({
       </div>
       {trailing && (
         <div
+          data-list-trailing={stopTrailingPropagation ? "true" : undefined}
           className="flex shrink-0 items-center gap-1.5"
           onClick={stopTrailingPropagation ? (e) => e.stopPropagation() : undefined}
         >
@@ -88,6 +89,7 @@ export function ListRow({
     return (
       <button
         type="button"
+        data-list-row="true"
         data-selected={active ? "true" : "false"}
         onClick={onClick}
         className={`flex w-full items-center justify-between gap-3 text-left ${surfaceCls} ${interactiveCls} ${dimCls} ${className}`.trim()}
@@ -101,11 +103,13 @@ export function ListRow({
     <div
       role={clickable ? "button" : undefined}
       tabIndex={clickable ? 0 : undefined}
+      data-list-row={clickable ? "true" : undefined}
       data-selected={active ? "true" : "false"}
       onClick={onClick}
       onKeyDown={
         clickable
           ? (e) => {
+              if (e.target !== e.currentTarget) return;
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
                 onClick?.();

@@ -170,7 +170,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
             const revealed = Boolean(revealedSecrets[spec.key]);
             return (
               <FieldLabel key={spec.key} label={`${label}${spec.required ? " *" : ""}`}>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <TextInput
                     type={isSecret && !revealed ? "password" : "text"}
                     value={current}
@@ -179,6 +179,7 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                     }
                     placeholder={spec.default || undefined}
                     mono
+                    className="min-w-[140px] flex-1"
                   />
                   {isSecret && (
                     <Button
@@ -214,14 +215,15 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
           ) : (
             <div className="flex flex-col gap-2">
               {extraEntries.map(([key, val]) => (
-                <div key={key} className="flex items-center gap-2">
-                  <span className="w-[128px] shrink-0 truncate font-mono text-mio-sm text-[var(--mio-text-muted)]">
+                <div key={key} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                  <span className="w-full truncate font-mono text-mio-sm text-[var(--mio-text-muted)] sm:w-[128px] sm:shrink-0">
                     {key}
                   </span>
                   <TextInput
                     value={val}
                     onChange={(e) => setValues((prev) => ({ ...prev, [key]: e.target.value }))}
                     mono
+                    className="min-w-[120px] flex-1"
                   />
                   <Button
                     disabled={saving}

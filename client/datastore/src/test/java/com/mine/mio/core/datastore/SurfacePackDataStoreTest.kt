@@ -63,6 +63,18 @@ class SurfacePackDataStoreTest {
             assertTrue(backClassic.isActiveSurfaceCustomized())
             assertEquals(SurfaceBaseKind.Solid, backClassic.activeSurfacePack().baseKind)
 
+            // 切往纯新拟态与 iOS 液态玻璃：各自命中出厂默认材质，绝不被旧风格微调污染
+            ds.setStyleKitId(EffectSettings.NEUMORPHISM_STYLE_KIT_ID)
+            val neuDefault = ds.effectSettings.first()
+            assertEquals(SurfacePackRecipes.Neumorphism, neuDefault.activeSurfacePack())
+            assertFalse(neuDefault.isActiveSurfaceCustomized())
+
+            ds.setStyleKitId(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID)
+            val lgDefault = ds.effectSettings.first()
+            assertEquals(SurfacePackRecipes.LiquidGlass, lgDefault.activeSurfacePack())
+            assertFalse(lgDefault.isActiveSurfaceCustomized())
+
+            ds.setStyleKitId(EffectSettings.DEFAULT_STYLE_KIT_ID)
             ds.resetStyleSurface()
             val afterReset = ds.effectSettings.first()
             assertFalse(afterReset.isActiveSurfaceCustomized())

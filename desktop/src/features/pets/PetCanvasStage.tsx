@@ -1,4 +1,4 @@
-import { ChoiceChip, Surface } from "@/designsystem";
+import { AppIcons, ChoiceChip, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import {
   PET_CLIP_LABELS,
@@ -54,9 +54,18 @@ export function PetCanvasStage({
   }, []);
 
   useEffect(() => {
-    if (!pack || !visible) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!pack) {
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+      }
+      return;
+    }
+    if (!visible || !canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
@@ -134,12 +143,19 @@ export function PetCanvasStage({
           </Surface>
         )}
 
+        {!pack && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
+            <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
+            <span>加载动画包中…</span>
+          </div>
+        )}
+
         <canvas
           ref={canvasRef}
-          onClick={() => playClip("poke", true)}
-          title="点我互动~"
+          onClick={pack ? () => playClip("poke", true) : undefined}
+          title={pack ? "点我互动~" : undefined}
           style={{ width: size, height: size }}
-          className="cursor-pointer select-none"
+          className={pack ? "cursor-pointer select-none" : "pointer-events-none select-none opacity-0"}
         />
       </div>
 

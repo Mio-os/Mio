@@ -209,7 +209,7 @@ export function SessionMemoryTab({
             label="每轮自动提取记忆"
           />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FieldLabel label="提取模型">
             <ModelSelect
               models={chatModels}

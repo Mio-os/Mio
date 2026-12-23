@@ -100,7 +100,7 @@ pnpm build
 所有现态实现均以 `docs/` 为唯一真相源（`docs/plans/` 仅作临时草案区，禁止作为现态依据）：
 
 - **全局架构总图**：[ARCHITECTURE.md](ARCHITECTURE.md)
-- **权威文档总目录（45 篇）**：[docs/README.md](docs/README.md)
+- **权威文档总目录（46 篇）**：[docs/README.md](docs/README.md)
 - **工具体系（25 组 / 96 静态 + 动态搜索）**：[docs/tools/README.md](docs/tools/README.md)
 - **HTTP / SSE 接口与调用链（295 路径 / 344 端点）**：[docs/api/README.md](docs/api/README.md)
 - **插件 SDK、钩子、技能与 MCP**：[docs/plugins/README.md](docs/plugins/README.md)

@@ -54,6 +54,7 @@ const CLIMB_MAX_MS = 4200;
 export class PetBehaviorEngine {
   private viewW = 1120;
   private viewH = 740;
+  private bottomSafePx = 0;
   private size = 148;
   private autoRoam = true;
   private hasClimbClip = false;
@@ -82,9 +83,9 @@ export class PetBehaviorEngine {
     const padB = this.size * this.insets.bottom;
     const minX = -padL;
     const maxX = Math.max(minX, this.viewW - this.size + padR);
-    // 顶部避让 54px 窗口顶栏与五胶囊导航区，避免桌宠遮挡主导航与窗口三键
+    // 顶部避让 54px 窗口顶栏与五胶囊导航区；移动端额外避让底部悬浮胶囊导航栏
     const minY = Math.max(-padT, 54 - padT);
-    const maxY = Math.max(minY, this.viewH - this.size + padB);
+    const maxY = Math.max(minY, this.viewH - this.bottomSafePx - this.size + padB);
     return { minX, maxX, minY, maxY };
   }
 
@@ -104,6 +105,7 @@ export class PetBehaviorEngine {
   configure(opts: {
     viewW: number;
     viewH: number;
+    bottomSafePx?: number;
     size: number;
     autoRoam: boolean;
     hasClimbClip: boolean;
@@ -115,6 +117,7 @@ export class PetBehaviorEngine {
   }) {
     this.viewW = Math.max(240, opts.viewW);
     this.viewH = Math.max(240, opts.viewH);
+    this.bottomSafePx = Math.max(0, opts.bottomSafePx ?? 0);
     this.size = Math.max(88, Math.min(240, opts.size));
     this.autoRoam = opts.autoRoam;
     this.hasClimbClip = opts.hasClimbClip;

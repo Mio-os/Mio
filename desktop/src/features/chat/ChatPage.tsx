@@ -381,6 +381,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
 
         <ComposerBar
           activeSessionId={chat.activeSessionId}
+          visible={visible && chatViewActive}
           subagentTitleMap={subagentTitleMap}
           models={chat.models}
           selectedModelId={chat.selectedModelId}

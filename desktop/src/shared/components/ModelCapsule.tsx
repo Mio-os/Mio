@@ -1,4 +1,4 @@
-import { ModelBrandIcon } from "@/designsystem";
+import { AppIcons, ModelBrandIcon } from "@/designsystem";
 
 export interface ModelCapsuleProps {
   /** 模型展示名称；为空时回落 `noneText` */
@@ -10,7 +10,7 @@ export interface ModelCapsuleProps {
   className?: string;
 }
 
-/** 统一模型紧凑胶囊（对齐安卓 `ModelCapsule.kt`）：左侧品牌图标 + 单行截断模型名。 */
+/** 统一模型紧凑胶囊（对齐安卓 `ModelCapsule.kt`）：左侧品牌图标 + 单行截断模型名；空态显示提供商模型图标。 */
 export function ModelCapsule({
   modelName,
   wireId,
@@ -21,9 +21,10 @@ export function ModelCapsule({
   if (!display) {
     return (
       <span
-        className={`inline-flex items-center rounded-full border border-[var(--mio-hairline)] px-2.5 py-0.5 text-mio-sm text-[var(--mio-text-muted)] ${className}`.trim()}
+        className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--mio-hairline)] px-2.5 py-0.5 text-mio-sm text-[var(--mio-text-muted)] ${className}`.trim()}
       >
-        {noneText}
+        <AppIcons.Model className="h-3.5 w-3.5 shrink-0 opacity-80" />
+        <span>{noneText}</span>
       </span>
     );
   }

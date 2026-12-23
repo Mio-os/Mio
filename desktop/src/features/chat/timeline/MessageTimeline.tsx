@@ -269,6 +269,10 @@ export function MessageTimeline({
           ref={scroll.setScrollNode}
           onScroll={scroll.handleScroll}
           onWheel={scroll.handleWheel}
+          onTouchStart={scroll.handleTouchStart}
+          onTouchMove={scroll.handleTouchMove}
+          onTouchEnd={scroll.handleTouchEnd}
+          onTouchCancel={scroll.handleTouchEnd}
           style={{ paddingBottom: `${bottomInset}px` }}
           className="mio-scroll-reserved min-h-0 flex-1 pl-4 pr-mio-compact pt-4 sm:pl-6 sm:pr-mio-xl"
         >

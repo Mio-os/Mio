@@ -1,11 +1,15 @@
 import type { ComponentType } from "react";
 import { resolveStyleKit, type ShellVariant } from "@/designsystem";
 import { useThemeStore } from "@/store/themeStore";
+import { DesktopFloatingIslandsFrame } from "./DesktopFloatingIslandsFrame";
 import { DesktopFolderFrame, type ShellFrameProps } from "./DesktopFolderFrame";
+import { DesktopMonolithFrame } from "./DesktopMonolithFrame";
 import { MobileShellFrame } from "./MobileShellFrame";
 
 const SHELL_FRAME_REGISTRY: Record<ShellVariant, ComponentType<ShellFrameProps>> = {
   folder_frame: DesktopFolderFrame,
+  monolith_slab: DesktopMonolithFrame,
+  floating_islands: DesktopFloatingIslandsFrame,
 };
 
 /**

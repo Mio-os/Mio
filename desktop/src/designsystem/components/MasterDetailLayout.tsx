@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AppIcon } from "../icons/AppIcon";
 import { type AppIconName } from "../icons/AppIcons";
 import { Button } from "./Button";
@@ -35,6 +35,18 @@ function compactCreateLabel(label: string): string {
   return "新建";
 }
 
+function scrollNearestScrollerToTop(el: HTMLElement | null): void {
+  let node: HTMLElement | null = el?.parentElement ?? null;
+  while (node) {
+    const oy = getComputedStyle(node).overflowY;
+    if ((oy === "auto" || oy === "scroll") && node.scrollHeight > node.clientHeight) {
+      node.scrollTop = 0;
+      return;
+    }
+    node = node.parentElement;
+  }
+}
+
 export interface MasterDetailLayoutProps {
   /** 左小栏顶部标题（内嵌于左栏顶条，与右侧 `DetailPanelHeader` 顶部基线严格平齐） */
   listTitle: string;
@@ -54,8 +66,18 @@ export interface MasterDetailLayoutProps {
   emptyLabel?: string;
   /** 面板级空态下方可选克制次级操作或状态胶囊 */
   emptyAction?: ReactNode;
-  /** 左小栏宽度（px），默认 244px，宽屏支持边缘拖拽微调、双击复位，窄屏自动单列上下排布 */
+  /** 左小栏宽度（px），默认 244px，宽屏支持边缘拖拽微调、双击复位 */
   leftWidth?: number;
+  /** 移动端窄屏排布模式：`drill`（列表↔详情切换，默认）或 `stack`（上下同屏原地切换预览） */
+  mobileLayout?: "drill" | "stack";
+  /** `mobileLayout="stack"` 时上下顺序：`detail-first`（如桌宠预览在上、切换列表在下）或 `list-first` */
+  mobileStackOrder?: "list-first" | "detail-first";
+  /** 右侧详情正在异步加载中时保持详情屏不弹回列表 */
+  detailPending?: boolean;
+  /** 点列表头 `+ 新建/安装` 时是否禁止自动切入详情屏（如触发本地文件选择器） */
+  suppressAutoDetailOnCreate?: boolean;
+  /** 递增该信号可在移动端 `drill` 模式显式切入详情屏（如异步选文件预检完成后展示预览卡） */
+  openDetailSignal?: number;
   /** 列表容器追加样式 */
   listBodyClassName?: string;
   className?: string;
@@ -66,7 +88,7 @@ export interface MasterDetailLayoutProps {
  * - 列表为空且无新建/详情内容时，自动收拢为单一完整空态卡片（图标徽标 + 居中「暂无」+ 可选新建 CTA），
  *   彻底杜绝左右两个空盒子对瞪与底边一高一矮的问题；
  * - 列表为空但正在新建第一条记录时，自动隐藏左侧空盒，让新建表单干净铺满主工作区；
- * - 列表非空时左侧固定窄栏 sticky 展示可选项（支持边缘拖拽调宽 + 双击复位 + 顶条快捷新建），右侧原位承接详情/编辑表单。
+ * - 宽屏左右双栏（支持边缘拖拽调宽）；窄屏支持 `drill`（列表↔详情，行尾操作按钮绝不误跳详情）与 `stack`（上下同屏即时切换）。
  */
 export function MasterDetailLayout({
   listTitle,
@@ -79,13 +101,21 @@ export function MasterDetailLayout({
   emptyLabel,
   emptyAction,
   leftWidth = 244,
+  mobileLayout = "drill",
+  mobileStackOrder = "list-first",
+  detailPending = false,
+  suppressAutoDetailOnCreate = false,
+  openDetailSignal = 0,
   listBodyClassName,
   className,
 }: MasterDetailLayoutProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const [customLeftWidth, setCustomLeftWidth] = useState<number | null>(null);
   const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
   const isNarrow = useIsNarrowMasterDetail();
   const createAction = useSettingsCreateAction();
+  const pendingCreateRef = useRef(false);
+  const lastOpenDetailSignalRef = useRef(openDetailSignal);
 
   useEffect(() => {
     setCustomLeftWidth(null);
@@ -94,14 +124,42 @@ export function MasterDetailLayout({
   const hasDetail = detailContent !== null && detailContent !== undefined && detailContent !== false;
 
   useEffect(() => {
-    if (!hasDetail && mobilePane === "detail") {
+    if (hasDetail) {
+      pendingCreateRef.current = false;
+      return;
+    }
+    if (mobilePane === "detail" && !detailPending && !pendingCreateRef.current) {
       setMobilePane("list");
     }
-  }, [hasDetail, mobilePane]);
+  }, [hasDetail, detailPending, mobilePane]);
+
+  useEffect(() => {
+    if (openDetailSignal > lastOpenDetailSignalRef.current) {
+      if (isNarrow && mobileLayout === "drill") {
+        setMobilePane("detail");
+        scrollNearestScrollerToTop(rootRef.current);
+      }
+    }
+    lastOpenDetailSignalRef.current = openDetailSignal;
+  }, [openDetailSignal, isNarrow, mobileLayout]);
+
+  const openMobileDetail = () => {
+    setMobilePane("detail");
+    scrollNearestScrollerToTop(rootRef.current);
+  };
+
+  const openMobileList = () => {
+    pendingCreateRef.current = false;
+    setMobilePane("list");
+    scrollNearestScrollerToTop(rootRef.current);
+  };
 
   const triggerCreate = () => {
+    if (isNarrow && mobileLayout === "drill" && !suppressAutoDetailOnCreate) {
+      pendingCreateRef.current = true;
+      openMobileDetail();
+    }
     createAction?.onClick();
-    if (isNarrow) setMobilePane("detail");
   };
 
   if (listEmpty && !listTop) {
@@ -111,7 +169,7 @@ export function MasterDetailLayout({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {emptyAction}
             {createAction && (
-              <Button variant="primary" onClick={createAction.onClick}>
+              <Button variant="primary" onClick={triggerCreate}>
                 <AppIcon name="Add" size="xs" />
                 <span>{createAction.label}</span>
               </Button>
@@ -140,16 +198,24 @@ export function MasterDetailLayout({
 
   const effectiveLeftWidth = customLeftWidth ?? leftWidth;
   const style = { "--mio-md-left": `${effectiveLeftWidth}px` } as CSSProperties;
-  const showListPane = !isNarrow || !hasDetail || mobilePane === "list";
-  const showDetailPane = !isNarrow || (hasDetail && mobilePane === "detail");
+  const isMobileDrill = isNarrow && mobileLayout === "drill";
+  const isMobileStack = isNarrow && mobileLayout === "stack";
+  const showListPane = !isMobileDrill || (!hasDetail && !detailPending) || mobilePane === "list";
+  const showDetailPane = !isMobileDrill || ((hasDetail || detailPending) && mobilePane === "detail");
+
+  const listOrderClass =
+    isMobileStack && mobileStackOrder === "detail-first" ? "order-2 md:order-1" : "order-1";
+  const detailOrderClass =
+    isMobileStack && mobileStackOrder === "detail-first" ? "order-1 md:order-2" : "order-2";
 
   return (
     <div
+      ref={rootRef}
       style={style}
       className={`grid grid-cols-1 items-start gap-4 md:grid-cols-[var(--mio-md-left)_minmax(0,1fr)] ${className ?? ""}`}
     >
       {showListPane && (
-        <div className="relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)]">
+        <div className={`relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)] ${listOrderClass}`}>
           <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
             <div className="flex min-h-mio-touch items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
               <h3 className="m-0 truncate text-mio-sm font-semibold tracking-[0.01em] text-[var(--mio-text)]">
@@ -177,14 +243,16 @@ export function MasterDetailLayout({
               <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
             )}
             <div
-              onClickCapture={(e) => {
-                if (!isNarrow) return;
+              onClick={(e) => {
+                if (!isMobileDrill) return;
                 const target = e.target as HTMLElement | null;
-                if (target?.closest("button, [role='button']")) {
-                  setMobilePane("detail");
+                if (!target) return;
+                if (target.closest("[data-list-trailing='true']")) return;
+                if (target.closest("[data-list-row='true'], button, [role='button']")) {
+                  openMobileDetail();
                 }
               }}
-              className={`mio-scroll-hidden flex max-h-[calc(100vh-220px-var(--mio-settings-sticky-top,0px))] flex-col gap-0.5 overflow-y-auto p-2 ${listBodyClassName ?? ""}`}
+              className={`mio-scroll-hidden flex flex-col gap-0.5 p-2 md:max-h-[calc(100dvh-220px-var(--mio-settings-sticky-top,0px))] md:overflow-y-auto ${listBodyClassName ?? ""}`}
             >
               {listEmpty ? <EmptyState className="py-10" /> : listContent}
             </div>
@@ -205,16 +273,16 @@ export function MasterDetailLayout({
       )}
 
       {showDetailPane && (
-        <div className="min-w-0">
-          {isNarrow && hasDetail && (
-            <div className="mb-2.5 flex items-center">
+        <div className={`min-w-0 ${detailOrderClass}`}>
+          {isMobileDrill && (hasDetail || detailPending) && (
+            <div className="sticky top-[var(--mio-settings-sticky-top,0px)] z-10 mb-2.5 flex items-center py-0.5">
               <Surface
                 as="button"
                 type="button"
                 slot="pill"
                 radius="pill"
-                onClick={() => setMobilePane("list")}
-                className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 px-3 text-mio-sm font-medium text-[var(--mio-text)]"
+                onClick={openMobileList}
+                className="mio-tactile inline-flex h-mio-control-md cursor-pointer items-center gap-1.5 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
               >
                 <AppIcon name="Back" size="xs" className="h-3.5 w-3.5" />
                 <span>返回{listTitle}</span>

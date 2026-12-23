@@ -1,7 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
@@ -12,7 +11,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -28,7 +26,6 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.GlassTintAlpha
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -146,11 +143,6 @@ fun ViewportClampedGlassSurface(
 
     val sliceState = remember { GlassSliceState() }
     val committedSlice = remember { androidx.compose.runtime.mutableStateOf<IntRange?>(null) }
-    val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
-    val stroke = style.stroke?.let {
-        if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
-        else Modifier.border(it.width, it.color, shape)
-    } ?: Modifier
 
     // Direct 2-child Layout instead of Box + matchParentSize(): Box.matchParentSize() constructs
     // Constraints.fixed(width, bubbleHeight), which crashes with IllegalArgumentException once
@@ -158,7 +150,8 @@ fun ViewportClampedGlassSurface(
     Layout(
         content = {
             Box(Modifier.hazeBlur(HazeInput.Sources(hazeState), glassFill.hazeStyle))
-            Box {
+            // SimpleInnerShadowNode 在 drawContent() 之前绘制内阴影，必须挂在前景内容层上才能位于模糊层之上、正文之下
+            Box(Modifier.applyInnerShadows(style, shape)) {
                 CompositionLocalProvider(
                     LocalContentColor provides contentColor,
                     LocalInsideGlassSurface provides true,
@@ -168,9 +161,9 @@ fun ViewportClampedGlassSurface(
             }
         },
         modifier = modifier
-            .then(elevation)
+            .applyOuterShadows(style, shape)
             .clip(shape)
-            .then(stroke)
+            .applyRimStroke(style, shape, openTop, openBottom)
             .onGloballyPositioned { coords ->
                 val topY = coords.positionInWindow().y
                 if (topY == sliceState.topInWindow) return@onGloballyPositioned
@@ -264,18 +257,14 @@ private fun StaticPreBlurredGlassSurface(
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
-    val stroke = style.stroke?.let {
-        if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
-        else Modifier.border(it.width, it.color, shape)
-    } ?: Modifier
     if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
-        val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
         val tintColor = glassFill.tint.copy(alpha = GlassTintAlpha)
         Box(
             modifier = modifier
-                .then(elevation)
+                .applyOuterShadows(style, shape)
                 .background(tintColor, shape)
-                .then(stroke),
+                .applyInnerShadows(style, shape)
+                .applyRimStroke(style, shape, openTop, openBottom),
         ) {
             CompositionLocalProvider(
                 LocalContentColor provides contentColor,
@@ -289,11 +278,6 @@ private fun StaticPreBlurredGlassSurface(
     val bubbleState = remember { PreBlurredBubbleState() }
     val giantSliceState = remember { mutableStateOf<IntRange?>(null) }
     val drawObserver = LocalStaticBackdropDrawObserver.current
-    val outerClip = if (style.elevation > 0.dp) {
-        Modifier.shadow(style.elevation, shape, clip = true)
-    } else {
-        Modifier.clip(shape)
-    }
     Layout(
         content = {
             Box(
@@ -310,7 +294,8 @@ private fun StaticPreBlurredGlassSurface(
                         ),
                     ),
             )
-            Box {
+            // 内阴影置于前景内容层（背景模糊切片之上、正文之下），避免被 PreBlurredBackdropDrawElement 遮盖
+            Box(Modifier.applyInnerShadows(style, shape)) {
                 CompositionLocalProvider(
                     LocalContentColor provides contentColor,
                     LocalInsideGlassSurface provides true,
@@ -320,8 +305,9 @@ private fun StaticPreBlurredGlassSurface(
             }
         },
         modifier = modifier
-            .then(outerClip)
-            .then(stroke),
+            .applyOuterShadows(style, shape)
+            .clip(shape)
+            .applyRimStroke(style, shape, openTop, openBottom),
     ) { measurables, constraints ->
         val contentPlaceable = measurables[1].measure(constraints)
         val bubbleW = contentPlaceable.width

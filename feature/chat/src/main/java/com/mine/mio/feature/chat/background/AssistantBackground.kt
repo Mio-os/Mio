@@ -14,7 +14,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.PageBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
+import com.mine.mio.core.designsystem.theme.style.rememberMonolithColors
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.NodeBackground
 import dev.chrisbanes.haze.HazeState
@@ -50,13 +52,21 @@ fun ChatBackground(
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val defaultBgColor = MaterialTheme.colorScheme.background
+    val isMonolith = LocalSurfaceEngine.current.isMonolith
+    val monolithBase = if (isMonolith) rememberMonolithColors().base else defaultBgColor
 
     val useGradient: Boolean
     val imagePath: String?
     val opacity: Float
     val baseColor: Color
 
-    if (settings.followNodeBackground) {
+    if (isMonolith) {
+        // 纯新拟态母板自动暂挂自定义壁纸与渐变展示，绝不清空或修改已保存壁纸配置
+        useGradient = false
+        imagePath = null
+        opacity = 1f
+        baseColor = monolithBase
+    } else if (settings.followNodeBackground) {
         useGradient = nodeBackground.mode == NodeBackground.MODE_GRADIENT
         imagePath = if (nodeBackground.mode == NodeBackground.MODE_IMAGE) {
             nodeBackground.resolvedImagePath(isLandscape).takeIf { it.isNotBlank() }

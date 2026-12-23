@@ -375,10 +375,10 @@ describe("Wave 4 — #21 侧栏会话语义化 button 与零嵌套无障碍", ()
       expect(btn.querySelector("button")).toBeNull();
     }
 
-    // 悬停或键盘焦点进入时快捷操作栏应配置 group-focus-within:flex 且可直接点击
+    // 悬停或焦点进入（桌面）与触屏常显（移动端）统一走 mio-hover-reveal 原语且可直接点击
     const deleteBtns = screen.getAllByRole("button", { name: "删除会话" });
     expect(deleteBtns).toHaveLength(2);
-    expect(deleteBtns[0].parentElement?.className).toContain("group-focus-within:flex");
+    expect(deleteBtns[0].parentElement?.className).toContain("mio-hover-reveal");
     fireEvent.click(deleteBtns[0]);
     expect(onDelete).toHaveBeenCalledWith("s-1");
   });

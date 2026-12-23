@@ -13,6 +13,7 @@ import {
   TextInput,
   type SegmentedOption,
 } from "@/designsystem";
+import { copyTextToClipboard } from "@/shared";
 import { ModelThinkingEditor } from "./ModelThinkingEditor";
 import {
   availableVideoInputFormat,
@@ -123,9 +124,11 @@ export function ModelEditorPanel({
 
   async function handleCopyId() {
     if (!draft.wireId) return;
-    await navigator.clipboard?.writeText(draft.wireId).catch(() => undefined);
-    setCopiedId(true);
-    setTimeout(() => setCopiedId(false), 1200);
+    const ok = await copyTextToClipboard(draft.wireId);
+    if (ok) {
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1200);
+    }
   }
 
   async function handleSubmit() {
@@ -149,7 +152,11 @@ export function ModelEditorPanel({
           <IconButton label="返回模型列表" size="sm" onClick={onBack}>
             <AppIcons.ChevronLeft className="h-4 w-4" />
           </IconButton>
-          <ModelBrandIcon wireId={draft.wireId} name={draft.name} className="h-4 w-4 shrink-0" />
+          {draft.wireId.trim() || draft.name.trim() ? (
+            <ModelBrandIcon wireId={draft.wireId} name={draft.name} className="h-4 w-4 shrink-0" />
+          ) : (
+            <AppIcons.Model className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)]" />
+          )}
           <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
             {draft.name || draft.wireId || "编辑模型"}
           </span>

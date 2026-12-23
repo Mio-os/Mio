@@ -27,13 +27,15 @@ internal fun UserBodyBubble(
     preparedArtifact: MarkdownArtifact? = null,
 ) {
     val haze = config.hazeState
-    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.UserBubble, haze).respectMessageSurface()
+    val engine = LocalSurfaceEngine.current
+    val style = engine.surface(SurfaceSlot.UserBubble, haze).respectMessageSurface()
     val shapes = LocalMioStyleKit.current.shapes
     val shape = chatBubbleShape(
         isUser = true,
         position = bubblePosition,
         outerCorner = shapes.groupOuterCorner,
         innerCorner = shapes.groupInnerCorner,
+        tailCorner = shapes.bubbleTailCorner,
     )
     val viewport = LocalContentViewport.current
     val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
@@ -41,7 +43,7 @@ internal fun UserBodyBubble(
         style = style,
         shape = shape,
         hazeState = haze,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        contentColor = engine.userBubbleContentColor(),
         viewportBounds = viewportBounds,
         modifier = modifier,
     ) {

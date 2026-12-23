@@ -47,7 +47,8 @@
 | **文件修改 Diff 卡片** | `ToolDiff` 支持 4 件 `workenv_*` 工具（缺 `workenv_apply_patch`） | 内联工具入参/结果展示（未实现专用并排 Diff 块） | **缺口** |
 | **多节点状态隔离** | `BackendRouter` 代次切换 + `RemoteNodeSnapshotStore` 按 `nodeId` 隔离 + 5 域单调版本 | `registerNodeScopeReset` 6 大 Store 同步清空 + `epochGuard` + `useClientScope` + 5 域单调版本 | 已对齐 |
 | **三层认证、TOTP 与安全中心** | `NodeSecurityScreen` + `NodeSecurityTotpSection`（Compose `Canvas` 离线 QR）+ `RemoteNodeAuthRepository`（`X-Mio-Admin-Session` 15 分钟纯内存会话：OOBE、两步 TOTP 解锁、绑定/停用 2FA、8 恢复码、改密、多设备 PAT、网页会话管理） | Web 走 `AuthLockGate`（OOBE + 账号密码 + TOTP 二步弹窗 + 持久化 Cookie + 同源 CSRF）；安全中心 `SecuritySection` + `SecurityTotpCard`（纯内联 SVG 离线 QR + 8 恢复码 `.txt` 下载，原生 Tauri 同步支持 `X-Mio-Admin-Session` + 两步 TOTP） | 已对齐 |
-| **节点云端背景与双槽壁纸** | `NodeBackgroundSettingsCard` + `RemoteNodeBackgroundRepository`（跟随节点双槽横/竖回退 vs 本机覆盖保留实况照片） | `NodeWallpaperSlots` + `PreferenceBackgroundCard`（Web 直读写节点壁纸；Desktop 跟随节点 vs 按 `nodeId` 隔离本地 IndexedDB 覆盖；支持锁屏展示） | 已对齐 |
+| **节点云端背景与双槽壁纸** | `NodeBackgroundSettingsCard` + `RemoteNodeBackgroundRepository`（跟随节点双槽横/竖回退 vs 本机覆盖保留实况照片；纯新拟态母板下非破坏性暂挂展示） | `NodeWallpaperSlots` + `PreferenceBackgroundCard`（Web 直读写节点壁纸；Desktop 跟随节点 vs 按 `nodeId` 隔离本地 IndexedDB 覆盖；纯新拟态母板下非破坏性暂挂展示） | 已对齐 |
+| **4 通道光学底座与多风格 `StyleKit`** | 4 套内置骨相（`Classic` / `Floating` / `Neumorphism` / `LiquidGlass`）× 14 槽 × Compose `dropShadow`/`innerShadow` + `kyant.backdrop` 真折射 | 3 套内置骨相（`mio_fluid` / `mio_neumorphism` / `mio_liquid_glass`）× 9 槽 × 3 套外壳（`folder_frame` / `monolith_slab` / `floating_islands`） | 已对齐 |
 
 ---
 

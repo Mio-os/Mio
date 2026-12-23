@@ -20,7 +20,7 @@ export interface CardGroupProps {
 const BODY_PAD: Record<NonNullable<CardGroupProps["padding"]>, string> = {
   none: "",
   sm: "p-3.5",
-  md: "px-5 py-4",
+  md: "px-3.5 py-3.5 sm:px-5 sm:py-4",
   list: "p-2",
 };
 
@@ -40,20 +40,22 @@ export function CardGroup({
   children,
 }: CardGroupProps) {
   const radius = variant === "inset" ? "md" : "lg";
-  const divideClass = divided ? "divide-y divide-[var(--mio-hairline)]" : "";
+  const divideClass = divided ? "mio-group-divided divide-y divide-[var(--mio-hairline)]" : "";
 
   return (
-    <section className={`flex min-w-0 flex-col gap-2 ${className}`.trim()}>
+    <section className={`mio-group-shell flex min-w-0 flex-col gap-2 ${className}`.trim()}>
       {(title || titleAction) && (
-        <div className="flex items-center justify-between gap-2 px-3 pt-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 pt-0.5">
           {title ? (
-            <h3 className="m-0 text-mio-base font-semibold tracking-[0.01em] text-[var(--mio-accent)]">
+            <h3 className="m-0 min-w-0 text-mio-base font-semibold tracking-[0.01em] text-[var(--mio-accent)]">
               {title}
             </h3>
           ) : (
             <span />
           )}
-          {titleAction && <div className="flex shrink-0 items-center gap-1.5">{titleAction}</div>}
+          {titleAction && (
+            <div className="flex max-w-full flex-wrap items-center gap-1.5">{titleAction}</div>
+          )}
         </div>
       )}
       <Surface

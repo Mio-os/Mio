@@ -8,13 +8,13 @@ import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
 import kotlin.math.roundToInt
 
-// 表面槽位（冻结契约 13 槽）
+// 表面槽位（跨端同构 14 槽：新增 Pill 承接 TurnProcessPill 与小型胶囊操作）
 enum class SurfaceSlot {
     AssistantBubble, UserBubble, Composer, Thinking, Summary, CodeBlock, Details, ImageBlock,
-    SnackbarSuccess, SnackbarError, BottomBar, FoldedBox, FoldedBoxDialog,
+    SnackbarSuccess, SnackbarError, BottomBar, FoldedBox, FoldedBoxDialog, Pill,
 }
 
-// 槽位 → 材质说明书整包（配置态纯数据；单轨编译器产出全 13 槽）
+// 槽位 → 材质说明书整包（配置态纯数据；单轨编译器产出全 14 槽）
 @Immutable
 data class SurfaceSpecPack(val slots: Map<SurfaceSlot, SurfaceSpec>) {
     operator fun get(slot: SurfaceSlot): SurfaceSpec = requireNotNull(slots[slot]) { "材质槽位未登记: $slot" }
@@ -104,8 +104,9 @@ private fun dialogSpec(
 )
 
 /**
- * 单轨唯一材质编译器（内置 3 包与用户自定义材质包完全共用本函数，零双轨特判）：
- * - Solid / Grain 基底：由 `opacity`、`grainOpacity`、`borderOpacity` 统一生成全 13 槽；
+ * 单轨唯一材质编译器（内置 5 包与用户自定义材质包完全共用本函数，零双轨特判）：
+ * - Monolith / LiquidGlass 基底：分别走 4 通道哑光一体压模与无色光学水晶编译，产出全 14 槽；
+ * - Solid / Grain 基底：由 `opacity`、`grainOpacity`、`borderOpacity` 统一生成全 14 槽；
  * - Glass 基底：`allowGlass = true` 时按 `blurPx`（输入框按 0.75 比例缩放）与 `opacity`（作为 tintAlpha）生成毛玻璃，
  *   非透光槽与无采样源降级时按同配方混色底 + 颗粒兜底，保证可读性与原版 1:1 对齐。
  */
@@ -114,6 +115,12 @@ fun buildSurfaceSpecPack(
     allowGlass: Boolean = true,
 ): SurfaceSpecPack {
     val r = rawRecipe.normalized()
+    if (r.baseKind == SurfaceBaseKind.Monolith) {
+        return buildMonolithSpecPack(r.borderOpacity)
+    }
+    if (r.baseKind == SurfaceBaseKind.LiquidGlass) {
+        return buildLiquidGlassSpecPack(r, allowGlass)
+    }
     val useGlass = r.baseKind == SurfaceBaseKind.Glass && allowGlass
     val isSolid = r.baseKind == SurfaceBaseKind.Solid
     val blockBlur = r.blurPx.coerceAtLeast(4f)
@@ -125,6 +132,7 @@ fun buildSurfaceSpecPack(
         SurfaceBaseKind.Solid -> 0f
         SurfaceBaseKind.Grain -> r.grainOpacity
         SurfaceBaseKind.Glass -> DefaultFallbackGrainAlpha
+        SurfaceBaseKind.Monolith, SurfaceBaseKind.LiquidGlass -> 0f
     }
 
     fun contentSlot(tint: ColorSpec, blurDp: Float = blockBlur): SurfaceSpec =
@@ -171,13 +179,104 @@ fun buildSurfaceSpecPack(
                 grainAlpha = fallbackGrainAlpha,
                 borderOpacity = r.borderOpacity,
             ),
+            SurfaceSlot.Pill to contentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), composerBlur),
         ),
     )
 }
 
-// 内置三包直接经同一编译器产出（纯数据驱动，零重复硬编码）
+private fun buildMonolithSpecPack(borderOpacity: Float): SurfaceSpecPack {
+    val base = SurfaceSpec(
+        fill = FillSpec.Solid(ColorSpec.MonolithBase, alpha = 1f),
+    )
+    return SurfaceSpecPack(
+        mapOf(
+            SurfaceSlot.AssistantBubble to base,
+            SurfaceSlot.UserBubble to base,
+            SurfaceSlot.Composer to base,
+            SurfaceSlot.Thinking to base,
+            SurfaceSlot.Summary to base,
+            SurfaceSlot.CodeBlock to base,
+            SurfaceSlot.Details to base,
+            SurfaceSlot.ImageBlock to base,
+            SurfaceSlot.SnackbarSuccess to SurfaceSpec(
+                fill = FillSpec.Solid(ColorSpec.MonolithBase, alpha = 1f),
+                stroke = hairline(borderOpacity, color = ColorSpec.Extend(ExtendColorSlot.Green2)),
+            ),
+            SurfaceSlot.SnackbarError to SurfaceSpec(
+                fill = FillSpec.Solid(ColorSpec.MonolithBase, alpha = 1f),
+                stroke = hairline(borderOpacity, color = ColorSpec.Extend(ExtendColorSlot.Red2)),
+            ),
+            SurfaceSlot.BottomBar to base,
+            SurfaceSlot.FoldedBox to base,
+            SurfaceSlot.FoldedBoxDialog to base,
+            SurfaceSlot.Pill to base,
+        ),
+    )
+}
+
+private fun buildLiquidGlassSpecPack(
+    r: SurfacePackRecipe,
+    allowGlass: Boolean,
+): SurfaceSpecPack {
+    val blurDp = r.blurPx.coerceAtLeast(4f)
+    val rim = if (r.borderOpacity <= 0.01f) null else RimStrokeSpec.Uniform(0.5f, ColorSpec.LiquidGlassBorder, r.borderOpacity)
+    val contentSep = if (r.borderOpacity <= 0.01f) null else RimStrokeSpec.Uniform(0.5f, ColorSpec.LiquidGlassSeparator, r.borderOpacity)
+
+    fun crystalSlot(slotBlur: Float): SurfaceSpec = if (allowGlass) {
+        SurfaceSpec(
+            fill = FillSpec.None,
+            effects = listOf(EffectSpec.Glass(blurDp = slotBlur, tint = ColorSpec.LiquidGlassFill, tintAlpha = r.opacity)),
+            rimStroke = rim,
+        )
+    } else {
+        SurfaceSpec(
+            fill = FillSpec.Solid(ColorSpec.LiquidGlassFill, alpha = 0.92f),
+            rimStroke = rim,
+        )
+    }
+
+    val sheetSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.LiquidGlassSheet, alpha = 1f))
+    val codeSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.LiquidGlassCodeBg, alpha = 1f), rimStroke = contentSep)
+
+    return SurfaceSpecPack(
+        mapOf(
+            SurfaceSlot.AssistantBubble to sheetSlot,
+            SurfaceSlot.UserBubble to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.Primary), alpha = 1f)),
+            SurfaceSlot.Composer to crystalSlot((blurDp * 0.9f).roundToInt().coerceAtLeast(4).toFloat()),
+            SurfaceSlot.Thinking to codeSlot,
+            SurfaceSlot.Summary to sheetSlot,
+            SurfaceSlot.CodeBlock to codeSlot,
+            SurfaceSlot.Details to sheetSlot,
+            SurfaceSlot.ImageBlock to sheetSlot,
+            SurfaceSlot.SnackbarSuccess to snackbarSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Green1),
+                border = ColorSpec.Extend(ExtendColorSlot.Green2),
+                opacity = 1f,
+                grainAlpha = 0f,
+                borderOpacity = r.borderOpacity,
+            ),
+            SurfaceSlot.SnackbarError to snackbarSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Red1),
+                border = ColorSpec.Extend(ExtendColorSlot.Red2),
+                opacity = 1f,
+                grainAlpha = 0f,
+                borderOpacity = r.borderOpacity,
+            ),
+            SurfaceSlot.BottomBar to crystalSlot(blurDp),
+            SurfaceSlot.FoldedBox to sheetSlot,
+            SurfaceSlot.FoldedBoxDialog to sheetSlot.copy(rimStroke = rim),
+            SurfaceSlot.Pill to crystalSlot((blurDp * 0.85f).roundToInt().coerceAtLeast(4).toFloat()),
+        ),
+    )
+}
+
+// 内置五包直接经同一编译器产出（纯数据驱动，零重复硬编码）
 fun minePlainSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Clean, allowGlass = false)
 
 fun mineTextureSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Grain, allowGlass = false)
 
 fun mineGlassSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Glass, allowGlass = true)
+
+fun mineNeumorphismSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Neumorphism, allowGlass = false)
+
+fun mineLiquidGlassSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.LiquidGlass, allowGlass = true)

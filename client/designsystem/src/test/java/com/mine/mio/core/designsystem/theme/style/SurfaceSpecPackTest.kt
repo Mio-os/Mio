@@ -15,13 +15,17 @@ class SurfaceSpecPackTest {
     private val plain = minePlainSpecs()
     private val texture = mineTextureSpecs()
     private val glass = mineGlassSpecs()
+    private val monolith = mineNeumorphismSpecs()
+    private val liquidGlass = mineLiquidGlassSpecs()
 
     @Test
-    fun `三包 13 槽全在册`() {
+    fun `五包 14 槽全在册`() {
         val all = SurfaceSlot.entries.toSet()
         assertEquals(all, plain.slots.keys)
         assertEquals(all, texture.slots.keys)
         assertEquals(all, glass.slots.keys)
+        assertEquals(all, monolith.slots.keys)
+        assertEquals(all, liquidGlass.slots.keys)
     }
 
     @Test
@@ -83,15 +87,21 @@ class SurfaceSpecPackTest {
     }
 
     @Test
-    fun `气泡关闭 untinted - 玻璃态与颗粒态均完全隐身无描边无模糊`() {
+    fun `气泡关闭 untinted - 4 通道全部清零隐身无描边无内外阴影`() {
         val glassStyle = SurfaceStyle(
             fill = SurfaceFill.Glass(Color.White, 16.dp, HazeBlurStyle {}),
             stroke = SurfaceStroke(1.dp, Color.Gray),
             elevation = 3.dp,
+            outerShadows = listOf(SurfaceShadowLayer(radius = 12.dp, color = Color.Black)),
+            innerShadows = listOf(SurfaceShadowLayer(radius = 8.dp, color = Color.White)),
+            rimStroke = SurfaceRimStroke.DirectionalBevel(1.dp, Color.White, Color.Black),
         )
         val hidden = glassStyle.untinted()
         assertEquals(SurfaceFill.Solid(Color.Transparent), hidden.fill)
         assertNull(hidden.stroke)
         assertEquals(0.dp, hidden.elevation)
+        assertTrue(hidden.outerShadows.isEmpty())
+        assertTrue(hidden.innerShadows.isEmpty())
+        assertNull(hidden.rimStroke)
     }
 }

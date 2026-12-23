@@ -380,7 +380,10 @@ export function WorkspaceSwitcherBar({
                             onBlur={() => commitRename(ws.id)}
                             onKeyDown={(e) => {
                               if (e.key === "Enter") commitRename(ws.id);
-                              if (e.key === "Escape") setEditingId(null);
+                              if (e.key === "Escape") {
+                                e.preventDefault();
+                                setEditingId(null);
+                              }
                             }}
                             className="w-full rounded-mio-sm border border-[var(--mio-accent)] bg-[var(--mio-surface)] px-2 py-0.5 text-mio-base text-[var(--mio-text)] outline-none"
                           />
@@ -405,7 +408,7 @@ export function WorkspaceSwitcherBar({
                     </button>
 
                     {!isEditing && (
-                      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                      <div className="mio-hover-reveal flex shrink-0 items-center gap-0.5">
                         {onUpdateWorkspaceAvatar && (
                           <>
                             <IconButton

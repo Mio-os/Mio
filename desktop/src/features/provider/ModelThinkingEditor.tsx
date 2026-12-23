@@ -122,7 +122,7 @@ export function ModelThinkingEditor({
           return (
             <div
               key={idx}
-              className={`flex items-center gap-2 rounded-mio-md border px-2.5 py-2 bg-[var(--mio-surface-container)]/30 ${
+              className={`flex flex-wrap items-center gap-2 rounded-mio-md border bg-[var(--mio-surface-container)]/30 px-2.5 py-2 sm:flex-nowrap ${
                 active
                   ? "border-[var(--mio-accent)]/60"
                   : "border-[var(--mio-border)]/70"
@@ -146,13 +146,13 @@ export function ModelThinkingEditor({
                 value={lv.label}
                 onChange={(e) => updateLevel(idx, { label: e.target.value })}
                 placeholder="档位显示名"
-                className="w-[116px] shrink-0"
+                className="min-w-[100px] flex-1 sm:w-[116px] sm:flex-none"
               />
               <TextInput
                 value={lv.value}
                 onChange={(e) => updateLevel(idx, { value: e.target.value })}
                 placeholder="留空 = null（不发送）"
-                mono className="flex-1"
+                mono className="min-w-[120px] flex-1"
               />
               <IconButton
                 label="删除档位"

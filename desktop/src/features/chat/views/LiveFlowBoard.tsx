@@ -81,7 +81,13 @@ export function LiveFlowBoard({
   const [manualCamera, setManualCamera] = useState(false);
   const [hoveredEdgeKey, setHoveredEdgeKey] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  const dragOriginRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const dragOriginRef = useRef<{
+    pointerId: number;
+    x: number;
+    y: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
 
   const nowMs = useMemo(() => Date.now(), [activeFlows, edgeHistory, flareTick]);
 
@@ -170,23 +176,30 @@ export function LiveFlowBoard({
   }, []);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (!e.isPrimary || e.button !== 0 || dragOriginRef.current) return;
     const target = e.target as HTMLElement;
     if (target.closest("button") || target.closest("[data-fiber-hit='true']")) return;
     setDragging(true);
     setManualCamera(true);
-    dragOriginRef.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    dragOriginRef.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      panX: pan.x,
+      panY: pan.y,
+    };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const origin = dragOriginRef.current;
-    if (!origin) return;
+    if (!origin || origin.pointerId !== e.pointerId) return;
     setPan({ x: origin.panX + (e.clientX - origin.x), y: origin.panY + (e.clientY - origin.y) });
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragOriginRef.current) return;
+    const origin = dragOriginRef.current;
+    if (!origin || origin.pointerId !== e.pointerId) return;
     dragOriginRef.current = null;
     setDragging(false);
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
@@ -211,7 +224,7 @@ export function LiveFlowBoard({
         if ((e.target as HTMLElement).dataset.canvasBg === "true") onSelect(null);
       }}
       data-canvas-bg="true"
-      slot="card" className={`mio-flow-dot-grid relative min-h-0 flex-1 overflow-hidden rounded-mio-lg ${
+      slot="card" className={`mio-flow-dot-grid relative min-h-0 flex-1 touch-none overflow-hidden rounded-mio-lg ${
         dragging ? "cursor-grabbing" : "cursor-grab"
       }`}
     >
@@ -356,8 +369,8 @@ export function LiveFlowBoard({
         ))}
       </div>
 
-      {/* 左下角：轻量色标图例 */}
-      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap items-center gap-3 rounded-full px-3 py-1 text-mio-2xs text-[var(--mio-text-muted)]">
+      {/* 左下角：轻量色标图例（窄屏自动让位缩放胶囊，杜绝重叠） */}
+      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 hidden flex-wrap items-center gap-3 rounded-full px-3 py-1 text-mio-2xs text-[var(--mio-text-muted)] sm:flex">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-thinking)]" />
           思考轨

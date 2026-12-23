@@ -92,7 +92,7 @@ export class FollowState {
   /** 真实用户滚动（滚轮 / 拖滚动条 / 触摸滑动）才允许改变意图。 */
   onUserScroll(overhangPx: number, away: boolean): boolean {
     const prevFollowing = this.isFollowing;
-    if (overhangPx <= this.attachBandPx) {
+    if (!away && overhangPx <= this.attachBandPx) {
       this._status = { kind: "following" };
     } else if (away && overhangPx > this.detachBandPx) {
       this._status = { kind: "detached", explicit: false, awaitingGrowth: false };

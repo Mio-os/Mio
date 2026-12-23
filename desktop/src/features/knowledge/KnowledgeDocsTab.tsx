@@ -111,7 +111,10 @@ export function KnowledgeDocsTab({
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                    if (e.key === "Escape") onRenameDraftChange(null);
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      onRenameDraftChange(null);
+                    }
                   }}
                   className="flex-1 py-1"
                 />

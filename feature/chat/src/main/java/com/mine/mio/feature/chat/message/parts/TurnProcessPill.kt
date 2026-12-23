@@ -7,7 +7,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +38,11 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceRimStroke
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
@@ -54,10 +58,9 @@ private val PillItemGap = 4.dp
 private val PillIconSize = 14.dp
 private val PillBorderWidth = 0.5.dp
 private val PillReducedMotionDotSize = 6.dp
+private val PillLedDotSize = 5.dp
 private const val PillPulseMinAlpha = 0.38f
 private const val PillPulseDurationMs = 900
-private const val PillSurfaceAlpha = 0.72f
-private const val PillBorderAlpha = 0.48f
 private const val PillActiveBorderAlpha = 0.52f
 
 // 回合顶栏右侧紧凑「流程」入口胶囊（与左侧头像/名称同一水平行）：
@@ -108,12 +111,21 @@ internal fun TurnProcessPill(
         timeline.hasFailedStep -> MaterialTheme.textColors.danger
         else -> MaterialTheme.textColors.secondary
     }
-    val borderColor = when {
+    val engine = LocalSurfaceEngine.current
+    val basePillStyle = engine.surface(SurfaceSlot.Pill)
+    val accentStrokeColor = when {
         running -> MaterialTheme.colorScheme.primary.copy(alpha = PillActiveBorderAlpha)
         timeline.hasFailedStep -> MaterialTheme.textColors.danger.copy(alpha = PillActiveBorderAlpha)
-        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = PillBorderAlpha)
+        else -> null
     }
-    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = PillSurfaceAlpha)
+    val pillStyle = if (accentStrokeColor != null && basePillStyle.rimStroke !is SurfaceRimStroke.DirectionalBevel) {
+        basePillStyle.copy(
+            stroke = SurfaceStroke(PillBorderWidth, accentStrokeColor),
+            rimStroke = SurfaceRimStroke.Uniform(PillBorderWidth, accentStrokeColor),
+        )
+    } else {
+        basePillStyle
+    }
 
     Box(
         modifier = modifier
@@ -134,9 +146,7 @@ internal fun TurnProcessPill(
         Row(
             modifier = Modifier
                 .widthIn(max = PillMaxWidth)
-                .clip(CircleShape)
-                .background(containerColor)
-                .border(PillBorderWidth, borderColor, CircleShape)
+                .surface(pillStyle, CircleShape)
                 .padding(horizontal = PillPaddingH, vertical = PillPaddingV),
             horizontalArrangement = Arrangement.spacedBy(PillItemGap),
             verticalAlignment = Alignment.CenterVertically,
@@ -147,6 +157,13 @@ internal fun TurnProcessPill(
                         .size(PillReducedMotionDotSize)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
+                )
+            } else if (engine.isMonolith) {
+                Box(
+                    modifier = Modifier
+                        .size(PillLedDotSize)
+                        .clip(CircleShape)
+                        .background(if (timeline.hasFailedStep) MaterialTheme.textColors.danger else MaterialTheme.colorScheme.primary),
                 )
             }
             Icon(

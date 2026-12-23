@@ -26,12 +26,17 @@ export function SegmentedPill<T extends string>({
   fullWidth = false,
   className = "",
 }: SegmentedPillProps<T>) {
-  const pad = size === "sm" ? "h-[26px] px-2.5 text-mio-sm" : "h-[30px] px-3.5 text-mio-sm";
+  const pad =
+    size === "sm"
+      ? "h-[26px] px-2.5 text-mio-sm"
+      : fullWidth
+        ? "h-[30px] px-2 sm:px-3.5 text-mio-sm"
+        : "h-[30px] px-3 sm:px-3.5 text-mio-sm";
 
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center gap-0.5 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-mio-2xs ${
+      className={`mio-segmented-track mio-scroll-hidden inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-segment-track)] p-mio-2xs ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}
     >
@@ -51,8 +56,8 @@ export function SegmentedPill<T extends string>({
                   }
                 : undefined
             }
-            className={`mio-tactile inline-flex cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--mio-radius-xs)] font-medium ${pad} ${
-              fullWidth ? "flex-1" : ""
+            className={`mio-segmented-tab mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--mio-radius-xs)] font-medium ${pad} ${
+              fullWidth ? "min-w-0 flex-1" : ""
             } ${
               active
                 ? "bg-[var(--mio-segment-active)] text-[var(--mio-text)]"
@@ -60,7 +65,7 @@ export function SegmentedPill<T extends string>({
             }`}
           >
             {opt.icon}
-            <span>{opt.label}</span>
+            <span className={fullWidth ? "truncate" : undefined}>{opt.label}</span>
           </button>
         );
       })}

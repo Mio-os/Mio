@@ -177,7 +177,40 @@ export function LegacyObserverV1View({
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.45fr_1fr]">
           <EntityCard padding="sm" className="flex flex-col gap-3">
-            <div className="relative w-full overflow-hidden rounded-mio-lg border border-[var(--mio-border)]/65 bg-[var(--mio-bg)]/70">
+            {/* 移动端紧凑 2 列卡片阵（替代桌面自由画布，杜绝 60px 卡片挤压截断） */}
+            <div className="grid grid-cols-2 gap-2 md:hidden">
+              {NODE_LAYOUT.map(({ id }) => {
+                const meta = OBSERVER_NODE_META[id];
+                const rt = telemetry.nodes[id];
+                const selected = selectedNode === id;
+                return (
+                  <Surface
+                    as="button"
+                    key={id}
+                    type="button"
+                    slot="inset"
+                    onClick={() => setSelectedNode(id)}
+                    className={`mio-tactile cursor-pointer rounded-mio-md px-3 py-2 text-left ${
+                      selected
+                        ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
+                        : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate text-mio-sm font-semibold text-[var(--mio-text)]">
+                        {meta.title}
+                      </span>
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(rt.status)}`} />
+                    </div>
+                    <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
+                      {rt.summary}
+                    </div>
+                  </Surface>
+                );
+              })}
+            </div>
+
+            <div className="relative hidden w-full overflow-hidden rounded-mio-lg border border-[var(--mio-border)]/65 bg-[var(--mio-bg)]/70 md:block">
               <div className="relative w-full" style={{ aspectRatio: `${CANVAS_W} / ${CANVAS_H}` }}>
                 <svg viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`} className="pointer-events-none absolute inset-0 h-full w-full">
                   {EDGE_GEOMS.map((edge) => {

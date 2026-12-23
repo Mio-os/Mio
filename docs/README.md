@@ -20,7 +20,7 @@
 
 ---
 
-## 2. 按模块快速索引（45 篇权威文档）
+## 2. 按模块快速索引（46 篇权威文档）
 
 ### 2.1 工具系统（`docs/tools/` · 7 篇）
 - [工具模块总览：格式规范、前后台占用模型与 25 组工具总目录](tools/README.md)
@@ -59,7 +59,7 @@
 - [ComfyUI 节点图编译、视频异步 Worker、R2 媒体与 6 ASR / 11 TTS 语音](core/creation-media-and-voice.md)
 - [`FlowHub` 12×7×34 实时拓扑、JSONL 轨迹、`NetworkLogRing` 与 `mio-eval`](core/observability-and-eval.md)
 
-### 2.5 三端客户端外壳（`docs/clients/` · 7 篇）
+### 2.5 三端客户端外壳（`docs/clients/` · 8 篇）
 - [客户端外壳模块总览](clients/README.md)
 - [Desktop/Web 与 Android 全功能 / 19 能力 / 渲染对齐与差异矩阵](clients/parity-matrix.md)
 - [主聊天渲染引擎、平滑出字、AST 编译与 `.mdpack` v5、WebView 沙箱与滚动锚定](clients/chat-render-and-playout.md)
@@ -67,6 +67,7 @@
 - [Android 3 层主题与 3 模玻璃 GPU 管线、编辑器、无障碍/虚拟副屏与桌宠](clients/android-appearance-and-platform.md)
 - [Desktop/Web（Tauri 2 + React）10 IPC、窗口 ACL、Sidecar 生命周期、12 Store 与 Web 鉴权](clients/desktop-shell-and-stores.md)
 - [双端 UI 风格尺寸槽位契约、四层归属标准与第二套风格接入](clients/stylekit-dimension-slots.md)
+- [4 通道光学底座与多风格 StyleKit 接入示例指南](clients/optical-surface-and-stylekits.md)
 
 ### 2.6 协议与机器契约（`docs/specs/` · 3 篇 + 3 JSON）
 - [Client-Server 线协议与机器契约锚点](specs/api-and-protocol.md)

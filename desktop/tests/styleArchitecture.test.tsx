@@ -169,13 +169,51 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(screen.queryByText(/max_tokens/)).toBeNull();
   });
 
-  it("ShellFrameHost 按当前骨相 shellVariant 真实派发外壳并渲染子舞台", () => {
-    render(
+  it("ShellFrameHost 按当前骨相 shellVariant 真实派发 3 套外壳并渲染子舞台，纯新拟态暂挂壁纸但不破坏存档", () => {
+    const view = render(
       <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
         <div data-testid="shell-stage-child">主舞台内容</div>
       </ShellFrameHost>,
     );
     expect(screen.getByTestId("shell-stage-child").textContent).toBe("主舞台内容");
+
+    // 切换至纯新拟态：派发 DesktopMonolithFrame，已保存壁纸配置完好保留
+    usePreferencesStore.getState().update("bgMode", "image");
+    usePreferencesStore.getState().update("bgImageUrl", "https://example.com/keep.webp");
+    useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    view.rerender(
+      <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
+        <div data-testid="shell-stage-child">新拟态舞台</div>
+      </ShellFrameHost>,
+    );
+    expect(screen.getByTestId("desktop-monolith-frame")).toBeTruthy();
+    expect(screen.getByTestId("shell-stage-child").textContent).toBe("新拟态舞台");
+    expect(usePreferencesStore.getState().bgMode).toBe("image");
+    expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/keep.webp");
+
+    // 切换至 iOS 液态玻璃：派发 DesktopFloatingIslandsFrame，壁纸无缝恢复
+    useThemeStore.getState().setStyleKitId("mio_liquid_glass");
+    view.rerender(
+      <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
+        <div data-testid="shell-stage-child">液态玻璃舞台</div>
+      </ShellFrameHost>,
+    );
+    expect(screen.getByTestId("desktop-floating-islands-frame")).toBeTruthy();
+    expect(screen.getByTestId("shell-stage-child").textContent).toBe("液态玻璃舞台");
+    expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/keep.webp");
+    view.unmount();
+
+    // 外观设置展示全部 3 套 UI 风格，纯新拟态下背景卡片展示非破坏性暂挂提示
+    useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    const visual = render(<PreferenceVisualPanel />);
+    expect(screen.getByText("Mio 流体画框")).toBeTruthy();
+    expect(screen.getByText("纯新拟态")).toBeTruthy();
+    expect(screen.getByText("iOS 液态玻璃")).toBeTruthy();
+    expect(screen.getByText(/已暂挂自定义背景展示/)).toBeTruthy();
+    visual.unmount();
+
+    useThemeStore.getState().setStyleKitId("mio_fluid");
+    usePreferencesStore.getState().resetDefaults();
   });
 
   it("自定义材质光学边界锁定内嵌零模糊，且外置「我的配色」支持原位新建/持久化/删除（零弹窗）", () => {

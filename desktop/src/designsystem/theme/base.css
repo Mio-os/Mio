@@ -143,6 +143,7 @@ summary:focus-visible,
 /* 主内容区隐身占位滚动条（恒定预留透明轨道，内容展开可滚时 0px 横移；悬停才柔和显形） */
 .mio-scroll-reserved {
   overflow-y: scroll;
+  overflow-x: hidden;
 }
 .mio-scroll-reserved::-webkit-scrollbar {
   width: var(--mio-space-sm);
@@ -160,4 +161,41 @@ summary:focus-visible,
 }
 .mio-scroll-reserved::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--mio-text-muted) 48%, transparent);
+}
+
+/* 悬停显形 / 触屏常显统一原语（桌面精细指针悬停才显形且隐藏时禁止盲点，触屏粗指针默认柔和常显） */
+@media (hover: hover) and (pointer: fine) {
+  .mio-hover-reveal {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+  .group:hover .mio-hover-reveal,
+  .group:focus-within .mio-hover-reveal,
+  .mio-hover-reveal:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .mio-hover-reveal {
+    opacity: 0.92;
+    pointer-events: auto;
+  }
+}
+
+/* 触屏设备防 iOS Safari 自动放大、禁用隐形拖拽条（紧凑按钮触控热区扩展收口于 controls.css @layer components） */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea {
+    font-size: var(--mio-text-lg);
+  }
+  .mio-chat-composer-input {
+    font-size: max(var(--mio-text-lg), var(--mio-chat-font-size));
+  }
+  .mio-col-resize-handle,
+  .mio-edge-resize-handle {
+    display: none;
+  }
 }

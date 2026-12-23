@@ -3,6 +3,7 @@ package com.mine.mio.feature.settings.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -17,8 +18,8 @@ import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
-// UI 风格选择区：仅展示迷你手机骨架预览卡（经典简洁 / 沉浸悬浮），各自套用默认材质效果；
-// 颜色模式唯一入口留在「设置主页 → 通用设置」，此处不再重复摆放颜色模式与表面材质/微调面板。
+// UI 风格选择区：2 列网格展示全部内置骨相骨架预览卡（经典简洁 / 沉浸悬浮 / 纯新拟态 / iOS 液态玻璃），
+// 360dp 窄屏每行两卡保证视觉清晰不挤压；颜色模式唯一入口留在「设置主页 → 通用设置」。
 @Composable
 internal fun VisualStyleSection(
     styleKitId: String,
@@ -38,17 +39,22 @@ internal fun VisualStyleSection(
             ),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-        ) {
-            MioStyleKits.builtIn.forEach { kit ->
-                StyleKitWireframeCard(
-                    kit = kit,
-                    selected = kit.id == activeKit.id,
-                    onClick = { onStyleKitSelect(kit.id) },
-                    modifier = Modifier.weight(1f),
-                )
+        MioStyleKits.builtIn.chunked(2).forEach { rowKits ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
+                rowKits.forEach { kit ->
+                    StyleKitWireframeCard(
+                        kit = kit,
+                        selected = kit.id == activeKit.id,
+                        onClick = { onStyleKitSelect(kit.id) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (rowKits.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }

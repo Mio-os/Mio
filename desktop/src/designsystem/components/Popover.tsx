@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX, Z_CLASS } from "../theme/layers";
+import { pushEscapeHandler } from "./escapeStack";
 
 interface PopoverProps {
   open: boolean;
@@ -70,6 +71,19 @@ function stepCriticalSpring(
   return [target + (x0 + c2 * dt) * exp, (vel - omega * c2 * dt) * exp];
 }
 
+function readVisualViewportBounds(): { left: number; top: number; width: number; height: number } {
+  const vv = typeof window !== "undefined" ? window.visualViewport : null;
+  if (vv && vv.width > 0 && vv.height > 0) {
+    return { left: vv.offsetLeft, top: vv.offsetTop, width: vv.width, height: vv.height };
+  }
+  return {
+    left: 0,
+    top: 0,
+    width: typeof window !== "undefined" ? window.innerWidth || 1024 : 1024,
+    height: typeof window !== "undefined" ? window.innerHeight || 768 : 768,
+  };
+}
+
 function computeTargetRect(
   anchor: BoxRect,
   contentW: number,
@@ -77,20 +91,22 @@ function computeTargetRect(
   align: "left" | "right",
   side: "top" | "bottom",
 ): BoxRect {
-  const vw = Math.max(window.innerWidth, contentW + VIEWPORT_EDGE_GAP_PX * 2);
-  const vh = Math.max(window.innerHeight, contentH + VIEWPORT_EDGE_GAP_PX * 2);
+  const vp = readVisualViewportBounds();
+  const minLeft = vp.left + VIEWPORT_EDGE_GAP_PX;
+  const maxRight = vp.left + vp.width - VIEWPORT_EDGE_GAP_PX;
+  const minTop = vp.top + VIEWPORT_EDGE_GAP_PX;
+  const maxBottom = vp.top + vp.height - VIEWPORT_EDGE_GAP_PX;
 
-  const rawLeft = align === "left" ? anchor.left : anchor.right - contentW;
-  const left = clamp(
-    rawLeft,
-    VIEWPORT_EDGE_GAP_PX,
-    Math.max(VIEWPORT_EDGE_GAP_PX, vw - VIEWPORT_EDGE_GAP_PX - contentW),
-  );
+  const effW = Math.min(contentW, Math.max(120, maxRight - minLeft));
+  const effH = Math.min(contentH, Math.max(120, maxBottom - minTop));
+
+  const rawLeft = align === "left" ? anchor.left : anchor.right - effW;
+  const left = clamp(rawLeft, minLeft, Math.max(minLeft, maxRight - effW));
 
   const belowTop = anchor.bottom + ANCHOR_GAP_PX;
-  const aboveTop = anchor.top - ANCHOR_GAP_PX - contentH;
-  const fitsBelow = belowTop + contentH <= vh - VIEWPORT_EDGE_GAP_PX;
-  const fitsAbove = aboveTop >= VIEWPORT_EDGE_GAP_PX;
+  const aboveTop = anchor.top - ANCHOR_GAP_PX - effH;
+  const fitsBelow = belowTop + effH <= maxBottom;
+  const fitsAbove = aboveTop >= minTop;
 
   let rawTop: number;
   if (side === "top") {
@@ -98,19 +114,15 @@ function computeTargetRect(
   } else {
     rawTop = fitsBelow ? belowTop : fitsAbove ? aboveTop : belowTop;
   }
-  const top = clamp(
-    rawTop,
-    VIEWPORT_EDGE_GAP_PX,
-    Math.max(VIEWPORT_EDGE_GAP_PX, vh - VIEWPORT_EDGE_GAP_PX - contentH),
-  );
+  const top = clamp(rawTop, minTop, Math.max(minTop, maxBottom - effH));
 
   return {
     left,
     top,
-    right: left + contentW,
-    bottom: top + contentH,
-    width: contentW,
-    height: contentH,
+    right: left + effW,
+    bottom: top + effH,
+    width: effW,
+    height: effH,
   };
 }
 
@@ -160,8 +172,13 @@ export function Popover({
     if (!content || !anchorEl) return null;
 
     const aRect = anchorEl.getBoundingClientRect();
-    const contentW = Math.max(1, content.offsetWidth);
-    const contentH = Math.max(1, content.offsetHeight);
+    const vp = readVisualViewportBounds();
+    const maxW = Math.max(120, Math.floor(vp.width - VIEWPORT_EDGE_GAP_PX * 2));
+    const maxH = Math.max(120, Math.floor(vp.height - VIEWPORT_EDGE_GAP_PX * 2));
+    content.style.maxWidth = `${maxW}px`;
+    content.style.maxHeight = `${maxH}px`;
+    const contentW = Math.max(1, Math.min(content.offsetWidth, maxW));
+    const contentH = Math.max(1, Math.min(content.offsetHeight, maxH));
     if (aRect.width <= 0 || aRect.height <= 0) return null;
 
     const anchor: BoxRect = {
@@ -306,34 +323,51 @@ export function Popover({
         update();
       });
     };
+    const onScroll = (e: Event) => {
+      if (shellRef.current?.contains(e.target as Node | null)) return;
+      scheduleUpdate();
+    };
     const ro = content ? new ResizeObserver(scheduleUpdate) : null;
     if (content && ro) ro.observe(content);
     window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("scroll", onScroll, true);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", scheduleUpdate);
+    vv?.addEventListener("scroll", scheduleUpdate);
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       ro?.disconnect();
       window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("scroll", onScroll, true);
+      vv?.removeEventListener("resize", scheduleUpdate);
+      vv?.removeEventListener("scroll", scheduleUpdate);
     };
   }, [mounted, align, side]);
 
-  // 点外部自动收起：自动排除触发按钮容器自身，避免按下关闭 + 松开重开打架
+  // 点外部自动收起：同时监听 pointerdown（触屏/iOS Safari 必触发）与 mousedown（兼容桌面与测试），单次按压去重防双触
   useEffect(() => {
     if (!open) return;
-    function onPointerDown(e: MouseEvent) {
+    let closedInCycle = false;
+    function onOutsidePress(e: Event) {
+      if (closedInCycle) return;
       const target = e.target as Node | null;
       if (!target) return;
       if (shellRef.current?.contains(target)) return;
       if (resolveAnchorEl()?.contains(target)) return;
+      closedInCycle = true;
       onCloseRef.current();
     }
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") onCloseRef.current();
-    }
-    window.addEventListener("mousedown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown);
+    const popEscape = pushEscapeHandler(() => {
+      if (closedInCycle) return;
+      closedInCycle = true;
+      onCloseRef.current();
+    });
+    window.addEventListener("pointerdown", onOutsidePress, true);
+    window.addEventListener("mousedown", onOutsidePress, true);
     return () => {
-      window.removeEventListener("mousedown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("pointerdown", onOutsidePress, true);
+      window.removeEventListener("mousedown", onOutsidePress, true);
+      popEscape();
     };
   }, [open]);
 
@@ -345,6 +379,7 @@ export function Popover({
           <div
             ref={shellRef}
             data-no-drag
+            onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             className={`mio-slot-float fixed ${Z_CLASS.popover} overflow-hidden`}
             style={{
@@ -366,7 +401,10 @@ export function Popover({
                 willChange: "transform, opacity",
               }}
             >
-              <div ref={contentRef} className={`p-2 ${widthClass}`}>
+              <div
+                ref={contentRef}
+                className={`mio-scroll-hidden overscroll-contain overflow-y-auto p-2 ${widthClass}`}
+              >
                 {children}
               </div>
             </div>

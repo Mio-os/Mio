@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type MutableRefObject,
+  type TouchEvent as ReactTouchEvent,
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { useStickToBottom } from "use-stick-to-bottom";
@@ -13,6 +14,7 @@ import type { ChatMessage } from "@/api/types";
 import {
   FollowState,
   REENGAGE_THRESHOLD_PX,
+  SETTLE_OVERHANG_PX,
   ScrollAnchorTracker,
   findMessageRow,
   getOverhangPx,
@@ -64,6 +66,8 @@ export function useTimelineScroll({
   const localScrollRef = useRef<HTMLDivElement | null>(null);
   const localContentRef = useRef<HTMLDivElement | null>(null);
   const lastScrollTopRef = useRef(0);
+  const prevRawScrollTopRef = useRef(0);
+  const syncScrollTop = (top: number) => { lastScrollTopRef.current = top; prevRawScrollTopRef.current = top; };
   const lastProgrammaticWriteRef = useRef(0);
   const restoredSessionRef = useRef<string | null>(null);
   const prevSessionIdRef = useRef<string | null>(sessionId);
@@ -115,6 +119,7 @@ export function useTimelineScroll({
     (node: HTMLDivElement | null) => {
       anchorTrackerRef.current.attachElement(node);
       localScrollRef.current = node;
+      syncScrollTop(node?.scrollTop ?? 0);
       stickScrollRef(node);
       if (scrollElementRef) scrollElementRef.current = node;
     },
@@ -169,7 +174,7 @@ export function useTimelineScroll({
     if (delta > 0) {
       lastProgrammaticWriteRef.current = performance.now();
       el.scrollTop = pending.prevScrollTop + delta;
-      lastScrollTopRef.current = el.scrollTop;
+      syncScrollTop(el.scrollTop);
     }
   }, [visibleItems.length]);
 
@@ -257,7 +262,7 @@ export function useTimelineScroll({
         followRef.current.startDetached();
         lastProgrammaticWriteRef.current = performance.now();
         el.scrollTop = Math.max(0, targetRow.offsetTop + saved.offsetPx);
-        lastScrollTopRef.current = el.scrollTop;
+        syncScrollTop(el.scrollTop);
         syncJumpButton(el);
         return;
       }
@@ -267,10 +272,11 @@ export function useTimelineScroll({
     if (autoFollow) {
       followRef.current.follow();
       void scrollToBottom("instant");
+      syncScrollTop(el.scrollTop);
     } else {
       followRef.current.startDetached();
       el.scrollTop = el.scrollHeight;
-      lastScrollTopRef.current = el.scrollTop;
+      syncScrollTop(el.scrollTop);
     }
     syncJumpButton(el);
   }, [loading, visible, sessionId, visibleItems.length, autoFollow, scrollToBottom, stopScroll, syncJumpButton]);
@@ -359,7 +365,7 @@ export function useTimelineScroll({
           const targetTop = Math.max(0, row.offsetTop + offset - 12);
           lastProgrammaticWriteRef.current = performance.now();
           scrollContainerTo(container, targetTop, "smooth");
-          lastScrollTopRef.current = targetTop;
+          syncScrollTop(container.scrollTop);
         }
         window.setTimeout(() => {
           if (pinTokenRef.current !== pinToken) return;
@@ -381,7 +387,7 @@ export function useTimelineScroll({
     } else {
       followRef.current.startDetached();
       scrollContainerTo(el, el.scrollHeight, "smooth");
-      lastScrollTopRef.current = el.scrollTop;
+      syncScrollTop(el.scrollTop);
     }
     syncJumpButton(el);
   }, [sessionId, visibleItems, sendSignal, pinUserMessage, autoFollow, bottomInset, scrollToBottom, stopScroll, syncJumpButton]);
@@ -442,49 +448,85 @@ export function useTimelineScroll({
     return () => ro.disconnect();
   }, [visible, hasTimelineContent, scrollToBottom]);
 
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const detachForUpwardUserGesture = useCallback(() => {
+    if (!followRef.current.isFollowing && !topStageRef.current.isActive) return;
+    const el = localScrollRef.current;
+    if (!el || el.scrollHeight <= el.clientHeight + 4) return;
+    const overhang = Math.max(0, el.scrollHeight - el.scrollTop - el.clientHeight);
+    stopScroll();
+    topStageRef.current.unpin();
+    followRef.current.onUserScroll(Math.max(overhang, 32), true);
+    setShowJumpBottom(overhang > REENGAGE_THRESHOLD_PX);
+  }, [stopScroll]);
+
   const handleWheel = useCallback(
     (e: ReactWheelEvent<HTMLDivElement>) => {
-      if (e.deltaY >= 0) return;
-      if (!followRef.current.isFollowing && !topStageRef.current.isActive) return;
-      const el = localScrollRef.current;
-      if (!el) return;
-      const clientHeight = el.clientHeight;
-      const scrollHeight = el.scrollHeight;
-      if (scrollHeight <= clientHeight + 4) return;
-      const overhang = Math.max(0, scrollHeight - el.scrollTop - clientHeight);
-      stopScroll();
-      topStageRef.current.unpin();
-      followRef.current.onUserScroll(Math.max(overhang, 32), true);
-      setShowJumpBottom(overhang > REENGAGE_THRESHOLD_PX);
+      if (e.deltaY < 0) detachForUpwardUserGesture();
     },
-    [stopScroll],
+    [detachForUpwardUserGesture],
   );
+
+  const handleTouchStart = useCallback((e: ReactTouchEvent<HTMLDivElement>) => {
+    const t = e.touches.length === 1 ? e.touches[0] : null;
+    touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
+  }, []);
+
+  const handleTouchMove = useCallback(
+    (e: ReactTouchEvent<HTMLDivElement>) => {
+      const start = touchStartRef.current;
+      const t = e.touches.length === 1 ? e.touches[0] : null;
+      if (!start || !t) { touchStartRef.current = null; return; }
+      const dy = t.clientY - start.y;
+      if (dy < 0) {
+        touchStartRef.current = { x: t.clientX, y: t.clientY };
+        return;
+      }
+      if (dy > 8 && dy > Math.abs(t.clientX - start.x)) {
+        touchStartRef.current = { x: t.clientX, y: t.clientY };
+        detachForUpwardUserGesture();
+      }
+    },
+    [detachForUpwardUserGesture],
+  );
+
+  const handleTouchEnd = useCallback(() => { touchStartRef.current = null; }, []);
 
   const handleScroll = useCallback(() => {
     const el = localScrollRef.current;
     if (!el) return;
     const clientHeight = el.clientHeight;
     if (clientHeight === 0) return;
-    const prevTop = lastScrollTopRef.current;
     const curTop = el.scrollTop;
-    lastScrollTopRef.current = curTop;
-
     const overhang = Math.max(0, el.scrollHeight - curTop - clientHeight);
     const inProgrammaticGrace = performance.now() - lastProgrammaticWriteRef.current < 160;
     const isLibraryWriting =
       stick.state.ignoreScrollToTop === curTop || Boolean(stick.state.animation);
 
     if (!inProgrammaticGrace && !isLibraryWriting) {
-      const movedUp = curTop < prevTop - 1.5;
-      if (movedUp) topStageRef.current.unpin();
-      const changed = followRef.current.onUserScroll(overhang, movedUp);
-      if (changed) {
-        if (followRef.current.isFollowing && autoFollow) {
-          void scrollToBottom({ animation: "smooth", preserveScrollPosition: false });
-        } else if (!followRef.current.isFollowing) {
-          stopScroll();
+      const prevRaw = prevRawScrollTopRef.current;
+      const rawDelta = curTop - prevRaw;
+      prevRawScrollTopRef.current = curTop;
+      if ((rawDelta > 0 && lastScrollTopRef.current > prevRaw) || (rawDelta < 0 && lastScrollTopRef.current < prevRaw)) {
+        lastScrollTopRef.current = prevRaw;
+      }
+      const delta = curTop - lastScrollTopRef.current;
+      const movedUp = delta < -1.5;
+      const movedDown = delta > 1.5 || (delta > 0 && overhang <= SETTLE_OVERHANG_PX);
+      if (movedUp || movedDown) {
+        lastScrollTopRef.current = curTop;
+        if (movedUp) topStageRef.current.unpin();
+        const changed = followRef.current.onUserScroll(overhang, movedUp);
+        if (changed) {
+          if (followRef.current.isFollowing && autoFollow) {
+            void scrollToBottom({ animation: "smooth", preserveScrollPosition: false });
+          } else if (!followRef.current.isFollowing) {
+            stopScroll();
+          }
         }
       }
+    } else {
+      syncScrollTop(curTop);
     }
 
     if (curTop < TOP_PREPEND_TRIGGER_PX && hiddenOlderCount > 0 && !prependAnchorRef.current) {
@@ -494,14 +536,7 @@ export function useTimelineScroll({
     // 滚动热路径零 querySelectorAll / getBoundingClientRect：原生 scrollend + 220ms 安全网混合落盘
     anchorTrackerRef.current.markDirty();
     setShowJumpBottom(!followRef.current.isFollowing && overhang > REENGAGE_THRESHOLD_PX);
-  }, [
-    stick.state,
-    autoFollow,
-    scrollToBottom,
-    stopScroll,
-    hiddenOlderCount,
-    loadOlderWindow,
-  ]);
+  }, [stick.state, autoFollow, scrollToBottom, stopScroll, hiddenOlderCount, loadOlderWindow]);
 
   const handleJumpBottom = useCallback(() => {
     const el = localScrollRef.current;
@@ -515,6 +550,7 @@ export function useTimelineScroll({
     } else {
       followRef.current.startDetached();
       scrollContainerTo(el, el.scrollHeight, "smooth");
+      syncScrollTop(el.scrollTop);
     }
   }, [autoFollow, scrollToBottom]);
 
@@ -533,20 +569,16 @@ export function useTimelineScroll({
       anchorActions.enterReading();
       const curTop = el.scrollTop + 24;
       const positions = userMessageIds
-        .map((id) => {
-          const row = findMessageRow(el, id);
-          return row ? { id, top: row.offsetTop } : null;
-        })
+        .map((id) => { const row = findMessageRow(el, id); return row ? { id, top: row.offsetTop } : null; })
         .filter((x): x is { id: string; top: number } => x !== null);
       if (positions.length === 0) return;
-
       const target =
         delta < 0
           ? [...positions].reverse().find((p) => p.top < curTop - 8) ?? positions[0]
           : positions.find((p) => p.top > curTop + 8) ?? positions[positions.length - 1];
-
       lastProgrammaticWriteRef.current = performance.now();
       scrollContainerTo(el, Math.max(0, target.top - 12), "smooth");
+      syncScrollTop(el.scrollTop);
     },
     [userMessageIds, anchorActions],
   );
@@ -554,25 +586,12 @@ export function useTimelineScroll({
   const lastVisibleItem = visibleItems[visibleItems.length - 1];
   const resolvedStageMinH =
     pinUserMessage && topStageRef.current.isActive
-      ? Math.max(
-          stageMinHeightPx,
-          topStageRef.current.minHeightForLastRow(lastVisibleItem?.message.id ?? null),
-        )
+      ? Math.max(stageMinHeightPx, topStageRef.current.minHeightForLastRow(lastVisibleItem?.message.id ?? null))
       : 0;
 
   return {
-    visibleItems,
-    hiddenOlderCount,
-    userMessageIds,
-    showJumpBottom,
-    resolvedStageMinH,
-    anchorActions,
-    setScrollNode,
-    setContentNode,
-    handleScroll,
-    handleWheel,
-    handleJumpBottom,
-    jumpRelativeUser,
-    loadOlderWindow,
+    visibleItems, hiddenOlderCount, userMessageIds, showJumpBottom, resolvedStageMinH,
+    anchorActions, setScrollNode, setContentNode, handleScroll, handleWheel,
+    handleTouchStart, handleTouchMove, handleTouchEnd, handleJumpBottom, jumpRelativeUser, loadOlderWindow,
   };
 }

@@ -7,6 +7,7 @@ import {
   type TotpSetupResponse,
 } from "@/api/webAuth";
 import { Badge, Button, CardGroup, showToast, TextInput } from "@/designsystem";
+import { copyTextToClipboard } from "@/shared";
 
 interface SecurityTotpCardProps {
   totpEnabled: boolean;
@@ -150,15 +151,11 @@ export function SecurityTotpCard({
   }
 
   async function copyText(text: string, hint: string) {
-    if (!navigator.clipboard?.writeText) {
-      showToast("当前环境不支持自动复制，请手动选中复制", "error");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       showToast(hint, "success");
-    } catch {
-      showToast("复制失败，请手动选中复制", "error");
+    } else {
+      showToast("当前环境不支持自动复制，请手动选中复制", "error");
     }
   }
 

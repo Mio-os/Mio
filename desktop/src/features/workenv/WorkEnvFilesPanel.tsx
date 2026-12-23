@@ -332,16 +332,16 @@ export function WorkEnvFilesPanel({
 
       {editingFile ? (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <IconButton label="返回目录" size="sm" onClick={() => setEditingFile(null)}>
                 <AppIcons.ChevronLeft className="h-4 w-4" />
               </IconButton>
-              <span className="font-mono text-mio-sm font-medium text-[var(--mio-text)]">
+              <span className="min-w-0 truncate font-mono text-mio-sm font-medium text-[var(--mio-text)]">
                 {editingFile.relPath}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               <Button onClick={() => setEditingFile(null)} variant="secondary">
                 取消
               </Button>

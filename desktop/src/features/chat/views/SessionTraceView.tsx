@@ -241,7 +241,8 @@ export function SessionTraceView({
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
+                <div className="mio-scroll-hidden overflow-x-auto">
+                <div className="flex min-w-[472px] flex-col gap-1.5">
                   {turn.spans.map((span) => {
                     const dur = Math.max(0, span.endMs - span.startMs);
                     const leftPct = Math.min(96, Math.max(0, ((span.startMs - turn.startMs) / totalMs) * 100));
@@ -310,6 +311,7 @@ export function SessionTraceView({
                       </div>
                     );
                   })}
+                </div>
                 </div>
               </EntityCard>
             );

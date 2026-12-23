@@ -6,22 +6,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -85,12 +86,123 @@ fun Modifier.surface(
             }
         is SurfaceFill.Solid -> Modifier.background(f.color, shape)
     }
-    val elevation = if (style.elevation > 0.dp) Modifier.shadow(style.elevation, shape) else Modifier
-    val stroke = style.stroke?.let {
-        if (openTop || openBottom) Modifier.segmentStroke(it, shape, openTop, openBottom)
-        else Modifier.border(it.width, it.color, shape)
-    } ?: Modifier
-    return this.then(elevation).then(fill).then(stroke)
+    return this
+        .applyOuterShadows(style, shape)
+        .then(fill)
+        .applyInnerShadows(style, shape)
+        .applyRimStroke(style, shape, openTop, openBottom)
+}
+
+/** 通道 1：外阴影原语（Compose 原生硬件加速 `dropShadow`，无多层外影时回落标准 `shadow`）。 */
+internal fun Modifier.applyOuterShadows(
+    style: SurfaceStyle,
+    shape: Shape,
+): Modifier {
+    if (style.outerShadows.isNotEmpty()) {
+        var mod = this
+        for (layer in style.outerShadows) {
+            mod = mod.dropShadow(
+                shape = shape,
+                shadow = Shadow(
+                    radius = layer.radius,
+                    color = layer.color,
+                    spread = layer.spread,
+                    offset = DpOffset(layer.offsetX, layer.offsetY),
+                ),
+            )
+        }
+        return mod
+    }
+    return if (style.elevation > 0.dp) this.shadow(style.elevation, shape) else this
+}
+
+/** 通道 3：内阴影原语（Compose 原生硬件加速 `innerShadow`，支持纯新拟态凹槽与液态玻璃顶/底微高光）。 */
+internal fun Modifier.applyInnerShadows(
+    style: SurfaceStyle,
+    shape: Shape,
+): Modifier {
+    if (style.innerShadows.isEmpty()) return this
+    var mod = this
+    for (layer in style.innerShadows) {
+        mod = mod.innerShadow(
+            shape = shape,
+            shadow = Shadow(
+                radius = layer.radius,
+                color = layer.color,
+                spread = layer.spread,
+                offset = DpOffset(layer.offsetX, layer.offsetY),
+            ),
+        )
+    }
+    return mod
+}
+
+/** 通道 4：方向性微描边原语（优先消费 `rimStroke` 支持 135° 斜面高光边，无则回退传统 `stroke`）。 */
+internal fun Modifier.applyRimStroke(
+    style: SurfaceStyle,
+    shape: Shape,
+    openTop: Boolean = false,
+    openBottom: Boolean = false,
+): Modifier {
+    when (val rim = style.rimStroke) {
+        is SurfaceRimStroke.Uniform -> {
+            val legacy = SurfaceStroke(rim.width, rim.color)
+            return if (openTop || openBottom) {
+                this.segmentStroke(legacy, shape, openTop, openBottom)
+            } else {
+                this.border(rim.width, rim.color, shape)
+            }
+        }
+        is SurfaceRimStroke.DirectionalBevel -> {
+            return this.directionalBevelStroke(rim, shape, openTop, openBottom)
+        }
+        null -> {
+            val stroke = style.stroke ?: return this
+            return if (openTop || openBottom) {
+                this.segmentStroke(stroke, shape, openTop, openBottom)
+            } else {
+                this.border(stroke.width, stroke.color, shape)
+            }
+        }
+    }
+}
+
+private fun Modifier.directionalBevelStroke(
+    bevel: SurfaceRimStroke.DirectionalBevel,
+    shape: Shape,
+    openTop: Boolean,
+    openBottom: Boolean,
+): Modifier = drawWithCache {
+    val width = bevel.width.toPx().coerceAtLeast(1f)
+    val inset = width / 2f
+    val above = if (openTop) width else 0f
+    val below = if (openBottom) width else 0f
+    val outlineW = (size.width - width).coerceAtLeast(0f)
+    val outlineH = (size.height - width + above + below).coerceAtLeast(0f)
+    if (outlineW <= 0.5f || outlineH <= 0.5f) {
+        return@drawWithCache onDrawWithContent { drawContent() }
+    }
+    val outlineSize = Size(outlineW, outlineH)
+    val outline = shape.createOutline(outlineSize, layoutDirection, this)
+    val (start, end) = gradientEndpoints(outlineSize.width, outlineSize.height, bevel.angleDeg)
+    val brush = Brush.linearGradient(
+        colorStops = arrayOf(
+            0f to bevel.lightColor,
+            0.5f to Color.Transparent,
+            1f to bevel.darkColor,
+        ),
+        start = start,
+        end = end,
+    )
+    val line = Stroke(width)
+    onDrawWithContent {
+        drawContent()
+        clipRect {
+            translate(inset, inset - above) {
+                drawOutline(outline, brush, style = line)
+            }
+        }
+    }
 }
 
 internal fun DrawScope.drawGrainFill(fill: SurfaceFill.Grain) {
@@ -108,7 +220,12 @@ internal fun Modifier.segmentStroke(
     val inset = width / 2f
     val above = if (openTop) width else 0f
     val below = if (openBottom) width else 0f
-    val outlineSize = Size((size.width - width).coerceAtLeast(0f), (size.height - width + above + below).coerceAtLeast(0f))
+    val outlineW = (size.width - width).coerceAtLeast(0f)
+    val outlineH = (size.height - width + above + below).coerceAtLeast(0f)
+    if (outlineW <= 0.5f || outlineH <= 0.5f) {
+        return@drawWithCache onDrawWithContent { drawContent() }
+    }
+    val outlineSize = Size(outlineW, outlineH)
     val outline = shape.createOutline(outlineSize, layoutDirection, this)
     val line = Stroke(width)
     onDrawWithContent {

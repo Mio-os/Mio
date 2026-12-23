@@ -128,9 +128,11 @@ export function useWindowFluid(): WindowFluidMetrics {
       });
     }
     window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("orientationchange", schedule);
     schedule();
     return () => {
       window.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", schedule);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
   }, []);

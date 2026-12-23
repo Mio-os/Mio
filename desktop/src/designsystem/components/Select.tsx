@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { AppIcons } from "../icons/AppIcons";
 import { Z_CLASS } from "../theme/layers";
+import { pushEscapeHandler } from "./escapeStack";
 import {
   computeSelectMenuCoords,
   DEFAULT_POPOVER_IDEAL_MAX_H,
@@ -201,32 +202,64 @@ export function Select({
       if (e.type === "scroll" && menuRef.current?.contains(e.target as Node | null)) return;
       updatePosition();
     };
-    const onPointerDown = (e: MouseEvent) => {
+    const onOutsidePress = (e: Event) => {
       const target = e.target as Node | null;
       if (!target) return;
       if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return;
       setOpen(false);
       setQuery("");
     };
+    const vv = window.visualViewport;
     window.addEventListener("resize", onResizeOrScroll);
     window.addEventListener("scroll", onResizeOrScroll, true);
-    window.addEventListener("mousedown", onPointerDown, true);
+    window.addEventListener("pointerdown", onOutsidePress, true);
+    window.addEventListener("mousedown", onOutsidePress, true);
+    vv?.addEventListener("resize", onResizeOrScroll);
+    vv?.addEventListener("scroll", onResizeOrScroll);
     return () => {
       window.removeEventListener("resize", onResizeOrScroll);
       window.removeEventListener("scroll", onResizeOrScroll, true);
-      window.removeEventListener("mousedown", onPointerDown, true);
+      window.removeEventListener("pointerdown", onOutsidePress, true);
+      window.removeEventListener("mousedown", onOutsidePress, true);
+      vv?.removeEventListener("resize", onResizeOrScroll);
+      vv?.removeEventListener("scroll", onResizeOrScroll);
     };
   }, [open, updatePosition]);
 
-  // 打开时保持纯高亮无外框（鼠标悬停或键盘方向键才激活 neutral 悬停行），并滚动到已选项
+  // 独立于定位依赖注册 LIFO Escape，避免列表动态更新越过搜索阈值时重排栈序
+  useEffect(() => {
+    if (!open) return;
+    return pushEscapeHandler(() => {
+      setOpen(false);
+      setQuery("");
+      triggerRef.current?.focus();
+    });
+  }, [open]);
+
+  // 打开时保持纯高亮无外框，滚动到已选项；仅精细指针桌面端自动聚焦搜索框（触屏避免弹起软键盘盖住选项）
   useEffect(() => {
     if (!open) return;
     const selIdx = filteredOptions.findIndex((o) => o.value === currentValue && !o.disabled);
     if (selIdx >= 0) {
       optionElsRef.current.get(selIdx)?.scrollIntoView?.({ block: "nearest" });
     }
-    if (showSearch) {
-      window.requestAnimationFrame(() => searchRef.current?.focus());
+    const isCoarsePointer =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches;
+    if (showSearch && !isCoarsePointer) {
+      const rafId = window.requestAnimationFrame(() => {
+        const active = document.activeElement;
+        if (
+          !active ||
+          active === document.body ||
+          triggerRef.current?.contains(active) ||
+          menuRef.current?.contains(active)
+        ) {
+          searchRef.current?.focus();
+        }
+      });
+      return () => window.cancelAnimationFrame(rafId);
     }
   }, [open, showSearch]);
 
@@ -272,12 +305,7 @@ export function Select({
       }
       return;
     }
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setOpen(false);
-      setQuery("");
-      triggerRef.current?.focus();
-    } else if (e.key === "Tab") {
+    if (e.key === "Tab") {
       setOpen(false);
       setQuery("");
     } else if (e.key === "ArrowDown") {
@@ -370,7 +398,7 @@ export function Select({
               left: coords.left,
               width: coords.width,
             }}
-            className={`${Z_CLASS.popover} ${
+            className={`${Z_CLASS.modalPopover} ${
               coords.placement === "top" ? "mio-select-menu-up" : "mio-select-menu-down"
             }`}
           >
@@ -400,9 +428,9 @@ export function Select({
                         setQuery("");
                         searchRef.current?.focus();
                       }}
-                      className="mio-icon-btn inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                      className="mio-icon-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
                     >
-                      <AppIcons.Close className="h-3 w-3" />
+                      <AppIcons.Close className="h-3.5 w-3.5" />
                     </button>
                   )}
                 </div>

@@ -13,6 +13,7 @@ import {
   type StyleKitId,
 } from "./styleKits";
 import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
+import { applyOpticalTokensToDocument } from "./surfaceLighting";
 
 export type ThemePresetId = "claude" | "holst" | "pine_ink" | "inkstone" | "indigo";
 export type ColorMode = "system" | "light" | "dark";
@@ -354,16 +355,19 @@ export function applyMioThemeToDocument(
   root.style.setProperty("--mio-accent-fg", p.onPrimary);
   root.style.setProperty("--mio-accent-soft", p.primaryContainer);
   root.style.setProperty("--mio-accent-soft-fg", p.onPrimaryContainer);
+  const composed = composeSurfacePack(materialPack, styleKit);
+
   root.style.setProperty("--mio-user-bubble", p.primaryContainer);
-  root.style.setProperty("--mio-user-bubble-fg", p.onPrimaryContainer);
+  root.style.setProperty("--mio-user-bubble-fg", composed.userBubbleFg ?? p.onPrimaryContainer);
   root.style.setProperty("--mio-assistant-bubble", isDark ? p.surfaceContainer : p.surface);
   root.style.setProperty("--mio-danger", p.danger);
   root.style.setProperty("--mio-danger-fg", p.onDanger);
   root.style.setProperty("--mio-danger-soft", p.dangerContainer);
   root.style.setProperty("--mio-success", p.success);
 
-  // 三层正交同步派发：骨相刻度 + （面料 × 骨相拓扑）合成材质 + 文字墨水包
+  // 三层正交同步派发：4 通道光学色学变量 + 骨相刻度 + （面料 × 骨相拓扑）合成材质 + 文字墨水包
+  applyOpticalTokensToDocument(p, isDark);
   applyStyleKitToDocument(styleKit);
-  applyComposedSurfaceToDocument(composeSurfacePack(materialPack, styleKit));
+  applyComposedSurfaceToDocument(composed);
   applyInkPackToDocument(inkPackId, isDark);
 }

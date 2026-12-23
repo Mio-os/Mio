@@ -36,16 +36,17 @@ internal fun chatBubbleShape(
     position: BubbleGroupPosition,
     outerCorner: Dp = Dimens.cardGroupCorner,
     innerCorner: Dp = Dimens.cardGroupInnerCorner,
+    tailCorner: Dp = BubbleTailCorner,
 ): RoundedCornerShape = when (position) {
     BubbleGroupPosition.Solo -> if (isUser) {
-        RoundedCornerShape(topStart = outerCorner, topEnd = BubbleTailCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
+        RoundedCornerShape(topStart = outerCorner, topEnd = tailCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
     } else {
-        RoundedCornerShape(topStart = BubbleTailCorner, topEnd = outerCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
+        RoundedCornerShape(topStart = tailCorner, topEnd = outerCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
     }
     BubbleGroupPosition.First -> if (isUser) {
-        RoundedCornerShape(topStart = outerCorner, topEnd = BubbleTailCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
+        RoundedCornerShape(topStart = outerCorner, topEnd = tailCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
     } else {
-        RoundedCornerShape(topStart = BubbleTailCorner, topEnd = outerCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
+        RoundedCornerShape(topStart = tailCorner, topEnd = outerCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
     }
     BubbleGroupPosition.Middle -> RoundedCornerShape(innerCorner)
     BubbleGroupPosition.Last -> RoundedCornerShape(

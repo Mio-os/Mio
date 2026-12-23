@@ -55,6 +55,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
       sizePx: s.sizePx,
       packs: s.packs,
       selectedPackId: s.selectedPackId,
+      pendingPackId: s.pendingPackId,
       loadedPack: s.loadedPack,
       loadingPack: s.loadingPack,
       error: s.error,
@@ -94,8 +95,10 @@ export function PetsPage({ visible = true }: PetsPageProps) {
     { value: "config", label: "绑定与尺寸", icon: <AppIcons.ConfigBox className="h-3.5 w-3.5" /> },
   ];
 
+  const displayedPackId = pet.pendingPackId ?? pet.selectedPackId;
   const selectedPackEntry =
-    pet.packs.find((p) => p.id === pet.selectedPackId) ?? pet.packs[0] ?? null;
+    pet.packs.find((p) => p.id === displayedPackId) ?? pet.packs[0] ?? null;
+  const isSwitchingTarget = Boolean(pet.pendingPackId && pet.pendingPackId !== pet.selectedPackId);
 
   const bindSummary =
     pet.bindKind === "session"
@@ -263,11 +266,14 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           {tab === "packs" && (
             <MasterDetailLayout
               leftWidth={268}
+              mobileLayout="stack"
+              mobileStackOrder="detail-first"
               listTitle={`动画包（${pet.packs.length}）`}
               emptyIcon="Pets"
               listEmpty={pet.packs.length === 0}
               listContent={pet.packs.map((entry) => {
-                const selected = entry.id === pet.selectedPackId;
+                const selected = entry.id === displayedPackId;
+                const activeLoaded = entry.id === pet.selectedPackId;
                 return (
                   <ListRow
                     key={entry.id}
@@ -292,7 +298,13 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                     }
                     title={entry.name}
                     badge={<Badge>{PET_FORMAT_LABELS[entry.format]}</Badge>}
-                    subtitle={`${entry.clipCount} 个动作${selected ? " · 使用中" : ""}`}
+                    subtitle={`${entry.clipCount} 个动作${
+                      selected && isSwitchingTarget
+                        ? " · 切换中…"
+                        : activeLoaded
+                          ? " · 使用中"
+                          : ""
+                    }`}
                     trailing={
                       !entry.builtIn ? (
                         <IconButton
@@ -326,7 +338,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                       }
                     />
                     <PetCanvasStage
-                      pack={pet.loadedPack}
+                      pack={isSwitchingTarget ? null : pet.loadedPack}
                       visible={visible && tab === "packs"}
                       size={196}
                       showActionChips

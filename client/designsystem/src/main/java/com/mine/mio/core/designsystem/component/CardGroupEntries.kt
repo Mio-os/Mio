@@ -10,15 +10,25 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.rememberLiquidGlassColors
+import com.mine.mio.core.designsystem.theme.style.rememberMonolithColors
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -34,8 +44,12 @@ import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+
+private val EtchedDividerHalfHeight = 1.dp
+private val HairlineDividerHeight = 0.5.dp
 
 // CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
 // internal = Kotlin 顶层 private 是文件作用域，跨文件即失效；仍不出 designsystem 模块
@@ -285,5 +299,203 @@ internal fun CardGroupHeader(
                 content()
             }
         }
+    }
+}
+
+/**
+ * 整壳分组卡片容器（供纯新拟态 SingleEtched 与 iOS 液态玻璃 SingleHairlineInset 共用）：
+ * - SingleEtched：整组包进单个 `Modifier.surface(FoldedBox)` 外凸母板大卡，内部条目透明底 + 2dp 双线蚀刻凹缝；
+ * - SingleHairlineInset：整组包进超椭圆清爽实底卡，内部条目透明底 + 16dp 左缩进 0.5dp 发丝线。
+ */
+@Composable
+internal fun UnifiedShellCardGroupBody(
+    entries: List<CardGroupEntry>,
+    variant: GroupCardVariant,
+    outerCorner: Dp,
+) {
+    if (entries.isEmpty()) return
+    val shapes = LocalMioStyleKit.current.shapes
+    val shellShape = remember(shapes.cornerCurve, outerCorner) { shapes.shapeFor(outerCorner) }
+    val engine = LocalSurfaceEngine.current
+    val shellStyle = when (variant) {
+        GroupCardVariant.SingleEtched -> engine.surface(SurfaceSlot.FoldedBox, hazeState = null)
+        GroupCardVariant.SingleHairlineInset -> if (engine.isMonolith) {
+            engine.surface(SurfaceSlot.FoldedBox, hazeState = null)
+        } else {
+            val lg = rememberLiquidGlassColors()
+            SurfaceStyle(fill = SurfaceFill.Solid(lg.sheet))
+        }
+        GroupCardVariant.Split -> solidStyle(SchemeColorSlot.SurfaceBright)
+    }
+
+    // 若组内含子标题，按子标题切分为若干独立整壳段（子标题本身作柔和段标签）
+    val segments = mutableListOf<Pair<(@Composable () -> Unit)?, List<CardGroupEntry>>>()
+    var currentHeader: (@Composable () -> Unit)? = null
+    var currentRows = mutableListOf<CardGroupEntry>()
+    for (entry in entries) {
+        if (entry is CardGroupEntry.Header) {
+            if (currentRows.isNotEmpty() || currentHeader != null) {
+                segments.add(currentHeader to currentRows)
+                currentRows = mutableListOf()
+            }
+            currentHeader = entry.content
+        } else {
+            currentRows.add(entry)
+        }
+    }
+    if (currentRows.isNotEmpty() || currentHeader != null) {
+        segments.add(currentHeader to currentRows)
+    }
+
+    segments.forEachIndexed { segIdx, (headerContent, rows) ->
+        if (headerContent != null) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+                ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = Dimens.cardGroupTitleStart,
+                                top = if (segIdx == 0) Dimens.spacingXs else Dimens.spacingM,
+                                bottom = Dimens.spacingS,
+                            ),
+                    ) {
+                        headerContent()
+                    }
+                }
+            }
+        }
+        if (rows.isNotEmpty()) {
+            // 外层挂 Modifier.surface（外阴影零裁切），内层 Column clip(shellShape) 仅裁切条目涟漪
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .surface(shellStyle, shellShape),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shellShape),
+                ) {
+                    rows.forEachIndexed { rowIdx, rowEntry ->
+                        when (rowEntry) {
+                            is CardGroupEntry.Row -> UnifiedShellListItem(rowEntry.item)
+                            is CardGroupEntry.Expandable -> UnifiedShellExpandableItem(rowEntry.item)
+                            is CardGroupEntry.Header -> Unit
+                        }
+                        if (rowIdx != rows.lastIndex) {
+                            UnifiedShellDivider(variant)
+                        }
+                    }
+                }
+            }
+            if (segIdx != segments.lastIndex) {
+                Spacer(modifier = Modifier.height(Dimens.spacingM))
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedShellListItem(item: CardGroupItem) {
+    val interactionSource = remember { MutableInteractionSource() }
+    ListItem(
+        supportingContent = item.supportingContent,
+        leadingContent = item.leadingContent,
+        trailingContent = item.trailingContent,
+        modifier = item.modifier
+            .fillMaxWidth()
+            .then(
+                if (item.onClick != null || item.onLongClick != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = { item.onClick?.invoke() },
+                        onLongClick = item.onLongClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    ) {
+        item.headlineContent()
+    }
+}
+
+@Composable
+private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Column(modifier = item.modifier.fillMaxWidth()) {
+        ListItem(
+            supportingContent = item.supportingContent,
+            leadingContent = item.leadingContent,
+            trailingContent = item.trailingContent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    stateDescription = if (item.expanded) "已展开" else "已收起"
+                    if (item.expanded) {
+                        collapse { item.onExpandedChange(false); true }
+                    } else {
+                        expand { item.onExpandedChange(true); true }
+                    }
+                }
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = { item.onExpandedChange(!item.expanded) },
+                ),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ) {
+            item.headlineContent()
+        }
+        AnimatedVisibility(visible = item.expanded) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                item.expandedContent()
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnifiedShellDivider(variant: GroupCardVariant) {
+    when (variant) {
+        GroupCardVariant.SingleEtched -> {
+            val mono = rememberMonolithColors()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Dimens.spacingL),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(EtchedDividerHalfHeight)
+                        .background(mono.etchDark),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(EtchedDividerHalfHeight)
+                        .background(mono.etchLight),
+                )
+            }
+        }
+        GroupCardVariant.SingleHairlineInset -> {
+            val hairlineColor = if (LocalSurfaceEngine.current.isMonolith) {
+                rememberMonolithColors().etchDark
+            } else {
+                rememberLiquidGlassColors().separator
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = Dimens.spacingL)
+                    .height(HairlineDividerHeight)
+                    .background(hairlineColor),
+            )
+        }
+        GroupCardVariant.Split -> Unit
     }
 }

@@ -29,7 +29,7 @@ export function PageStageShell({
   scrollRef: externalScrollRef,
   scrollMarginTopClassName = "mt-[var(--mio-top-bar-inset)]",
   topFade = true,
-  scrollClassName = "pl-7 pr-mio-2xl pb-8 pt-4",
+  scrollClassName = "px-3.5 pb-8 pt-3 sm:pl-7 sm:pr-mio-2xl sm:pt-4",
   contentClassName = "gap-5",
   resizePadClassName = "px-7",
   resizeHorizontalPadPx = 56,

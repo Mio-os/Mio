@@ -143,6 +143,10 @@ export function OobeSetupModal({
   onRememberChange,
   onSubmit,
 }: OobeSetupModalProps) {
+  const preferAutoFocus =
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function" ||
+    !window.matchMedia("(pointer: coarse)").matches;
   return (
     <div
       role="dialog"
@@ -170,7 +174,7 @@ export function OobeSetupModal({
           </label>
           <TextInput
             id="mio-oobe-username"
-            autoFocus
+            autoFocus={preferAutoFocus}
             autoComplete="username"
             value={username}
             disabled={submitting || lockedOut}
@@ -306,6 +310,10 @@ export function TotpChallengeModal({
   onCancel,
   onSubmit,
 }: TotpChallengeModalProps) {
+  const preferAutoFocus =
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function" ||
+    !window.matchMedia("(pointer: coarse)").matches;
   return (
     <div
       role="dialog"
@@ -333,7 +341,7 @@ export function TotpChallengeModal({
           </label>
           <TextInput
             id="mio-totp-code"
-            autoFocus
+            autoFocus={preferAutoFocus}
             mono
             autoComplete="one-time-code"
             value={code}

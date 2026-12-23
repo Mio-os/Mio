@@ -262,8 +262,7 @@ describe("BUG-0009: 失败回合重试横幅、尾部/中段用户消息重新�
     const { container } = render(<ChatPage connected={true} />);
     const u1Node = container.querySelector('[data-message-id="u1"]') as HTMLElement;
     const u1RegenBtn = within(u1Node).getByRole("button", { name: "重新生成" });
-    expect(u1RegenBtn.parentElement?.className).toContain("opacity-0");
-    expect(u1RegenBtn.parentElement?.className).toContain("group-hover:opacity-100");
+    expect(u1RegenBtn.parentElement?.className).toContain("mio-hover-reveal");
     expect(within(u1Node).getByRole("button", { name: "清空此条之后的消息" })).toBeInTheDocument();
 
     // 首次点击弹确认框，点击取消不发送请求且不改动消息列表

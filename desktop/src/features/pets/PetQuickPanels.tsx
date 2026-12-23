@@ -18,11 +18,13 @@ export interface PopupPlacementInput {
   viewH: number;
   prefer: "above" | "below";
   gap?: number;
+  topSafePx?: number;
+  bottomSafePx?: number;
 }
 
 /**
  * 计算相对于桌宠包围盒 `(petX, petY)` 的防越界弹窗坐标：
- * 自动贴边夹紧左右边界，底部/顶部空间不足时自动翻转方向，彻底消除右下角出生裁切。
+ * 自动贴边夹紧左右边界，底部/顶部空间不足时自动翻转方向，彻底消除右下角出生裁切与移动底栏遮挡。
  */
 export function computePetPopupPlacement(input: PopupPlacementInput): {
   left: number;
@@ -30,6 +32,8 @@ export function computePetPopupPlacement(input: PopupPlacementInput): {
   side: "above" | "below";
 } {
   const margin = 12;
+  const topEdge = Math.max(margin, input.topSafePx ?? 0);
+  const bottomEdge = Math.max(margin, input.bottomSafePx ?? 0);
   const gap = input.gap ?? 8;
   const idealViewportLeft = input.petX + (input.petSize - input.popupW) / 2;
   const maxViewportLeft = Math.max(margin, input.viewW - input.popupW - margin);
@@ -37,8 +41,8 @@ export function computePetPopupPlacement(input: PopupPlacementInput): {
 
   const belowTop = input.petY + input.petSize + gap;
   const aboveTop = input.petY - input.popupH - gap;
-  const fitsBelow = belowTop + input.popupH <= input.viewH - margin;
-  const fitsAbove = aboveTop >= margin;
+  const fitsBelow = belowTop + input.popupH <= input.viewH - bottomEdge;
+  const fitsAbove = aboveTop >= topEdge;
 
   let side: "above" | "below" = input.prefer;
   if (input.prefer === "below" && !fitsBelow && fitsAbove) {
@@ -48,8 +52,8 @@ export function computePetPopupPlacement(input: PopupPlacementInput): {
   }
 
   const rawViewportTop = side === "below" ? belowTop : aboveTop;
-  const maxViewportTop = Math.max(margin, input.viewH - input.popupH - margin);
-  const clampedViewportTop = Math.max(margin, Math.min(maxViewportTop, rawViewportTop));
+  const maxViewportTop = Math.max(topEdge, input.viewH - input.popupH - bottomEdge);
+  const clampedViewportTop = Math.max(topEdge, Math.min(maxViewportTop, rawViewportTop));
 
   return {
     left: Math.round(clampedViewportLeft - input.petX),
@@ -64,8 +68,17 @@ export function computeAllPetPopupPlacements(
   petSize: number,
   viewW: number,
   viewH: number,
+  safeInsets?: { topSafePx?: number; bottomSafePx?: number },
 ) {
-  const base = { petX, petY, petSize, viewW, viewH };
+  const base = {
+    petX,
+    petY,
+    petSize,
+    viewW,
+    viewH,
+    topSafePx: safeInsets?.topSafePx,
+    bottomSafePx: safeInsets?.bottomSafePx,
+  };
   const bubble = computePetPopupPlacement({ ...base, popupW: 224, popupH: 48, prefer: "above", gap: 6 });
   const capsule = computePetPopupPlacement({ ...base, popupW: 164, popupH: 40, prefer: "below", gap: 6 });
   const actions = computePetPopupPlacement({
@@ -245,6 +258,7 @@ export function PetQuickInputPanel({
               e.preventDefault();
               void submit();
             } else if (e.key === "Escape") {
+              e.preventDefault();
               e.stopPropagation();
               onClose();
             }

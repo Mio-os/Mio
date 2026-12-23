@@ -74,18 +74,18 @@ export function HomeTrendChart({
   const activePoint = activeIdx !== null ? visible[activeIdx] : null;
   const activeVal = activeIdx !== null ? values[activeIdx] : 0;
 
-  const chartW = 560;
+  const chartW = Math.max(560, visible.length * 24);
   const chartH = 176;
   const padTop = 18;
   const padBottom = 28;
   const plotH = chartH - padTop - padBottom;
   const count = Math.max(visible.length, 1);
   const slotW = chartW / count;
-  const barW = Math.max(6, Math.min(26, slotW * 0.56));
+  const barW = Math.max(8, Math.min(26, slotW * 0.56));
   const avgY = hasAny && avgVal > 0 ? padTop + plotH * (1 - Math.min(1, avgVal / maxVal)) : null;
 
   return (
-    <Surface slot="card" className="flex flex-col justify-between gap-4 rounded-mio-xl p-5">
+    <Surface slot="card" className="flex flex-col justify-between gap-4 rounded-mio-xl p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <AppIcons.Usage className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />
@@ -115,10 +115,11 @@ export function HomeTrendChart({
           <EmptyState />
         </div>
       ) : (
-        <div className="w-full">
+        <div className="mio-scroll-hidden w-full overflow-x-auto">
           <svg
             viewBox={`0 0 ${chartW} ${chartH}`}
-            className="h-[172px] w-full select-none overflow-visible"
+            style={{ minWidth: trendWindow > 7 ? `${Math.max(480, visible.length * 22)}px` : "320px" }}
+            className="h-[176px] w-full select-none overflow-visible"
             role="img"
             aria-label="每日用量趋势柱状图"
           >

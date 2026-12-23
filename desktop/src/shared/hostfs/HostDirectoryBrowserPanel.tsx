@@ -167,13 +167,15 @@ export function HostDirectoryBrowserPanel({
         </div>
       </div>
 
+      {/* 中部统一滚动承载体：确保软键盘弹起或横屏短视口下，固定底栏「取消 / 创建」绝不被裁切出屏 */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       {topContent && (
         <div className="shrink-0 border-b border-[var(--mio-border)]/70 px-4 py-3">{topContent}</div>
       )}
 
       {/* 快捷根目录胶囊 */}
       {roots.roots.length > 0 && (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--mio-border)]/50 px-4 py-2">
+        <div className="mio-scroll-hidden flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[var(--mio-border)]/50 px-4 py-2">
           {roots.roots.map((r) => {
             const active = listing.currentPath === r.path;
             return (
@@ -195,7 +197,7 @@ export function HostDirectoryBrowserPanel({
       <div
         ref={breadcrumbRef}
         aria-label="当前路径"
-        className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-low)]/65 px-4 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]"
+        className="mio-scroll-hidden flex shrink-0 items-center gap-1 overflow-x-auto border-b border-[var(--mio-border)]/70 bg-[var(--mio-surface-low)]/65 px-4 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]"
       >
         {crumbs.length === 0 ? (
           <span>{listing.currentPath || "/"}</span>
@@ -232,6 +234,7 @@ export function HostDirectoryBrowserPanel({
               onKeyDown={(e) => {
                 if (e.key === "Enter") void submitNewFolder();
                 if (e.key === "Escape") {
+                  e.preventDefault();
                   setCreateError(null);
                   setShowNewFolder(false);
                 }
@@ -257,7 +260,7 @@ export function HostDirectoryBrowserPanel({
       )}
 
       {/* 目录列表主体 */}
-      <div className="min-h-0 max-h-[280px] flex-1 overflow-y-auto px-2 py-1.5">
+      <div className="min-h-[120px] flex-1 overflow-y-auto px-2 py-1.5 sm:max-h-[280px]">
         {errorText ? (
           <div className="m-2 flex items-center justify-between gap-3 rounded-mio-sm bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
             <span className="min-w-0 flex-1">{errorText}</span>
@@ -279,7 +282,7 @@ export function HostDirectoryBrowserPanel({
               <button
                 type="button"
                 onClick={() => onBrowse(listing.parentPath!)}
-                className="flex cursor-pointer items-center gap-2.5 rounded-mio-sm px-3 py-2 text-left text-mio-base text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+                className="mio-pressable flex cursor-pointer items-center gap-2.5 rounded-mio-sm px-3 py-2 text-left text-mio-base text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronLeft className="h-4 w-4 shrink-0" />
                 <span>返回上级</span>
@@ -297,7 +300,7 @@ export function HostDirectoryBrowserPanel({
                     if (entry.isDirectory) onBrowse(entry.path);
                     else onOpenFile?.(entry);
                   }}
-                  className="flex cursor-pointer items-center justify-between gap-2 rounded-mio-sm px-3 py-2 text-left text-mio-base text-[var(--mio-text)] transition-colors"
+                  className="mio-pressable flex cursor-pointer items-center justify-between gap-2 rounded-mio-sm px-3 py-2 text-left text-mio-base text-[var(--mio-text)] transition-colors"
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
                     {entry.isDirectory ? (
@@ -322,6 +325,7 @@ export function HostDirectoryBrowserPanel({
             )}
           </div>
         )}
+      </div>
       </div>
 
       {footer && (

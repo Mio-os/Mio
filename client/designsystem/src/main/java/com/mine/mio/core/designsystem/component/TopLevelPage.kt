@@ -275,7 +275,7 @@ private fun AdvancedTopLevelPage(
     content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
 ) {
     val density = LocalDensity.current
-    val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
     // 顶层页签自持独立玻璃采样源：仅挂在内层内容兄弟节点上，严禁采样外层 HomeScreen 的 layerBackdrop（防自引用 RenderThread SIGSEGV）
     val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
         rememberLayerBackdrop {

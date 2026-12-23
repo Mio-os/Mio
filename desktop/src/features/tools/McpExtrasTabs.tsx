@@ -13,7 +13,7 @@ import {
   showToast,
   TextInput,
 } from "@/designsystem";
-import { useClientScope, validateHttpUrl } from "@/shared";
+import { copyTextToClipboard, useClientScope, validateHttpUrl } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
 function validateMcpServerEndpoint(server: McpServer): string | null {
@@ -130,10 +130,10 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
     const text = rendered.messages
       .map((m) => `[${m.role}]\n${formatPromptContent(m.content)}`)
       .join("\n\n");
-    void navigator.clipboard.writeText(text).then(
-      () => showToast("已复制渲染后的提示模板", "success"),
-      () => showToast("复制失败", "error"),
-    );
+    void copyTextToClipboard(text).then((ok) => {
+      if (ok) showToast("已复制渲染后的提示模板", "success");
+      else showToast("复制失败", "error");
+    });
   }
 
   return (
