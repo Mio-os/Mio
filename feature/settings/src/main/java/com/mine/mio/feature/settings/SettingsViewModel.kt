@@ -103,6 +103,7 @@ class SettingsViewModel(
             showMemory = node.hasCapability("memory"),
             showAutomation = node.hasCapability("automation") || node.hasCapability("flows"),
             showWorkEnv = node.hasCapability("workenv"),
+            showNodeSecurity = node.isRemote,
         )
     }
         .stateIn(

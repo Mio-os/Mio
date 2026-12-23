@@ -34,6 +34,7 @@ import {
   findSettingsSectionLabel,
   findSettingsSectionMeta,
   getSettingsCreateLabel,
+  isSecuritySectionAvailable,
   sectionHasSubTabs,
 } from "@/shell/routeRegistry";
 import {
@@ -91,13 +92,19 @@ export function SettingsPage({ onConnect, viewportWidth, visible = true }: Setti
 
   const viewportW = viewportWidth ?? (typeof window !== "undefined" ? window.innerWidth : 1280);
 
+  const securityAvailable = isSecuritySectionAvailable(activeNodeId);
+
   useEffect(() => {
+    if (section === "security" && !securityAvailable) {
+      setSection("nodes", null);
+      return;
+    }
     if (!serverInfo) return;
     const meta = findSettingsSectionMeta(section);
     if (meta?.requiredCapability && !hasNodeCapability(serverInfo, meta.requiredCapability)) {
       setSection("global_config", null);
     }
-  }, [section, serverInfo, setSection]);
+  }, [section, securityAvailable, serverInfo, setSection]);
 
   useEffect(() => {
     if (detailScrollRef.current) {
@@ -280,7 +287,7 @@ export function SettingsPage({ onConnect, viewportWidth, visible = true }: Setti
               {section === "nodes" && (
                 <NodesSection onConnect={onConnect} createSignal={createSignal} />
               )}
-              {section === "security" && <SecuritySection key={activeNodeId} />}
+              {section === "security" && securityAvailable && <SecuritySection key={activeNodeId} />}
               {section === "assistants" && <AssistantsSection createSignal={createSignal} />}
               {section === "providers" && (
                 <ProviderHubSection

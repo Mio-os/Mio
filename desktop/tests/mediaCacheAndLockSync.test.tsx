@@ -8,6 +8,8 @@ import {
   seedUserAvatarCache,
   useUserAvatarUrl,
 } from "@/shared";
+import { isSecuritySectionAvailable } from "@/shell/routeRegistry";
+import { SettingsTreeNav } from "@/shell/SettingsTreeNav";
 import {
   isSameOriginWebNode,
   LOCAL_SIDECAR_NODE_ID,
@@ -26,7 +28,7 @@ vi.mock("@/api/webAuth", async () => {
   };
 });
 
-import { fetchWebAuthStatus, type WebAuthStatus } from "@/api/webAuth";
+import { fetchWebAuthStatus, isBrowserWebRuntime, type WebAuthStatus } from "@/api/webAuth";
 
 function AvatarProbe({
   client,
@@ -427,5 +429,36 @@ describe("Pass 3 regression guards: origin check, sidecar node delete, lock sync
     expect(st.connectedBaseUrl).toBeNull();
     expect(st.status).toBe("disconnected");
     expect(st.activeNodeId).toBe("n2");
+  });
+
+  it("dynamically hides Security Center in SettingsTreeNav for Desktop local sidecar and shows it for remote/web nodes", () => {
+    vi.mocked(isBrowserWebRuntime).mockReturnValue(false);
+    useNodeStore.setState({ activeNodeId: LOCAL_SIDECAR_NODE_ID, serverInfo: null });
+    expect(isSecuritySectionAvailable(LOCAL_SIDECAR_NODE_ID)).toBe(false);
+    expect(isSecuritySectionAvailable("remote-1")).toBe(true);
+
+    const { rerender } = render(
+      <SettingsTreeNav
+        activeSection="nodes"
+        onSelectSection={() => {}}
+        expandedMap={{ group_service: true }}
+      />,
+    );
+    expect(screen.queryByText("安全中心")).not.toBeInTheDocument();
+
+    act(() => {
+      useNodeStore.setState({ activeNodeId: "remote-1" });
+    });
+    rerender(
+      <SettingsTreeNav
+        activeSection="nodes"
+        onSelectSection={() => {}}
+        expandedMap={{ group_service: true }}
+      />,
+    );
+    expect(screen.getByText("安全中心")).toBeInTheDocument();
+
+    vi.mocked(isBrowserWebRuntime).mockReturnValue(true);
+    expect(isSecuritySectionAvailable(LOCAL_SIDECAR_NODE_ID)).toBe(true);
   });
 });

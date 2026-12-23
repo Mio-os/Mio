@@ -53,7 +53,7 @@ internal fun NodeSecurityTokensCard(
         }
     }
 
-    CardGroup(title = { Text("设备 API 连接令牌（PAT · 仅存哈希）") }) {
+    CardGroup(title = { Text("API 令牌 (PAT)") }) {
         if (!createdTokenPlain.isNullOrBlank()) {
             item(
                 headlineContent = {
@@ -62,7 +62,7 @@ internal fun NodeSecurityTokensCard(
                         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                     ) {
                         Text(
-                            text = "一次性令牌明文（关闭后无法再次查看）",
+                            text = "新令牌（仅展示一次，请妥善保存）",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -84,15 +84,10 @@ internal fun NodeSecurityTokensCard(
                     modifier = Modifier.fillMaxWidth().padding(vertical = Dimens.spacingXs),
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
-                    Text(
-                        text = "仅供 Android / PC / 脚本通过请求头连接节点，严禁用于网页登录或安全中心操作。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("设备名称（例如：我的主力机）") },
+                        label = { Text("设备名称") },
                         singleLine = true,
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth(),
@@ -124,10 +119,7 @@ internal fun NodeSecurityTokensCard(
             },
         )
         if (tokens.isEmpty()) {
-            item(
-                headlineContent = { Text("暂无") },
-                supportingContent = { Text("尚未签发任何设备 API 连接令牌") },
-            )
+            item(headlineContent = { Text("暂无") })
         } else {
             tokens.forEach { tok ->
                 val displayPrefix = tok.prefix.trimEnd('…', '.')
@@ -171,12 +163,9 @@ internal fun NodeSecuritySessionsCard(
     var pendingRevokeSession by remember { mutableStateOf<NodeAuthSession?>(null) }
     var confirmRevokeAll by remember { mutableStateOf(false) }
 
-    CardGroup(title = { Text("已登录网页设备（持久化会话）") }) {
+    CardGroup(title = { Text("已登录设备") }) {
         if (sessions.isEmpty()) {
-            item(
-                headlineContent = { Text("暂无") },
-                supportingContent = { Text("当前没有活跃的网页会话") },
-            )
+            item(headlineContent = { Text("暂无") })
         } else {
             sessions.forEach { sess ->
                 item(
@@ -200,8 +189,7 @@ internal fun NodeSecuritySessionsCard(
                 )
             }
             item(
-                headlineContent = { Text("紧急下线全部设备") },
-                supportingContent = { Text("立即吊销所有已登录网页会话及当前管理会话") },
+                headlineContent = { Text("下线全部设备") },
                 trailingContent = {
                     OutlinedButton(onClick = { confirmRevokeAll = true }, enabled = !busy) { Text("全部下线") }
                 },

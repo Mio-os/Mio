@@ -402,7 +402,7 @@
     <string name="settings_server_nodes">服务器节点</string>
     <string name="settings_server_nodes_desc">连接本机或远端服务</string>
     <string name="settings_node_security">安全中心</string>
-    <string name="settings_node_security_desc">账号密码、API 令牌、已登录设备与二步验证</string>
+    <string name="settings_node_security_desc">账号、令牌与二步验证</string>
     <string name="settings_server_node_local_section">本机</string>
     <string name="settings_server_node_local">本机</string>
     <string name="settings_server_node_local_desc">本机独立数据</string>

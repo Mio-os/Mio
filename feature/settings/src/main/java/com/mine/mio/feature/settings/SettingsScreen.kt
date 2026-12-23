@@ -120,6 +120,7 @@ private fun SettingsScreenContent(
             onPresetClick = onPresetClick,
             onServerNodesClick = onServerNodesClick,
             onNodeSecurityClick = onNodeSecurityClick,
+            showNodeSecurity = uiState.showNodeSecurity,
         )
         SettingsFeatureGroup(
             onToolsClick = onToolsClick,

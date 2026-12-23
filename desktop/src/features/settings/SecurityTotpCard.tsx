@@ -180,7 +180,7 @@ export function SecurityTotpCard({
 
   return (
     <CardGroup
-      title="身份验证器（TOTP 二步验证）"
+      title="二步验证 (TOTP)"
       titleAction={
         <Badge tone={totpEnabled ? "success" : "neutral"}>
           {totpEnabled ? `已开启 · 剩余恢复码 ${remainingRecoveryCodes}/8` : "未开启"}
@@ -188,18 +188,13 @@ export function SecurityTotpCard({
       }
       bodyClassName="flex flex-col gap-3"
     >
-      <div className="text-mio-sm text-[var(--mio-text-muted)]">
-        兼容 Apple 密码、Google / Microsoft Authenticator、1Password、Bitwarden，完全离线计算 6 位动态码。如更换手机丢失验证器，可在宿主机终端运行{" "}
-        <code>mio-server-rs --reset-2fa</code> 解救。
-      </div>
-
       {recoveryCodes && recoveryCodes.length > 0 && (
         <div
           data-testid="totp-recovery-box"
           className="flex flex-col gap-2.5 rounded-[var(--mio-radius-md)] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/50 p-3"
         >
           <div className="text-mio-sm font-semibold text-[var(--mio-text)]">
-            请立即离线保存以下 8 个一次性应急恢复码（关闭后不可再次查看）
+            应急恢复码（仅展示一次，请妥善保存）
           </div>
           <div className="grid grid-cols-2 gap-1.5 font-mono text-mio-sm text-[var(--mio-text)] sm:grid-cols-4">
             {recoveryCodes.map((c) => (
@@ -248,9 +243,6 @@ export function SecurityTotpCard({
         <div className="flex flex-col gap-3 rounded-[var(--mio-radius-md)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3.5 sm:flex-row sm:items-start">
           <OfflineQrCodeSvg size={pendingSetup.qrSize} modules={pendingSetup.qrModules} />
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-            <div className="text-mio-sm font-medium text-[var(--mio-text)]">
-              第一步：用验证器 App 扫描左侧二维码，或手动录入密钥
-            </div>
             <div className="flex flex-wrap items-center gap-2">
               <code className="break-all rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono text-mio-sm text-[var(--mio-text)]">
                 {pendingSetup.secretBase32}

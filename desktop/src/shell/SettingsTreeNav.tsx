@@ -4,6 +4,7 @@ import { AppIcons } from "@/designsystem";
 import {
   SETTINGS_ROUTE_TREE,
   findSettingsSectionLabel,
+  isSecuritySectionAvailable,
   type SettingsRouteNode,
 } from "@/shell/routeRegistry";
 import type { SettingsSectionId } from "@/store/navStore";
@@ -77,11 +78,14 @@ export function SettingsTreeNav({
   onCloseDrawer,
 }: SettingsTreeNavProps) {
   const serverInfo = useNodeStore((s) => s.serverInfo);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const showSecurity = isSecuritySectionAvailable(activeNodeId);
 
   const visibleTree = useMemo(() => {
     function filterNodes(nodes: readonly SettingsTreeNode[]): SettingsTreeNode[] {
       const out: SettingsTreeNode[] = [];
       for (const n of nodes) {
+        if (n.section === "security" && !showSecurity) continue;
         if (!hasNodeCapability(serverInfo, n.requiredCapability)) continue;
         if (n.children) {
           const kids = filterNodes(n.children);
@@ -94,7 +98,7 @@ export function SettingsTreeNav({
       return out;
     }
     return filterNodes(SETTINGS_TREE);
-  }, [serverInfo]);
+  }, [serverInfo, showSecurity]);
 
   const [localExpanded, setLocalExpanded] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};

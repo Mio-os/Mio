@@ -220,10 +220,16 @@ class SettingsViewModelTest {
         val collectJob = launch { vm.uiState.collect {} }
         advanceUntilIdle()
         assertEquals(true, vm.uiState.value.showWorkEnv)
+        assertEquals(true, vm.uiState.value.showNodeSecurity)
         assertEquals(false, vm.uiState.value.showKnowledge)
         assertEquals(false, vm.uiState.value.showSkills)
         assertEquals(false, vm.uiState.value.showMemory)
         assertEquals(false, vm.uiState.value.showAutomation)
+
+        // 切回本机内核后，安全中心动态卸载不展示
+        activeState.value = com.mine.mio.core.domain.remote.ActiveServerState()
+        advanceUntilIdle()
+        assertEquals(false, vm.uiState.value.showNodeSecurity)
         collectJob.cancel()
     }
 }

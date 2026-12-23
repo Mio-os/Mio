@@ -105,19 +105,16 @@ internal fun NodeSecurityTotpSection(
         }
     }
 
-    CardGroup(title = { Text("身份验证器（TOTP 二步验证）") }) {
+    CardGroup(title = { Text("二步验证 (TOTP)") }) {
         item(
             headlineContent = {
                 Text(
                     if (totpEnabled) {
-                        "已开启 · 剩余应急恢复码 $remainingRecoveryCodes / 8"
+                        "已开启 · 剩余恢复码 $remainingRecoveryCodes / 8"
                     } else {
                         "未开启"
                     },
                 )
-            },
-            supportingContent = {
-                Text("兼容 Apple 密码、Google/Microsoft Authenticator、1Password 与 Bitwarden，完全离线校验。若丢失验证器可在宿主机运行 mio-server-rs --reset-2fa 解救。")
             },
         )
 
@@ -129,7 +126,7 @@ internal fun NodeSecurityTotpSection(
                         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                     ) {
                         Text(
-                            text = "一次性应急恢复码（关闭后不可再次查看，请务必离线保存）",
+                            text = "应急恢复码（仅展示一次，请妥善保存）",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )

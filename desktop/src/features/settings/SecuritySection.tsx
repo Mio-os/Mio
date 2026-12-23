@@ -361,10 +361,7 @@ export function SecuritySection() {
   if (isLocalSidecar) {
     return (
       <CardGroup title="安全中心" bodyClassName="flex flex-col gap-3">
-        <StatusBanner
-          notice="当前连接本机桌面托管内核（Sidecar），仅监听 127.0.0.1 并使用进程级随机临时凭证，无需额外账号密码。切换到远程独立部署的云端/局域网节点后，可在此集中管理账号密码、两步验证、已登录设备与 API 连接令牌。"
-          noticeTone="info"
-        />
+        <StatusBanner notice="本机受管节点无独立认证" noticeTone="info" />
       </CardGroup>
     );
   }
@@ -372,10 +369,7 @@ export function SecuritySection() {
   if (!isSameOriginWeb && (!activeNode || nodeStatus !== "connected")) {
     return (
       <CardGroup title="安全中心" bodyClassName="flex flex-col gap-3">
-        <StatusBanner
-          notice="尚未连接到远端节点。请先在「服务器节点」连接目标节点后再管理其认证与设备令牌。"
-          noticeTone="info"
-        />
+        <StatusBanner notice="请先连接远端节点" noticeTone="info" />
       </CardGroup>
     );
   }
@@ -428,10 +422,10 @@ export function SecuritySection() {
         <CardGroup
           title={
             nativeTotpChallenge
-              ? "输入二步验证码以完成安全中心解锁"
+              ? "二步验证"
               : authStatus?.setupRequired
-                ? "初始化远端节点管理员账号"
-                : "验证管理员身份以进入安全中心"
+                ? "初始化管理员"
+                : "解锁安全中心"
           }
           bodyClassName="flex flex-col gap-3"
         >
@@ -440,14 +434,11 @@ export function SecuritySection() {
               onSubmit={(e) => void handleNativeTotpSubmit(e)}
               className="flex flex-col gap-2.5 sm:max-w-md"
             >
-              <div className="text-mio-sm text-[var(--mio-text-muted)]">
-                该节点已开启 TOTP 二步验证，请输入身份验证器 6 位动态码或一枚一次性应急恢复码。
-              </div>
               <TextInput
                 mono
                 value={nativeTotpCode}
                 onChange={(e) => setNativeTotpCode(e.target.value)}
-                placeholder="6 位动态码或 XXXX-XXXX-XX"
+                placeholder="6 位动态码或恢复码"
               />
               {unlockErr && (
                 <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
@@ -478,14 +469,10 @@ export function SecuritySection() {
               </div>
             </form>
           ) : (
-            <>
-              <div className="text-mio-sm text-[var(--mio-text-muted)]">
-                为防止设备 API 令牌泄漏导致账号被夺权，查看或修改安全设置需单独校验管理员账号密码（仅保留 15 分钟内存态，切节点即清空）。
-              </div>
-              <form
-                onSubmit={(e) => void handleNativeUnlock(e)}
-                className="flex flex-col gap-2.5 sm:max-w-md"
-              >
+            <form
+              onSubmit={(e) => void handleNativeUnlock(e)}
+              className="flex flex-col gap-2.5 sm:max-w-md"
+            >
                 <TextInput
                   value={unlockUser}
                   onChange={(e) => setUnlockUser(e.target.value)}
@@ -535,7 +522,6 @@ export function SecuritySection() {
                   </Button>
                 </div>
               </form>
-            </>
           )}
         </CardGroup>
       )}

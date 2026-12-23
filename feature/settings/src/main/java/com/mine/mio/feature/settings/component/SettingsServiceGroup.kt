@@ -20,6 +20,7 @@ internal fun SettingsServiceGroup(
     onPresetClick: () -> Unit,
     onServerNodesClick: () -> Unit = {},
     onNodeSecurityClick: () -> Unit = {},
+    showNodeSecurity: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     CardGroup(
@@ -32,12 +33,14 @@ internal fun SettingsServiceGroup(
             headlineRes = R.string.settings_server_nodes,
             supportingRes = R.string.settings_server_nodes_desc,
         )
-        settingsEntryItem(
-            onClick = onNodeSecurityClick,
-            icon = AppIcons.Chat_Permission,
-            headlineRes = R.string.settings_node_security,
-            supportingRes = R.string.settings_node_security_desc,
-        )
+        if (showNodeSecurity) {
+            settingsEntryItem(
+                onClick = onNodeSecurityClick,
+                icon = AppIcons.Chat_Permission,
+                headlineRes = R.string.settings_node_security,
+                supportingRes = R.string.settings_node_security_desc,
+            )
+        }
         settingsEntryItem(
             onClick = onAssistantClick,
             icon = AppIcons.Settings_Assistant,

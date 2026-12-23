@@ -67,7 +67,7 @@ export function SecuritySessionsCard({
   return (
     <>
       <CardGroup
-        title="已登录设备会话"
+        title="已登录设备"
         titleAction={
           sessions.length > 0 ? (
             <Button size="sm" variant="danger" onClick={() => setConfirmKickAll(true)}>
@@ -77,12 +77,8 @@ export function SecuritySessionsCard({
         }
         bodyClassName="flex flex-col gap-3"
       >
-        <div className="text-mio-sm text-[var(--mio-text-muted)]">
-          会话哈希持久化保存在服务端 `auth.db`，服务重启不会掉线；发现陌生设备可立即单独踢下线。
-        </div>
-
         {sessions.length === 0 ? (
-          <EmptyState label="暂无活跃设备会话" />
+          <EmptyState />
         ) : (
           <div className="flex flex-col divide-y divide-[var(--mio-hairline)]">
             {sessions.map((s) => (

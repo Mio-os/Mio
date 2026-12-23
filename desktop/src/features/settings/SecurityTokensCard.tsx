@@ -96,24 +96,20 @@ export function SecurityTokensCard({
   return (
     <>
       <CardGroup
-        title="API 连接令牌（PAT）"
+        title="API 令牌 (PAT)"
         bodyClassName="flex flex-col gap-4"
       >
-        <div className="text-mio-sm text-[var(--mio-text-muted)]">
-          专供 Android App、桌面客户端与脚本在请求头连接使用；数据库仅存不可逆哈希，严禁用于网页登录或修改密码。
-        </div>
-
         <form onSubmit={(e) => void handleCreate(e)} className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
           <TextInput
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="设备名称（如：主力 Android 手机）"
+            placeholder="设备名称"
           />
           <TextInput
             type="password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="输入当前管理员密码确认"
+            placeholder="当前管理员密码"
           />
           <Button
             type="submit"
@@ -138,7 +134,7 @@ export function SecurityTokensCard({
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-mio-sm font-semibold text-[var(--mio-text)]">
-                请立即复制新令牌（关闭后将永久无法再次查看）
+                新令牌（仅展示一次，请及时复制）
               </span>
               <Button size="sm" variant="ghost" onClick={() => setRevealedToken(null)}>
                 我已保存
@@ -161,7 +157,7 @@ export function SecurityTokensCard({
         )}
 
         {tokens.length === 0 ? (
-          <EmptyState label="暂无活跃设备令牌" />
+          <EmptyState />
         ) : (
           <div className="flex flex-col divide-y divide-[var(--mio-hairline)]">
             {tokens.map((tok) => (

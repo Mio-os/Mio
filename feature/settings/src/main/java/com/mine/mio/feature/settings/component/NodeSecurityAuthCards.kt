@@ -52,9 +52,9 @@ internal fun NodeSecurityUnlockCard(
     }
 
     val title = when {
-        status.setupRequired -> "首次部署 · 初始化节点管理员"
-        totpChallengeToken != null -> "二步验证（TOTP / 恢复码）"
-        else -> "解锁节点安全中心"
+        status.setupRequired -> "初始化管理员"
+        totpChallengeToken != null -> "二步验证"
+        else -> "解锁安全中心"
     }
 
     val setupSubmitBlocked = status.setupRequired && (
@@ -69,11 +69,6 @@ internal fun NodeSecurityUnlockCard(
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
                     if (totpChallengeToken != null) {
-                        Text(
-                            text = "该节点已启用身份验证器，请输入 6 位动态码或一次性应急恢复码。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         OutlinedTextField(
                             value = totpCode,
                             onValueChange = { totpCode = it; localError = null },
@@ -97,15 +92,6 @@ internal fun NodeSecurityUnlockCard(
                             ) { Text("返回") }
                         }
                     } else {
-                        Text(
-                            text = if (status.setupRequired) {
-                                "为当前节点创建独立的网页管理员账号（与客户端 API 令牌分离）。"
-                            } else {
-                                "管理 API 令牌、网页会话与密码需验证管理员身份（验证后 15 分钟有效，仅存于内存）。"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                         OutlinedTextField(
                             value = username,
                             onValueChange = { username = it; localError = null },

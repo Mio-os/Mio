@@ -54,27 +54,29 @@ fun NodeSecurityScreen(
             status?.principalKind == "sidecar" ||
             (status != null && !status.authRequired && !status.setupRequired && !status.webMode)
 
-        CardGroup(title = { Text("当前节点认证概况") }) {
+        CardGroup(title = { Text("节点认证") }) {
             item(
                 headlineContent = {
                     Text(
                         when {
-                            uiState.loading -> "正在读取节点安全状态…"
-                            status == null -> "暂未连接节点安全服务"
-                            isManagedLocal -> "${status.nodeName.ifBlank { "本机内核" }} · 本机受管模式"
-                            status.setupRequired -> "${status.nodeName.ifBlank { "当前节点" }} · 待初始化管理员"
-                            else -> "${status.nodeName.ifBlank { "当前节点" }} · 管理员 ${status.adminUsername ?: "已设置"}"
+                            uiState.loading -> "加载中…"
+                            status == null -> "未连接"
+                            isManagedLocal -> "${status.nodeName.ifBlank { "本机内核" }} · 本机受管"
+                            status.setupRequired -> "${status.nodeName.ifBlank { "当前节点" }} · 待初始化"
+                            else -> "${status.nodeName.ifBlank { "当前节点" }} · ${status.adminUsername ?: "管理员"}"
                         },
                     )
                 },
                 supportingContent = {
-                    val totpDesc = if (status?.totpEnabled == true) "二步验证：已开启" else "二步验证：未开启"
-                    val modeDesc = when {
-                        isManagedLocal -> "仅绑定本机回环并自动轮换进程令牌"
-                        uiState.adminUnlocked -> "安全中心已解锁（15 分钟内存态）"
-                        else -> "需验证管理员身份后管理令牌与会话"
+                    val text = when {
+                        isManagedLocal -> "无独立认证"
+                        else -> {
+                            val totp = if (status?.totpEnabled == true) "二步验证：已开启" else "二步验证：未开启"
+                            val lock = if (uiState.adminUnlocked) "已解锁" else "未解锁"
+                            "$totp · $lock"
+                        }
                     }
-                    Text("$totpDesc · $modeDesc")
+                    Text(text)
                 },
                 trailingContent = {
                     if (uiState.adminUnlocked && !isManagedLocal) {
@@ -111,16 +113,7 @@ fun NodeSecurityScreen(
         }
 
         key(uiState.activeNodeId) {
-            if (isManagedLocal) {
-                CardGroup(title = { Text("本机单进程节点说明") }) {
-                    item(
-                        headlineContent = { Text("当前节点由本机客户端直接托管") },
-                        supportingContent = {
-                            Text("连接令牌请在「服务器节点」页管理；切换至独立部署或云端 Mio Server 节点后，可在此初始化管理员账号、签发多把设备 API 令牌、踢下线网页设备及管理二步验证。")
-                        },
-                    )
-                }
-            } else if (status != null && !uiState.adminUnlocked) {
+            if (!isManagedLocal && status != null && !uiState.adminUnlocked) {
                 NodeSecurityUnlockCard(
                     status = status,
                     totpChallengeToken = uiState.totpChallengeToken,

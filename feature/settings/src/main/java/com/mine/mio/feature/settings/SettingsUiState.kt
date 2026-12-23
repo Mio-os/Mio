@@ -61,4 +61,5 @@ data class SettingsUiState(
     val showMemory: Boolean = true,
     val showAutomation: Boolean = true,
     val showWorkEnv: Boolean = true,
+    val showNodeSecurity: Boolean = false,
 )

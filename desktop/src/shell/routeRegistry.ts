@@ -1,7 +1,14 @@
 import { hasNodeCapability, type NodeCapability } from "@/api/capabilities";
+import { LOCAL_SIDECAR_NODE_ID } from "@/api/localSidecar";
 import type { ServerInfoResponse } from "@/api/types";
+import { isBrowserWebRuntime } from "@/api/webAuth";
 import type { AppIconName } from "@/designsystem";
 import type { AppPage, SettingsSectionId } from "@/store/navStore";
+
+/** 仅独立/远端服务端节点具备安全中心（本机桌面 Sidecar 受管回环进程不动态注册该入口）。 */
+export function isSecuritySectionAvailable(activeNodeId: string): boolean {
+  return isBrowserWebRuntime() || activeNodeId !== LOCAL_SIDECAR_NODE_ID;
+}
 
 /**
  * 顶层页面统一路由注册表（对齐安卓 `AppDestination` 派发机制）：
