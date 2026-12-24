@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.compose.animation.animateContentSize
@@ -10,16 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,16 +26,18 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.CompactGlassSurface
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
-import com.mine.mio.feature.chat.message.LocalMessageListEpoch
+import com.mine.mio.feature.chat.message.LocalReadPart
+import com.mine.mio.feature.chat.message.LocalSummaryExpansionState
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.core.designsystem.theme.mioSpacing
@@ -60,18 +58,21 @@ internal fun SummaryBlock(
     preparedArtifact: MarkdownArtifact? = null,
     onUnfold: (() -> Unit)? = null,
 ) {
-    var expanded by key(LocalMessageListEpoch.current) { rememberSaveable { mutableStateOf(false) } }
+    val readPart = LocalReadPart.current
+    val summaryKey = remember(readPart, part.foldedFromId, part.foldedToId, part.createdAt) {
+        "${readPart?.message.orEmpty()}:${readPart?.part ?: -1}:${part.foldedFromId}:${part.foldedToId}:${part.createdAt}"
+    }
+    val expansionState = LocalSummaryExpansionState.current
+    var localExpanded by remember(summaryKey) { mutableStateOf(false) }
+    val expanded = expansionState?.isExpanded(summaryKey) ?: localExpanded
     val anchor = LocalListAnchor.current
     val haze = config.hazeState
-    val summaryShape = RoundedCornerShape(SummaryCardCornerRadius)
+    val summaryShape = LocalMioStyleKit.current.shapes.shapeFor(SummaryCardCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
-    val viewport = LocalContentViewport.current
-    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
-    ViewportClampedGlassSurface(
+    CompactGlassSurface(
         style = style,
         shape = summaryShape,
         hazeState = haze,
-        viewportBounds = viewportBounds,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -86,7 +87,11 @@ internal fun SummaryBlock(
                     expanded = expanded,
                     onToggle = {
                         if (!expanded) anchor?.enterReading()
-                        expanded = !expanded
+                        if (expansionState != null) {
+                            expansionState.toggle(summaryKey)
+                        } else {
+                            localExpanded = !localExpanded
+                        }
                     },
                     onUnfold = onUnfold,
                 )

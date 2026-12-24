@@ -75,7 +75,6 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        applyPreferredHighRefreshDisplayMode()
         frameMetricsProbe = WindowFrameMetricsProbe(window).also { it.attach() }
         // 冷启动即被通知点开：Intent 在 onCreate 就有值，首帧即落目标会话
         handleDeepLink(intent)
@@ -200,45 +199,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        applyPreferredHighRefreshDisplayMode()
         petForeground.onResume()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) {
-            applyPreferredHighRefreshDisplayMode()
-        }
         petForeground.onWindowFocusChanged(hasFocus)
-    }
-
-    /**
-     * 动态匹配当前物理分辨率下的最高刷新率 Display.Mode（兼容 90/120/144/165Hz 面板，零硬编码刷新率数值），
-     * 避免国产 ROM（ColorOS / HyperOS / OriginOS）默认将普通应用或 ARR High 档位锁在 60Hz/90Hz。
-     */
-    private fun applyPreferredHighRefreshDisplayMode() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            display
-        } else {
-            @Suppress("DEPRECATION")
-            windowManager.defaultDisplay
-        } ?: return
-        val currentMode = activeDisplay.mode ?: return
-        val bestMode = activeDisplay.supportedModes
-            .filter {
-                it.physicalWidth == currentMode.physicalWidth &&
-                    it.physicalHeight == currentMode.physicalHeight
-            }
-            .maxByOrNull { it.refreshRate }
-            ?: return
-        if (bestMode.refreshRate > HIGH_REFRESH_THRESHOLD_HZ &&
-            window.attributes.preferredDisplayModeId != bestMode.modeId
-        ) {
-            window.attributes = window.attributes.apply {
-                preferredDisplayModeId = bestMode.modeId
-            }
-        }
     }
 
     override fun onUserLeaveHint() {
@@ -289,7 +255,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val COLD_START_SPLASH_MAX_MS = 600L
-        private const val HIGH_REFRESH_THRESHOLD_HZ = 60.5f
     }
 }
 

@@ -45,6 +45,8 @@ internal class ChatSessionManager(
     internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
         com.mine.mio.feature.chat.viewstate.SessionDraftStore(),
     private val scaffoldCaches: com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches? = null,
+    private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val hotCacheTtlMs: Long = HOT_CACHE_TTL_MS,
 ) {
     private val _uiState: MutableStateFlow<ChatUiState> get() = store._uiState
     // deletedSessions = 已删会话墓碑（切会话收集器晚一拍写回草稿/缓存时的门卫）
@@ -52,11 +54,19 @@ internal class ChatSessionManager(
     // 会话维度滚动位置记忆：寄存体为进程级 SavedScrollRegistry（内存全量 + 磁盘只记最后所在会话），
     // 本类只在切壳两处通知「当前显示会话是谁」，读写面全在 MessageList。
     val sessionScrolls: SavedScrollStore get() = savedScrolls
-    // 会话维度驻留快照（窗口 + 版本图 + 分页锚，见 SessionCache）：切换时用缓存占位立刻切壳、
-    // 转场不等 DB 读，再异步读最新覆盖；LruMap 有界（帽见 sessionCacheMax）。
-    internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
-    // 本代连接期内已向服务端同步过的会话集合：命中内存缓存且滚动锚点在窗内时切回直接 0ms 复用，零冗余 HTTP/SQLite 重读。
-    private val syncedSessions = HashSet<String>()
+    // 各会话最近一次与服务端同步的单调时间戳（ms）：与 cacheBySession 驱逐强联动，零无界泄漏；
+    // 短窗（15s）内来回切换 0 HTTP 复用，超窗后立即展示内存占位并后台 SWR 校验，防跨端/漏 SSE 永久陈旧。
+    private val syncedAtMs = HashMap<String, Long>()
+    // 会话维度驻留快照（窗口 + 版本图 + 分页锚，见 SessionCache）：条目数与字节权重双上限，驱逐联动摘除同步戳。
+    internal val cacheBySession = LruMap<String, SessionCache>(
+        maxEntries = sessionCacheMax,
+        maxWeightBytes = SESSION_CACHE_MAX_BYTES,
+        weigh = { _, value ->
+            512L + com.mine.mio.feature.chat.pipeline.estimateMessagesBytes(value.messages, value.versions)
+        },
+        onEvict = { evictedSid, _ -> syncedAtMs.remove(evictedSid) },
+    )
+    internal fun syncedCountForTest(): Int = syncedAtMs.size
     private var pageJob: Job? = null
     private val adjacent = AdjacentSessionPages(scope, ::prepareAdjacent)
     // Per-session 单调版本号 + conflated 串行重载协调器：彻底消灭并发 reload 的 stale-wins 与 switchSession 覆盖（C4）。
@@ -115,9 +125,11 @@ internal class ChatSessionManager(
         val anchorCovered = saved == null ||
             saved.anchorId.isEmpty() ||
             (memCached != null && saved.dataIndexOf(memCached.messages) != null)
-        // 热内存缓存命中且已同步、锚点在窗内（SSE 实况通道实时维护变更，失活时 invalidateCache/resetForBackendSwitch 会摘除）：
-        // 直接复用内存窗口，不再重复发 HTTP getWindow 重查 SQLite 与全量反序列化。
-        if (memCached != null && sid in syncedSessions && anchorCovered) {
+        // 热内存缓存命中且处于短鲜活窗内（默认 15s）且锚点在窗内：直接 0ms 复用、跳过冗余拉窗；
+        // 超出鲜活窗后已由上方 placeholder 0ms 先行亮屏，继续静默执行后台 SWR 校验，防止漏 SSE 或跨端编辑导致永久陈旧。
+        val lastSynced = syncedAtMs[sid]
+        val hotFresh = lastSynced != null && (nowMs() - lastSynced) in 0L..hotCacheTtlMs
+        if (memCached != null && hotFresh && anchorCovered) {
             greetings.onSessionChanged(sid, empty = !memCached.paged && memCached.messages.isEmpty())
             return
         }
@@ -143,7 +155,6 @@ internal class ChatSessionManager(
         prepare(sid, cache)
         // 若期间已有更新的 reload/switch 落位，不拿旧回包倒灌覆盖（C4）。
         if (sessionEpochs[sid] != switchEpoch) return
-        syncedSessions.add(sid)
         if (_uiState.value.sessionId == sid) {
             if (saved != null && saved.anchorId.isNotEmpty() && window.restoredAnchorId != saved.anchorId &&
                 saved.dataIndexOf(cache.messages) == null
@@ -155,6 +166,9 @@ internal class ChatSessionManager(
             if (cache != placeholder) {
                 cacheBySession[sid] = cache
                 store.applyWindow(sid, cache)
+            }
+            if (cacheBySession.containsKey(sid)) {
+                syncedAtMs[sid] = nowMs()
             }
             greetings.onSessionChanged(sid, empty = !cache.paged && cache.messages.isEmpty())
         }
@@ -188,7 +202,7 @@ internal class ChatSessionManager(
                     return
                 }
                 cacheBySession[sid] = loaded
-                syncedSessions.add(sid)
+                if (cacheBySession.containsKey(sid)) syncedAtMs[sid] = nowMs()
             }
         }
         if (selection.backendGeneration.value != startGen) return
@@ -209,7 +223,19 @@ internal class ChatSessionManager(
     // 同一视口内的重载保留已载两端；按会话串行合并 latest-wins，任何并发触发只让最新快照胜出（C4）。
     fun invalidateCache(sessionId: String) {
         cacheBySession.remove(sessionId)
-        syncedSessions.remove(sessionId)
+        syncedAtMs.remove(sessionId)
+    }
+
+    fun onTrimMemory(level: Int) {
+        val activeSid = _uiState.value.sessionId
+        when {
+            level >= com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_BACKGROUND -> {
+                cacheBySession.retainOnly(activeSid)
+            }
+            level >= com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_UI_HIDDEN -> {
+                cacheBySession.trimToFraction(0.25f, keepKey = activeSid)
+            }
+        }
     }
 
     suspend fun reload(sessionId: String) {
@@ -241,7 +267,7 @@ internal class ChatSessionManager(
                     prepare(sessionId, cache)
                     if (sessionEpochs[sessionId] == epoch && sessionId !in deletedSessions) {
                         cacheBySession[sessionId] = cache
-                        syncedSessions.add(sessionId)
+                        if (cacheBySession.containsKey(sessionId)) syncedAtMs[sessionId] = nowMs()
                         store.applyWindow(sessionId, cache)
                     }
                     batchWaiters.forEach { it.complete(Unit) }
@@ -279,6 +305,7 @@ internal class ChatSessionManager(
         val committed = store.commitReply(sessionId, message, slotVersions, baseCache = cacheBySession[sessionId])
             ?: return false
         cacheBySession[sessionId] = committed
+        if (cacheBySession.containsKey(sessionId)) syncedAtMs[sessionId] = nowMs()
         return true
     }
 
@@ -292,6 +319,7 @@ internal class ChatSessionManager(
         val committed = store.commitUserMessage(sessionId, message, slotVersions, baseCache = cacheBySession[sessionId])
             ?: return false
         cacheBySession[sessionId] = committed
+        if (cacheBySession.containsKey(sessionId)) syncedAtMs[sessionId] = nowMs()
         return true
     }
 
@@ -369,7 +397,7 @@ internal class ChatSessionManager(
             return
         }
         cacheBySession[sid] = cache
-        syncedSessions.add(sid)
+        if (cacheBySession.containsKey(sid)) syncedAtMs[sid] = nowMs()
         store.applyWindow(sid, cache)
     }
 
@@ -383,7 +411,7 @@ internal class ChatSessionManager(
         reloadWaiters.clear()
         sessionEpochs.clear()
         cacheBySession.clear()
-        syncedSessions.clear()
+        syncedAtMs.clear()
         sessionDrafts.switchNode(nextNodeId)
         savedScrolls.switchNode(nextNodeId)
         scaffoldCaches?.clear()
@@ -404,10 +432,12 @@ internal class ChatSessionManager(
             messages = adopted,
             versions = _uiState.value.versions.filterKeys { it in ids },
         )
-        syncedSessions.add(sessionId)
+        if (cacheBySession.containsKey(sessionId)) syncedAtMs[sessionId] = nowMs()
     }
     private companion object {
-        // 驻留快照缓存容量：与远端 12 会话尾页 SWR 配额对齐；当前会话每帧被读 ⇒ LRU 保活永不被驱逐。
+        // 驻留快照缓存上限（条目数 + 12 MiB 字节预算双控）；短窗鲜活 TTL 15s，超窗静默后台 SWR。
         const val sessionCacheMax = 12
+        const val SESSION_CACHE_MAX_BYTES = 12L * 1024 * 1024
+        const val HOT_CACHE_TTL_MS = 15_000L
     }
 }

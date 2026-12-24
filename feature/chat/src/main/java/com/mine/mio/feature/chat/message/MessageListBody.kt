@@ -27,8 +27,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,6 +67,8 @@ internal fun MessageListBody(
     positions: BodyReadPositions,
     rows: List<MessageReadRow>,
     coldTail: Boolean,
+    sessionKey: Any? = null,
+    generating: Boolean = false,
     hasOlder: Boolean = false,
     hasNewer: Boolean = false,
     loadingOlder: Boolean = false,
@@ -94,6 +96,13 @@ internal fun MessageListBody(
     }
     val latexEnvironment = rememberLatexEnvironment()
     val contentViewport = remember { com.mine.mio.core.contentui.render.ContentViewport() }
+    val appliedSessionKey = remember { BodySlotRef<Any?>(sessionKey) }
+    if (appliedSessionKey.value != sessionKey) {
+        SideEffect {
+            appliedSessionKey.value = sessionKey
+            contentViewport.resetScrollDirection()
+        }
+    }
     // 滚动方向先于 LazyColumn measure 上报给 ContentViewport，使长消息入屏首帧直接命中将露出的那一端。
     val viewportDirectionObserver = remember(contentViewport) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
@@ -147,7 +156,10 @@ internal fun MessageListBody(
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
     if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
-    val peakFrameRate = rememberPeakDisplayFrameRate()
+    // 遵守 Android 15+ ARR 规范：仅在活跃滚动或流式吐字期间请求 High 档位，静止阅读时放手让系统 LTPO 降频省电防温控。
+    val highFrameRateActive by remember(scroll, listState, generating) {
+        derivedStateOf { scroll.userScrolling || listState.isScrollInProgress || generating }
+    }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalBackgroundTextMeasurementExecutor provides ChatTextMeasurementExecutor,
@@ -167,7 +179,7 @@ internal fun MessageListBody(
                     overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (peakFrameRate > 0f) Modifier.preferredFrameRate(peakFrameRate) else Modifier)
+                        .then(if (highFrameRateActive) Modifier.preferredFrameRate(FrameRateCategory.High) else Modifier)
                         .trackListTouch(touchFlag)
                         .nestedScroll(viewportDirectionObserver)
                         .nestedScroll(scroll.userScrollConnection)
@@ -240,28 +252,4 @@ private fun FollowFab(
     )
 }
 
-@Composable
-private fun rememberPeakDisplayFrameRate(): Float {
-    val view = LocalView.current
-    return remember(view) {
-        val activeDisplay = view.display ?: return@remember 0f
-        val currentMode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-            activeDisplay.mode
-        } else {
-            null
-        }
-        val peakHz = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && currentMode != null) {
-            activeDisplay.supportedModes
-                .asSequence()
-                .filter {
-                    it.physicalWidth == currentMode.physicalWidth &&
-                        it.physicalHeight == currentMode.physicalHeight
-                }
-                .maxOfOrNull { it.refreshRate }
-                ?: activeDisplay.refreshRate
-        } else {
-            activeDisplay.refreshRate
-        }
-        if (peakHz > 60.5f) peakHz else 0f
-    }
-}
+private class BodySlotRef<T>(var value: T)

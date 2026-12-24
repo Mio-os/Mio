@@ -171,7 +171,16 @@ internal class ChatGenerationHost(
 
     val sessionScrolls: SavedScrollStore get() = sessions.sessionScrolls
 
+    private val memoryTrimmer: (Int) -> Unit = { level ->
+        val activeKey = _uiState.value.sessionId.orEmpty()
+        presentationPipeline.onTrimMemory(level, activeKey)
+        scaffoldCaches.onTrimMemory(level, activeKey)
+        sessions.onTrimMemory(level)
+    }
+
     init {
+        com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentMemoryGate
+            .registerSessionTrimmer(memoryTrimmer)
         scope.launch {
             foreground.isForeground.collect {
                 if (!it) {

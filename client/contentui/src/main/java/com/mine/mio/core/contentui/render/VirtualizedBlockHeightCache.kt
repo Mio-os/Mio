@@ -30,7 +30,6 @@ internal object VirtualizedBlockHeightCache {
     internal class Entry(
         val heights: IntArray,
         val measuredSignatures: Array<String?>,
-        @Volatile var lastOriginY: Float = Float.NaN,
     )
 
     private val store = WeightedLruCache<Key, Entry>(MAX_ENTRIES, MAX_WEIGHT_BYTES) { _, value ->

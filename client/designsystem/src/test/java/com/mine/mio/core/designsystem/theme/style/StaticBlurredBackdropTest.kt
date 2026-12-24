@@ -266,4 +266,42 @@ class StaticBlurredBackdropTest {
             centerWithoutBmp != AndroidColor.BLACK,
         )
     }
+
+    @Test
+    fun compactGlassSurfaceRendersPreBlurredPixelsWithoutViewportClampingOverhead() {
+        val baked = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(AndroidColor.rgb(20, 90, 240))
+        }.asImageBitmap()
+        val backdrop = StaticBlurredBackdropState().apply {
+            updateBounds(Offset.Zero, IntSize(400, 400))
+            setPreBlurredImage(baked)
+        }
+        var insideGlass = false
+        val engine = SurfaceEngine(SurfacePackRecipes.Glass.copy(opacity = 0.45f))
+        compose.setContent {
+            MioTheme {
+                val haze = rememberHazeState()
+                val style = engine.surface(SurfaceSlot.Pill, haze)
+                CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
+                    CompactGlassSurface(
+                        style = style,
+                        shape = RoundedCornerShape(16.dp),
+                        hazeState = haze,
+                        modifier = Modifier.size(64.dp, 32.dp).testTag("compact-glass"),
+                    ) {
+                        insideGlass = LocalInsideGlassSurface.current
+                        Text("Pill")
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue("CompactGlassSurface must set LocalInsideGlassSurface=true", insideGlass)
+        val bmp = compose.onNodeWithTag("compact-glass").captureToImage().asAndroidBitmap()
+        val center = bmp.getPixel(bmp.width / 2, bmp.height / 2)
+        assertTrue(
+            "CompactGlassSurface must bleed blue pre-blurred wallpaper (pixel=0x${Integer.toHexString(center)})",
+            AndroidColor.blue(center) > AndroidColor.red(center) + 30,
+        )
+    }
 }

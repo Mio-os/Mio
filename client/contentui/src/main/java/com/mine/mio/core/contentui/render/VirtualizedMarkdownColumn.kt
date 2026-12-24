@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.ReusableContent
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -301,8 +302,10 @@ private fun VirtualizedMarkdownEngine(
 
     val cacheableContent = LocalCacheableContent.current && !LocalBodyStreaming.current
     val prewarmEnv = rememberPrewarmEnvironment(htmlEnabled)
-    registry.lastPrewarmEnv = prewarmEnv
-    registry.lastCacheableContent = cacheableContent
+    SideEffect {
+        registry.lastPrewarmEnv = prewarmEnv
+        registry.lastCacheableContent = cacheableContent
+    }
 
     SubcomposeLayout(
         state = subcomposeState,
@@ -313,7 +316,6 @@ private fun VirtualizedMarkdownEngine(
             if (oy == registry.originY && !dirChanged) return@onLayoutRectChanged
             val wasUnpositioned = registry.originY.isNaN()
             registry.originY = oy
-            registry.cacheEntry?.lastOriginY = oy
             val fw = registry.fenwick
             if (fw.size > 0) {
                 val win = viewport.boundsInWindow()
@@ -398,9 +400,6 @@ private fun VirtualizedMarkdownEngine(
                 }
                 fenwick.reset(restored, count, gapPx)
                 registry.cacheEntry = cached
-                if (registry.originY.isNaN() && cached.lastOriginY.isFinite() && viewport.scrollDirection == 0) {
-                    registry.originY = cached.lastOriginY
-                }
             } else {
                 val initHeights = IntArray(count)
                 val initSigs = arrayOfNulls<String>(count)

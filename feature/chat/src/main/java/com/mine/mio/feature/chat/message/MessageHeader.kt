@@ -10,23 +10,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.designsystem.component.BrandIconType
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.EntityIconBackground
 import com.mine.mio.core.designsystem.component.EntityIconStyle
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
+import com.mine.mio.core.designsystem.theme.style.CompactGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.designsystem.theme.style.backdropHazeFor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantHeaderDisplay
@@ -143,8 +141,8 @@ private fun HeaderTextColumn(
     }
 }
 
-// 头像通用表面容器：与同排流程胶囊共用 SurfaceSlot.Pill + ViewportClampedGlassSurface，
-// 完整吃透背景毛玻璃 / 液态玻璃 / 细颗粒 / 新拟态，消除硬编码纯白圆底与背景冲突。
+// 头像通用表面容器：使用单 Box 轻量 CompactGlassSurface 消费 SurfaceSlot.Pill，
+// 零双子节点 Layout 与额外 RenderNode，同时完整吃透背景毛玻璃 / 液态玻璃 / 细颗粒 / 新拟态。
 @Composable
 private fun HeaderAvatarSurface(
     shape: Shape,
@@ -167,14 +165,11 @@ private fun HeaderAvatarSurface(
     } else {
         baseStyle
     }
-    val viewport = LocalContentViewport.current
-    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
-    ViewportClampedGlassSurface(
+    CompactGlassSurface(
         style = surfaceStyle,
         shape = shape,
         hazeState = resolvedHaze,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        viewportBounds = viewportBounds,
         modifier = modifier,
         content = content,
     )

@@ -1,8 +1,5 @@
 package com.mine.mio.feature.chat.component
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +13,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,10 +37,8 @@ import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-// 会话切换转场：单常驻 LazyColumn 宿主 + GPU graphicsLayer 微幅上浮淡入（零双槽叠影、零 SubcomposeLayoutState 槽池销毁）
-private const val sessionSwitchFadeInMillis = 150
+// 冷会话加载骨架延迟阈值：短于 120ms 命中磁盘/本地回包时不闪骨架
 private const val sessionSkeletonDelayMillis = 120L
-private val sessionEnterShift = 8.dp
 
 // 纯只读会话切换转场壳：零 koinInject、零组合期 submit() 与缓存写副作用；
 // 将 preparedPagesFlow 的收集收口在本层内部，流式吐字期间仅重组消息列表，绝不向上牵连 ChatScreen / 顶栏 / 输入栏。
@@ -144,14 +141,16 @@ private fun ChatSessionSwitcherContent(
     // 悬浮顶栏内衬（只推首项起点，见 MessageListBody KDoc）
     contentTopInset: Dp = 0.dp,
 ) {
-    // 逻辑槽位追踪器：区分「懒创建空聊天首发原地转正（null → realId 且携带 sentMessageId）」与「跨会话切换」：
-    // - 首发转正保持同一个 instanceId，MessageList/LazyListState 零切换；
-    // - 跨会话切换递增 instanceId 驱动独立会话态与轻量 GPU 淡入，同时保持单一常驻 LazyColumn 不销毁，
-    //   让 SubcomposeLayoutState 复用槽池与 GPU RenderNode 在 A → B → A 切回期间全程热保活。
-    val slotTracker = remember { SessionSlotTracker(chrome.sessionId) }
-    val currentInstanceId = slotTracker.sync(chrome.sessionId, chrome.sentMessageId)
-    val adoptedSessionId = slotTracker.adoptedSessionId
-    val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }.toFloat()
+    // 逻辑槽位状态计算（纯函数 + SideEffect 提交，严格遵守 Compose 可中止重组契约）：
+    // - 懒创建空聊天首发原地转正（null → realId 且携带 sentMessageId）保持同一个 instanceId；
+    // - 跨会话切换递增 instanceId 驱动独立会话态与首帧直出，无全屏离屏 FBO alpha 动画与首帧闪白。
+    val committedSlot = remember { SwitcherRef(SessionSlotState(chrome.sessionId, 1L, null)) }
+    val slotState = nextSessionSlotState(committedSlot.value, chrome.sessionId, chrome.sentMessageId)
+    if (slotState != committedSlot.value) {
+        SideEffect { committedSlot.value = slotState }
+    }
+    val currentInstanceId = slotState.instanceId
+    val adoptedSessionId = slotState.adoptedSessionId
 
     val sid = chrome.sessionId
     val slotKey = sid.orEmpty()
@@ -171,25 +170,6 @@ private fun ChatSessionSwitcherContent(
         }
     }
 
-    // 跨会话就绪帧轻量 GPU 上浮淡入（纯 graphicsLayer 属性动画，不卸载重建 LazyColumn 树）。
-    val switchProgress = remember { Animatable(1f) }
-    var lastAnimatedInstanceId by remember { mutableStateOf(currentInstanceId) }
-    LaunchedEffect(currentInstanceId, waiting, chrome.coldSessionRestore) {
-        if (waiting) return@LaunchedEffect
-        if (currentInstanceId != lastAnimatedInstanceId) {
-            lastAnimatedInstanceId = currentInstanceId
-            if (chrome.coldSessionRestore) {
-                switchProgress.snapTo(1f)
-            } else {
-                switchProgress.snapTo(0f)
-                switchProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(sessionSwitchFadeInMillis, easing = FastOutSlowInEasing),
-                )
-            }
-        }
-    }
-
     val stage = when {
         !waiting -> SessionSlotStage.Ready
         showSkeleton -> SessionSlotStage.Skeleton
@@ -200,28 +180,37 @@ private fun ChatSessionSwitcherContent(
         SideEffect { onColdStartReady?.invoke() }
     }
 
-    // 记住最近一次就绪载荷：切换到冷未缓存会话的短暂 waiting 窗口内不卸载底层 LazyColumn，
-    // 仅在表层覆盖骨架屏并隐藏底层，新会话到达后原位替换并淡入，彻底保全复用槽池。
-    val hostSnapshot = remember { PersistentReadyHost() }
-    if (!waiting) {
-        hostSnapshot.prepared = prepared
-        hostSnapshot.sessionId = sid
-        hostSnapshot.instanceId = currentInstanceId
-        hostSnapshot.coldRestore = chrome.coldSessionRestore
-        hostSnapshot.generation = MessageGenerationState(
-            generating = chrome.generating,
-            awaitingFirstToken = chrome.awaitingFirstToken,
-            flowNode = chrome.flowNode,
-            activityLabel = chrome.activityLabel,
-            retrying = chrome.retrying,
-            skipInitialIndicatorEnter = isAdopted,
+    // 记住最近一次已提交的就绪载荷（仅在 SideEffect 提交期写回，组合体内零可变写副作用）：
+    // 切换到冷未缓存会话的短暂 waiting 窗口内不卸载底层列表，隐藏绘制并清除无障碍语义，
+    // 顶层挂载全屏指针拦截层彻底阻断盲操触摸穿透，同时通知 MessageList 立刻同步快照旧会话滚动位。
+    val committedHost = remember { SwitcherRef<ReadyHostSnapshot?>(null) }
+    val readySnapshot = if (!waiting) {
+        ReadyHostSnapshot(
+            prepared = prepared,
+            sessionId = sid,
+            instanceId = currentInstanceId,
+            coldRestore = chrome.coldSessionRestore,
+            generation = MessageGenerationState(
+                generating = chrome.generating,
+                awaitingFirstToken = chrome.awaitingFirstToken,
+                flowNode = chrome.flowNode,
+                activityLabel = chrome.activityLabel,
+                retrying = chrome.retrying,
+                skipInitialIndicatorEnter = isAdopted,
+            ),
+            sentMessageId = chrome.sentMessageId,
         )
-        hostSnapshot.sentMessageId = chrome.sentMessageId
+    } else {
+        null
     }
+    if (readySnapshot != null) {
+        SideEffect { committedHost.value = readySnapshot }
+    }
+    val activeSnapshot = readySnapshot ?: committedHost.value
 
-    val readyPrepared = hostSnapshot.prepared
     Box(modifier = Modifier.fillMaxSize()) {
-        if (readyPrepared != null) {
+        if (activeSnapshot != null) {
+            val readyPrepared = activeSnapshot.prepared
             val visibleNow = !waiting
             val paging = remember(
                 visibleNow,
@@ -252,15 +241,15 @@ private fun ChatSessionSwitcherContent(
                     onExpandEdit = onExpandEdit,
                 )
             }
-            Box(
-                modifier = Modifier
+            val hostModifier = if (visibleNow) {
+                Modifier.fillMaxSize()
+            } else {
+                Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val p = if (visibleNow) switchProgress.value else 0f
-                        alpha = p
-                        translationY = (1f - p) * enterShiftPx
-                    },
-            ) {
+                    .graphicsLayer { alpha = 0f }
+                    .clearAndSetSemantics {}
+            }
+            Box(modifier = hostModifier) {
                 CompositionLocalProvider(
                     LocalSentImageSizes provides readyPrepared.sentImageSizes,
                 ) {
@@ -268,54 +257,81 @@ private fun ChatSessionSwitcherContent(
                         messages = readyPrepared.messages,
                         versions = readyPrepared.versions,
                         preparedMessages = readyPrepared.bodies,
-                        generation = hostSnapshot.generation,
+                        generation = activeSnapshot.generation,
                         paging = paging,
                         actions = actions,
                         innerPadding = innerPadding,
                         config = displayConfig,
-                        sessionId = hostSnapshot.sessionId,
-                        instanceKey = hostSnapshot.instanceId,
+                        sessionId = activeSnapshot.sessionId,
+                        instanceKey = activeSnapshot.instanceId,
                         savedScroll = savedScroll,
-                        restoreCold = hostSnapshot.coldRestore,
+                        restoreCold = activeSnapshot.coldRestore,
                         contentTopInset = contentTopInset,
-                        sentMessageId = hostSnapshot.sentMessageId?.takeIf { visibleNow },
+                        sentMessageId = activeSnapshot.sentMessageId?.takeIf { visibleNow },
+                        active = visibleNow,
                     )
                 }
             }
         }
-        if (stage == SessionSlotStage.Skeleton) {
-            SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
+        if (waiting) {
+            // 覆盖整个 waiting 窗口（含前 120ms Blank 与后续 Skeleton），在 Initial 通道吃掉全部指针事件，
+            // 彻底杜绝盲操点击、长按与滑动穿透到底层隐身保活的旧会话。
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    },
+            ) {
+                if (stage == SessionSlotStage.Skeleton) {
+                    SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
+                }
+            }
         }
     }
 }
 
 private enum class SessionSlotStage { Blank, Skeleton, Ready }
 
-private class SessionSlotTracker(initialSessionId: String?) {
-    var lastSessionId: String? = initialSessionId
-    var instanceId: Long = 1L
-    var adoptedSessionId: String? = null
+private class SwitcherRef<T>(var value: T)
 
-    fun sync(currentSessionId: String?, currentSentMessageId: String?): Long {
-        if (currentSessionId != lastSessionId) {
-            val isDraftAdoption = lastSessionId == null && currentSessionId != null && currentSentMessageId != null
-            if (isDraftAdoption) {
-                adoptedSessionId = currentSessionId
-            } else {
-                adoptedSessionId = null
-                instanceId += 1L
-            }
-            lastSessionId = currentSessionId
-        }
-        return instanceId
+private data class SessionSlotState(
+    val sessionId: String?,
+    val instanceId: Long,
+    val adoptedSessionId: String?,
+)
+
+private fun nextSessionSlotState(
+    committed: SessionSlotState,
+    currentSessionId: String?,
+    currentSentMessageId: String?,
+): SessionSlotState {
+    if (currentSessionId == committed.sessionId) return committed
+    val isDraftAdoption = committed.sessionId == null && currentSessionId != null && currentSentMessageId != null
+    return if (isDraftAdoption) {
+        committed.copy(
+            sessionId = currentSessionId,
+            adoptedSessionId = currentSessionId,
+        )
+    } else {
+        SessionSlotState(
+            sessionId = currentSessionId,
+            instanceId = committed.instanceId + 1L,
+            adoptedSessionId = null,
+        )
     }
 }
 
-private class PersistentReadyHost {
-    var prepared: PreparedChatContent? = null
-    var sessionId: String? = null
-    var instanceId: Long = 1L
-    var coldRestore: Boolean = false
-    var generation: MessageGenerationState = MessageGenerationState()
-    var sentMessageId: String? = null
-}
+private data class ReadyHostSnapshot(
+    val prepared: PreparedChatContent,
+    val sessionId: String?,
+    val instanceId: Long,
+    val coldRestore: Boolean,
+    val generation: MessageGenerationState,
+    val sentMessageId: String?,
+)

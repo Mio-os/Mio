@@ -13,8 +13,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -85,8 +87,22 @@ internal data class MessageListActions(
     val onExpandEdit: ((String, String) -> Unit)? = null,
 )
 
-// 单调会话槽位代次：常驻 MessageList 每次切会话自增 1，供条目内 rememberSaveable（如摘要展开态）在切会话时复位、同会话滚屏时保活。
-internal val LocalMessageListEpoch = compositionLocalOf { 0L }
+// 会话级摘要卡展开态（按 instanceKey 绑定在 MessageList 内）：同会话滚屏出屏再回屏保活，切会话自动清空，
+// 避免在 LazyColumn 内用 key(epoch) { rememberSaveable } 往 SaveableStateRegistry 持续泄漏死键。
+@Stable
+internal class SummaryExpansionState {
+    private val expandedKeys = mutableStateMapOf<String, Boolean>()
+
+    fun isExpanded(key: String): Boolean = expandedKeys[key] == true
+
+    fun toggle(key: String): Boolean {
+        val next = !isExpanded(key)
+        if (next) expandedKeys[key] = true else expandedKeys.remove(key)
+        return next
+    }
+}
+
+internal val LocalSummaryExpansionState = compositionLocalOf<SummaryExpansionState?> { null }
 
 @Composable
 internal fun MessageList(
@@ -107,13 +123,13 @@ internal fun MessageList(
     readOnly: Boolean = false,
     restoreCold: Boolean = false,
     sentMessageId: String? = null,
+    active: Boolean = true,
 ) {
     val generating = generation.generating
     val newerCount = paging.newerCount
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
-    val epochTracker = remember { MessageListEpochTracker(instanceKey) }
-    val sessionEpoch = epochTracker.sync(instanceKey)
+    val summaryExpansion = remember(instanceKey) { SummaryExpansionState() }
     val interaction = remember(instanceKey, readOnly) { if (readOnly) null else MessageInteractionState() }
     if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
     val saved = remember(instanceKey) { savedScroll?.get(sid) }
@@ -128,12 +144,13 @@ internal fun MessageList(
     val rows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
     val readIndex = anchorDataIndex
     val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
-    // 单一常驻 LazyListState 配合常驻 LazyColumn：切会话时通过同步 requestScrollToItem 立即落位并清空动画器，
-    // 绝不替换 LazyListState 实例，保证 SubcomposeLayoutState 复用槽池与 LazyLayoutPrefetchState 全程热保活且零旧项残留。
+    // 单一常驻 LazyListState 配合常驻 LazyColumn：仅在 SideEffect 提交期同步落位并记录已提交键，
+    // 绝不在组合体内直接修改非 Snapshot 字段，防止组合中止重试丢失 requestScrollToItem。
     val listState = remember { LazyListState(initial.index, initial.offset) }
-    val scrollTargetTracker = remember { SessionScrollJumpTracker(instanceKey) }
-    if (scrollTargetTracker.shouldJump(instanceKey)) {
+    val appliedScrollKey = remember { SlotRef<Any?>(instanceKey) }
+    if (appliedScrollKey.value != instanceKey) {
         SideEffect {
+            appliedScrollKey.value = instanceKey
             listState.requestScrollToItem(initial.index, initial.offset)
         }
     }
@@ -187,6 +204,7 @@ internal fun MessageList(
         autoScroll = config.autoScroll,
         pinUserMessage = config.pinUserMessage,
         peekMaxPx = peekMaxPx,
+        active = active,
     )
 
     // 等待指示器唯一真相：响应等待模型首字（纯转圈）、前台触顶压缩阻塞态（副色文案）或网络瞬态重试（红字）；
@@ -195,8 +213,10 @@ internal fun MessageList(
     val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
     val turnCache = remember(instanceKey) { TurnPresentationCache() }
+    val messagesIdentity = IdentityRef(messages)
+    val preparedIdentity = IdentityRef(preparedMessages)
     val turnPresentations = remember(
-        turnCache, messages, preparedMessages, generating, newerCount,
+        turnCache, messagesIdentity, preparedIdentity, generating, newerCount,
         config.assistantHeader, config.userAvatar, config.avatarSurge, config.modelName, config.modelWireName,
         config.modelIndex, config.markdownEnabled,
     ) {
@@ -208,7 +228,8 @@ internal fun MessageList(
             config = config,
         )
     }
-    val liveProcessActive = remember(turnPresentations, messages, generating, newerCount) {
+    val turnsIdentity = IdentityRef(turnPresentations)
+    val liveProcessActive = remember(turnsIdentity, messagesIdentity, generating, newerCount) {
         hasActiveTurnHeaderProcess(
             presentations = turnPresentations,
             messages = messages,
@@ -222,8 +243,10 @@ internal fun MessageList(
     var pendingRegenerateId by remember(instanceKey) { mutableStateOf<String?>(null) }
     val latestActions by rememberUpdatedState(actions)
     val latestMessages by rememberUpdatedState(messages)
+    val latestRows by rememberUpdatedState(rows)
     val latestTurns by rememberUpdatedState(turnPresentations)
     val latestNewerCount by rememberUpdatedState(newerCount)
+    val latestOnJumpToLatest by rememberUpdatedState(paging.onJumpToLatest)
     val hasExpandEdit = actions.onExpandEdit != null
     // 保持会话期内恒定回调束引用：流式输出或消息尾部追加时不再重建 gatedActions，使屏幕内历史可见气泡稳定跳过重组。
     val gatedActions = remember(instanceKey, hasExpandEdit) {
@@ -247,10 +270,12 @@ internal fun MessageList(
         )
     }
 
-    // content lambda 驻留（键 = 真正进条目的输入）：MessageList 域内其余状态翻转（读位起落/跟随翻转）
-    // 不再重建 itemProvider ⇒ 可见项零重组合；键判等同值即命中（值语义，compose_stability.conf 同口径）
+    // content lambda 驻留：大集合输入通过 IdentityRef 做 O(1) 引用判等，避免流式吐字每帧对 0..N-1 条消息做 O(N) 深度 List/Map.equals。
+    val versionsIdentity = IdentityRef(versions)
+    val rowsIdentity = IdentityRef(rows)
     val listContent: LazyListScope.() -> Unit = remember(
-        messages, preparedMessages, turnPresentations, versions, generating, newerCount, hasUserMessage, rows, saved?.anchorId, restoreBlock,
+        messagesIdentity, preparedIdentity, turnsIdentity, versionsIdentity, generating, newerCount, hasUserMessage, rowsIdentity,
+        saved?.anchorId, restoreBlock,
         config, ttsController, ttsState, gatedActions,
         awaiting, awaitingRetry, compactingStatus, suppressTailIndicator, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
     ) {
@@ -300,26 +325,33 @@ internal fun MessageList(
         )
     }
 
+    val onJumpToBottom = remember(scroll, scope, listState) {
+        {
+            val curNewer = latestNewerCount
+            ChatScrollProbe.ev("fab onClick") {
+                "newer=$curNewer req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${latestRows.size} msgs=${latestMessages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
+            }
+            scope.launch { scroll.jumpToBottom() }
+            if (curNewer > 0) {
+                ChatScrollProbe.ev("fab jumpToLatest") { "newer=$curNewer" }
+                latestOnJumpToLatest()
+            }
+        }
+    }
+
     val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
-    CompositionLocalProvider(LocalMessageListEpoch provides sessionEpoch) {
+    CompositionLocalProvider(LocalSummaryExpansionState provides summaryExpansion) {
         MessageListBody(
             scroll = scroll,
             innerPadding = innerPadding, contentTopInset = contentTopInset,
             listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
             rows = rows, coldTail = initialColdTail,
+            sessionKey = instanceKey,
+            generating = generating,
             hasOlder = paging.hasOlder, hasNewer = newerCount > 0, loadingOlder = paging.loadingOlder,
             onLoadPage = paging.onLoadPage,
             onWarmPages = paging.onWarmPages,
-            onJumpToBottom = {
-                ChatScrollProbe.ev("fab onClick") {
-                    "newer=$newerCount req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
-                }
-                scope.launch { scroll.jumpToBottom() }
-                if (newerCount > 0) {
-                    ChatScrollProbe.ev("fab jumpToLatest") { "newer=$newerCount" }
-                    paging.onJumpToLatest()
-                }
-            },
+            onJumpToBottom = onJumpToBottom,
             modifier = modifier,
             interaction = interaction,
             messageBubbleVisible = config.messageBubble,
@@ -328,29 +360,12 @@ internal fun MessageList(
     }
 }
 
-private class MessageListEpochTracker(initialKey: Any?) {
-    private var lastKey: Any? = initialKey
-    private var epoch: Long = 1L
+private class SlotRef<T>(var value: T)
 
-    fun sync(currentKey: Any?): Long {
-        if (currentKey != lastKey) {
-            lastKey = currentKey
-            epoch += 1L
-        }
-        return epoch
-    }
-}
-
-private class SessionScrollJumpTracker(initialKey: Any?) {
-    private var lastKey: Any? = initialKey
-
-    fun shouldJump(currentKey: Any?): Boolean {
-        if (currentKey != lastKey) {
-            lastKey = currentKey
-            return true
-        }
-        return false
-    }
+@Immutable
+private class IdentityRef<T>(val value: T) {
+    override fun equals(other: Any?): Boolean = other is IdentityRef<*> && value === other.value
+    override fun hashCode(): Int = System.identityHashCode(value)
 }
 
 @Preview(showBackground = true, heightDp = 600)

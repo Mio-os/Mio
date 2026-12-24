@@ -35,19 +35,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.CompactGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceRimStroke
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
-import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.designsystem.theme.style.backdropHazeFor
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
@@ -135,9 +134,6 @@ internal fun TurnProcessPill(
     } else {
         basePillStyle
     }
-    val viewport = LocalContentViewport.current
-    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
-
     Box(
         modifier = modifier
             .heightIn(min = PillMinHeight)
@@ -154,11 +150,10 @@ internal fun TurnProcessPill(
             ),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        ViewportClampedGlassSurface(
+        CompactGlassSurface(
             style = pillStyle,
             shape = CircleShape,
             hazeState = resolvedHaze,
-            viewportBounds = viewportBounds,
         ) {
             Row(
                 modifier = Modifier

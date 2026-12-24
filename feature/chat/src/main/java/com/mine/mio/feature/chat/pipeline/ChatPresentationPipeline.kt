@@ -28,6 +28,7 @@ internal class ChatPresentationPipeline(
     private val cache: FinalMarkdownCache?,
     private val media: MediaRepository? = null,
     private val maxSessions: Int = DEFAULT_MAX_SESSIONS,
+    private val maxWeightBytes: Long = DEFAULT_MAX_WEIGHT_BYTES,
     private val hasUnpreparedContent: ((ChatMessage) -> Boolean)? = null,
     private val preheatContent: (suspend (ChatMessage) -> Unit)? = null,
     private val compileStreamingMarkdown: suspend (
@@ -48,6 +49,11 @@ internal class ChatPresentationPipeline(
 
     internal fun streamEpochCountForTest(sessionId: String?): Int =
         synchronized(lock) { slots[sessionId.orEmpty()]?.streamEpochs?.size ?: 0 }
+
+    internal fun slotCountForTest(): Int = synchronized(lock) { slots.size }
+
+    internal fun estimatedWeightBytesForTest(): Long =
+        synchronized(lock) { slots.values.sumOf(::estimateSlotWeightBytes) }
 
     fun submit(request: PresentationRequest): PreparedChatContent? {
         val key = request.sessionId.orEmpty()
@@ -77,6 +83,7 @@ internal class ChatPresentationPipeline(
                 slot.pruneToVisibleIds(visibleIds)
                 val published = slot.buildPublishedLocked(direct, null, request.inputs)
                 slot.published = published.first
+                trimSlotsLocked(keepKey = key)
                 publishPagesLocked()
                 return published.first
             } else {
@@ -121,6 +128,21 @@ internal class ChatPresentationPipeline(
             slots.clear()
             _pages.value = emptyMap()
             _clearRevision.value = _clearRevision.value + 1L
+        }
+    }
+
+    fun onTrimMemory(level: Int, activeSessionKey: String? = null) {
+        synchronized(lock) {
+            val keep = activeSessionKey.orEmpty()
+            val evicted = when {
+                level >= CHAT_TRIM_MEMORY_BACKGROUND -> evictAllExceptLocked(keepKey = keep)
+                level >= CHAT_TRIM_MEMORY_UI_HIDDEN -> trimSlotsLocked(
+                    keepKey = keep,
+                    weightLimitBytes = (maxWeightBytes * 0.25f).toLong(),
+                )
+                else -> false
+            }
+            if (evicted) publishPagesLocked()
         }
     }
 
@@ -224,7 +246,8 @@ internal class ChatPresentationPipeline(
             if (live != null) visibleIds.add(live.id)
             slot.pruneToVisibleIds(visibleIds)
             slot.updateLivePresentedIdsLocked(page, rawShown, req.content, live?.id)
-            publishOrDeferTailLocked(slot, req, rawShown, live?.id)
+            val evicted = trimSlotsLocked(keepKey = slot.key)
+            publishOrDeferTailLocked(slot, req, rawShown, live?.id, forcePublish = evicted)
         }
     }
 
@@ -406,6 +429,7 @@ internal class ChatPresentationPipeline(
             slot.pruneToVisibleIds(visibleIds)
             val (shown, needsMore) = slot.buildPublishedLocked(rawShown, live?.id, req.inputs)
             slot.published = shown
+            trimSlotsLocked(keepKey = slot.key)
             publishPagesLocked()
             if (needsMore) slot.tailChannel.trySend(req)
         }
@@ -417,10 +441,27 @@ internal class ChatPresentationPipeline(
         _pages.value = snapshot
     }
 
-    private fun trimSlotsLocked(keepKey: String): Boolean {
+    private fun trimSlotsLocked(keepKey: String, weightLimitBytes: Long = maxWeightBytes): Boolean {
+        var totalWeight = 0L
+        for (slot in slots.values) totalWeight += estimateSlotWeightBytes(slot)
         var evicted = false
         val iter = slots.entries.iterator()
-        while (slots.size > maxSessions && iter.hasNext()) {
+        while ((slots.size > maxSessions || totalWeight > weightLimitBytes) && iter.hasNext()) {
+            val entry = iter.next()
+            if (entry.key != keepKey) {
+                totalWeight -= estimateSlotWeightBytes(entry.value)
+                entry.value.cancel()
+                iter.remove()
+                evicted = true
+            }
+        }
+        return evicted
+    }
+
+    private fun evictAllExceptLocked(keepKey: String): Boolean {
+        var evicted = false
+        val iter = slots.entries.iterator()
+        while (iter.hasNext()) {
             val entry = iter.next()
             if (entry.key != keepKey) {
                 entry.value.cancel()
@@ -431,9 +472,19 @@ internal class ChatPresentationPipeline(
         return evicted
     }
 
+    private fun estimateSlotWeightBytes(slot: SessionSlot): Long {
+        val settled = slot.settled
+        val published = slot.published
+        var bytes = 1024L + slot.liveArtifacts.size * 4096L + slot.tailSkinRecords.size * 1024L
+        if (settled != null) bytes += estimatePreparedChatContentBytes(settled)
+        if (published != null && published !== settled) bytes += estimatePreparedChatContentBytes(published)
+        return bytes
+    }
+
     private companion object {
         const val TAG = "ChatPresentationPipeline"
-        // 与 ChatSessionManager.sessionCacheMax = 12 对齐：来回切换多会话不踢出已预处理 Markdown 槽位。
+        // 条目数上限 12，同时受 16 MiB 字节权重上限约束并响应 onTrimMemory，兼顾短会话热命中与长会话防 OOM/GC 抖动。
         const val DEFAULT_MAX_SESSIONS = 12
+        const val DEFAULT_MAX_WEIGHT_BYTES = 16L * 1024 * 1024
     }
 }

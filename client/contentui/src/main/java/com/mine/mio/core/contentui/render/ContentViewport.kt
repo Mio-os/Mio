@@ -40,6 +40,11 @@ class ContentViewport {
         if (deltaPx < -0.5f) scrollDirection = -1
         else if (deltaPx > 0.5f) scrollDirection = 1
     }
+
+    /** Reset direction to neutral when switching sessions so prior upward scroll cannot poison the new session's first measure. */
+    fun resetScrollDirection() {
+        scrollDirection = 0
+    }
 }
 val LocalContentViewport = compositionLocalOf<ContentViewport?> { null }
 

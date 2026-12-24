@@ -17,19 +17,18 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onLayoutRectChanged
+import androidx.compose.ui.layout.registerOnLayoutRectChanged
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
-import com.mine.mio.core.designsystem.theme.GlassTintAlpha
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.hazeBlur
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -164,9 +163,9 @@ fun ViewportClampedGlassSurface(
             .applyOuterShadows(style, shape)
             .clip(shape)
             .applyRimStroke(style, shape, openTop, openBottom)
-            .onGloballyPositioned { coords ->
-                val topY = coords.positionInWindow().y
-                if (topY == sliceState.topInWindow) return@onGloballyPositioned
+            .onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) { rect ->
+                val topY = rect.positionInWindow.y.toFloat()
+                if (topY == sliceState.topInWindow) return@onLayoutRectChanged
                 sliceState.topInWindow = topY
                 val bubbleH = sliceState.bubbleH
                 val vp = viewportBounds()
@@ -420,52 +419,60 @@ private class PreBlurredBackdropDrawNode(
     var bubbleState: PreBlurredBubbleState,
     var giantSliceState: MutableState<IntRange?>,
     var drawObserver: (() -> Unit)?,
-) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
-    private var originX: Float = 0f
-    private var originY: Float = 0f
+) : Modifier.Node(), DrawModifierNode {
+    private var originX: Float = Float.NaN
+    private var originY: Float = Float.NaN
+    private var rectHandle: DelegatableNode.RegistrationHandle? = null
 
     override fun onAttach() {
         bubbleState.drawNode = this
+        rectHandle = registerOnLayoutRectChanged(throttleMillis = 0L, debounceMillis = 0L) { rect ->
+            val px = rect.positionInWindow.x.toFloat()
+            val py = rect.positionInWindow.y.toFloat()
+            val bubbleTopY = py - bubbleState.slice.first
+            bubbleState.bubbleTopInWindow = bubbleTopY
+            if (bubbleState.bubbleHeightPx > SafeMaxBlurConstraintHeightPx) {
+                val vp = viewportBounds?.invoke()
+                val vpTop = vp?.top ?: backdrop.originInWindow.y
+                val vpBottom = vp?.bottom ?: (backdrop.originInWindow.y + backdrop.sizePx.height)
+                if (vpBottom > vpTop) {
+                    val next = computeClampedGlassSlice(
+                        bubbleHeightPx = bubbleState.bubbleHeightPx,
+                        viewportTopPx = vpTop,
+                        viewportBottomPx = vpBottom,
+                        bubbleTopInWindowPx = bubbleTopY,
+                        previous = bubbleState.slice,
+                    )
+                    if (next != bubbleState.slice && next != giantSliceState.value) {
+                        giantSliceState.value = next
+                    }
+                }
+            }
+            // 按 1/4 屏预模糊纹素步长（4px）量化重绘触发，消除亚纹素慢滑期间每帧重录 DisplayList。
+            val firstSample = !originX.isFinite() || !originY.isFinite()
+            if (firstSample ||
+                abs(px - originX) >= StaticBlurDownscale ||
+                abs(py - originY) >= StaticBlurDownscale
+            ) {
+                originX = px
+                originY = py
+                invalidateDraw()
+            }
+        }
     }
 
     override fun onDetach() {
+        rectHandle?.unregister()
+        rectHandle = null
         if (bubbleState.drawNode === this) bubbleState.drawNode = null
-    }
-
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        val p = coordinates.positionInWindow()
-        val bubbleTopY = p.y - bubbleState.slice.first
-        bubbleState.bubbleTopInWindow = bubbleTopY
-        if (bubbleState.bubbleHeightPx > SafeMaxBlurConstraintHeightPx) {
-            val vp = viewportBounds?.invoke()
-            val vpTop = vp?.top ?: backdrop.originInWindow.y
-            val vpBottom = vp?.bottom ?: (backdrop.originInWindow.y + backdrop.sizePx.height)
-            if (vpBottom > vpTop) {
-                val next = computeClampedGlassSlice(
-                    bubbleHeightPx = bubbleState.bubbleHeightPx,
-                    viewportTopPx = vpTop,
-                    viewportBottomPx = vpBottom,
-                    bubbleTopInWindowPx = bubbleTopY,
-                    previous = bubbleState.slice,
-                )
-                if (next != bubbleState.slice && next != giantSliceState.value) {
-                    giantSliceState.value = next
-                }
-            }
-        }
-        if (p.x != originX || p.y != originY) {
-            originX = p.x
-            originY = p.y
-            invalidateDraw()
-        }
     }
 
     override fun ContentDrawScope.draw() {
         drawStaticGlassBackdrop(
             backdrop = backdrop,
             tint = tint,
-            bubbleOriginX = originX,
-            bubbleOriginY = originY,
+            bubbleOriginX = if (originX.isFinite()) originX else backdrop.originInWindow.x,
+            bubbleOriginY = if (originY.isFinite()) originY else backdrop.originInWindow.y,
             viewportBounds = viewportBounds?.invoke(),
             tintAlpha = tintAlpha,
         )

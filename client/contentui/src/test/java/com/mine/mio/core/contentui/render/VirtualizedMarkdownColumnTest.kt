@@ -317,4 +317,48 @@ class VirtualizedMarkdownColumnTest {
             ) == null,
         )
     }
+
+    @Test
+    fun resetScrollDirectionPreventsStaleUpwardDirectionFromComposingTailFirstOnNewSession() {
+        val viewport = ContentViewport().apply {
+            updateBounds(androidx.compose.ui.geometry.Rect(0f, 0f, 786f, 1200f))
+            recordScrollDelta(-20f) // Previous session scrolled up toward older history
+        }
+        assertEquals(-1, viewport.scrollDirection)
+        viewport.resetScrollDirection()
+        assertEquals(0, viewport.scrollDirection)
+
+        val blocks = makeParagraphBlocks(120)
+        val firstComposedIndices = mutableListOf<Int>()
+
+        compose.setContent {
+            MioTheme {
+                VirtualizedMarkdownColumn(
+                    blocks = blocks,
+                    visibleCount = blocks.size,
+                    gap = 8.dp,
+                    viewport = viewport,
+                    overscanPx = 400f,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { index, _ ->
+                    androidx.compose.runtime.SideEffect {
+                        firstComposedIndices.add(index)
+                    }
+                    Box(Modifier.fillMaxWidth().height(90.dp)) {
+                        Text("HeadFirst $index")
+                    }
+                }
+            }
+        }
+
+        compose.waitForIdle()
+        assertTrue(
+            "After resetScrollDirection(), first measure must compose head block 0, got ${firstComposedIndices.take(15)}",
+            firstComposedIndices.take(20).any { it == 0 },
+        )
+        assertTrue(
+            "After resetScrollDirection(), first measure must not compose tail block 119, got ${firstComposedIndices.take(15)}",
+            firstComposedIndices.none { it == 119 },
+        )
+    }
 }

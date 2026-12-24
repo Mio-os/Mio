@@ -75,14 +75,19 @@ internal fun readAnchorIndex(
     return messages.indexOfFirst { it.id == messageId }
 }
 
+private data class BoundScrollSnapshot(
+    val sid: String,
+    val follow: FollowState,
+    val paddingPx: Float,
+    val hasNewer: Boolean,
+    val messages: List<ChatMessage>,
+    val rows: List<MessageReadRow>,
+    val positions: BodyReadPositions,
+)
+
 private class BoundScrollSlot(
-    var sid: String,
-    var follow: FollowState,
-    var paddingPx: Float,
-    var hasNewer: Boolean,
-    var messages: List<ChatMessage>,
-    var rows: List<MessageReadRow>,
-    var positions: BodyReadPositions,
+    var snapshot: BoundScrollSnapshot,
+    var savedOnDeactivate: Boolean = false,
 )
 
 // 保存读位、接入 Home 生命周期与发送事件；跟随反馈和滚动执行交给统一控制器。
@@ -102,36 +107,61 @@ internal fun MessageListScrollEffects(
     pinUserMessage: Boolean = false,
     peekMaxPx: Int = 0,
     instanceKey: Any? = sid,
+    active: Boolean = true,
 ) {
     val listState = scroll.list
     val followState = scroll.follow
-    // 按 instanceKey 绑定当前槽位的会话上下文：当外层常驻 MessageList 切会话换 instanceKey 时，
-    // 旧槽位 DisposableEffect.onDispose 仍精确写入旧会话 sid，绝不向新会话串写滚动位。
-    val boundSlot = remember(instanceKey) {
-        BoundScrollSlot(
-            sid = sid,
-            follow = followState,
-            paddingPx = bottomPaddingPx,
-            hasNewer = hasNewer,
-            messages = messages,
-            rows = rows,
-            positions = positions,
-        )
-    }
-    boundSlot.sid = sid
-    boundSlot.follow = followState
-    boundSlot.paddingPx = bottomPaddingPx
-    boundSlot.hasNewer = hasNewer
-    boundSlot.messages = messages
-    boundSlot.rows = rows
-    boundSlot.positions = positions
+    val currentSnapshot = BoundScrollSnapshot(
+        sid = sid,
+        follow = followState,
+        paddingPx = bottomPaddingPx,
+        hasNewer = hasNewer,
+        messages = messages,
+        rows = rows,
+        positions = positions,
+    )
+    // 按 instanceKey 绑定当前槽位的会话上下文：仅在 SideEffect 提交期更新快照，遵循 Compose 组合可中止重启契约；
+    // 当切入冷会话 waiting 隐藏态（active = false）时立刻同步快照旧会话滚动位并停写，防止延迟 onDispose 串写。
+    val boundSlot = remember(instanceKey) { BoundScrollSlot(currentSnapshot) }
     var handledSend by rememberSaveable(instanceKey) { mutableStateOf<String?>(null) }
 
     val foreground = LocalNavForeground.current
+    val effectiveForeground = foreground && active
+
+    fun capture(slot: BoundScrollSnapshot): SavedScroll? {
+        val layout = listState.layoutInfo
+        val firstIndex = listState.firstVisibleItemIndex
+        val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return null
+        val message = messageIdForReadKey(first.key as String)
+        val index = readAnchorIndex(message, firstIndex, slot.rows, slot.messages)
+        if (index < 0) return null
+        return SavedScroll(message, listState.firstVisibleItemScrollOffset,
+            slot.positions.capture(message, layout.beforeContentPadding),
+            layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
+            slot.messages.getOrNull(index - 1)?.id)
+    }
+
+    fun snapshotPosition(slot: BoundScrollSnapshot): SavedScroll? {
+        val layout = listState.layoutInfo
+        if (layout.visibleItemsInfo.isEmpty()) return null
+        return if (!slot.hasNewer && (slot.follow.isFollowing || layout.isAtBottom(slot.paddingPx))) {
+            SavedScroll.Bottom
+        } else {
+            capture(slot)
+        }
+    }
+
     SideEffect {
+        boundSlot.snapshot = currentSnapshot
+        if (active) {
+            boundSlot.savedOnDeactivate = false
+        } else if (savedScroll != null && !boundSlot.savedOnDeactivate) {
+            boundSlot.savedOnDeactivate = true
+            snapshotPosition(currentSnapshot)?.let { savedScroll[currentSnapshot.sid] = it }
+        }
         scroll.syncEnvironment(
             ScrollEnvironment(
-                foreground = foreground,
+                foreground = effectiveForeground,
                 hasNewer = hasNewer,
                 bottomPaddingPx = bottomPaddingPx,
                 autoScrollEnabled = autoScroll,
@@ -145,33 +175,12 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    fun capture(slot: BoundScrollSlot): SavedScroll? {
-        val layout = listState.layoutInfo
-        val firstIndex = listState.firstVisibleItemIndex
-        val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return null
-        val message = messageIdForReadKey(first.key as String)
-        val index = readAnchorIndex(message, firstIndex, slot.rows, slot.messages)
-        if (index < 0) return null
-        return SavedScroll(message, listState.firstVisibleItemScrollOffset,
-            slot.positions.capture(message, layout.beforeContentPadding),
-            layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
-            slot.messages.getOrNull(index - 1)?.id)
-    }
-
     // 1. 位置记录：用户处于跟底态或贴底时记贴底哨兵，否则记首可见消息 id + 偏移；首帧布局前不记。
     // 仅在滚动停稳与离场时抓一次坐标，避免 120Hz 滑动每帧遍历块坐标并反复取消重建去抖协程。
     if (savedScroll != null) {
-        fun snapshotPosition(slot: BoundScrollSlot): SavedScroll? {
-            val layout = listState.layoutInfo
-            if (layout.visibleItemsInfo.isEmpty()) return null
-            return if (!slot.hasNewer && (slot.follow.isFollowing || layout.isAtBottom(slot.paddingPx))) {
-                SavedScroll.Bottom
-            } else {
-                capture(slot)
-            }
-        }
         val settledInitialized = remember(listState, instanceKey) { BooleanArray(1) }
-        LaunchedEffect(listState, instanceKey) {
+        LaunchedEffect(listState, instanceKey, active) {
+            if (!active) return@LaunchedEffect
             snapshotFlow {
                 val settled = scroll.isSettled
                 if (!settled) {
@@ -182,23 +191,27 @@ internal fun MessageListScrollEffects(
                         offset = listState.firstVisibleItemScrollOffset,
                         canScrollForward = listState.canScrollForward,
                         itemCount = listState.layoutInfo.totalItemsCount,
-                        atBottomEligible = !boundSlot.hasNewer,
+                        atBottomEligible = !boundSlot.snapshot.hasNewer,
                     )
                 }
             }
                 .filterNotNull()
                 .collect {
-                    val position = snapshotPosition(boundSlot) ?: return@collect
+                    val snap = boundSlot.snapshot
+                    val position = snapshotPosition(snap) ?: return@collect
                     if (!settledInitialized[0]) {
                         settledInitialized[0] = true
                         return@collect
                     }
-                    savedScroll[boundSlot.sid] = position
+                    savedScroll[snap.sid] = position
                 }
         }
         DisposableEffect(savedScroll, listState, instanceKey) {
             onDispose {
-                snapshotPosition(boundSlot)?.let { savedScroll[boundSlot.sid] = it }
+                if (!boundSlot.savedOnDeactivate) {
+                    val snap = boundSlot.snapshot
+                    snapshotPosition(snap)?.let { savedScroll[snap.sid] = it }
+                }
             }
         }
     }
@@ -220,8 +233,8 @@ internal fun MessageListScrollEffects(
     // 注意：handledSend 不可放在控制 LaunchedEffect 存活的 if 条件里，否则首行赋值 handledSend = sentMessageId
     // 会立即把 LaunchedEffect 移出组合并取消在途的 pinMessageToTop / animateScrollToItem。
     val sendInRows = sentMessageId != null && rows.any { messages.getOrNull(it.index)?.id == sentMessageId }
-    LaunchedEffect(listState, sentMessageId, foreground, sendInRows) {
-        if (sentMessageId == null || !foreground || !sendInRows || sentMessageId == handledSend) return@LaunchedEffect
+    LaunchedEffect(listState, sentMessageId, effectiveForeground, sendInRows) {
+        if (sentMessageId == null || !effectiveForeground || !sendInRows || sentMessageId == handledSend) return@LaunchedEffect
         handledSend = sentMessageId
         if (scroll.pinUserMessageEnabled) {
             ChatScrollProbe.ev("newMsg置顶", slot = probeSlot) { "total=${latestRows.size} auto=${scroll.autoScrollEnabled}" }
