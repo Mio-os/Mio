@@ -213,13 +213,21 @@ internal fun MessageList(
     val awaiting = generation.awaitingFirstToken || generation.retrying != null || compactingStatus != null
     val awaitingRetry = generation.retrying?.let { retryLabel(it.attempt, it.maxAttempts, it.reason) }
     val turnCache = remember(instanceKey) { TurnPresentationCache() }
-    val messagesIdentity = IdentityRef(messages)
-    val preparedIdentity = IdentityRef(preparedMessages)
-    val turnPresentations = remember(
-        turnCache, messagesIdentity, preparedIdentity, generating, newerCount,
-        config.assistantHeader, config.userAvatar, config.avatarSurge, config.modelName, config.modelWireName,
-        config.modelIndex, config.markdownEnabled,
-    ) {
+    val turnKey = TurnPresentationKey(
+        turnCache = turnCache,
+        messages = messages,
+        preparedMessages = preparedMessages,
+        generating = generating,
+        newerCount = newerCount,
+        assistantHeader = config.assistantHeader,
+        userAvatar = config.userAvatar,
+        avatarSurge = config.avatarSurge,
+        modelName = config.modelName,
+        modelWireName = config.modelWireName,
+        modelIndex = config.modelIndex,
+        markdownEnabled = config.markdownEnabled,
+    )
+    val turnPresentations = remember(turnKey) {
         turnCache.resolve(
             messages = messages,
             preparedMessages = preparedMessages,
@@ -228,8 +236,7 @@ internal fun MessageList(
             config = config,
         )
     }
-    val turnsIdentity = IdentityRef(turnPresentations)
-    val liveProcessActive = remember(turnsIdentity, messagesIdentity, generating, newerCount) {
+    val liveProcessActive = remember(turnPresentations, messages, generating, newerCount) {
         hasActiveTurnHeaderProcess(
             presentations = turnPresentations,
             messages = messages,
@@ -270,15 +277,32 @@ internal fun MessageList(
         )
     }
 
-    // content lambda 驻留：大集合输入通过 IdentityRef 做 O(1) 引用判等，避免流式吐字每帧对 0..N-1 条消息做 O(N) 深度 List/Map.equals。
-    val versionsIdentity = IdentityRef(versions)
-    val rowsIdentity = IdentityRef(rows)
-    val listContent: LazyListScope.() -> Unit = remember(
-        messagesIdentity, preparedIdentity, turnsIdentity, versionsIdentity, generating, newerCount, hasUserMessage, rowsIdentity,
-        saved?.anchorId, restoreBlock,
-        config, ttsController, ttsState, gatedActions,
-        awaiting, awaitingRetry, compactingStatus, suppressTailIndicator, generation.skipInitialIndicatorEnter, probeSlot, readOnly,
-    ) {
+    // content lambda 驻留：通过单键数据包命中 remember(key1) 内联重载，消除 21 键 vararg Object[] 分配，
+    // 同时保持值语义判等（同引用集合由 AbstractList/AbstractMap O(1) === 短路，同值新容器仍可稳定跳过重组）。
+    val listContentKey = MessageListContentKey(
+        messages = messages,
+        preparedMessages = preparedMessages,
+        turnPresentations = turnPresentations,
+        versions = versions,
+        generating = generating,
+        newerCount = newerCount,
+        hasUserMessage = hasUserMessage,
+        rows = rows,
+        restoredAnchorId = saved?.anchorId,
+        restoreBlock = restoreBlock,
+        config = config,
+        ttsController = ttsController,
+        ttsState = ttsState,
+        actions = gatedActions,
+        awaiting = awaiting,
+        awaitingRetry = awaitingRetry,
+        compactingStatus = compactingStatus,
+        suppressTailIndicator = suppressTailIndicator,
+        skipInitialIndicatorEnter = generation.skipInitialIndicatorEnter,
+        probeSlot = probeSlot,
+        readOnly = readOnly,
+    )
+    val listContent: LazyListScope.() -> Unit = remember(listContentKey) {
         {
             messageItems(
                 messages = messages, preparedMessages = preparedMessages, versions = versions,
@@ -362,11 +386,44 @@ internal fun MessageList(
 
 private class SlotRef<T>(var value: T)
 
-@Immutable
-private class IdentityRef<T>(val value: T) {
-    override fun equals(other: Any?): Boolean = other is IdentityRef<*> && value === other.value
-    override fun hashCode(): Int = System.identityHashCode(value)
-}
+private data class TurnPresentationKey(
+    val turnCache: TurnPresentationCache,
+    val messages: List<ChatMessage>,
+    val preparedMessages: Map<String, PreparedMessage>,
+    val generating: Boolean,
+    val newerCount: Int,
+    val assistantHeader: com.mine.mio.core.model.AssistantHeaderDisplay,
+    val userAvatar: Boolean,
+    val avatarSurge: Boolean,
+    val modelName: String,
+    val modelWireName: String,
+    val modelIndex: MessageModelIndex,
+    val markdownEnabled: Boolean,
+)
+
+private data class MessageListContentKey(
+    val messages: List<ChatMessage>,
+    val preparedMessages: Map<String, PreparedMessage>,
+    val turnPresentations: List<TurnRowPresentation>,
+    val versions: Map<String, List<String>>,
+    val generating: Boolean,
+    val newerCount: Int,
+    val hasUserMessage: Boolean,
+    val rows: List<MessageReadRow>,
+    val restoredAnchorId: String?,
+    val restoreBlock: com.mine.mio.feature.chat.viewstate.SavedBodyBlock?,
+    val config: MessageDisplayConfig,
+    val ttsController: com.mine.mio.core.audio.TtsPlaybackController?,
+    val ttsState: com.mine.mio.core.audio.TtsPlaybackState?,
+    val actions: MessageListActions,
+    val awaiting: Boolean,
+    val awaitingRetry: String?,
+    val compactingStatus: String?,
+    val suppressTailIndicator: Boolean,
+    val skipInitialIndicatorEnter: Boolean,
+    val probeSlot: Int,
+    val readOnly: Boolean,
+)
 
 @Preview(showBackground = true, heightDp = 600)
 @Composable

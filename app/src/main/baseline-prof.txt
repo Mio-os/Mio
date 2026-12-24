@@ -24,21 +24,19 @@ HSPLcom/mine/mio/feature/logcat/CrashReportStore**->**(**)**
 # ---- 首帧页面：聊天页全家族（骨架/抽屉/输入条/气泡渲染管线） ----
 HSPLcom/mine/mio/feature/chat/**->**(**)**
 
-# ---- 启动数据链：仓库实现 + 远端协议层 + Room/DataStore 叶子 + 领域模型 + 选中态 + 宏引擎 ----
+# ---- 启动数据链：仓库实现 + Room/DataStore 叶子 + 领域模型 + 选中态 + 宏引擎 ----
 HSPLcom/mine/mio/core/repository/**->**(**)**
-HSPLcom/mine/mio/core/remote/**->**(**)**
 HSPLcom/mine/mio/core/database/**->**(**)**
 HSPLcom/mine/mio/core/datastore/**->**(**)**
 HSPLcom/mine/mio/core/model/**->**(**)**
 HSPLcom/mine/mio/core/domain/ChatSelection**->**(**)**
 HSPLcom/mine/mio/core/domain/prompt/macro/**->**(**)**
 
-# ---- 设计系统（含 CompactGlassSurface / ViewportClampedGlassSurface / SurfaceEngine）与内容渲染管线 ----
+# ---- 设计系统与内容渲染管线（精细热点应由 :app:generateReleaseBaselineProfile 真机采集，禁止随意追加三方库全包通配符） ----
 HSPLcom/mine/mio/core/designsystem/**->**(**)**
 HSPLcom/mine/mio/core/contentui/**->**(**)**
 HSPLcom/mine/mio/core/renderengine/**->**(**)**
 HSPLcom/mine/mio/core/highlight/**->**(**)**
-HSPLdev/chrisbanes/haze/**->**(**)**
 
 # ---- vendored markdown 渲染引擎（气泡富文本热路径） ----
 HSPLorg/intellij/markdown/**->**(**)**

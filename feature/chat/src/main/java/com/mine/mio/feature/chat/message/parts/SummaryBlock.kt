@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.compose.animation.animateContentSize
@@ -13,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,10 +28,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.CompactGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.task.CompressionBudget
@@ -49,6 +51,19 @@ private val SummaryVerticalPadding = 8.dp
 private val SummaryIconSize = 16.dp
 private val SummaryIconGap = 8.dp
 
+@Composable
+internal fun rememberSummaryExpanded(
+    summaryKey: String,
+    fallback: () -> Boolean,
+): Boolean {
+    val expansionState = LocalSummaryExpansionState.current
+    // SnapshotStateMap 共享单一 StateRecord：通过 derivedStateOf 截断无关 key 写入，避免切换一张摘要卡引发同屏全部摘要卡重组。
+    val expanded by remember(expansionState, summaryKey) {
+        derivedStateOf { expansionState?.isExpanded(summaryKey) ?: fallback() }
+    }
+    return expanded
+}
+
 // 上下文压缩摘要卡：默认收起只露标题行、点开看全文；支持通过专用 unfoldSummary 恢复原文（严禁走普通 delete）。
 @Composable
 internal fun SummaryBlock(
@@ -64,15 +79,19 @@ internal fun SummaryBlock(
     }
     val expansionState = LocalSummaryExpansionState.current
     var localExpanded by remember(summaryKey) { mutableStateOf(false) }
-    val expanded = expansionState?.isExpanded(summaryKey) ?: localExpanded
+    val expanded = rememberSummaryExpanded(summaryKey) { localExpanded }
     val anchor = LocalListAnchor.current
     val haze = config.hazeState
     val summaryShape = LocalMioStyleKit.current.shapes.shapeFor(SummaryCardCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
-    CompactGlassSurface(
+    val viewport = LocalContentViewport.current
+    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
+    // 摘要卡展开后可渲染任意高度多段 Markdown 正文，必须沿用 ViewportClampedGlassSurface 保持视口切片与前景 RenderNode 隔离。
+    ViewportClampedGlassSurface(
         style = style,
         shape = summaryShape,
         hazeState = haze,
+        viewportBounds = viewportBounds,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(),
     ) {

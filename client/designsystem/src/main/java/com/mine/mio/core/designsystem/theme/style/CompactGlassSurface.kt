@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.registerOnLayoutRectChanged
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -19,19 +20,16 @@ import androidx.compose.ui.platform.InspectorInfo
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.abs
 
-// 紧凑元件（32dp 头像、流程胶囊、摘要卡）的静态预模糊坐标节流窗口（约 1 帧 @60Hz），
-// 配合 4px（1/4 屏预模糊纹素步长）量化，彻底避免列表 120Hz 滚动时每个小图标每像素重录 DisplayList。
-private const val CompactBackdropThrottleMillis = 16L
-
 /**
- * Lightweight single-Box glass surface for bounded UI chrome inside scrolling lists
- * (32dp avatars, compact process pills, summary cards) that never need giant-bubble
- * viewport slicing or multi-layer RenderNode isolation.
+ * Lightweight glass surface strictly for small bounded UI chrome inside scrolling lists
+ * (32dp avatars, compact 32dp process pills) that never expand to multi-screen height.
  *
  * - Non-glass / Dynamic backdrop: delegates directly to [Modifier.surface].
  * - [StaticBackdropMode.PassthroughTint]: flat rounded tint background, zero layout/draw callbacks.
- * - [StaticBackdropMode.PreBlurredImage]: single Box with O(1) [registerOnLayoutRectChanged]
- *   and texel-quantized invalidation (zero `onGloballyPositioned` tree walks, zero extra RenderNodes).
+ * - [StaticBackdropMode.PreBlurredImage]: isolates backdrop drawing inside its own [graphicsLayer]
+ *   sibling behind the foreground content so texel-quantized (4px) `invalidateDraw()` never
+ *   invalidates or re-records inner shadows, rim stroke, text, or icons; uses `throttleMillis = 0`
+ *   so 120Hz scrolling stays frame-locked without 60Hz backdrop judder or dropped resting offsets.
  */
 @Composable
 fun CompactGlassSurface(
@@ -80,21 +78,29 @@ fun CompactGlassSurface(
         modifier = modifier
             .applyOuterShadows(style, shape)
             .clip(shape)
-            .then(
-                CompactPreBlurredBackdropElement(
-                    backdrop = staticBackdrop,
-                    tint = glassFill.tint,
-                    tintAlpha = glassFill.tintAlpha,
-                ),
-            )
-            .applyInnerShadows(style, shape)
             .applyRimStroke(style, shape, openTop, openBottom),
+        propagateMinConstraints = true,
     ) {
-        CompositionLocalProvider(
-            LocalContentColor provides contentColor,
-            LocalInsideGlassSurface provides true,
-        ) {
-            content()
+        // 独立 RenderNode 隔离背景采样：滚屏每移动 4px 仅重录单次 drawImage+drawRect，绝不牵连前景与描边重录。
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer()
+                .then(
+                    CompactPreBlurredBackdropElement(
+                        backdrop = staticBackdrop,
+                        tint = glassFill.tint,
+                        tintAlpha = glassFill.tintAlpha,
+                    ),
+                ),
+        )
+        Box(modifier = Modifier.applyInnerShadows(style, shape)) {
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalInsideGlassSurface provides true,
+            ) {
+                content()
+            }
         }
     }
 }
@@ -133,7 +139,7 @@ private class CompactPreBlurredBackdropNode(
 
     override fun onAttach() {
         rectHandle = registerOnLayoutRectChanged(
-            throttleMillis = CompactBackdropThrottleMillis,
+            throttleMillis = 0L,
             debounceMillis = 0L,
         ) { rect ->
             val px = rect.positionInWindow.x.toFloat()
@@ -153,6 +159,8 @@ private class CompactPreBlurredBackdropNode(
     override fun onDetach() {
         rectHandle?.unregister()
         rectHandle = null
+        originX = Float.NaN
+        originY = Float.NaN
     }
 
     override fun ContentDrawScope.draw() {

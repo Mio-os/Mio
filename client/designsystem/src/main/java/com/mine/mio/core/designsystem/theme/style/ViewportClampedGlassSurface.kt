@@ -464,6 +464,8 @@ private class PreBlurredBackdropDrawNode(
     override fun onDetach() {
         rectHandle?.unregister()
         rectHandle = null
+        originX = Float.NaN
+        originY = Float.NaN
         if (bubbleState.drawNode === this) bubbleState.drawNode = null
     }
 

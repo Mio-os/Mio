@@ -83,6 +83,39 @@ internal class SessionSlot(val key: String) {
     val liveArtifacts = HashMap<String, LiveArtifactRecord>()
     val streamEpochs = HashMap<String, StreamEpoch>()
 
+    // 增量缓存槽位字节权重：避免每次 submit/trim 重走全部 12 会话的 messages×parts。
+    private var settledRef: PreparedChatContent? = null
+    private var settledWeightBytes: Long = 0L
+    private var publishedRef: PreparedChatContent? = null
+    private var publishedExtraWeightBytes: Long = 0L
+    var cachedWeightBytes: Long = 1024L
+        private set
+
+    fun refreshWeightLocked() {
+        val curSettled = settled
+        if (curSettled !== settledRef) {
+            settledRef = curSettled
+            settledWeightBytes = curSettled?.let(::estimatePreparedChatContentBytes) ?: 0L
+            // settled 变化后强制重算 published 增量
+            publishedRef = null
+        }
+        val curPublished = published
+        if (curPublished !== publishedRef) {
+            publishedRef = curPublished
+            publishedExtraWeightBytes = when {
+                curPublished == null -> 0L
+                curSettled == null -> estimatePreparedChatContentBytes(curPublished)
+                curPublished === curSettled -> 0L
+                else -> estimatePreparedChatContentDeltaBytes(curSettled, curPublished)
+            }
+        }
+        cachedWeightBytes = 1024L +
+            liveArtifacts.size * 4096L +
+            tailSkinRecords.size * 1024L +
+            settledWeightBytes +
+            publishedExtraWeightBytes
+    }
+
     fun pruneToVisibleIds(visibleIds: Set<String>) {
         tailSkinRecords.keys.retainAll(visibleIds)
         tailDrafts.keys.retainAll(visibleIds)

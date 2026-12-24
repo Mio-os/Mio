@@ -53,17 +53,25 @@ internal class ChatPresentationPipeline(
     internal fun slotCountForTest(): Int = synchronized(lock) { slots.size }
 
     internal fun estimatedWeightBytesForTest(): Long =
-        synchronized(lock) { slots.values.sumOf(::estimateSlotWeightBytes) }
+        synchronized(lock) { slots.values.sumOf(SessionSlot::cachedWeightBytes) }
+
+    internal var weightRecomputeCountForTest: Int = 0
+        private set
 
     fun submit(request: PresentationRequest): PreparedChatContent? {
         val key = request.sessionId.orEmpty()
         synchronized(lock) {
-            val slot = slots.getOrPut(key) { SessionSlot(key) }
-            val evicted = trimSlotsLocked(keepKey = key)
-            if (slot.lastRequest == request && slot.published != null && !slot.settledFallback) {
-                if (evicted) publishPagesLocked()
-                return slot.published
+            val existing = slots[key]
+            if (existing != null &&
+                existing.lastRequest == request &&
+                existing.published != null &&
+                !existing.settledFallback
+            ) {
+                return existing.published
             }
+            val created = existing == null
+            val slot = existing ?: SessionSlot(key).also { slots[key] = it }
+            val evicted = if (created) trimSlotsLocked(keepKey = key) else false
             slot.lastRequest = request
             val source = request.content.messages
             val hasSkin = request.inputs.skin?.scripts?.isNotEmpty() == true
@@ -83,6 +91,7 @@ internal class ChatPresentationPipeline(
                 slot.pruneToVisibleIds(visibleIds)
                 val published = slot.buildPublishedLocked(direct, null, request.inputs)
                 slot.published = published.first
+                refreshSlotWeightLocked(slot)
                 trimSlotsLocked(keepKey = key)
                 publishPagesLocked()
                 return published.first
@@ -134,13 +143,12 @@ internal class ChatPresentationPipeline(
     fun onTrimMemory(level: Int, activeSessionKey: String? = null) {
         synchronized(lock) {
             val keep = activeSessionKey.orEmpty()
-            val evicted = when {
-                level >= CHAT_TRIM_MEMORY_BACKGROUND -> evictAllExceptLocked(keepKey = keep)
-                level >= CHAT_TRIM_MEMORY_UI_HIDDEN -> trimSlotsLocked(
-                    keepKey = keep,
-                    weightLimitBytes = (maxWeightBytes * 0.25f).toLong(),
-                )
-                else -> false
+            // 仅在进程退入后台 LRU（TRIM_MEMORY_BACKGROUND）时裁剪非活跃会话槽；
+            // 短时切应用（UI_HIDDEN）保留已预处理文本缓存，避免切回即冷重载。
+            val evicted = if (level >= CHAT_TRIM_MEMORY_BACKGROUND) {
+                evictAllExceptLocked(keepKey = keep)
+            } else {
+                false
             }
             if (evicted) publishPagesLocked()
         }
@@ -246,6 +254,7 @@ internal class ChatPresentationPipeline(
             if (live != null) visibleIds.add(live.id)
             slot.pruneToVisibleIds(visibleIds)
             slot.updateLivePresentedIdsLocked(page, rawShown, req.content, live?.id)
+            refreshSlotWeightLocked(slot)
             val evicted = trimSlotsLocked(keepKey = slot.key)
             publishOrDeferTailLocked(slot, req, rawShown, live?.id, forcePublish = evicted)
         }
@@ -285,6 +294,7 @@ internal class ChatPresentationPipeline(
             slot.updateLivePresentedIdsLocked(fallback, rawShown, req.content, live?.id)
             val (shown, _) = slot.buildPublishedLocked(rawShown, live?.id, req.inputs)
             slot.published = shown
+            refreshSlotWeightLocked(slot)
             publishPagesLocked()
         }
     }
@@ -304,6 +314,7 @@ internal class ChatPresentationPipeline(
             canDeferLiveTailPublish(previous, shown, liveId)
         if (!deferLivePublish) {
             slot.published = shown
+            refreshSlotWeightLocked(slot)
             publishPagesLocked()
         } else if (forcePublish) {
             publishPagesLocked()
@@ -429,6 +440,7 @@ internal class ChatPresentationPipeline(
             slot.pruneToVisibleIds(visibleIds)
             val (shown, needsMore) = slot.buildPublishedLocked(rawShown, live?.id, req.inputs)
             slot.published = shown
+            refreshSlotWeightLocked(slot)
             trimSlotsLocked(keepKey = slot.key)
             publishPagesLocked()
             if (needsMore) slot.tailChannel.trySend(req)
@@ -441,15 +453,20 @@ internal class ChatPresentationPipeline(
         _pages.value = snapshot
     }
 
+    private fun refreshSlotWeightLocked(slot: SessionSlot) {
+        weightRecomputeCountForTest++
+        slot.refreshWeightLocked()
+    }
+
     private fun trimSlotsLocked(keepKey: String, weightLimitBytes: Long = maxWeightBytes): Boolean {
         var totalWeight = 0L
-        for (slot in slots.values) totalWeight += estimateSlotWeightBytes(slot)
+        for (slot in slots.values) totalWeight += slot.cachedWeightBytes
         var evicted = false
         val iter = slots.entries.iterator()
         while ((slots.size > maxSessions || totalWeight > weightLimitBytes) && iter.hasNext()) {
             val entry = iter.next()
             if (entry.key != keepKey) {
-                totalWeight -= estimateSlotWeightBytes(entry.value)
+                totalWeight -= entry.value.cachedWeightBytes
                 entry.value.cancel()
                 iter.remove()
                 evicted = true
@@ -470,15 +487,6 @@ internal class ChatPresentationPipeline(
             }
         }
         return evicted
-    }
-
-    private fun estimateSlotWeightBytes(slot: SessionSlot): Long {
-        val settled = slot.settled
-        val published = slot.published
-        var bytes = 1024L + slot.liveArtifacts.size * 4096L + slot.tailSkinRecords.size * 1024L
-        if (settled != null) bytes += estimatePreparedChatContentBytes(settled)
-        if (published != null && published !== settled) bytes += estimatePreparedChatContentBytes(published)
-        return bytes
     }
 
     private companion object {

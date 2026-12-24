@@ -23,7 +23,13 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LruMap
+import com.mine.mio.feature.chat.message.LocalReadPart
+import com.mine.mio.feature.chat.message.LocalSummaryExpansionState
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.ReadPart
+import com.mine.mio.feature.chat.message.SummaryExpansionState
+import com.mine.mio.feature.chat.message.parts.SummaryBlock
+import com.mine.mio.feature.chat.message.parts.rememberSummaryExpanded
 import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
@@ -211,5 +217,81 @@ class SessionSwitchHardeningTest {
         compose.runOnUiThread { uiState = ChatUiState(sessionId = "s1", messages = s1Msgs) }
         compose.waitForIdle()
         compose.onAllNodesWithText("SUMMARY_SECRET_TEXT").assertCountEquals(0)
+    }
+
+    @Test
+    fun hotSwitchBetweenLongSessionsJumpsImmediatelyToSavedAnchorAndPreservesOldScroll() {
+        val s1Msgs = List(40) { i ->
+            ChatMessage("s1-m$i", ChatRole.Assistant, listOf(ChatMessagePart.Text("Session1 Item $i\n" + "甲".repeat(25))), createdAt = i + 1L)
+        }
+        val s2Msgs = List(40) { i ->
+            ChatMessage("s2-m$i", ChatRole.Assistant, listOf(ChatMessagePart.Text("Session2 Item $i\n" + "乙".repeat(25))), createdAt = i + 100L)
+        }
+        contentCache["s1"] = CachedContent(s1Msgs, emptyMap())
+        contentCache["s2"] = CachedContent(s2Msgs, emptyMap())
+        preparedPages = mapOf("s1" to pageOf(s1Msgs), "s2" to pageOf(s2Msgs))
+        savedScrollMap["s2"] = SavedScroll(anchorId = "s2-m20", offset = 0)
+        uiState = ChatUiState(sessionId = "s1", messages = s1Msgs)
+        mountSwitcher()
+
+        // 向上滚入 s1 中段后热切到 s2（s2 已保存锚点在 s2-m20）
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitForIdle()
+
+        compose.runOnUiThread {
+            uiState = ChatUiState(sessionId = "s2", messages = s2Msgs)
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Session2 Item 20", substring = true).assertCountEquals(1)
+        assertNotNull("Hot switch must save previous long session s1 scroll state", savedScrollMap["s1"])
+    }
+
+    @Test
+    fun togglingOneSummaryBlockDoesNotRecomposeSiblingSummaryBlock() {
+        val expansion = SummaryExpansionState()
+        val p1 = ChatMessagePart.Summary("BODY_ONE", "a1", "a2", 1L)
+        val p2 = ChatMessagePart.Summary("BODY_TWO", "b1", "b2", 2L)
+        var card1Compositions = 0
+        var card2Compositions = 0
+
+        @androidx.compose.runtime.Composable
+        fun ProbeCard(summaryKey: String, part: ChatMessagePart.Summary, onCompose: () -> Unit) {
+            val isOpen = rememberSummaryExpanded(summaryKey) { false }
+            androidx.compose.runtime.SideEffect { onCompose() }
+            if (isOpen) {
+                androidx.compose.material3.Text("PROBE_OPEN_${part.content}")
+            }
+            SummaryBlock(
+                part = part,
+                config = MessageDisplayConfig(markdownEnabled = false, latexEnabled = false),
+            )
+        }
+
+        compose.setContent {
+            MioTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalSummaryExpansionState provides expansion) {
+                    androidx.compose.foundation.layout.Column {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalReadPart provides ReadPart("m1", 0)) {
+                            ProbeCard("m1:0:a1:a2:1", p1) { card1Compositions++ }
+                        }
+                        androidx.compose.runtime.CompositionLocalProvider(LocalReadPart provides ReadPart("m2", 0)) {
+                            ProbeCard("m2:0:b1:b2:2", p2) { card2Compositions++ }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val base1 = card1Compositions
+        val base2 = card2Compositions
+        compose.runOnUiThread {
+            expansion.toggle("m1:0:a1:a2:1")
+        }
+        compose.waitForIdle()
+        compose.onAllNodesWithText("BODY_ONE").assertCountEquals(1)
+        compose.onAllNodesWithText("PROBE_OPEN_BODY_ONE").assertCountEquals(1)
+        compose.onAllNodesWithText("BODY_TWO").assertCountEquals(0)
+        assertEquals("Toggling card 1 must recompose card 1", base1 + 1, card1Compositions)
+        assertEquals("Toggling card 1 must not trigger recomposition of card 2", base2, card2Compositions)
     }
 }

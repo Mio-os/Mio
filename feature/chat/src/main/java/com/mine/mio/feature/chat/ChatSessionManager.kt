@@ -228,13 +228,10 @@ internal class ChatSessionManager(
 
     fun onTrimMemory(level: Int) {
         val activeSid = _uiState.value.sessionId
-        when {
-            level >= com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_BACKGROUND -> {
-                cacheBySession.retainOnly(activeSid)
-            }
-            level >= com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_UI_HIDDEN -> {
-                cacheBySession.trimToFraction(0.25f, keepKey = activeSid)
-            }
+        // 短时切应用（TRIM_MEMORY_UI_HIDDEN）保留文本热缓存避免切回即冷重载；
+        // 仅在进程退入后台 LRU（TRIM_MEMORY_BACKGROUND）时释放非活跃会话快照。
+        if (level >= com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_BACKGROUND) {
+            cacheBySession.retainOnly(activeSid)
         }
     }
 

@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -82,6 +83,7 @@ internal fun MessageListBody(
     val touchFlag = scroll.touch
     val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll)
     val placed = remember(listState) { mutableStateOf(listState.layoutInfo.totalItemsCount > 0) }
+    val sessionPlaced = remember(listState, sessionKey) { mutableStateOf(false) }
     LaunchedEffect(listState) {
         if (!placed.value) {
             snapshotFlow { listState.layoutInfo.totalItemsCount > 0 }.first { it }
@@ -156,11 +158,10 @@ internal fun MessageListBody(
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
     if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
-    // 遵守 Android 15+ ARR 规范：仅在活跃滚动或流式吐字期间请求 High 档位，静止阅读时放手让系统 LTPO 降频省电防温控。
-    val highFrameRateActive by remember(scroll, listState, generating) {
-        derivedStateOf { scroll.userScrolling || listState.isScrollInProgress || generating }
-    }
     Box(modifier.fillMaxSize()) {
+        // 遵守 Android 15+ ARR 规范：触摸滑动/惯性 Fling 由 LazyColumn 与 HWUI 原生自动投票；
+        // 非触摸驱动的流式吐字由独立零尺寸叶子节点原地切换 High/Default，避免滑动起止触发 MessageListBody 重组或篡改 LazyColumn 修饰符链。
+        GeneratingFrameRateVote(generating = generating)
         CompositionLocalProvider(
             LocalBackgroundTextMeasurementExecutor provides ChatTextMeasurementExecutor,
             LocalLatexMeasurer provides latexEnvironment.measurer,
@@ -179,7 +180,7 @@ internal fun MessageListBody(
                     overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (highFrameRateActive) Modifier.preferredFrameRate(FrameRateCategory.High) else Modifier)
+                        .testTag(ChatMessageListTestTag)
                         .trackListTouch(touchFlag)
                         .nestedScroll(viewportDirectionObserver)
                         .nestedScroll(scroll.userScrollConnection)
@@ -188,10 +189,13 @@ internal fun MessageListBody(
                         .layout { measurable, constraints ->
                             // Let the actual first measure resolve the oversized tail offset. In the
                             // predictive pass it would become an animated scroll correction.
-                            if (isLookingAhead && coldTail && !placed.value) {
+                            if (isLookingAhead && coldTail && !sessionPlaced.value) {
                                 layout(constraints.maxWidth, constraints.maxHeight) {}
                             } else {
                                 val list = measurable.measure(constraints)
+                                if (!isLookingAhead && !sessionPlaced.value) {
+                                    sessionPlaced.value = true
+                                }
                                 layout(list.width, list.height) { list.placeRelative(0, 0) }
                             }
                         }
@@ -249,6 +253,17 @@ private fun FollowFab(
         visible = (!scroll.follow.isFollowing || !scroll.autoScrollEnabled) && canScrollDown,
         onClick = onClick,
         modifier = modifier,
+    )
+}
+
+internal const val ChatMessageListTestTag = "mio_chat_message_list"
+
+@Composable
+private fun GeneratingFrameRateVote(generating: Boolean) {
+    Box(
+        modifier = Modifier.preferredFrameRate(
+            if (generating) FrameRateCategory.High else FrameRateCategory.Default,
+        ),
     )
 }
 

@@ -26,6 +26,10 @@ import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.pipeline.PresentationRequest
+import com.mine.mio.feature.chat.pipeline.PreparedChatContent
+import com.mine.mio.feature.chat.pipeline.PreparedMessage
+import com.mine.mio.feature.chat.pipeline.estimateCachedContentBytes
+import com.mine.mio.feature.chat.pipeline.estimatePreparedChatContentDeltaBytes
 import com.mine.mio.feature.chat.viewstate.SavedScrollRegistry
 import java.io.File
 import java.lang.reflect.Proxy
@@ -113,7 +117,27 @@ class ChatCacheBudgetAndSwrTest {
             assertTrue(pipeline.slotCountForTest() < 4, "Byte budget must evict older heavy slots")
             assertNotNull(pipeline.current("s4"), "Active session must never be evicted")
 
-            // TRIM_MEMORY_BACKGROUND 仅保活当前活跃会话
+            // 缓存命中早退：同请求重复 submit 零权重重算
+            val sameReq = PresentationRequest(
+                sessionId = "s4",
+                content = CachedContent(listOf(heavyMessage("m-s4", 4_000)), emptyMap()),
+                inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = false),
+                saved = null,
+                generating = false,
+                cold = false,
+                loading = false,
+                hasOlder = false,
+                newerCount = 0,
+            )
+            pipeline.submit(sameReq)
+            val recomputesBefore = pipeline.weightRecomputeCountForTest
+            repeat(5) { pipeline.submit(sameReq) }
+            assertEquals(recomputesBefore, pipeline.weightRecomputeCountForTest, "Cache hit submit must not recompute weights")
+
+            // UI_HIDDEN 短切应用保留热文本缓存，BACKGROUND 才仅保活当前活跃会话
+            val slotsBeforeUiHidden = pipeline.slotCountForTest()
+            pipeline.onTrimMemory(CHAT_TRIM_MEMORY_UI_HIDDEN, activeSessionKey = "s4")
+            assertEquals(slotsBeforeUiHidden, pipeline.slotCountForTest())
             pipeline.onTrimMemory(CHAT_TRIM_MEMORY_BACKGROUND, activeSessionKey = "s4")
             assertEquals(setOf("s4"), pipeline.pages.value.keys)
 
@@ -123,13 +147,39 @@ class ChatCacheBudgetAndSwrTest {
                 maxHistoryBytes = 4_096L,
             )
             repeat(5) { idx ->
-                caches.contentCache["c$idx"] = CachedContent(listOf(heavyMessage("cm-$idx", 4_000)), emptyMap())
+                caches.putContent("c$idx", CachedContent(listOf(heavyMessage("cm-$idx", 4_000)), emptyMap()))
             }
             assertTrue(caches.contentCache.size <= 3, "Scaffold contentCache must respect byte budget")
+            // 增量 putContent 权重与全量估算严格一致
+            val baseMsg = heavyMessage("cm-4", 4_000)
+            val tailMsg = heavyMessage("cm-4-tail", 1_000)
+            val updatedContent = CachedContent(listOf(baseMsg, tailMsg), emptyMap())
+            caches.putContent("c4", updatedContent)
+            assertEquals(estimateCachedContentBytes(updatedContent), caches.contentCache.weightOf("c4"))
+
+            // UI_HIDDEN 保留文本缓存不误杀，BACKGROUND 才收敛至活跃会话
+            val sizeBeforeUiHidden = caches.contentCache.size
             caches.onTrimMemory(CHAT_TRIM_MEMORY_UI_HIDDEN, activeSessionKey = "c4")
-            assertTrue("c4" in caches.contentCache)
+            assertEquals(sizeBeforeUiHidden, caches.contentCache.size)
             caches.onTrimMemory(CHAT_TRIM_MEMORY_BACKGROUND, activeSessionKey = "c4")
             assertEquals(setOf("c4"), caches.contentCache.keys)
+
+            // published 相对 settled 仅统计增量尾条，绝不双倍虚报共享历史消息
+            val sharedHistory = List(20) { idx -> heavyMessage("h-$idx", 500) }
+            val liveTail = heavyMessage("live-tail", 200)
+            val settledPage = PreparedChatContent(
+                messages = sharedHistory,
+                versions = emptyMap(),
+                bodies = sharedHistory.associate { it.id to PreparedMessage.plain(it, markdownEnabled = false, latexEnabled = false) },
+                hasOlder = false,
+                newerCount = 0,
+            )
+            val publishedPage = settledPage.copy(
+                messages = sharedHistory + liveTail,
+                bodies = settledPage.bodies + (liveTail.id to PreparedMessage.plain(liveTail, markdownEnabled = false, latexEnabled = false)),
+            )
+            val deltaBytes = estimatePreparedChatContentDeltaBytes(settledPage, publishedPage)
+            assertTrue(deltaBytes < 4_000L, "Delta bytes must only weigh the single live tail, got $deltaBytes")
         } finally {
             scope.cancel()
         }

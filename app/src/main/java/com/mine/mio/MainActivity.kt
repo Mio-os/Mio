@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        applyPreferredHighRefreshDisplayModeIfNeeded()
         frameMetricsProbe = WindowFrameMetricsProbe(window).also { it.attach() }
         // 冷启动即被通知点开：Intent 在 onCreate 就有值，首帧即落目标会话
         handleDeepLink(intent)
@@ -199,12 +200,52 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyPreferredHighRefreshDisplayModeIfNeeded()
         petForeground.onResume()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyPreferredHighRefreshDisplayModeIfNeeded()
+        }
         petForeground.onWindowFocusChanged(hasFocus)
+    }
+
+    /**
+     * 仅在不支持 Android 15+ ARR（API < 35，或 API 36+ `hasArrSupport() == false`）的设备/ROM 上
+     * 请求当前物理分辨率下的最高刷新率模式，防止 ColorOS/HyperOS/OriginOS 存量机型被锁死 60Hz/90Hz；
+     * 支持 ARR 的设备交由系统与 Compose `preferredFrameRate` 动态调频省电。
+     */
+    private fun applyPreferredHighRefreshDisplayModeIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        } ?: return
+        val platformArrActive = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA -> activeDisplay.hasArrSupport()
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> true
+            else -> false
+        }
+        if (platformArrActive) return
+        val currentMode = activeDisplay.mode ?: return
+        val bestMode = activeDisplay.supportedModes
+            .filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            .maxByOrNull { it.refreshRate }
+            ?: return
+        if (bestMode.refreshRate > HIGH_REFRESH_THRESHOLD_HZ &&
+            window.attributes.preferredDisplayModeId != bestMode.modeId
+        ) {
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = bestMode.modeId
+            }
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -255,6 +296,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val COLD_START_SPLASH_MAX_MS = 600L
+        private const val HIGH_REFRESH_THRESHOLD_HZ = 60.5f
     }
 }
 

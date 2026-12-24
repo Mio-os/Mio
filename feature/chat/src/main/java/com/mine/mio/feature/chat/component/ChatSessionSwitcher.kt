@@ -10,6 +10,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -198,6 +199,7 @@ private fun ChatSessionSwitcherContent(
                 retrying = chrome.retrying,
                 skipInitialIndicatorEnter = isAdopted,
             ),
+            loadingOlder = chrome.loadingOlder,
             sentMessageId = chrome.sentMessageId,
         )
     } else {
@@ -212,22 +214,24 @@ private fun ChatSessionSwitcherContent(
         if (activeSnapshot != null) {
             val readyPrepared = activeSnapshot.prepared
             val visibleNow = !waiting
+            val latestVisibleNow by rememberUpdatedState(visibleNow)
+            // 不把 visibleNow 放进 paging 键，防止冷切进入 waiting 瞬间把隐身旧会话的 newerCount/回调全部改写、
+            // 触发隐身底层 MessageList / LazyColumn 无效重组；回调内通过 latestVisibleNow 门控。
             val paging = remember(
-                visibleNow,
                 readyPrepared.hasOlder,
                 readyPrepared.newerCount,
                 readyPrepared.canLoadNewer,
-                chrome.loadingOlder,
+                activeSnapshot.loadingOlder,
                 onLoadPage,
                 onWarmPages,
                 onJumpToLatest,
             ) {
                 MessagePagingState(
-                    hasOlder = visibleNow && readyPrepared.hasOlder,
-                    newerCount = if (visibleNow) readyPrepared.newerCount else 0,
-                    loadingOlder = visibleNow && chrome.loadingOlder,
-                    onLoadPage = { older -> if (visibleNow && (older || readyPrepared.canLoadNewer)) onLoadPage(older) },
-                    onWarmPages = { older -> if (visibleNow) onWarmPages(older) },
+                    hasOlder = readyPrepared.hasOlder,
+                    newerCount = readyPrepared.newerCount,
+                    loadingOlder = activeSnapshot.loadingOlder,
+                    onLoadPage = { older -> if (latestVisibleNow && (older || readyPrepared.canLoadNewer)) onLoadPage(older) },
+                    onWarmPages = { older -> if (latestVisibleNow) onWarmPages(older) },
                     onJumpToLatest = onJumpToLatest,
                 )
             }
@@ -241,14 +245,11 @@ private fun ChatSessionSwitcherContent(
                     onExpandEdit = onExpandEdit,
                 )
             }
-            val hostModifier = if (visibleNow) {
-                Modifier.fillMaxSize()
-            } else {
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = 0f }
-                    .clearAndSetSemantics {}
-            }
+            // 常驻 graphicsLayer 仅切换 alpha（alpha=1f 走默认 Auto 零离屏 FBO），避免冷切时结构性插拔 RenderNode。
+            val hostModifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (visibleNow) 1f else 0f }
+                .then(if (visibleNow) Modifier else Modifier.clearAndSetSemantics {})
             Box(modifier = hostModifier) {
                 CompositionLocalProvider(
                     LocalSentImageSizes provides readyPrepared.sentImageSizes,
@@ -267,7 +268,7 @@ private fun ChatSessionSwitcherContent(
                         savedScroll = savedScroll,
                         restoreCold = activeSnapshot.coldRestore,
                         contentTopInset = contentTopInset,
-                        sentMessageId = activeSnapshot.sentMessageId?.takeIf { visibleNow },
+                        sentMessageId = activeSnapshot.sentMessageId,
                         active = visibleNow,
                     )
                 }
@@ -333,5 +334,6 @@ private data class ReadyHostSnapshot(
     val instanceId: Long,
     val coldRestore: Boolean,
     val generation: MessageGenerationState,
+    val loadingOlder: Boolean,
     val sentMessageId: String?,
 )
