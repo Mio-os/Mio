@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Android 与 Desktop 主聊天回合（Turn）呈现、流式出字平滑、AST 编译与 `.mdpack` v5 缓存、块级虚拟化、WebView 沙盒及滚动锚定
+> **状态**：CANONICAL · **最后核对**：2026-12-25 · **覆盖范围**：Android 与 Desktop 主聊天回合（Turn）呈现、120Hz 视口预热与代码块裁剪、流式出字平滑、AST 编译与 `.mdpack` v5 缓存、块级虚拟化、WebView 沙盒及滚动锚定
 
 # 对话渲染引擎、流式出字与时间线滚动契约
 
@@ -21,7 +21,10 @@ Android、Desktop 与 Web 三端共用以下时间线布局约束：
      - 独立 `Summary` 摘要卡不包外层气泡壳，快捷操作栏与回合聚合统计收口于尾气泡。
    - **Desktop 大屏内联呈现**：同回合仅首条消息显示头像，非 `user` 唤醒消息分流至 [EventTriggerCard.tsx](../../desktop/src/features/chat/timeline/EventTriggerCard.tsx)，思考、工具与钩子在气泡内通过无框透明时间线 [ProcessFoldRow.tsx](../../desktop/src/features/chat/timeline/ProcessFoldRow.tsx)（左侧 `1.5px` 竖线连接）内联展开。
 3. **发送贴顶阶段锚定（`TopStageAnchor`）**：用户发送消息后将用户气泡底边贴齐视口上方安全区，为下方流式助手回复留出阅读空间；用户一旦手动上滚回翻即切入阅读历史态，不再强行拉回底部。
-4. **超长气泡模糊层视口钳制（`ViewportClampedGlassSurface`）**：Android 用户与助手气泡通过 [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) 保持单一连续外圆角与描边，内部玻璃模糊采样层按 `128px` 分桶 + `64px` 滞回钳制在可视窗口 `±256px` 内（静态预模糊壁纸 `PreBlurredImage` 隔离在独立背景子层平移），避免万字长文触发 Compose `Constraints` `262,143px` 上限崩溃或分配超大 GPU FBO。
+4. **超长气泡与复杂光学表面双图层隔离（`ViewportClampedGlassSurface`）**：Android 用户与助手气泡通过 [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) 保持单一连续外圆角（支持 `shapes.shapeFor` 超椭圆曲率）与描边，内部玻璃模糊采样层按 `128px` 分桶 + `64px` 滞回钳制在可视窗口 `±256px` 内，且非玻璃多层阴影/颗粒表面同样按 `SurfaceStyle.opticalProfile()` 将前景正文隔离至独立 `RenderNode`，避免万字长文触发 Compose `Constraints` `262,143px` 上限或滚动重录外壳。
+5. **列表级离屏预热、细粒度 `contentType` 与恒定回调**：
+   - `MessageListBody` 经 `ChatViewportLayoutPrewarmer`（调用 `:client:contentui` `MarkdownViewportPrewarmer`）按可视区间与滑动方向对前方缓冲区内的全部定稿 `PreparedMessage` 统一在 `ContentPreparationDispatcher` 预热 `ParagraphLayoutCache`、`CodeBlockLayoutCache` 与表格布局，覆盖所有非虚拟化与虚拟化消息；
+   - `messageRowContentType` 按实际气泡体复杂度细分为多档（用户、事件触发、摘要、流式、纯过程头、媒体卡、代码/表格、长散文、短文本），避免已折入顶栏胶囊的过程项污染富文本预取均值；`MessageList` 的 `gatedActions` 经 `rememberUpdatedState` 维持会话级稳定引用，防止流式增量触发历史气泡级联重组。
 
 ---
 
@@ -56,10 +59,10 @@ Android、Desktop 与 Web 三端共用以下时间线布局约束：
   3. **完整 AST 块级编译路径**：基于 `client/renderengine`（103 文件）与 `client/highlight`（23 文件），维护 `SourceMap` S0→S1→S2→S3 区间映射供选区复制与点击回溯；
   4. **内嵌 HTML 适配路径**：由 `HtmlContextAdapter` 识别完整或片段 HTML 块并转交沙盒预览。
 - **`.mdpack` v5 二进制持久化缓存（`FinalMarkdownCodec`）**：将已定稿（非流式）消息的编译结果序列化落盘，内置 CRC32 校验与 AST 深度上限保护，加速冷启动长会话回看。
-- **散文合批与块级视口虚拟化**：
-  - **散文合批**：定稿消息先经 `SettledProseBatcher` 将连续段落、标题、列表与分割线扁平合批为 `ProseRun`，配合 `SettledProseViewportCullNode` 与无 `SubcomposeLayout` 表格 `TableViewportCullNode` 在绘制期执行视口剔除；
-  - **单调虚拟化切入**：由 `shouldEngageVirtualization` 与单调锁存器 `VirtualizationLatch` 判定——定稿消息满足 `>= 48` 块，或复杂度权重 `>= 40` 且估算总高 `> 1.5x` 视口；流式期间仅在 `>= 48` 块时切入以避免中途切换布局模式；
-  - **高度索引与预热**：切入后由 `FenwickHeightIndex` 树状数组前缀和与 `TypedMarkdownSlotReusePolicy` 槽位复用驱动 `VirtualizedMarkdownSegmentsColumn` 按视口窗口懒组合，并配合 `VirtualizedMarkdownPrewarmer` 与 `ChatTextMeasurementExecutor` 后台预测量。
+- **散文合批、代码块行组裁剪与块级视口虚拟化**：
+  - **散文合批与代码块纵向裁剪**：定稿消息先经 `SettledProseBatcher` 将连续段落、标题、列表与分割线扁平合批为 `ProseRun`，配合 `SettledProseViewportCullNode`、`CodeBlockViewportCullNode`（>10 行定稿代码块按 8 行分块预测量，绘制期仅提交可视行组且语义节点剥离语法着色 Span）与无 `SubcomposeLayout` 表格 `TableViewportCullNode` 执行视口剔除；`A2uiColumn` 以 `96px` 量化分桶重摆放消除逐像素滑动二次重排；
+  - **动态计权与虚拟化切入**：`segmentComplexityWeight(ProseRun)` 按内部展开条目与字符体量累加权重，避免多段散文被低估为 `weight = 1`；由 `shouldEngageVirtualization` 与 `VirtualizationLatch` 判定——定稿消息满足 `>= 48` 块，或复杂度权重 `>= 40` 且估算总高 `> 1.5x` 视口（流式定稿后自动允许切入虚拟化），流式在线期仅在 `>= 48` 块时切入避免布局模式跳变；
+  - **高度索引与预热**：切入后由 `FenwickHeightIndex` 树状数组前缀和与 `TypedMarkdownSlotReusePolicy` 槽位复用驱动 `VirtualizedMarkdownSegmentsColumn` 按视口窗口懒组合，并与 `ChatViewportLayoutPrewarmer` 共享 `ChatTextMeasurementExecutor` 后台预测量。
 
 ### 2.4 `client/websandbox` 与 `RichContentHost`（全屏 HTML / Mermaid 沙盒）
 
@@ -98,4 +101,4 @@ Android、Desktop 与 Web 三端共用以下时间线布局约束：
 
 - **滚动跟随状态机**：结合 `use-stick-to-bottom` 弹簧物理与移植自 Android 的 `FollowState`（`28px`/`12px` 吸附滞回、`holdRead` 用户回翻锁定、`pauseForExpansion` 折叠展开防抖）。
 - **锚点追踪与分页**：`ScrollAnchorTracker` 采用 `scrollend` 事件加 220ms 超时兜底与归属消息 ID 校验；会话滚动位置由 `savedScrollMap`（64 会话 LRU，切节点时清空）保存，长历史按 80 + 40 可视窗口渐进分页加载。
-- **增量回合推导**：`turnGrouping.ts` 仅对已落库可见切片执行 `scanDesktopTurnMeta`，流式 `liveReply` 增量走 `O(1)` `computeDesktopTurnStep` 单步递推，保障 60Hz 流式输出期间历史消息 `React.memo` 稳定命中。
+- **增量回合推导与流式输入隔离**：`turnGrouping.ts` 仅对已落库可见切片执行 `scanDesktopTurnMeta`，流式 `liveReply` 增量走 `O(1)` `computeDesktopTurnStep` 单步递推；`ComposerBar` 采用 `React.memo` 配合 `ChatPage` 稳定化动作回调隔离 60Hz 流式正文增量重渲染，保障历史消息与输入区渲染稳定。

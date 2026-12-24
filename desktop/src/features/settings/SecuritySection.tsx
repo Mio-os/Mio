@@ -104,6 +104,7 @@ export function SecuritySection() {
 
   const dropExpiredSession = useCallback(
     (notify: boolean) => {
+      if (useNodeStore.getState().activeNodeId !== activeNodeId) return;
       if (isSameOriginWeb) {
         if (useWebAuthStore.getState().webSessionEpoch !== webSessionEpoch) return;
         disconnectWebAndLock(!notify);

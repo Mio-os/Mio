@@ -3,10 +3,11 @@ package com.mine.mio.feature.settings.component
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
 import kotlin.math.roundToInt
@@ -76,7 +78,10 @@ internal fun NodeBackgroundSettingsGroup(
         item(
             headlineContent = { Text("云端背景模式") },
             supportingContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                ) {
                     listOf(
                         NodeBackground.MODE_SOLID to "纯色/默认",
                         NodeBackground.MODE_GRADIENT to "动态渐变",
@@ -158,7 +163,7 @@ internal fun NodeBackgroundSettingsGroup(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(WallpaperPreviewHeight)
-                    .clip(RoundedCornerShape(Dimens.cardGroupCorner)),
+                    .clip(MaterialTheme.mioShapes.shapeFor(Dimens.cardGroupCorner)),
             )
             CardGroup {
                 item(

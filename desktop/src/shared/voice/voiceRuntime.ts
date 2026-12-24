@@ -68,7 +68,7 @@ export async function encodeAudioBlobToWavBase64(blob: Blob): Promise<string> {
   } catch {
     return bytesToBase64(new Uint8Array(buf));
   } finally {
-    await ctx.close().catch(() => {});
+    await ctx.close().catch(() => { /* audio context teardown */ });
   }
 }
 
@@ -205,7 +205,7 @@ async function playStreamingPcm(
 ): Promise<boolean> {
   const abortStream = () => {
     controller.abort();
-    void stream.cancel().catch(() => undefined);
+    void stream.cancel().catch(() => { /* audio stream teardown */ });
   };
   const AudioCtx =
     window.AudioContext ||
@@ -222,7 +222,7 @@ async function playStreamingPcm(
     return false;
   }
   const closeCtx = () => {
-    void ctx.close().catch(() => undefined);
+    void ctx.close().catch(() => { /* audio context teardown */ });
   };
   if (gen !== speechGen) {
     closeCtx();
@@ -243,9 +243,9 @@ async function playStreamingPcm(
       stopped = true;
       controller.abort();
       if (reader) {
-        void reader.cancel().catch(() => undefined);
+        void reader.cancel().catch(() => { /* audio reader teardown */ });
       } else {
-        void stream.cancel().catch(() => undefined);
+        void stream.cancel().catch(() => { /* audio stream teardown */ });
       }
       for (const s of sources) {
         try {
@@ -260,7 +260,7 @@ async function playStreamingPcm(
   };
 
   if (ctx.state === "suspended") {
-    await ctx.resume().catch(() => undefined);
+    await ctx.resume().catch(() => { /* autoplay policy best-effort resume */ });
   }
   if (stopped || gen !== speechGen) {
     closeCtx();
@@ -318,7 +318,7 @@ async function playStreamingPcm(
     }
     if (!scheduledAny) {
       controller.abort();
-      void reader.cancel().catch(() => undefined);
+      void reader.cancel().catch(() => { /* audio reader teardown */ });
       closeCtx();
       if (gen === speechGen) {
         activeSpeech = null;
@@ -332,7 +332,7 @@ async function playStreamingPcm(
     return true;
   } catch {
     controller.abort();
-    void reader.cancel().catch(() => undefined);
+    void reader.cancel().catch(() => { /* audio reader teardown */ });
     if (!scheduledAny) {
       closeCtx();
       if (gen === speechGen) {
@@ -380,7 +380,7 @@ export async function speakMessageText(
       try {
         prewarmedCtx = new AudioCtx({ sampleRate: STREAM_PCM_RATE });
         if (prewarmedCtx.state === "suspended") {
-          void prewarmedCtx.resume().catch(() => undefined);
+          void prewarmedCtx.resume().catch(() => { /* autoplay prewarm best-effort */ });
         }
       } catch {
         prewarmedCtx = null;
@@ -399,7 +399,7 @@ export async function speakMessageText(
     if (prewarmedCtx) {
       const ctx = prewarmedCtx;
       prewarmedCtx = null;
-      void ctx.close().catch(() => undefined);
+      void ctx.close().catch(() => { /* audio context teardown */ });
     }
   };
   const registerPrepHandle = () => {
@@ -454,7 +454,7 @@ export async function speakMessageText(
         if (gen !== speechGen) {
           controller.abort();
           disposeUnusedPrewarm();
-          if (stream) void stream.cancel().catch(() => undefined);
+          if (stream) void stream.cancel().catch(() => { /* audio stream teardown */ });
           notifyEndOnce();
           return;
         }

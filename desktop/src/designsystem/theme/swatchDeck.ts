@@ -113,71 +113,53 @@ function buildDeckFromRamp(
   };
 }
 
-function extractPresetRamp(
-  preset: ThemePresetDefinition,
+/**
+ * 声明式调色板 7 层色阶自动提取器（供未显式指定 `swatchRamp` 的新增/自定义预设主题使用，零 `switch (preset.id)` 硬编码）：
+ * 从深/浅色板语义槽收集色相样本，按感知明度由深到浅排序并等步长重采样为 7 层色阶。
+ */
+export function derivePaletteChromaticRamp(
+  preset: Pick<ThemePresetDefinition, "light" | "dark" | "swatches">,
 ): readonly [string, string, string, string, string, string, string] {
   const { light, dark, swatches } = preset;
-  switch (preset.id) {
-    case "claude":
-      return [
-        dark.onPrimary,
-        dark.primaryContainer,
-        light.primary,
-        dark.primary,
-        dark.onPrimaryContainer,
-        light.secondaryContainer,
-        light.bg,
-      ];
-    case "holst":
-      return [
-        dark.primaryContainer,
-        light.primary,
-        dark.outline,
-        swatches[3],
-        dark.primary,
-        light.primaryContainer,
-        light.surfaceContainer,
-      ];
-    case "pine_ink":
-      return [
-        light.onPrimaryContainer,
-        dark.primaryContainer,
-        light.primary,
-        swatches[3],
-        dark.primary,
-        light.primaryContainer,
-        light.bg,
-      ];
-    case "indigo":
-      return [
-        light.onPrimaryContainer,
-        dark.primaryContainer,
-        light.primary,
-        swatches[3],
-        dark.primary,
-        light.primaryContainer,
-        light.bg,
-      ];
-    case "inkstone":
-    default:
-      return [
-        light.primary,
-        dark.primaryContainer,
-        swatches[3],
-        light.outline,
-        dark.textMuted,
-        light.primaryContainer,
-        light.bg,
-      ];
+  const candidates = [
+    light.onPrimaryContainer,
+    dark.primaryContainer,
+    light.primary,
+    ...swatches,
+    dark.primary,
+    dark.onPrimaryContainer,
+    light.primaryContainer,
+    light.secondaryContainer,
+    light.bg,
+  ];
+  const unique = Array.from(new Set(candidates.map((h) => h.toUpperCase())))
+    .filter((h) => /^#[0-9A-F]{6}$/.test(h))
+    .sort((a, b) => getHexLuminance(a) - getHexLuminance(b));
+  if (unique.length >= 7) {
+    const last = unique.length - 1;
+    return [
+      unique[0],
+      unique[Math.round(last * (1 / 6))],
+      unique[Math.round(last * (2 / 6))],
+      unique[Math.round(last * (3 / 6))],
+      unique[Math.round(last * (4 / 6))],
+      unique[Math.round(last * (5 / 6))],
+      unique[last],
+    ];
   }
+  const padded = [...unique];
+  while (padded.length < 7) {
+    padded.push(light.bg.toUpperCase());
+  }
+  return padded.slice(0, 7) as unknown as [string, string, string, string, string, string, string];
 }
 
-/** 为内置 5 套主题构建 7 层真实彩色阶与反向渐变实体色卡模型。 */
+/** 为预设主题构建 7 层真实彩色阶与反向渐变实体色卡模型（优先消费声明式 `swatchRamp`，缺省走感知明度自动提取）。 */
 export function buildPresetSwatchDeck(preset: ThemePresetDefinition): ThemeSwatchDeck {
   return buildDeckFromRamp(
     preset.scriptName,
     preset.label,
-    extractPresetRamp(preset),
+    preset.swatchRamp ?? derivePaletteChromaticRamp(preset),
     preset.dark.primary,
   );
 }

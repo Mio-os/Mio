@@ -132,6 +132,7 @@ export function PreferenceBackgroundCard() {
   useEffect(() => {
     nodeEpochRef.current += 1;
     opacitySeqRef.current += 1;
+    setBusyCount(0);
     setBgError(null);
     setSolidDraft(null);
     setOpacityDraft(null);
@@ -141,7 +142,7 @@ export function PreferenceBackgroundCard() {
       opacityTimerRef.current = null;
     }
     cancelSolidTimer();
-  }, [activeNodeId]);
+  }, [activeNodeId, client]);
 
   useEffect(() => {
     return () => {
@@ -180,7 +181,9 @@ export function PreferenceBackgroundCard() {
         setBgError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      setBusyCount((c) => Math.max(0, c - 1));
+      if (nodeEpochRef.current === epoch) {
+        setBusyCount((c) => Math.max(0, c - 1));
+      }
     }
   }
 
@@ -232,12 +235,17 @@ export function PreferenceBackgroundCard() {
         setBgError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      setBusyCount((c) => Math.max(0, c - 1));
+      if (nodeEpochRef.current === epoch) {
+        setBusyCount((c) => Math.max(0, c - 1));
+      }
     }
   }
 
   async function handleNodeDelete(slot: NodeBackgroundSlot) {
-    if (!client) return;
+    if (!client) {
+      setBgError("尚未连接到节点，无法删除云端壁纸");
+      return;
+    }
     const epoch = nodeEpochRef.current;
     setBgError(null);
     setBusyCount((c) => c + 1);
@@ -248,7 +256,9 @@ export function PreferenceBackgroundCard() {
         setBgError(err instanceof Error ? err.message : String(err));
       }
     } finally {
-      setBusyCount((c) => Math.max(0, c - 1));
+      if (nodeEpochRef.current === epoch) {
+        setBusyCount((c) => Math.max(0, c - 1));
+      }
     }
   }
 
@@ -288,7 +298,10 @@ export function PreferenceBackgroundCard() {
             <SegmentedPill
               value={prefs.bgSourcePolicy}
               options={SOURCE_POLICY_OPTIONS}
-              onChange={(v) => prefs.update("bgSourcePolicy", v)}
+              onChange={(v) => {
+                setBgError(null);
+                prefs.update("bgSourcePolicy", v);
+              }}
               size="sm"
             />
           </div>
@@ -313,11 +326,7 @@ export function PreferenceBackgroundCard() {
           />
         </div>
 
-        {bgError && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
-            {bgError}
-          </div>
-        )}
+        <StatusBanner error={bgError} onDismiss={() => setBgError(null)} />
 
         {activeUiMode === "solid" && (
           <div className="flex items-center gap-3 border-t border-[var(--mio-hairline)] pt-3.5">

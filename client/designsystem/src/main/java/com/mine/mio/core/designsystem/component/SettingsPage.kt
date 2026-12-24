@@ -83,7 +83,8 @@ private fun ScrollableSettingsBody(
     content: @Composable ColumnScope.() -> Unit,
 ): () -> Float {
     val scrollState = rememberScrollState()
-    val largeTitlePx = with(LocalDensity.current) { SettingsFloatingLargeTitleHeight.toPx() }.coerceAtLeast(1f)
+    val largeTitleHeight = settingsFloatingLargeTitleHeight()
+    val largeTitlePx = with(LocalDensity.current) { largeTitleHeight.toPx() }.coerceAtLeast(1f)
     val collapseProgress: () -> Float = remember(scrollState, collapsible, largeTitlePx) {
         { if (!collapsible) 1f else (scrollState.value / largeTitlePx).coerceIn(0f, 1f) }
     }
@@ -95,7 +96,7 @@ private fun ScrollableSettingsBody(
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val minScrollableHeight = if (collapsible) {
-                maxHeight + SettingsFloatingLargeTitleHeight
+                maxHeight + largeTitleHeight
             } else {
                 maxHeight
             }
@@ -116,6 +117,7 @@ private fun ScrollableSettingsBody(
                     SettingsFloatingLargeTitle(
                         title = title,
                         collapseProgress = collapseProgress,
+                        height = largeTitleHeight,
                         startPadding = ScrollableLargeTitleExtraStart,
                     )
                 }

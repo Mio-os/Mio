@@ -60,13 +60,12 @@ internal class AutomationScopeNavigation : ViewModel() {
     }
 
     fun back(stack: MutableList<NavKey>, route: NavKey) {
-        if (stack.lastOrNull() == route) stack.removeLastOrNull()
+        stack.popIfTop(route)
         discardClosed(stack.lastOrNull())
     }
 
     fun finish(stack: MutableList<NavKey>, route: NavKey) {
-        if (stack.lastOrNull() != route) return
-        stack.removeLastOrNull()
+        if (!stack.popIfTop(route)) return
         discardClosed(stack.lastOrNull())
     }
 }

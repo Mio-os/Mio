@@ -23,12 +23,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.domain.session.PendingMessage
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.feature.chat.R
 
 private val rowPadding = 4.dp
-private val actionSize = 36.dp
+private val actionSize = Dimens.touchTargetMin
 private val actionIconSize = 16.dp
 
 internal enum class PendingTaskSection(val titleRes: Int) {

@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,22 +32,22 @@ import com.mine.mio.feature.preset.R
 // 只读横幅圆角（标记条目横幅 12dp）
 private val BannerCorner = 12.dp
 
-// 标记条目只读横幅：tertiaryContainer 圆角底 + 提示文案
+// 标记条目只读横幅：接入标准 SurfaceSlot.Badge 槽位与骨相圆角曲率 + 提示文案
 @Composable
 private fun ReadOnlyBanner(modifier: Modifier = Modifier) {
-    // 填充归 surface 收口（tertiaryContainer 纯色槽）
-    val bannerShape = RoundedCornerShape(BannerCorner)
+    val bannerShape = LocalMioStyleKit.current.shapes.shapeFor(BannerCorner)
+    val badgeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null)
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .surface(badgeStyle, bannerShape)
             .clip(bannerShape)
-            .surface(solidStyle(SchemeColorSlot.TertiaryContainer), bannerShape)
             .padding(Dimens.spacingM),
     ) {
         Text(
             text = stringResource(R.string.preset_entry_readonly),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onTertiaryContainer,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

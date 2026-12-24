@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 interface ResizeHandleProps {
   side: "left" | "right";
@@ -20,15 +20,27 @@ export function ResizeHandle({
   label = "拖拽调整宽度（双击复位）",
 }: ResizeHandleProps) {
   const [dragging, setDragging] = useState(false);
+  const mountedRef = useRef(true);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cleanupDragRef.current?.();
+    };
+  }, []);
 
   function handlePointerDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (e.pointerType === "touch") return;
     e.preventDefault();
+    cleanupDragRef.current?.();
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
     setDragging(true);
     onDraggingChange?.(true);
     let lastX = e.clientX;
+    let cleaned = false;
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
 
@@ -38,19 +50,25 @@ export function ResizeHandle({
       if (dx !== 0) onResize(dx);
     }
 
-    function onUp() {
-      setDragging(false);
+    function cleanup() {
+      if (cleaned) return;
+      cleaned = true;
+      cleanupDragRef.current = null;
+      if (mountedRef.current) setDragging(false);
       onDraggingChange?.(false);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
+      target.removeEventListener("pointerup", cleanup);
+      target.removeEventListener("pointercancel", cleanup);
+      target.removeEventListener("lostpointercapture", cleanup);
     }
 
+    cleanupDragRef.current = cleanup;
     target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
+    target.addEventListener("pointerup", cleanup);
+    target.addEventListener("pointercancel", cleanup);
+    target.addEventListener("lostpointercapture", cleanup);
   }
 
   return (

@@ -119,7 +119,10 @@ private class ClientSwitchableSettingsRepository(
     private val router: BackendRouter,
 ) : SettingsRepository by local {
     override val userProfile: Flow<UserProfile> =
-        router.activeClient.flatMapLatest { it.system.userProfile.userProfile }
+        router.activeClient.flatMapLatest { client ->
+            client.system.userProfile.userProfile
+                .onStart { emit(client.system.userProfile.userProfileSnapshot()) }
+        }
 
     override fun userProfileSnapshot(): UserProfile = router.current.system.userProfile.userProfileSnapshot()
     override suspend fun setProfileName(name: String) = router.current.system.userProfile.setProfileName(name)

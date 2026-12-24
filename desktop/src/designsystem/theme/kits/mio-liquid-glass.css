@@ -83,6 +83,10 @@
   --mio-segment-active: var(--mio-lg-knob);
   --mio-nav-active-bg: var(--mio-lg-knob);
   --mio-nav-active-border: transparent;
+  --mio-shadow-nav-child: var(--mio-shadow-control);
+  --mio-action-orb-bg: var(--mio-lg-sheet);
+  --mio-action-orb-border: var(--mio-lg-sep);
+  --mio-action-orb-shadow: var(--mio-shadow-control);
   --mio-shadow-control: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
   --mio-shadow-switch-track: none;
   --mio-shadow-switch-track-checked: none;
@@ -117,50 +121,6 @@
   --mio-mobile-nav-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
 
   --mio-slider-track-bg: var(--mio-lg-track);
-  --mio-slider-thumb-bg: var(--mio-lg-knob);
+  --mio-slider-thumb-bg: var(--mio-switch-thumb);
   --mio-slider-thumb-border: var(--mio-lg-glass-border);
-}
-
-/* ─── 无色光学水晶悬浮岛原语（供分离式顶栏与外观骨架复用） ─── */
-
-.mio-lg-island {
-  background-color: var(--mio-lg-glass-bg);
-  backdrop-filter: blur(22px) saturate(185%);
-  -webkit-backdrop-filter: blur(22px) saturate(185%);
-  border: 0.5px solid var(--mio-lg-glass-border);
-  box-shadow: var(--mio-lg-shadow-island);
-}
-
-.mio-lg-active-pill {
-  background-color: var(--mio-lg-knob);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 0.5px 1px rgba(0, 0, 0, 0.06);
-}
-
-/* ─── 超椭圆连续圆角渐进增强（支持环境自动启用 G2 连续曲率，降级安全无损） ─── */
-
-@supports (corner-shape: squircle) {
-  :root[data-corner-curve="squircle"] .mio-slot-card,
-  :root[data-corner-curve="squircle"] .mio-slot-float,
-  :root[data-corner-curve="squircle"] .mio-slot-panel,
-  :root[data-corner-curve="squircle"] .mio-slot-assistant-bubble,
-  :root[data-corner-curve="squircle"] .mio-slot-user-bubble,
-  :root[data-corner-curve="squircle"] .mio-field,
-  :root[data-corner-curve="squircle"] .mio-btn-primary,
-  :root[data-corner-curve="squircle"] .mio-btn-secondary {
-    corner-shape: squircle;
-  }
-}
-
-/* ─── Apple Inset Grouped：左侧 16px 缩进 0.5px 发丝分割线（清零 Tailwind v4 divide-y 底边防双线叠影） ─── */
-
-:root[data-group-card="single_hairline_inset"] .mio-group-divided > :not(:last-child) {
-  border-bottom: 0;
-}
-
-:root[data-group-card="single_hairline_inset"] .mio-group-divided > * + * {
-  border-top: 0;
-  background-image: linear-gradient(to right, transparent 16px, var(--mio-lg-sep) 16px);
-  background-size: 100% 0.5px;
-  background-repeat: no-repeat;
-  background-position: top left;
 }

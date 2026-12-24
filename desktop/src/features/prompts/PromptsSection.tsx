@@ -119,12 +119,15 @@ export function PromptsSection({
   ) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const [p, r, g] = await Promise.all([
-      run.client.listPresets(),
-      run.client.listRegexScripts(),
-      run.client.listRegexGroups(),
-    ]);
-    if (!run.isCurrent()) return;
+    const res = await run.awaitCurrent(
+      Promise.all([
+        run.client.listPresets(),
+        run.client.listRegexScripts(),
+        run.client.listRegexGroups(),
+      ]),
+    );
+    if (!res.ok) return;
+    const [p, r, g] = res.value;
 
     const curPreset = editingPresetRef.current;
     const prevSavedPreset = curPreset

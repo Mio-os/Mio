@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { getShellCapabilities, type ShellCapabilities } from "@/api/capabilities";
+
+type WindowControlsSide = ShellCapabilities["windowControlsSide"];
 
 /**
  * 桌面端连续流体响应式度量引擎（借鉴 Vercel Geist & Apple Fluid Navigation）：
@@ -65,7 +68,10 @@ export interface WindowFluidMetrics {
   sidebarAllowed: boolean;
 }
 
-export function computeWindowFluid(width: number): WindowFluidMetrics {
+export function computeWindowFluid(
+  width: number,
+  windowControlsSide: WindowControlsSide = getShellCapabilities().windowControlsSide,
+): WindowFluidMetrics {
   const viewportWidth = Math.max(0, Math.round(width));
   const isMobile = viewportWidth < MOBILE_BREAKPOINT_PX;
   const w = Math.max(480, width);
@@ -80,13 +86,23 @@ export function computeWindowFluid(width: number): WindowFluidMetrics {
   const stageW = Math.max(480, w - framePadX * 2);
   const quarter = stageW * 0.25;
 
-  // 右耳：全屏与常规宽窗严格 25%，窄窗按「工作页」满载 6 钮底线平滑承托（不随页面变化）
-  const rightFloor = lerp(222, 252, progress(w, 560, 1028));
-  const rightEarWidth = round1(Math.max(quarter, rightFloor));
+  let leftEarWidth: number;
+  let rightEarWidth: number;
+  if (windowControlsSide === "left") {
+    // 窗口按钮位于左耳（macOS）时将重容量底线分配给左耳（3-4 枚窗口钮 + 标题 + leftSlot），右耳仅承托 3 枚操作钮
+    const leftFloor = lerp(262, 316, progress(w, 560, 1050));
+    leftEarWidth = round1(Math.max(quarter, leftFloor));
+    const rightSymmetricT = smoothstep(progress(w, 560, 1120));
+    rightEarWidth = round1(w >= 1120 ? quarter : lerp(116, quarter, rightSymmetricT));
+  } else {
+    // 右耳：全屏与常规宽窗严格 25%，窄窗按「工作页」满载 6 钮底线平滑承托（不随页面变化）
+    const rightFloor = lerp(222, 252, progress(w, 560, 1028));
+    rightEarWidth = round1(Math.max(quarter, rightFloor));
 
-  // 左耳：常规/全屏严格 25% 与右耳对称，窄窗平滑让渡空间给中间 5 胶囊（不随字数/图标数变化）
-  const leftSymmetricT = smoothstep(progress(w, 560, 1028));
-  const leftEarWidth = round1(w >= 1028 ? quarter : lerp(84, quarter, leftSymmetricT));
+    // 左耳：常规/全屏严格 25% 与右耳对称，窄窗平滑让渡空间给中间 5 胶囊（不随字数/图标数变化）
+    const leftSymmetricT = smoothstep(progress(w, 560, 1028));
+    leftEarWidth = round1(w >= 1028 ? quarter : lerp(84, quarter, leftSymmetricT));
+  }
 
   return {
     width: w,
@@ -110,9 +126,11 @@ export function computeWindowFluid(width: number): WindowFluidMetrics {
   };
 }
 
-export function useWindowFluid(): WindowFluidMetrics {
+export function useWindowFluid(
+  windowControlsSide: WindowControlsSide = getShellCapabilities().windowControlsSide,
+): WindowFluidMetrics {
   const [metrics, setMetrics] = useState<WindowFluidMetrics>(() =>
-    computeWindowFluid(typeof window !== "undefined" ? window.innerWidth : 1200),
+    computeWindowFluid(typeof window !== "undefined" ? window.innerWidth : 1200, windowControlsSide),
   );
 
   useEffect(() => {
@@ -122,9 +140,14 @@ export function useWindowFluid(): WindowFluidMetrics {
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
         const nextWidth = window.innerWidth;
-        setMetrics((prev) =>
-          prev.viewportWidth === Math.round(nextWidth) ? prev : computeWindowFluid(nextWidth),
-        );
+        setMetrics((prev) => {
+          const next = computeWindowFluid(nextWidth, windowControlsSide);
+          return prev.viewportWidth === next.viewportWidth &&
+            prev.leftEarWidth === next.leftEarWidth &&
+            prev.rightEarWidth === next.rightEarWidth
+            ? prev
+            : next;
+        });
       });
     }
     window.addEventListener("resize", schedule, { passive: true });
@@ -135,7 +158,7 @@ export function useWindowFluid(): WindowFluidMetrics {
       window.removeEventListener("orientationchange", schedule);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [windowControlsSide]);
 
   return metrics;
 }

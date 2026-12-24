@@ -5,7 +5,12 @@ import { HttpMioClient } from "@/api/httpMioClient";
 import { MioApiError } from "@/api/httpTransport";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatSession, SessionConfig } from "@/api/types";
+import { SessionBindingTab } from "@/features/chat/composer/sessionConfig/SessionBindingTab";
+import { SessionCompressTab } from "@/features/chat/composer/sessionConfig/SessionCompressTab";
+import { SessionConfigModal } from "@/features/chat/composer/sessionConfig/SessionConfigModal";
+import { SessionMemoryTab } from "@/features/chat/composer/sessionConfig/SessionMemoryTab";
 import { SessionToolsTab } from "@/features/chat/composer/sessionConfig/SessionToolsTab";
+import { computeWindowFluid } from "@/shell/useWindowTier";
 import {
   A2UI_MAX_ARRAY_LENGTH,
   A2UI_MAX_NESTING_DEPTH,
@@ -13,7 +18,7 @@ import {
   A2uiCard,
   parseA2uiEnvelopes,
 } from "@/shared";
-import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
+import { findActiveSession, resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
 function deferred<T>() {
@@ -468,5 +473,281 @@ describe("Wave 1 Cluster 6 [P2]: A2uiCard payload byte-size, nesting depth & arr
     await waitFor(() => {
       expect(screen.getByText(/卡片解析降级：.*嵌套深度/)).toBeInTheDocument();
     });
+  });
+});
+
+describe("Round 15 modal error propagation & boolean action returns", () => {
+  it("SessionMemoryTab renders delete errors inline inside ConfirmDialog and forwards config write errors to onStatus", async () => {
+    const fakeClient = {
+      listMemoryFiles: vi.fn().mockResolvedValue([
+        { name: "note.md", category: "PROFILE", content: "hello", pinned: false, updatedAt: 1 },
+      ]),
+      listPresets: vi.fn().mockResolvedValue([]),
+      deleteMemoryFile: vi.fn().mockRejectedValue(new Error("permission denied")),
+      updateSessionConfig: vi.fn().mockRejectedValue(new Error("config write 500")),
+      deleteSession: vi.fn().mockRejectedValue(new Error("delete 500")),
+      setSessionAssistant: vi.fn().mockRejectedValue(new Error("assistant 500")),
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: fakeClient, status: "connected" });
+    useChatStore.setState({
+      activeSessionId: "s-mem",
+      sessions: [
+        {
+          id: "s-mem",
+          title: "Mem",
+          assistantId: "",
+          createdAt: 1,
+          updatedAt: 1,
+          pinned: false,
+          sessionType: "MAIN",
+          depth: 0,
+          dispatchedByAutomation: false,
+          config: { memoryAutoExtract: false },
+        },
+      ],
+    });
+
+    const onStatus = vi.fn();
+    render(
+      <SessionMemoryTab workspaceId="ws-1" workspaceName="Workspace 1" onStatus={onStatus} />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText("note.md")).toBeInTheDocument();
+    });
+
+    // 1. Delete failure renders inline inside ConfirmDialog instead of disappearing behind backdrop
+    fireEvent.click(screen.getByRole("button", { name: "删除记忆" }));
+    const confirmBtn = await screen.findByRole("button", { name: "删除" });
+    fireEvent.click(confirmBtn);
+    await waitFor(() => {
+      expect(screen.getByText("permission denied")).toBeInTheDocument();
+    });
+    expect(screen.getByText("删除工作区记忆？")).toBeInTheDocument();
+
+    // 2. Toggle failure forwards bannerError into modal onStatus
+    onStatus.mockClear();
+    fireEvent.click(screen.getByRole("switch", { name: "每轮自动提取记忆" }));
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith(null, expect.stringContaining("config write 500"));
+    });
+
+    // 3. Store boolean returns surface failure to modal callers
+    expect(await useChatStore.getState().deleteSession(fakeClient, "s-mem")).toBe(false);
+    expect(await useChatStore.getState().setSessionAssistant(fakeClient, "a-1")).toBe(false);
+  });
+
+  it("SessionCompressTab forwards compress failure bannerError into modal onStatus", async () => {
+    const fakeClient = {
+      compressSession: vi.fn().mockRejectedValue(new Error("compress failed 503")),
+      updateSessionConfig: vi.fn().mockRejectedValue(new Error("save compress 500")),
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: fakeClient, status: "connected" });
+    useChatStore.setState({
+      activeSessionId: "s-cmp",
+      sessions: [
+        {
+          id: "s-cmp",
+          title: "Cmp",
+          assistantId: "",
+          createdAt: 1,
+          updatedAt: 1,
+          pinned: false,
+          sessionType: "MAIN",
+          depth: 0,
+          dispatchedByAutomation: false,
+          config: {},
+        },
+      ],
+    });
+
+    const onStatus = vi.fn();
+    render(<SessionCompressTab onStatus={onStatus} />);
+    fireEvent.click(screen.getByRole("button", { name: "立即压缩" }));
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith(null, expect.stringContaining("compress failed 503"));
+    });
+
+    onStatus.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "保存本会话参数" }));
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith(null, expect.stringContaining("save compress 500"));
+    });
+  });
+});
+
+describe("Round 16 pending enqueue, subagent assistant lookup, thinking error & left windowControls fluid ear", () => {
+  it("runEnqueueMessage returning false surfaces bannerError and findActiveSession resolves viewedSubagent", async () => {
+    const fakeClient = {
+      enqueueMessage: vi.fn().mockResolvedValue(false),
+      listPendingQueue: vi.fn().mockResolvedValue([]),
+      deleteWorkspace: vi.fn().mockRejectedValue(new Error("ws delete failed")),
+    } as unknown as MioBackendClient;
+
+    const subSession: ChatSession = {
+      id: "sub-1",
+      title: "Subagent 1",
+      assistantId: "asst-sub",
+      createdAt: 1,
+      updatedAt: 1,
+      pinned: false,
+      sessionType: "SUBAGENT",
+      depth: 1,
+      dispatchedByAutomation: false,
+      config: {},
+    };
+    useNodeStore.setState({ client: fakeClient, status: "connected" });
+    useChatStore.setState({
+      activeSessionId: "sub-1",
+      sessions: [],
+      viewedSubagent: subSession,
+      assistants: [{ id: "asst-sub", name: "子代理角色" } as never],
+    });
+
+    expect(findActiveSession(useChatStore.getState())?.assistantId).toBe("asst-sub");
+
+    const ok = await useChatStore.getState().enqueueMessage(fakeClient, [{ type: "text", content: "hi" }]);
+    expect(ok).toBe(false);
+    expect(useChatStore.getState().bannerError).toContain("排队发送失败");
+
+    const wsErr = await useChatStore.getState().deleteWorkspace(fakeClient, "ws-1");
+    expect(wsErr).toContain("ws delete failed");
+  });
+
+  it("SessionConfigModal thinking tab displays error when onChangeThinking fails and macOS left ear fits controls", async () => {
+    const fakeClient = {} as MioBackendClient;
+    useNodeStore.setState({ client: fakeClient, status: "connected" });
+    useChatStore.setState({ bannerError: "思考档位保存失败 500" });
+
+    render(
+      <SessionConfigModal
+        openTab="thinking"
+        onChangeTab={() => {}}
+        workspaceId="ws-1"
+        workspaceName="WS"
+        thinkingLevels={[
+          { label: "关闭", value: "off" },
+          { label: "高", value: "high" },
+        ]}
+        thinkingIndex={0}
+        onChangeThinking={async () => false}
+      />,
+    );
+    fireEvent.click(screen.getByRole("option", { name: "高" }));
+    await waitFor(() => {
+      expect(screen.getByText("思考档位保存失败 500")).toBeInTheDocument();
+    });
+
+    // macOS windowControlsSide === "left" reserves heavy ear floor on leftEarWidth at 800/960/1050px
+    const f800 = computeWindowFluid(800, "left");
+    const f960 = computeWindowFluid(960, "left");
+    expect(f800.leftEarWidth).toBeGreaterThanOrEqual(275);
+    expect(f800.leftEarWidth + f800.rightEarWidth + f800.curveWidth * 2).toBeLessThan(800 - 200);
+    expect(f960.leftEarWidth).toBeGreaterThanOrEqual(300);
+    expect(f960.leftEarWidth + f960.rightEarWidth + f960.curveWidth * 2).toBeLessThan(960 - 200);
+  });
+
+  it("SessionBindingTab renders subagent bound assistant instead of falling back to main sessions only", async () => {
+    const fakeClient = {
+      listAssistants: vi.fn().mockResolvedValue([{ id: "asst-sub", name: "子代理角色" }]),
+      listPresets: vi.fn().mockResolvedValue([]),
+      listRegexGroups: vi.fn().mockResolvedValue([]),
+      listRegexScripts: vi.fn().mockResolvedValue([]),
+      listKnowledgeBases: vi.fn().mockResolvedValue([]),
+      listWorkEnvs: vi.fn().mockResolvedValue([]),
+      listImageProfiles: vi.fn().mockResolvedValue([]),
+      listVideoProfiles: vi.fn().mockResolvedValue([]),
+      getWorkspaceHooks: vi.fn().mockResolvedValue({ exists: false, trusted: false, hooks: [] }),
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: fakeClient, status: "connected" });
+    useChatStore.setState({
+      activeSessionId: "sub-2",
+      sessions: [],
+      viewedSubagent: {
+        id: "sub-2",
+        title: "Sub 2",
+        assistantId: "asst-sub",
+        createdAt: 1,
+        updatedAt: 1,
+        pinned: false,
+        sessionType: "SUBAGENT",
+        depth: 1,
+        dispatchedByAutomation: false,
+        config: {},
+      },
+      assistants: [{ id: "asst-sub", name: "子代理角色" } as never],
+    });
+
+    render(<SessionBindingTab onStatus={() => {}} />);
+    await waitFor(() => {
+      expect(screen.getByText("子代理角色")).toBeInTheDocument();
+    });
+  });
+
+  it("Round 17: stopSession clears stale generatingSessions on false, selectModel updates viewedSubagent, and sendMessage returns false on rejection", async () => {
+    const fakeClient = {
+      stopSession: vi.fn().mockResolvedValue(false),
+      chooseModel: vi.fn().mockResolvedValue(undefined),
+      updateSelection: vi.fn().mockResolvedValue(undefined),
+      sendMessage: vi.fn().mockResolvedValue({ accepted: false, message: "session busy" }),
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: fakeClient, status: "connected" });
+    useChatStore.setState({
+      activeSessionId: "sub-r17",
+      selectedModelId: "m-1",
+      models: [
+        { id: "m-1", wireId: "gpt-4o", name: "GPT-4o", providerId: "p1", type: "CHAT" } as never,
+        { id: "m-2", wireId: "claude", name: "Claude", providerId: "p1", type: "CHAT" } as never,
+      ],
+      sessions: [],
+      activeSubagents: [
+        {
+          id: "sub-r17",
+          title: "Sub R17",
+          assistantId: "asst-1",
+          modelId: "m-1",
+          createdAt: 1,
+          updatedAt: 1,
+          pinned: false,
+          sessionType: "SUBAGENT",
+          depth: 1,
+          dispatchedByAutomation: false,
+          config: {},
+        },
+      ],
+      viewedSubagent: {
+        id: "sub-r17",
+        title: "Sub R17",
+        assistantId: "asst-1",
+        modelId: "m-1",
+        createdAt: 1,
+        updatedAt: 1,
+        pinned: false,
+        sessionType: "SUBAGENT",
+        depth: 1,
+        dispatchedByAutomation: false,
+        config: {},
+      },
+      generatingSessions: { "sub-r17": true },
+    });
+
+    // 1. selectModel patches viewedSubagent and activeSubagents so reconnect never reverts modelId
+    await useChatStore.getState().selectModel(fakeClient, "m-2");
+    expect(useChatStore.getState().viewedSubagent?.modelId).toBe("m-2");
+    expect(useChatStore.getState().activeSubagents[0]?.modelId).toBe("m-2");
+    expect(fakeClient.chooseModel).toHaveBeenCalledWith("sub-r17", "asst-1", "m-2");
+
+    // 2. stopSession returning false clears stale generatingSessions[sid]
+    const stoppedOk = await useChatStore.getState().stopSession(fakeClient, "sub-r17");
+    expect(stoppedOk).toBe(true);
+    expect(useChatStore.getState().generatingSessions["sub-r17"]).toBeUndefined();
+
+    // 3. sendMessage returning accepted: false resolves to false with bannerError populated
+    const sentOk = await useChatStore.getState().sendMessage(fakeClient, "hello");
+    expect(sentOk).toBe(false);
+    expect(useChatStore.getState().bannerError).toContain("session busy");
   });
 });

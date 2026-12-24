@@ -190,7 +190,7 @@ export function LocalToolsCatalogPanel({
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner error={error} notice={notice} onDismiss={() => { setError(null); setNotice(null); }} />
 
       <MasterDetailLayout
         leftWidth={204}
@@ -332,9 +332,6 @@ export function LocalToolsCatalogPanel({
               ) : isWebSearchGroup && activeGroup.tools.length === 0 ? (
                 <div className="flex flex-col items-center gap-3 py-6">
                   <EmptyState className="py-2" />
-                  <p className="text-[length:var(--mio-text-xs)] text-[var(--mio-text-muted)]">
-                    添加并启用联网搜索服务后，每条服务会自动动态注册为本分组下的独立工具
-                  </p>
                   <Button
                     size="sm"
                     variant="primary"

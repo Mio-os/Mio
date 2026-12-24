@@ -49,7 +49,10 @@ export function SessionCheckpointsDialog({
   async function handleConfirmRestore() {
     if (!sessionId || !restoreTarget || restoring) return;
     const run = scope.beginChannel("restore");
-    if (!run) return;
+    if (!run) {
+      showToast("当前未连接到服务器节点，无法回滚代码快照", "error");
+      return;
+    }
     setRestoring(true);
     try {
       const res = await run.client.restoreSessionCheckpoint(sessionId, restoreTarget.id);

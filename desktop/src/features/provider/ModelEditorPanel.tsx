@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { Modality, ModelInfo, ModelType, Provider } from "@/api/types";
 import {
   AppIcons,
@@ -67,6 +67,7 @@ export function ModelEditorPanel({
   onBack,
   onSave,
 }: ModelEditorPanelProps) {
+  const wireIdInputId = useId();
   const [draft, setDraft] = useState<ModelInfo>(() => ({
     ...model,
     inputModalities:
@@ -168,9 +169,10 @@ export function ModelEditorPanel({
         <div className="flex flex-col gap-4">
           <CardGroup title="基本信息" bodyClassName="flex flex-col gap-3.5">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <FieldLabel label="模型 ID">
+              <FieldLabel label="模型 ID" htmlFor={wireIdInputId}>
                 <div className="flex items-center gap-1.5">
                   <TextInput
+                    id={wireIdInputId}
                     value={draft.wireId}
                     readOnly={!isNew}
                     onChange={(e) => setDraft({ ...draft, wireId: e.target.value })}

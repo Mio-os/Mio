@@ -220,14 +220,20 @@ export function LiveFlowBoard({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onLostPointerCapture={handlePointerUp}
       onClick={(e) => {
         if ((e.target as HTMLElement).dataset.canvasBg === "true") onSelect(null);
       }}
       data-canvas-bg="true"
-      slot="card" className={`mio-flow-dot-grid relative min-h-0 flex-1 touch-none overflow-hidden rounded-mio-lg ${
+      slot="card"
+      className={`relative min-h-0 flex-1 touch-none overflow-hidden rounded-mio-lg ${
         dragging ? "cursor-grabbing" : "cursor-grab"
       }`}
     >
+      <div
+        aria-hidden="true"
+        className="mio-flow-dot-grid pointer-events-none absolute inset-0"
+      />
       <div
         data-canvas-bg="true"
         style={{
@@ -319,7 +325,12 @@ export function LiveFlowBoard({
                 />
 
                 {fiber.state === "active" && !dimmed && (
-                  <circle r={3.2} fill={color} filter="url(#mio-patchbay-glow)">
+                  <circle
+                    r={3.2}
+                    fill={color}
+                    filter="url(#mio-patchbay-glow)"
+                    className="mio-flow-motion-particle"
+                  >
                     <animateMotion
                       dur={fiber.fastStream ? "0.95s" : "1.45s"}
                       repeatCount="indefinite"

@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.feature.settings.R
 
 private val ColorPlaneHeight = 200.dp
@@ -68,7 +69,7 @@ private fun SaturationLightnessPicker(hsl: PickerHsl, onPick: (Float, Float) -> 
     val lightnessGradient = remember { Brush.verticalGradient(LightnessGradient) }
     val label = stringResource(R.string.settings_theme_picker_plane)
     Canvas(
-        Modifier.fillMaxWidth().height(ColorPlaneHeight).clip(RoundedCornerShape(PickerCorner))
+        Modifier.fillMaxWidth().height(ColorPlaneHeight).clip(MaterialTheme.mioShapes.shapeFor(PickerCorner))
             .semantics { contentDescription = label }
             .pickColor(onPick = { x, y -> onPick(x, 1f - y) }),
     ) {
@@ -83,7 +84,7 @@ private fun HueSlider(hue: Float, onHueChange: (Float) -> Unit) {
     val hueGradient = remember { Brush.horizontalGradient(HueColors) }
     val label = stringResource(R.string.settings_theme_picker_hue)
     Canvas(
-        Modifier.fillMaxWidth().height(HueTrackHeight).clip(RoundedCornerShape(PickerCorner))
+        Modifier.fillMaxWidth().height(HueTrackHeight).clip(MaterialTheme.mioShapes.shapeFor(PickerCorner))
             .semantics { contentDescription = label }
             .pickColor(onPick = { x, _ -> onHueChange((x * 360f).coerceAtMost(359.999f)) }),
     ) {

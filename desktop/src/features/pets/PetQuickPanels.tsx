@@ -1,4 +1,4 @@
-import { AppIcons, IconButton, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { MioBackendClient } from "@/api/mioClient";
@@ -161,24 +161,41 @@ export function PetQuickInputPanel({
   const inputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<ActiveVoiceRecorder | null>(null);
   const mountedRef = useRef(true);
+  const clientRef = useRef(client);
+  clientRef.current = client;
+  const sendSeqRef = useRef(0);
 
   useEffect(() => {
     mountedRef.current = true;
     inputRef.current?.focus();
     return () => {
       mountedRef.current = false;
+      sendSeqRef.current += 1;
       recorderRef.current?.cancel();
       recorderRef.current = null;
     };
   }, []);
 
+  useEffect(() => {
+    sendSeqRef.current += 1;
+    recorderRef.current?.cancel();
+    recorderRef.current = null;
+    setSending(false);
+    setRecording(false);
+    setTranscribing(false);
+  }, [client]);
+
   async function submit() {
     const clean = text.trim();
     if (!clean || sending) return;
+    const capturedClient = client;
+    const seq = ++sendSeqRef.current;
     setSending(true);
     setErr(null);
     const errorMsg = await onSend(clean);
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || clientRef.current !== capturedClient || sendSeqRef.current !== seq) {
+      return;
+    }
     setSending(false);
     if (errorMsg) {
       setErr(errorMsg);
@@ -189,6 +206,7 @@ export function PetQuickInputPanel({
   }
 
   async function toggleMic() {
+    const capturedClient = client;
     if (recording && recorderRef.current) {
       const rec = recorderRef.current;
       recorderRef.current = null;
@@ -197,37 +215,37 @@ export function PetQuickInputPanel({
       setErr(null);
       try {
         const recognized = await rec.stopAndTranscribe();
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || clientRef.current !== capturedClient) return;
         if (recognized.trim()) {
           setText((prev) => (prev ? `${prev} ${recognized.trim()}` : recognized.trim()));
           inputRef.current?.focus();
         }
       } catch (e) {
-        if (mountedRef.current) {
+        if (mountedRef.current && clientRef.current === capturedClient) {
           setErr(e instanceof Error ? e.message : String(e));
         }
       } finally {
-        if (mountedRef.current) {
+        if (mountedRef.current && clientRef.current === capturedClient) {
           setTranscribing(false);
         }
       }
       return;
     }
-    if (!client) {
+    if (!capturedClient) {
       setErr("请先连接节点后再使用语音输入");
       return;
     }
     setErr(null);
     try {
-      const rec = await startVoiceRecording(client);
-      if (!mountedRef.current) {
+      const rec = await startVoiceRecording(capturedClient);
+      if (!mountedRef.current || clientRef.current !== capturedClient) {
         rec.cancel();
         return;
       }
       recorderRef.current = rec;
       setRecording(true);
     } catch (e) {
-      if (mountedRef.current) {
+      if (mountedRef.current && clientRef.current === capturedClient) {
         setErr(e instanceof Error ? e.message : String(e));
       }
     }
@@ -287,19 +305,20 @@ export function PetQuickInputPanel({
           </IconButton>
         )}
 
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          pill
           aria-label="发送快捷任务"
           disabled={sending || transcribing || !text.trim()}
           onClick={() => void submit()}
-          className="mio-tactile flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-45"
+          className="h-8 w-8 p-0 [--mio-btn-primary-dot-display:none]"
         >
           {sending ? (
             <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
           ) : (
             <AppIcons.Send className="h-3.5 w-3.5" />
           )}
-        </button>
+        </Button>
       </div>
 
       {err && <div className="mt-1.5 px-1 text-mio-xs text-[var(--mio-danger)]">{err}</div>}
@@ -376,26 +395,30 @@ export function PetTaskSummaryCard({
 
       <div className="mt-2.5 flex items-center justify-end gap-1.5">
         {summary.isRunning && (
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            size="xs"
+            pill
             onClick={onStopTask}
-            className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-danger-soft)] px-2.5 text-mio-xs font-medium text-[var(--mio-danger)]"
+            className="gap-1"
           >
             <AppIcons.Stop className="h-3 w-3" />
             <span>停止</span>
-          </button>
+          </Button>
         )}
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="xs"
+          pill
           onClick={() => {
             onClose();
             onOpenChat();
           }}
-          className="mio-tactile inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent)] px-3 text-mio-xs font-medium text-[var(--mio-accent-fg)]"
+          className="gap-1"
         >
           <AppIcons.Work className="h-3 w-3" />
           <span>打开对话</span>
-        </button>
+        </Button>
       </div>
     </Surface>
   );

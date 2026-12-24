@@ -30,9 +30,15 @@ val toolsModule = module {
         LocalToolsDetailViewModel(
             catalog = api.tools.toolCatalog,
             descriptionRepo = api.tools.toolDescriptions,
+            serverNodes = getOrNull(),
         )
     }
-    viewModel { HanimeSettingsViewModel(settingsRepo = get<MioApi>().tools.toolSettings) }
+    viewModel {
+        HanimeSettingsViewModel(
+            settingsRepo = get<MioApi>().tools.toolSettings,
+            serverNodes = getOrNull(),
+        )
+    }
     viewModel {
         val api = get<MioApi>()
         VercelSettingsViewModel(
@@ -46,6 +52,7 @@ val toolsModule = module {
             repository = api.tools.webSearchSettings,
             search = api.tools.webSearch,
             catalog = api.tools.toolCatalog,
+            serverNodes = getOrNull(),
         )
     }
     viewModel { WebSearchListViewModel(repository = get<MioApi>().tools.webSearchSettings) }
@@ -66,6 +73,7 @@ val toolsModule = module {
             descriptionRepo = api.tools.toolDescriptions,
             toolSettingsRepo = api.tools.toolSettings,
             oauth = api.tools.mcpOAuth,
+            serverNodes = getOrNull(),
         )
     }
     viewModel { (owner: SessionConfigOwner) ->

@@ -97,7 +97,7 @@ function sameConfigValue(a: unknown, b: unknown): boolean {
   return false;
 }
 
-function findActiveSession(state: EffectiveSessionConfigInput) {
+export function findActiveSession(state: EffectiveSessionConfigInput) {
   const sid = state.activeSessionId;
   if (!sid) return null;
   const main = state.sessions.find((s) => s.id === sid);
@@ -391,13 +391,13 @@ export async function runSetSessionAssistant(
   get: GetState,
   client: MioBackendClient | null,
   assistantId: string,
-): Promise<void> {
+): Promise<boolean> {
   const sid = get().activeSessionId;
   if (!sid) {
-    await runUpdateSessionConfig(set, get, client, { defaultAssistantId: assistantId });
-    return;
+    const saved = await runUpdateSessionConfig(set, get, client, { defaultAssistantId: assistantId });
+    return saved !== null;
   }
-  if (!client) return;
+  if (!client) return false;
   const guard = captureEpoch(getConfigNodeEpoch);
   const seq = (assistantSeqBySession.get(sid) ?? 0) + 1;
   assistantSeqBySession.set(sid, seq);
@@ -425,6 +425,7 @@ export async function runSetSessionAssistant(
       bannerErrorRetry: null,
     }));
     await client.setSessionAssistant(sid, assistantId);
+    return guard.isFresh();
   } catch (err) {
     guard.apply(() => {
       set((s) => ({
@@ -433,6 +434,7 @@ export async function runSetSessionAssistant(
         bannerErrorRetry: null,
       }));
     });
+    return false;
   }
 }
 
@@ -445,6 +447,7 @@ export async function runCompressSession(
   if (!client || !sid || compressInFlight.has(sid)) return null;
   const guard = captureEpoch(getConfigNodeEpoch);
   compressInFlight.add(sid);
+  set({ bannerError: null, bannerErrorRetry: null });
   try {
     const res = await client.compressSession(sid);
     if (!guard.isFresh()) return null;

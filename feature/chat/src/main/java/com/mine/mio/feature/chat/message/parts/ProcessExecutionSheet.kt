@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -83,6 +84,7 @@ import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.flow.StateFlow
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val ProcessRowMinHeight = 48.dp
@@ -226,7 +228,7 @@ internal fun ProcessExecutionSheetContent(
 ) {
     val listState = rememberLazyListState()
     var autoFollow by remember(messageId) { mutableStateOf(isLiveStreaming) }
-    val detachOnManualUpScroll = remember {
+    val detachOnManualUpScroll = remember(messageId) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && available.y > 0f) {
@@ -331,9 +333,10 @@ private fun ProcessSheetHeader(
     val active = isLiveStreaming && timeline.hasRunningStep
     val reducedMotion = LocalReducedMotion.current
     val summary = processTimelineLabel(timeline)
-    val dotAlpha = if (active && !reducedMotion) {
+    val animateDot = active && !reducedMotion && com.mine.mio.core.designsystem.component.LocalNavForeground.current
+    val dotAlphaState = if (animateDot) {
         val transition = rememberInfiniteTransition(label = "sheetHeaderPulse")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = SheetPulseMinAlpha,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -342,9 +345,8 @@ private fun ProcessSheetHeader(
             ),
             label = "sheetHeaderPulseAlpha",
         )
-        animated
     } else {
-        1f
+        null
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -370,8 +372,15 @@ private fun ProcessSheetHeader(
                     Box(
                         modifier = Modifier
                             .size(SheetStatusDotSize)
+                            .then(
+                                if (dotAlphaState != null) {
+                                    Modifier.graphicsLayer { alpha = dotAlphaState.value }
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = dotAlpha)),
+                            .background(MaterialTheme.colorScheme.primary),
                     )
                     Text(
                         text = stringResource(R.string.chat_process_sheet_running),
@@ -458,12 +467,13 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
     val title = stringResource(triggerTitleResOf(entry.source, entry.receiptPlacement))
     val hasBody = entry.body.isNotBlank()
     val expandStateDesc = if (expanded) "已展开" else "已收起"
+    val markerBg = LocalSurfaceEngine.current.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = Dimens.spacingXs)
-            .clip(RoundedCornerShape(MaterialTheme.mioShapes.mediumCorner))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner))
+            .background(markerBg)
             .then(
                 if (hasBody) {
                     Modifier

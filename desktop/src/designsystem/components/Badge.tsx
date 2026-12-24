@@ -3,19 +3,55 @@ import type { HTMLAttributes, ReactNode } from "react";
 export type BadgeTone = "neutral" | "accent" | "success" | "danger" | "warning" | "outline";
 export type BadgeSize = "xs" | "sm";
 
-const TONE_CLS: Record<BadgeTone, string> = {
-  neutral: "mio-badge-neutral text-[var(--mio-text-muted)]",
-  accent: "bg-[var(--mio-accent-soft)]/70 font-medium text-[var(--mio-accent-soft-fg)]",
-  success: "bg-[var(--mio-success)]/15 font-medium text-[var(--mio-success)]",
-  danger: "bg-[var(--mio-danger-soft)] font-medium text-[var(--mio-danger)]",
-  warning: "bg-[var(--mio-flow-wait)]/15 font-medium text-[var(--mio-flow-wait)]",
-  outline: "border border-[var(--mio-hairline)] bg-transparent text-[var(--mio-text-muted)]",
+const TONE_SURFACE_CLS: Record<BadgeTone, string> = {
+  neutral: "mio-badge-neutral",
+  accent: "bg-[var(--mio-accent-soft)]/70",
+  success: "bg-[var(--mio-success)]/15",
+  danger: "bg-[var(--mio-danger-soft)]",
+  warning: "bg-[var(--mio-flow-wait)]/15",
+  outline: "border border-[var(--mio-hairline)] bg-transparent",
 };
 
-const SIZE_CLS: Record<BadgeSize, string> = {
-  xs: "px-1.5 py-0.5 text-[length:var(--mio-text-2xs)] leading-tight",
-  sm: "px-2.5 py-0.5 text-[length:var(--mio-text-xs)] leading-snug",
+const TONE_TEXT_CLS: Record<BadgeTone, string> = {
+  neutral: "text-[var(--mio-text-muted)]",
+  accent: "text-[var(--mio-accent-soft-fg)]",
+  success: "text-[var(--mio-success)]",
+  danger: "text-[var(--mio-danger)]",
+  warning: "text-[var(--mio-flow-wait)]",
+  outline: "text-[var(--mio-text-muted)]",
 };
+
+const TONE_WEIGHT_CLS: Record<BadgeTone, string> = {
+  neutral: "",
+  accent: "font-medium",
+  success: "font-medium",
+  danger: "font-medium",
+  warning: "font-medium",
+  outline: "",
+};
+
+const SIZE_LEADING_CLS: Record<BadgeSize, string> = {
+  xs: "leading-tight",
+  sm: "leading-snug",
+};
+const SIZE_TEXT_CLS: Record<BadgeSize, string> = {
+  xs: "text-mio-2xs",
+  sm: "text-mio-xs",
+};
+const SIZE_PAD_X_CLS: Record<BadgeSize, string> = {
+  xs: "px-1.5",
+  sm: "px-2.5",
+};
+
+const HAS_TEXT_SIZE_CLS_RE = /\btext-(?:mio-(?:2xs|xs|sm|base|md|lg|xl|2xl)|\[length:)/;
+const HAS_TEXT_COLOR_CLS_RE =
+  /(?:^|\s)text-(?:\[(?!length:)[^\]]+\]|current|inherit|transparent)(?:\/[^\s]+)?(?:\s|$)/;
+const HAS_FONT_WEIGHT_CLS_RE =
+  /(?:^|\s)font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)(?:\s|$)/;
+const HAS_PAD_X_CLS_RE = /\b(?:p|px|pl|pr|ps|pe)-(?:mio-|\d|\[)/;
+const HAS_PAD_Y_CLS_RE = /\b(?:p|py|pt|pb)-(?:mio-|\d|\[)/;
+const HAS_TRUNCATE_CLS_RE = /\btruncate\b/;
+const HAS_SHRINK_CLS_RE = /\bshrink(?:-\d+)?\b/;
 
 export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone;
@@ -38,14 +74,30 @@ export function Badge({
   children,
   ...rest
 }: BadgeProps) {
+  const isTruncatable = HAS_TRUNCATE_CLS_RE.test(className);
+  const cleanedClassName = isTruncatable
+    ? className.replace(/\btruncate\b/g, "").replace(/\s+/g, " ").trim()
+    : className;
+  const shrinkCls = HAS_SHRINK_CLS_RE.test(cleanedClassName)
+    ? ""
+    : isTruncatable
+      ? "min-w-0 shrink overflow-hidden"
+      : "shrink-0 whitespace-nowrap";
+  const textCls = HAS_TEXT_SIZE_CLS_RE.test(cleanedClassName) ? "" : SIZE_TEXT_CLS[size];
+  const colorCls = HAS_TEXT_COLOR_CLS_RE.test(cleanedClassName) ? "" : TONE_TEXT_CLS[tone];
+  const weightCls = HAS_FONT_WEIGHT_CLS_RE.test(cleanedClassName) ? "" : TONE_WEIGHT_CLS[tone];
+  const padXCls = HAS_PAD_X_CLS_RE.test(cleanedClassName) ? "" : SIZE_PAD_X_CLS[size];
+  const padYCls = HAS_PAD_Y_CLS_RE.test(cleanedClassName) ? "" : "py-0.5";
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${
+      className={`inline-flex items-center gap-1 ${shrinkCls} ${
         pill ? "rounded-[var(--mio-radius-pill)]" : "rounded-[var(--mio-radius-xs)]"
-      } ${TONE_CLS[tone]} ${SIZE_CLS[size]} ${mono ? "font-mono" : ""} ${className}`.trim()}
+      } ${TONE_SURFACE_CLS[tone]} ${colorCls} ${weightCls} ${SIZE_LEADING_CLS[size]} ${padXCls} ${padYCls} ${textCls} ${mono ? "font-mono" : ""} ${cleanedClassName}`
+        .replace(/\s+/g, " ")
+        .trim()}
       {...rest}
     >
-      {children}
+      {isTruncatable ? <span className="min-w-0 truncate">{children}</span> : children}
     </span>
   );
 }

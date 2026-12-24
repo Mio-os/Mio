@@ -6,7 +6,10 @@ import androidx.compose.material3.DrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.mine.mio.core.designsystem.theme.style.Backdrop
+import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
 import com.mine.mio.core.model.ChatBackgroundSettings
@@ -27,6 +30,7 @@ internal fun ChatScreenFrame(
     onSessionClick: (String) -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val backdrop = remember(hazeState) { Backdrop(hazeState) }
     val staticBackdrop = rememberStaticBlurredBackdropState()
     Box(Modifier.fillMaxSize()) {
         ChatDrawerHost(
@@ -35,7 +39,10 @@ internal fun ChatScreenFrame(
             browserActive = browserActive,
             onSessionClick = onSessionClick,
         ) {
-            CompositionLocalProvider(LocalStaticBlurredBackdrop provides staticBackdrop) {
+            CompositionLocalProvider(
+                LocalBackdrop provides backdrop,
+                LocalStaticBlurredBackdrop provides staticBackdrop,
+            ) {
                 Box(Modifier.fillMaxSize()) {
                     ChatBackground(
                         settings = chatBackground,

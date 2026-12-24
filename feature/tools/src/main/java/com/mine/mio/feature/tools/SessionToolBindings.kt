@@ -114,6 +114,7 @@ fun SessionDirectoryEditor(
         creating = pickerState.creating,
         roots = pickerState.roots,
         listing = pickerState.listing,
+        isRemoteHost = pickerState.isRemoteHost,
         errorText = pickerState.error,
         onBrowse = viewModel::onBrowseDirectory,
         onRefresh = viewModel::onRefreshDirectoryPicker,

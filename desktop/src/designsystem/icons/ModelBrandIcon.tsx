@@ -1,4 +1,5 @@
 import { resolveModelIconUrl } from "../assets/assetRegistry";
+import { ImageWithFallback } from "../components/ImageWithFallback";
 
 interface ModelAssetInfo {
   light: string;
@@ -95,55 +96,58 @@ export function ModelBrandIcon({
   bareFallback = false,
 }: ModelBrandIconProps) {
   const asset = resolveModelBrandAsset(wireId, name);
-  if (!asset) {
-    const letter = modelFallbackLetter(wireId, name);
-    if (bareFallback) {
-      return (
-        <span
-          aria-hidden="true"
-          data-model-icon-fallback="bare"
-          className={`inline-flex shrink-0 select-none items-center justify-center text-mio-base font-semibold leading-none text-current ${className}`}
-        >
-          {letter}
-        </span>
-      );
-    }
-    return (
+  const letter = modelFallbackLetter(wireId, name);
+  const renderFallback = (extraClass = "") =>
+    bareFallback ? (
+      <span
+        aria-hidden="true"
+        data-model-icon-fallback="bare"
+        className={`inline-flex shrink-0 select-none items-center justify-center text-mio-base font-semibold leading-none text-current ${extraClass} ${className}`}
+      >
+        {letter}
+      </span>
+    ) : (
       <span
         aria-hidden="true"
         data-model-icon-fallback="badge"
-        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-mio-2xs font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${className}`}
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-mio-2xs font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${extraClass} ${className}`}
       >
         {letter}
       </span>
     );
+
+  if (!asset) {
+    return renderFallback();
   }
 
   if (asset.dark) {
     return (
       <>
-        <img
+        <ImageWithFallback
           src={resolveModelIconUrl(asset.light)}
           alt=""
           draggable={false}
           className={`mio-light-only select-none object-contain ${className}`}
+          fallback={renderFallback("mio-light-only")}
         />
-        <img
+        <ImageWithFallback
           src={resolveModelIconUrl(asset.dark)}
           alt=""
           draggable={false}
           className={`mio-dark-only select-none object-contain ${className}`}
+          fallback={renderFallback("mio-dark-only")}
         />
       </>
     );
   }
 
   return (
-    <img
+    <ImageWithFallback
       src={resolveModelIconUrl(asset.light)}
       alt=""
       draggable={false}
       className={`select-none object-contain ${asset.monochrome ? "mio-monochrome-icon" : ""} ${className}`}
+      fallback={renderFallback()}
     />
   );
 }

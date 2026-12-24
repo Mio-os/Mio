@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { resolveSandboxSwitchState } from "@/api/capabilities";
 import type {
@@ -11,6 +11,7 @@ import type {
   WorkEnv,
 } from "@/api/configTypes";
 import type { WorkspaceHooksStatus } from "@/api/runtimeTypes";
+import type { SessionConfig } from "@/api/types";
 import {
   AppIcons,
   Badge,
@@ -22,7 +23,7 @@ import {
   TactileSwitch,
 } from "@/designsystem";
 import { ModelSelect, UNGROUPED_REGEX_GROUP_ID, useClientScope } from "@/shared";
-import { resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
+import { findActiveSession, resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
 interface SessionBindingTabProps {
@@ -63,10 +64,21 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   const [hooksStatus, setHooksStatus] = useState<WorkspaceHooksStatus | null>(null);
   const [revokingHooks, setRevokingHooks] = useState(false);
   const [loading, setLoading] = useState(true);
+  const activeClientRef = useRef(client);
+  const mountedRef = useRef(true);
 
-  const activeSession = chat.activeSessionId
-    ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
-    : null;
+  useEffect(() => {
+    activeClientRef.current = client;
+  }, [client]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const activeSession = findActiveSession(chat);
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const activeWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || null;
   const strictSandboxOn = effectiveCfg.sandboxMode === "strict";
@@ -142,9 +154,13 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
   }, [client]);
 
   useEffect(() => {
+    scope.invalidateChannel("revokeHooks");
+    setRevokingHooks(false);
     if (!client || !activeWorkspaceId) {
       setHooksStatus(null);
-      return;
+      return () => {
+        scope.invalidateChannel("revokeHooks");
+      };
     }
     let cancelled = false;
     client
@@ -157,21 +173,29 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
       });
     return () => {
       cancelled = true;
+      scope.invalidateChannel("revokeHooks");
     };
-  }, [client, activeWorkspaceId]);
+  }, [client, activeWorkspaceId, scope]);
 
   async function handleRevokeHooks() {
     if (!activeWorkspaceId || revokingHooks) return;
-    const run = scope.begin();
-    if (!run) return;
+    const run = scope.beginChannel("revokeHooks");
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法撤销工作区钩子信任");
+      return;
+    }
     const targetWorkspaceId = activeWorkspaceId;
     setRevokingHooks(true);
     onStatus(null, null);
     try {
-      await run.client.revokeWorkspaceHooks(targetWorkspaceId);
+      const ok = await run.client.revokeWorkspaceHooks(targetWorkspaceId);
       const next = await run.client.getWorkspaceHooks(targetWorkspaceId);
       if (!run.isCurrent()) return;
       setHooksStatus(next);
+      if (!ok && next.trusted) {
+        onStatus(null, "撤销工作区钩子信任失败");
+        return;
+      }
       window.dispatchEvent(
         new CustomEvent("mio:workspace-hooks-changed", {
           detail: { nodeId: useNodeStore.getState().activeNodeId, workspaceId: targetWorkspaceId },
@@ -186,12 +210,55 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
     }
   }
 
+  async function applyConfig(patch: Partial<SessionConfig>, fallbackError = "保存会话绑定配置失败") {
+    const startClient = client;
+    const startSessionId = useChatStore.getState().activeSessionId;
+    if (startSessionId && !startClient) {
+      onStatus(null, "当前未连接到服务器节点，无法保存会话绑定配置");
+      return;
+    }
+    onStatus(null, null);
+    const saved = await chat.updateSessionConfig(startClient, patch);
+    if (
+      !mountedRef.current ||
+      activeClientRef.current !== startClient ||
+      useNodeStore.getState().client !== startClient ||
+      useChatStore.getState().activeSessionId !== startSessionId
+    ) {
+      return;
+    }
+    if (!saved) {
+      onStatus(null, useChatStore.getState().bannerError || fallbackError);
+    }
+  }
+
+  async function applyAssistant(assistantId: string) {
+    const startClient = client;
+    const startSessionId = useChatStore.getState().activeSessionId;
+    if (startSessionId && !startClient) {
+      onStatus(null, "当前未连接到服务器节点，无法切换会话助手");
+      return;
+    }
+    onStatus(null, null);
+    const ok = await chat.setSessionAssistant(startClient, assistantId);
+    if (
+      !mountedRef.current ||
+      activeClientRef.current !== startClient ||
+      useNodeStore.getState().client !== startClient ||
+      useChatStore.getState().activeSessionId !== startSessionId
+    ) {
+      return;
+    }
+    if (!ok) {
+      onStatus(null, useChatStore.getState().bannerError || "切换会话助手失败");
+    }
+  }
+
   async function toggleRegexGroup(groupId: string) {
     const next = selectedRegexIds.includes(groupId)
       ? selectedRegexIds.filter((id) => id !== groupId)
       : [...selectedRegexIds, groupId];
-    onStatus(null, null);
-    await chat.updateSessionConfig(client, { regexGroupIds: next });
+    await applyConfig({ regexGroupIds: next });
   }
 
   if (loading) {
@@ -210,10 +277,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         <FieldLabel label="角色卡（助手）">
           <Select
             value={selectedAssistantId}
-            onChange={(e) => {
-              onStatus(null, null);
-              void chat.setSessionAssistant(client, e.target.value);
-            }}
+            onChange={(e) => void applyAssistant(e.target.value)}
           >
             <option value="">无（纯 Agent）</option>
             {chat.assistants.map((a) => (
@@ -227,10 +291,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         <FieldLabel label="提示预设">
           <Select
             value={effectiveCfg.presetId ?? ""}
-            onChange={(e) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { presetId: e.target.value });
-            }}
+            onChange={(e) => void applyConfig({ presetId: e.target.value })}
           >
             <option value="">跟随系统默认预设</option>
             {presets.map((p) => (
@@ -245,7 +306,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           <span className="text-mio-sm text-[var(--mio-text)]">启用显示正则</span>
           <TactileSwitch
             checked={effectiveCfg.regexEnabled ?? true}
-            onChange={(v) => void chat.updateSessionConfig(client, { regexEnabled: v })}
+            onChange={(v) => void applyConfig({ regexEnabled: v })}
             label="启用显示正则"
           />
         </div>
@@ -256,7 +317,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             {selectedRegexIds.length > 0 && (
               <button
                 type="button"
-                onClick={() => void chat.updateSessionConfig(client, { regexGroupIds: [] })}
+                onClick={() => void applyConfig({ regexGroupIds: [] })}
                 className="cursor-pointer text-mio-xs text-[var(--mio-accent)]"
               >
                 清空已选
@@ -297,20 +358,14 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             models={imageModels}
             value={effectiveCfg.imageModelId ?? ""}
             emptyOption={{ value: "", label: "未绑定生图模型" }}
-            onValueChange={(v) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { imageModelId: v });
-            }}
+            onValueChange={(v) => void applyConfig({ imageModelId: v })}
           />
         </FieldLabel>
 
         <FieldLabel label="高级图片配置">
           <Select
             value={effectiveCfg.advancedImageProfileId ?? ""}
-            onChange={(e) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { advancedImageProfileId: e.target.value });
-            }}
+            onChange={(e) => void applyConfig({ advancedImageProfileId: e.target.value })}
           >
             <option value="">未绑定高级图片配置</option>
             {imageProfiles.map((p) => (
@@ -324,10 +379,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         <FieldLabel label="视频生成配置">
           <Select
             value={effectiveCfg.videoProfileId ?? ""}
-            onChange={(e) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { videoProfileId: e.target.value });
-            }}
+            onChange={(e) => void applyConfig({ videoProfileId: e.target.value })}
           >
             <option value="">未绑定视频生成配置</option>
             {videoProfiles.map((p) => (
@@ -343,10 +395,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             models={chatModels}
             value={effectiveCfg.compressModelId ?? ""}
             emptyOption={{ value: "", label: "跟随当前聊天模型" }}
-            onValueChange={(v) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { compressModelId: v });
-            }}
+            onValueChange={(v) => void applyConfig({ compressModelId: v })}
           />
         </FieldLabel>
       </CardGroup>
@@ -356,10 +405,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         <FieldLabel label="知识库">
           <Select
             value={effectiveCfg.knowledgeBaseId ?? ""}
-            onChange={(e) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { knowledgeBaseId: e.target.value });
-            }}
+            onChange={(e) => void applyConfig({ knowledgeBaseId: e.target.value })}
           >
             <option value="">未绑定知识库</option>
             {kbs.map((kb) => (
@@ -373,10 +419,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         <FieldLabel label="脚本工作环境">
           <Select
             value={effectiveCfg.workenvId ?? ""}
-            onChange={(e) => {
-              onStatus(null, null);
-              void chat.updateSessionConfig(client, { workenvId: e.target.value });
-            }}
+            onChange={(e) => void applyConfig({ workenvId: e.target.value })}
           >
             <option value="">宿主机原生环境</option>
             {workEnvs.map((w) => (
@@ -396,7 +439,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           </div>
           <TactileSwitch
             checked={effectiveCfg.workspaceContext ?? false}
-            onChange={(v) => void chat.updateSessionConfig(client, { workspaceContext: v })}
+            onChange={(v) => void applyConfig({ workspaceContext: v })}
             label="注入工作区上下文"
           />
         </div>
@@ -418,8 +461,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 onValueChange={(v) => {
                   const wantStrict = v === "strict";
                   if (!sandbox.canChangeTo(wantStrict)) return;
-                  onStatus(null, null);
-                  void chat.updateSessionConfig(client, {
+                  void applyConfig({
                     sandboxMode: wantStrict ? "strict" : "off",
                   });
                 }}
@@ -450,7 +492,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
                 <TactileSwitch
                   checked={effectiveCfg.sandboxNetwork !== "deny"}
                   onChange={(v) =>
-                    void chat.updateSessionConfig(client, {
+                    void applyConfig({
                       sandboxNetwork: v ? "inherit" : "deny",
                     })
                   }
@@ -476,7 +518,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           </div>
           <TactileSwitch
             checked={effectiveCfg.autoCheckpoints ?? false}
-            onChange={(v) => void chat.updateSessionConfig(client, { autoCheckpoints: v })}
+            onChange={(v) => void applyConfig({ autoCheckpoints: v })}
             label="回合自动代码快照"
           />
         </div>

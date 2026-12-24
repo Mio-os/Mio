@@ -51,20 +51,27 @@ internal fun safeVideoTasksFlow(raw: Flow<List<VideoTask>>): Flow<List<VideoTask
     }
 
 @Composable
-fun CreationLibraryScreen(inset: Dp, open: (String) -> Unit, vm: CreationLibraryViewModel = koinViewModel()) {
-    val state by vm.state.collectAsStateWithLifecycle()
+fun CreationLibraryScreen(
+    inset: Dp,
+    open: (String) -> Unit,
+    vm: CreationLibraryViewModel? = null,
+) {
+    val selection = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val resolvedVm = vm ?: koinViewModel(key = "creation:$activeNodeId")
+    val state by resolvedVm.state.collectAsStateWithLifecycle()
     val media = koinInject<MioApi>().media.library
-    val videos = koinViewModel<VideoCreationModel>()
+    val videos = koinViewModel<VideoCreationModel>(key = "creation-video:$activeNodeId")
     val safeTasks = remember(videos.service) { safeVideoTasksFlow(videos.service.tasks) }
     val tasks by safeTasks.collectAsStateWithLifecycle(emptyList())
     CreationLibraryContent(
         state = state,
         inset = inset,
-        editPrompt = vm::editPrompt,
-        selectSource = vm::selectSource,
-        generate = vm::generate,
+        editPrompt = resolvedVm::editPrompt,
+        selectSource = resolvedVm::selectSource,
+        generate = resolvedVm::generate,
         videos = tasks,
-        editField = vm::editField,
+        editField = resolvedVm::editField,
         videoEditor = { video, onVideoChange -> VideoComposer(videos, video, onVideoChange) },
         videoWorkItem = { VideoWorkCard(it, videos.service) },
     ) { entry ->

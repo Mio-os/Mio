@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,8 +24,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -31,11 +35,10 @@ import com.mine.mio.feature.chat.R
 import com.mine.mio.core.audio.TtsPlaybackPhase
 import com.mine.mio.core.designsystem.theme.mioBorders
 
-// 消息操作行尺寸：16dp 图标；圆裁剪内边距横向 12dp、纵向 8dp（只放宽横向，行高不变）
-private val ActionButtonSize = 28.dp
+// 消息操作行尺寸：16dp 图标；横向锁 44dp 防相邻钮误触，纵向保持 32dp 紧凑行高（由 Compose 48dp 触控扩展覆盖上下留白）
+private val ActionButtonWidth = Dimens.touchTargetMin
+private val ActionButtonHeight = 32.dp
 private val ActionIconSize = 16.dp
-private val ActionButtonPaddingH = 12.dp
-private val ActionButtonPaddingV = 8.dp
 private val ActionButtonGap = 4.dp
 
 // 摘要底栏仅提供复制；单轨语义下仅首条用户消息前的开场白显示 < 1/N > 切换器并隐藏重试；生成中禁写。
@@ -96,15 +99,17 @@ private fun MessageVersionSwitcher(
     val total = versions?.size ?: 0
     if (total <= 1) return
     val index = versions?.indexOf(messageId) ?: -1
-    IconButton(
-        onClick = { onSwipeVersion(messageId, -1) },
-        enabled = enabled && index > 0,
-        modifier = Modifier.size(ActionButtonSize),
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = ActionButtonWidth, minHeight = ActionButtonHeight)
+            .clip(CircleShape)
+            .clickable(enabled = enabled && index > 0, role = Role.Button, onClick = { onSwipeVersion(messageId, -1) }),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = AppIcons.Chevron_Right,
             contentDescription = stringResource(R.string.chat_prev_version),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled && index > 0) 1f else 0.38f),
             modifier = Modifier.rotate(180f).size(ActionIconSize),
         )
     }
@@ -113,15 +118,17 @@ private fun MessageVersionSwitcher(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.textColors.secondary,
     )
-    IconButton(
-        onClick = { onSwipeVersion(messageId, 1) },
-        enabled = enabled && index < total - 1,
-        modifier = Modifier.size(ActionButtonSize),
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = ActionButtonWidth, minHeight = ActionButtonHeight)
+            .clip(CircleShape)
+            .clickable(enabled = enabled && index < total - 1, role = Role.Button, onClick = { onSwipeVersion(messageId, 1) }),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = AppIcons.Chevron_Right,
             contentDescription = stringResource(R.string.chat_next_version),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled && index < total - 1) 1f else 0.38f),
             modifier = Modifier.size(ActionIconSize),
         )
     }
@@ -134,16 +141,20 @@ private fun MessageActionIcon(
     description: String,
     onClick: () -> Unit,
 ) {
-    Icon(
-        imageVector = icon,
-        contentDescription = description,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    Box(
         modifier = Modifier
+            .defaultMinSize(minWidth = ActionButtonWidth, minHeight = ActionButtonHeight)
             .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
-            .size(ActionIconSize),
-    )
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(ActionIconSize),
+        )
+    }
 }
 
 // 「听」按钮三态：空闲 = 喇叭 / 合成中 = 转圈 / 播放中 = 停止块。
@@ -153,32 +164,24 @@ private fun ListenActionIcon(
     onClick: () -> Unit,
 ) {
     when (phase) {
-        TtsPlaybackPhase.Loading -> CircularProgressIndicator(
-            modifier = Modifier
-                .clip(CircleShape)
-                .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
-                .size(ActionIconSize),
-            strokeWidth = MaterialTheme.mioBorders.strong,
+        TtsPlaybackPhase.Loading -> Box(
+            modifier = Modifier.defaultMinSize(minWidth = ActionButtonWidth, minHeight = ActionButtonHeight),
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(ActionIconSize),
+                strokeWidth = MaterialTheme.mioBorders.strong,
+            )
+        }
+        TtsPlaybackPhase.Playing -> MessageActionIcon(
+            icon = AppIcons.Chat_Stop,
+            description = stringResource(R.string.chat_listen_stop),
+            onClick = onClick,
         )
-        TtsPlaybackPhase.Playing -> Icon(
-            imageVector = AppIcons.Chat_Stop,
-            contentDescription = stringResource(R.string.chat_listen_stop),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
-                .size(ActionIconSize),
-        )
-        TtsPlaybackPhase.Idle -> Icon(
-            imageVector = AppIcons.Settings_Voice,
-            contentDescription = stringResource(R.string.chat_listen),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
-                .size(ActionIconSize),
+        TtsPlaybackPhase.Idle -> MessageActionIcon(
+            icon = AppIcons.Settings_Voice,
+            description = stringResource(R.string.chat_listen),
+            onClick = onClick,
         )
     }
 }

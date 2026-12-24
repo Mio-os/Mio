@@ -1,16 +1,33 @@
 import fs from "node:fs";
 import path from "node:path";
+import { StrictMode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ModelInfo, SessionConfig } from "@/api/types";
-import { Badge, Button, Select, SettingRow, StatusBanner, SwitchRow, TextInput } from "@/designsystem";
+import {
+  Badge,
+  Button,
+  FieldLabel,
+  IconButton,
+  ListRow,
+  ResizeHandle,
+  SegmentedPill,
+  Select,
+  SettingRow,
+  StatusBanner,
+  SwitchRow,
+  TextInput,
+} from "@/designsystem";
 import { ComposerBar } from "@/features/chat/composer/ComposerBar";
+import { SessionToolsTab } from "@/features/chat/composer/sessionConfig/SessionToolsTab";
+import { VideoComposerCard } from "@/features/creation/VideoComposerCard";
 import { ListAnchorProvider } from "@/features/chat/timeline/ListAnchorContext";
 import { MessageBubble } from "@/features/chat/timeline/MessageBubble";
 import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
 import { LocalToolsCatalogPanel } from "@/features/tools/LocalToolsCatalogPanel";
 import { McpToolsTab } from "@/features/tools/McpToolsTab";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 
@@ -277,12 +294,12 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     // 反例：绝不能出现无 length: 前缀的 text-[var(--mio-text-*)]（Tailwind v4 会误编译为 color: 导致掉回 16px）
     expect(html).not.toMatch(/text-\[var\(--mio-text-(?:2xs|xs|sm|base|md|lg|xl|2xl)\)\]/);
 
-    // 正例：SettingRow 与 SwitchRow 标题/说明严格对齐同一字阶 Token；Button / TextInput 走 @theme inline 语义类
+    // 正例：SettingRow 与 SwitchRow 标题/说明严格对齐同一字阶 Token；Badge / Button / TextInput 走 @theme inline 语义类
     expect(screen.getByText("设置行标题").className).toContain("text-[length:var(--mio-text-base)]");
     expect(screen.getByText("开关行标题").className).toContain("text-[length:var(--mio-text-base)]");
     expect(screen.getByText("设置行说明").className).toContain("text-[length:var(--mio-text-xs)]");
     expect(screen.getByText("开关行说明").className).toContain("text-[length:var(--mio-text-xs)]");
-    expect(screen.getByText("状态徽标").className).toContain("text-[length:var(--mio-text-xs)]");
+    expect(screen.getByText("状态徽标").className).toContain("text-mio-xs");
     expect(screen.getByRole("button", { name: "确定" }).className).toContain("text-mio-sm");
     expect(screen.getByLabelText("输入框").className).toContain("text-mio-base");
     expect(screen.getByRole("status").className).toContain("text-[length:var(--mio-text-sm)]");
@@ -380,6 +397,340 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     fireEvent.blur(mcpEditor);
     await waitFor(() =>
       expect(setToolDescription).toHaveBeenCalledWith("mcp_docs_search", "优先搜中文文档"),
+    );
+  });
+
+  it("无障碍交互嵌套防呆：ListRow(stopTrailingPropagation) 与 FieldLabel(htmlFor) 绝不产生嵌套交互按钮或多可标记控件包裹", () => {
+    const onRowClick = vi.fn();
+    const onDeleteClick = vi.fn();
+    const { container } = render(
+      <div>
+        <ListRow
+          title="条目主标题"
+          onClick={onRowClick}
+          stopTrailingPropagation
+          trailing={
+            <IconButton label="删除条目" size="sm" onClick={onDeleteClick}>
+              <span>×</span>
+            </IconButton>
+          }
+        />
+        <FieldLabel label="回调地址" htmlFor="test-callback-id">
+          <div className="flex gap-2">
+            <TextInput id="test-callback-id" defaultValue="http://localhost:8080" />
+            <Button variant="primary">提交</Button>
+          </div>
+        </FieldLabel>
+      </div>,
+    );
+
+    // 1. ListRow 外层容器不再挂载 role="button"，主行按钮与右侧 IconButton 为兄弟节点，零嵌套 button
+    expect(container.querySelectorAll('[role="button"] button, button button').length).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "删除条目" }));
+    expect(onDeleteClick).toHaveBeenCalledTimes(1);
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("条目主标题"));
+    expect(onRowClick).toHaveBeenCalledTimes(1);
+
+    // 2. FieldLabel(htmlFor) 仅将 <label> 绑定到目标 <input id>，兄弟 <Button> 不被 <label> 包裹
+    const input = screen.getByLabelText("回调地址");
+    expect(input).toHaveValue("http://localhost:8080");
+    const submitBtn = screen.getByRole("button", { name: "提交" });
+    expect(submitBtn.closest("label")).toBeNull();
+  });
+
+  it("FieldLabel(labelId) 包裹 SegmentedPill 不产生 <label> 误触发，且 ResizeHandle 拖拽中途卸载必须复位 body 光标与选区", () => {
+    const onSelect = vi.fn();
+    const { container } = render(
+      <FieldLabel label="传输协议" labelId="proto-group-label">
+        <SegmentedPill
+          value="SSE"
+          options={[
+            { value: "HTTP", label: "HTTP" },
+            { value: "SSE", label: "SSE" },
+          ]}
+          onChange={onSelect}
+          ariaLabelledBy="proto-group-label"
+        />
+      </FieldLabel>,
+    );
+    expect(container.querySelector("label")).toBeNull();
+    fireEvent.click(screen.getByText("传输协议"));
+    expect(onSelect).not.toHaveBeenCalled();
+
+    const onDraggingChange = vi.fn();
+    const { unmount } = render(
+      <ResizeHandle side="right" onResize={vi.fn()} onDraggingChange={onDraggingChange} />,
+    );
+    const sep = screen.getByRole("separator");
+    Object.defineProperty(sep, "setPointerCapture", { value: vi.fn(), configurable: true });
+    fireEvent.pointerDown(sep, { pointerId: 1, pointerType: "mouse", clientX: 100 });
+    expect(document.body.style.cursor).toBe("col-resize");
+    expect(document.body.style.userSelect).toBe("none");
+    expect(onDraggingChange).toHaveBeenCalledWith(true);
+
+    unmount();
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.style.userSelect).toBe("");
+    expect(onDraggingChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("StrictMode 下 SessionToolsTab 仍正常上报保存错误，且 VideoComposerCard 父级重渲染不清空 ComfyUI 字段", async () => {
+    const mockClient = {
+      listToolCatalog: vi.fn().mockResolvedValue([
+        { name: "device_clipboard_get", description: "读剪贴板", source: "LOCAL", group: "device" },
+      ]),
+    } as unknown as MioBackendClient;
+    const onStatus = vi.fn();
+    useNodeStore.setState({ activeNodeId: "node-a", client: mockClient });
+    useChatStore.setState({
+      activeSessionId: "sess-1",
+      bannerError: "远端保存失败",
+      updateSessionConfig: vi.fn().mockResolvedValue(false),
+    });
+
+    const { unmount: unmountTools } = render(
+      <StrictMode>
+        <SessionToolsTab onStatus={onStatus} />
+      </StrictMode>,
+    );
+    const toggle = await screen.findByRole("switch", { name: /Device use/i });
+    fireEvent.click(toggle);
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith(null, "远端保存失败");
+    });
+    unmountTools();
+
+    const workflow = {
+      parameters: [
+        { key: "steps", label: "采样步数", kind: "INTEGER" as const, defaultValue: "20" },
+      ],
+    };
+    const profiles = [
+      {
+        id: "vp-1",
+        name: "Comfy 视频",
+        protocol: "ComfyUI" as const,
+        baseUrl: "http://127.0.0.1:8188",
+        apiKey: "",
+        workflow,
+      },
+    ];
+    const { rerender } = render(
+      <VideoComposerCard
+        client={mockClient}
+        videoProfiles={profiles}
+        videoTasks={[]}
+        busy={false}
+        loadWorkflow={vi.fn().mockResolvedValue(workflow)}
+        onSubmit={vi.fn().mockResolvedValue(undefined)}
+        onStop={vi.fn().mockResolvedValue(undefined)}
+        onResume={vi.fn().mockResolvedValue(undefined)}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    const stepsInput = await screen.findByLabelText(/采样步数/);
+    fireEvent.change(stepsInput, { target: { value: "42" } });
+    expect(stepsInput).toHaveValue("42");
+
+    // 模拟父组件每 4s 轮询重渲染并传入新函数引用：已填字段绝不得被清空
+    rerender(
+      <VideoComposerCard
+        client={mockClient}
+        videoProfiles={profiles}
+        videoTasks={[]}
+        busy={false}
+        loadWorkflow={vi.fn().mockResolvedValue(workflow)}
+        onSubmit={vi.fn().mockResolvedValue(undefined)}
+        onStop={vi.fn().mockResolvedValue(undefined)}
+        onResume={vi.fn().mockResolvedValue(undefined)}
+        onDelete={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    expect(screen.getByLabelText(/采样步数/)).toHaveValue("42");
+  });
+
+  it("SessionMemoryTab 并发新建与常驻切换互不死锁 saving，SessionAutomationTab 独立跟踪运行态并防卸载回流", async () => {
+    const { SessionMemoryTab } = await import(
+      "@/features/chat/composer/sessionConfig/SessionMemoryTab"
+    );
+    const { SessionAutomationTab } = await import(
+      "@/features/chat/composer/sessionConfig/SessionAutomationTab"
+    );
+    let resolveCreate!: () => void;
+    let resolvePin!: () => void;
+    const writeMemoryFile = vi.fn().mockImplementationOnce(
+      () => new Promise<void>((r) => { resolveCreate = r; }),
+    );
+    const setMemoryPinned = vi.fn().mockImplementationOnce(
+      () => new Promise<void>((r) => { resolvePin = r; }),
+    );
+    const mockClient = {
+      listMemoryFiles: vi.fn().mockResolvedValue([
+        { name: "note.md", category: "PROFILE", content: "hi", pinned: false },
+      ]),
+      listPresets: vi.fn().mockResolvedValue([]),
+      writeMemoryFile,
+      setMemoryPinned,
+      listAutomations: vi.fn().mockResolvedValue([
+        { id: "t1", title: "任务A", anchorType: "GLOBAL", anchorId: "", enabled: true, execution: "SESSION_WAKE", triggers: [] },
+        { id: "t2", title: "任务B", anchorType: "GLOBAL", anchorId: "", enabled: true, execution: "SESSION_WAKE", triggers: [] },
+      ]),
+      runAutomation: vi.fn(),
+    } as unknown as MioBackendClient;
+    useNodeStore.setState({ client: mockClient, activeNodeId: "local", status: "connected" });
+
+    const onStatus = vi.fn();
+    const { unmount } = render(
+      <SessionMemoryTab workspaceId="ws-1" workspaceName="工作区" onStatus={onStatus} />,
+    );
+    await screen.findByText("note.md");
+    fireEvent.click(screen.getByRole("button", { name: /新建记忆/ }));
+    fireEvent.change(screen.getByPlaceholderText(/project-notes/), { target: { value: "new.md" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建" }));
+    expect(screen.getByRole("button", { name: "创建中…" })).toBeDisabled();
+    // 并发点击常驻按钮：独立通道不得作废新建通道导致 saving 永久卡死
+    fireEvent.click(screen.getByRole("button", { name: "设为常驻" }));
+    resolvePin();
+    resolveCreate();
+    await waitFor(() => {
+      expect(onStatus).toHaveBeenCalledWith("已新建工作区记忆：new.md");
+    });
+    unmount();
+
+    // SessionAutomationTab：Task A 结束不得清空仍在运行的 Task B 状态，且卸载后不回流 onStatus
+    let resolveA!: (v: string) => void;
+    let resolveB!: (v: string) => void;
+    vi.mocked(mockClient.runAutomation)
+      .mockImplementationOnce(() => new Promise<string>((r) => { resolveA = r; }))
+      .mockImplementationOnce(() => new Promise<string>((r) => { resolveB = r; }));
+    const onAutoStatus = vi.fn();
+    const { unmount: unmountAuto } = render(<SessionAutomationTab onStatus={onAutoStatus} />);
+    await screen.findByText("任务A");
+    const runBtns = screen.getAllByRole("button", { name: "立即运行" });
+    fireEvent.click(runBtns[0]);
+    fireEvent.click(runBtns[1]);
+    resolveA("A 完成");
+    await waitFor(() => {
+      expect(onAutoStatus).toHaveBeenCalledWith("A 完成");
+      expect(screen.getAllByRole("button", { name: "运行中…" })).toHaveLength(1);
+    });
+    onAutoStatus.mockClear();
+    unmountAuto();
+    resolveB("B 完成");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onAutoStatus).not.toHaveBeenCalled();
+  });
+
+  it("ConfirmDialog 跨开合周期隔离陈旧 onConfirm，flowTapStore.refreshSnapshot 捕获并上报异常", async () => {
+    const { ConfirmDialog } = await import("@/designsystem");
+    const { useFlowTapStore } = await import("@/store/flowTapStore");
+    let rejectFirst!: (e: Error) => void;
+    let resolveSecond!: () => void;
+    const onConfirm1 = vi.fn(() => new Promise<void>((_, rej) => { rejectFirst = rej; }));
+    const onConfirm2 = vi.fn(() => new Promise<void>((res) => { resolveSecond = res; }));
+
+    const { rerender } = render(
+      <ConfirmDialog open title="删A" onConfirm={onConfirm1} onClose={vi.fn()} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "确认" }));
+    expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
+
+    // 模拟第一轮关闭并立即打开第二轮确认
+    rerender(<ConfirmDialog open={false} title="删A" onConfirm={onConfirm1} onClose={vi.fn()} />);
+    rerender(<ConfirmDialog open title="删B" onConfirm={onConfirm2} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "确认" }));
+    expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
+
+    // 第一轮陈旧 Promise 迟到报错：严禁把报错写进第二轮弹窗或提前解锁第二轮 submitting
+    rejectFirst(new Error("第一轮陈旧错误"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(screen.queryByText("第一轮陈旧错误")).toBeNull();
+    expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
+
+    resolveSecond();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "确认" })).toBeEnabled();
+    });
+
+    // flowTapStore.refreshSnapshot 失败时写入 error 而非未捕获拒绝
+    const failingClient = {
+      getFlowSnapshot: vi.fn().mockRejectedValue(new Error("snapshot 500")),
+    } as unknown as MioBackendClient;
+    await useFlowTapStore.getState().refreshSnapshot(failingClient, "s-1");
+    expect(useFlowTapStore.getState().error).toBe("snapshot 500");
+  });
+
+  it("ChatStatusStrip 切会话复位排队忙态且 useClientScope.awaitCurrent 丢弃过期通道拒绝", async () => {
+    const { ChatStatusStrip } = await import("@/features/chat/composer/ChatStatusStrip");
+    const { useClientScope } = await import("@/shared");
+    let resolveS1!: () => void;
+    let resolveS2!: () => void;
+    const onStopS1 = vi.fn(() => new Promise<void>((r) => { resolveS1 = r; }));
+    const onStopS2 = vi.fn(() => new Promise<void>((r) => { resolveS2 = r; }));
+
+    const { rerender } = render(
+      <ChatStatusStrip
+        scopeKey="node-1:s1"
+        generating
+        hasLiveParts={false}
+        liveView={null}
+        activeGoal={null}
+        todos={[]}
+        pendingQueue={[{ id: "p1", preview: "排队一" } as never]}
+        onStopAndSendPending={onStopS1}
+        onPromotePending={vi.fn().mockResolvedValue(undefined)}
+        onDeletePending={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /我的待发/ }));
+    fireEvent.click(screen.getByRole("button", { name: "打断直发" }));
+    expect(screen.getByRole("button", { name: "打断直发" })).toBeDisabled();
+
+    // 切到会话 s2：旧会话 s1 在途操作不锁死 s2，且 s1 迟到结束不解锁 s2 进行中的操作
+    rerender(
+      <ChatStatusStrip
+        scopeKey="node-1:s2"
+        generating
+        hasLiveParts={false}
+        liveView={null}
+        activeGoal={null}
+        todos={[]}
+        pendingQueue={[{ id: "p1", preview: "新会话排队" } as never]}
+        onStopAndSendPending={onStopS2}
+        onPromotePending={vi.fn().mockResolvedValue(undefined)}
+        onDeletePending={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /我的待发/ }));
+    fireEvent.click(screen.getByRole("button", { name: "打断直发" }));
+    expect(onStopS2).toHaveBeenCalledTimes(1);
+    resolveS1();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(screen.getByRole("button", { name: "打断直发" })).toBeDisabled();
+    resolveS2();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "打断直发" })).toBeEnabled();
+    });
+
+    // useClientScope.awaitCurrent：被新通道顶替的旧拒绝静默吞掉，当前通道拒绝照常抛出
+    const captured: { scope?: ReturnType<typeof useClientScope<object>> } = {};
+    const clientObj = {};
+    function Probe() {
+      captured.scope = useClientScope(clientObj);
+      return null;
+    }
+    render(<Probe />);
+    const run1 = captured.scope!.beginChannel("load")!;
+    const run2 = captured.scope!.beginChannel("load")!;
+    const staleRes = await run1.awaitCurrent(Promise.reject(new Error("stale load failed")));
+    expect(staleRes.ok).toBe(false);
+    await expect(run2.awaitCurrent(Promise.reject(new Error("active load failed")))).rejects.toThrow(
+      "active load failed",
     );
   });
 });

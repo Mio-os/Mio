@@ -1,4 +1,5 @@
 import { FRAME_OUTER_RADIUS_PX, TOP_BAR_HEIGHT_PX } from "./layers";
+import { buildStyleKitCssRule, isSafeStyleKitCssValue } from "./styleKitCssCompiler";
 import {
   BUILTIN_SURFACE_RECIPES,
   type BuiltinSurfacePackId,
@@ -7,13 +8,17 @@ import {
   type SurfaceSlot,
 } from "./surfaceEngine";
 
+export { buildStyleKitCssRule, isSafeStyleKitCssValue };
+
 /**
  * 桌面端全局界面骨相（StyleKit）唯一注册表（三层正交架构第 1 层：骨相 × 面料 × 色彩）：
  * 骨相负责窗口外壳形态、圆角刻度、动效物理参数与 9 个表面槽位的空间光影拓扑（浮空层级 + 透光权限）；
  * 严禁在此混入色彩值、光学模糊/颗粒配方或 `shell/` 实现组件（保持 `designsystem/` 零逆向依赖）。
  */
 
-export type StyleKitId = "mio_fluid" | "mio_neumorphism" | "mio_liquid_glass";
+export type BuiltinStyleKitId = "mio_fluid" | "mio_neumorphism" | "mio_liquid_glass";
+/** 开放式 UI 风格标识：保留内置字面量类型提示，同时支持运行期动态注册/用户导入的自定义风格包 ID。 */
+export type StyleKitId = BuiltinStyleKitId | (string & {});
 export type ShellVariant = "folder_frame" | "monolith_slab" | "floating_islands";
 export type SlotElevation = "none" | "inset" | "subtle" | "card" | "float" | "pill";
 export type SlotTranslucency = "full" | "opaque";
@@ -129,11 +134,13 @@ export interface StyleKitDefinition {
   motion: StyleKitMotion;
   surfaceCapabilities: StyleKitSurfaceCapabilities;
   slotTopology: Record<SurfaceSlot, SlotTopology>;
+  /** 可选声明式控件 CPU 引脚覆盖表（供无静态 CSS 文件的用户自定义/导入 StyleKit 直接投射控件引脚）。 */
+  controlPins?: Readonly<Record<`--mio-${string}`, string>>;
 }
 
-export const DEFAULT_STYLE_KIT_ID: StyleKitId = "mio_fluid";
+export const DEFAULT_STYLE_KIT_ID: BuiltinStyleKitId = "mio_fluid";
 
-export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
+export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
   mio_fluid: {
     id: "mio_fluid",
     label: "Mio 流体画框",
@@ -411,13 +418,119 @@ export const STYLE_KITS: Record<StyleKitId, StyleKitDefinition> = {
 
 export const STYLE_KIT_LIST: readonly StyleKitDefinition[] = Object.values(STYLE_KITS);
 
-export function isStyleKitId(value: string | null | undefined): value is StyleKitId {
-  return typeof value === "string" && value in STYLE_KITS;
+const CUSTOM_STYLE_KITS = new Map<string, StyleKitDefinition>();
+const DYNAMIC_STYLE_ELEMENT_ID = "mio-dynamic-style-kits";
+
+export interface StyleKitRegistryEvent {
+  type: "register" | "unregister";
+  id: string;
 }
 
-export function resolveStyleKit(id: string | null | undefined): StyleKitDefinition {
-  if (isStyleKitId(id)) return STYLE_KITS[id];
+type StyleKitRegistryListener = (event: StyleKitRegistryEvent) => void;
+const STYLE_KIT_REGISTRY_LISTENERS = new Set<StyleKitRegistryListener>();
+let cachedAllStyleKits: readonly StyleKitDefinition[] = STYLE_KIT_LIST;
+
+function rebuildAllStyleKitsSnapshot(): void {
+  cachedAllStyleKits =
+    CUSTOM_STYLE_KITS.size === 0
+      ? STYLE_KIT_LIST
+      : Object.freeze([...STYLE_KIT_LIST, ...CUSTOM_STYLE_KITS.values()]);
+}
+
+export function subscribeStyleKitRegistry(listener: StyleKitRegistryListener): () => void {
+  STYLE_KIT_REGISTRY_LISTENERS.add(listener);
+  return () => {
+    STYLE_KIT_REGISTRY_LISTENERS.delete(listener);
+  };
+}
+
+function notifyStyleKitRegistry(event: StyleKitRegistryEvent): void {
+  for (const listener of STYLE_KIT_REGISTRY_LISTENERS) {
+    try {
+      listener(event);
+    } catch {
+      // 单个订阅方异常不得阻断其余视图同步
+    }
+  }
+}
+
+export function isBuiltinStyleKitId(value: string | null | undefined): value is BuiltinStyleKitId {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(STYLE_KITS, value);
+}
+
+export function isStyleKitId(value: string | null | undefined): value is StyleKitId {
+  return (
+    typeof value === "string" &&
+    (isBuiltinStyleKitId(value) || CUSTOM_STYLE_KITS.has(value))
+  );
+}
+
+export function getAllStyleKits(): readonly StyleKitDefinition[] {
+  return cachedAllStyleKits;
+}
+
+export function resolveStyleKit(
+  id: string | null | undefined,
+  extraKits?: readonly StyleKitDefinition[],
+): StyleKitDefinition {
+  if (typeof id === "string" && id) {
+    if (isBuiltinStyleKitId(id)) return STYLE_KITS[id];
+    const registered = CUSTOM_STYLE_KITS.get(id);
+    if (registered) return registered;
+    const extra = extraKits?.find((k) => k.id === id);
+    if (extra) return extra;
+  }
   return STYLE_KITS[DEFAULT_STYLE_KIT_ID];
+}
+
+function syncDynamicStyleKitSheet(transientKit?: StyleKitDefinition) {
+  if (typeof document === "undefined" || !document.head) return;
+  const rules: string[] = [];
+  for (const kit of CUSTOM_STYLE_KITS.values()) {
+    rules.push(buildStyleKitCssRule(kit));
+  }
+  if (
+    transientKit &&
+    !isBuiltinStyleKitId(transientKit.id) &&
+    !CUSTOM_STYLE_KITS.has(transientKit.id)
+  ) {
+    rules.push(buildStyleKitCssRule(transientKit));
+  }
+  const existing = document.getElementById(DYNAMIC_STYLE_ELEMENT_ID) as HTMLStyleElement | null;
+  if (rules.length === 0) {
+    existing?.remove();
+    return;
+  }
+  const el = existing ?? document.createElement("style");
+  if (!existing) {
+    el.id = DYNAMIC_STYLE_ELEMENT_ID;
+    document.head.appendChild(el);
+  }
+  const cssText = rules.join("\n\n");
+  if (el.textContent !== cssText) {
+    el.textContent = cssText;
+  }
+}
+
+/** 运行期动态注册自定义/用户导入的 `StyleKitDefinition`（无需新建静态 `kits/<id>.css` 文件即可整站生效）。 */
+export function registerStyleKit(kit: StyleKitDefinition): void {
+  const id = typeof kit.id === "string" ? kit.id.trim() : "";
+  if (!id || isBuiltinStyleKitId(id) || /[\x00-\x1f\x7f]/.test(id)) return;
+  const normalized = id === kit.id ? kit : { ...kit, id };
+  CUSTOM_STYLE_KITS.set(id, normalized);
+  rebuildAllStyleKitsSnapshot();
+  syncDynamicStyleKitSheet();
+  notifyStyleKitRegistry({ type: "register", id });
+}
+
+export function unregisterStyleKit(id: string): void {
+  if (!CUSTOM_STYLE_KITS.delete(id)) return;
+  rebuildAllStyleKitsSnapshot();
+  syncDynamicStyleKitSheet();
+  if (typeof document !== "undefined" && document.documentElement.dataset.styleKit === id) {
+    applyStyleKitToDocument(STYLE_KITS[DEFAULT_STYLE_KIT_ID]);
+  }
+  notifyStyleKitRegistry({ type: "unregister", id });
 }
 
 /** 获取指定 UI 风格的出厂默认表面材质配方。 */
@@ -428,11 +541,15 @@ export function defaultSurfaceRecipeForStyleKit(kit: StyleKitDefinition): Surfac
 
 /**
  * 切换当前激活 UI 风格：
- * 内置风格的 G1~G7 几何与动效槽位全部由 `kits/<style-kit>.css` 通过 `:root[data-style-kit="..."]` 原生级联接管，
- * 此处仅切换 DOM 属性（零闪烁、零主线程批量写 style），新增风格时只增补 CSS 槽位文件即可整站生效。
+ * - 内置风格的 G1~G7 几何与动效槽位由 `kits/<style-kit>.css` 通过 `:root[data-style-kit="..."]` 原生级联接管；
+ * - 动态注册或合成的用户自定义风格自动向 `<head>` 注入同等优先级的 `:root[data-style-kit="..."]` 规则表，
+ *   始终保持 `documentElement.style` 零内联覆写污染。
  */
 export function applyStyleKitToDocument(kit: StyleKitDefinition) {
   const root = document.documentElement;
+  if (!isBuiltinStyleKitId(kit.id)) {
+    syncDynamicStyleKitSheet(kit);
+  }
   root.dataset.styleKit = kit.id;
   root.dataset.shellVariant = kit.shellVariant;
   root.dataset.groupCard = kit.groupCardVariant;

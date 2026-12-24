@@ -65,6 +65,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
 
   function selectServer(s: McpServer, snap?: McpRuntimeSnapshot) {
     scope.invalidateChannel("probe");
+    setCheckingId(null);
     setDraft({ ...s });
     setArgsDraft(formatStdioArgs(s.args ?? []));
     setDetailTab("config");
@@ -174,6 +175,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         prevSavedIdRef.current = draftRef.current.id;
       }
       scope.invalidateChannel("probe");
+      setCheckingId(null);
       setDraft({
         id: `mcp-${Date.now()}`,
         name: "",
@@ -366,6 +368,8 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                 const run = scope.begin();
                 if (!run) return;
                 setRefreshingAll(true);
+                setError(null);
+                setNotice(null);
                 const enabledIds = servers.filter((s) => s.enabled).map((s) => s.id);
                 void run.client
                   .refreshMcpCatalog(enabledIds)

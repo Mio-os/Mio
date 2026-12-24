@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -56,61 +57,72 @@ private const val MAX_COMFY_IMAGE_BYTES = 20 * 1024 * 1024
 private const val COMFY_ARGS_TAG = "ComfyArguments"
 
 @Composable
-fun ComfyArguments(graph: ComfyWorkflow, values: Map<String, String>, update: (String, String) -> Unit) {
+fun ComfyArguments(
+    graph: ComfyWorkflow,
+    values: Map<String, String>,
+    update: (String, String) -> Unit,
+    inlineChoiceExpand: Boolean = false,
+) {
     val media = koinInject<MioApi>().media.library
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf("") }
-    for (p in graph.parameters.filterNot { it.key == "prompt" && it.type == "string" }) key(p.key) {
-        val value = values[p.key] ?: p.default?.toString()?.trim('"').orEmpty()
-        val label = p.description.ifBlank { p.key }
-        when {
-            p.type == "image" -> {
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                    if (uri != null) scope.launch {
-                        try {
-                            val bytes = withContext(Dispatchers.IO) {
-                                requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
-                                    readStreamBounded(stream, MAX_COMFY_IMAGE_BYTES, "图片体积超过 20 MB 上限")
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+    ) {
+        for (p in graph.parameters.filterNot { it.key == "prompt" && it.type == "string" }) key(p.key) {
+            val value = values[p.key] ?: p.default?.toString()?.trim('"').orEmpty()
+            val label = p.description.ifBlank { p.key }
+            when {
+                p.type == "image" -> {
+                    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                        if (uri != null) scope.launch {
+                            try {
+                                val bytes = withContext(Dispatchers.IO) {
+                                    requireNotNull(context.contentResolver.openInputStream(uri)).use { stream ->
+                                        readStreamBounded(stream, MAX_COMFY_IMAGE_BYTES, "图片体积超过 20 MB 上限")
+                                    }
                                 }
+                                val ref = withContext(Dispatchers.IO) {
+                                    media.importImage(
+                                        ImageBytes { out -> out.write(bytes) },
+                                        label,
+                                    )
+                                }
+                                update(p.key, ref)
+                                error = ""
+                            } catch (cancel: CancellationException) {
+                                throw cancel
+                            } catch (e: Exception) {
+                                MineLog.w(COMFY_ARGS_TAG, "读取 Comfy 参数图片失败: key=${p.key}", e)
+                                error = e.message?.takeIf { it.isNotBlank() } ?: "无法读取图片"
                             }
-                            val ref = withContext(Dispatchers.IO) {
-                                media.importImage(
-                                    ImageBytes { out -> out.write(bytes) },
-                                    label,
-                                )
-                            }
-                            update(p.key, ref)
-                            error = ""
-                        } catch (cancel: CancellationException) {
-                            throw cancel
-                        } catch (e: Exception) {
-                            MineLog.w(COMFY_ARGS_TAG, "读取 Comfy 参数图片失败: key=${p.key}", e)
-                            error = e.message?.takeIf { it.isNotBlank() } ?: "无法读取图片"
                         }
                     }
+                    ImageArgumentRow(label = label, selected = value.isNotBlank(), onPick = { picker.launch("image/*") })
                 }
-                ImageArgumentRow(label = label, selected = value.isNotBlank(), onPick = { picker.launch("image/*") })
+                p.type == "boolean" -> Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(label, style = MaterialTheme.typography.bodyMedium)
+                    MioSwitch(checked = value.toBoolean(), onCheckedChange = { update(p.key, it.toString()) })
+                }
+                p.choices.isNotEmpty() -> ComfyChoiceField(
+                    label = label,
+                    value = value,
+                    choices = p.choices,
+                    inlineExpand = inlineChoiceExpand,
+                    onSelect = { update(p.key, it) },
+                )
+                else -> EditorTextField(label = label, value = value, onValueChange = { update(p.key, it) })
             }
-            p.type == "boolean" -> Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(label, style = MaterialTheme.typography.bodyMedium)
-                MioSwitch(checked = value.toBoolean(), onCheckedChange = { update(p.key, it.toString()) })
-            }
-            p.choices.isNotEmpty() -> ComfyChoiceField(
-                label = label,
-                value = value,
-                choices = p.choices,
-                onSelect = { update(p.key, it) },
-            )
-            else -> EditorTextField(label = label, value = value, onValueChange = { update(p.key, it) })
         }
-    }
-    if (error.isNotBlank()) {
-        Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
+        if (error.isNotBlank()) {
+            Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.danger)
+        }
     }
 }
 

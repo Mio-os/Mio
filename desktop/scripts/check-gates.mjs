@@ -23,16 +23,17 @@ export const BARE_VAR_FONT_SIZE_RE =
 const RAW_SLOT_CLASS_RE = /(?<!var\(--)\bmio-slot-(?:panel|card|float|inset|assistant-bubble|user-bubble|pill|thinking|code-block)\b/;
 const WHOLE_STORE_RE = /\buse[A-Z][A-Za-z]+Store\s*\(\s*\)/;
 const HARDCODED_ASSET_PATH_RE = /["'`]\/(?:icons|pet_packs)\//;
-const SILENT_CATCH_RE = /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}/;
+const SILENT_CATCH_RE =
+  /\bcatch\s*(?:\([^)]*\))?\s*\{\s*\}|\.catch\s*\(\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*(?:\{\s*\}|undefined)\s*\)/;
 const RAW_STORAGE_RE = /\b(?:localStorage|sessionStorage)\./;
 const NUMBER_SNAPBACK_RE = /\b(?:Number|parseInt|parseFloat)\s*\([^)]*\.value[^)]*\)\s*\|\|/;
 const RAW_MODEL_OPTION_MAP_RE =
   /\b(?:chatModels|imageModels|embeddingModels|rerankModels|modelList)\.map\s*\([^)]*\)\s*=>[\s\S]{0,120}<option\b/;
 const SELECTED_CSS_ACCENT_BG_RE =
   /\.mio-(?:select-option-selected|option-row-selected|choice-chip-selected|select-inline-open)\s*\{[^}]*background(?:-color)?\s*:[^;]*--mio-accent-soft/i;
-// 23. 禁止在 TSX 中裸写全局风格槽位对应的字面量像素/rem（G1 字号、G2 圆角、G3 间距含负边距与逻辑方向、G4/G5 标准控件高与 size、G6 固定弹层宽 360~999px、裸 safe-area 像素）
+// 23. 禁止在 TSX 中裸写全局风格槽位对应的字面量像素/rem 或 Tailwind 内置固定字号/圆角刻度（G1 字号、G2 圆角、G3 间距含负边距与逻辑方向、G4/G5 标准控件高与 size、G6 固定弹层宽 360~999px、裸 safe-area 像素）
 export const HARDCODED_TSX_SIZE_RE =
-  /(?<![\w-])(?:(?:sm|md|lg|xl|2xl|hover|focus|focus-visible|active|disabled|dark|group-hover|peer-hover|before|after):)*(?:text-\[(?:length:)?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|rounded(?:-[trblse]{1,2})?-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|size-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|(?:h|min-h)-\[(?:28|32|36|40|44)px\]|(?:w|max-w)-\[(?:3[6-9]\d|[4-9]\d\d)px\])|max\(\s*(?:\d+(?:\.\d+)?|\.\d+)px\s*,\s*env\(safe-area-inset-/;
+  /(?<![\w-])(?:(?:sm|md|lg|xl|2xl|hover|focus|focus-visible|active|disabled|dark|group-hover|peer-hover|before|after):)*(?:text-\[(?:length:)?(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|text-(?:xs|sm|base|lg|xl|2xl|3xl|4xl)(?![\w-])|rounded(?:-[trblse]{1,2})?-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|rounded(?:-[trblse]{1,2})?-(?:xs|sm|md|lg|xl|2xl|3xl)(?![\w-])|-?(?:p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|space-x|space-y)-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|size-\[(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\]|(?:h|min-h)-\[(?:28|32|36|40|44)px\]|(?:w|max-w)-\[(?:3[6-9]\d|[4-9]\d\d)px\])|max\(\s*(?:\d+(?:\.\d+)?|\.\d+)px\s*,\s*env\(safe-area-inset-/;
 // 23b. 禁止在非 Token/非风格套件 CSS 规则属性中直接裸写非零尺寸 px/rem（仅允许写在 `--mio-*:` 全局槽位或 `--_*:` 组件私有变量声明内，且禁止 var() 回退值夹带像素）
 const CSS_LAYOUT_SIZE_PROP_NAME_RE =
   /^(?:width|min-width|max-width|inline-size|min-inline-size|max-inline-size|height|min-height|max-height|block-size|min-block-size|max-block-size|padding(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|margin(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?|(?:row-|column-)?gap|font-size|border(?:-(?:top|bottom)-(?:left|right))?-radius|border(?:-(?:top|right|bottom|left))?(?:-width)?|outline(?:-width|-offset)?|top|right|bottom|left|inset(?:-(?:inline|block)(?:-(?:start|end))?)?)$/i;
@@ -40,27 +41,91 @@ const CSS_NONZERO_LENGTH_RE =
   /(?<![\w.])(?!0+(?:\.0+)?(?:px|rem)\b)(?:\d+(?:\.\d+)?|\.(?!0+(?:px|rem)\b)\d+)(?:px|rem)\b/i;
 
 // 24. CPU 风格插槽守门：
-//     - designsystem/theme/ 之外严禁硬编码具体风格 ID 或基底材质判断（一律走 suspendsWallpaper / shellVariant / CSS 引脚）；
-//     - kits/*.css 严禁侵入具体控件选择器（必须纯声明式 --mio-* 引脚表）；
-//     - surfaces.css 严禁按具体 data-style-kit 分支（一律走 data-canvas-theme / data-surface-canvas 能力属性）。
+//     - designsystem/theme/ 之外严禁硬编码具体风格 ID、基底材质判断或专有光学类名/变量（一律走 suspendsWallpaper / shellVariant / <Surface> / 通用 --mio-* 引脚）；
+//     - kits/*.css 严禁包含任何非 `:root` / `:root[data-style-kit="..."]` 选择器（必须 100% 纯声明式 --mio-* 引脚表）；
+//     - surfaces.css 严禁按具体 data-style-kit 分支（一律走 data-canvas-theme / data-surface-canvas / data-group-card / data-corner-curve 能力属性）。
 const DESKTOP_STYLE_SOCKET_TS_RE =
-  /["'](?:mio_neumorphism|mio_liquid_glass|mio_fluid)["']|\bbaseKind\s*(?:===|!==|==|!=)\s*["'](?:monolith|liquid_glass)["']/g;
-const KIT_CSS_COMPONENT_OVERRIDE_RE =
-  /:root\[data-style-kit="[^"]+"\]\s+\.mio-(?:btn-|field|select-field|number-field|tactile-switch|segmented-|choice-chip|win-btn|modal-surface)/;
+  /["'](?:mio_neumorphism|mio_liquid_glass|mio_fluid)["']|\bbaseKind\s*(?:===|!==|==|!=)\s*["'](?:solid|grain|glass|monolith|liquid_glass)["']|--mio-(?:neu|lg)-[a-z0-9-]+|\bmio-(?:neu|lg)-[a-z0-9-]+/g;
+const KIT_PURE_ROOT_SELECTOR_RE = /^:root(?:\[data-style-kit=["'][^"']+["']\])?$/;
 const SURFACES_CSS_KIT_LEAK_RE = /:root\[data-style-kit=/;
 
+function findNonRootKitCssSelectors(cleanCss) {
+  const bad = [];
+  let token = "";
+  let parenDepth = 0;
+  let braceDepth = 0;
+  let quote = "";
+  for (let i = 0; i < cleanCss.length; i++) {
+    const ch = cleanCss[i];
+    if (quote) {
+      token += ch;
+      if (ch === "\\" && i + 1 < cleanCss.length) token += cleanCss[++i];
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      token += ch;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth++;
+      token += ch;
+      continue;
+    }
+    if (ch === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      token += ch;
+      continue;
+    }
+    if (parenDepth === 0 && ch === "{") {
+      const header = token.trim();
+      if (braceDepth === 0) {
+        const parts = header.split(",").map((s) => s.trim()).filter(Boolean);
+        if (parts.length === 0 || !parts.every((p) => KIT_PURE_ROOT_SELECTOR_RE.test(p))) {
+          bad.push(header);
+        }
+      } else {
+        bad.push(header || "<nested rule>");
+      }
+      braceDepth++;
+      token = "";
+      continue;
+    }
+    if (parenDepth === 0 && ch === "}") {
+      braceDepth = Math.max(0, braceDepth - 1);
+      token = "";
+      continue;
+    }
+    if (ch === ";" && parenDepth === 0) {
+      token = "";
+      continue;
+    }
+    token += ch;
+  }
+  return bad;
+}
+
 export function findDesktopStyleSocketLeaks(rel, rawText) {
-  const code = stripComments(rawText);
   const hits = [];
   if (rel.endsWith(".css")) {
-    if (rel.startsWith("designsystem/theme/kits/") && KIT_CSS_COMPONENT_OVERRIDE_RE.test(code)) {
-      hits.push(`${rel} (kit CSS overrides concrete control selector instead of --mio-* pin)`);
+    const cleanCss = stripCssBlockComments(rawText);
+    if (rel.startsWith("designsystem/theme/kits/")) {
+      for (const sel of findNonRootKitCssSelectors(cleanCss)) {
+        hits.push(`${rel} (kit CSS contains non-root selector "${sel}" instead of pure --mio-* pin table)`);
+      }
     }
-    if (rel === "designsystem/theme/surfaces.css" && SURFACES_CSS_KIT_LEAK_RE.test(code)) {
+    if (rel === "designsystem/theme/surfaces.css" && SURFACES_CSS_KIT_LEAK_RE.test(cleanCss)) {
       hits.push(`${rel} (uses data-style-kit instead of capability attribute data-canvas-theme)`);
+    }
+    if (!rel.startsWith("designsystem/theme/")) {
+      for (const m of cleanCss.matchAll(DESKTOP_STYLE_SOCKET_TS_RE)) {
+        hits.push(`${rel} (${m[0]})`);
+      }
     }
     return hits;
   }
+  const code = stripComments(rawText);
   if (!rel.startsWith("designsystem/theme/") && rel !== "designsystem/index.ts") {
     for (const m of code.matchAll(DESKTOP_STYLE_SOCKET_TS_RE)) {
       hits.push(`${rel} (${m[0]})`);
@@ -268,6 +333,7 @@ const results = {
   selectionMenuLeaks: [],
   hardcodedSizeLeaks: [],
   styleSocketLeaks: [],
+  rawImgLeaks: [],
 };
 
 /**
@@ -501,8 +567,8 @@ function walk(dir) {
     if (!rel.startsWith("designsystem/assets/") && HARDCODED_ASSET_PATH_RE.test(code)) {
       results.assetPathLeaks.push(rel);
     }
-    // 18. api/ 与 store/ 禁止无原因注释且无处理的裸空 catch {} 静默吞错
-    if ((rel.startsWith("api/") || rel.startsWith("store/")) && SILENT_CATCH_RE.test(text)) {
+    // 18. 全仓禁止无原因注释且无处理的裸空 catch {} 或 .catch(() => {}) / .catch(() => undefined) 静默吞错
+    if (SILENT_CATCH_RE.test(text)) {
       results.silentCatchLeaks.push(rel);
     }
     // 20. 全仓统一走 store/safeStorage.ts，禁止在 src/ 任意文件裸调 localStorage/sessionStorage（防隐私模式与配额满崩壳）
@@ -529,6 +595,14 @@ function walk(dir) {
     }
     // 24a. CPU 风格插槽守门：外部模块禁止硬编码具体风格 ID 或 baseKind 材质分支
     results.styleSocketLeaks.push(...findDesktopStyleSocketLeaks(rel, text));
+    // 25. 全仓动态与图标图像统一走 `<ImageWithFallback>`（仅 `ImageWithFallback.tsx` 原语内部允许承载原生 `<img>`）
+    if (
+      entry.name.endsWith(".tsx") &&
+      rel !== "designsystem/components/ImageWithFallback.tsx" &&
+      /<img\b/.test(code)
+    ) {
+      results.rawImgLeaks.push(rel);
+    }
   }
 }
 
@@ -546,5 +620,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 24 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 25 DESKTOP ARCHITECTURE GATES PASSED");
 }

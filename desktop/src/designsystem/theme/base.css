@@ -39,7 +39,7 @@ pre,
   color: inherit;
 }
 
-/* 桌面端按钮焦点收口：彻底接管 WebView2 原生粗黑框，仅 Tab 键盘导航显示柔和主题光环 */
+/* 桌面端按钮与表单控件焦点收口：彻底接管 WebView2 原生粗黑框，仅 Tab 键盘导航显示柔和主题光环 */
 button:focus,
 button:focus-visible,
 [role="button"]:focus,
@@ -49,7 +49,11 @@ a:focus-visible,
 summary:focus,
 summary:focus-visible,
 [tabindex]:focus,
-[tabindex]:focus-visible {
+[tabindex]:focus-visible,
+.mio-slider:focus,
+.mio-slider:focus-visible,
+input[type="checkbox"]:focus,
+input[type="checkbox"]:focus-visible {
   outline: none;
 }
 
@@ -57,7 +61,9 @@ summary:focus-visible,
 :root[data-keyboard-nav="true"] [role="button"]:focus-visible,
 :root[data-keyboard-nav="true"] a:focus-visible,
 :root[data-keyboard-nav="true"] summary:focus-visible,
-:root[data-keyboard-nav="true"] [tabindex]:focus-visible {
+:root[data-keyboard-nav="true"] [tabindex]:focus-visible,
+:root[data-keyboard-nav="true"] .mio-slider:focus-visible,
+:root[data-keyboard-nav="true"] input[type="checkbox"]:focus-visible {
   --_focus-ring-w: 1.5px;
   outline: var(--_focus-ring-w) solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
   outline-offset: var(--mio-space-2xs);

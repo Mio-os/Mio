@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ThinkingLevelItem } from "@/api/types";
 import {
   AppIcons,
@@ -32,7 +32,7 @@ interface SessionConfigModalProps {
   modelName?: string;
   thinkingLevels?: ThinkingLevelItem[];
   thinkingIndex?: number;
-  onChangeThinking?: (index: number) => void;
+  onChangeThinking?: (index: number) => Promise<boolean> | void;
 }
 
 /**
@@ -61,19 +61,39 @@ export function SessionConfigModal({
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [promoting, setPromoting] = useState(false);
+  const modalOpSeqRef = useRef(0);
   const wsKey = (workspaceId || activeWorkspaceId || "default").trim() || "default";
   const draftOverrideCount = Object.keys(draftConfigByWorkspace[wsKey] ?? {}).length;
 
   useEffect(() => {
+    modalOpSeqRef.current += 1;
+    clientScope.invalidateChannel("modalOp");
     setNotice(null);
     setError(null);
     setResetting(false);
     setPromoting(false);
-  }, [openTab, client]);
+    return () => {
+      modalOpSeqRef.current += 1;
+      clientScope.invalidateChannel("modalOp");
+    };
+  }, [openTab, client, clientScope]);
 
   function handleStatus(n: string | null, e?: string | null) {
     setNotice(n);
     setError(e ?? null);
+  }
+
+  async function handleSelectThinking(idx: number) {
+    if (!onChangeThinking) return;
+    const seq = ++modalOpSeqRef.current;
+    const scope = clientScope.beginChannel("modalOp");
+    setError(null);
+    const result = await onChangeThinking(idx);
+    if (modalOpSeqRef.current !== seq) return;
+    if (scope && !scope.isCurrent()) return;
+    if (result === false) {
+      setError(useChatStore.getState().bannerError || "更新思考档位失败");
+    }
   }
 
   async function handleResetDefault() {
@@ -84,9 +104,14 @@ export function SessionConfigModal({
       setNotice("已恢复当前工作区默认配置");
       return;
     }
-    const scope = clientScope.begin();
-    if (!scope) return;
+    const scope = clientScope.beginChannel("modalOp");
+    if (!scope) {
+      setNotice(null);
+      setError("当前未连接到服务器节点，无法恢复工作区默认配置");
+      return;
+    }
     setResetting(true);
+    setNotice(null);
     setError(null);
     try {
       const res = await resetSessionConfig(scope.client);
@@ -101,9 +126,14 @@ export function SessionConfigModal({
 
   async function handlePromoteWorkspaceDefault() {
     if (activeSessionId || promoting || draftOverrideCount === 0) return;
-    const scope = clientScope.begin();
-    if (!scope) return;
+    const scope = clientScope.beginChannel("modalOp");
+    if (!scope) {
+      setNotice(null);
+      setError("当前未连接到服务器节点，无法设为工作区默认");
+      return;
+    }
     setPromoting(true);
+    setNotice(null);
     setError(null);
     try {
       const ok = await promoteDraftToWorkspaceDefault(scope.client);
@@ -189,6 +219,7 @@ export function SessionConfigModal({
 
           {openTab === "thinking" ? (
             <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+              <StatusBanner error={error} notice={notice} onDismiss={() => handleStatus(null, null)} />
               {modelName && (
                 <div className="flex items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
                   <span className="shrink-0">当前模型</span>
@@ -198,7 +229,7 @@ export function SessionConfigModal({
               <ThinkingLevelSelector
                 levels={thinkingLevels}
                 selectedIndex={thinkingIndex}
-                onSelect={(idx) => onChangeThinking?.(idx)}
+                onSelect={(idx) => void handleSelectThinking(idx)}
               />
               <div className="flex justify-end">
                 <Button
@@ -211,7 +242,7 @@ export function SessionConfigModal({
             </div>
           ) : (
             <div className="mio-scroll-reserved flex min-h-0 flex-1 flex-col gap-4 py-4 pl-5 pr-mio-lg">
-              <StatusBanner error={error} notice={notice} />
+              <StatusBanner error={error} notice={notice} onDismiss={() => handleStatus(null, null)} />
               {openTab === "tools" && <SessionToolsTab onStatus={handleStatus} />}
               {openTab === "binding" && <SessionBindingTab onStatus={handleStatus} />}
               {openTab === "compress" && <SessionCompressTab onStatus={handleStatus} />}

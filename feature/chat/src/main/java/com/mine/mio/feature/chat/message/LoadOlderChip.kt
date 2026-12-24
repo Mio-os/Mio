@@ -37,10 +37,11 @@ private val chipElevation = 3.dp
 internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         // 填充归 surface 收口（surfaceVariant@0.92）；tonalElevation 对显式色本就无效，原样保留
+        val pillShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(chipCorner)
         Surface(
-            shape = RoundedCornerShape(chipCorner),
+            shape = pillShape,
             color = Color.Transparent,
-            modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null), RoundedCornerShape(chipCorner)),
+            modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null), pillShape),
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             tonalElevation = chipElevation,
         ) {

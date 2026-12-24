@@ -41,9 +41,11 @@ import {
   runSelectSession,
   runSelectThinkingLevel,
   runStopCurrent,
+  runStopSession,
 } from "./chatSessionActions";
 import {
   bumpConfigNodeEpoch,
+  findActiveSession,
   resolveEffectivePermission,
   resolveEffectiveSessionConfig,
   runAnswerQuestion,
@@ -76,7 +78,12 @@ export {
   resolveEffectiveModelId,
   resolveThinkingConfig,
 } from "./chatModelHelpers";
-export { resolveBannerRetryMessageId, resolveEffectivePermission, resolveEffectiveSessionConfig };
+export {
+  findActiveSession,
+  resolveBannerRetryMessageId,
+  resolveEffectivePermission,
+  resolveEffectiveSessionConfig,
+};
 export type { BannerErrorRetry, ChatState, LiveReplyOverlay };
 
 let chatEpoch = 0;
@@ -208,6 +215,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     deletePending: (client, pendingId) => runDeletePending(set, get, client, pendingId),
 
     stopCurrent: (client) => runStopCurrent(actionCtx, client),
+    stopSession: (client, sessionId) => runStopSession(actionCtx, client, sessionId),
 
     branchSession: (client, sessionId) => runBranchSession(set, get, client, sessionId),
     editMessage: (client, messageId, text) => runEditMessage(set, get, client, messageId, text),

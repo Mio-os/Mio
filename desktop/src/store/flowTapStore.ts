@@ -351,8 +351,19 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
     async refreshSnapshot(client, sessionId) {
       const guard = captureEpoch(() => flowEpoch);
       const targetSessionId = get().scope === "session" ? sessionId : null;
-      const snap = await client.getFlowSnapshot(targetSessionId);
-      if (snap) guard.apply(() => ingestSnapshot(snap));
+      try {
+        const snap = await client.getFlowSnapshot(targetSessionId);
+        if (snap) {
+          guard.apply(() => {
+            set({ error: null });
+            ingestSnapshot(snap);
+          });
+        }
+      } catch (err) {
+        guard.apply(() =>
+          set({ error: err instanceof Error ? err.message : String(err) }),
+        );
+      }
     },
 
     clearTrails() {

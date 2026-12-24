@@ -128,9 +128,9 @@ private fun HomeNodeBadge(
     val dotColor = if (isRemote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
     Row(
         modifier = Modifier
-            .clip(CircleShape)
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null), CircleShape)
             .border(nodeBadgeBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+            .clip(CircleShape)
             .padding(horizontal = nodeBadgePadH, vertical = nodeBadgePadV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(nodeBadgeGap),
@@ -154,7 +154,7 @@ private fun HomeNodeBadge(
 
 @Composable
 private fun HomeLoadingSkeleton() {
-    val shape = RoundedCornerShape(skeletonCorner)
+    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(skeletonCorner)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(skeletonGap),

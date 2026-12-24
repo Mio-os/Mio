@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AutomationTask, AutomationTrigger } from "@/api/configTypes";
 import {
   AppIcons,
@@ -49,19 +49,33 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
   const activeSessionId = useChatStore((s) => s.activeSessionId);
   const [tasks, setTasks] = useState<AutomationTask[]>([]);
   const [loading, setLoading] = useState(true);
-  const [runningId, setRunningId] = useState<string | null>(null);
+  const [runningIds, setRunningIds] = useState<ReadonlySet<string>>(() => new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      scope.invalidateChannel("load");
+      scope.invalidateChannel("toggle");
+    };
+  }, [scope]);
 
   async function reload() {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const all = await run.client.listAutomations();
-    run.apply(() => setTasks(all));
+    const res = await run.awaitCurrent(run.client.listAutomations());
+    if (!res.ok) return;
+    run.apply(() => {
+      if (mountedRef.current) setTasks(res.value);
+    });
   }
 
   useEffect(() => {
     scope.invalidateChannel("load");
+    scope.invalidateChannel("toggle");
     setTasks([]);
-    setRunningId(null);
+    setRunningIds(new Set());
     const run = scope.beginChannel("load");
     if (!run) {
       setLoading(false);
@@ -71,40 +85,74 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
     run.client
       .listAutomations()
       .then((all) => {
-        run.apply(() => setTasks(all));
+        run.apply(() => {
+          if (mountedRef.current) setTasks(all);
+        });
       })
       .catch((e) => {
-        run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+        run.apply(() => {
+          if (mountedRef.current) onStatus(null, e instanceof Error ? e.message : String(e));
+        });
       })
       .finally(() => {
-        run.apply(() => setLoading(false));
+        run.apply(() => {
+          if (mountedRef.current) setLoading(false);
+        });
       });
+    return () => {
+      scope.invalidateChannel("load");
+    };
   }, [client, scope]);
 
   async function handleToggle(task: AutomationTask, enabled: boolean) {
-    const run = scope.begin();
-    if (!run) return;
+    const run = scope.beginChannel("toggle");
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法更新自动化任务状态");
+      return;
+    }
+    onStatus(null, null);
     try {
       await run.client.upsertAutomation({ ...task, enabled });
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || !mountedRef.current) return;
       await reload();
     } catch (e) {
-      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (mountedRef.current) onStatus(null, e instanceof Error ? e.message : String(e));
+      });
     }
   }
 
   async function handleRun(task: AutomationTask) {
     const run = scope.begin();
-    if (!run) return;
-    setRunningId(task.id);
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法立即运行自动化任务");
+      return;
+    }
+    setRunningIds((prev) => {
+      const next = new Set(prev);
+      next.add(task.id);
+      return next;
+    });
     onStatus(null, null);
     try {
       const msg = await run.client.runAutomation(task.id, activeSessionId ?? undefined);
-      run.apply(() => onStatus(msg || `已触发自动化任务「${task.title}」`));
+      run.apply(() => {
+        if (mountedRef.current) onStatus(msg || `已触发自动化任务「${task.title}」`);
+      });
     } catch (e) {
-      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (mountedRef.current) onStatus(null, e instanceof Error ? e.message : String(e));
+      });
     } finally {
-      run.apply(() => setRunningId(null));
+      run.apply(() => {
+        if (!mountedRef.current) return;
+        setRunningIds((prev) => {
+          if (!prev.has(task.id)) return prev;
+          const next = new Set(prev);
+          next.delete(task.id);
+          return next;
+        });
+      });
     }
   }
 
@@ -158,11 +206,11 @@ export function SessionAutomationTab({ onStatus }: SessionAutomationTabProps) {
               trailing={
                 <>
                   <Button
-                    disabled={runningId === t.id}
+                    disabled={runningIds.has(t.id)}
                     onClick={() => void handleRun(t)}
                     variant="secondary"
                   >
-                    {runningId === t.id ? "运行中…" : "立即运行"}
+                    {runningIds.has(t.id) ? "运行中…" : "立即运行"}
                   </Button>
                   {!isSystem && (
                     <TactileSwitch

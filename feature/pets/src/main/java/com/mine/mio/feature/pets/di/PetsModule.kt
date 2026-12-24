@@ -70,6 +70,7 @@ val petsModule = module {
             tasks = get(),
             profiles = api.media.voiceProfiles,
             speech = get(),
+            activeNodeId = get<com.mine.mio.core.domain.ChatSelection>().activeNodeId,
         )
     }
     single { PetRuntime(androidContext(), get(), get(), get(), get(), get(), get(), get()) }

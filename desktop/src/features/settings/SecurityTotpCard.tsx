@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   beginTotpSetup,
   disableTotp,
@@ -72,8 +72,12 @@ export function SecurityTotpCard({
   const [manageCode, setManageCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const opEpochRef = useRef(0);
 
   useEffect(() => {
+    mountedRef.current = true;
+    opEpochRef.current += 1;
     setSetupPwd("");
     setPendingSetup(null);
     setConfirmCode("");
@@ -81,60 +85,79 @@ export function SecurityTotpCard({
     setManageMode("none");
     setManagePwd("");
     setManageCode("");
+    setBusy(false);
     setErr(null);
+    return () => {
+      mountedRef.current = false;
+      opEpochRef.current += 1;
+    };
   }, [baseUrl, adminSessionToken]);
 
   async function handleBeginSetup(e: FormEvent) {
     e.preventDefault();
     if (!setupPwd) return;
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setBusy(true);
     setErr(null);
     try {
       const res = await beginTotpSetup(setupPwd, baseUrl, adminSessionToken);
+      if (!isLive()) return;
       setPendingSetup(res);
       setSetupPwd("");
       setConfirmCode("");
       showToast("二维码已生成，请使用验证器 App 扫描", "info");
     } catch (e2) {
+      if (!isLive()) return;
       if (await onAuthError?.(e2, false)) return;
+      if (!isLive()) return;
       setErr(e2 instanceof Error ? e2.message : String(e2));
     } finally {
-      setBusy(false);
+      if (isLive()) setBusy(false);
     }
   }
 
   async function handleEnable(e: FormEvent) {
     e.preventDefault();
     if (!confirmCode.trim()) return;
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setBusy(true);
     setErr(null);
     try {
       const res = await enableTotp(confirmCode.trim(), baseUrl, adminSessionToken);
+      if (!isLive()) return;
       setPendingSetup(null);
       setConfirmCode("");
       setRecoveryCodes(res.recoveryCodes);
       showToast("二步验证已开启，请立即保存 8 个应急恢复码", "success");
       await onRefresh();
     } catch (e2) {
+      if (!isLive()) return;
       if (await onAuthError?.(e2, false)) return;
+      if (!isLive()) return;
       setErr(e2 instanceof Error ? e2.message : String(e2));
     } finally {
-      setBusy(false);
+      if (isLive()) setBusy(false);
     }
   }
 
   async function handleManageSubmit(e: FormEvent) {
     e.preventDefault();
     if (!managePwd || !manageCode.trim()) return;
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setBusy(true);
     setErr(null);
     try {
       if (manageMode === "disable") {
         await disableTotp(managePwd, manageCode.trim(), baseUrl, adminSessionToken);
+        if (!isLive()) return;
         setRecoveryCodes(null);
         showToast("已停用二步验证", "info");
       } else if (manageMode === "regen") {
         const res = await regenerateRecoveryCodes(managePwd, manageCode.trim(), baseUrl, adminSessionToken);
+        if (!isLive()) return;
         setRecoveryCodes(res.recoveryCodes ?? []);
         showToast("已作废旧恢复码并生成 8 个新恢复码", "success");
       }
@@ -143,10 +166,12 @@ export function SecurityTotpCard({
       setManageCode("");
       await onRefresh();
     } catch (e2) {
+      if (!isLive()) return;
       if (await onAuthError?.(e2, false)) return;
+      if (!isLive()) return;
       setErr(e2 instanceof Error ? e2.message : String(e2));
     } finally {
-      setBusy(false);
+      if (isLive()) setBusy(false);
     }
   }
 

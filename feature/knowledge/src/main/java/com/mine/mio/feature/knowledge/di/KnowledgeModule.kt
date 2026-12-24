@@ -15,7 +15,12 @@ val knowledgeFeatureModule = module {
     }
     viewModel {
         val api = get<MioApi>()
-        KnowledgeDetailViewModel(api.assets.knowledgeBases, api.assets.knowledgeIndex, api.chat.models)
+        KnowledgeDetailViewModel(
+            knowledgeBaseRepo = api.assets.knowledgeBases,
+            indexRepo = api.assets.knowledgeIndex,
+            modelRepo = api.chat.models,
+            serverNodes = getOrNull(),
+        )
     }
     viewModel { KnowledgeDocumentViewModel(get<MioApi>().assets.knowledgeIndex) }
 }

@@ -66,7 +66,7 @@ internal fun EntryProviderScope<NavKey>.draftImagePreviewEntry(
             DraftImagePreviewScreen(
                 route = route,
                 snapshot = snapshot,
-                onBack = { if (backStack.lastOrNull() == route) backStack.removeLastOrNull() },
+                onBack = { backStack.popIfTop(route) },
             )
         }
     }
@@ -74,7 +74,7 @@ internal fun EntryProviderScope<NavKey>.draftImagePreviewEntry(
         ChatFileViewerScreen(
             path = route.path,
             displayName = route.displayName,
-            onBack = { if (backStack.lastOrNull() == route) backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(route) },
         )
     }
 }

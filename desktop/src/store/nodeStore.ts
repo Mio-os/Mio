@@ -9,9 +9,17 @@ import {
 import { HttpMioClient, type MioBackendClient } from "@/api/mioClient";
 import type { SavedNodeProfile, ServerInfoResponse } from "@/api/types";
 import { isBrowserWebRuntime, isSameOriginBaseUrl } from "@/api/webAuth";
-import { purgeAssistantAvatarCache, purgeUserAvatarCache } from "@/shared";
+import {
+  purgeAssistantAvatarCache,
+  purgeUserAvatarCache,
+  stopActiveSpeech,
+} from "@/shared";
 import { captureEpoch, type EpochToken } from "./epochGuard";
-import { notifyNodeScopeReset, purgeNodeLocalViewState } from "./nodeScopeReset";
+import {
+  notifyNodeScopeReset,
+  purgeNodeLocalViewState,
+  registerNodeScopeReset,
+} from "./nodeScopeReset";
 import { purgeNodeSwrSnapshots } from "./pageCacheStore";
 import { clearAllCachedNodeWallpapers, clearLocalWallpaperBlob } from "./wallpaperStorage";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
@@ -283,7 +291,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
           connectedBaseUrl: null,
           unsubscribeSse: null,
         });
-        notifyNodeScopeReset("");
+        notifyNodeScopeReset(activeNodeId, { hydratePageCache: false });
       } else {
         set({ nodes: next, activeNodeId });
       }
@@ -291,23 +299,29 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     selectNode(id) {
       safeStorageSet(STORAGE_ACTIVE_KEY, id);
-      if (get().status === "connecting" && id !== get().activeNodeId) {
+      const cur = get();
+      if (id === cur.activeNodeId) return;
+      const hadLiveState =
+        cur.status !== "disconnected" || cur.client !== null || cur.connectedNodeId !== null;
+      if (hadLiveState) {
         connectEpoch += 1;
         connectingNodeId = null;
-        get().unsubscribeSse?.();
-        set({
-          activeNodeId: id,
-          status: "disconnected",
-          error: null,
-          client: null,
-          connectedNodeId: null,
-          connectedBaseUrl: null,
-          unsubscribeSse: null,
-        });
-        notifyNodeScopeReset("");
-        return;
+        cur.unsubscribeSse?.();
       }
-      set({ activeNodeId: id });
+      purgeAssistantAvatarCache();
+      purgeUserAvatarCache();
+      set({
+        activeNodeId: id,
+        status: "disconnected",
+        error: null,
+        serverInfo: null,
+        lastHeartbeatMs: null,
+        client: null,
+        connectedNodeId: null,
+        connectedBaseUrl: null,
+        unsubscribeSse: null,
+      });
+      notifyNodeScopeReset(id, { hydratePageCache: false });
     },
 
     setHeartbeat(ms) {
@@ -325,6 +339,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
       safeStorageRemove(STORAGE_AUTO_CONNECT_KEY);
       purgeAssistantAvatarCache();
       purgeUserAvatarCache();
+      const currentActiveId = get().activeNodeId;
       set({
         status: "disconnected",
         error: null,
@@ -335,7 +350,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         connectedBaseUrl: null,
         unsubscribeSse: null,
       });
-      notifyNodeScopeReset("");
+      notifyNodeScopeReset(currentActiveId, { hydratePageCache: false });
     },
 
     async connectActiveNode(onConnected, onEvent) {
@@ -366,7 +381,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         lastHeartbeatMs: null,
         unsubscribeSse: null,
       });
-      notifyNodeScopeReset(profile.id);
+      notifyNodeScopeReset(profile.id, { hydratePageCache: true });
 
       await connectWithEndpoint(
         guard,
@@ -396,7 +411,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         lastHeartbeatMs: null,
         unsubscribeSse: null,
       });
-      notifyNodeScopeReset(LOCAL_SIDECAR_NODE_ID);
+      notifyNodeScopeReset(LOCAL_SIDECAR_NODE_ID, { hydratePageCache: true });
 
       try {
         const info = await startLocalSidecar();
@@ -449,7 +464,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
           unsubscribeSse: null,
           lastHeartbeatMs: null,
         });
-        notifyNodeScopeReset("");
+        notifyNodeScopeReset(get().activeNodeId, { hydratePageCache: false });
       }
       await stopLocalSidecar();
       if (guard) {
@@ -459,4 +474,8 @@ export const useNodeStore = create<NodeState>((set, get) => {
       }
     },
   };
+});
+
+registerNodeScopeReset(() => {
+  stopActiveSpeech();
 });

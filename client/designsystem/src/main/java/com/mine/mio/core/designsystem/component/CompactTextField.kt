@@ -43,7 +43,6 @@ import kotlinx.coroutines.launch
 
 // 持焦描边宽（与行选中描边同口径 1dp）
 private val CompactFieldFocusBorderWidth = 1.dp
-private val CompactFieldShape = RoundedCornerShape(Dimens.compactFieldCorner)
 
 // 紧凑框字号（13sp：与 36dp 框高成比例）
 private val CompactFieldFontSize = 13.sp

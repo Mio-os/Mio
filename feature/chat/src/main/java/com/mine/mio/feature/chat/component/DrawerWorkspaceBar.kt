@@ -22,15 +22,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +52,8 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
+import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.TextInputDialog
@@ -72,8 +73,6 @@ import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
 import com.mine.mio.core.designsystem.component.MioAlertDialog
 
-private val DrawerDialogElevation = 6.dp
-
 private val HeaderChevronSize = 18.dp
 private val DialogCorner = 20.dp
 private val SwitcherDialogMaxWidth = 316.dp
@@ -81,7 +80,6 @@ private val SwitcherHeaderHeight = 52.dp
 private val SwitcherListMaxHeight = 360.dp
 private val SwitcherRowCorner = 14.dp
 private val SwitcherAvatarSize = 44.dp
-private val SwitcherMoreButtonSize = 36.dp
 private val SwitcherMoreIconSize = 20.dp
 private val SwitcherActiveDotSize = 8.dp
 private val SwitcherActiveDotGap = 6.dp
@@ -104,6 +102,7 @@ internal fun DrawerWorkspaceHeaderBar(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val isForeground = LocalNavForeground.current
 
     var showSwitcherDialog by remember { mutableStateOf(false) }
     var actionTarget by remember { mutableStateOf<DrawerWorkspaceOption?>(null) }
@@ -114,6 +113,17 @@ internal fun DrawerWorkspaceHeaderBar(
     var avatarUrlTarget by remember { mutableStateOf<DrawerWorkspaceOption?>(null) }
     var avatarUrlDraft by remember { mutableStateOf("") }
     var pendingGalleryWorkspaceId by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isForeground) {
+        if (!isForeground) {
+            showSwitcherDialog = false
+            actionTarget = null
+            renameTarget = null
+            deleteTarget = null
+            avatarTarget = null
+            avatarUrlTarget = null
+        }
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val wsId = pendingGalleryWorkspaceId
@@ -299,6 +309,7 @@ private fun DrawerWorkspaceSwitcherDialog(
     onOpenActions: (DrawerWorkspaceOption) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (!LocalNavForeground.current) return
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -308,7 +319,7 @@ private fun DrawerWorkspaceSwitcherDialog(
                 .padding(horizontal = Dimens.spacingXl)
                 .widthIn(max = SwitcherDialogMaxWidth)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(DialogCorner),
+            shape = MaterialTheme.mioShapes.shapeFor(DialogCorner),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -348,7 +359,7 @@ private fun DrawerWorkspaceSwitcherDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(SwitcherRowCorner))
+                                .clip(MaterialTheme.mioShapes.shapeFor(SwitcherRowCorner))
                                 .clickable { onSelectWorkspace(ws.id) }
                                 .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingS),
                             verticalAlignment = Alignment.CenterVertically,
@@ -390,16 +401,10 @@ private fun DrawerWorkspaceSwitcherDialog(
                                 }
                             }
                             Spacer(modifier = Modifier.width(Dimens.spacingXs))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(SwitcherMoreButtonSize)
-                                    .clip(CircleShape)
-                                    .clickable { onOpenActions(ws) },
-                            ) {
+                            IconButton(onClick = { onOpenActions(ws) }) {
                                 Icon(
                                     imageVector = AppIcons.More_Vertical,
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.drawer_workspace_more),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(SwitcherMoreIconSize),
                                 )
@@ -483,6 +488,7 @@ internal fun DrawerCreateWorkspaceDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (!LocalNavForeground.current) return
     Dialog(
         onDismissRequest = { if (!state.creating) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -492,7 +498,7 @@ internal fun DrawerCreateWorkspaceDialog(
                 .padding(horizontal = Dimens.pageSideInset)
                 .widthIn(max = CreateDialogMaxWidth)
                 .fillMaxWidth(),
-            shape = RoundedCornerShape(DialogCorner),
+            shape = MaterialTheme.mioShapes.shapeFor(DialogCorner),
         ) {
             HostDirectoryBrowserPanel(
                 title = stringResource(R.string.drawer_workspace_create),
@@ -501,6 +507,7 @@ internal fun DrawerCreateWorkspaceDialog(
                 creating = state.creatingDir,
                 roots = state.roots,
                 listing = state.listing,
+                isRemoteHost = state.isRemoteHost,
                 errorText = state.error ?: state.listing.error,
                 onBrowse = onBrowseDirectory,
                 onRefresh = onRefreshDirectory,

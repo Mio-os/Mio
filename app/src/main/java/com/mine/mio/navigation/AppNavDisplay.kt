@@ -47,6 +47,7 @@ import com.mine.mio.feature.memory.navigation.WorkspaceMemoryRoute
 import com.mine.mio.feature.userprofile.UserProfileScreen
 import com.mine.mio.feature.userprofile.navigation.UserProfileRoute
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -74,17 +75,60 @@ internal fun AppNavDisplay(
     val navigator: ChatSessionNavigator = koinInject()
     val sessions = api.chat.sessions
     val selection: ChatSelection = koinInject()
+    val memoryNavJob = remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(selection, slots, configFallback) {
+        var lastNodeId = selection.activeNodeId.value
+        selection.activeNodeId.collect { nodeId ->
+            if (nodeId != lastNodeId) {
+                lastNodeId = nodeId
+                memoryNavJob.value?.cancel()
+                memoryNavJob.value = null
+                slots.clearForNodeSwitch()
+                configFallback.value = null
+                backStack.removeAll { it is SubagentChatRoute }
+            }
+        }
+    }
     val workspaces = api.assets.workspaces
     val navigationScope = rememberCoroutineScope()
     val openSessionAutomation: (String) -> Unit = { sessionId -> backStack.add(AutomationRoute(sessionId)) }
     val openSessionMemory: (String) -> Unit = { sessionId ->
-        navigationScope.launch {
-            val owner = if (sessionId.isBlank()) null else sessions.resolveMemoryOwner(sessionId)
-            val workspaceId = owner?.workspaceId?.takeIf { it.isNotBlank() }
-                ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }
-                ?: workspaces.workspaces.first().firstOrNull()?.id
-                ?: "default"
-            backStack.add(WorkspaceMemoryRoute(workspaceId))
+        if (memoryNavJob.value?.isActive != true) {
+            val startNodeId = selection.activeNodeId.value
+            val startTop = backStack.lastOrNull()
+            memoryNavJob.value = navigationScope.launch {
+                val owner = if (sessionId.isBlank()) {
+                    null
+                } else {
+                    try {
+                        sessions.resolveMemoryOwner(sessionId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w("AppNav", "解析会话记忆归属失败: $sessionId", e)
+                        null
+                    }
+                }
+                val workspaceId = owner?.workspaceId?.takeIf { it.isNotBlank() }
+                    ?: selection.currentWorkspaceId.value.takeIf { it.isNotBlank() }
+                    ?: try {
+                        workspaces.workspaces.first().firstOrNull()?.id
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        MineLog.w("AppNav", "读取默认工作区失败", e)
+                        null
+                    }
+                    ?: "default"
+                val target = WorkspaceMemoryRoute(workspaceId)
+                if (
+                    selection.activeNodeId.value == startNodeId &&
+                    backStack.lastOrNull() == startTop &&
+                    backStack.lastOrNull() != target
+                ) {
+                    backStack.add(target)
+                }
+            }
         }
     }
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
@@ -176,7 +220,7 @@ internal fun AppNavDisplay(
                         SubagentChatScreen(
                             subagentId = key.subagentId,
                             browserPane = browserPane,
-                            onBack = { backStack.removeLastOrNull() },
+                            onBack = { backStack.popIfTop(key) },
                             onHomeClick = {
                                 if (backStack.none { it == HomeRoute }) {
                                     zoomNav.value = true
@@ -201,7 +245,7 @@ internal fun AppNavDisplay(
                     sessionId = key.sessionId,
                     recordKey = key.recordKey,
                     fallback = snap,
-                    onBack = { backStack.removeLastOrNull() },
+                    onBack = { backStack.popIfTop(key) },
                 )
             }
             entry<SessionConfigRoute> { key ->
@@ -210,12 +254,12 @@ internal fun AppNavDisplay(
                     toolsContent = rememberSessionToolsSlot(key.owner),
                     resourceBindings = rememberSessionResourceBindingsSlot(key.owner),
                     fallbackConfig = configFallback.value?.takeIf { it.first == key }?.second,
-                    onBack = { if (backStack.lastOrNull() == key) backStack.removeLastOrNull() },
+                    onBack = { backStack.popIfTop(key) },
                 )
             }
-            entry<UserProfileRoute> {
+            entry<UserProfileRoute> { key ->
                 SharedTransitionBridge {
-                    UserProfileScreen(onBack = { backStack.removeLastOrNull() })
+                    UserProfileScreen(onBack = { backStack.popIfTop(key) })
                 }
             }
             entry<HomeRoute> {
@@ -252,17 +296,17 @@ internal fun AppNavDisplay(
                             },
                             // 点 + = 镜像出场回聊天页；守卫：栈顶=home 且深度安全才 pop
                             onPlusClick = {
-                                if (backStack.size > 1 && backStack.last() == HomeRoute) {
+                                if (backStack.size > 1 && backStack.lastOrNull() == HomeRoute) {
                                     zoomNav.value = true   // 出 home 回聊天 = 缩放对
-                                    backStack.removeLastOrNull()
+                                    backStack.popIfTop(HomeRoute)
                                 }
                             },
                         )
                     }
                 }
             }
-            entry<PetModelsDestination> { PetModelsRoute { backStack.removeLastOrNull() } }
-            entry<PetSettingsDestination> { PetConfigRoute { backStack.removeLastOrNull() } }
+            entry<PetModelsDestination> { key -> PetModelsRoute { backStack.popIfTop(key) } }
+            entry<PetSettingsDestination> { key -> PetConfigRoute { backStack.popIfTop(key) } }
             // 设置家族 + 助手全家族 + 酒馆三件套装配见同包独立文件
             settingsEntries(backStack, slots, editorSessions)
             assistantEntries(backStack, slots)

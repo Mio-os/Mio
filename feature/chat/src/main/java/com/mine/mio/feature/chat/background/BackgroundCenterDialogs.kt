@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
 import com.mine.mio.core.model.ChatSession
@@ -79,7 +81,10 @@ internal fun BackgroundDialogScaffold(
 ) {
     FocuslessScrimDialog(onDismiss = onDismiss) {
         AppDialogSurface(
-            modifier = Modifier.fillMaxWidth(0.8f),
+            modifier = Modifier
+                .padding(horizontal = Dimens.pageSideInset)
+                .widthIn(min = Dimens.dialogMinWidth, max = MaterialTheme.mioControls.dialogMaxWidthMd)
+                .fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(dialogContentPadding)) {
                 Row(

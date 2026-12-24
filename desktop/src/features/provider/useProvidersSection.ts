@@ -55,18 +55,30 @@ export function useProvidersSection(
   }
 
   function releaseBusy(run: { apply: (fn: () => void) => void }) {
-    busyRef.current = false;
-    run.apply(() => setBusy(false));
+    run.apply(() => {
+      busyRef.current = false;
+      setBusy(false);
+    });
+  }
+
+  function applyForProvider(
+    run: { apply: (fn: () => void) => void },
+    targetProviderId: string,
+    fn: () => void,
+  ) {
+    run.apply(() => {
+      if (draftRef.current?.id === targetProviderId) fn();
+    });
   }
 
   async function reload(preferProviderId?: string | null) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const [pList, mList] = await Promise.all([
-      run.client.listProviders(),
-      run.client.listModels(),
-    ]);
-    if (!run.isCurrent()) return;
+    const res = await run.awaitCurrent(
+      Promise.all([run.client.listProviders(), run.client.listModels()]),
+    );
+    if (!res.ok) return;
+    const [pList, mList] = res.value;
 
     const generalOnly = pList.filter((p) => p.kind !== "VOICE");
     setProviders(generalOnly);
@@ -96,6 +108,7 @@ export function useProvidersSection(
 
   useEffect(() => {
     scope.invalidateChannel("load");
+    scope.invalidateChannel("providerOp");
     prevSavedIdRef.current = null;
     selectedIdRef.current = null;
     draftRef.current = null;
@@ -113,6 +126,11 @@ export function useProvidersSection(
     setNotice(null);
     setNoticeTone("info");
     setError(null);
+    return () => {
+      scope.invalidateChannel("load");
+      scope.invalidateChannel("providerOp");
+      busyRef.current = false;
+    };
   }, [client, scope]);
 
   useEffect(() => {
@@ -127,6 +145,9 @@ export function useProvidersSection(
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      scope.invalidateChannel("providerOp");
+      busyRef.current = false;
+      setBusy(false);
       if (draft && providers.some((p) => p.id === draft.id)) {
         prevSavedIdRef.current = draft.id;
       }
@@ -177,6 +198,9 @@ export function useProvidersSection(
   const isSavedProvider = Boolean(draft && providers.some((p) => p.id === draft.id));
 
   function selectProvider(p: Provider) {
+    scope.invalidateChannel("providerOp");
+    busyRef.current = false;
+    setBusy(false);
     setSelectedId(p.id);
     setDraft({ ...p });
     setEditingModel(null);
@@ -188,6 +212,9 @@ export function useProvidersSection(
   }
 
   function handleCancelDraft() {
+    scope.invalidateChannel("providerOp");
+    busyRef.current = false;
+    setBusy(false);
     setError(null);
     setNotice(null);
     setNoticeTone("info");
@@ -227,29 +254,29 @@ export function useProvidersSection(
   }
 
   async function handleDeleteModel(modelId: string) {
-    const run = scope.begin();
-    if (!run || !draft || !acquireBusy()) return;
+    if (!draft || busyRef.current) return;
+    const run = scope.beginChannel("providerOp");
+    if (!run || !acquireBusy()) return;
     const targetProviderId = draft.id;
     setError(null);
     setNotice(null);
     try {
       await run.client.deleteModel(modelId);
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || draftRef.current?.id !== targetProviderId) return;
       await reload(targetProviderId);
-      run.apply(() => {
+      applyForProvider(run, targetProviderId, () => {
         setNoticeTone("info");
         setNotice("模型已删除");
       });
     } catch (e) {
-      run.apply(() => setError(formatError(e)));
+      applyForProvider(run, targetProviderId, () => setError(formatError(e)));
     } finally {
       releaseBusy(run);
     }
   }
 
   async function handleSaveProvider() {
-    const run = scope.begin();
-    if (!run || !draft || busyRef.current) return;
+    if (!draft || busyRef.current) return;
     const trimmedName = draft.name.trim();
     if (!trimmedName) {
       setError("请填写提供商名称");
@@ -262,7 +289,9 @@ export function useProvidersSection(
       setNotice(null);
       return;
     }
-    if (!acquireBusy()) return;
+    const run = scope.beginChannel("providerOp");
+    if (!run || !acquireBusy()) return;
+    const targetProviderId = draft.id;
     setError(null);
     setNotice(null);
     setNoticeTone("info");
@@ -273,15 +302,15 @@ export function useProvidersSection(
         baseUrl: (draft.baseUrl ?? "").trim(),
         kind: "MODEL",
       });
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || draftRef.current?.id !== targetProviderId) return;
       setDraft(saved);
       await reload(saved.id);
-      run.apply(() => {
+      applyForProvider(run, saved.id, () => {
         setNoticeTone("info");
         setNotice("提供商配置已保存");
       });
     } catch (e) {
-      run.apply(() => setError(formatError(e)));
+      applyForProvider(run, targetProviderId, () => setError(formatError(e)));
     } finally {
       releaseBusy(run);
     }
@@ -309,19 +338,22 @@ export function useProvidersSection(
   }
 
   async function handleDeleteProvider(id: string) {
-    const run = scope.begin();
+    if (busyRef.current) return;
+    const run = scope.beginChannel("providerOp");
     if (!run || !acquireBusy()) return;
     setError(null);
     setNotice(null);
     try {
       await run.client.deleteProvider(id);
       if (!run.isCurrent()) return;
-      setDraft(null);
-      setEditingModel(null);
+      if (draftRef.current?.id === id) {
+        setDraft(null);
+        setEditingModel(null);
+      }
       await reload(null);
       run.apply(() => setNotice("提供商已删除"));
     } catch (e) {
-      run.apply(() => setError(formatError(e)));
+      applyForProvider(run, id, () => setError(formatError(e)));
     } finally {
       releaseBusy(run);
     }
@@ -343,20 +375,24 @@ export function useProvidersSection(
     } catch (e) {
       if (!run.isCurrent()) return;
       setError(formatError(e));
-      await reload(targetId);
+      const preferId = draftRef.current?.id === targetId ? targetId : undefined;
+      await reload(preferId).catch((reloadErr) => {
+        if (run.isCurrent()) setError(formatError(reloadErr));
+      });
     }
   }
 
   async function handleTest() {
-    const run = scope.begin();
-    if (!run || !draft || busyRef.current) return;
+    if (!draft || busyRef.current) return;
     const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
     if (urlErr) {
       setError(urlErr);
       setNotice(null);
       return;
     }
-    if (!acquireBusy()) return;
+    const run = scope.beginChannel("providerOp");
+    if (!run || !acquireBusy()) return;
+    const targetProviderId = draft.id;
     setError(null);
     setNotice(null);
     const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -368,6 +404,7 @@ export function useProvidersSection(
         Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt),
       );
       run.apply(() => {
+        if (draftRef.current?.id !== targetProviderId) return;
         if (res.ok) {
           const summary = formatSingleLineSummary(res.text ?? "");
           setNoticeTone("success");
@@ -381,6 +418,7 @@ export function useProvidersSection(
       });
     } catch (e) {
       run.apply(() => {
+        if (draftRef.current?.id !== targetProviderId) return;
         const reason = formatError(e);
         setError(reason.startsWith("连通失败") ? reason : `连通失败：${reason}`);
       });
@@ -390,15 +428,16 @@ export function useProvidersSection(
   }
 
   async function handleFetchRemote() {
-    const run = scope.begin();
-    if (!run || !draft || busyRef.current) return;
+    if (!draft || busyRef.current) return;
     const urlErr = validateHttpUrl(draft.baseUrl ?? "", "Base URL");
     if (urlErr) {
       setError(urlErr);
       setNotice(null);
       return;
     }
-    if (!acquireBusy()) return;
+    const run = scope.beginChannel("providerOp");
+    if (!run || !acquireBusy()) return;
+    const targetProviderId = draft.id;
     setError(null);
     setNotice(null);
     setNoticeTone("info");
@@ -408,6 +447,7 @@ export function useProvidersSection(
         (rm) => typeof rm.wireId === "string" && rm.wireId.trim().length > 0,
       );
       run.apply(() => {
+        if (draftRef.current?.id !== targetProviderId) return;
         setRemoteModels(valid);
         setPickerOpen(true);
         setNoticeTone("info");
@@ -415,6 +455,7 @@ export function useProvidersSection(
       });
     } catch (e) {
       run.apply(() => {
+        if (draftRef.current?.id !== targetProviderId) return;
         const reason = formatError(e).trim() || "未知错误";
         setError(reason.startsWith("获取远端模型失败") ? reason : `获取远端模型失败：${reason}`);
       });
@@ -423,13 +464,18 @@ export function useProvidersSection(
     }
   }
 
-  async function handleAddModel(wireId: string, name: string, type: ModelType) {
-    const run = scope.begin();
-    if (!run || !draft || !wireId.trim() || !acquireBusy()) return;
+  async function handleAddModel(wireId: string, name: string, type: ModelType): Promise<boolean> {
+    if (!draft || !wireId.trim() || busyRef.current) return false;
+    const run = scope.beginChannel("providerOp");
+    if (!run || !acquireBusy()) return false;
+    const targetProviderId = draft.id;
+    const isTargetCurrent = () => run.isCurrent() && draftRef.current?.id === targetProviderId;
     setError(null);
     try {
-      const savedProv = await ensureProviderSaved(run.client, run.isCurrent, draft);
-      if (!run.isCurrent()) return;
+      const savedProv = await ensureProviderSaved(run.client, isTargetCurrent, draft);
+      if (!run.isCurrent() || (draftRef.current?.id !== targetProviderId && draftRef.current?.id !== savedProv.id)) {
+        return false;
+      }
       await run.client.upsertModel({
         id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         wireId: wireId.trim(),
@@ -442,29 +488,32 @@ export function useProvidersSection(
         contextTokens: 0,
         capabilityConfig: "",
       });
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || draftRef.current?.id !== savedProv.id) return false;
       await reload(savedProv.id);
+      return true;
     } catch (e) {
-      run.apply(() => setError(formatError(e)));
+      applyForProvider(run, targetProviderId, () => setError(formatError(e)));
+      return false;
     } finally {
       releaseBusy(run);
     }
   }
 
   async function handleToggleRemoteModel(rm: ModelInfo) {
-    const run = scope.begin();
-    if (!run || !draft) return;
+    if (!draft) return;
     const existing = addedWireMap.get(rm.wireId);
     if (existing) {
-      if (!acquireBusy()) return;
+      if (busyRef.current) return;
+      const run = scope.beginChannel("providerOp");
+      if (!run || !acquireBusy()) return;
       const targetProviderId = draft.id;
       try {
         await run.client.deleteModel(existing.id);
-        if (!run.isCurrent()) return;
+        if (!run.isCurrent() || draftRef.current?.id !== targetProviderId) return;
         if (editingModel?.id === existing.id) setEditingModel(null);
         await reload(targetProviderId);
       } catch (e) {
-        run.apply(() => setError(formatError(e)));
+        applyForProvider(run, targetProviderId, () => setError(formatError(e)));
       } finally {
         releaseBusy(run);
       }
@@ -477,24 +526,29 @@ export function useProvidersSection(
   }
 
   async function handleSaveModel(next: ModelInfo) {
-    const run = scope.begin();
-    if (!run || !draft || !acquireBusy()) return;
+    if (!draft || busyRef.current) return;
+    const run = scope.beginChannel("providerOp");
+    if (!run || !acquireBusy()) return;
+    const targetProviderId = draft.id;
+    const isTargetCurrent = () => run.isCurrent() && draftRef.current?.id === targetProviderId;
     setError(null);
     setNotice(null);
     try {
-      const savedProv = await ensureProviderSaved(run.client, run.isCurrent, draft);
-      if (!run.isCurrent()) return;
+      const savedProv = await ensureProviderSaved(run.client, isTargetCurrent, draft);
+      if (!run.isCurrent() || (draftRef.current?.id !== targetProviderId && draftRef.current?.id !== savedProv.id)) {
+        return;
+      }
       await run.client.upsertModel({
         ...next,
         providerId: savedProv.id,
         providerName: savedProv.name,
       });
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || draftRef.current?.id !== savedProv.id) return;
       setEditingModel(null);
       await reload(savedProv.id);
-      run.apply(() => setNotice(`已保存模型「${next.name || next.wireId}」`));
+      applyForProvider(run, savedProv.id, () => setNotice(`已保存模型「${next.name || next.wireId}」`));
     } catch (e) {
-      run.apply(() => setError(formatError(e)));
+      applyForProvider(run, targetProviderId, () => setError(formatError(e)));
     } finally {
       releaseBusy(run);
     }

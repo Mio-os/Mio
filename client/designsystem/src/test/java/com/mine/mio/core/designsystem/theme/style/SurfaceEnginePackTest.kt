@@ -1,9 +1,14 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
+import dev.chrisbanes.haze.blur.HazeBlurStyle
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -162,5 +167,58 @@ class SurfaceEnginePackTest {
                 assertEquals(scheme.primary, neutralSel.handleColor)
             }
         }
+    }
+
+    @Test
+    fun `SurfaceOpticalProfile 按声明式通道特征自动推导图层隔离且动态注册 StyleKit 自动同步默认材质`() {
+        val flatSolid = SurfaceStyle(fill = SurfaceFill.Solid(Color.White))
+        val flatProfile = flatSolid.opticalProfile()
+        assertTrue(flatProfile.isPositionInvariant)
+        assertEquals(0, flatProfile.blurShadowLayerCount)
+        assertFalse(flatProfile.benefitsFromIsolatedContentLayer)
+
+        val multiShadowCustom = SurfaceStyle(
+            fill = SurfaceFill.Solid(Color.Gray),
+            outerShadows = listOf(SurfaceShadowLayer(radius = 12.dp, color = Color.Black)),
+            innerShadows = listOf(SurfaceShadowLayer(radius = 6.dp, color = Color.White)),
+        )
+        val heavyProfile = multiShadowCustom.opticalProfile()
+        assertTrue(heavyProfile.isPositionInvariant)
+        assertEquals(2, heavyProfile.blurShadowLayerCount)
+        assertTrue(heavyProfile.benefitsFromIsolatedContentLayer)
+
+        val glassStyle = SurfaceStyle(fill = SurfaceFill.Glass(Color.White, 16.dp, HazeBlurStyle {}))
+        assertFalse(glassStyle.opticalProfile().isPositionInvariant)
+
+        // 四角非对称 shapeFor 自动响应 Circular 与 Squircle 曲率，且 toMaterialShapes 原生直通超椭圆曲率
+        assertTrue(MioStyleKits.Classic.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is RoundedCornerShape)
+        assertTrue(MioStyleKits.LiquidGlass.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is ContinuousRoundedCornerShape)
+        assertTrue(MioStyleKits.LiquidGlass.shapes.toMaterialShapes().medium is ContinuousRoundedCornerShape)
+
+        // 动态注册用户自定义 MioStyleKit 后，resolve 与 defaultForStyleKit 零硬编码同步生效
+        val importedKit = MioStyleKits.Classic.copy(
+            id = "user_imported_crystal_v1",
+            label = "用户导入水晶",
+            surfaceCapabilities = MioStyleSurfaceCapabilities(
+                defaultPresetId = SurfacePackRecipes.ID_LIQUID_GLASS,
+                supportedKinds = listOf(SurfaceBaseKind.LiquidGlass, SurfaceBaseKind.Solid),
+            ),
+        )
+        MioStyleKits.register(importedKit)
+        assertEquals("user_imported_crystal_v1", MioStyleKits.resolve("user_imported_crystal_v1").id)
+        assertEquals(SurfacePackRecipes.LiquidGlass, SurfacePackRecipes.defaultForStyleKit("user_imported_crystal_v1"))
+
+        // 导航轨透光与水滴折射透镜严格遵循 BottomBar 骨相拓扑 × 材质透镜能力引脚
+        val classicGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Classic)
+        assertFalse(classicGlass.navUsesGlass)
+        assertFalse(classicGlass.navUsesChromaticLens)
+
+        val floatingGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Floating)
+        assertTrue(floatingGlass.navUsesGlass)
+        assertFalse(floatingGlass.navUsesChromaticLens)
+
+        val liquidCrystal = SurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.LiquidGlass)
+        assertTrue(liquidCrystal.navUsesGlass)
+        assertTrue(liquidCrystal.navUsesChromaticLens)
     }
 }

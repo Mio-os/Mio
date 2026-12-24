@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,8 +54,8 @@ import com.mine.mio.core.model.HostDirectoryRoot
 import com.mine.mio.core.model.HostDirectoryRoots
 
 private val DefaultPanelWidth = 328.dp
-private val HeaderHeight = 46.dp
-private val HeaderButtonSize = 32.dp
+private val HeaderHeight = 48.dp
+private val HeaderButtonSize = Dimens.touchTargetMin
 private val HeaderIconSize = 18.dp
 private val DefaultListHeight = 264.dp
 private val RowHorizontal = 14.dp
@@ -88,15 +89,20 @@ fun HostDirectoryBrowserPanel(
     emptyText: String = stringResource(R.string.common_empty),
     onBack: (() -> Unit)? = null,
     onFileClick: ((HostDirectoryEntry) -> Unit)? = null,
+    isRemoteHost: Boolean = false,
+    onRequestHostPermission: (() -> Unit)? = null,
     topContent: (@Composable () -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
+    val canOpenLocalAndroidSettings = !isRemoteHost && roots.osName.equals("Android", ignoreCase = true)
+    val grantAction: (() -> Unit)? = onRequestHostPermission
+        ?: if (canOpenLocalAndroidSettings) ({ openAndroidAllFilesSettings(context) }) else null
 
-    // Android 跳转系统全文件访问设置页返回时自动刷新根列表与当前目录
+    // 本机 Android 跳转系统全文件访问设置页返回时自动刷新根列表与当前目录（远端节点不误触本机设置）
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (!roots.hostAccessGranted && roots.osName.equals("Android", ignoreCase = true)) {
+        if (!roots.hostAccessGranted && canOpenLocalAndroidSettings) {
             onRefresh()
         }
     }
@@ -131,14 +137,14 @@ fun HostDirectoryBrowserPanel(
                 roots = switchableRoots,
                 currentPath = currentPath,
                 onSelectRoot = { root ->
-                    if (root.accessible) onBrowse(root.path) else openAndroidAllFilesSettings(context)
+                    if (root.accessible) onBrowse(root.path) else grantAction?.invoke()
                 },
             )
         }
         if (!roots.hostAccessGranted && !roots.permissionHint.isNullOrBlank()) {
             HostStoragePermissionBanner(
                 hint = roots.permissionHint!!,
-                onGrant = { openAndroidAllFilesSettings(context) },
+                onGrant = grantAction,
             )
         }
         HorizontalDivider(color = dividerColor)
@@ -177,7 +183,7 @@ private fun DirectoryBrowserHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HeaderHeight)
+            .heightIn(min = HeaderHeight)
             .padding(horizontal = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -351,7 +357,7 @@ private fun DirectoryBrowserEntryRow(
             if (entry.hasProjectInstructions) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(BadgeCorner))
+                        .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
                         .padding(horizontal = BadgeHorizontal, vertical = BadgeVertical),
                 ) {

@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ShimmerBox
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -114,17 +116,19 @@ internal fun ImageGalleryTile(
                 )
             }
             val loadedPainter = thumbnail
-            if (loadedPainter != null && !failed && !image.deleted) {
+            val hasImageScrim = loadedPainter != null && !failed && !image.deleted
+            if (hasImageScrim) {
                 // 单层轻量暗角渐隐蒙层（替代每张图块叠加 CompositingStrategy.Offscreen + RenderEffect.blur，
                 // 杜绝瀑布流滚动时同时创建数十个离屏模糊层导致的掉帧）
+                val scrimColor = MaterialTheme.colorScheme.scrim
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .background(
                             Brush.verticalGradient(
                                 0.40f to Color.Transparent,
-                                0.72f to Color.Black.copy(alpha = 0.50f),
-                                1.0f to Color.Black.copy(alpha = 0.82f),
+                                0.72f to scrimColor.copy(alpha = 0.50f),
+                                1.0f to scrimColor.copy(alpha = 0.82f),
                             ),
                         ),
                 )
@@ -137,6 +141,12 @@ internal fun ImageGalleryTile(
                 Checkbox(selected, onCheckedChange = null,
                     modifier = Modifier.align(Alignment.TopEnd).padding(Dimens.spacingM))
             }
+            val titleColor = if (hasImageScrim) MaterialTheme.extendColors.onScrim else MaterialTheme.textColors.primary
+            val dateColor = if (hasImageScrim) {
+                MaterialTheme.extendColors.onScrim.copy(alpha = 0.78f)
+            } else {
+                MaterialTheme.textColors.secondary
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -147,7 +157,7 @@ internal fun ImageGalleryTile(
                     text = title,
                     modifier = titleModifier,
                     style = MaterialTheme.typography.titleSmall,
-                    color = Color.White,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -156,7 +166,7 @@ internal fun ImageGalleryTile(
                     Text(
                         text = date,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = dateColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

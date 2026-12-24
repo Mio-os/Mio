@@ -1,5 +1,6 @@
 import {
   AppIcons,
+  Badge,
   EmptyState,
   IconButton,
   SegmentedPill,
@@ -60,7 +61,20 @@ function SignalCard({
   return (
     <Surface
       onClick={onClick}
-      slot="inset" className={`rounded-mio-sm px-3 py-2 text-mio-xs ${
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={
+        onClick
+          ? (e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      slot="inset"
+      className={`rounded-mio-sm px-3 py-2 text-mio-xs ${
         onClick ? "mio-pressable cursor-pointer" : ""
       }`}
     >
@@ -290,7 +304,7 @@ export function LiveFlowInspector({
       <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3">
         {effectivePane === "pulse" ? (
           pulseList.length === 0 ? (
-            <EmptyState label="暂无匹配脉搏信号" className="h-full py-10" />
+            <EmptyState className="h-full py-10" />
           ) : (
             <div className="flex flex-col gap-1.5">
               {pulseList.map((sig, idx) => (
@@ -410,9 +424,9 @@ export function LiveFlowInspector({
                     slot="inset" className="flex items-center justify-between rounded-mio-sm px-3 py-1.5 text-mio-xs"
                   >
                     <span className="truncate font-mono">{j.title || j.command || j.id}</span>
-                    <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
+                    <Badge tone="neutral" mono>
                       {j.state}
-                    </span>
+                    </Badge>
                   </Surface>
                 ))}
               </div>
@@ -433,7 +447,7 @@ export function LiveFlowInspector({
                 近期数据流（{filteredRecent.length}）
               </div>
               {filteredRecent.length === 0 ? (
-                <EmptyState label="暂无匹配数据流记录" className="py-6" />
+                <EmptyState className="py-6" />
               ) : (
                 filteredRecent.map((sig, idx) => (
                   <SignalCard

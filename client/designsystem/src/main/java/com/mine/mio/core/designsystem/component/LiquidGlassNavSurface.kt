@@ -15,7 +15,9 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
@@ -26,10 +28,10 @@ import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 
 private val PressExpandDelta = 12.dp
 
-private val DefaultGlassBlur = 8.dp
 private val DefaultRefractionHeight = 20.dp
 private val DefaultRefractionAmount = 24.dp
 private val NavBarShadowRadius = 14.dp
@@ -62,9 +64,13 @@ private const val GlowAmbientAlpha = 0.08f
 private const val GlowSpotAlpha = 0.22f
 private const val GlowRadiusFactor = 1.45f
 
-internal fun glassNavTintAlpha(isDark: Boolean, supportsBlur: Boolean): Float = when {
-    supportsBlur && isDark -> DarkGlassTintAlpha
-    supportsBlur -> LightGlassTintAlpha
+internal fun glassNavTintAlpha(
+    isDark: Boolean,
+    supportsBlur: Boolean,
+    packOpacity: Float = 0.6f,
+): Float = when {
+    supportsBlur && isDark -> (DarkGlassTintAlpha * (packOpacity / 0.6f)).coerceIn(0.36f, 0.96f)
+    supportsBlur -> (LightGlassTintAlpha * (packOpacity / 0.6f)).coerceIn(0.42f, 0.96f)
     isDark -> FallbackDarkGlassTintAlpha
     else -> FallbackLightGlassTintAlpha
 }
@@ -78,6 +84,22 @@ internal fun glassLensSurfaceAlphas(pressProgress: Float, supportsLens: Boolean)
     }
 }
 
+/**
+ * 悬浮导航栏玻璃采样源标准插槽：统一由设计系统根据当前表面引擎是否启用透光模糊创建 [LayerBackdrop]，
+ * 业务页面（如 `HomeScreen`）只声明页面底色即可消费，无需查询具体材质基底属性。
+ */
+@Composable
+fun rememberNavGlassBackdrop(
+    pageBg: Color,
+    enabled: Boolean = true,
+): LayerBackdrop? {
+    if (!enabled || !LocalSurfaceEngine.current.navUsesGlass) return null
+    return rememberLayerBackdrop {
+        drawRect(pageBg)
+        drawContent()
+    }
+}
+
 // 悬浮导航栏 / 分段轨道液态玻璃底座（全部取自 MaterialTheme.colorScheme 主题槽位，零硬编码）：
 // 门板盖色统一走 surfaceBright（浅色清亮透白、深色按当前主题冷暖色相自动提亮一档），并辅以轻微亮度补偿防止纯背景发暗发黑；
 // API < 31 自动退化为高可读雾面遮罩，避免未模糊底层文字穿透；
@@ -85,22 +107,33 @@ internal fun glassLensSurfaceAlphas(pressProgress: Float, supportsLens: Boolean)
 @Composable
 fun Modifier.liquidGlassNavBar(
     backdrop: Backdrop? = null,
-    blurRadius: Dp = DefaultGlassBlur,
+    blurRadius: Dp = Dp.Unspecified,
     refractionHeight: Dp = DefaultRefractionHeight,
     refractionAmount: Dp = DefaultRefractionAmount,
     pressProgress: () -> Float = { 0f },
     samplingLayer: Boolean = false,
 ): Modifier {
+    val engine = LocalSurfaceEngine.current
+    val resolvedBlurRadius = if (blurRadius != Dp.Unspecified) {
+        blurRadius
+    } else {
+        (engine.activePack.blurPx * 0.45f).coerceIn(4f, 20f).dp
+    }
     val isDark = LocalDarkMode.current
     val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val chromaticLens = engine.navUsesChromaticLens
+    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && chromaticLens
     val scheme = MaterialTheme.colorScheme
-    val fallbackBg = scheme.surfaceContainerLow
+    val fallbackBg = engine.pageCanvasColor(scheme.surfaceContainerLow)
     val resolvedBackdrop = backdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
-    val surfaceTint = scheme.surfaceBright.copy(alpha = glassNavTintAlpha(isDark, supportsBlur))
+    val surfaceTint = scheme.surfaceBright.copy(
+        alpha = glassNavTintAlpha(isDark, supportsBlur, engine.activePack.opacity),
+    )
     val brightnessBoost = if (isDark) DarkGlassBrightnessBoost else LightGlassBrightnessBoost
+    val borderScale = (engine.activePack.borderOpacity / 0.36f).coerceIn(0f, 1.4f)
+    val highlightBase = if (isDark) DarkHighlightAlpha else LightHighlightAlpha
     val highlightStyle = HighlightStyle.Default(
-        color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
+        color = scheme.surfaceBright.copy(alpha = (highlightBase * borderScale).coerceIn(0f, 1f)),
     )
     val barShadow = Shadow(
         radius = NavBarShadowRadius,
@@ -114,7 +147,7 @@ fun Modifier.liquidGlassNavBar(
             if (supportsBlur) {
                 vibrancy()
                 colorControls(brightness = brightnessBoost)
-                blur(blurRadius.toPx())
+                blur(resolvedBlurRadius.toPx())
             }
             if (supportsLens) {
                 val factor = if (samplingLayer) pressProgress() else 1f
@@ -128,11 +161,11 @@ fun Modifier.liquidGlassNavBar(
                 }
             }
         },
-        highlight = {
+        highlight = if (borderScale <= 0.01f) null else ({
             Highlight(alpha = if (samplingLayer) pressProgress() else 1f, style = highlightStyle)
-        },
+        }),
         shadow = if (samplingLayer) null else ({ barShadow }),
-        layerBlock = if (samplingLayer) null else {
+        layerBlock = if (samplingLayer || !chromaticLens) null else {
             {
                 val p = pressProgress()
                 if (p > 0f) {
@@ -156,8 +189,9 @@ fun Modifier.liquidGlassInteractiveLens(
     scaleXProvider: () -> Float,
     scaleYProvider: () -> Float,
 ): Modifier {
+    val engine = LocalSurfaceEngine.current
     val isDark = LocalDarkMode.current
-    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && engine.usesChromaticNavLens
     val scheme = MaterialTheme.colorScheme
     val restFill = if (isDark) {
         scheme.onSurface.copy(alpha = DarkRestLensAlpha)

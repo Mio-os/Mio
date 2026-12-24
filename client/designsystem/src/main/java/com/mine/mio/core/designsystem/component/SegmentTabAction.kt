@@ -44,7 +44,7 @@ fun SegmentTabAction(
     badgeCount: Int = 0,
 ) {
     val surfaceEngine = LocalSurfaceEngine.current
-    val surfaceMod = if (surfaceEngine.isGlass) {
+    val surfaceMod = if (surfaceEngine.navUsesGlass) {
         Modifier.liquidGlassNavBar(backdrop = LocalTabsGlassBackdrop.current)
     } else {
         val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)

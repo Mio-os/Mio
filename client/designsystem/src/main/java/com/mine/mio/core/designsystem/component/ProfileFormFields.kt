@@ -6,12 +6,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.PopupProperties
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.textColors
 
 @Composable
@@ -47,9 +53,39 @@ fun ProfileChoiceRow(label: String, value: String, choices: List<Pair<String, St
     val menu = rememberAppPopoverState()
     AppPopover(state = menu) {
         ReadOnlyFieldRow(label, value, onClick = if (choices.isEmpty()) null else menu::toggle)
-        DropdownMenu(expanded = menu.expanded, onDismissRequest = menu::dismiss, properties = PopupProperties(focusable = false)) {
+        DropdownMenu(
+            expanded = menu.expanded,
+            onDismissRequest = menu::dismiss,
+            shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
+            containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
+            properties = PopupProperties(
+                focusable = false,
+                dismissOnClickOutside = false,
+                dismissOnBackPress = false,
+            ),
+        ) {
             choices.forEach { (id, title) ->
-                DropdownMenuItem(text = { Text(title) }, onClick = { menu.dismiss(); select(id) })
+                val selected = title == value || id == value
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = title,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                        )
+                    },
+                    trailingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = AppIcons.Settings_Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = { menu.dismiss(); select(id) },
+                )
             }
         }
     }

@@ -11,20 +11,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import com.mine.mio.feature.chat.composer.SessionView
 import com.mine.mio.feature.chat.composer.SessionViewMenu
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -63,6 +65,7 @@ internal fun ChatTopBar(
     modifier: Modifier = Modifier,
 ) {
     val hazeState = composer.hazeState
+    val pillShape = LocalMioStyleKit.current.shapes.shapeFor(topBarPillCornerRadius)
     // 底盘风格 = 输入框同槽；行层解析一次、菜单圆与右侧胶囊共用
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     Row(
@@ -77,7 +80,7 @@ internal fun ChatTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.height(topBarCircleSize).surface(surfaceStyle, RoundedCornerShape(topBarPillCornerRadius), hazeState)) {
+        Row(Modifier.height(topBarCircleSize).surface(surfaceStyle, pillShape, hazeState)) {
             ChatTopBarPillButton(AppIcons.Chat_Menu, stringResource(R.string.chat_open_menu), onMenuClick, tag = "mio_chat_menu")
             SessionViewMenu(view, select, composer, effectiveConfig, configOwner) { open ->
                 ChatTopBarViewButton(view = view, onClick = open)
@@ -88,7 +91,7 @@ internal fun ChatTopBar(
                 .height(topBarCircleSize)
                 .surface(
                     surfaceStyle,
-                    RoundedCornerShape(topBarPillCornerRadius),
+                    pillShape,
                     hazeState,
                 ),
         ) {
@@ -122,7 +125,11 @@ private fun ChatTopBarViewButton(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(topBarCircleSize).testTag("mio_chat_view_switch").clickable(onClick = onClick),
+        modifier = Modifier
+            .size(topBarCircleSize)
+            .clip(CircleShape)
+            .testTag("mio_chat_view_switch")
+            .clickable(onClick = onClick),
     ) {
         Crossfade(
             targetState = view,
@@ -155,6 +162,7 @@ private fun ChatTopBarPillButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(topBarCircleSize)
+            .clip(CircleShape)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .clickable(onClick = onClick),
     ) {

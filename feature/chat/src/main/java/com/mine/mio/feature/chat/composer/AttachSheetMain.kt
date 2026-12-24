@@ -19,11 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
-import com.mine.mio.core.designsystem.theme.style.surface
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -34,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.feature.chat.R
 
 // 附件区私有尺寸（集中声明，design/claude/ui-rules.md §3.7）；
@@ -91,7 +87,7 @@ internal fun AttachSheetMain(
 private fun AttachButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(attachButtonCornerRadius))
+            .clip(MaterialTheme.mioShapes.shapeFor(attachButtonCornerRadius))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = androidx.compose.foundation.LocalIndication.current,

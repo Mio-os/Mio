@@ -330,20 +330,26 @@ internal class ChatGenerationHost(
         val currentSession = selection.selectedSessionId.flatMapLatest { id ->
             if (id.isNullOrBlank()) flowOf(null) else sessionRepo.observeById(id)
         }
-        var lastSyncedSessionId: String? = null
-        combine(currentSession, selection.currentModelId, selection.currentAssistantId) { session, selected, _ ->
-            session to selected
-        }.collect { (session, selected) ->
+        var lastSyncedKey: String? = null
+        combine(
+            currentSession,
+            selection.currentModelId,
+            selection.currentAssistantId,
+            selection.activeNodeId,
+        ) { session, selected, _, nodeId ->
+            Triple(session, selected, nodeId)
+        }.collect { (session, selected, nodeId) ->
             if (session != null) {
-                if (scopedSessionId == null && session.id != lastSyncedSessionId) {
-                    lastSyncedSessionId = session.id
+                val syncKey = "$nodeId:${session.id}"
+                if (scopedSessionId == null && syncKey != lastSyncedKey) {
+                    lastSyncedKey = syncKey
                     selection.syncAssistantForSession(session.assistantId)
                     session.config?.workspaceId?.takeIf { it.isNotBlank() }?.let(selection::selectWorkspace)
                 }
                 val target = session.modelId.orEmpty()
                 if (target.isNotBlank() && target != selected) selection.selectModel(target)
             } else {
-                lastSyncedSessionId = null
+                lastSyncedKey = null
             }
             greetings.refreshForNewChat()
         }

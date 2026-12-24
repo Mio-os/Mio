@@ -56,6 +56,7 @@ val appModule = module {
             media = api.media.library,
             saved = get(),
             imageJobs = api.media.comfyImageJobs,
+            activeNodeId = get<com.mine.mio.core.domain.ChatSelection>().activeNodeId,
         )
     }
     viewModel {
@@ -70,6 +71,7 @@ val appModule = module {
             service = api.media.videoGeneration,
             profiles = api.media.videoProfiles,
             saved = get(),
+            activeNodeId = get<com.mine.mio.core.domain.ChatSelection>().activeNodeId,
         )
     }
     viewModel { VideoProfilesViewModel(repository = get<MioApi>().media.videoProfiles) }

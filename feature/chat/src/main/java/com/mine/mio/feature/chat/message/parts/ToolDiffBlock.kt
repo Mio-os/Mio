@@ -75,7 +75,7 @@ internal fun ToolDiffBlock(diff: ToolDiff, hazeState: HazeState? = null, modifie
     Box(
         modifier = modifier
             .pointerInput(Unit) { detectTapGestures(onLongPress = { copyDiff() }) }
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState), contour),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState), contour, hazeState),
     ) {
         Column(
             modifier = Modifier

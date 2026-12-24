@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -38,7 +39,10 @@ private val HomeSearchHeight = 50.dp
 /** Chrome 风格新标签主页：居中图标与标题 + 大圆角胶囊搜索框（轻点唤起原地 Omnibox 编辑）。 */
 @Composable
 internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -72,15 +76,17 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(HomeSearchHeight)
+                        .heightIn(min = HomeSearchHeight)
                         .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
+                    contentAlignment = Alignment.CenterStart,
+                    propagateMinConstraints = true,
                 ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
                             .clip(CircleShape)
                             .clickable(role = Role.Button, onClick = onOpenAddress)
-                            .padding(horizontal = Dimens.spacingL),
+                            .padding(horizontal = Dimens.spacingL, vertical = Dimens.spacingS),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                     ) {
@@ -94,6 +100,8 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                             text = stringResource(R.string.browser_address_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }

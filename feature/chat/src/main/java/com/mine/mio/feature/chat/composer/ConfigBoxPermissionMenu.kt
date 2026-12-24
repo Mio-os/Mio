@@ -44,7 +44,7 @@ internal fun ConfigBoxPermissionRows(
         SessionPermission.entries.forEach { mode ->
             val isSelected = controls.state.mode == mode
             DropdownMenuItem(
-                text = { PermissionModeText(mode) },
+                text = { PermissionModeText(mode, isSelected) },
                 modifier = Modifier.semantics { selected = isSelected },
                 leadingIcon = { PermissionModeIcon(mode) },
                 trailingIcon = {
@@ -78,14 +78,18 @@ internal fun ConfigBoxPermissionRows(
 }
 
 @Composable
-private fun PermissionModeText(mode: SessionPermission) {
+private fun PermissionModeText(mode: SessionPermission, selected: Boolean) {
     val description = when (mode) {
         SessionPermission.PLAN -> R.string.chat_permission_plan_desc
         SessionPermission.GUARDED -> R.string.chat_permission_guarded_desc
         SessionPermission.FULL -> R.string.chat_permission_full_desc
     }
     Column {
-        Text(permissionLabel(mode), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            text = permissionLabel(mode),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+        )
         Text(
             stringResource(description),
             style = MaterialTheme.typography.bodySmall,

@@ -11,6 +11,7 @@ import {
   IconButton,
   ModalDialog,
   showToast,
+  StatusBanner,
   TextInput,
 } from "@/designsystem";
 import { HostDirectoryBrowserPanel, useClientScope } from "@/shared";
@@ -23,9 +24,9 @@ interface WorkspaceSwitcherBarProps {
   connected: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (name: string, path: string) => Promise<string | null>;
-  onRenameWorkspace: (workspaceId: string, name: string) => void;
-  onUpdateWorkspaceAvatar?: (workspaceId: string, avatar: string | null) => void;
-  onDeleteWorkspace: (workspaceId: string) => void;
+  onRenameWorkspace: (workspaceId: string, name: string) => Promise<string | null> | void;
+  onUpdateWorkspaceAvatar?: (workspaceId: string, avatar: string | null) => Promise<string | null> | void;
+  onDeleteWorkspace: (workspaceId: string) => Promise<string | null> | void;
 }
 
 const EMPTY_ROOTS: HostDirectoryRoots = {
@@ -62,6 +63,7 @@ export function WorkspaceSwitcherBar({
   const allSessions = useChatStore((s) => s.sessions);
 
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherError, setSwitcherError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Workspace | null>(null);
@@ -88,7 +90,11 @@ export function WorkspaceSwitcherBar({
     scope.invalidateChannel("browse");
     scope.invalidateChannel("createDir");
     scope.invalidateChannel("submit");
+    scope.invalidateChannel("wsRename");
+    scope.invalidateChannel("wsAvatar");
+    scope.invalidateChannel("wsDelete");
     setSwitcherOpen(false);
+    setSwitcherError(null);
     setCreateOpen(false);
     setEditingId(null);
     setDeleteTarget(null);
@@ -97,6 +103,11 @@ export function WorkspaceSwitcherBar({
     setDirCreating(false);
     setSubmittingWs(false);
     setDirError(null);
+    return () => {
+      scope.invalidateChannel("wsRename");
+      scope.invalidateChannel("wsAvatar");
+      scope.invalidateChannel("wsDelete");
+    };
   }, [client, scope]);
 
   // 对齐安卓 ChatDrawerViewModel：按各工作区最近会话活跃度降序排列
@@ -147,7 +158,7 @@ export function WorkspaceSwitcherBar({
 
   async function browseDir(path: string) {
     const run = scope.beginChannel("browse");
-    if (!run) return;
+    if (!run) { setDirError("当前未连接到服务器节点"); return; }
     setDirLoading(true);
     setDirError(null);
     try {
@@ -171,21 +182,24 @@ export function WorkspaceSwitcherBar({
   async function handleCreateSubdir(folderName: string) {
     if (dirCreating) return;
     const parent = listing.currentPath || selectedPath;
-    if (!parent) return;
     const run = scope.beginChannel("createDir");
-    if (!run) return;
+    if (!run || !parent) {
+      throw new Error("当前未连接到服务器节点或目录尚未就绪");
+    }
     setDirCreating(true);
-    setDirError(null);
     try {
-      const createdPath = await run.client.createHostDirectory(parent, folderName, "");
-      if (!run.isCurrent()) return;
-      if (createdPath) {
-        await browseDir(createdPath);
-      } else {
-        setDirError("新建文件夹失败");
+      let createdPath: string | null;
+      try {
+        createdPath = await run.client.createHostDirectory(parent, folderName, "");
+      } catch (e) {
+        if (!run.isCurrent()) return;
+        throw e instanceof Error ? e : new Error("新建文件夹失败");
       }
-    } catch (e) {
-      run.apply(() => setDirError(e instanceof Error ? e.message : "新建文件夹失败"));
+      if (!run.isCurrent()) return;
+      if (!createdPath) {
+        throw new Error("新建文件夹失败，请检查名称与权限");
+      }
+      await browseDir(createdPath);
     } finally {
       run.apply(() => setDirCreating(false));
     }
@@ -193,7 +207,7 @@ export function WorkspaceSwitcherBar({
 
   async function handleRefreshDir() {
     const run = scope.beginChannel("browse");
-    if (!run) return;
+    if (!run) { setDirError("当前未连接到服务器节点"); return; }
     setDirLoading(true);
     setDirError(null);
     try {
@@ -218,7 +232,7 @@ export function WorkspaceSwitcherBar({
     const cleanPath = selectedPath.trim();
     if (!cleanName || !cleanPath || submittingWs) return;
     const run = scope.beginChannel("submit");
-    if (!run) return;
+    if (!run) { setDirError("当前未连接到服务器节点"); return; }
     setSubmittingWs(true);
     setDirError(null);
     try {
@@ -250,14 +264,14 @@ export function WorkspaceSwitcherBar({
       const raw = typeof reader.result === "string" ? reader.result : "";
       if (!raw) return;
       if (file.size <= 256 * 1024 || file.type === "image/gif") {
-        onUpdateWorkspaceAvatar(targetId, raw);
+        void applyWorkspaceAvatar(targetId, raw);
         return;
       }
       const img = new Image();
       img.onload = () => {
         if (useNodeStore.getState().activeNodeId !== capturedNodeId) return;
         if (img.width <= 0 || img.height <= 0) {
-          onUpdateWorkspaceAvatar(targetId, raw);
+          void applyWorkspaceAvatar(targetId, raw);
           return;
         }
         const maxEdge = 256;
@@ -269,15 +283,15 @@ export function WorkspaceSwitcherBar({
         canvas.height = h;
         const ctx = canvas.getContext("2d");
         if (!ctx) {
-          onUpdateWorkspaceAvatar(targetId, raw);
+          void applyWorkspaceAvatar(targetId, raw);
           return;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        onUpdateWorkspaceAvatar(targetId, canvas.toDataURL("image/jpeg", 0.85));
+        void applyWorkspaceAvatar(targetId, canvas.toDataURL("image/jpeg", 0.85));
       };
       img.onerror = () => {
         if (useNodeStore.getState().activeNodeId === capturedNodeId) {
-          onUpdateWorkspaceAvatar(targetId, raw);
+          void applyWorkspaceAvatar(targetId, raw);
         }
       };
       img.src = raw;
@@ -289,10 +303,24 @@ export function WorkspaceSwitcherBar({
     setAvatarTargetId(null);
   }
 
-  function commitRename(id: string) {
+  async function applyWorkspaceAvatar(id: string, avatar: string | null) {
+    if (!onUpdateWorkspaceAvatar) return;
+    const run = scope.beginChannel("wsAvatar");
+    if (!run) { setSwitcherError("当前未连接到服务器节点"); return; }
+    setSwitcherError(null);
+    const err = await onUpdateWorkspaceAvatar(id, avatar);
+    if (err) run.apply(() => setSwitcherError(err));
+  }
+
+  async function commitRename(id: string) {
     const clean = editingName.trim();
-    if (clean) onRenameWorkspace(id, clean);
     setEditingId(null);
+    if (!clean) return;
+    const run = scope.beginChannel("wsRename");
+    if (!run) { setSwitcherError("当前未连接到服务器节点"); return; }
+    setSwitcherError(null);
+    const err = await onRenameWorkspace(id, clean);
+    if (err) run.apply(() => setSwitcherError(err));
   }
 
   return (
@@ -320,6 +348,7 @@ export function WorkspaceSwitcherBar({
         open={switcherOpen}
         onClose={() => {
           setSwitcherOpen(false);
+          setSwitcherError(null);
           setEditingId(null);
         }}
         maxWidthClass="max-w-[var(--mio-dialog-w-sm)]"
@@ -332,6 +361,11 @@ export function WorkspaceSwitcherBar({
             </IconButton>
           )}
         </div>
+        {switcherError && (
+          <div className="px-3 pt-2.5">
+            <StatusBanner error={switcherError} onDismiss={() => setSwitcherError(null)} />
+          </div>
+        )}
 
         <input
           ref={avatarInputRef}
@@ -356,56 +390,66 @@ export function WorkspaceSwitcherBar({
                     key={ws.id}
                     className="group flex items-center gap-3 rounded-mio-lg px-2.5 py-2 transition-colors"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectWorkspace(ws.id);
-                        setSwitcherOpen(false);
-                      }}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
-                    >
-                      <EntityIcon
-                        name={ws.name}
-                        image={ws.avatar}
-                        size={44}
-                        shape="circle"
-                      />
-                      <span className="min-w-0 flex-1">
-                        {isEditing ? (
+                    {isEditing ? (
+                      <div className="flex min-w-0 flex-1 items-center gap-3 text-left">
+                        <EntityIcon
+                          name={ws.name}
+                          image={ws.avatar}
+                          size={44}
+                          shape="circle"
+                        />
+                        <span className="min-w-0 flex-1">
                           <input
                             autoFocus
                             value={editingName}
-                            onClick={(e) => e.stopPropagation()}
                             onChange={(e) => setEditingName(e.target.value)}
-                            onBlur={() => commitRename(ws.id)}
+                            onBlur={() => void commitRename(ws.id)}
                             onKeyDown={(e) => {
-                              if (e.key === "Enter") commitRename(ws.id);
-                              if (e.key === "Escape") {
+                              if (e.key === "Enter") {
                                 e.preventDefault();
+                                void commitRename(ws.id);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                e.stopPropagation();
                                 setEditingId(null);
                               }
                             }}
                             className="mio-field w-full border-[var(--mio-accent)] px-2 py-0.5 text-mio-base"
                           />
-                        ) : (
-                          <>
-                            <span className="flex items-center gap-1.5">
-                              <span className="truncate text-mio-md font-medium text-[var(--mio-text)]">
-                                {ws.name}
-                              </span>
-                              {isActive && (
-                                <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--mio-success)]" />
-                              )}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectWorkspace(ws.id);
+                          setSwitcherOpen(false);
+                        }}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                      >
+                        <EntityIcon
+                          name={ws.name}
+                          image={ws.avatar}
+                          size={44}
+                          shape="circle"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-mio-md font-medium text-[var(--mio-text)]">
+                              {ws.name}
                             </span>
-                            {ws.path && (
-                              <span className="block truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
-                                {ws.path}
-                              </span>
+                            {isActive && (
+                              <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--mio-success)]" />
                             )}
-                          </>
-                        )}
-                      </span>
-                    </button>
+                          </span>
+                          {ws.path && (
+                            <span className="block truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
+                              {ws.path}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                    )}
 
                     {!isEditing && (
                       <div className="mio-hover-reveal flex shrink-0 items-center gap-0.5">
@@ -425,7 +469,7 @@ export function WorkspaceSwitcherBar({
                               <IconButton
                                 label="清除工作区头像"
                                 size="sm"
-                                onClick={() => onUpdateWorkspaceAvatar(ws.id, null)}
+                                onClick={() => void applyWorkspaceAvatar(ws.id, null)}
                               >
                                 <AppIcons.Close className="h-3.5 w-3.5" />
                               </IconButton>
@@ -522,8 +566,15 @@ export function WorkspaceSwitcherBar({
         }
         confirmLabel="确认删除"
         danger
-        onConfirm={() => {
-          if (deleteTarget) onDeleteWorkspace(deleteTarget.id);
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          const run = scope.beginChannel("wsDelete");
+          if (!run) throw new Error("当前未连接到服务器节点");
+          const targetId = deleteTarget.id;
+          setSwitcherError(null);
+          const err = await onDeleteWorkspace(targetId);
+          if (!run.isCurrent()) return;
+          if (err) throw new Error(err);
           setDeleteTarget(null);
         }}
         onClose={() => setDeleteTarget(null)}

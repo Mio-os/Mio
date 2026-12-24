@@ -31,7 +31,7 @@ export function MobileShellFrame({
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
   const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
+  const activeImageUrl = bg.activeImageUrl;
   const pageTitle = getAppPageTitle(activePage);
   const [composerFocused, setComposerFocused] = useState(false);
   const pointerInComposerRef = useRef(false);
@@ -105,9 +105,8 @@ export function MobileShellFrame({
 
   const hideBottomNav = activePage === "chat" && composerFocused;
 
-  const customFillStyle = suspendsWallpaper
-    ? undefined
-    : bg.bgMode === "solid"
+  const customFillStyle =
+    bg.bgMode === "solid"
       ? { background: bg.bgSolidColor }
       : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
@@ -128,9 +127,7 @@ export function MobileShellFrame({
         data-wallpaper-suspended={suspendsWallpaper ? "true" : undefined}
         style={customFillStyle}
         className={`pointer-events-none absolute inset-0 ${Z_CLASS.canvas} select-none overflow-hidden ${
-          suspendsWallpaper || bg.bgMode === "default" || bg.bgMode === "image"
-            ? "mio-bg-canvas"
-            : ""
+          bg.bgMode === "default" || bg.bgMode === "image" ? "mio-bg-canvas" : ""
         }`}
       >
         {activeImageUrl && (

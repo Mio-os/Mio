@@ -149,7 +149,7 @@ private fun NodeHeader(
                 style = MaterialTheme.typography.labelSmall,
                 color = outputDotColor,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(MaterialTheme.mioShapes.xsCorner))
+                    .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.xsCorner))
                     .background(outputDotColor.copy(alpha = 0.14f))
                     .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
             )
@@ -164,8 +164,9 @@ private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorSt
     val highlight = armed == socket ||
         (armed != null && (state.compatible(armed, socket) || state.compatible(socket, armed)))
     val display = ComfyCatalogMeta.portDisplayName(socket.name)
+    val unpluggedFill = LocalSurfaceEngine.current.cardContainerColor(MaterialTheme.colorScheme.surfaceContainer)
     val dot: @Composable () -> Unit = {
-        val fill = if (connected || highlight) tint else MaterialTheme.colorScheme.surfaceContainerLowest
+        val fill = if (connected || highlight) tint else unpluggedFill
         Box(
             modifier = Modifier
                 .size(PortDotSize)

@@ -104,9 +104,11 @@ private fun CardGroupScope.toolSetItem(groupId: String, onClick: (String) -> Uni
         headlineContent = { Text(toolSetDisplayName(groupId)) },
         supportingContent = { toolSetSubtitle(groupId)?.let { Text(it) } },
         trailingContent = {
-            IconButton(onClick = {}) {
-                Icon(imageVector = AppIcons.More_Vertical, contentDescription = null)
-            }
+            Icon(
+                imageVector = AppIcons.Chevron_Right,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
     )
 }

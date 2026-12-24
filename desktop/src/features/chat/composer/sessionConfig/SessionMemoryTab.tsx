@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { MemoryCategory, MemoryFile, TavernPreset } from "@/api/configTypes";
+import type { SessionConfig } from "@/api/types";
 import {
   AppIcons,
   Button,
@@ -68,6 +69,19 @@ export function SessionMemoryTab({
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MemoryFile | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const activeClientRef = useRef(client);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    activeClientRef.current = client;
+  }, [client]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const effectiveWorkspaceId = workspaceId || "default";
   const scope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
@@ -78,9 +92,10 @@ export function SessionMemoryTab({
     if (!run) return;
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
     const targetCategory = category;
-    const all = await run.client.listMemoryFiles(targetScope);
+    const res = await run.awaitCurrent(run.client.listMemoryFiles(targetScope));
+    if (!res.ok) return;
     run.apply(() => {
-      setFiles(all.filter((f) => f.category === targetCategory));
+      setFiles(res.value.filter((f) => f.category === targetCategory));
     });
   }
 
@@ -98,10 +113,23 @@ export function SessionMemoryTab({
   }, [client, clientScope]);
 
   useEffect(() => {
+    clientScope.invalidateChannel("save");
+    clientScope.invalidateChannel("delete");
+    clientScope.invalidateChannel("pin");
+    setEditing(null);
+    setCreating(false);
+    setDeleteTarget(null);
+    setSaving(false);
+    setDeleting(false);
     const run = clientScope.beginChannel("memory");
     if (!run) {
       setFiles([]);
-      return;
+      return () => {
+        clientScope.invalidateChannel("memory");
+        clientScope.invalidateChannel("save");
+        clientScope.invalidateChannel("delete");
+        clientScope.invalidateChannel("pin");
+      };
     }
     setFiles([]);
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
@@ -114,6 +142,12 @@ export function SessionMemoryTab({
       .catch((e) => {
         run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
       });
+    return () => {
+      clientScope.invalidateChannel("memory");
+      clientScope.invalidateChannel("save");
+      clientScope.invalidateChannel("delete");
+      clientScope.invalidateChannel("pin");
+    };
   }, [client, clientScope, effectiveWorkspaceId, category]);
 
   useEffect(() => {
@@ -127,16 +161,23 @@ export function SessionMemoryTab({
       .catch((e) => {
         run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
       });
+    return () => {
+      clientScope.invalidateChannel("presets");
+    };
   }, [client, clientScope]);
 
   async function handleCreate() {
-    if (saving) return;
-    const run = clientScope.begin();
-    if (!run || !newName.trim()) return;
+    if (saving || !newName.trim()) return;
+    const run = clientScope.beginChannel("save");
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法新建工作区记忆");
+      return;
+    }
     const name = newName.trim();
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
     const targetCategory = category;
     setSaving(true);
+    onStatus(null, null);
     try {
       await run.client.writeMemoryFile(targetScope, targetCategory, name, "");
       if (!run.isCurrent()) return;
@@ -152,13 +193,17 @@ export function SessionMemoryTab({
   }
 
   async function handleSaveEdit() {
-    if (saving) return;
-    const run = clientScope.begin();
-    if (!run || !editing) return;
+    if (saving || !editing) return;
+    const run = clientScope.beginChannel("save");
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法保存工作区记忆");
+      return;
+    }
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
     const targetCategory = category;
     const targetEdit = editing;
     setSaving(true);
+    onStatus(null, null);
     try {
       await run.client.writeMemoryFile(targetScope, targetCategory, targetEdit.name, targetEdit.content);
       if (!run.isCurrent()) return;
@@ -172,22 +217,53 @@ export function SessionMemoryTab({
     }
   }
 
+  async function applyConfig(patch: Partial<SessionConfig>, fallbackError = "保存记忆配置失败") {
+    const startClient = client;
+    const startSessionId = useChatStore.getState().activeSessionId;
+    if (startSessionId && !startClient) {
+      onStatus(null, "当前未连接到服务器节点，无法保存记忆配置");
+      return;
+    }
+    onStatus(null, null);
+    const saved = await chat.updateSessionConfig(startClient, patch);
+    if (
+      !mountedRef.current ||
+      activeClientRef.current !== startClient ||
+      useNodeStore.getState().client !== startClient ||
+      useChatStore.getState().activeSessionId !== startSessionId
+    ) {
+      return;
+    }
+    if (!saved) {
+      onStatus(null, useChatStore.getState().bannerError || fallbackError);
+    }
+  }
+
   async function handleConfirmDelete() {
-    if (deleting) return;
-    const run = clientScope.begin();
-    if (!run || !deleteTarget) return;
+    if (deleting || !deleteTarget) return;
+    const run = clientScope.beginChannel("delete");
+    if (!run) {
+      throw new Error("当前未连接到服务器节点，无法删除工作区记忆");
+    }
     const targetScope = { type: "WORKSPACE" as const, id: effectiveWorkspaceId };
     const targetCategory = category;
     const targetName = deleteTarget.name;
     setDeleting(true);
     try {
-      await run.client.deleteMemoryFile(targetScope, targetCategory, targetName);
+      try {
+        await run.client.deleteMemoryFile(targetScope, targetCategory, targetName);
+      } catch (e) {
+        if (!run.isCurrent()) return;
+        throw e;
+      }
       if (!run.isCurrent()) return;
       setDeleteTarget(null);
-      await reload();
-      run.apply(() => onStatus("记忆文件已删除"));
-    } catch (e) {
-      run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      try {
+        await reload();
+        run.apply(() => onStatus("记忆文件已删除"));
+      } catch (e) {
+        run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e)));
+      }
     } finally {
       run.apply(() => setDeleting(false));
     }
@@ -205,7 +281,7 @@ export function SessionMemoryTab({
           </div>
           <TactileSwitch
             checked={effectiveCfg.memoryAutoExtract ?? false}
-            onChange={(v) => void chat.updateSessionConfig(client, { memoryAutoExtract: v })}
+            onChange={(v) => void applyConfig({ memoryAutoExtract: v })}
             label="每轮自动提取记忆"
           />
         </div>
@@ -215,19 +291,13 @@ export function SessionMemoryTab({
               models={chatModels}
               value={effectiveCfg.memoryExtractModelId ?? ""}
               emptyOption={{ value: "", label: "跟随当前聊天模型" }}
-              onValueChange={(v) => {
-                onStatus(null, null);
-                void chat.updateSessionConfig(client, { memoryExtractModelId: v });
-              }}
+              onValueChange={(v) => void applyConfig({ memoryExtractModelId: v })}
             />
           </FieldLabel>
           <FieldLabel label="提取预设">
             <Select
               value={effectiveCfg.memoryExtractPresetId ?? ""}
-              onChange={(e) => {
-                onStatus(null, null);
-                void chat.updateSessionConfig(client, { memoryExtractPresetId: e.target.value });
-              }}
+              onChange={(e) => void applyConfig({ memoryExtractPresetId: e.target.value })}
             >
               <option value="">跟随默认提取预设</option>
               {presets.map((p) => (
@@ -268,11 +338,11 @@ export function SessionMemoryTab({
             取消
           </Button>
           <Button
-            disabled={!newName.trim()}
+            disabled={saving || !newName.trim()}
             onClick={() => void handleCreate()}
             variant="primary"
           >
-            创建
+            {saving ? "创建中…" : "创建"}
           </Button>
         </CardGroup>
       )}
@@ -298,8 +368,8 @@ export function SessionMemoryTab({
             <Button onClick={() => setEditing(null)} variant="secondary">
               取消
             </Button>
-            <Button onClick={() => void handleSaveEdit()} variant="primary">
-              保存
+            <Button disabled={saving} onClick={() => void handleSaveEdit()} variant="primary">
+              {saving ? "保存中…" : "保存"}
             </Button>
           </div>
         </CardGroup>
@@ -328,13 +398,15 @@ export function SessionMemoryTab({
                       label={f.pinned ? "取消常驻" : "设为常驻"}
                       size="sm"
                       onClick={() => {
-                        const run = clientScope.begin();
-                        if (!run) return;
+                        const run = clientScope.beginChannel("pin");
+                        if (!run) {
+                          onStatus(null, "当前未连接到服务器节点，无法更新记忆常驻状态");
+                          return;
+                        }
+                        onStatus(null, null);
                         void run.client
                           .setMemoryPinned(scope, category, f.name, !f.pinned)
-                          .then(() => {
-                            if (run.isCurrent()) void reload();
-                          })
+                          .then(() => (run.isCurrent() ? reload() : undefined))
                           .catch((e) =>
                             run.apply(() => onStatus(null, e instanceof Error ? e.message : String(e))),
                           );
@@ -374,7 +446,7 @@ export function SessionMemoryTab({
         danger
         busy={deleting}
         onClose={() => setDeleteTarget(null)}
-        onConfirm={() => void handleConfirmDelete()}
+        onConfirm={handleConfirmDelete}
       />
     </div>
   );

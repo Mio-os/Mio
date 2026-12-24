@@ -55,9 +55,23 @@ export function ColumnResizeHandles({
   resetToast = "已恢复默认内容宽距",
 }: ColumnResizeHandlesProps) {
   const frameRef = useRef<HTMLDivElement>(null);
+  const mountedRef = useRef(true);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
   const [canResize, setCanResize] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [liveWidth, setLiveWidth] = useState<number | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cleanupDragRef.current?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!canResize) cleanupDragRef.current?.();
+  }, [canResize]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -93,6 +107,7 @@ export function ColumnResizeHandles({
   function startDrag(side: "left" | "right", e: ReactPointerEvent<HTMLDivElement>) {
     if (e.pointerType === "touch" || e.button !== 0) return;
     e.preventDefault();
+    cleanupDragRef.current?.();
     const frameEl = frameRef.current;
     const stageEl = stageRef.current;
     if (!frameEl || !stageEl) return;
@@ -107,6 +122,7 @@ export function ColumnResizeHandles({
       maxWidthLimit,
       Math.max(minWidth, Math.floor(stageEl.clientWidth - pad)),
     );
+    let cleaned = false;
 
     setDragging(true);
     setLiveWidth(startWidth);
@@ -121,19 +137,27 @@ export function ColumnResizeHandles({
       setLiveWidth(next);
     };
 
-    const onUp = () => {
-      setDragging(false);
-      setLiveWidth(null);
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      cleanupDragRef.current = null;
+      if (mountedRef.current) {
+        setDragging(false);
+        setLiveWidth(null);
+      }
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
+      target.removeEventListener("pointerup", cleanup);
+      target.removeEventListener("pointercancel", cleanup);
+      target.removeEventListener("lostpointercapture", cleanup);
     };
 
+    cleanupDragRef.current = cleanup;
     target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
+    target.addEventListener("pointerup", cleanup);
+    target.addEventListener("pointercancel", cleanup);
+    target.addEventListener("lostpointercapture", cleanup);
   }
 
   function handleReset() {

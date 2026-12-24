@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +21,8 @@ import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.model.readStreamBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +84,13 @@ internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject
         DropdownMenu(
             expanded = menu.expanded,
             onDismissRequest = menu::dismiss,
-            properties = PopupProperties(focusable = false),
+            shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
+            containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
+            properties = PopupProperties(
+                focusable = false,
+                dismissOnClickOutside = false,
+                dismissOnBackPress = false,
+            ),
         ) {
             DropdownMenuItem(
                 text = { Text("导入 JSON") },

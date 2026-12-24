@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
@@ -47,6 +48,7 @@ data class DrawerCreateWorkspaceState(
     val loading: Boolean = false,
     val creatingDir: Boolean = false,
     val creating: Boolean = false,
+    val isRemoteHost: Boolean = false,
     val error: String? = null,
 ) {
     val canConfirm: Boolean get() = name.isNotBlank() && selectedPath.isNotBlank() && !creating
@@ -73,8 +75,17 @@ class ChatDrawerViewModel internal constructor(
     val createWorkspace: StateFlow<DrawerCreateWorkspaceState> = _createWorkspace.asStateFlow()
 
     val workspaces: StateFlow<List<DrawerWorkspaceOption>> = combine(
-        sessionRepo.observeMainSessions(),
-        workspaceRepo.workspaces,
+        sessionRepo.observeMainSessions()
+            .onStart { emit(emptyList()) }
+            .catch { e ->
+                MineLog.w("ChatDrawerViewModel", "工作区计数收集会话流失败", e)
+                emit(emptyList())
+            },
+        workspaceRepo.workspaces
+            .catch { e ->
+                MineLog.w("ChatDrawerViewModel", "收集工作区列表失败", e)
+                emit(emptyList())
+            },
     ) { sessions, list ->
         buildWorkspaceOptions(sessions, list)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -87,9 +98,23 @@ class ChatDrawerViewModel internal constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val items: StateFlow<List<SessionListItem>> = combine(
-        sessionRepo.observeMainSessions(),
-        workspaceRepo.workspaces.onStart { emit(emptyList()) },
-        assistantRepo.assistants.onStart { emit(emptyList()) },
+        sessionRepo.observeMainSessions()
+            .catch { e ->
+                MineLog.w("ChatDrawerViewModel", "收集主会话列表失败", e)
+                emit(emptyList())
+            },
+        workspaceRepo.workspaces
+            .onStart { emit(emptyList()) }
+            .catch { e ->
+                MineLog.w("ChatDrawerViewModel", "会话过滤收集工作区流失败", e)
+                emit(emptyList())
+            },
+        assistantRepo.assistants
+            .onStart { emit(emptyList()) }
+            .catch { e ->
+                MineLog.w("ChatDrawerViewModel", "会话过滤收集助手流失败", e)
+                emit(emptyList())
+            },
         selection.currentWorkspaceId,
     ) { sessions, list, assistants, workspaceId ->
         filterSessionsForWorkspace(sessions, list, assistants, workspaceId)
@@ -143,35 +168,43 @@ class ChatDrawerViewModel internal constructor(
         // 确保当前选中的工作区始终指向有效真实工作区：冷启优先恢复本节点持久化工作区，
         // 若当前工作区已失效（如远端被删），原子切至首个有效工作区并同步落定该工作区下的会话（避免左右脑分裂）。
         viewModelScope.launch {
-            workspaceRepo.workspaces.collect { list ->
-                if (list.isEmpty()) return@collect
-                val current = selection.currentWorkspaceId.value
-                if (list.any { it.id == current }) return@collect
-                // 本地 deleteWorkspace 正在接管回落，避免与列表流发生双切竞态
-                if (deletingWorkspaceId == current) return@collect
-                val saved = viewState.readLastWorkspaceId(activeNodeId)
-                val targetWsId = list.firstOrNull { it.id == saved }?.id ?: list.first().id
-                viewState.writeLastWorkspaceId(targetWsId, activeNodeId)
-                if (current.isBlank()) {
-                    // 首次冷启：若已有恢复会话则保留（后续由 syncSessionModelAndGreeting 对齐），仅落位工作区指针
-                    selection.selectWorkspace(targetWsId)
-                } else {
-                    val sessions = readSessionsLogged("失效工作区自动回落")
-                    val nextSession = pickLatestSessionForWorkspace(sessions, list, targetWsId)
-                    selection.switchWorkspace(targetWsId, nextSession?.id, nextSession?.assistantId.orEmpty())
+            workspaceRepo.workspaces
+                .catch { e ->
+                    MineLog.w("ChatDrawerViewModel", "工作区回落监听失败", e)
                 }
-            }
+                .collect { list ->
+                    if (list.isEmpty()) return@collect
+                    val nodeAtStart = selection.activeNodeId.value
+                    val current = selection.currentWorkspaceId.value
+                    if (list.any { it.id == current }) return@collect
+                    // 本地 deleteWorkspace 正在接管回落，避免与列表流发生双切竞态
+                    if (deletingWorkspaceId == current) return@collect
+                    val saved = viewState.readLastWorkspaceId(nodeAtStart)
+                    val targetWsId = list.firstOrNull { it.id == saved }?.id ?: list.first().id
+                    viewState.writeLastWorkspaceId(targetWsId, nodeAtStart)
+                    if (current.isBlank()) {
+                        // 首次冷启：若已有恢复会话则保留（后续由 syncSessionModelAndGreeting 对齐），仅落位工作区指针
+                        selection.selectWorkspace(targetWsId)
+                    } else {
+                        val sessions = readSessionsLogged("失效工作区自动回落")
+                        if (selection.activeNodeId.value != nodeAtStart) return@collect
+                        val nextSession = pickLatestSessionForWorkspace(sessions, list, targetWsId)
+                        selection.switchWorkspace(targetWsId, nextSession?.id, nextSession?.assistantId.orEmpty())
+                    }
+                }
         }
     }
 
     fun selectWorkspace(workspaceId: String) {
         val target = workspaceId.trim()
         if (target.isEmpty() || target == selection.currentWorkspaceId.value) return
-        viewState.writeLastWorkspaceId(target, activeNodeId)
+        val nodeAtStart = selection.activeNodeId.value
+        viewState.writeLastWorkspaceId(target, nodeAtStart)
         workspaceSwitchJob?.cancel()
         workspaceSwitchJob = viewModelScope.launch {
             val allWorkspaces = readWorkspacesLogged("切换工作区($target)")
             val allSessions = readSessionsLogged("切换工作区($target)")
+            if (selection.activeNodeId.value != nodeAtStart) return@launch
             val nextSession = pickLatestSessionForWorkspace(allSessions, allWorkspaces, target)
             selection.switchWorkspace(target, nextSession?.id, nextSession?.assistantId.orEmpty())
         }
@@ -180,7 +213,9 @@ class ChatDrawerViewModel internal constructor(
     fun renameWorkspace(workspaceId: String, name: String) {
         val clean = name.trim()
         if (workspaceId.isBlank() || clean.isEmpty()) return
+        val nodeAtStart = selection.activeNodeId.value
         viewModelScope.launch {
+            if (selection.activeNodeId.value != nodeAtStart) return@launch
             try {
                 workspaceRepo.rename(workspaceId, clean)
             } catch (e: CancellationException) {
@@ -193,7 +228,9 @@ class ChatDrawerViewModel internal constructor(
 
     fun updateWorkspaceAvatar(workspaceId: String, avatar: String) {
         if (workspaceId.isBlank()) return
+        val nodeAtStart = selection.activeNodeId.value
         viewModelScope.launch {
+            if (selection.activeNodeId.value != nodeAtStart) return@launch
             try {
                 workspaceRepo.updateAvatar(workspaceId, avatar.trim())
             } catch (e: CancellationException) {
@@ -207,7 +244,7 @@ class ChatDrawerViewModel internal constructor(
     fun deleteWorkspace(workspaceId: String) {
         val target = workspaceId.trim()
         if (target.isEmpty() || deletingWorkspaceId == target) return
-        val nodeAtStart = activeNodeId
+        val nodeAtStart = selection.activeNodeId.value
         val wasActive = selection.currentWorkspaceId.value == target
         deletingWorkspaceId = target
         viewModelScope.launch {
@@ -220,8 +257,8 @@ class ChatDrawerViewModel internal constructor(
                     MineLog.w("ChatDrawerViewModel", "删除工作区失败: $target", e)
                     return@launch
                 }
-                if (activeNodeId != nodeAtStart) return@launch
-                selection.clearDraft(target)
+                if (selection.activeNodeId.value != nodeAtStart) return@launch
+                selection.clearDraft(target, nodeAtStart)
                 try {
                     configRepo?.deleteWorkspaceConfig(target)
                 } catch (e: CancellationException) {
@@ -236,14 +273,16 @@ class ChatDrawerViewModel internal constructor(
                 } catch (e: Exception) {
                     MineLog.w("ChatDrawerViewModel", "清理工作区记忆文件失败: $target", e)
                 }
-                if (wasActive && activeNodeId == nodeAtStart) {
+                if (wasActive && selection.activeNodeId.value == nodeAtStart) {
                     workspaceSwitchJob?.cancel()
                     val remaining = readWorkspacesLogged("删除工作区回落($target)")
                         .filter { it.id != target }
+                    if (selection.activeNodeId.value != nodeAtStart) return@launch
                     val nextWs = remaining.firstOrNull()?.id.orEmpty()
-                    viewState.writeLastWorkspaceId(nextWs, activeNodeId)
+                    viewState.writeLastWorkspaceId(nextWs, nodeAtStart)
                     if (nextWs.isNotEmpty()) {
                         val allSessions = readSessionsLogged("删除工作区回落($target)")
+                        if (selection.activeNodeId.value != nodeAtStart) return@launch
                         val nextSession = pickLatestSessionForWorkspace(allSessions, remaining, nextWs)
                         selection.switchWorkspace(nextWs, nextSession?.id, nextSession?.assistantId.orEmpty())
                     } else {
@@ -260,7 +299,13 @@ class ChatDrawerViewModel internal constructor(
 
     fun openCreateWorkspace() {
         browseJob?.cancel()
-        _createWorkspace.value = DrawerCreateWorkspaceState(visible = true, loading = true)
+        val nodeAtStart = selection.activeNodeId.value
+        val remote = nodeAtStart != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
+        _createWorkspace.value = DrawerCreateWorkspaceState(
+            visible = true,
+            loading = true,
+            isRemoteHost = remote,
+        )
         browseJob = viewModelScope.launch {
             val roots = runCatching { workEnvRepo.browseRoots("") }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "读取宿主机根目录失败", it) }
@@ -269,6 +314,7 @@ class ChatDrawerViewModel internal constructor(
             val listing = runCatching { workEnvRepo.listDirectories("", startPath) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "读取初始目录失败: $startPath", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = startPath, error = "读取目录失败"))
+            if (selection.activeNodeId.value != nodeAtStart) return@launch
             val resolved = listing.currentPath.ifBlank { startPath }
             _createWorkspace.update {
                 it.copy(
@@ -289,11 +335,13 @@ class ChatDrawerViewModel internal constructor(
 
     fun onBrowseCreateDirectory(path: String) {
         browseJob?.cancel()
+        val nodeAtStart = selection.activeNodeId.value
         _createWorkspace.update { it.copy(loading = true, error = null) }
         browseJob = viewModelScope.launch {
             val listing = runCatching { workEnvRepo.listDirectories("", path) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "浏览目录失败: $path", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = path, error = "读取目录失败"))
+            if (selection.activeNodeId.value != nodeAtStart) return@launch
             val resolved = listing.currentPath.ifBlank { path }
             _createWorkspace.update { current ->
                 val suggested = if (current.name.isBlank() && resolved.isNotBlank()) {
@@ -315,6 +363,7 @@ class ChatDrawerViewModel internal constructor(
 
     fun onRefreshCreateDirectory() {
         browseJob?.cancel()
+        val nodeAtStart = selection.activeNodeId.value
         val activePath = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
         _createWorkspace.update { it.copy(loading = true, error = null) }
         browseJob = viewModelScope.launch {
@@ -325,6 +374,7 @@ class ChatDrawerViewModel internal constructor(
             val listing = runCatching { workEnvRepo.listDirectories("", targetPath) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "刷新目录失败: $targetPath", it) }
                 .getOrDefault(HostDirectoryListing(currentPath = targetPath, error = "刷新目录失败"))
+            if (selection.activeNodeId.value != nodeAtStart) return@launch
             val resolved = listing.currentPath.ifBlank { targetPath }
             _createWorkspace.update {
                 it.copy(
@@ -342,13 +392,16 @@ class ChatDrawerViewModel internal constructor(
     fun onCreateSubdirectory(folderName: String, onCreated: () -> Unit = {}) {
         val parent = _createWorkspace.value.listing.currentPath.ifBlank { _createWorkspace.value.selectedPath }
         if (parent.isBlank() || folderName.isBlank() || _createWorkspace.value.creatingDir) return
-        val nodeAtStart = activeNodeId
+        val nodeAtStart = selection.activeNodeId.value
         _createWorkspace.update { it.copy(creatingDir = true, error = null) }
         viewModelScope.launch {
             val created = runCatching { workEnvRepo.createDirectory("", parent, folderName.trim()) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "新建子目录失败: $parent/$folderName", it) }
                 .getOrNull()
-            if (activeNodeId != nodeAtStart || !_createWorkspace.value.visible) return@launch
+            if (selection.activeNodeId.value != nodeAtStart || !_createWorkspace.value.visible) {
+                _createWorkspace.update { it.copy(creatingDir = false) }
+                return@launch
+            }
             if (created != null) {
                 _createWorkspace.update { it.copy(creatingDir = false) }
                 onBrowseCreateDirectory(created)
@@ -369,16 +422,19 @@ class ChatDrawerViewModel internal constructor(
         val name = state.name.trim()
         val path = state.selectedPath.trim()
         if (name.isEmpty() || path.isEmpty() || state.creating) return
-        val nodeAtStart = activeNodeId
+        val nodeAtStart = selection.activeNodeId.value
         _createWorkspace.update { it.copy(creating = true, error = null) }
         viewModelScope.launch {
             val result = runCatching { workspaceRepo.create(name = name, path = path) }
                 .onFailure { if (it is CancellationException) throw it else MineLog.w("ChatDrawerViewModel", "新建工作区失败: $name", it) }
-            if (activeNodeId != nodeAtStart) return@launch
+            if (selection.activeNodeId.value != nodeAtStart) {
+                _createWorkspace.update { it.copy(creating = false) }
+                return@launch
+            }
             val created = result.getOrNull()
             if (created != null) {
                 workspaceSwitchJob?.cancel()
-                viewState.writeLastWorkspaceId(created.id, activeNodeId)
+                viewState.writeLastWorkspaceId(created.id, nodeAtStart)
                 selection.clearDraft(created.id)
                 selection.switchWorkspace(created.id, sessionId = null, assistantId = "")
                 _createWorkspace.value = DrawerCreateWorkspaceState()

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -21,6 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.logcat.R
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -47,7 +47,7 @@ internal fun CrashStackCard(stack: String?, modifier: Modifier = Modifier) {
                 ),
         )
         // 填充归 surface 收口（surfaceBright 纯色槽）
-        val stackShape = RoundedCornerShape(StackCardCorner)
+        val stackShape = MaterialTheme.mioShapes.shapeFor(StackCardCorner)
         Surface(
             shape = stackShape,
             color = Color.Transparent,

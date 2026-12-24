@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.render.LocalContentViewport
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
@@ -91,9 +93,10 @@ internal fun TurnProcessPill(
     val icon = processTimelineIcon(timeline)
     val actionDesc = stringResource(R.string.chat_process_trigger_desc)
 
-    val pulseAlpha = if (running && !reducedMotion) {
+    val animatePulse = running && !reducedMotion && LocalNavForeground.current
+    val pulseAlphaState = if (animatePulse) {
         val transition = rememberInfiniteTransition(label = "turnProcessPillPulse")
-        val animated by transition.animateFloat(
+        transition.animateFloat(
             initialValue = PillPulseMinAlpha,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -102,13 +105,12 @@ internal fun TurnProcessPill(
             ),
             label = "turnProcessPillPulseAlpha",
         )
-        animated
     } else {
-        1f
+        null
     }
 
     val iconTint = when {
-        running -> MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha)
+        running -> MaterialTheme.colorScheme.primary
         timeline.hasFailedStep -> MaterialTheme.textColors.danger
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
@@ -184,7 +186,15 @@ internal fun TurnProcessPill(
                 imageVector = icon,
                 contentDescription = null,
                 tint = iconTint,
-                modifier = Modifier.size(PillIconSize),
+                modifier = Modifier
+                    .size(PillIconSize)
+                    .then(
+                        if (pulseAlphaState != null) {
+                            Modifier.graphicsLayer { alpha = pulseAlphaState.value }
+                        } else {
+                            Modifier
+                        },
+                    ),
             )
             Text(
                 text = label,

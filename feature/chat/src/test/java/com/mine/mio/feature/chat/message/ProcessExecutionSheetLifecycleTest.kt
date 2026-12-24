@@ -343,6 +343,55 @@ class ProcessExecutionSheetLifecycleTest {
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
     }
 
+    @Test
+    fun switchingMessageIdKeepsManualUpwardScrollAutoFollowDetachWiredToCurrentMessage() {
+        var currentMessageId by mutableStateOf("a_first")
+        var stepCount by mutableStateOf(40)
+
+        compose.setContent {
+            MioTheme {
+                val parts = (1..stepCount).map { idx ->
+                    ChatMessagePart.Tool("step_$idx", "ok_$idx", running = idx == stepCount, toolCallId = "c-$idx")
+                }
+                Box(Modifier.width(393.dp).height(760.dp)) {
+                    ProcessExecutionSheet(
+                        messageId = currentMessageId,
+                        timeline = extractAssistantProcessTimeline(parts),
+                        isLiveStreaming = true,
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(400L)
+        compose.waitForIdle()
+
+        // Switch messageId while sheet stays mounted -> autoFollow MutableState re-initializes for a_second.
+        compose.runOnIdle { currentMessageId = "a_second" }
+        compose.mainClock.advanceTimeBy(400L)
+        compose.waitForIdle()
+
+        val scrollAtBottom = sheetListScrollValue()
+        assertTrue("Second message should start auto-following at bottom: $scrollAtBottom", scrollAtBottom > 0f)
+
+        compose.onNodeWithTag(ProcessExecutionSheetListTag).performTouchInput {
+            swipeDown(startY = height * 0.25f, endY = height * 0.65f, durationMillis = 350)
+        }
+        compose.waitForIdle()
+        val afterManualUp = sheetListScrollValue()
+        assertTrue("Manual upward scroll must move away from bottom", afterManualUp < scrollAtBottom)
+
+        compose.runOnIdle { stepCount = 41 }
+        compose.mainClock.advanceTimeBy(400L)
+        compose.waitForIdle()
+        assertEquals(
+            "Manual upward scroll after messageId switch must detach current message's autoFollow",
+            afterManualUp,
+            sheetListScrollValue(),
+            2f,
+        )
+    }
+
     private fun sheetListScrollValue(): Float =
         compose.onNodeWithTag(ProcessExecutionSheetListTag)
             .fetchSemanticsNode()

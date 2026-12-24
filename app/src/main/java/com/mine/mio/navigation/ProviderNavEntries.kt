@@ -37,7 +37,7 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
 ) {
-    entry<ProviderRoute> {
+    entry<ProviderRoute> { key ->
         val providers = koinViewModel<ProviderViewModel>()
         val voice = koinViewModel<VoiceViewModel>()
         val images = koinViewModel<AdvancedImageProfilesViewModel>()
@@ -47,7 +47,7 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
             backStack.add(VoiceDetailRoute(profile.id))
         }
         ProviderHubScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onAddGeneral = providers::onAddClick,
             onAddImage = images::openTemplates,
             onAddVideo = videos::openTemplates,
@@ -72,20 +72,20 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
         VoiceDetailScreen(
             profileId = key.profileId,
             fallback = slots.voiceProfile.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
     entry<ImageProfileEditRoute> { key ->
-        AdvancedImageProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
+        AdvancedImageProfileEditScreen(key, onBack = { backStack.popIfTop(key) })
     }
     entry<VideoProfileEditRoute> { key ->
-        VideoProfileEditScreen(key, onBack = { backStack.removeLastOrNull() })
+        VideoProfileEditScreen(key, onBack = { backStack.popIfTop(key) })
     }
     entry<ProviderDetailRoute> { key ->
         ProviderDetailScreen(
             providerId = key.providerId,
             fallback = slots.provider.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onModelClick = { model ->
                 slots.model.value = model
                 backStack.add(ModelEditRoute(providerId = key.providerId, modelId = model.id))
@@ -100,7 +100,7 @@ internal fun EntryProviderScope<NavKey>.providerEntries(
             providerId = key.providerId,
             modelId = key.modelId,
             fallback = slots.model.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
 }

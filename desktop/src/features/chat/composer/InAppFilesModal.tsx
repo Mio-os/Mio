@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { MediaImageEntry, StoredDocumentInfo } from "@/api/configTypes";
 import {
   AppIcons,
@@ -42,7 +42,17 @@ function InAppFilesModalContent({
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [selectedDocs, setSelectedDocs] = useState<string[]>([]);
   const [loading, setLoading] = useState(() => Boolean(client));
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirmingRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!client) {
@@ -132,56 +142,71 @@ function InAppFilesModalContent({
   }
 
   const totalSelected = selectedImages.length + selectedDocs.length;
+  const handleRequestClose = () => {
+    if (!confirmingRef.current) onClose();
+  };
 
   async function handleConfirm() {
-    if (totalSelected === 0) return;
+    if (totalSelected === 0 || confirmingRef.current) return;
+    confirmingRef.current = true;
+    setConfirming(true);
+    const capturedClient = client;
     const picked: StagedAttachment[] = [];
 
-    for (const ref of selectedImages) {
-      let previewUrl: string | undefined;
-      const b = blobs[ref];
-      if (b && !failedThumbs[ref]) {
-        previewUrl = await readBlobAsDataUrl(b).catch(() => undefined);
+    try {
+      for (const ref of selectedImages) {
+        let previewUrl: string | undefined;
+        const b = blobs[ref];
+        if (b && !failedThumbs[ref]) {
+          previewUrl = (await readBlobAsDataUrl(b).catch(() => null)) ?? undefined;
+          if (!mountedRef.current || useNodeStore.getState().client !== capturedClient) return;
+        }
+        picked.push({
+          id: makeAttachmentId("inapp-img"),
+          kind: "image",
+          name: ref.split("/").pop() || "应用内图片",
+          previewUrl,
+          part: { type: "image", url: ref },
+        });
       }
-      picked.push({
-        id: makeAttachmentId("inapp-img"),
-        kind: "image",
-        name: ref.split("/").pop() || "应用内图片",
-        previewUrl,
-        part: { type: "image", url: ref },
-      });
-    }
 
-    for (const url of selectedDocs) {
-      const doc = docs.find((d) => d.url === url);
-      if (!doc) continue;
-      picked.push({
-        id: makeAttachmentId("inapp-doc"),
-        kind: "document",
-        name: doc.name,
-        part: { type: "document", url: doc.url, fileName: doc.name },
-      });
-    }
+      for (const url of selectedDocs) {
+        const doc = docs.find((d) => d.url === url);
+        if (!doc) continue;
+        picked.push({
+          id: makeAttachmentId("inapp-doc"),
+          kind: "document",
+          name: doc.name,
+          part: { type: "document", url: doc.url, fileName: doc.name },
+        });
+      }
 
-    onConfirm(picked);
-    onClose();
+      if (!mountedRef.current || useNodeStore.getState().client !== capturedClient) return;
+      onConfirm(picked);
+      onClose();
+    } finally {
+      confirmingRef.current = false;
+      if (mountedRef.current) {
+        setConfirming(false);
+      }
+    }
   }
 
   return (
     <ModalDialog
       open
-      onClose={onClose}
+      onClose={handleRequestClose}
       maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
     >
       <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
         <span className="text-mio-md font-semibold text-[var(--mio-text)]">应用内图片与文件</span>
-        <IconButton label="关闭" size="sm" onClick={onClose}>
+        <IconButton label="关闭" size="sm" disabled={confirming} onClick={handleRequestClose}>
           <AppIcons.Close className="h-4 w-4" />
         </IconButton>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-        <StatusBanner error={error} />
+        <StatusBanner error={error} onDismiss={() => setError(null)} />
 
         <div className="mio-scroll-reserved min-h-0 flex-1 pr-1">
           {loading ? (
@@ -285,15 +310,15 @@ function InAppFilesModalContent({
         </div>
 
         <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
-          <Button onClick={onClose} variant="secondary">
+          <Button disabled={confirming} onClick={handleRequestClose} variant="secondary">
             取消
           </Button>
           <Button
-            disabled={totalSelected === 0}
+            disabled={totalSelected === 0 || confirming}
             onClick={() => void handleConfirm()}
             variant="primary"
           >
-            {totalSelected > 0 ? `添加 (${totalSelected})` : "添加"}
+            {confirming ? "处理中…" : totalSelected > 0 ? `添加 (${totalSelected})` : "添加"}
           </Button>
         </div>
       </div>

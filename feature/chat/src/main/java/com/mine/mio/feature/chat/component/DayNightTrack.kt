@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -51,7 +53,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
@@ -177,7 +181,8 @@ private fun DayThumb(
 ) {
     val scaleState: androidx.compose.runtime.State<Float>?
     val alphaState: androidx.compose.runtime.State<Float>?
-    if (active) {
+    val animate = active && !LocalReducedMotion.current && LocalNavForeground.current
+    if (animate) {
         val breath = rememberInfiniteTransition(label = "dayNightBreath")
         val breathSpec = infiniteRepeatable<Float>(
             animation = tween(BreathHalfMillis, easing = FastOutSlowInEasing),
@@ -189,6 +194,7 @@ private fun DayThumb(
         scaleState = null
         alphaState = null
     }
+    val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = ThumbGlowAlpha)
     val scheme = MaterialTheme.colorScheme
     Box(modifier.size(ThumbSize)) {
         Box(
@@ -200,7 +206,19 @@ private fun DayThumb(
                     scaleY = s
                     alpha = alphaState?.value ?: 0.85f
                 }
-                .drawBehind { drawThumbGlow(scheme.primary.copy(alpha = ThumbGlowAlpha)) },
+                .drawWithCache {
+                    val radius = size.minDimension / 2f
+                    val centerOffset = Offset(size.width / 2f, size.height / 2f)
+                    val brush = Brush.radialGradient(
+                        0f to glowColor,
+                        0.7f to Color.Transparent,
+                        center = centerOffset,
+                        radius = radius.coerceAtLeast(1f),
+                    )
+                    onDrawBehind {
+                        drawCircle(brush = brush, radius = radius, center = centerOffset)
+                    }
+                },
         )
         AnimatedContent(
             targetState = isNight,
@@ -219,20 +237,6 @@ private fun DayThumb(
             )
         }
     }
-}
-
-private fun DrawScope.drawThumbGlow(color: Color) {
-    val radius = size.minDimension / 2f
-    drawCircle(
-        brush = Brush.radialGradient(
-            0f to color,
-            0.7f to Color.Transparent,
-            center = center,
-            radius = radius,
-        ),
-        radius = radius,
-        center = center,
-    )
 }
 
 @Preview(showBackground = true, widthDp = 300)

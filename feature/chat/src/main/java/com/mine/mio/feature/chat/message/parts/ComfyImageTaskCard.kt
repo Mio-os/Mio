@@ -108,7 +108,7 @@ private fun ComfyImageTaskContent(
                 modifier = Modifier
                     .height(ComfyImageThumbHeight)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(ComfyImageThumbCorner))
+                    .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ComfyImageThumbCorner))
                     .clickable(onClick = onOpenImage),
             )
         }

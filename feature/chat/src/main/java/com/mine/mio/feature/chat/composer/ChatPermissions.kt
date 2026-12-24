@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.component.ConfirmDialog
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.session.AgentInteractions
@@ -44,13 +45,17 @@ internal class ChatPermissionsViewModel(
     private val interactions: AgentInteractions,
     private val selection: ChatSelection,
 ) : ViewModel() {
+    val activeNodeId = selection.activeNodeId
+
     fun observe(sessionId: String) = permissions.observe(sessionId)
     suspend fun attach(sessionId: String) = interactions.attach(sessionId)
 
     fun observeDraft(workspaceId: String) = selection.observeDraftPermission(workspaceId)
 
-    fun setDraft(workspaceId: String, mode: SessionPermission) {
-        selection.setDraftPermission(workspaceId, mode)
+    fun setDraft(workspaceId: String, mode: SessionPermission, nodeId: String = selection.activeNodeId.value) {
+        if (selection.activeNodeId.value == nodeId) {
+            selection.setDraftPermission(workspaceId, mode, nodeId)
+        }
     }
 
     fun select(sessionId: String, mode: SessionPermission) {
@@ -78,30 +83,32 @@ internal fun ChatPermissions(
     viewModel: ChatPermissionsViewModel = koinViewModel(),
 ): PermissionControls? {
     if (!enabled) return null
+    val activeNodeId by viewModel.activeNodeId.collectAsStateWithLifecycle()
     if (sessionId.isEmpty()) {
         val scopedWs = workspaceId.trim().ifBlank { "default" }
-        return key(scopedWs) { DraftChatPermissions(scopedWs, viewModel) }
+        return key(activeNodeId, scopedWs) { DraftChatPermissions(activeNodeId, scopedWs, viewModel) }
     }
-    return key(sessionId) { ActiveChatPermissions(sessionId, viewModel) }
+    return key(activeNodeId, sessionId) { ActiveChatPermissions(sessionId, viewModel) }
 }
 
 @Composable
 private fun DraftChatPermissions(
+    nodeId: String,
     workspaceId: String,
     viewModel: ChatPermissionsViewModel,
 ): PermissionControls {
-    val draftFlow = remember(workspaceId, viewModel) { viewModel.observeDraft(workspaceId) }
+    val draftFlow = remember(nodeId, workspaceId, viewModel) { viewModel.observeDraft(workspaceId) }
     val mode by draftFlow.collectAsStateWithLifecycle(SessionPermission.GUARDED)
-    var pendingFullConfirm by remember(workspaceId) { mutableStateOf(false) }
+    var pendingFullConfirm by remember(nodeId, workspaceId) { mutableStateOf(false) }
 
-    if (pendingFullConfirm) {
+    if (pendingFullConfirm && LocalNavForeground.current) {
         ConfirmDialog(
             title = stringResource(R.string.chat_permission_confirm_title),
             message = stringResource(R.string.chat_permission_confirm_message),
             confirmLabel = stringResource(R.string.chat_permission_confirm),
             onConfirm = {
                 pendingFullConfirm = false
-                viewModel.setDraft(workspaceId, SessionPermission.FULL)
+                viewModel.setDraft(workspaceId, SessionPermission.FULL, nodeId)
             },
             onDismiss = { pendingFullConfirm = false },
         )
@@ -113,13 +120,13 @@ private fun DraftChatPermissions(
             challengeId = if (pendingFullConfirm) DRAFT_FULL_CHALLENGE_ID else null,
         )
     }
-    val onSelect = remember(viewModel, workspaceId, mode) {
+    val onSelect = remember(viewModel, nodeId, workspaceId, mode) {
         { target: SessionPermission ->
             if (target == SessionPermission.FULL && mode != SessionPermission.FULL) {
                 pendingFullConfirm = true
             } else {
                 pendingFullConfirm = false
-                viewModel.setDraft(workspaceId, target)
+                viewModel.setDraft(workspaceId, target, nodeId)
             }
         }
     }
@@ -160,6 +167,7 @@ private fun ChatPermissionDialogs(
     val questions = remember(client) { client?.questions ?: flowOf(emptyList()) }
     val pending by approvals.collectAsStateWithLifecycle(emptyList())
     val asking by questions.collectAsStateWithLifecycle(emptyList())
+    if (!LocalNavForeground.current) return
     val challenge = state.challengeId
     if (challenge != null) {
         ConfirmDialog(

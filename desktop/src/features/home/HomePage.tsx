@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
-import { AppIcons, SegmentedPill, Surface, type SegmentedOption } from "@/designsystem";
+import { AppIcons, SegmentedPill, ShimmerBox, Surface, type SegmentedOption } from "@/designsystem";
 import { PageStageShell } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
@@ -204,8 +204,8 @@ export function HomePage({ visible = true }: HomePageProps) {
               <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 xl:grid-cols-5">
                 {Array.from({ length: 5 }).map((_, i) => (
                   <div key={i} className="space-y-2">
-                    <div className="h-3 w-16 animate-pulse rounded bg-[var(--mio-surface-container)]" />
-                    <div className="h-7 w-24 animate-pulse rounded bg-[var(--mio-surface-container)]" />
+                    <ShimmerBox className="h-3 w-16" />
+                    <ShimmerBox className="h-7 w-24" />
                   </div>
                 ))}
               </div>

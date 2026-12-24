@@ -83,7 +83,7 @@ internal fun HomeDailyChartCard(
     onWindowSelect: (HomeTrendWindow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(chartCardCorner)
+    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(chartCardCorner)
     val values = remember(points, metric) {
         points.map { if (metric == HomeTrendMetric.Tokens) it.totalTokens else it.totalMessages }
     }
@@ -199,7 +199,7 @@ internal fun HomeDailyChartCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(chartCanvasHeight)
-                        .pointerInput(points.size) {
+                        .pointerInput(points, window) {
                             detectTapGestures { offset ->
                                 if (points.isNotEmpty() && size.width > 0) {
                                     selectedIndex = ((offset.x / size.width) * points.size).toInt()
@@ -207,7 +207,7 @@ internal fun HomeDailyChartCard(
                                 }
                             }
                         }
-                        .pointerInput(points.size) {
+                        .pointerInput(points, window) {
                             detectHorizontalDragGestures { change, _ ->
                                 if (points.isNotEmpty() && size.width > 0) {
                                     selectedIndex = ((change.position.x / size.width) * points.size).toInt()
@@ -385,8 +385,8 @@ internal fun MiniSwitchPill(
 ) {
     Row(
         modifier = Modifier
-            .clip(CircleShape)
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), CircleShape)
+            .clip(CircleShape)
             .padding(chipTrackPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -401,11 +401,15 @@ private fun MiniSwitchOption(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.surfaceBright else Color.Transparent
+    val activeMod = if (selected) {
+        Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), CircleShape)
+    } else {
+        Modifier
+    }
     Box(
         modifier = Modifier
+            .then(activeMod)
             .clip(CircleShape)
-            .background(bg)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = chipPadH, vertical = chipPadV),
         contentAlignment = Alignment.Center,

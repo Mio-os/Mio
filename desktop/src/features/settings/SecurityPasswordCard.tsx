@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { changeAdminPassword } from "@/api/webAuth";
 import { Button, CardGroup, Checkbox, showToast, TextInput } from "@/designsystem";
 
@@ -22,12 +22,21 @@ export function SecurityPasswordCard({
   const [revokeOthers, setRevokeOthers] = useState(true);
   const [savingPwd, setSavingPwd] = useState(false);
   const [pwdErr, setPwdErr] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const opEpochRef = useRef(0);
 
   useEffect(() => {
+    mountedRef.current = true;
+    opEpochRef.current += 1;
     setCurPwd("");
     setNewPwd("");
     setNewPwd2("");
+    setSavingPwd(false);
     setPwdErr(null);
+    return () => {
+      mountedRef.current = false;
+      opEpochRef.current += 1;
+    };
   }, [baseUrl, adminSessionToken]);
 
   async function handleChangePassword(e: FormEvent) {
@@ -41,6 +50,8 @@ export function SecurityPasswordCard({
       setPwdErr("两次输入的新密码不一致");
       return;
     }
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setSavingPwd(true);
     try {
       await changeAdminPassword(
@@ -48,16 +59,19 @@ export function SecurityPasswordCard({
         baseUrl,
         adminSessionToken,
       );
+      if (!isLive()) return;
       setCurPwd("");
       setNewPwd("");
       setNewPwd2("");
       showToast("管理员密码已更新", "success");
       await onRefresh();
     } catch (err) {
+      if (!isLive()) return;
       if (await onAuthError?.(err, false)) return;
+      if (!isLive()) return;
       setPwdErr(err instanceof Error ? err.message : String(err));
     } finally {
-      setSavingPwd(false);
+      if (isLive()) setSavingPwd(false);
     }
   }
 

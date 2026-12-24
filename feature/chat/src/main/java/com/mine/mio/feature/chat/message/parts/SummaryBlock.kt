@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -43,7 +43,7 @@ import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 摘要卡私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7；与思考卡同族）
-private val SummaryCardShape = RoundedCornerShape(16.dp)
+private val SummaryCardCornerRadius = 16.dp
 private val SummaryHorizontalPadding = 12.dp
 private val SummaryVerticalPadding = 8.dp
 private val SummaryIconSize = 16.dp
@@ -61,15 +61,16 @@ internal fun SummaryBlock(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val anchor = LocalListAnchor.current
     val haze = config.hazeState
+    val summaryShape = LocalMioStyleKit.current.shapes.shapeFor(SummaryCardCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
     Surface(
-        shape = SummaryCardShape,
+        shape = summaryShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
         color = Color.Transparent,
         // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth()
-            .surface(style, SummaryCardShape, haze),
+            .surface(style, summaryShape, haze),
     ) {
         Column(
             modifier = Modifier

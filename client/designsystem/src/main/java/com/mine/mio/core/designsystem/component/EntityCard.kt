@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -160,11 +159,11 @@ private fun rememberEntityCardShape(
         targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
         label = "EntityCardBottomCorner",
     )
-    return RoundedCornerShape(
+    return shapes.shapeFor(
         topStart = topCorner,
         topEnd = topCorner,
-        bottomStart = bottomCorner,
         bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
     )
 }
 

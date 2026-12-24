@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.rememberSelectedTextFonts
 import com.mine.mio.core.editor.source.LocalEditorSessions
@@ -70,11 +71,11 @@ internal fun ChatScreenMounts(
         content()
     }
 
-    // A2UI 卡片交互挂载点（M2）：总线 action → 程序化一轮（EXTERNAL；生成中内核排队）
-    A2uiActionMount(bus = a2uiActionBus, onSubmit = viewModel::onA2uiAction)
-
-    // 富内容激活层：全局唯一活 WebView 全屏覆盖，挂根处随激活态显隐
-    RichContentActivationLayer(host = richHost)
+    // 仅前台聊天页收听进程级单例 A2UI 总线与富内容激活层，杜绝主聊天页与子代理聊天页双触发/抢 WebView
+    if (LocalNavForeground.current) {
+        A2uiActionMount(bus = a2uiActionBus, onSubmit = viewModel::onA2uiAction)
+        RichContentActivationLayer(host = richHost)
+    }
 }
 
 // 单一入口持有亮屏标记（流式生成 || 语音录音合并判定），避免双挂时先结束的一方清掉另一方的常亮。

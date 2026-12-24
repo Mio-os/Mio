@@ -87,10 +87,15 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
     scope.invalidateChannel("load");
     scope.invalidateChannel("read");
     setSkills([]);
+    setLoading(false);
     setFilePreview(null);
     setReadingKey(null);
     void load();
-  }, [load, scope]);
+    return () => {
+      scope.invalidateChannel("load");
+      scope.invalidateChannel("read");
+    };
+  }, [client, load, scope]);
 
   async function handleReadFile(skill: McpSkillEntry, path: string, expectedSha256?: string | null) {
     if (!client) return;

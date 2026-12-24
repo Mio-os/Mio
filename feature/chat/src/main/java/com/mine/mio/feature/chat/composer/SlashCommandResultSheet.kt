@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,8 +64,8 @@ private val panelCorner = 20.dp
 private val panelBottomGap = 6.dp
 private val panelMaxBodyHeight = 280.dp
 private val headerHorizontal = 14.dp
-private val headerVertical = 10.dp
-private val actionButtonSize = 28.dp
+private val headerVertical = 4.dp
+private val actionButtonSize = Dimens.touchTargetMin
 private val headerIconSize = 16.dp
 private val rowHorizontal = 14.dp
 private val rowVertical = 9.dp
@@ -98,14 +99,19 @@ internal fun rememberSlashCommandHostState(
     onReloadSession: () -> Unit,
 ): SlashCommandHostState {
     val scope = rememberCoroutineScope()
-    var commands by remember { mutableStateOf<List<SlashCommand>>(emptyList()) }
-    var overlay by remember { mutableStateOf<SlashCommandOverlayState?>(null) }
+    val selection = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
+    var commands by remember(activeNodeId) { mutableStateOf<List<SlashCommand>>(emptyList()) }
+    var overlay by remember(activeNodeId) { mutableStateOf<SlashCommandOverlayState?>(null) }
     val slashActive = draft.startsWith('/') && !draft.contains('\n')
 
-    LaunchedEffect(registry, slashActive) {
+    LaunchedEffect(activeNodeId, registry, slashActive) {
         if (slashActive) overlay = null
         if (registry == null || !slashActive) return@LaunchedEffect
-        commands = withContext(Dispatchers.IO) { runSuspendCatching { registry.listAll() }.getOrDefault(emptyList()) }
+        val loaded = withContext(Dispatchers.IO) { runSuspendCatching { registry.listAll() }.getOrDefault(emptyList()) }
+        if (selection?.activeNodeId?.value.orEmpty() == activeNodeId) {
+            commands = loaded
+        }
     }
 
     val latestRegistry by androidx.compose.runtime.rememberUpdatedState(registry)
@@ -120,8 +126,9 @@ internal fun rememberSlashCommandHostState(
     val latestError by androidx.compose.runtime.rememberUpdatedState(onError)
     val latestReloadSession by androidx.compose.runtime.rememberUpdatedState(onReloadSession)
 
-    val onTrigger: (SlashCommand, String) -> Unit = remember(scope) {
+    val onTrigger: (SlashCommand, String) -> Unit = remember(activeNodeId, scope, selection) {
         { command, args ->
+            val nodeAtTrigger = activeNodeId
             latestClearDraft()
             val trimmedArgs = args.trim()
             val openPerm = latestOpenPermissionMenu
@@ -136,7 +143,9 @@ internal fun rememberSlashCommandHostState(
                         val all = withContext(Dispatchers.IO) {
                             runSuspendCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
                         }
-                        overlay = SlashCommandOverlayState.HelpList(all)
+                        if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrigger) {
+                            overlay = SlashCommandOverlayState.HelpList(all)
+                        }
                     }
                 }
                 command.name == "skills" && trimmedArgs.isEmpty() -> {
@@ -144,7 +153,9 @@ internal fun rememberSlashCommandHostState(
                         val all = withContext(Dispatchers.IO) {
                             runSuspendCatching { latestRegistry?.listAll() }.getOrNull() ?: latestCommands
                         }
-                        overlay = SlashCommandOverlayState.SkillList(all.filter { it.source == SlashCommandSource.SKILL })
+                        if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrigger) {
+                            overlay = SlashCommandOverlayState.SkillList(all.filter { it.source == SlashCommandSource.SKILL })
+                        }
                     }
                 }
                 else -> {
@@ -164,9 +175,12 @@ internal fun rememberSlashCommandHostState(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (t: Throwable) {
-                            latestError(t.message ?: "命令 /${command.name} 执行失败")
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrigger) {
+                                latestError(t.message ?: "命令 /${command.name} 执行失败")
+                            }
                             return@launch
                         }
+                        if (selection?.activeNodeId?.value.orEmpty() != nodeAtTrigger) return@launch
                         when (result) {
                             is SlashCommandResult.Reply -> {
                                 if (command.name == "compact") latestReloadSession()
@@ -190,7 +204,7 @@ internal fun rememberSlashCommandHostState(
             }
         }
     }
-    val onDismissOverlay: () -> Unit = remember { { overlay = null } }
+    val onDismissOverlay: () -> Unit = remember(activeNodeId) { { overlay = null } }
 
     return remember(commands, overlay, onTrigger, onDismissOverlay) {
         SlashCommandHostState(
@@ -215,7 +229,7 @@ internal fun SlashCommandOverlayPanel(
     if (overlay == null) return
     val clipboard = LocalClipboardManager.current
     val copiedHint = stringResource(R.string.chat_slash_result_copied)
-    BackHandler(onBack = onDismiss)
+    BackHandler(enabled = com.mine.mio.core.designsystem.component.LocalNavForeground.current, onBack = onDismiss)
 
     SlashCommandOverlayCard(
         overlay = overlay,
@@ -243,7 +257,7 @@ private fun SlashCommandOverlayCard(
     modifier: Modifier = Modifier,
 ) {
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
-    val panelShape = RoundedCornerShape(panelCorner)
+    val panelShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(panelCorner)
     val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
     val title = when (overlay) {
         is SlashCommandOverlayState.HelpList -> stringResource(R.string.chat_slash_commands_title)
@@ -255,8 +269,8 @@ private fun SlashCommandOverlayCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(panelShape)
-            .surface(surfaceStyle, panelShape, hazeState),
+            .surface(surfaceStyle, panelShape, hazeState)
+            .clip(panelShape),
     ) {
         OverlayHeader(
             title = title,

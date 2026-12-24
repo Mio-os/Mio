@@ -1,5 +1,10 @@
-import type { ComponentType } from "react";
-import { resolveStyleKit, type ShellVariant } from "@/designsystem";
+import { useSyncExternalStore, type ComponentType } from "react";
+import {
+  getAllStyleKits,
+  resolveStyleKit,
+  subscribeStyleKitRegistry,
+  type ShellVariant,
+} from "@/designsystem";
 import { useThemeStore } from "@/store/themeStore";
 import { DesktopFloatingIslandsFrame } from "./DesktopFloatingIslandsFrame";
 import { DesktopFolderFrame, type ShellFrameProps } from "./DesktopFolderFrame";
@@ -19,6 +24,7 @@ const SHELL_FRAME_REGISTRY: Record<ShellVariant, ComponentType<ShellFrameProps>>
  */
 export function ShellFrameHost(props: Omit<ShellFrameProps, "chrome">) {
   const styleKitId = useThemeStore((s) => s.styleKitId);
+  useSyncExternalStore(subscribeStyleKitRegistry, getAllStyleKits, getAllStyleKits);
   const kit = resolveStyleKit(styleKitId);
   if (props.fluid?.isMobile) {
     return <MobileShellFrame {...props} chrome={kit.chrome} />;

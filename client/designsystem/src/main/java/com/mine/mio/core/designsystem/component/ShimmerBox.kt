@@ -16,13 +16,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 微光占位私有参数（集中声明，见 design/claude/ui-rules.md §3.7）
@@ -40,16 +42,21 @@ fun ShimmerBox(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.medium,
 ) {
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(ShimmerSweepMillis, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "shimmerProgress",
-    )
+    val animate = !LocalReducedMotion.current && LocalNavForeground.current
+    val progressState = if (animate) {
+        val transition = rememberInfiniteTransition(label = "shimmer")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(ShimmerSweepMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "shimmerProgress",
+        )
+    } else {
+        null
+    }
     val base = MaterialTheme.colorScheme.surfaceContainerHighest
     val highlight = MaterialTheme.colorScheme.surfaceBright
     val brushColors = remember(highlight) {
@@ -59,18 +66,29 @@ fun ShimmerBox(
         modifier = modifier
             .clip(shape)
             .background(base)
-            .drawBehind {
-                // 高光带从左侧完全出界平移到右侧完全出界；渐变方向略斜（左下→右上）
-                val band = size.width * ShimmerBandFraction
-                val start = progress * (size.width + band) - band
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = brushColors,
-                        start = Offset(start, size.height),
-                        end = Offset(start + band, 0f),
-                    ),
-                )
-            },
+            .then(
+                if (progressState != null) {
+                    Modifier.drawWithCache {
+                        val band = size.width * ShimmerBandFraction
+                        val unitBrush = Brush.linearGradient(
+                            colors = brushColors,
+                            start = Offset(0f, size.height),
+                            end = Offset(band, 0f),
+                        )
+                        onDrawBehind {
+                            val start = progressState.value * (size.width + band) - band
+                            translate(left = start) {
+                                drawRect(
+                                    brush = unitBrush,
+                                    size = androidx.compose.ui.geometry.Size(band, size.height),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 

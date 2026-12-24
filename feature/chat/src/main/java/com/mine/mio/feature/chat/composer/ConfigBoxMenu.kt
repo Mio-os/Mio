@@ -3,6 +3,7 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppPopoverState
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -136,6 +138,12 @@ internal fun ConfigBoxMenus(
     val close: () -> Unit = {
         onDismiss()
         setPage(null)
+    }
+    val isForeground = LocalNavForeground.current
+    LaunchedEffect(open, page, isForeground) {
+        if (open && page == ConfigBoxPage.Thinking && !isForeground) {
+            close()
+        }
     }
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     MorphPopup(

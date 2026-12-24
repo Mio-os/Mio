@@ -131,7 +131,11 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           </button>
 
           {hovered === "speed" && (
-            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
+            <Surface
+              slot="float"
+              opaque
+              className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]"
+            >
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">模型用时</span>
                 <span>{formatMs(modelMs)}</span>
@@ -172,7 +176,11 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           </button>
 
           {hovered === "tokens" && (
-            <Surface slot="float" className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]">
+            <Surface
+              slot="float"
+              opaque
+              className="mio-pop-in pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)] sm:left-auto sm:right-0"
+            >
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">缓存命中</span>
                 <span>{cachePct}%</span>

@@ -183,4 +183,38 @@ class ModelSelectMenuLayoutTest {
         compose.waitForIdle()
         assertEquals(listOf("m1", "m2", ""), events)
     }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w240dp-h640dp-mdpi")
+    fun `超窄分屏窗口下模型菜单宽度收敛在视口安全区内不溢出`() {
+        compose.setContent {
+            MioTheme {
+                ModelSelectMenu(
+                    models = listOf(
+                        ModelInfo(
+                            id = "m1",
+                            wireId = "gpt-4o",
+                            name = "GPT-4o",
+                            providerId = "p1",
+                            providerName = "OpenAI",
+                        ),
+                    ),
+                    currentModelId = "m1",
+                    onSelect = {},
+                    onDismissRequest = {},
+                    expanded = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+        val popupWidths = compose.onAllNodes(isRoot())
+            .fetchSemanticsNodes()
+            .map { it.size.width }
+            .filter { it > 0 }
+        assertTrue("未找到已布局的菜单弹窗根节点", popupWidths.isNotEmpty())
+        assertTrue(
+            "240dp(mdpi) 窗口下菜单宽度不得超出 208px 安全区（实际=$popupWidths）",
+            popupWidths.all { it <= 208 },
+        )
+    }
 }

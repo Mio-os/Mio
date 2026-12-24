@@ -13,63 +13,109 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
 import kotlin.math.cos
 import kotlin.math.sin
 
-// 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，色彩统一取自 MaterialTheme.extendColors（随明暗自动切换）。
-// 动画进度延后到 Canvas 绘制阶段读取，避免组合阶段每帧重组。
+private const val AmbientMeshFrameRateHz = 24f
+private const val StaticBlob1Progress = 0.25f
+private const val StaticBlob2Progress = 0.52f
+private const val StaticBlob3Progress = 0.78f
+
+// 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，色彩统一取自 MaterialTheme.extendColors。
+// - 遵守 LocalReducedMotion 与 LocalNavForeground：减动效或页面退居后台栈时冻结静态帧，零后台 VSync 唤醒；
+// - 活跃期声明 24Hz 低帧率偏好（不阻挡滚动期 LazyColumn 的峰值高刷投票），并复用单位 RadialGradientShader + 矩阵变换，零每帧 JNI Shader 分配。
 @Composable
 fun MeshGradientBackground(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "mesh_gradient")
+    val reducedMotion = LocalReducedMotion.current
+    val isForeground = LocalNavForeground.current
+    val animate = !reducedMotion && isForeground
 
     val ext = MaterialTheme.extendColors
     val colors = remember(ext) {
         GradientColors(base = ext.meshBase, blob1 = ext.meshBlob1, blob2 = ext.meshBlob2, blob3 = ext.meshBlob3)
     }
 
-    val blob1Progress = animateBlobProgress(transition, 0, periodMs = 14_000)
-    val blob2Progress = animateBlobProgress(transition, 1, periodMs = 17_000)
-    val blob3Progress = animateBlobProgress(transition, 2, periodMs = 20_000)
+    val blob1Progress: State<Float>
+    val blob2Progress: State<Float>
+    val blob3Progress: State<Float>
+    if (animate) {
+        val transition = rememberInfiniteTransition(label = "mesh_gradient")
+        blob1Progress = animateBlobProgress(transition, 0, periodMs = 14_000)
+        blob2Progress = animateBlobProgress(transition, 1, periodMs = 17_000)
+        blob3Progress = animateBlobProgress(transition, 2, periodMs = 20_000)
+    } else {
+        blob1Progress = remember { mutableFloatStateOf(StaticBlob1Progress) }
+        blob2Progress = remember { mutableFloatStateOf(StaticBlob2Progress) }
+        blob3Progress = remember { mutableFloatStateOf(StaticBlob3Progress) }
+    }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
+    val frameRateMod = if (animate) Modifier.preferredFrameRate(AmbientMeshFrameRateHz) else Modifier
+    Canvas(modifier = modifier.fillMaxSize().then(frameRateMod)) {
         val canvasSize = size
         val maxDim = maxOf(canvasSize.width, canvasSize.height)
+        if (maxDim <= 0f) return@Canvas
         val blob1Offset = computeBlobOffset(blob1Progress.value, 0)
         val blob2Offset = computeBlobOffset(blob2Progress.value, 1)
         val blob3Offset = computeBlobOffset(blob3Progress.value, 2)
 
-        // 基础色
         drawRect(color = colors.base)
+        drawUnitBlob(
+            brush = colors.blob1Brush,
+            centerX = canvasSize.width * blob1Offset.x,
+            centerY = canvasSize.height * blob1Offset.y,
+            radius = maxDim * 0.7f,
+        )
+        drawUnitBlob(
+            brush = colors.blob2Brush,
+            centerX = canvasSize.width * blob2Offset.x,
+            centerY = canvasSize.height * blob2Offset.y,
+            radius = maxDim * 0.6f,
+        )
+        drawUnitBlob(
+            brush = colors.blob3Brush,
+            centerX = canvasSize.width * blob3Offset.x,
+            centerY = canvasSize.height * blob3Offset.y,
+            radius = maxDim * 0.5f,
+        )
+    }
+}
 
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = colors.blob1Stops,
-                center = Offset(canvasSize.width * blob1Offset.x, canvasSize.height * blob1Offset.y),
-                radius = maxDim * 0.7f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = colors.blob2Stops,
-                center = Offset(canvasSize.width * blob2Offset.x, canvasSize.height * blob2Offset.y),
-                radius = maxDim * 0.6f,
-            ),
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = colors.blob3Stops,
-                center = Offset(canvasSize.width * blob3Offset.x, canvasSize.height * blob3Offset.y),
-                radius = maxDim * 0.5f,
-            ),
-        )
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawUnitBlob(
+    brush: ShaderBrush,
+    centerX: Float,
+    centerY: Float,
+    radius: Float,
+) {
+    if (radius <= 0f) return
+    withTransform({
+        translate(left = centerX, top = centerY)
+        scale(scaleX = radius, scaleY = radius, pivot = Offset.Zero)
+    }) {
+        drawCircle(brush = brush, radius = 1f, center = Offset.Zero)
+    }
+}
+
+private fun unitRadialBrush(color: Color): ShaderBrush {
+    val stops = listOf(color, color.copy(alpha = 0.0f))
+    return object : ShaderBrush() {
+        override fun createShader(size: Size): Shader =
+            RadialGradientShader(center = Offset.Zero, radius = 1f, colors = stops)
     }
 }
 
@@ -79,9 +125,9 @@ private class GradientColors(
     blob2: Color,
     blob3: Color,
 ) {
-    val blob1Stops = listOf(blob1, blob1.copy(alpha = 0.0f))
-    val blob2Stops = listOf(blob2, blob2.copy(alpha = 0.0f))
-    val blob3Stops = listOf(blob3, blob3.copy(alpha = 0.0f))
+    val blob1Brush: ShaderBrush = unitRadialBrush(blob1)
+    val blob2Brush: ShaderBrush = unitRadialBrush(blob2)
+    val blob3Brush: ShaderBrush = unitRadialBrush(blob3)
 }
 
 @Composable

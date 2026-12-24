@@ -140,6 +140,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
       return tList[0]?.id ?? null;
     });
     if (errs.length > 0) setError(errs.join("；"));
+    else setError(null);
   }
 
   useEffect(() => {
@@ -281,6 +282,7 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
     const run = scope.begin();
     if (!run) return;
     setError(null);
+    setNotice(null);
     const nextType = t.anchorType === "GLOBAL" ? "SESSION" : "GLOBAL";
     if (nextType === "SESSION" && !activeSessionId) {
       setError("请先在工作页打开一个会话后再绑定到会话作用域");
@@ -295,13 +297,17 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
       );
       if (!run.isCurrent()) return;
       await reload(t.id);
-      run.apply(() =>
-        setNotice(
-          res === "APPLIED"
-            ? `作用域已切换为${nextType === "GLOBAL" ? "全局" : "当前会话"}`
-            : `作用域切换返回：${res}`,
-        ),
-      );
+      run.apply(() => {
+        if (res === "APPLIED") {
+          setNotice(`作用域已切换为${nextType === "GLOBAL" ? "全局" : "当前会话"}`);
+        } else if (res === "MISSING_SESSION") {
+          setError("作用域切换失败：当前会话不存在或尚未保存");
+        } else if (res === "MISSING_TASK") {
+          setError("作用域切换失败：目标定时任务已不存在");
+        } else {
+          setError(`作用域切换失败（${res}）`);
+        }
+      });
     } catch (e) {
       run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     } finally {
@@ -311,7 +317,14 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         leftWidth={260}
@@ -327,6 +340,8 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
               active={active}
               dimmed={!t.enabled}
               onClick={() => {
+                setError(null);
+                setNotice(null);
                 setCreatingTask(null);
                 setSelectedId(t.id);
               }}

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import kotlinx.coroutines.delay
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
@@ -141,13 +144,15 @@ internal fun BrowserWindowContent(
         )
     }
 
+    val engine = LocalSurfaceEngine.current
+    val pageBg = engine.pageCanvasColor(MaterialTheme.colorScheme.surface)
     val crownColor = if (barPosition == BrowserBarPosition.Top) {
-        MaterialTheme.colorScheme.surfaceContainer
+        engine.cardContainerColor(MaterialTheme.colorScheme.surfaceContainer)
     } else {
-        MaterialTheme.colorScheme.surface
+        pageBg
     }
 
-    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+    Surface(color = pageBg, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (!maximized) {
                 Spacer(
@@ -189,7 +194,7 @@ internal fun BrowserWindowContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.16f))
+                            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.16f))
                             .clickable(remember { MutableInteractionSource() }, indication = null) {
                                 window.editingUrl = false
                             },
@@ -318,7 +323,7 @@ private fun AiTouchLockFeedbackPill(
             shadowElevation = ChromeBannerElevation,
         ) {
             Row(
-                modifier = Modifier.padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.sm, top = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm),
+                modifier = Modifier.padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
             ) {
@@ -338,15 +343,21 @@ private fun AiTouchLockFeedbackPill(
                         .height(ChromeBannerDividerHeight)
                         .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.28f)),
                 )
-                Text(
-                    text = stringResource(R.string.browser_ai_locked_takeover),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.inversePrimary,
+                Box(
                     modifier = Modifier
+                        .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
+                        .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onTakeOver)
-                        .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
-                )
+                        .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xs),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.browser_ai_locked_takeover),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.inversePrimary,
+                    )
+                }
             }
         }
     }

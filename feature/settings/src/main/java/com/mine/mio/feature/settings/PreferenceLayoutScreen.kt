@@ -44,6 +44,10 @@ private fun PreferenceLayoutScreenContent(
                 trailingContent = {
                     SidebarModeChip(current = sidebarMode, onSelect = onSidebarModeSelect)
                 },
+                onClick = {
+                    val entries = SidebarMode.entries
+                    onSidebarModeSelect(entries[(entries.indexOf(sidebarMode) + 1) % entries.size])
+                },
             )
         }
     }

@@ -33,9 +33,9 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
 ) {
-    entry<ToolsHubRoute> {
+    entry<ToolsHubRoute> { key ->
         ToolsHubScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onToolSetClick = { groupId -> backStack.add(LocalToolsDetailRoute(groupId)) },
             onServerClick = { server ->
                 slots.mcpServer.value = server
@@ -47,7 +47,7 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     entry<PluginPageRoute> { key ->
         com.mine.mio.feature.tools.PluginDetailScreen(
             pluginId = key.pluginId,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onOpenPermissions = { backStack.add(PermissionsRoute) },
             onOpenUi = { id -> backStack.add(PluginUiRoute(id)) },
         )
@@ -55,18 +55,18 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
     entry<PluginUiRoute> { key ->
         PluginUiScreen(
             pluginId = key.pluginId,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
     entry<LocalToolsDetailRoute> { key ->
         if (key.groupId == WEB_SEARCH_TOOL_ID) {
             WebSearchToolsScreen(
-                onBack = { backStack.removeLastOrNull() },
+                onBack = { backStack.popIfTop(key) },
                 onSettings = { backStack.add(WebSearchSettingsRoute) },
             )
         } else LocalToolsDetailScreen(
             groupId = key.groupId,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             // 详情页设置按钮按工具组进入对应配置页。
             onSettingsClick = {
                 backStack.add(
@@ -79,35 +79,35 @@ internal fun EntryProviderScope<NavKey>.toolsEntries(
             },
         )
     }
-    entry<MobileSettingsRoute> {
+    entry<MobileSettingsRoute> { key ->
         MobileSettingsScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onOpenPermissions = { backStack.add(PermissionsRoute) },
         )
     }
-    entry<WebSearchSettingsRoute> {
+    entry<WebSearchSettingsRoute> { key ->
         WebSearchListScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onAdd = { engine -> backStack.add(WebSearchServiceRoute(engine = engine)) },
             onEdit = { id -> backStack.add(WebSearchServiceRoute(id = id)) },
         )
     }
     entry<WebSearchServiceRoute> { key ->
-        WebSearchSettingsScreen(id = key.id, engine = key.engine, onBack = { backStack.removeLastOrNull() })
+        WebSearchSettingsScreen(id = key.id, engine = key.engine, onBack = { backStack.popIfTop(key) })
     }
-    entry<HanimeSettingsRoute> {
+    entry<HanimeSettingsRoute> { key ->
         HanimeSettingsScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
-    entry<VercelSettingsRoute> {
-        VercelSettingsScreen(onBack = { backStack.removeLastOrNull() })
+    entry<VercelSettingsRoute> { key ->
+        VercelSettingsScreen(onBack = { backStack.popIfTop(key) })
     }
     entry<McpServerDetailRoute> { key ->
         McpServerDetailScreen(
             serverId = key.serverId,
             fallback = slots.mcpServer.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
 }

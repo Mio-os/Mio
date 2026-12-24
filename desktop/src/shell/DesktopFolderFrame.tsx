@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   AppIcons,
   FRAME_OUTER_RADIUS_PX,
-  Surface,
   TOP_BAR_HEIGHT_PX,
   Z_CLASS,
   type StyleKitChrome,
@@ -21,6 +20,7 @@ import {
   type ClipPillRect,
 } from "./ClippedCanvasBackdrop";
 import { useDesktopWindowChrome } from "./useDesktopWindowChrome";
+import { WindowControlsCluster } from "./WindowControlsCluster";
 
 export interface ShellFrameProps {
   activePage: AppPage;
@@ -77,7 +77,7 @@ export function DesktopFolderFrame({
   onLockSession,
   children,
 }: ShellFrameProps) {
-  const showWindowControls = getShellCapabilities().framelessWindow;
+  const { framelessWindow: showWindowControls, windowControlsSide } = getShellCapabilities();
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const visibleRoutes = getVisibleAppRoutes(serverInfo);
   const visibleCountRef = useRef(visibleRoutes.length);
@@ -122,6 +122,21 @@ export function DesktopFolderFrame({
   const earInnerPad = Math.round(4 + fluid.fluidT * 4);
   const winGap = Math.round(4 + fluid.fluidT * 2);
   const btnPx = `${fluid.buttonSize}px`;
+  const hasWindowCluster = Boolean(onLockSession || showWindowControls);
+  const windowControls = (
+    <WindowControlsCluster
+      side={windowControlsSide}
+      showWindowControls={showWindowControls}
+      maximized={maximized}
+      btnSizePx={btnPx}
+      gapPx={winGap}
+      buttonStyle="surface-pill"
+      onLockSession={onLockSession}
+      onMinimize={() => void handleMinimize()}
+      onToggleMaximize={() => void handleToggleMaximize()}
+      onClose={() => void handleClose()}
+    />
+  );
 
   const measureClipGeo = useRef(() => {
     const stage = stageRef.current;
@@ -210,6 +225,8 @@ export function DesktopFolderFrame({
     fluid.sidebarAllowed,
     fluid.navHeight,
     fluid.labelT,
+    chrome.frameOuterRadiusPx,
+    chrome.topBarHeightPx,
   ]);
 
   return (
@@ -248,6 +265,9 @@ export function DesktopFolderFrame({
             className="flex shrink-0 items-center overflow-hidden"
           >
             <div className="flex min-w-0 items-center">
+              {windowControlsSide === "left" && hasWindowCluster && (
+                <div className="mr-2 flex shrink-0 items-center">{windowControls}</div>
+              )}
               <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
               <span
                 style={{
@@ -329,6 +349,7 @@ export function DesktopFolderFrame({
                         : undefined
                     }
                     aria-label={label}
+                    aria-current={active ? "page" : undefined}
                     title={titleText}
                     style={{
                       height: `${fluid.navHeight}px`,
@@ -408,7 +429,7 @@ export function DesktopFolderFrame({
                 >
                   {rightSlot}
                 </div>
-                {(showWindowControls || onLockSession) && (
+                {windowControlsSide === "right" && hasWindowCluster && (
                   <span
                     aria-hidden="true"
                     className="h-4 w-px shrink-0 bg-[var(--mio-border)]/75"
@@ -417,72 +438,7 @@ export function DesktopFolderFrame({
               </>
             )}
 
-            {(onLockSession || showWindowControls) && (
-              <div
-                data-no-drag
-                style={{ gap: `${winGap}px` }}
-                className="flex shrink-0 items-center"
-              >
-                {onLockSession && (
-                  <Surface
-                    as="button"
-                    type="button"
-                    slot="pill"
-                    onClick={onLockSession}
-                    aria-label="锁屏"
-                    title="立即锁屏 / 退出登录"
-                    style={{ width: btnPx, height: btnPx }}
-                    className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
-                  >
-                    <AppIcons.Lock className="h-3.5 w-3.5" />
-                  </Surface>
-                )}
-                {showWindowControls && (
-                  <>
-                    <Surface
-                      as="button"
-                      type="button"
-                      slot="pill"
-                      onClick={() => void handleMinimize()}
-                      aria-label="最小化"
-                      title="最小化"
-                      style={{ width: btnPx, height: btnPx }}
-                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
-                    >
-                      <AppIcons.Minus className="h-4 w-4" />
-                    </Surface>
-                    <Surface
-                      as="button"
-                      type="button"
-                      slot="pill"
-                      onClick={() => void handleToggleMaximize()}
-                      aria-label={maximized ? "还原窗口" : "最大化窗口"}
-                      title={maximized ? "还原" : "最大化 / 全屏"}
-                      style={{ width: btnPx, height: btnPx }}
-                      className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
-                    >
-                      {maximized ? (
-                        <AppIcons.WindowRestore className="h-3.5 w-3.5" />
-                      ) : (
-                        <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
-                      )}
-                    </Surface>
-                    <Surface
-                      as="button"
-                      type="button"
-                      slot="pill"
-                      onClick={() => void handleClose()}
-                      aria-label="关闭窗口"
-                      title="关闭"
-                      style={{ width: btnPx, height: btnPx }}
-                      className="mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
-                    >
-                      <AppIcons.Close className="h-4 w-4" />
-                    </Surface>
-                  </>
-                )}
-              </div>
-            )}
+            {windowControlsSide === "right" && windowControls}
           </div>
         </header>
       </div>

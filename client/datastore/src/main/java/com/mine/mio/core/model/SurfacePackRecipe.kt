@@ -4,15 +4,57 @@ import kotlinx.serialization.Serializable
 import kotlin.math.roundToInt
 
 /**
- * 跨端同构表面材质基底类型（与 Desktop `SurfaceBaseKind` 一一对应）。
+ * 跨端同构表面材质基底类型（与 Desktop `SurfaceBaseKind` 一一对应）：
+ * 每个枚举项直接携带声明式光学能力位，消除引擎与业务层散落的 `if (baseKind == ...)` 硬编码特判。
  */
 @Serializable
-enum class SurfaceBaseKind {
-    Solid,
-    Grain,
-    Glass,
-    Monolith,
-    LiquidGlass,
+enum class SurfaceBaseKind(
+    /** 是否支持采样背景模糊通道（`blurPx`）。 */
+    val supportsBlur: Boolean,
+    /** 是否支持叠加离线平铺颗粒噪点通道（`grainOpacity`）。 */
+    val supportsGrain: Boolean,
+    /** 是否锁定 100% 不透明一体母板基底。 */
+    val locksFullOpacity: Boolean,
+    /** 是否要求渲染层非破坏性暂挂壁纸展示。 */
+    val suspendsWallpaper: Boolean,
+    /** 悬浮导航轨是否启用无色光学水晶折射透镜（仅液态玻璃为真，常规磨砂玻璃不误入透镜折射）。 */
+    val usesChromaticNavLens: Boolean,
+) {
+    Solid(
+        supportsBlur = false,
+        supportsGrain = false,
+        locksFullOpacity = false,
+        suspendsWallpaper = false,
+        usesChromaticNavLens = false,
+    ),
+    Grain(
+        supportsBlur = false,
+        supportsGrain = true,
+        locksFullOpacity = false,
+        suspendsWallpaper = false,
+        usesChromaticNavLens = false,
+    ),
+    Glass(
+        supportsBlur = true,
+        supportsGrain = false,
+        locksFullOpacity = false,
+        suspendsWallpaper = false,
+        usesChromaticNavLens = false,
+    ),
+    Monolith(
+        supportsBlur = false,
+        supportsGrain = false,
+        locksFullOpacity = true,
+        suspendsWallpaper = true,
+        usesChromaticNavLens = false,
+    ),
+    LiquidGlass(
+        supportsBlur = true,
+        supportsGrain = false,
+        locksFullOpacity = false,
+        suspendsWallpaper = false,
+        usesChromaticNavLens = true,
+    ),
 }
 
 /**
@@ -27,31 +69,30 @@ data class SurfacePackRecipe(
     val baseKind: SurfaceBaseKind = SurfaceBaseKind.Grain,
     /** 表面主体不透明度（0.45 ~ 1.0） */
     val opacity: Float = 1f,
-    /** 高斯模糊半径（dp，4 ~ 32；仅 baseKind == Glass 或 LiquidGlass 生效） */
+    /** 高斯模糊半径（dp，4 ~ 32；随 `baseKind.supportsBlur` 声明式启用） */
     val blurPx: Float = 0f,
-    /** 纸纹颗粒噪点强度（0.05 ~ 0.40；仅 baseKind == Grain 生效） */
+    /** 纸纹颗粒噪点强度（0.05 ~ 0.40；随 `baseKind.supportsGrain` 声明式启用） */
     val grainOpacity: Float = 0.2f,
     /** 发丝描边强度（0 ~ 1.0；0 = 无描边） */
     val borderOpacity: Float = 1f,
     /** 出厂内置包标记（内置包不可删除，可一键复制改版） */
     val builtIn: Boolean = false,
 ) {
-    /** 入口归一校验：将配方参数钳位至安全可读区间，并按基底类型归零无效光学通道。 */
+    /** 入口归一校验：按 `baseKind` 声明的能力位将配方参数钳位至安全可读区间，零具体基底名分支。 */
     fun normalized(fallbackId: String = id): SurfacePackRecipe {
         val cleanId = id.trim().ifEmpty { fallbackId }
         val cleanName = name.trim().ifEmpty { "自定义材质" }
-        val clampedOpacity = if (baseKind == SurfaceBaseKind.Monolith) {
+        val clampedOpacity = if (baseKind.locksFullOpacity) {
             1f
         } else {
             ((opacity.coerceIn(0.45f, 1f) * 100f).roundToInt()) / 100f
         }
-        val supportsBlur = baseKind == SurfaceBaseKind.Glass || baseKind == SurfaceBaseKind.LiquidGlass
-        val clampedBlur = if (supportsBlur) {
+        val clampedBlur = if (baseKind.supportsBlur) {
             blurPx.coerceIn(4f, 32f).roundToInt().toFloat()
         } else {
             0f
         }
-        val clampedGrain = if (baseKind == SurfaceBaseKind.Grain) {
+        val clampedGrain = if (baseKind.supportsGrain) {
             ((grainOpacity.coerceIn(0.05f, 0.40f) * 100f).roundToInt()) / 100f
         } else {
             0f
@@ -142,23 +183,42 @@ object SurfacePackRecipes {
     )
 
     val builtIn: List<SurfacePackRecipe> = listOf(Clean, Grain, Glass, Neumorphism, LiquidGlass)
+    private val builtInById: Map<String, SurfacePackRecipe> = builtIn.associateBy { it.id }
 
-    fun isBuiltIn(id: String): Boolean =
-        id == ID_CLEAN || id == ID_GRAIN || id == ID_GLASS || id == ID_NEUMORPHISM || id == ID_LIQUID_GLASS
+    /** 声明式风格默认表面映射表（支持动态注册新风格默认预设 ID，零 `when (styleKitId)` 硬编码）。 */
+    private val defaultPresetByStyleKit: MutableMap<String, String> = linkedMapOf(
+        EffectSettings.DEFAULT_STYLE_KIT_ID to ID_GRAIN,
+        EffectSettings.FLOATING_STYLE_KIT_ID to ID_GLASS,
+        EffectSettings.NEUMORPHISM_STYLE_KIT_ID to ID_NEUMORPHISM,
+        EffectSettings.LIQUID_GLASS_STYLE_KIT_ID to ID_LIQUID_GLASS,
+    )
 
-    /** 按 UI 风格返回出厂默认表面材质（经典简洁默认质感，沉浸悬浮默认玻璃，纯新拟态默认一体压模，液态玻璃默认液态玻璃）。 */
-    fun defaultForStyleKit(styleKitId: String): SurfacePackRecipe = when (styleKitId) {
-        EffectSettings.FLOATING_STYLE_KIT_ID -> Glass
-        EffectSettings.NEUMORPHISM_STYLE_KIT_ID -> Neumorphism
-        EffectSettings.LIQUID_GLASS_STYLE_KIT_ID -> LiquidGlass
-        else -> Grain
+    fun registerStyleKitDefaultPreset(styleKitId: String, defaultPresetId: String) {
+        if (styleKitId.isNotBlank() && defaultPresetId.isNotBlank()) {
+            synchronized(defaultPresetByStyleKit) {
+                defaultPresetByStyleKit[styleKitId] = defaultPresetId
+            }
+        }
+    }
+
+    fun isBuiltIn(id: String): Boolean = id in builtInById
+
+    /** 按 UI 风格声明的 `defaultPresetId`（或已登记映射）返回出厂默认表面材质。 */
+    fun defaultForStyleKit(
+        styleKitId: String,
+        declaredDefaultPresetId: String? = null,
+    ): SurfacePackRecipe {
+        val targetId = declaredDefaultPresetId?.takeIf(String::isNotBlank)
+            ?: synchronized(defaultPresetByStyleKit) { defaultPresetByStyleKit[styleKitId] }
+            ?: DEFAULT_ID
+        return builtInById[targetId] ?: Grain
     }
 
     fun resolve(
         packId: String,
         customPacks: List<SurfacePackRecipe> = emptyList(),
     ): SurfacePackRecipe {
-        builtIn.firstOrNull { it.id == packId }?.let { return it }
+        builtInById[packId]?.let { return it }
         customPacks.firstOrNull { it.id == packId }?.let {
             return it.copy(builtIn = false).normalized()
         }

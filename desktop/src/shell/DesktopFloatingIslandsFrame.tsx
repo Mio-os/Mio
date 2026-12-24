@@ -2,6 +2,7 @@ import {
   AppIcons,
   ImageWithFallback,
   resolveGradientPreset,
+  Surface,
   Z_CLASS,
   type StyleKitChrome,
 } from "@/designsystem";
@@ -14,6 +15,7 @@ import { useEffectiveBackground } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import type { ShellFrameProps } from "./DesktopFolderFrame";
 import { useDesktopWindowChrome } from "./useDesktopWindowChrome";
+import { WindowControlsCluster } from "./WindowControlsCluster";
 
 const DEFAULT_CHROME: StyleKitChrome = {
   topBarHeightPx: 52,
@@ -23,10 +25,9 @@ const DEFAULT_CHROME: StyleKitChrome = {
 const DEFAULT_FLUID = computeWindowFluid(1200);
 
 /**
- * iOS 液态玻璃桌面无框悬浮岛外壳（`shellVariant: "floating_islands"` · Apple HIG 无色光学水晶）：
- * - 全出血清爽画布（默认浅 `#F2F2F7` / 深真 OLED `#000000`，支持壁纸与渐变无边界全窗铺底）；
- * - 顶部采用分离式三枚无色水晶悬浮岛（左标题操作岛 + 中导航胶囊岛 + 右窗口控制岛），内容向上滚动自然穿透玻璃底层；
- * - 零紫粉渐变、零霓虹发光框、零彩雾标题。
+ * 分离式悬浮岛桌面外壳（`shellVariant: "floating_islands"`）：
+ * - 三枚顶栏悬浮岛统一认领 `<Surface slot="pill">`，模糊半径、不透明度与描边实时联动 `SurfacePackRecipe`（零 `.mio-lg-*` 硬编码）；
+ * - 画布背景消费语义 `--mio-bg`，支持 `suspendsWallpaper` 与 `shellCapabilities.windowControlsSide`。
  */
 export function DesktopFloatingIslandsFrame({
   activePage,
@@ -40,16 +41,15 @@ export function DesktopFloatingIslandsFrame({
   onLockSession,
   children,
 }: ShellFrameProps) {
-  const showWindowControls = getShellCapabilities().framelessWindow;
+  const { framelessWindow: showWindowControls, windowControlsSide } = getShellCapabilities();
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const visibleRoutes = getVisibleAppRoutes(serverInfo);
   const petRunning = usePetStore((s) => s.running);
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
   const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
+  const activeImageUrl = bg.activeImageUrl;
 
   const {
     maximized,
@@ -61,20 +61,40 @@ export function DesktopFloatingIslandsFrame({
     handleHeaderMouseDown,
   } = useDesktopWindowChrome(activePage, onPrefetchPage);
 
-  const customFillStyle = suspendsWallpaper
-    ? undefined
-    : bg.bgMode === "solid"
+  const customFillStyle =
+    bg.bgMode === "solid"
       ? { background: bg.bgSolidColor }
       : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
   const btnPx = `${Math.max(26, fluid.buttonSize - 2)}px`;
+  const hasWindowIsland = Boolean(onLockSession || showWindowControls);
+  const windowIsland = hasWindowIsland ? (
+    <Surface
+      slot="pill"
+      radius="pill"
+      data-no-drag
+      className="flex shrink-0 items-center p-mio-xs"
+    >
+      <WindowControlsCluster
+        side={windowControlsSide}
+        showWindowControls={showWindowControls}
+        maximized={maximized}
+        btnSizePx={btnPx}
+        buttonStyle="bare"
+        onLockSession={onLockSession}
+        onMinimize={() => void handleMinimize()}
+        onToggleMaximize={() => void handleToggleMaximize()}
+        onClose={() => void handleClose()}
+      />
+    </Surface>
+  ) : null;
 
   return (
     <div
       data-testid="desktop-floating-islands-frame"
-      className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--mio-lg-canvas)] text-[var(--mio-text)]"
+      className="relative flex h-full w-full flex-col overflow-hidden bg-[var(--mio-bg)] text-[var(--mio-text)]"
     >
       {/* Layer 1：全出血画布与壁纸底图 */}
       <div
@@ -82,9 +102,7 @@ export function DesktopFloatingIslandsFrame({
         data-bg-mode={bg.bgMode}
         style={customFillStyle}
         className={`pointer-events-none absolute inset-0 ${Z_CLASS.canvas} select-none overflow-hidden ${
-          suspendsWallpaper || bg.bgMode === "default" || bg.bgMode === "image"
-            ? "mio-bg-canvas"
-            : ""
+          bg.bgMode === "default" || bg.bgMode === "image" ? "mio-bg-canvas" : ""
         }`}
       >
         {activeImageUrl && (
@@ -99,20 +117,25 @@ export function DesktopFloatingIslandsFrame({
         )}
       </div>
 
-      {/* Layer 2：全出血主内容舞台（向上滚动穿透顶部悬浮水晶岛形成真实液态玻璃采样） */}
+      {/* Layer 2：全出血主内容舞台 */}
       <div className={`relative ${Z_CLASS.content} flex h-full w-full min-h-0 min-w-0 flex-1`}>
         {children}
       </div>
 
-      {/* Layer 3：分离式无色光学水晶悬浮顶栏 */}
+      {/* Layer 3：分离式悬浮胶囊顶栏（完全由 Surface slot="pill" 光学参数驱动） */}
       <header
         onMouseDown={handleHeaderMouseDown}
         style={{ height: `${chrome.topBarHeightPx}px` }}
         className={`absolute inset-x-0 top-0 ${Z_CLASS.header} flex w-full select-none items-center justify-between gap-mio-md px-mio-base pt-mio-xs`}
       >
-        {/* 左悬浮水晶岛：标题 + 快捷插槽 */}
-        <div className="flex min-w-0 flex-1 items-center">
-          <div className="mio-lg-island flex min-w-0 items-center gap-mio-md rounded-mio-pill px-mio-base py-mio-xs">
+        {/* 左悬浮岛：macOS 窗口控制岛（可选）+ 标题与快捷插槽 */}
+        <div className="flex min-w-0 flex-1 items-center gap-mio-sm">
+          {windowControlsSide === "left" && windowIsland}
+          <Surface
+            slot="pill"
+            radius="pill"
+            className="flex min-w-0 items-center gap-mio-md px-mio-base py-mio-xs"
+          >
             <span className="truncate text-mio-md font-semibold tracking-tight text-[var(--mio-text)]">
               {getAppPageTitle(activePage)}
             </span>
@@ -123,20 +146,23 @@ export function DesktopFloatingIslandsFrame({
             )}
             {leftSlot && (
               <>
-                <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-[var(--mio-lg-sep)]" />
+                <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-[var(--mio-hairline)]" />
                 <div data-no-drag className="flex shrink-0 items-center gap-mio-xs">
                   {leftSlot}
                 </div>
               </>
             )}
-          </div>
+          </Surface>
         </div>
 
-        {/* 中悬浮水晶导航岛：纯白/炭灰实心滑块标记当前页 */}
-        <nav
+        {/* 中悬浮导航岛 */}
+        <Surface
+          as="nav"
+          slot="pill"
+          radius="pill"
           aria-label="主功能导航"
           data-no-drag
-          className="mio-lg-island flex shrink-0 items-center gap-mio-2xs rounded-mio-pill p-mio-xs"
+          className="flex shrink-0 items-center gap-mio-2xs p-mio-xs"
         >
           {visibleRoutes.map((route) => {
             const { id, navLabel: label, labelWidthPx, icon, tooltip } = route;
@@ -172,7 +198,7 @@ export function DesktopFloatingIslandsFrame({
                 }}
                 className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-mio-pill text-mio-base transition-colors ${
                   active
-                    ? "mio-lg-active-pill font-semibold text-[var(--mio-text)]"
+                    ? "bg-[var(--mio-nav-active-bg)] font-semibold text-[var(--mio-text)] shadow-[var(--mio-shadow-control)]"
                     : "font-medium text-[var(--mio-text-muted)]"
                 }`}
               >
@@ -199,76 +225,21 @@ export function DesktopFloatingIslandsFrame({
               </button>
             );
           })}
-        </nav>
+        </Surface>
 
-        {/* 右悬浮水晶岛：快捷操作 + 窗口控制 */}
+        {/* 右悬浮岛：快捷操作 + Windows/Linux 窗口控制岛 */}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-mio-sm">
           {rightSlot && (
-            <div
+            <Surface
+              slot="pill"
+              radius="pill"
               data-no-drag
-              className="mio-lg-island flex shrink-0 items-center gap-mio-xs rounded-mio-pill px-mio-sm py-mio-2xs"
+              className="flex shrink-0 items-center gap-mio-xs px-mio-sm py-mio-2xs"
             >
               {rightSlot}
-            </div>
+            </Surface>
           )}
-
-          {(onLockSession || showWindowControls) && (
-            <div
-              data-no-drag
-              className="mio-lg-island flex shrink-0 items-center gap-mio-xs rounded-mio-pill p-mio-xs"
-            >
-              {onLockSession && (
-                <button
-                  type="button"
-                  onClick={onLockSession}
-                  aria-label="锁屏"
-                  title="立即锁屏 / 退出登录"
-                  style={{ width: btnPx, height: btnPx }}
-                  className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
-                >
-                  <AppIcons.Lock className="h-3.5 w-3.5" />
-                </button>
-              )}
-              {showWindowControls && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => void handleMinimize()}
-                    aria-label="最小化"
-                    title="最小化"
-                    style={{ width: btnPx, height: btnPx }}
-                    className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
-                  >
-                    <AppIcons.Minus className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleToggleMaximize()}
-                    aria-label={maximized ? "还原窗口" : "最大化窗口"}
-                    title={maximized ? "还原" : "最大化 / 全屏"}
-                    style={{ width: btnPx, height: btnPx }}
-                    className="mio-tactile mio-win-btn inline-flex cursor-pointer items-center justify-center rounded-full"
-                  >
-                    {maximized ? (
-                      <AppIcons.WindowRestore className="h-3.5 w-3.5" />
-                    ) : (
-                      <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleClose()}
-                    aria-label="关闭窗口"
-                    title="关闭"
-                    style={{ width: btnPx, height: btnPx }}
-                    className="mio-tactile mio-win-close inline-flex cursor-pointer items-center justify-center rounded-full"
-                  >
-                    <AppIcons.Close className="h-4 w-4" />
-                  </button>
-                </>
-              )}
-            </div>
-          )}
+          {windowControlsSide === "right" && windowIsland}
         </div>
       </header>
     </div>

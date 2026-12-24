@@ -348,8 +348,9 @@ export const usePageCacheStore = create<PageCacheState>((set, get) => ({
   },
 }));
 
-registerNodeScopeReset((nextNodeId) => {
-  usePageCacheStore.getState().switchNode(nextNodeId);
+registerNodeScopeReset((nextNodeId, options) => {
+  const hydrate = options?.hydratePageCache ?? Boolean(nextNodeId);
+  usePageCacheStore.getState().switchNode(hydrate ? nextNodeId : "");
 });
 
 /** 订阅一个或多个服务端 InvalidateScopes（含 `all`）的聚合版本号，用于保活设置/业务子页收到 SSE 后无感刷新。 */

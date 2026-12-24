@@ -1,6 +1,7 @@
 package com.mine.mio.feature.logcat.component
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
@@ -57,10 +58,11 @@ internal fun CrashReportList(
                         }
                     },
                 ) {
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = Dimens.spacingS, end = Dimens.spacingS, bottom = Dimens.spacingS),
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                     ) {
                         TextButton(onClick = { onExportFile(report.id, CrashExportKind.Stack) }) {
                             Text(stringResource(R.string.crash_export_stack))

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { getShellCapabilities } from "@/api/capabilities";
 import {
   MIO_CHANGELOG_URL,
   MIO_GUIDE_URL,
@@ -12,16 +13,28 @@ import { AppIcons, Badge, Button, CardGroup, showToast } from "@/designsystem";
 import { copyTextToClipboard } from "@/shared";
 
 export function AppUpdateCard() {
+  const shellCaps = getShellCapabilities();
+  const supportsWindowsPortableUpdate = shellCaps.isTauri && shellCaps.os === "windows";
   const currentVersion = getCurrentDesktopVersion();
   const [checking, setChecking] = useState(false);
   const [result, setResult] = useState<ReleaseCheckResult | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleCheckUpdate = async () => {
+    if (!supportsWindowsPortableUpdate || checking) return;
     setChecking(true);
     setErrorMsg(null);
     try {
       const checked = await checkMioReleaseUpdate(currentVersion, "windows");
+      if (!mountedRef.current) return;
       setResult(checked);
       if (checked.status === "update_available") {
         showToast(`发现新版本 v${checked.latestVersion}`, "info");
@@ -29,10 +42,13 @@ export function AppUpdateCard() {
         showToast(`当前已是最新版本 v${checked.latestVersion}`, "success");
       }
     } catch (error) {
+      if (!mountedRef.current) return;
       const msg = error instanceof Error ? error.message : String(error);
       setErrorMsg(msg);
     } finally {
-      setChecking(false);
+      if (mountedRef.current) {
+        setChecking(false);
+      }
     }
   };
 
@@ -47,16 +63,18 @@ export function AppUpdateCard() {
 
   return (
     <CardGroup
-      title="版本与更新"
+      title={supportsWindowsPortableUpdate ? "版本与更新" : "关于与文档"}
       titleAction={
-        <Button size="xs" variant="secondary" disabled={checking} onClick={handleCheckUpdate}>
-          {checking ? (
-            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <AppIcons.Refresh className="h-3.5 w-3.5" />
-          )}
-          <span>{checking ? "检查中…" : "检查更新"}</span>
-        </Button>
+        supportsWindowsPortableUpdate ? (
+          <Button size="xs" variant="secondary" disabled={checking} onClick={handleCheckUpdate}>
+            {checking ? (
+              <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <AppIcons.Refresh className="h-3.5 w-3.5" />
+            )}
+            <span>{checking ? "检查中…" : "检查更新"}</span>
+          </Button>
+        ) : undefined
       }
       divided
       bodyClassName="flex flex-col"
@@ -64,23 +82,25 @@ export function AppUpdateCard() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
         <div>
           <div className="flex items-center gap-2 text-mio-base font-medium text-[var(--mio-text)]">
-            <span>Mio 桌面客户端</span>
+            <span>{shellCaps.isTauri ? "Mio 桌面客户端" : "Mio Web 控制台"}</span>
             <Badge tone="neutral" size="sm">
               v{currentVersion}
             </Badge>
-            {result?.status === "update_available" && (
+            {supportsWindowsPortableUpdate && result?.status === "update_available" && (
               <Badge tone="accent" size="sm">
                 有新版 v{result.latestVersion}
               </Badge>
             )}
-            {result?.status === "up_to_date" && (
+            {supportsWindowsPortableUpdate && result?.status === "up_to_date" && (
               <Badge tone="success" size="sm">
                 已是最新
               </Badge>
             )}
           </div>
           <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
-            仅向 mio.minestars.cn 只读拉取版本清单，版本比对在本地完成，不上传任何设备信息
+            {supportsWindowsPortableUpdate
+              ? "仅向 mio.minestars.cn 只读拉取版本清单，版本比对在本地完成，不上传任何设备信息"
+              : "查阅官方使用文档与版本更新记录"}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -88,7 +108,7 @@ export function AppUpdateCard() {
             href={MIO_GUIDE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="inline-flex items-center gap-1 rounded-mio-sm border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             <span>使用指南</span>
             <AppIcons.OpenExternal className="h-3 w-3" />
@@ -97,7 +117,7 @@ export function AppUpdateCard() {
             href={MIO_CHANGELOG_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="inline-flex items-center gap-1 rounded-mio-sm border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             <span>更新日志</span>
             <AppIcons.OpenExternal className="h-3 w-3" />
@@ -105,13 +125,13 @@ export function AppUpdateCard() {
         </div>
       </div>
 
-      {errorMsg && (
+      {supportsWindowsPortableUpdate && errorMsg && (
         <div className="py-3 text-mio-sm text-[var(--mio-danger)]">
           {errorMsg}
         </div>
       )}
 
-      {result && (
+      {supportsWindowsPortableUpdate && result && (
         <div className="flex flex-col gap-2.5 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-mio-sm">
             <span className="font-medium text-[var(--mio-text)]">
@@ -149,7 +169,7 @@ export function AppUpdateCard() {
               href={result.downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--mio-accent)] px-3 py-1.5 text-mio-sm font-medium text-[var(--mio-accent)] transition-opacity hover:opacity-85"
+              className="inline-flex items-center gap-1.5 rounded-mio-sm border border-[var(--mio-accent)] px-3 py-1.5 text-mio-sm font-medium text-[var(--mio-accent)] transition-opacity hover:opacity-85"
             >
               <span>{result.status === "update_available" ? "前往下载新版" : "重新下载便携包"}</span>
               <AppIcons.OpenExternal className="h-3.5 w-3.5" />

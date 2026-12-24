@@ -86,18 +86,23 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
     } finally {
       applyForServer(() => setLoading(false));
     }
-  }, [scope, server, onError]);
+  }, [client, scope, server, onError]);
 
   useEffect(() => {
     scope.invalidateChannel("load");
     scope.invalidateChannel("render");
     setPrompts([]);
+    setLoading(false);
     setExpandedName(null);
     setRendered(null);
     setArgValues({});
     setRendering(false);
     void load();
-  }, [load, scope]);
+    return () => {
+      scope.invalidateChannel("load");
+      scope.invalidateChannel("render");
+    };
+  }, [client, load, scope]);
 
   async function handleRender(item: McpPromptItem) {
     if (rendering) return;
@@ -182,6 +187,8 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
                   size="sm"
                   variant="secondary"
                   onClick={() => {
+                    scope.invalidateChannel("render");
+                    setRendering(false);
                     if (open) {
                       setExpandedName(null);
                     } else {
@@ -292,17 +299,22 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
     } finally {
       applyForServer(() => setLoading(false));
     }
-  }, [scope, server, onError]);
+  }, [client, scope, server, onError]);
 
   useEffect(() => {
     scope.invalidateChannel("load");
     scope.invalidateChannel("read");
     setResources([]);
+    setLoading(false);
     setPreviewUri(null);
     setPreviewBody("");
     setReadingUri(null);
     void load();
-  }, [load, scope]);
+    return () => {
+      scope.invalidateChannel("load");
+      scope.invalidateChannel("read");
+    };
+  }, [client, load, scope]);
 
   async function handleRead(uri: string) {
     if (!client) return;

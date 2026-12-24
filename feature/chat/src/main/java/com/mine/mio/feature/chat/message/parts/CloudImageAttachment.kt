@@ -65,7 +65,7 @@ internal fun CloudImageAttachment(
             description = stringResource(R.string.chat_attachment_preview_image),
             scale = if (userAttachment) ContentScale.Crop else ContentScale.Fit,
             modifier = imageSize
-                .clip(RoundedCornerShape(corner))
+                .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(corner))
                 .clickable(role = Role.Button) { preview = true },
             isolated = true,
             onPainter = presentation::loaded,

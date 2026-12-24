@@ -7,7 +7,7 @@ import {
   resolveEffectiveModelId,
 } from "./chatModelHelpers";
 import { applySnapshotPatch, type ChatState } from "./chatServerEvents";
-import { refreshWorkspaceConfig } from "./chatSessionConfigActions";
+import { findActiveSession, refreshWorkspaceConfig } from "./chatSessionConfigActions";
 import {
   bumpAllDomains,
   bumpSessionAllDomains,
@@ -141,6 +141,20 @@ export async function runHydrateFromClient(
   void refreshWorkspaceConfig(ctx.set, client, activeWorkspaceId);
 }
 
+function patchSessionModelInState(
+  s: ChatState,
+  sid: string | null,
+  modelId: string | null | undefined,
+): Partial<ChatState> {
+  if (!sid) return {};
+  return {
+    sessions: s.sessions.map((item) => (item.id === sid ? { ...item, modelId } : item)),
+    activeSubagents: s.activeSubagents.map((item) => (item.id === sid ? { ...item, modelId } : item)),
+    viewedSubagent:
+      s.viewedSubagent?.id === sid ? { ...s.viewedSubagent, modelId } : s.viewedSubagent,
+  };
+}
+
 export async function runSelectModel(
   ctx: SessionActionContext,
   client: MioBackendClient | null,
@@ -148,11 +162,18 @@ export async function runSelectModel(
 ): Promise<void> {
   const cleanId = modelId.trim();
   if (!cleanId) return;
+  if (!client) {
+    ctx.set({
+      bannerError: "当前未连接到服务器节点，无法切换模型",
+      bannerErrorRetry: null,
+    });
+    return;
+  }
   const guard = captureEpoch(ctx.getEpoch);
   const modelSeq = bumpSelectModelSeq();
   const state = ctx.get();
   const sid = state.activeSessionId;
-  const curSession = sid ? state.sessions.find((s) => s.id === sid) : null;
+  const curSession = findActiveSession(state);
   const assistantId = curSession?.assistantId ?? "";
   const prevModelId = state.selectedModelId;
   const prevSessionModelId = curSession?.modelId;
@@ -160,16 +181,13 @@ export async function runSelectModel(
 
   ctx.set((s) => ({
     selectedModelId: cleanId,
-    sessions: sid
-      ? s.sessions.map((item) => (item.id === sid ? { ...item, modelId: cleanId } : item))
-      : s.sessions,
+    ...patchSessionModelInState(s, sid, cleanId),
     globalConfig:
       !sid && s.globalConfig ? { ...s.globalConfig, chatModelId: cleanId } : s.globalConfig,
     bannerError: null,
     bannerErrorRetry: null,
   }));
 
-  if (!client) return;
   try {
     await Promise.all([
       client.chooseModel(sid, assistantId, cleanId),
@@ -181,11 +199,7 @@ export async function runSelectModel(
         ...(getSelectModelSeq() === modelSeq
           ? {
               selectedModelId: s.activeSessionId === sid ? prevModelId : s.selectedModelId,
-              sessions: sid
-                ? s.sessions.map((item) =>
-                    item.id === sid ? { ...item, modelId: prevSessionModelId } : item,
-                  )
-                : s.sessions,
+              ...patchSessionModelInState(s, sid, prevSessionModelId),
               globalConfig:
                 !sid && s.globalConfig
                   ? { ...s.globalConfig, chatModelId: prevGlobalChatModelId }
@@ -203,22 +217,36 @@ export async function runSelectThinkingLevel(
   ctx: SessionActionContext,
   client: MioBackendClient | null,
   index: number,
-): Promise<void> {
-  if (!client) return;
+): Promise<boolean> {
+  if (!client) {
+    ctx.set({
+      bannerError: "当前未连接到服务器节点，无法更新思考档位",
+      bannerErrorRetry: null,
+    });
+    return false;
+  }
   const guard = captureEpoch(ctx.getEpoch);
   const thinkSeq = bumpSelectThinkingSeq();
   const state = ctx.get();
   const model = state.models.find((m) => m.id === state.selectedModelId);
-  if (!model) return;
+  if (!model) {
+    ctx.set({
+      bannerError: "尚未选择模型，无法更新思考档位",
+      bannerErrorRetry: null,
+    });
+    return false;
+  }
   const prevModel = model;
   const nextThinking = nextThinkingSelection(model, state.providers, index);
   const updated: ModelInfo = { ...model, thinking: nextThinking };
   ctx.set((s) => ({
     models: s.models.map((m) => (m.id === updated.id ? updated : m)),
+    bannerError: null,
+    bannerErrorRetry: null,
   }));
   try {
     const saved = await client.upsertModel(updated);
-    guard.apply(() => {
+    return guard.apply(() => {
       if (getSelectThinkingSeq() === thinkSeq) {
         ctx.set((s) => ({
           models: s.models.map((m) => (m.id === saved.id ? saved : m)),
@@ -235,6 +263,7 @@ export async function runSelectThinkingLevel(
         bannerErrorRetry: null,
       })),
     );
+    return false;
   }
 }
 
@@ -267,7 +296,10 @@ export async function runSelectPermission(
     return;
   }
   if (!client) {
-    ctx.set({ sessionPermission: mode, permissionChallengeId: null });
+    ctx.set({
+      bannerError: "当前未连接到服务器节点，无法修改已有会话的权限模式",
+      bannerErrorRetry: null,
+    });
     return;
   }
   const guard = captureEpoch(ctx.getEpoch);
@@ -300,7 +332,14 @@ export async function runConfirmPermission(
     }));
     return;
   }
-  if (!client || !sid || !cid) return;
+  if (!sid || !cid) return;
+  if (!client) {
+    ctx.set({
+      bannerError: "当前未连接到服务器节点，无法确认已有会话的权限模式",
+      bannerErrorRetry: null,
+    });
+    return;
+  }
   const guard = captureEpoch(ctx.getEpoch);
   try {
     const res = await client.confirmSessionPermission(sid, cid);
@@ -477,30 +516,30 @@ export async function runSelectSession(
   }
 }
 
-export async function runStopCurrent(
+export async function runStopSession(
   ctx: SessionActionContext,
   client: MioBackendClient | null,
-): Promise<void> {
-  const sid = ctx.get().activeSessionId;
-  if (!client || !sid) return;
+  sessionId: string,
+): Promise<boolean> {
+  if (!client || !sessionId) return false;
   const guard = captureEpoch(ctx.getEpoch);
   try {
-    const stopped = await client.stopSession(sid);
-    if (!guard.isFresh()) return;
+    const stopped = await client.stopSession(sessionId);
+    if (!guard.isFresh()) return false;
     if (!stopped) {
-      bumpSessionDomain(sid, "liveState");
-      bumpSessionDomain(sid, "interactions");
+      bumpSessionDomain(sessionId, "liveState");
+      bumpSessionDomain(sessionId, "interactions");
       ctx.set((s) => ({
-        ...clearSessionStreamingPatch(s, sid),
-        ...(s.activeSessionId === sid ? { activeGoal: null } : {}),
+        ...clearSessionStreamingPatch(s, sessionId),
+        ...(s.activeSessionId === sessionId ? { activeGoal: null } : {}),
       }));
-      if (typeof client.getTimeline === "function") {
+      if (ctx.get().activeSessionId === sessionId && typeof client.getTimeline === "function") {
         const fetchSeq = bumpTimelineFetchSeq();
         const tl = await client
-          .getTimeline(sid)
-          .catch(warnFallback("stopCurrent.getTimeline", null, guard.isFresh));
+          .getTimeline(sessionId)
+          .catch(warnFallback("stopSession.getTimeline", null, guard.isFresh));
         guard.apply(() => {
-          if (tl && ctx.get().activeSessionId === sid && getTimelineFetchSeq() === fetchSeq) {
+          if (tl && ctx.get().activeSessionId === sessionId && getTimelineFetchSeq() === fetchSeq) {
             let didReconcile = false;
             ctx.set((s) => {
               const rec = reconcileServerTimeline(s.messages, s.versions, tl.messages, tl.versions);
@@ -512,9 +551,20 @@ export async function runStopCurrent(
         });
       }
     }
+    return true;
   } catch (err) {
     guard.apply(() =>
       ctx.set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null }),
     );
+    return false;
   }
+}
+
+export async function runStopCurrent(
+  ctx: SessionActionContext,
+  client: MioBackendClient | null,
+): Promise<void> {
+  const sid = ctx.get().activeSessionId;
+  if (!sid) return;
+  await runStopSession(ctx, client, sid);
 }

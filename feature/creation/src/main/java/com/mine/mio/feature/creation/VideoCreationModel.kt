@@ -11,6 +11,7 @@ import com.mine.mio.core.model.log.MineLog
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
@@ -34,20 +35,26 @@ class VideoCreationModel(
     val service: VideoGenerationService,
     profiles: VideoProfileRepository,
     private val saved: SavedStateHandle,
+    private val activeNodeId: StateFlow<String> = MutableStateFlow(com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID),
 ) : ViewModel() {
+    private val boundNodeId: String = activeNodeId.value
+    private val promptKey: String = scopedSavedKey("video.prompt", boundNodeId)
+    private val profileKey: String = scopedSavedKey("video.profile", boundNodeId)
+    private val activeTaskKey: String = scopedSavedKey(ActiveVideoTaskKey, boundNodeId)
+
     val sources = profiles.profiles.catch { e ->
         MineLog.w(TAG, "加载视频配置列表失败", e)
         emit(emptyList())
     }
-    val prompt = saved.getStateFlow("video.prompt", "")
-    val source = saved.getStateFlow("video.profile", "")
+    val prompt = saved.getStateFlow(promptKey, "")
+    val source = saved.getStateFlow(profileKey, "")
     val fields = MutableStateFlow<Map<String, String>>(emptyMap())
     val busy = MutableStateFlow(false)
     val feedback = MutableStateFlow<CreationFeedback?>(null)
 
     private var submitting = false
     private var activeRunning = false
-    private var trackedTaskId: String? = (saved.get<Any?>(ActiveVideoTaskKey) as? String)?.takeIf { it.isNotBlank() }
+    private var trackedTaskId: String? = (saved.get<Any?>(activeTaskKey) as? String)?.takeIf { it.isNotBlank() }
     private val cleaning = mutableSetOf<String>()
 
     init {
@@ -55,23 +62,27 @@ class VideoCreationModel(
             service.tasks
                 .catch { e ->
                     MineLog.w(TAG, "监听视频任务流失败", e)
-                    activeRunning = false
-                    refreshBusy()
-                    if (trackedTaskId != null) {
-                        clearTracked()
-                        feedback.value = CreationFeedback.Failure("视频任务状态监听中断")
+                    if (activeNodeId.value == boundNodeId) {
+                        activeRunning = false
+                        refreshBusy()
+                        if (trackedTaskId != null) {
+                            clearTracked()
+                            feedback.value = CreationFeedback.Failure("视频任务状态监听中断")
+                        }
                     }
                 }
-                .collect(::onTasksChanged)
+                .collect { all ->
+                    if (activeNodeId.value == boundNodeId) onTasksChanged(all)
+                }
         }
     }
 
-    fun edit(text: String) { saved["video.prompt"] = text }
+    fun edit(text: String) { saved[promptKey] = text }
     fun editField(key: String, value: String) { fields.value = fields.value + (key to value) }
-    fun select(id: String) { fields.value = emptyMap(); saved["video.profile"] = id }
+    fun select(id: String) { fields.value = emptyMap(); saved[profileKey] = id }
 
     fun submit() {
-        if (busy.value) return
+        if (busy.value || activeNodeId.value != boundNodeId) return
         submitting = true
         refreshBusy()
         val id = source.value
@@ -82,17 +93,24 @@ class VideoCreationModel(
         viewModelScope.launch {
             try {
                 val graph = service.workflow(id)
+                if (activeNodeId.value != boundNodeId) return@launch
                 val task = if (graph == null) service.submit(id, text, "library", operation)
                 else service.submitBound(id, text, "library", operation, graph.formArguments(text, values))
-                trackedTaskId = task.id
-                saved[ActiveVideoTaskKey] = task.id
+                if (activeNodeId.value == boundNodeId) {
+                    trackedTaskId = task.id
+                    saved[activeTaskKey] = task.id
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: IllegalArgumentException) {
-                feedback.value = CreationFeedback.Failure(e.message.orEmpty())
+                if (activeNodeId.value == boundNodeId) {
+                    feedback.value = CreationFeedback.Failure(e.message.orEmpty())
+                }
             } catch (e: Exception) {
                 MineLog.w(TAG, "提交视频任务失败: $id", e)
-                feedback.value = CreationFeedback.Failure("无法提交视频任务")
+                if (activeNodeId.value == boundNodeId) {
+                    feedback.value = CreationFeedback.Failure("无法提交视频任务")
+                }
             } finally {
                 submitting = false
                 refreshBusy()
@@ -106,7 +124,7 @@ class VideoCreationModel(
             ?: libraryTasks.firstOrNull { it.phase in ActiveVideoPhases }
         if (active != null) {
             trackedTaskId = active.id
-            saved[ActiveVideoTaskKey] = active.id
+            saved[activeTaskKey] = active.id
             activeRunning = true
             refreshBusy()
             feedback.value = CreationFeedback.Progress(active.phase.label)
@@ -144,7 +162,9 @@ class VideoCreationModel(
                 if (cleaning.add(task.id)) {
                     viewModelScope.launch {
                         try {
-                            service.removeWork(task.id)
+                            if (activeNodeId.value == boundNodeId) {
+                                service.removeWork(task.id)
+                            }
                         } catch (cancel: CancellationException) {
                             throw cancel
                         } catch (e: Exception) {
@@ -164,12 +184,16 @@ class VideoCreationModel(
 
     private fun clearTracked() {
         trackedTaskId = null
-        saved.remove<String>(ActiveVideoTaskKey)
+        saved.remove<String>(activeTaskKey)
     }
 
     private fun VideoTask.failureMessage(): String = detail.ifBlank { phase.label }
 
     private companion object {
         const val TAG = "VideoCreationModel"
+
+        fun scopedSavedKey(base: String, nodeId: String): String =
+            if (nodeId == com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID || nodeId.isBlank()) base
+            else "$base:$nodeId"
     }
 }

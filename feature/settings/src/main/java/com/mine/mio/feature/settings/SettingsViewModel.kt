@@ -22,6 +22,7 @@ import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.log.MineLog
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -29,7 +30,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -43,8 +46,30 @@ class SettingsViewModel(
     private val nodeStateFlow: StateFlow<ActiveServerState> =
         serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
 
+    val currentActiveNodeId: String get() = nodeStateFlow.value.activeNodeId
+
     private val nodeBackgroundErrorFlow = MutableStateFlow<String?>(null)
     private var nodeOpacityJob: Job? = null
+    private val nodeBgJobs = mutableSetOf<Job>()
+
+    init {
+        var trackedNodeId = nodeStateFlow.value.activeNodeId
+        viewModelScope.launch {
+            nodeStateFlow
+                .map { it.activeNodeId }
+                .distinctUntilChanged()
+                .collect { nextNodeId ->
+                     if (nextNodeId != trackedNodeId) {
+                         trackedNodeId = nextNodeId
+                         nodeOpacityJob?.cancel()
+                         nodeOpacityJob = null
+                         nodeBgJobs.toList().forEach { it.cancel() }
+                         nodeBgJobs.clear()
+                         nodeBackgroundErrorFlow.value = null
+                     }
+                }
+        }
+    }
 
     private val visualSlice = combine(
         settingsRepository.themeSettings,
@@ -367,9 +392,11 @@ class SettingsViewModel(
         context: Context,
         slot: NodeBackgroundSlot,
         uri: Uri,
+        expectedNodeId: String? = null,
     ) {
+        if (expectedNodeId != null && nodeStateFlow.value.activeNodeId != expectedNodeId) return
         val appContext = context.applicationContext
-        runNodeBgMutation("上传云端壁纸失败") {
+        runNodeBgMutation("上传云端壁纸失败") { originNodeId ->
             val tempFile = withContext(Dispatchers.IO) {
                 val uploadDir = File(appContext.cacheDir, "node_bg_upload").apply { if (!exists()) mkdirs() }
                 // 清理历史残留临时上传文件，避免异常中断或旋转后缓存无限增长
@@ -401,6 +428,7 @@ class SettingsViewModel(
                 }
             }
             try {
+                if (nodeStateFlow.value.activeNodeId != originNodeId) return@runNodeBgMutation
                 settingsRepository.uploadNodeBackgroundImage(slot, tempFile.absolutePath)
             } finally {
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -416,14 +444,25 @@ class SettingsViewModel(
         }
     }
 
-    private fun runNodeBgMutation(fallbackError: String, block: suspend () -> Unit): Job {
+    private fun runNodeBgMutation(
+        fallbackError: String,
+        block: suspend (originNodeId: String) -> Unit,
+    ): Job {
+        val originNodeId = nodeStateFlow.value.activeNodeId
         nodeBackgroundErrorFlow.value = null
-        return viewModelScope.launch {
-            runSuspendCatching { block() }.onFailure { err ->
-                MineLog.w(TAG, fallbackError, err)
-                nodeBackgroundErrorFlow.value = err.message?.takeIf { it.isNotBlank() } ?: fallbackError
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            if (nodeStateFlow.value.activeNodeId != originNodeId) return@launch
+            runSuspendCatching { block(originNodeId) }.onFailure { err ->
+                if (nodeStateFlow.value.activeNodeId == originNodeId) {
+                    MineLog.w(TAG, fallbackError, err)
+                    nodeBackgroundErrorFlow.value = err.message?.takeIf { it.isNotBlank() } ?: fallbackError
+                }
             }
         }
+        nodeBgJobs.add(job)
+        job.invokeOnCompletion { nodeBgJobs.remove(job) }
+        job.start()
+        return job
     }
 
     private data class VisualSlice(

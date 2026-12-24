@@ -54,12 +54,12 @@ internal fun FontPreview(latinPath: String, cjkPath: String) {
             color = MaterialTheme.colorScheme.primary,
         )
         // 填充归 surface 收口（surfaceBright 纯色槽）
-        val previewShape = RoundedCornerShape(previewCorner)
+        val previewShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(previewCorner)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(previewShape)
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape)
+                .clip(previewShape)
                 .padding(previewPadding),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(previewLineSpacing)) {

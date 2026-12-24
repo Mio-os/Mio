@@ -10,6 +10,7 @@ import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -18,6 +19,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -35,7 +38,6 @@ import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.rememberLiquidGlassColors
 import com.mine.mio.core.designsystem.theme.style.surface
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
@@ -68,18 +70,20 @@ fun editorFieldColors(): TextFieldColors {
             unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
         )
         ControlSkin.LiquidCrystal -> {
-            val lg = rememberLiquidGlassColors()
+            val engine = LocalSurfaceEngine.current
+            val containerBg = engine.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh)
+            val separator = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant)
             OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = lg.codeBg,
-                unfocusedContainerColor = lg.codeBg,
-                disabledContainerColor = lg.codeBg,
+                focusedContainerColor = containerBg,
+                unfocusedContainerColor = containerBg,
+                disabledContainerColor = containerBg,
                 focusedTextColor = MaterialTheme.colorScheme.onSurface,
                 unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
                 disabledTextColor = MaterialTheme.colorScheme.outline,
                 cursorColor = MaterialTheme.colorScheme.primary,
                 focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = lg.separator,
-                disabledBorderColor = lg.separator,
+                unfocusedBorderColor = separator,
+                disabledBorderColor = separator,
                 focusedLabelColor = MaterialTheme.colorScheme.primary,
                 unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
@@ -109,13 +113,14 @@ fun editorFieldColors(): TextFieldColors {
 @Composable
 fun readOnlyEditorFieldColors(): TextFieldColors {
     val skin = LocalMioStyleKit.current.controlTheme.skin
+    val engine = LocalSurfaceEngine.current
     val unfocusedBorder = when (skin) {
         ControlSkin.TactileMonolith -> Color.Transparent
-        ControlSkin.LiquidCrystal -> rememberLiquidGlassColors().separator
+        ControlSkin.LiquidCrystal -> engine.dividerColor(MaterialTheme.colorScheme.outlineVariant)
         ControlSkin.Material -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     }
     val container = if (skin == ControlSkin.LiquidCrystal) {
-        rememberLiquidGlassColors().codeBg
+        engine.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh)
     } else {
         Color.Transparent
     }
@@ -238,9 +243,13 @@ fun EditorDropdownField(
                 modifier = Modifier.padding(start = Dimens.spacingXs),
             )
         }
+        val isForeground = LocalNavForeground.current
+        LaunchedEffect(expanded, isForeground) {
+            if (expanded && !isForeground) expanded = false
+        }
         ExposedDropdownMenuBox(
-            expanded = expanded && enabled,
-            onExpandedChange = { if (enabled) expanded = !expanded },
+            expanded = expanded && enabled && isForeground,
+            onExpandedChange = { if (enabled && isForeground) expanded = !expanded },
         ) {
             val wellMod = if (insetWell) {
                 Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), fieldShape)
@@ -263,13 +272,31 @@ fun EditorDropdownField(
                 )
             }
             ExposedDropdownMenu(
-                expanded = expanded && enabled,
+                expanded = expanded && enabled && isForeground,
                 onDismissRequest = { expanded = false },
+                shape = fieldShape,
                 containerColor = engine.dialogContainerColor(MaterialTheme.colorScheme.surfaceContainer),
             ) {
                 options.forEach { (key, text) ->
+                    val selected = key == valueKey
                     DropdownMenuItem(
-                        text = { Text(text) },
+                        text = {
+                            Text(
+                                text = text,
+                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            )
+                        },
+                        trailingIcon = if (selected) {
+                            {
+                                Icon(
+                                    imageVector = AppIcons.Settings_Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                         onClick = {
                             onValueChange(key)
                             expanded = false

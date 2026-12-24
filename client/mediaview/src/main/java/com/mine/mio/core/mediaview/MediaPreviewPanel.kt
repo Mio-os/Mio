@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.domain.repository.MediaImageInfo
 import com.mine.mio.core.domain.repository.MediaImageTime
 import com.mine.mio.core.domain.repository.MediaLink
@@ -57,7 +57,7 @@ internal fun MediaPreviewPanel(
     actions: @Composable () -> Unit,
     recoveryActions: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(PreviewPanelCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(PreviewPanelCorner)
     Box(modifier.clip(shape)) {
         val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && image.source != null
         if (blur) {

@@ -129,8 +129,8 @@ internal fun VirtualCodeBlockCard(
     val cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.2f) }
     Column(
         modifier = modifier
-            .clip(shape)
-            .surface(style, shape),
+            .surface(style, shape)
+            .clip(shape),
     ) {
         Row(
             modifier = Modifier

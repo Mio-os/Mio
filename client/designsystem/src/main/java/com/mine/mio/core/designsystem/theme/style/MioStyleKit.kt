@@ -1,12 +1,12 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -90,6 +90,28 @@ enum class CornerCurve {
     Squircle,
 }
 
+/** 统一圆角曲率工厂：按 [CornerCurve] 声明式生成四角对称或非对称的 [CornerBasedShape]（全仓单一真相源）。 */
+fun cornerShapeFor(
+    curve: CornerCurve,
+    topStart: Dp,
+    topEnd: Dp = topStart,
+    bottomEnd: Dp = topStart,
+    bottomStart: Dp = topStart,
+): CornerBasedShape = when (curve) {
+    CornerCurve.Circular -> RoundedCornerShape(
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomEnd = bottomEnd,
+        bottomStart = bottomStart,
+    )
+    CornerCurve.Squircle -> ContinuousRoundedCornerShape(
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomEnd = bottomEnd,
+        bottomStart = bottomStart,
+    )
+}
+
 @Immutable
 data class SurfaceSlotTopology(
     val elevation: SurfaceElevation,
@@ -109,17 +131,28 @@ data class MioStyleShapes(
     val groupCardVariant: GroupCardVariant = GroupCardVariant.Split,
     val cornerCurve: CornerCurve = CornerCurve.Circular,
 ) {
-    fun shapeFor(radius: Dp): Shape = when (cornerCurve) {
-        CornerCurve.Circular -> RoundedCornerShape(radius)
-        CornerCurve.Squircle -> ContinuousRoundedCornerShape(radius)
-    }
+    fun shapeFor(radius: Dp): CornerBasedShape = cornerShapeFor(cornerCurve, radius)
 
-    /** 映射到 Material 3 Shapes；`extraSmall` 显式透传 `xsCorner`，与 `MaterialTheme.mioShapes.xsCorner` 同源 */
+    fun shapeFor(
+        topStart: Dp,
+        topEnd: Dp,
+        bottomEnd: Dp,
+        bottomStart: Dp,
+    ): CornerBasedShape = cornerShapeFor(
+        curve = cornerCurve,
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomEnd = bottomEnd,
+        bottomStart = bottomStart,
+    )
+
+    /** 映射到 Material 3 Shapes；全部档位原生跟随当前风格的 `cornerCurve`（圆形 / 超椭圆连续曲率） */
     fun toMaterialShapes(): Shapes = Shapes(
-        extraSmall = RoundedCornerShape(xsCorner),
-        small = RoundedCornerShape(smallCorner),
-        medium = RoundedCornerShape(mediumCorner),
-        large = RoundedCornerShape(largeCorner),
+        extraSmall = shapeFor(xsCorner),
+        small = shapeFor(smallCorner),
+        medium = shapeFor(mediumCorner),
+        large = shapeFor(largeCorner),
+        extraLarge = shapeFor(groupOuterCorner),
     )
 }
 
@@ -219,6 +252,11 @@ private val DefaultSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
     SurfaceSlot.DialogInset to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
     SurfaceSlot.Badge to SurfaceSlotTopology(SurfaceElevation.None, SurfaceTranslucency.Opaque),
 )
+
+private val FloatingSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> =
+    DefaultSlotTopology + (
+        SurfaceSlot.BottomBar to SurfaceSlotTopology(SurfaceElevation.FloatingBar, SurfaceTranslucency.Full)
+    )
 
 private val NeumorphismSlotTopology: Map<SurfaceSlot, SurfaceSlotTopology> = mapOf(
     SurfaceSlot.AssistantBubble to SurfaceSlotTopology(SurfaceElevation.Card, SurfaceTranslucency.Opaque),
@@ -345,7 +383,7 @@ object MioStyleKits {
             defaultPresetId = SurfacePackRecipes.ID_GLASS,
             supportedKinds = AllSurfaceKinds,
         ),
-        slotTopology = DefaultSlotTopology,
+        slotTopology = FloatingSlotTopology,
     )
 
     val Neumorphism: MioStyleKit = MioStyleKit(
@@ -394,13 +432,47 @@ object MioStyleKits {
     val Default: MioStyleKit = Classic
 
     val builtIn: List<MioStyleKit> = listOf(Classic, Floating, Neumorphism, LiquidGlass)
+    private val customRegistry = LinkedHashMap<String, MioStyleKit>()
 
-    fun resolve(id: String = DEFAULT_ID): MioStyleKit =
-        builtIn.firstOrNull { it.id == id } ?: Default
+    /** 动态注册外部导入或运行期扩展的 `MioStyleKit`，自动同步其声明的默认材质包映射。 */
+    fun register(kit: MioStyleKit) {
+        SurfacePackRecipes.registerStyleKitDefaultPreset(kit.id, kit.surfaceCapabilities.defaultPresetId)
+        synchronized(customRegistry) {
+            customRegistry[kit.id] = kit
+        }
+    }
+
+    fun all(customKits: List<MioStyleKit> = emptyList()): List<MioStyleKit> {
+        val merged = LinkedHashMap<String, MioStyleKit>(builtIn.size + customKits.size + 4)
+        for (kit in builtIn) merged[kit.id] = kit
+        synchronized(customRegistry) {
+            for ((id, kit) in customRegistry) merged[id] = kit
+        }
+        for (kit in customKits) merged[kit.id] = kit
+        return merged.values.toList()
+    }
+
+    fun resolve(
+        id: String = DEFAULT_ID,
+        customKits: List<MioStyleKit> = emptyList(),
+    ): MioStyleKit {
+        builtIn.firstOrNull { it.id == id }?.let { return it }
+        customKits.firstOrNull { it.id == id }?.let {
+            SurfacePackRecipes.registerStyleKitDefaultPreset(it.id, it.surfaceCapabilities.defaultPresetId)
+            return it
+        }
+        synchronized(customRegistry) {
+            customRegistry[id]?.let { return it }
+        }
+        return Default
+    }
 }
 
 val LocalMioStyleKit = staticCompositionLocalOf { MioStyleKits.Default }
 
 @Composable
-fun rememberMioStyleKit(styleKitId: String): MioStyleKit =
-    remember(styleKitId) { MioStyleKits.resolve(id = styleKitId) }
+fun rememberMioStyleKit(
+    styleKitId: String,
+    customKits: List<MioStyleKit> = emptyList(),
+): MioStyleKit =
+    remember(styleKitId, customKits) { MioStyleKits.resolve(id = styleKitId, customKits = customKits) }

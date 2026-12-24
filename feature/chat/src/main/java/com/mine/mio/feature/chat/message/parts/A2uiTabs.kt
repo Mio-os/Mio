@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -37,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.mioIcons
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // [Mio patch] Tabs 渲染器（2026-11-14）——唯一自研 catalog 组件，替换官方 MaterialA2uiBasicCatalogV1Tabs。
@@ -49,8 +49,8 @@ import com.mine.mio.core.designsystem.theme.mioSpacing
 // 转场与无障碍在此自绘，与官方观感对齐但不共享实现。
 // 淘汰条件：官方把 Tabs 渲染器改成可滚动（或 catalog 暴露滚动开关）⇒ 整文件删除 + 撤 basicCatalog 那一行。
 
-// Tab 项顶角圆角（官方 TabItemModifier 同位：topStart/topEnd 12dp 裁切）
-private val TabItemShape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
+// Tab 项顶角圆角（官方 TabItemModifier 同位：topStart/topEnd 12dp 裁切，随 StyleKit 曲率切换）
+private val TabItemTopCorner = 12.dp
 // 面板顶边距（官方 TabContainerModifier 同位：top 16dp）
 private val TabPanelTopPadding = 16.dp
 // 子组件加载占位高（官方 TabLoadingModifier 同位：height 120dp）
@@ -108,6 +108,12 @@ private fun A2uiTabStrip(
     selected: Int,
     onSelect: (Int) -> Unit,
 ) {
+    val tabShape = MaterialTheme.mioShapes.shapeFor(
+        topStart = TabItemTopCorner,
+        topEnd = TabItemTopCorner,
+        bottomEnd = 0.dp,
+        bottomStart = 0.dp,
+    )
     PrimaryScrollableTabRow(
         selectedTabIndex = selected,
         scrollState = rememberScrollState(),
@@ -118,7 +124,7 @@ private fun A2uiTabStrip(
             Tab(
                 selected = index == selected,
                 onClick = { onSelect(index) },
-                modifier = Modifier.clip(TabItemShape),
+                modifier = Modifier.clip(tabShape),
                 text = { A2uiTabTitle(tab.title) },
             )
         }

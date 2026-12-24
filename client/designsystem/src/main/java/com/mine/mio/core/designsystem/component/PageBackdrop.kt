@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -27,6 +28,7 @@ import coil3.toBitmap
 import com.mine.mio.core.designsystem.theme.style.Backdrop
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
 import com.mine.mio.core.designsystem.theme.style.bakeStaticBlurredWallpaper
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
@@ -36,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private val StaticBackdropBlurRadius = 20.dp
+private const val MinStaticBackdropBlurDp = 4f
 
 // 页面/容器背景公共件（D15）：纯色兜底 + 自定义层（渐变/动效）或图片 + 渐变压暗遮罩；
 // 自带采样源（hazeSource）并同步维护静态一次性预模糊纹理（LocalStaticBlurredBackdrop），
@@ -61,14 +64,25 @@ fun PageBackdrop(
     val resolvedStatic = staticBackdrop ?: rememberStaticBlurredBackdropState()
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var decodedBitmap by remember(imageModel) { mutableStateOf<Bitmap?>(null) }
-    val blurRadiusPx = with(LocalDensity.current) { StaticBackdropBlurRadius.toPx() }
+    val surfaceEngine = LocalSurfaceEngine.current
+    val blurRadiusPx = with(LocalDensity.current) {
+        if (surfaceEngine.isGlass) {
+            surfaceEngine.activePack.blurPx.coerceAtLeast(MinStaticBackdropBlurDp) * density
+        } else {
+            StaticBackdropBlurRadius.toPx()
+        }
+    }
 
-    val usePreBlurredImage = !dynamicVideoActive && gradientContent == null && imageModel != null
-    LaunchedEffect(dynamicVideoActive, gradientContent != null, imageModel) {
+    val hasGradient = gradientContent != null
+    val usePreBlurredImage = !dynamicVideoActive && !hasGradient && imageModel != null
+    LaunchedEffect(dynamicVideoActive, hasGradient, imageModel, baseColor) {
         when {
             dynamicVideoActive -> resolvedStatic.setDynamic()
-            !usePreBlurredImage -> resolvedStatic.setPassthroughTint()
-            else -> if (decodedBitmap == null) resolvedStatic.setPreBlurredImage(null)
+            !usePreBlurredImage -> resolvedStatic.setPassthroughTint(
+                canvasColor = baseColor,
+                hasGradient = hasGradient,
+            )
+            else -> if (decodedBitmap == null) resolvedStatic.setPreBlurredImage(null, canvasColor = baseColor)
         }
     }
     LaunchedEffect(usePreBlurredImage, decodedBitmap, containerSize, baseColor, imageOpacity, blurRadiusPx) {
@@ -85,7 +99,7 @@ fun PageBackdrop(
                 blurRadiusPx = blurRadiusPx,
             )
         }
-        resolvedStatic.setPreBlurredImage(baked)
+        resolvedStatic.setPreBlurredImage(baked, canvasColor = baseColor)
     }
 
     CompositionLocalProvider(
@@ -98,7 +112,11 @@ fun PageBackdrop(
                 .onGloballyPositioned { coords ->
                     val sz = coords.size
                     if (sz != containerSize) containerSize = sz
-                    resolvedStatic.updateBounds(coords.positionInWindow(), sz)
+                    resolvedStatic.updateBounds(
+                        origin = coords.positionInWindow(),
+                        size = sz,
+                        screenOrigin = coords.positionOnScreen(),
+                    )
                 }
                 .hazeSource(hazeState)
                 .background(baseColor),

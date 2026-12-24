@@ -74,8 +74,9 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   async function reload(preferId?: string | null, preserveDirty = false) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const data = await run.client.listAssistants();
-    if (!run.isCurrent()) return;
+    const res = await run.awaitCurrent(run.client.listAssistants());
+    if (!res.ok) return;
+    const data = res.value;
     const curDraft = draftRef.current;
     const prevSaved = curDraft
       ? listRef.current.find((a) => a.id === curDraft.id) ?? null
@@ -131,6 +132,8 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
 
   useEffect(() => {
     if (createSignal > lastSignalRef.current) {
+      scope.invalidateChannel("upload");
+      setUploadingAvatar(false);
       const fresh: Assistant = {
         id: `a-${Date.now()}`,
         name: "新助手",
@@ -184,6 +187,8 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
   const isSaved = Boolean(draft && list.some((x) => x.id === draft.id));
 
   function selectAssistant(a: Assistant) {
+    scope.invalidateChannel("upload");
+    setUploadingAvatar(false);
     setSelectedId(a.id);
     setDraft({ ...a, alternateGreetings: [...(a.alternateGreetings ?? [])] });
     setNotice(null);
@@ -214,7 +219,10 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
         }
       });
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (draftRef.current?.id !== targetId) return;
+        setError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
       run.apply(() => setUploadingAvatar(false));
     }
@@ -260,7 +268,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner error={error} notice={notice} onDismiss={() => { setError(null); setNotice(null); }} />
 
       <MasterDetailLayout
         listTitle={`助手（${list.length}）`}

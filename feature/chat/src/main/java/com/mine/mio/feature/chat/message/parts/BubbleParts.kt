@@ -135,6 +135,7 @@ internal fun BubbleParts(
         outerCorner = shapes.groupOuterCorner,
         innerCorner = shapes.groupInnerCorner,
         tailCorner = shapes.bubbleTailCorner,
+        cornerCurve = shapes.cornerCurve,
     )
     // A2UI 消息级宿主（M2.1 修复：住进程级寄存表，**出屏不销毁、回屏原样复**——状态不回炉 + 首帧全高不弹跳）；
     // applicationContext 入宿主（IntentUrlOpener 内部本就自持 app context，宿主常驻不持 Activity 引用）；

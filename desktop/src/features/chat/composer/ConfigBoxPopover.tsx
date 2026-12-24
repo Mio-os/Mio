@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SessionPermission } from "@/api/types";
-import { AppIcons, MenuDivider, MenuSubHeader, OptionRow, Popover } from "@/designsystem";
+import { AppIcons, Button, MenuDivider, MenuSubHeader, OptionRow, Popover } from "@/designsystem";
 import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
 
 interface ConfigBoxPopoverProps {
@@ -181,24 +181,24 @@ export function ConfigBoxPopover({
               <span>切换完全放行需确认</span>
               <div className="flex shrink-0 items-center gap-1">
                 {onCancelPermission && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="xs"
                     onClick={() => onCancelPermission()}
-                    className="mio-tactile cursor-pointer rounded-mio-sm border border-[var(--mio-danger)]/40 px-2 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
                   >
                     取消
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
+                <Button
+                  variant="danger-solid"
+                  size="xs"
                   onClick={() => {
                     onConfirmPermission();
                     onClose();
                   }}
-                  className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-danger)] px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-danger-fg)]"
                 >
                   确认
-                </button>
+                </Button>
               </div>
             </div>
           )}

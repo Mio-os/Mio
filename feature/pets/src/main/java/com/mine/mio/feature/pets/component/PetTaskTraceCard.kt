@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -96,7 +98,10 @@ private fun PetTraceTool(row: PetTraceRow.Tool, running: Boolean) {
     val canExpand = resultText.isNotBlank()
     Column(Modifier.fillMaxWidth().animateContentSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().then(if (canExpand) Modifier.clickable { expanded = !expanded } else Modifier)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = Dimens.touchTargetMin)
+                .then(if (canExpand) Modifier.clickable(role = Role.Button) { expanded = !expanded } else Modifier)
                 .padding(vertical = Dimens.spacingXs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),

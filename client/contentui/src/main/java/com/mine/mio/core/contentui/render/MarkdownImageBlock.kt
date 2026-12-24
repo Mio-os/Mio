@@ -91,7 +91,7 @@ fun MarkdownImageBlock(
     Box(
         modifier = modifier
             .surface(style, contour, hazeState)
-            .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
+            .then(if (onClick == null) Modifier else Modifier.clip(contour).clickable(onClick = onClick)),
         contentAlignment = Alignment.Center,
     ) {
         ImageBlockAsyncImage(src = src)
@@ -102,7 +102,8 @@ fun MarkdownImageBlock(
 private fun ImageBlockAsyncImage(src: String) {
     var state by remember(src) { mutableStateOf<AsyncImagePainter.State>(AsyncImagePainter.State.Empty) }
     var aspect by remember(src) { mutableStateOf(MarkdownImageAspectCache.get(src)) }
-    val innerShape = remember { RoundedCornerShape(ImageBlockInnerCorner) }
+    val shapes = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes
+    val innerShape = remember(shapes) { shapes.shapeFor(ImageBlockInnerCorner) }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()

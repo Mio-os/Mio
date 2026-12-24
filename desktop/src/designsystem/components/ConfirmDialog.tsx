@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
@@ -33,18 +33,27 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const opSeqRef = useRef(0);
 
   useEffect(() => {
     if (!open) {
+      opSeqRef.current += 1;
       setSubmitting(false);
       setErrorText(null);
     }
+    return () => {
+      opSeqRef.current += 1;
+    };
   }, [open]);
 
   const effectiveBusy = busy || submitting;
+  const handleRequestClose = () => {
+    if (!effectiveBusy) onClose();
+  };
 
   async function handleConfirm() {
     if (effectiveBusy) return;
+    const seq = ++opSeqRef.current;
     setErrorText(null);
     try {
       const maybePromise = onConfirm();
@@ -53,17 +62,21 @@ export function ConfirmDialog({
         await maybePromise;
       }
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      if (opSeqRef.current === seq) {
+        setErrorText(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setSubmitting(false);
+      if (opSeqRef.current === seq) {
+        setSubmitting(false);
+      }
     }
   }
 
   return (
-    <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[var(--mio-dialog-w-sm)]">
+    <ModalDialog open={open} onClose={handleRequestClose} maxWidthClass="max-w-[var(--mio-dialog-w-sm)]">
       <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
         <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">{title}</span>
-        <IconButton label="关闭" size="sm" onClick={onClose}>
+        <IconButton label="关闭" size="sm" disabled={effectiveBusy} onClick={handleRequestClose}>
           <AppIcons.Close className="h-4 w-4" />
         </IconButton>
       </div>
@@ -74,12 +87,12 @@ export function ConfirmDialog({
           </div>
         )}
         {errorText && (
-          <div className="rounded-lg border border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+          <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
             {errorText}
           </div>
         )}
         <div className="flex justify-end gap-2">
-          <Button variant="secondary" disabled={effectiveBusy} onClick={onClose}>
+          <Button variant="secondary" disabled={effectiveBusy} onClick={handleRequestClose}>
             {cancelLabel}
           </Button>
           <Button

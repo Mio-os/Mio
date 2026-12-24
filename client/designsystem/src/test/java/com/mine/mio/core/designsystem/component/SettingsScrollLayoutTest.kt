@@ -1,11 +1,13 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,16 +22,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
@@ -374,6 +382,220 @@ class SettingsScrollLayoutTest {
             beforeScroll,
             tabRecompositions,
         )
+    }
+
+    @Test
+    fun `窄视口与多右侧操作下悬浮顶栏返回圆钮保持44dp完整触控热区`() {
+        setAdvancedContent {
+            Box(Modifier.width(220.dp)) {
+                SettingsFloatingTopBar(
+                    title = "超长设置页面标题在极窄分屏下让位",
+                    onBack = {},
+                    collapseProgress = { 1f },
+                    topBarActions = {
+                        repeat(4) { idx ->
+                            SegmentTabAction(
+                                icon = AppIcons.More_Vertical,
+                                contentDescription = "操作$idx",
+                                onClick = {},
+                            )
+                        }
+                    },
+                    glassBackdrop = null,
+                )
+            }
+        }
+        val backBounds = compose.onNodeWithContentDescription("返回").getUnclippedBoundsInRoot()
+        assertEquals(44f, (backBounds.right - backBounds.left).value, 0.5f)
+        assertEquals(44f, (backBounds.bottom - backBounds.top).value, 0.5f)
+    }
+
+    @Test
+    fun `大字号放缩下大标题槽位随行高自适应扩展且不垂直裁切`() {
+        var classicHeight = 0.dp
+        var floatingHeight = 0.dp
+        var topLevelHeight = 0.dp
+        var headlineLineHeightDp = 0.dp
+        compose.setContent {
+            val baseDensity = LocalDensity.current
+            // 复现 Android 13 及以下 1.3x 线性字号放缩（headlineMedium 36sp -> 46.8dp），三处槽位均须突破 44dp 基线
+            val linearScaledDensity = object : Density {
+                override val density: Float = baseDensity.density
+                override val fontScale: Float = 1.3f
+                override fun TextUnit.toDp(): Dp = Dp(value * fontScale)
+            }
+            CompositionLocalProvider(LocalDensity provides linearScaledDensity) {
+                MioTheme(styleKit = MioStyleKits.Floating) {
+                    val d = LocalDensity.current
+                    headlineLineHeightDp = with(d) {
+                        androidx.compose.material3.MaterialTheme.typography.headlineMedium.lineHeight.toDp()
+                    }
+                    classicHeight = settingsClassicLargeTitleHeight()
+                    floatingHeight = settingsFloatingLargeTitleHeight()
+                    topLevelHeight = topLevelLargeTitleHeight()
+                    TopLevelPage(title = "顶层大标题", contentScrollable = false) { _, _ ->
+                        EmptyStateHint(text = "暂无", modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val titleBounds = compose.onAllNodesWithText("顶层大标题")[0].getUnclippedBoundsInRoot()
+        val renderedTitleHeight = titleBounds.bottom - titleBounds.top
+        assertTrue(
+            "1.3x 经典设置页大标题槽位须突破 44dp 并容纳行高 + 6dp (classic=$classicHeight, lineHeight=$headlineLineHeightDp)",
+            classicHeight > 44.dp && classicHeight >= headlineLineHeightDp + 6.dp,
+        )
+        assertTrue(
+            "1.3x 悬浮设置页大标题槽位须突破 44dp 并容纳行高 + 6dp (floating=$floatingHeight, lineHeight=$headlineLineHeightDp)",
+            floatingHeight > 44.dp && floatingHeight >= headlineLineHeightDp + 6.dp,
+        )
+        assertTrue(
+            "1.3x 顶层页大标题槽位须突破 44dp 并容纳渲染文本高度 (topLevel=$topLevelHeight, rendered=$renderedTitleHeight, lineHeight=$headlineLineHeightDp)",
+            topLevelHeight > 44.dp && topLevelHeight >= renderedTitleHeight && topLevelHeight >= headlineLineHeightDp,
+        )
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @Test
+    fun `非前台路由下 FocuslessScrimDialog 与 MioAlertDialog 与 MioModalBottomSheet 不挂载跨窗遮罩`() {
+        var foreground by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalNavForeground provides foreground) {
+                MioTheme(styleKit = MioStyleKits.Floating) {
+                    FocuslessScrimDialog(onDismiss = {}) {
+                        Text("弹窗内容", modifier = Modifier.testTag("scrim_content"))
+                    }
+                    MioAlertDialog(
+                        onDismissRequest = {},
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = {}) { Text("确认") } },
+                        text = { Text("警告内容") },
+                    )
+                    MioModalBottomSheet(onDismissRequest = {}) {
+                        Text("底抽屉内容")
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodesWithText("弹窗内容").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("警告内容").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("底抽屉内容").fetchSemanticsNodes().size)
+        foreground = true
+        compose.waitForIdle()
+        assertEquals(1, compose.onAllNodesWithText("弹窗内容").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText("警告内容").fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodesWithText("底抽屉内容").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `2x字号下悬浮操作胶囊不裁切TextButton且SegmentedChoiceRow热区不小于44dp`() {
+        compose.setContent {
+            val baseDensity = LocalDensity.current
+            val doubleDensity = object : Density {
+                override val density: Float = baseDensity.density
+                override val fontScale: Float = 2.0f
+                override fun TextUnit.toDp(): Dp = Dp(value * fontScale)
+            }
+            CompositionLocalProvider(LocalDensity provides doubleDensity) {
+                MioTheme(styleKit = MioStyleKits.Floating) {
+                    TopLevelFloatingOverlayBar(
+                        title = "设置",
+                        collapseProgress = { 1f },
+                        topBarActions = {
+                            androidx.compose.material3.TextButton(
+                                onClick = {},
+                                modifier = Modifier.testTag("floating_action_btn"),
+                            ) {
+                                Text("保存设置")
+                            }
+                        },
+                        glassBackdrop = null,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val actionBounds = compose.onNodeWithTag("floating_action_btn").getUnclippedBoundsInRoot()
+        val actionHeight = actionBounds.bottom - actionBounds.top
+        assertTrue(
+            "2.0x 字号下悬浮顶栏 TextButton 不得被压死在 44dp 内 (实测 $actionHeight)",
+            actionHeight > 44.dp,
+        )
+    }
+
+    @Test
+    fun `2x字号下WheelSheet单项高度随titleLarge自适应不裁切`() {
+        var computedItemHeight = 0.dp
+        compose.setContent {
+            val baseDensity = LocalDensity.current
+            val doubleDensity = object : Density {
+                override val density: Float = baseDensity.density
+                override val fontScale: Float = 2.0f
+                override fun TextUnit.toDp(): Dp = Dp(value * fontScale)
+            }
+            CompositionLocalProvider(LocalDensity provides doubleDensity) {
+                MioTheme(styleKit = MioStyleKits.Floating) {
+                    computedItemHeight = wheelItemHeight()
+                    WheelSheet(
+                        title = "选择档位",
+                        entries = listOf("标准", "高", "极高"),
+                        initialIndex = 0,
+                        onConfirm = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        val itemBounds = compose.onAllNodesWithText("标准")[0].getUnclippedBoundsInRoot()
+        val itemHeight = itemBounds.bottom - itemBounds.top
+        assertTrue(
+            "2.0x 字号下 WheelSheet 单项槽位高度须突破 44dp 并完整容纳渲染文本 (slot=$computedItemHeight, text=$itemHeight)",
+            computedItemHeight > 44.dp && computedItemHeight >= itemHeight,
+        )
+    }
+
+    @Test
+    fun `非前台路由下悬浮与经典顶栏返回按钮忽略连点防止转场双弹栈`() {
+        var foreground by mutableStateOf(false)
+        var floatingClicks = 0
+        var classicClicks = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalNavForeground provides foreground) {
+                MioTheme(styleKit = MioStyleKits.Floating) {
+                    Column {
+                        SettingsFloatingTopBar(
+                            title = "悬浮页",
+                            onBack = { floatingClicks++ },
+                            collapseProgress = { 1f },
+                            topBarActions = {},
+                            glassBackdrop = null,
+                        )
+                        SettingsCollapsingTopBar(
+                            title = "经典页",
+                            onBack = { classicClicks++ },
+                            collapseProgress = { 1f },
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val backButtons = compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("返回"))
+        backButtons[0].performClick()
+        backButtons[1].performClick()
+        compose.waitForIdle()
+        assertEquals("非前台路由下悬浮顶栏返回按钮应忽略点击", 0, floatingClicks)
+        assertEquals("非前台路由下经典顶栏返回按钮应忽略点击", 0, classicClicks)
+
+        foreground = true
+        compose.waitForIdle()
+        backButtons[0].performClick()
+        backButtons[1].performClick()
+        compose.waitForIdle()
+        assertEquals("切回前台后悬浮顶栏返回按钮应正常触发", 1, floatingClicks)
+        assertEquals("切回前台后经典顶栏返回按钮应正常触发", 1, classicClicks)
     }
 
     private fun setAdvancedContent(content: @Composable () -> Unit) {

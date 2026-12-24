@@ -24,7 +24,13 @@ val workenvFeatureModule = module {
             workEnvRepo = api.assets.workEnvs,
             fileRepo = api.assets.workEnvFiles,
             linuxEnvRepo = api.tools.linuxEnv,
+            serverNodes = getOrNull(),
         )
     }
-    viewModel { WorkEnvFileEditViewModel(fileRepo = get<MioApi>().assets.workEnvFiles) }
+    viewModel {
+        WorkEnvFileEditViewModel(
+            fileRepo = get<MioApi>().assets.workEnvFiles,
+            serverNodes = getOrNull(),
+        )
+    }
 }

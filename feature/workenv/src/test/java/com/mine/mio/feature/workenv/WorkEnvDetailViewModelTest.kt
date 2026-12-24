@@ -1,10 +1,17 @@
 package com.mine.mio.feature.workenv
 
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.ActiveServerStatus
+import com.mine.mio.core.domain.remote.RemoteProbeSummary
+import com.mine.mio.core.domain.remote.RemoteServerNode
+import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.feature.workenv.component.WorkEnvImportFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -157,5 +164,29 @@ class WorkEnvDetailViewModelTest {
         advanceUntilIdle()
         assertEquals("workenv.zip", ready2, "名称空白走兜底名")
         assertEquals(listOf("e1", "e2"), fileRepo.exportZipCalls)
+    }
+
+    @Test
+    fun `切换活跃节点后防抖改名禁止跨节点落库`() = runTest(mainDispatcher) {
+        val activeState = MutableStateFlow(ActiveServerState(activeNodeId = "node-a", status = ActiveServerStatus.CONNECTED))
+        val nodes = object : ServerNodesController {
+            override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = Result.failure(UnsupportedOperationException())
+            override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = Result.failure(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String): Result<Unit> = Result.success(Unit)
+            override suspend fun switchToLocal(): Result<ActiveServerState> = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String): Result<ActiveServerState> = Result.success(activeState.value)
+        }
+        val repo = FakeWorkEnvRepository().apply { stored["e1"] = WorkEnv(id = "e1", name = "节点A原名") }
+        val vm = WorkEnvDetailViewModel(repo, FakeWorkEnvFileRepository(), serverNodes = nodes)
+        vm.load("e1")
+        advanceUntilIdle()
+        vm.onNameChange("节点A待落名")
+        advanceTimeBy(150)
+        activeState.value = ActiveServerState(activeNodeId = "node-b", status = ActiveServerStatus.CONNECTED)
+        advanceTimeBy(200)
+        advanceUntilIdle()
+        assertTrue(repo.renames.isEmpty(), "切节点后防抖改名绝不可落库至新节点")
     }
 }

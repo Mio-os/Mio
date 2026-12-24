@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { InstalledPlugin, PluginSettingSpec } from "@/api/configTypes";
 import { extractPluginSettings } from "@/api/pluginAdapter";
 import {
@@ -25,6 +25,7 @@ interface PluginConfigPanelProps {
  */
 export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const fieldIdPrefix = useId();
   const scope = useClientScope(client);
   const assistants = useChatStore((s) => s.assistants);
   const sessions = useChatStore((s) => s.sessions);
@@ -43,13 +44,19 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
 
   useEffect(() => {
     scope.invalidateChannel("load");
+    scope.invalidateChannel("save");
     setValues({});
     setNewKey("");
     setNewVal("");
     setRevealedSecrets({});
     setSaving(false);
     const run = scope.beginChannel("load");
-    if (!run) return;
+    if (!run) {
+      return () => {
+        scope.invalidateChannel("load");
+        scope.invalidateChannel("save");
+      };
+    }
     const targetPluginId = pluginId;
     run.client
       .getPluginConfig(targetPluginId)
@@ -64,26 +71,47 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
           onError(e instanceof Error ? e.message : String(e));
         }
       });
+    return () => {
+      scope.invalidateChannel("load");
+      scope.invalidateChannel("save");
+    };
   }, [client, scope, pluginId, onError]);
 
-  async function saveKey(key: string, value: string) {
-    const run = scope.begin();
-    if (!run || !pluginId || !key.trim()) return;
+  async function saveKey(
+    key: string,
+    value: string,
+    rollback?: { hadPrev: boolean; prev: string | undefined },
+  ): Promise<boolean> {
+    const run = scope.beginChannel("save");
+    if (!run || !pluginId || !key.trim()) return false;
     const targetPluginId = pluginId;
     const trimmedKey = key.trim();
     const isStillActive = () => run.isCurrent() && pluginIdRef.current === targetPluginId;
     setSaving(true);
     try {
       await run.client.setPluginConfig(targetPluginId, trimmedKey, value);
-      if (!isStillActive()) return;
+      if (!isStillActive()) return false;
       const next = await run.client.getPluginConfig(targetPluginId);
-      if (!isStillActive()) return;
+      if (!isStillActive()) return false;
       setValues(next);
       onNotice(`已保存配置项：${trimmedKey}`);
+      return true;
     } catch (e) {
       if (isStillActive()) {
+        if (rollback) {
+          setValues((prevMap) => {
+            const restored = { ...prevMap };
+            if (rollback.hadPrev && rollback.prev !== undefined) {
+              restored[trimmedKey] = rollback.prev;
+            } else {
+              delete restored[trimmedKey];
+            }
+            return restored;
+          });
+        }
         onError(e instanceof Error ? e.message : String(e));
       }
+      return false;
     } finally {
       if (isStillActive()) {
         setSaving(false);
@@ -121,8 +149,12 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                     checked={checked}
                     disabled={saving}
                     onChange={(v) => {
+                      const rollback = {
+                        hadPrev: Object.prototype.hasOwnProperty.call(values, spec.key),
+                        prev: values[spec.key],
+                      };
                       setValues((prev) => ({ ...prev, [spec.key]: String(v) }));
-                      void saveKey(spec.key, String(v));
+                      void saveKey(spec.key, String(v), rollback);
                     }}
                     label={label}
                   />
@@ -146,8 +178,12 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
                     disabled={saving}
                     onChange={(e) => {
                       const v = e.target.value;
+                      const rollback = {
+                        hadPrev: Object.prototype.hasOwnProperty.call(values, spec.key),
+                        prev: values[spec.key],
+                      };
                       setValues((prev) => ({ ...prev, [spec.key]: v }));
-                      void saveKey(spec.key, v);
+                      void saveKey(spec.key, v, rollback);
                     }}
                   >
                     <option value="">未选择</option>
@@ -168,10 +204,16 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
 
             const isSecret = spec.type === "secret";
             const revealed = Boolean(revealedSecrets[spec.key]);
+            const inputId = `${fieldIdPrefix}-${spec.key}`;
             return (
-              <FieldLabel key={spec.key} label={`${label}${spec.required ? " *" : ""}`}>
+              <FieldLabel
+                key={spec.key}
+                label={`${label}${spec.required ? " *" : ""}`}
+                htmlFor={inputId}
+              >
                 <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
                   <TextInput
+                    id={inputId}
                     type={isSecret && !revealed ? "password" : "text"}
                     value={current}
                     onChange={(e) =>
@@ -257,12 +299,14 @@ export function PluginConfigPanel({ plugin, onNotice, onError }: PluginConfigPan
           <div className="flex justify-end">
             <Button
               disabled={saving || !newKey.trim()}
-              onClick={() => {
+              onClick={async () => {
                 const k = newKey.trim();
                 const v = newVal;
-                setNewKey("");
-                setNewVal("");
-                void saveKey(k, v);
+                const ok = await saveKey(k, v);
+                if (ok) {
+                  setNewKey("");
+                  setNewVal("");
+                }
               }}
               variant="primary"
             >

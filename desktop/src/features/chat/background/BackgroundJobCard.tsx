@@ -1,5 +1,5 @@
 import type { BackgroundJobSnapshot } from "@/api/configTypes";
-import { Badge, EmptyState, Surface } from "@/designsystem";
+import { Badge, Button, EmptyState, Surface } from "@/designsystem";
 
 export function formatShortTime(ts?: number): string {
   if (!ts) return "";
@@ -129,21 +129,13 @@ export function BackgroundJobCard({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onToggleOutput}
-            className="mio-tactile cursor-pointer rounded-mio-sm border border-[var(--mio-border)]/70 px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)]"
-          >
+          <Button variant="secondary" size="xs" onClick={onToggleOutput}>
             {expanded ? "收起输出" : "查看输出"}
-          </button>
+          </Button>
           {st.running && canCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-danger-soft)] px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
-            >
+            <Button variant="danger" size="xs" onClick={onCancel}>
               取消
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -171,7 +163,7 @@ export function BackgroundJobCard({
             </Surface>
           ) : (
             <Surface slot="codeBlock" className="rounded-mio-sm">
-              <EmptyState label="暂无输出" className="py-4" />
+              <EmptyState className="py-4" />
             </Surface>
           )}
         </div>

@@ -13,6 +13,7 @@ internal class WorkEnvContainerController(
     private val state: () -> WorkEnvDetailUiState,
     private val update: ((WorkEnvDetailUiState) -> WorkEnvDetailUiState) -> Unit,
     private val onContainerChanged: suspend () -> Unit = {},
+    private val isNodeActive: () -> Boolean = { true },
 ) {
     fun onInstallClick() {
         val repo = linuxEnvRepo ?: return
@@ -35,7 +36,7 @@ internal class WorkEnvContainerController(
     fun onInstallConfirm() {
         val repo = linuxEnvRepo ?: return
         val current = state()
-        if (current.containerBusy || current.envId.isBlank()) return
+        if (!isNodeActive() || current.containerBusy || current.envId.isBlank()) return
         val url = current.installUrl.trim()
         if (url.isEmpty()) {
             update { it.copy(containerError = "下载链接不能为空") }
@@ -63,6 +64,10 @@ internal class WorkEnvContainerController(
                 MineLog.w(TAG, "容器安装/重装失败: envId=$envId, reinstall=$isReinstall", e)
                 e.message?.takeIf { it.isNotBlank() } ?: "容器操作失败"
             }
+            if (!isNodeActive()) {
+                update { it.copy(containerBusy = false) }
+                return@launch
+            }
             update { it.copy(containerBusy = false, containerError = error) }
             if (isReinstall && error == null) onContainerChanged()
         }
@@ -85,7 +90,7 @@ internal class WorkEnvContainerController(
     fun onUninstallContainer() {
         val repo = linuxEnvRepo ?: return
         val current = state()
-        if (current.containerBusy || current.envId.isBlank()) return
+        if (!isNodeActive() || current.containerBusy || current.envId.isBlank()) return
         val envId = current.envId
         update { it.copy(containerBusy = true) }
         scope.launch {
@@ -97,6 +102,10 @@ internal class WorkEnvContainerController(
             } catch (e: Exception) {
                 MineLog.w(TAG, "容器卸载失败: envId=$envId", e)
                 e.message?.takeIf { it.isNotBlank() } ?: "容器卸载失败"
+            }
+            if (!isNodeActive()) {
+                update { it.copy(containerBusy = false) }
+                return@launch
             }
             update { it.copy(containerBusy = false, containerError = error) }
             if (error == null) onContainerChanged()

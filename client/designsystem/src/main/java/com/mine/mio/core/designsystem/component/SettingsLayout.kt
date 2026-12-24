@@ -121,12 +121,7 @@ internal fun SettingsFloatingScaffold(
     body: @Composable BoxScope.(topClearance: Dp, bottomInset: Dp, backdropModifier: Modifier) -> () -> Float,
 ) {
     val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
-    val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
-        rememberLayerBackdrop {
-            drawRect(pageBg)
-            drawContent()
-        }
-    } else null
+    val glassBackdrop = rememberNavGlassBackdrop(pageBg)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topClearance = statusBarTop + SettingsFloatingTopBarHeight
@@ -168,10 +163,11 @@ internal fun SettingsCollapsibleBody(
     content: @Composable BoxScope.() -> Unit,
 ): () -> Float {
     val density = LocalDensity.current
-    val largeTitlePx = with(density) { SettingsFloatingLargeTitleHeight.toPx() }.coerceAtLeast(1f)
+    val largeTitleHeight = settingsFloatingLargeTitleHeight()
+    val largeTitlePx = with(density) { largeTitleHeight.toPx() }.coerceAtLeast(1f)
     val extraPx = largeTitlePx.roundToInt()
     val titleState = rememberCollapsibleTitleState(largeTitlePx)
-    val fixedTopInset = topClearance + SettingsFloatingLargeTitleHeight
+    val fixedTopInset = topClearance + largeTitleHeight
     val progressProvider: () -> Float = remember(titleState) { { titleState.collapseProgress } }
 
     Box(
@@ -203,6 +199,7 @@ internal fun SettingsCollapsibleBody(
         SettingsFloatingLargeTitle(
             title = title,
             collapseProgress = progressProvider,
+            height = largeTitleHeight,
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(top = topClearance)

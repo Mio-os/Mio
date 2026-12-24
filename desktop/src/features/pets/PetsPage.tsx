@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
 import {
@@ -38,6 +38,7 @@ interface PetsPageProps {
  * - 动画包页采用全站标准 `MasterDetailLayout` + `ListRow`（零缩放变形、零弹窗，单击即选用并右侧实时试演全部动作）。
  */
 export function PetsPage({ visible = true }: PetsPageProps) {
+  const bindKindLabelId = useId();
   const [tab, setTab] = useState<PetsTab>("stage");
   const [deletePackTarget, setDeletePackTarget] = useState<PetPackEntry | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -153,7 +154,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
               </Button>
             )}
           </div>
-          <StatusBanner error={pet.error} notice={pet.notice} />
+          <StatusBanner error={pet.error} notice={pet.notice} onDismiss={pet.clearBanner} />
 
           {tab === "stage" && (
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr]">
@@ -352,12 +353,13 @@ export function PetsPage({ visible = true }: PetsPageProps) {
           {tab === "config" && (
             <CardGroup title="绑定会话与外观尺寸" bodyClassName="flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                <FieldLabel label="Agent 联动目标">
+                <FieldLabel label="Agent 联动目标" labelId={bindKindLabelId}>
                   <SegmentedPill<PetBindKind>
                     value={pet.bindKind}
                     onChange={(bindKind) => pet.updateSettings({ bindKind, bindId: "" })}
                     size="md"
                     fullWidth
+                    ariaLabelledBy={bindKindLabelId}
                     options={[
                       { value: "active", label: "当前对话" },
                       { value: "session", label: "指定会话" },

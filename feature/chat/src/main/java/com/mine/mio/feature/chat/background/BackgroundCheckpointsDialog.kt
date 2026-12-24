@@ -128,7 +128,7 @@ private fun CheckpointRow(
     onRestoreClick: () -> Unit,
 ) {
     AppDialogInsetSurface(
-        shape = RoundedCornerShape(CheckpointRowCorner),
+        shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(CheckpointRowCorner),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(

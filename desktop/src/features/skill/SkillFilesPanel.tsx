@@ -47,8 +47,8 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   const skillNameRef = useRef(skillName);
   skillNameRef.current = skillName;
 
-  function beginSkillRun(targetSkill: string, channel?: "tree" | "open") {
-    const run = channel ? scope.beginChannel(channel) : scope.begin();
+  function beginSkillRun(targetSkill: string, channel: "tree" | "open" | "save" | "create" | "delete") {
+    const run = scope.beginChannel(channel);
     if (!run) return null;
     const isCurrent = () => run.isCurrent() && skillNameRef.current === targetSkill;
     return {
@@ -101,6 +101,9 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   useEffect(() => {
     scope.invalidateChannel("open");
     scope.invalidateChannel("tree");
+    scope.invalidateChannel("save");
+    scope.invalidateChannel("create");
+    scope.invalidateChannel("delete");
     setDirPath("");
     setEntries([]);
     setSelectedFile("");
@@ -114,16 +117,24 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
     setDeleteTarget(null);
     setNotice(null);
     setError(null);
-    if (!skillName || !client) return;
-    void loadTree(skillName, "");
-    void openFile(skillName, "SKILL.md");
+    if (skillName && client) {
+      void loadTree(skillName, "");
+      void openFile(skillName, "SKILL.md");
+    }
+    return () => {
+      scope.invalidateChannel("open");
+      scope.invalidateChannel("tree");
+      scope.invalidateChannel("save");
+      scope.invalidateChannel("create");
+      scope.invalidateChannel("delete");
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [skillName, client]);
 
   async function handleSave() {
     if (!selectedFile || saving) return;
     const targetSkill = skillName;
-    const run = beginSkillRun(targetSkill);
+    const run = beginSkillRun(targetSkill, "save");
     if (!run) return;
     const targetFile = selectedFile;
     const targetDir = dirPath;
@@ -150,7 +161,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   async function handleCreateEntry() {
     if (creatingBusy) return;
     const targetSkill = skillName;
-    const run = beginSkillRun(targetSkill);
+    const run = beginSkillRun(targetSkill, "create");
     if (!run || !creatingKind) return;
     const validationErr = validateSkillEntryRelPath(creatingName, creatingKind);
     if (validationErr) {
@@ -192,7 +203,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
     const targetSkill = skillName;
-    const run = beginSkillRun(targetSkill);
+    const run = beginSkillRun(targetSkill, "delete");
     if (!run) return;
     const target = deleteTarget;
     setError(null);
@@ -227,7 +238,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
 
   return (
     <div className="flex flex-col gap-3">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner error={error} notice={notice} onDismiss={() => { setError(null); setNotice(null); }} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
         <div className="flex h-[240px] flex-col rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 lg:h-[380px]">
@@ -332,38 +343,30 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                   return (
                     <div
                       key={entry.relPath}
-                      role="button"
-                      tabIndex={0}
-                      onClick={openEntry}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault();
-                          openEntry();
-                        }
-                      }}
-                      className={`mio-pressable group flex cursor-pointer items-center justify-between gap-1.5 rounded-mio-sm px-2 py-1.5 text-mio-sm ${
-                        active
-                          ? "font-semibold text-[var(--mio-accent)]"
-                          : "text-[var(--mio-text)]"
-                      }`}
+                      className="mio-pressable group flex items-center justify-between gap-1.5 rounded-mio-sm px-2 py-1 text-mio-sm"
                     >
-                      <div className="flex min-w-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={openEntry}
+                        className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-0.5 text-left ${
+                          active
+                            ? "font-semibold text-[var(--mio-accent)]"
+                            : "text-[var(--mio-text)]"
+                        }`}
+                      >
                         {entry.isDir ? (
                           <AppIcons.Workspace className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
                         ) : (
                           <AppIcons.Code className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
                         )}
                         <span className="truncate font-mono">{entry.name}</span>
-                      </div>
+                      </button>
                       {!isRootSkillMd && (
                         <IconButton
                           label={`删除 ${entry.name}`}
                           size="sm"
                           danger
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteTarget(entry);
-                          }}
+                          onClick={() => setDeleteTarget(entry)}
                           className="h-7 w-7 opacity-75 group-hover:opacity-100"
                         >
                           <AppIcons.Delete className="h-3.5 w-3.5" />

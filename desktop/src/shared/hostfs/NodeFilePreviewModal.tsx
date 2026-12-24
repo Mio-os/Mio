@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { NodeFileStat, NodeFileText } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -9,6 +9,7 @@ import {
   showToast,
   Surface,
 } from "@/designsystem";
+import { useClientScope } from "../hooks/useClientScope";
 import { formatBytes } from "../node/DisconnectedCard";
 import { copyTextToClipboard } from "../utils/clipboard";
 import { useNodeStore } from "@/store/nodeStore";
@@ -39,6 +40,8 @@ function NodeFilePreviewModalContent({
   onClose,
 }: Omit<NodeFilePreviewModalProps, "open">) {
   const client = useNodeStore((s) => s.client);
+  const scope = useClientScope(client);
+  const mountedRef = useRef(true);
   const [stat, setStat] = useState<NodeFileStat | null>(null);
   const [textData, setTextData] = useState<NodeFileText | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
@@ -47,6 +50,16 @@ function NodeFilePreviewModalContent({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      scope.invalidateChannel("download");
+    };
+  }, [scope]);
+
+  useEffect(() => {
+    scope.invalidateChannel("download");
+    setDownloading(false);
     if (!path || !client) {
       setStat(null);
       setTextData(null);
@@ -89,13 +102,16 @@ function NodeFilePreviewModalContent({
       cancelled = true;
       if (objUrl) URL.revokeObjectURL(objUrl);
     };
-  }, [path, client]);
+  }, [path, client, scope]);
 
   async function handleDownload() {
-    if (!client || !path || downloading) return;
+    if (!path || downloading) return;
+    const run = scope.beginChannel("download");
+    if (!run) return;
     setDownloading(true);
     try {
-      const blob = await client.fetchNodeFileRaw(path);
+      const blob = await run.client.fetchNodeFileRaw(path);
+      if (!mountedRef.current || !run.isCurrent()) return;
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -106,9 +122,13 @@ function NodeFilePreviewModalContent({
       window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
       showToast("已触发文件下载", "success");
     } catch (e) {
-      showToast(`下载失败：${e instanceof Error ? e.message : String(e)}`, "error");
+      if (mountedRef.current && run.isCurrent()) {
+        showToast(`下载失败：${e instanceof Error ? e.message : String(e)}`, "error");
+      }
     } finally {
-      setDownloading(false);
+      if (mountedRef.current && run.isCurrent()) {
+        setDownloading(false);
+      }
     }
   }
 

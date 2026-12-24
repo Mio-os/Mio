@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
@@ -29,7 +30,13 @@ class WorkEnvDetailViewModel(
     private val workEnvRepo: WorkEnvRepository,
     private val fileRepo: WorkEnvFileRepository,
     private val linuxEnvRepo: LinuxEnvRepository? = null,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
+
     private val _uiState = MutableStateFlow(WorkEnvDetailUiState())
     val uiState: StateFlow<WorkEnvDetailUiState> = _uiState.asStateFlow()
 
@@ -38,6 +45,7 @@ class WorkEnvDetailViewModel(
         name = { _uiState.value.name },
         repo = workEnvRepo,
         scope = viewModelScope,
+        isNodeActive = ::isBoundNodeActive,
     )
 
     private val browseController = WorkEnvBrowseController(
@@ -45,6 +53,7 @@ class WorkEnvDetailViewModel(
         scope = viewModelScope,
         state = { _uiState.value },
         update = { transform -> _uiState.update(transform) },
+        isNodeActive = ::isBoundNodeActive,
     )
 
     private val containerController = WorkEnvContainerController(
@@ -56,6 +65,7 @@ class WorkEnvDetailViewModel(
             browseController.refreshDir()
             browseController.refreshStats()
         },
+        isNodeActive = ::isBoundNodeActive,
     )
 
     private val _exporting = MutableStateFlow(false)
@@ -81,6 +91,7 @@ class WorkEnvDetailViewModel(
     }
 
     fun load(envId: String) {
+        if (!isBoundNodeActive()) return
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val env = try {
@@ -91,6 +102,7 @@ class WorkEnvDetailViewModel(
                 MineLog.w(TAG, "加载工作环境失败: envId=$envId", e)
                 null
             } ?: return@launch
+            if (!isBoundNodeActive()) return@launch
             val status = linuxEnvRepo?.statusOf(env.id) ?: LinuxEnvStatus.NotInstalled
             val path = linuxEnvRepo?.containerPath(env.id).orEmpty()
             _uiState.update {
@@ -116,6 +128,7 @@ class WorkEnvDetailViewModel(
                 MineLog.w(TAG, "加载工作环境能力档案失败", e)
                 null
             } ?: return@launch
+            if (!isBoundNodeActive()) return@launch
             _uiState.update { it.copy(capability = capability) }
         }
     }
@@ -129,6 +142,7 @@ class WorkEnvDetailViewModel(
             repo.status
                 .catch { e -> MineLog.w(TAG, "观察容器状态流失败: envId=$envId", e) }
                 .collect { latest ->
+                    if (!isBoundNodeActive()) return@collect
                     val status = latest[envId] ?: repo.statusOf(envId)
                     val nowReady = status is LinuxEnvStatus.Installed
                     _uiState.update {
@@ -148,6 +162,7 @@ class WorkEnvDetailViewModel(
             repo.installFailures
                 .catch { e -> MineLog.w(TAG, "观察容器安装失败流失败: envId=$envId", e) }
                 .collect { failures ->
+                    if (!isBoundNodeActive()) return@collect
                     val text = failures[envId]
                     if (text != null) {
                         _uiState.update { it.copy(containerError = text) }
@@ -220,6 +235,10 @@ class WorkEnvDetailViewModel(
     }
 
     fun onExportClick(onReady: (String?) -> Unit) {
+        if (!isBoundNodeActive()) {
+            onReady(null)
+            return
+        }
         if (!_exporting.compareAndSet(false, true)) return
         viewModelScope.launch {
             try {
@@ -232,7 +251,7 @@ class WorkEnvDetailViewModel(
                     MineLog.w(TAG, "导出工作环境 zip 失败: envId=${state.envId}", e)
                     null
                 }
-                if (bytes == null) {
+                if (!isBoundNodeActive() || bytes == null) {
                     onReady(null)
                 } else {
                     pendingExportBytes = bytes

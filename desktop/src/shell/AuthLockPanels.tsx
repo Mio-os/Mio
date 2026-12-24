@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { buildLockWallpaperUrl, isBrowserWebRuntime, type WebAuthStatus } from "@/api/webAuth";
 import {
   AppIcons,
   Button,
   Checkbox,
+  ImageWithFallback,
   resolveGradientPreset,
   TextInput,
 } from "@/designsystem";
@@ -14,16 +15,18 @@ import { readCachedLockWallpaper } from "@/store/wallpaperStorage";
 export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | null }) {
   const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
+  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const [lockWallpaperFailed, setLockWallpaperFailed] = useState(false);
+  const [failedLockKey, setFailedLockKey] = useState("");
 
   // 仅在首屏 status 尚未返回（checking 态 status===null）时使用同源上次缓存的锁屏壁纸提示防纯色闪烁；
-  // status 一旦返回（含 --hide-lock-profile 或关闭锁屏展示时 lockWallpaper===null）严格以服务端为准。
+  // status 一旦返回（含 --hide-lock-profile 或关闭锁屏展示时 lockWallpaper===null）严格以服务端为准；
+  // 当前激活材质要求暂挂壁纸（suspendsWallpaper）时统一暂挂锁屏壁纸展示。
   const lockMeta = status === null ? readCachedLockWallpaper() : status.lockWallpaper;
   const viewportSlot = usePreferencesStore((s) => s.viewportSlot);
   const isPortrait = viewportSlot === "portrait";
   const serverLockSlot =
-    lockMeta && (lockMeta.hasLandscape || lockMeta.hasPortrait)
+    !suspendsWallpaper && lockMeta && (lockMeta.hasLandscape || lockMeta.hasPortrait)
       ? isPortrait
         ? lockMeta.hasPortrait
           ? { slot: "portrait" as const, ver: lockMeta.portraitVersion }
@@ -33,14 +36,11 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
           : { slot: "portrait" as const, ver: lockMeta.portraitVersion }
       : null;
 
+  const lockSlotKey = serverLockSlot ? `${serverLockSlot.slot}:${serverLockSlot.ver}` : "";
   const serverLockUrl =
-    serverLockSlot && !lockWallpaperFailed
+    serverLockSlot && failedLockKey !== lockSlotKey
       ? buildLockWallpaperUrl(serverLockSlot.slot, serverLockSlot.ver)
       : "";
-
-  useEffect(() => {
-    setLockWallpaperFailed(false);
-  }, [serverLockSlot?.slot, serverLockSlot?.ver]);
 
   const inWeb = isBrowserWebRuntime();
   const activeImageUrl =
@@ -55,6 +55,13 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
+  const ambientOrbs = (
+    <div className="mio-lock-ambient-orbs">
+      <div className="mio-lock-orb mio-lock-orb-a" />
+      <div className="mio-lock-orb mio-lock-orb-b" />
+    </div>
+  );
+
   return (
     <div
       aria-hidden="true"
@@ -63,23 +70,17 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
         effectiveMode === "default" || effectiveMode === "image" ? "mio-bg-canvas" : ""
       }`}
     >
-      {activeImageUrl ? (
-        <img
-          src={activeImageUrl}
-          alt=""
-          draggable={false}
-          onError={() => {
-            if (serverLockUrl) setLockWallpaperFailed(true);
-          }}
-          style={{ opacity: effectiveOpacity }}
-          className="h-full w-full select-none object-cover"
-        />
-      ) : (
-        <div className="mio-lock-ambient-orbs">
-          <div className="mio-lock-orb mio-lock-orb-a" />
-          <div className="mio-lock-orb mio-lock-orb-b" />
-        </div>
-      )}
+      <ImageWithFallback
+        src={activeImageUrl}
+        alt=""
+        draggable={false}
+        onError={() => {
+          if (serverLockUrl && lockSlotKey) setFailedLockKey(lockSlotKey);
+        }}
+        style={{ opacity: effectiveOpacity }}
+        className="h-full w-full select-none object-cover"
+        fallback={ambientOrbs}
+      />
     </div>
   );
 }

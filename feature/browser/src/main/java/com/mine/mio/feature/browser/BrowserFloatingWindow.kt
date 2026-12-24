@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -39,9 +38,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val CornerArcStrokeWidth = 2.dp
@@ -107,7 +111,14 @@ private fun BrowserWindowLayer(
 ) {
     val density = LocalDensity.current
     val title = stringResource(R.string.browser_title)
-    val capsule = with(density) { BrowserWindowSize(BrowserWindowDimens.capsuleWidth.toPx(), BrowserTouchTarget.toPx()) }
+    val labelMedLine = MaterialTheme.typography.labelMedium.lineHeight
+    val labelSmallLine = MaterialTheme.typography.labelSmall.lineHeight
+    val capsuleHeightDp = with(density) {
+        val textPx = (if (labelMedLine.isSpecified) ceil(labelMedLine.toPx()) else 0f) +
+            (if (labelSmallLine.isSpecified) ceil(labelSmallLine.toPx()) else 0f)
+        maxOf(BrowserTouchTarget, textPx.toDp() + Dimens.spacingM)
+    }
+    val capsule = with(density) { BrowserWindowSize(BrowserWindowDimens.capsuleWidth.toPx(), capsuleHeightDp.toPx()) }
     val overhangPx = with(density) { BrowserWindowDimens.resizeOuterOverhang.toPx() }
     val maximized = window.geometry.mode == BrowserWindowMode.Maximized
     val minimized = window.geometry.mode == BrowserWindowMode.Minimized
@@ -195,7 +206,7 @@ private fun OuterFloatingFrame(
     onResizeEnd: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
+    val shape = MaterialTheme.mioShapes.shapeFor(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
     val border = if (maximized) null else BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant)
     val cardW = placement.width.roundToInt().coerceAtLeast(1)
     val cardH = placement.height.roundToInt().coerceAtLeast(1)
@@ -215,7 +226,7 @@ private fun OuterFloatingFrame(
         content = {
             Surface(
                 shape = shape,
-                color = MaterialTheme.colorScheme.surface,
+                color = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface),
                 border = border,
                 shadowElevation = if (maximized) 0.dp else BrowserWindowDimens.shadow,
             ) {

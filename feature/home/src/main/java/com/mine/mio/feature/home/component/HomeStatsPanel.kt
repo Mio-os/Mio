@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,12 +34,16 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.UsageMetrics
@@ -116,7 +120,10 @@ private fun HomeRangeSelector(
             Box(
                 modifier = Modifier
                     .weight(1f)
+                    .heightIn(min = Dimens.touchTargetMin)
                     .then(activeMod)
+                    .clip(CircleShape)
+                    .semantics { this.selected = active }
                     .clickable(role = Role.Tab, onClick = { onSelect(item) })
                     .padding(vertical = rangeItemPadV),
                 contentAlignment = Alignment.Center,
@@ -139,7 +146,7 @@ private fun HomeTokenHero(
     range: HomeRange,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(heroCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(heroCorner)
     val startArgb = MaterialTheme.colorScheme.primaryContainer
         .copy(alpha = 0.50f)
         .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -325,7 +332,7 @@ private fun HomeCoreMetricsStrip(
     metrics: UsageMetrics,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(splitCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(splitCorner)
     val speedOrTtftLabel: String
     val speedOrTtftValue: String
     if (metrics.tokensPerSec >= 0.1) {

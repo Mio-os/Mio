@@ -15,8 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.HostDirectoryRoot
 
@@ -48,7 +48,6 @@ private val BreadcrumbChipVertical = 3.dp
 private val BreadcrumbChipCorner = 8.dp
 private val RootSwitcherHorizontal = 12.dp
 private val RootSwitcherBottom = 8.dp
-private val RootPillCorner = 999.dp
 private val RootPillHorizontal = 10.dp
 private val RootPillVertical = 5.dp
 private val BannerCorner = 12.dp
@@ -127,6 +126,7 @@ internal fun HostDirectoryBreadcrumbBar(
 ) {
     val crumbs = remember(currentPath) { parseHostDirectoryBreadcrumbs(currentPath) }
     val scrollState = rememberScrollState()
+    val chipShape = MaterialTheme.mioShapes.shapeFor(BreadcrumbChipCorner)
     LaunchedEffect(currentPath) {
         scrollState.animateScrollTo(scrollState.maxValue)
     }
@@ -158,7 +158,7 @@ internal fun HostDirectoryBreadcrumbBar(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(BreadcrumbChipCorner))
+                        .clip(chipShape)
                         .background(
                             if (isLast) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = SubtleBgAlpha)
                             else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
@@ -204,7 +204,7 @@ internal fun HostDirectoryRootSwitcher(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(RootPillCorner))
+                    .clip(CircleShape)
                     .background(containerColor)
                     .clickable { onSelectRoot(root) }
                     .padding(horizontal = RootPillHorizontal, vertical = RootPillVertical),
@@ -224,14 +224,16 @@ internal fun HostDirectoryRootSwitcher(
 @Composable
 internal fun HostStoragePermissionBanner(
     hint: String,
-    onGrant: () -> Unit,
+    onGrant: (() -> Unit)?,
 ) {
+    val bannerShape = MaterialTheme.mioShapes.shapeFor(BannerCorner)
+    val chipShape = MaterialTheme.mioShapes.shapeFor(BreadcrumbChipCorner)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = RootSwitcherHorizontal)
             .padding(bottom = RootSwitcherBottom)
-            .clip(RoundedCornerShape(BannerCorner))
+            .clip(bannerShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,
@@ -243,16 +245,18 @@ internal fun HostStoragePermissionBanner(
             color = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = stringResource(R.string.dir_browser_grant_storage),
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier
-                .clip(RoundedCornerShape(BreadcrumbChipCorner))
-                .clickable(onClick = onGrant)
-                .padding(horizontal = BreadcrumbChipHorizontal, vertical = BreadcrumbChipVertical),
-        )
+        if (onGrant != null) {
+            Text(
+                text = stringResource(R.string.dir_browser_grant_storage),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .clip(chipShape)
+                    .clickable(onClick = onGrant)
+                    .padding(horizontal = BreadcrumbChipHorizontal, vertical = BreadcrumbChipVertical),
+            )
+        }
     }
 }
 

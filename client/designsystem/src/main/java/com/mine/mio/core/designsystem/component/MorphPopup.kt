@@ -251,7 +251,8 @@ private fun MorphOverlayStage(
             },
     ) {
         if (frame != null) {
-            val shape = RoundedCornerShape(with(density) { frame.cornerRadius.toDp() })
+            val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes
+                .shapeFor(with(density) { frame.cornerRadius.toDp() })
             val shellMod = Modifier
                 .offset { IntOffset(frame.left.roundToInt(), frame.top.roundToInt()) }
                 .size(with(density) { frame.width.toDp() }, with(density) { frame.height.toDp() })

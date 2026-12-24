@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -210,13 +211,29 @@ internal fun MessageList(
 
     val hasUserMessage = paging.hasOlder || messages.any { it.role == ChatRole.User }
     var pendingRegenerateId by remember(instanceKey) { mutableStateOf<String?>(null) }
-    val gatedActions = remember(actions, messages, turnPresentations, newerCount) {
-        actions.copy(
+    val latestActions by rememberUpdatedState(actions)
+    val latestMessages by rememberUpdatedState(messages)
+    val latestTurns by rememberUpdatedState(turnPresentations)
+    val latestNewerCount by rememberUpdatedState(newerCount)
+    val hasExpandEdit = actions.onExpandEdit != null
+    // 保持会话期内恒定回调束引用：流式输出或消息尾部追加时不再重建 gatedActions，使屏幕内历史可见气泡稳定跳过重组。
+    val gatedActions = remember(instanceKey, hasExpandEdit) {
+        MessageListActions(
             onRegenerate = { messageId ->
-                val idx = messages.indexOfFirst { it.id == messageId }
-                val turnEnd = turnPresentations.getOrNull(idx)?.turnEndIndex?.takeIf { it >= idx } ?: idx
-                val hasDownstream = idx >= 0 && (turnEnd < messages.lastIndex || newerCount > 0)
-                if (hasDownstream) pendingRegenerateId = messageId else actions.onRegenerate(messageId)
+                val msgs = latestMessages
+                val idx = msgs.indexOfFirst { it.id == messageId }
+                val turnEnd = latestTurns.getOrNull(idx)?.turnEndIndex?.takeIf { it >= idx } ?: idx
+                val hasDownstream = idx >= 0 && (turnEnd < msgs.lastIndex || latestNewerCount > 0)
+                if (hasDownstream) pendingRegenerateId = messageId else latestActions.onRegenerate(messageId)
+            },
+            onSwipeVersion = { id, dir -> latestActions.onSwipeVersion(id, dir) },
+            onDelete = { id -> latestActions.onDelete(id) },
+            onEdit = { id, text -> latestActions.onEdit(id, text) },
+            onUnfoldSummary = { id -> latestActions.onUnfoldSummary(id) },
+            onExpandEdit = if (hasExpandEdit) {
+                { id, text -> latestActions.onExpandEdit?.invoke(id, text) }
+            } else {
+                null
             },
         )
     }
@@ -296,6 +313,17 @@ internal fun MessageList(
         modifier = modifier,
         interaction = interaction,
         messageBubbleVisible = config.messageBubble,
+        prewarmSlot = { viewport ->
+            ChatViewportLayoutPrewarmer(
+                listState = listState,
+                viewport = viewport,
+                messages = messages,
+                preparedMessages = preparedMessages,
+                generating = generating && newerCount == 0,
+                markdownEnabled = config.markdownEnabled,
+                htmlEnabled = config.htmlEnabled,
+            )
+        },
         content = listContent,
     )
 }

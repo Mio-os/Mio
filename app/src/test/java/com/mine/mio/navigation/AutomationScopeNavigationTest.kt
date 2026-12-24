@@ -57,4 +57,22 @@ class AutomationScopeNavigationTest {
         assertEquals(listOf(valid), selected)
         assertFalse(navigation.owns(route))
     }
+
+    @Test
+    fun `popIfTop 防止退出转场重复弹栈且永不清空根路由`() {
+        val root = AutomationRoute()
+        val detail = AutomationTaskEditorRoute()
+        val navStack = mutableListOf<NavKey>(root, detail)
+
+        assertTrue(navStack.popIfTop(detail))
+        assertEquals(listOf<NavKey>(root), navStack)
+
+        // 退出转场期间再次触发同一页面的 onBack，不应误弹下层根路由
+        assertFalse(navStack.popIfTop(detail))
+        assertEquals(listOf<NavKey>(root), navStack)
+
+        // 即使对根路由自身调用 popIfTop，也绝不能把栈清空至 size == 0
+        assertFalse(navStack.popIfTop(root))
+        assertEquals(listOf<NavKey>(root), navStack)
+    }
 }

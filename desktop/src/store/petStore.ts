@@ -121,7 +121,7 @@ interface PetStoreState extends PetSettings {
 
 let inflightInitPacks: Promise<void> | null = null;
 let packOpSeq = 0;
-let petNodeScopeId = safeStorageGet("mio.desktop.activeNodeId.v1") || "";
+let petNodeScopeId = safeStorageGet("mio.desktop.activeNodeId.v1") || "local-default";
 
 export const usePetStore = create<PetStoreState>((set, get) => {
   const initialRaw = loadSavedSettings();
@@ -171,7 +171,14 @@ export const usePetStore = create<PetStoreState>((set, get) => {
     const applied = guard.apply(() => {
       const prev = get().loadedPack;
       const next = persist(settingsPatch);
-      set({ ...next, ...extra, loadedPack: loaded, pendingPackId: null, loadingPack: false });
+      set({
+        ...next,
+        ...extra,
+        ...(extra.notice ? { error: null } : {}),
+        loadedPack: loaded,
+        pendingPackId: null,
+        loadingPack: false,
+      });
       if (prev && prev !== loaded) prev.dispose();
     });
     if (!applied) loaded.dispose();
@@ -310,14 +317,14 @@ export const usePetStore = create<PetStoreState>((set, get) => {
       if (patch.desktopOverlayEnabled && !getShellCapabilities().isTauri) {
         notice = "系统级桌面悬浮窗仅在 Tauri 桌面客户端内生效，当前浏览器中请使用「应用内显示」。";
       }
-      set({ ...next, ...(notice ? { notice } : {}) });
+      set({ ...next, ...(notice ? { error: null, notice } : {}) });
     },
 
     toggleRunning() {
       const cur = get();
       if (!cur.running && !cur.inAppEnabled && !cur.desktopOverlayEnabled) {
         const next = persist({ inAppEnabled: true, running: true });
-        set({ ...next, notice: "已自动开启应用内显示并启动伙伴" });
+        set({ ...next, error: null, notice: "已自动开启应用内显示并启动伙伴" });
         return;
       }
       const next = persist({ running: !cur.running });
@@ -340,7 +347,11 @@ export const usePetStore = create<PetStoreState>((set, get) => {
         bindId: cur.bindId,
       };
       saveSettings(next);
-      set({ ...next, notice: next.running ? "已关闭桌面悬浮窗，保留应用内伙伴" : "桌面伙伴已关闭" });
+      set({
+        ...next,
+        error: null,
+        notice: next.running ? "已关闭桌面悬浮窗，保留应用内伙伴" : "桌面伙伴已关闭",
+      });
     },
   };
 });

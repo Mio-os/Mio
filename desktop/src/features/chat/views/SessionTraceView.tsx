@@ -1,5 +1,6 @@
 import {
   AppIcons,
+  Badge,
   EmptyState,
   EntityCard,
   IconButton,
@@ -7,7 +8,7 @@ import {
   showToast,
   Surface,
 } from "@/designsystem";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -26,7 +27,7 @@ import {
 /**
  * 升级版会话轨迹瀑布流（接入共享会话 SWR 缓存 + Prompt 原文快照按需加载 + 网络抓包对照）。
  */
-export function SessionTraceView({
+export const SessionTraceView = memo(function SessionTraceView({
   sessionId,
   visible = true,
 }: {
@@ -78,7 +79,7 @@ export function SessionTraceView({
   useEffect(() => {
     if (!visible) return;
     void load(false);
-  }, [visible, load]);
+  }, [client, visible, load]);
 
   async function loadPromptSnapshot(hash: string) {
     if (snapshots[hash] !== undefined) return;
@@ -179,15 +180,13 @@ export function SessionTraceView({
                       className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-mio-sm"
                     >
                       <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`rounded-full px-2 py-0.5 font-mono text-mio-2xs font-semibold ${
-                            ok
-                              ? "bg-[var(--mio-surface-container)] text-[var(--mio-text)]"
-                              : "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
-                          }`}
+                        <Badge
+                          tone={ok ? "neutral" : "danger"}
+                          mono
+                          className={ok ? "px-2 font-semibold text-[var(--mio-text)]" : "px-2 font-semibold"}
                         >
                           {entry.method} {entry.responseCode ?? "ERR"}
-                        </span>
+                        </Badge>
                         <span className="truncate font-mono text-mio-sm text-[var(--mio-text)]">
                           {entry.url}
                         </span>
@@ -222,9 +221,9 @@ export function SessionTraceView({
                       第 {turn.index} 轮
                     </span>
                     {turn.model && (
-                      <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+                      <Badge tone="neutral" size="sm" mono>
                         {turn.model}
-                      </span>
+                      </Badge>
                     )}
                     <span
                       className={`rounded-full px-2 py-0.5 text-mio-xs font-medium ${
@@ -320,4 +319,4 @@ export function SessionTraceView({
       </div>
     </div>
   );
-}
+});

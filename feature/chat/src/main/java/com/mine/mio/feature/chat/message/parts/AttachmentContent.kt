@@ -31,6 +31,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaReferencePrefix
@@ -98,7 +102,9 @@ internal fun ImageAttachment(
         description = stringResource(R.string.chat_attachment_preview_image),
         scale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
         isolated = image?.info?.hasCloudObject == true,
-        modifier = modifier.clip(RoundedCornerShape(corner)).then(imageSize)
+        modifier = modifier
+            .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(corner))
+            .then(imageSize)
             .clickable(role = Role.Button) { previewVisible = true },
         onPainter = presentation::loaded,
         onFailure = presentation::failed,
@@ -110,8 +116,10 @@ internal fun ImageAttachment(
 
 @Composable
 internal fun DeletedChatImage(modifier: Modifier = Modifier) {
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(ImageCorner)
     Box(
-        modifier.clip(RoundedCornerShape(ImageCorner)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        modifier
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), shape)
             .padding(com.mine.mio.core.designsystem.theme.Dimens.spacingM),
         contentAlignment = Alignment.Center,
     ) {

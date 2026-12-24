@@ -671,23 +671,51 @@ describe("Web Lock Screen, OOBE & PC/Mobile Dual Shell", () => {
     });
 
     const casSpy = vi.spyOn(useWebAuthStore.getState(), "clearScopedAdminTokenIfMatch");
-    // 使用真实 MioApiError(message, meta) 触发完整 401 CAS + 200 OK onRefresh + 200 OK onAllRevoked 路径
+    // 旧 tok1 迟到 401 / 200 OK revoke / 200 OK 退出当前会话均由卡片 opEpochRef 与 store CAS 双层拦截
     await act(async () => {
       rejectOldTokenRevoke(new MioApiError("会话已过期", { status: 401, code: "UNAUTHORIZED", retryable: false }));
       resolveOldTokenRevokeOk();
       resolveOldSessionRevoke();
       await Promise.resolve();
+      await Promise.resolve();
     });
-    await waitFor(() => {
-      expect(casSpy).toHaveBeenCalledWith("node-a", "tok1");
-      expect(casSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
-    });
-    expect(casSpy.mock.results.every((r) => r.value === false)).toBe(true);
+    expect(casSpy).not.toHaveBeenCalled();
+    expect(useWebAuthStore.getState().clearScopedAdminTokenIfMatch("node-a", "tok1")).toBe(false);
     expect(useWebAuthStore.getState().scopedAdminToken).toBe("tok2");
     expect(screen.getByText("管理员会话已验证")).toBeInTheDocument();
     expect(screen.getByText("主力机")).toBeInTheDocument();
     casSpy.mockRestore();
     vi.mocked(isBrowserWebRuntime).mockReturnValue(true);
+  });
+
+  it("node switch drops in-flight same-origin session revoke without disconnecting new remote node", async () => {
+    const user = userEvent.setup();
+    vi.mocked(isBrowserWebRuntime).mockReturnValue(true);
+    const authed = { ...LOCKED_STATUS, authenticated: true, adminUsername: "mine", principalKind: "admin_session" };
+    vi.mocked(fetchWebAuthStatus).mockResolvedValue(authed);
+    vi.mocked(listApiTokens).mockResolvedValue([]);
+    vi.mocked(listAuthSessions).mockResolvedValue([
+      { id: "s1", label: "Web Browser", ipAddr: "127.0.0.1", createdAt: 1, lastSeenAt: 1, expiresAt: 2, current: true },
+    ]);
+    let resolveRevoke!: () => void;
+    vi.mocked(revokeAuthSession).mockImplementationOnce(() => new Promise<void>((r) => { resolveRevoke = r; }));
+    useNodeStore.setState({
+      nodes: [
+        { id: "web-origin-node", name: "当前服务", baseUrl: window.location.origin, token: "" },
+        { id: "remote-node-b", name: "Node B", baseUrl: "https://b.example.com", token: "pat-b" },
+      ],
+      activeNodeId: "web-origin-node",
+      status: "connected",
+    });
+    useWebAuthStore.setState({ phase: "authenticated", webSessionEpoch: 3, status: authed });
+    render(<SecuritySection />);
+    await waitFor(() => expect(screen.getByText("Web Browser")).toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "退出当前" }));
+    await act(async () => { useNodeStore.setState({ activeNodeId: "remote-node-b", status: "connected" }); });
+    await act(async () => { resolveRevoke(); await Promise.resolve(); await Promise.resolve(); });
+    expect(useNodeStore.getState().activeNodeId).toBe("remote-node-b");
+    expect(useNodeStore.getState().status).toBe("connected");
+    expect(useWebAuthStore.getState().phase).toBe("authenticated");
   });
 
   it("webSessionEpoch prevents stale Session 1 401 from kicking out newly re-authenticated Session 2", async () => {

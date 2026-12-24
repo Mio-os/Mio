@@ -37,18 +37,28 @@ class DataDetailsViewModel(
 
     fun scanOrphans() {
         if (_uiState.value.scanning || _uiState.value.cleaning) return
-        _uiState.update { it.copy(scanning = true) }
+        _uiState.update { it.copy(scanning = true, cleanupError = null) }
         viewModelScope.launch {
             try {
-                val report = try {
-                    cleanerRepo.scanOrphans()
+                try {
+                    val report = cleanerRepo.scanOrphans()
+                    _uiState.update {
+                        it.copy(scanReport = report, lastCleanResult = null, cleanupError = null)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     MineLog.w(TAG, "扫描孤儿残留失败", e)
-                    null
+                    _uiState.update {
+                        it.copy(
+                            lastCleanResult = null,
+                            cleanupError = OrphanCleanupFailure(
+                                isClean = false,
+                                detail = e.message?.trim()?.takeIf(String::isNotEmpty),
+                            ),
+                        )
+                    }
                 }
-                _uiState.update { it.copy(scanReport = report, lastCleanResult = null) }
             } finally {
                 _uiState.update { it.copy(scanning = false) }
             }
@@ -57,7 +67,7 @@ class DataDetailsViewModel(
 
     fun cleanOrphans() {
         if (_uiState.value.scanning || _uiState.value.cleaning) return
-        _uiState.update { it.copy(cleaning = true) }
+        _uiState.update { it.copy(cleaning = true, cleanupError = null) }
         viewModelScope.launch {
             try {
                 val result = try {
@@ -66,7 +76,16 @@ class DataDetailsViewModel(
                     throw e
                 } catch (e: Exception) {
                     MineLog.w(TAG, "清理孤儿残留失败", e)
-                    null
+                    _uiState.update {
+                        it.copy(
+                            lastCleanResult = null,
+                            cleanupError = OrphanCleanupFailure(
+                                isClean = true,
+                                detail = e.message?.trim()?.takeIf(String::isNotEmpty),
+                            ),
+                        )
+                    }
+                    return@launch
                 }
                 val refreshed = try {
                     cleanerRepo.scanOrphans()
@@ -80,6 +99,7 @@ class DataDetailsViewModel(
                     it.copy(
                         scanReport = refreshed,
                         lastCleanResult = result,
+                        cleanupError = null,
                     )
                 }
             } finally {

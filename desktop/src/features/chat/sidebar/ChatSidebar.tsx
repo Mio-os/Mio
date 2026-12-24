@@ -40,9 +40,9 @@ interface ChatSidebarProps {
   connected: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (name: string, path: string) => Promise<string | null>;
-  onRenameWorkspace: (workspaceId: string, name: string) => void;
-  onUpdateWorkspaceAvatar?: (workspaceId: string, avatar: string | null) => void;
-  onDeleteWorkspace: (workspaceId: string) => void;
+  onRenameWorkspace: (workspaceId: string, name: string) => Promise<string | null> | void;
+  onUpdateWorkspaceAvatar?: (workspaceId: string, avatar: string | null) => Promise<string | null> | void;
+  onDeleteWorkspace: (workspaceId: string) => Promise<string | null> | void;
   onSelectSession: (id: string) => void;
   onRenameSession: (id: string, title: string) => void;
   onTogglePin: (id: string, pinned: boolean) => void;
@@ -99,7 +99,9 @@ export function ChatSidebar({
   const [ctxMenu, setCtxMenu] = useState<{ session: ChatSession; x: number; y: number } | null>(
     null,
   );
-  const [profile, setProfile] = useState<LocalUserProfile>(() => readCachedUserProfile());
+  const [profile, setProfile] = useState<LocalUserProfile>(() =>
+    readCachedUserProfile(activeNodeId),
+  );
   const avatarUrl = useUserAvatarUrl(
     client,
     activeNodeId,
@@ -117,15 +119,16 @@ export function ChatSidebar({
   );
 
   useEffect(() => {
+    setProfile(readCachedUserProfile(activeNodeId));
     if (!client) {
-      setProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
       return;
     }
+    const capturedNodeId = activeNodeId;
     let cancelled = false;
     client
       .getUserProfile()
       .then((p) => {
-        if (cancelled) return;
+        if (cancelled || useNodeStore.getState().activeNodeId !== capturedNodeId) return;
         const next: LocalUserProfile = {
           name: p.name?.trim() || "Mio 用户",
           persona: p.persona ?? "",
@@ -133,17 +136,17 @@ export function ChatSidebar({
           avatarVersion: p.avatarVersion ?? "",
         };
         setProfile(next);
-        writeCachedUserProfile(next);
+        writeCachedUserProfile(next, capturedNodeId);
       })
       .catch(() => {
-        if (!cancelled) {
-          setProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
+        if (!cancelled && useNodeStore.getState().activeNodeId === capturedNodeId) {
+          setProfile(readCachedUserProfile(capturedNodeId));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [client, profileRev]);
+  }, [client, activeNodeId, profileRev]);
 
   const groups = useMemo(() => groupSessionsByTimeline(sessions), [sessions]);
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);

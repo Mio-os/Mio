@@ -163,7 +163,7 @@ export function LiveFlowBottomBar({
 
             <div className="mio-scroll-hidden flex max-h-[84px] flex-col gap-1 overflow-y-auto pr-0.5">
               {latestEvents.length === 0 ? (
-                <EmptyState label="暂无脉搏记录" className="min-h-0 py-3 text-mio-xs" />
+                <EmptyState className="min-h-0 py-3 text-mio-xs" />
               ) : (
                 latestEvents.map((sig, idx) => {
                   const edgeKey = buildFlowEdgeKey(sig);
@@ -182,7 +182,7 @@ export function LiveFlowBottomBar({
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.2 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
                         >
                           {PHASE_LABELS[sig.phase] ?? sig.phase}
                         </span>

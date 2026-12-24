@@ -98,6 +98,7 @@ export function WorkEnvFilesPanel({
       setEntries([]);
       setStats({ fileCount: 0, totalBytes: 0 });
       setRelPath("");
+      setLoading(false);
       setError(null);
       return;
     }
@@ -135,6 +136,7 @@ export function WorkEnvFilesPanel({
     setRelPath("");
     setEntries([]);
     setStats(null);
+    setLoading(false);
     setEditingFile(null);
     setCreatingKind(null);
     setNewEntryName("");
@@ -201,8 +203,12 @@ export function WorkEnvFilesPanel({
     setBusy(true);
     setError(null);
     try {
-      await reqClient.writeWorkEnvFileText(envId, targetFile.relPath, targetFile.content);
+      const ok = await reqClient.writeWorkEnvFileText(envId, targetFile.relPath, targetFile.content);
       if (!isCurrent(reqClient, envId)) return;
+      if (!ok) {
+        setError(`保存「${targetFile.name}」失败`);
+        return;
+      }
       showToast(`已保存 ${targetFile.name}`, "success");
       setEditingFile(null);
       await loadDir(targetDir);
@@ -255,9 +261,9 @@ export function WorkEnvFilesPanel({
 
   async function handleImportFile(file: File) {
     if (!client || busy) return;
-    const MAX_WORKENV_IMPORT_BYTES = 40 * 1024 * 1024;
+    const MAX_WORKENV_IMPORT_BYTES = 20 * 1024 * 1024;
     if (file.size > MAX_WORKENV_IMPORT_BYTES) {
-      setError(`导入文件超过 40 MiB 上限：${file.name}`);
+      setError(`导入文件超过 20 MiB 上限：${file.name}`);
       return;
     }
     const reqClient = client;
@@ -273,8 +279,12 @@ export function WorkEnvFilesPanel({
       for (let i = 0; i < bytes.length; i += 0x8000) {
         chunks.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
       }
-      await reqClient.importWorkEnvFile(envId, targetDir, file.name, btoa(chunks.join("")));
+      const saved = await reqClient.importWorkEnvFile(envId, targetDir, file.name, btoa(chunks.join("")));
       if (!isCurrent(reqClient, envId)) return;
+      if (!saved) {
+        setError(`导入「${file.name}」失败`);
+        return;
+      }
       showToast(`已导入 ${file.name}`, "success");
       await loadDir(targetDir);
     } catch (e) {
@@ -328,7 +338,7 @@ export function WorkEnvFilesPanel({
         </div>
       </div>
 
-      <StatusBanner error={error} notice={null} />
+      <StatusBanner error={error} notice={null} onDismiss={() => setError(null)} />
 
       {editingFile ? (
         <div className="flex flex-col gap-3">

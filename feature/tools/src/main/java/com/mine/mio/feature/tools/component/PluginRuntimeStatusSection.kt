@@ -30,6 +30,7 @@ internal fun PluginRuntimeStatusSection(
     daemonState: DaemonState,
     onEnabledChange: (Boolean) -> Unit,
     onOpenPermissions: (() -> Unit)? = null,
+    showLocalDaemonControls: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val (statusLabel, statusColor) = runtimeStatusStyle(status)
@@ -53,26 +54,28 @@ internal fun PluginRuntimeStatusSection(
                 supportingContent = statusDetail?.let { detail -> { Text(detail, color = statusColor) } },
                 trailingContent = { Text(statusLabel, color = statusColor) },
             )
-            item(
-                headlineContent = { Text(stringResource(R.string.tools_plugin_daemon_label)) },
-                supportingContent = daemonState.lastError?.takeIf(String::isNotBlank)?.let { err ->
-                    { Text(err, color = MaterialTheme.textColors.danger) }
-                },
-                trailingContent = { Text(daemonLabel, color = daemonColor) },
-            )
-            if (onOpenPermissions != null) {
+            if (showLocalDaemonControls) {
                 item(
-                    onClick = onOpenPermissions,
-                    headlineContent = { Text(stringResource(R.string.tools_plugin_system_permissions)) },
-                    trailingContent = {
-                        Icon(
-                            imageVector = AppIcons.Chevron_Right,
-                            contentDescription = null,
-                            modifier = Modifier.size(TrailingChevronSize),
-                            tint = MaterialTheme.colorScheme.outline,
-                        )
+                    headlineContent = { Text(stringResource(R.string.tools_plugin_daemon_label)) },
+                    supportingContent = daemonState.lastError?.takeIf(String::isNotBlank)?.let { err ->
+                        { Text(err, color = MaterialTheme.textColors.danger) }
                     },
+                    trailingContent = { Text(daemonLabel, color = daemonColor) },
                 )
+                if (onOpenPermissions != null) {
+                    item(
+                        onClick = onOpenPermissions,
+                        headlineContent = { Text(stringResource(R.string.tools_plugin_system_permissions)) },
+                        trailingContent = {
+                            Icon(
+                                imageVector = AppIcons.Chevron_Right,
+                                contentDescription = null,
+                                modifier = Modifier.size(TrailingChevronSize),
+                                tint = MaterialTheme.colorScheme.outline,
+                            )
+                        },
+                    )
+                }
             }
         }
     }

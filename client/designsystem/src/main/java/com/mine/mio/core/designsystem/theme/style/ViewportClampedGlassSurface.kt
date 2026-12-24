@@ -130,6 +130,30 @@ fun ViewportClampedGlassSurface(
     }
     if (glassFill == null || hazeState == null || viewportBounds == null) {
         val insideGlass = glassFill != null && hazeState != null
+        val opticalProfile = style.opticalProfile()
+        if (opticalProfile.benefitsFromIsolatedContentLayer) {
+            // 声明式双 RenderNode 分离（对所有内置与自定义多层阴影/斜面/颗粒静态表面自动生效，零风格特判）：
+            // 外层 Layout 的 RenderNode 缓存 4 通道静态外壳指令，前景正文经 placeRelativeWithLayer 落入独立子层，
+            // 使滚屏视口裁剪（SettledProse / CodeBlock / Table invalidateDraw）绝不触发外层软阴影与斜面描边重录，
+            // 同时不调用 Constraints.fixed(w, h)，安全兼容 >262,143px 的超长气泡。
+            Layout(
+                content = {
+                    CompositionLocalProvider(
+                        LocalContentColor provides contentColor,
+                        LocalInsideGlassSurface provides insideGlass,
+                    ) {
+                        content()
+                    }
+                },
+                modifier = modifier.surface(style, shape, hazeState, openTop, openBottom),
+            ) { measurables, constraints ->
+                val contentPlaceable = measurables[0].measure(constraints)
+                layout(contentPlaceable.width, contentPlaceable.height) {
+                    contentPlaceable.placeRelativeWithLayer(0, 0)
+                }
+            }
+            return
+        }
         Box(modifier = modifier.surface(style, shape, hazeState, openTop, openBottom)) {
             CompositionLocalProvider(
                 LocalContentColor provides contentColor,
@@ -258,7 +282,7 @@ private fun StaticPreBlurredGlassSurface(
     content: @Composable () -> Unit,
 ) {
     if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
-        val tintColor = glassFill.tint.copy(alpha = GlassTintAlpha)
+        val tintColor = glassFill.tint.copy(alpha = glassFill.tintAlpha)
         Box(
             modifier = modifier
                 .applyOuterShadows(style, shape)
@@ -287,6 +311,7 @@ private fun StaticPreBlurredGlassSurface(
                         PreBlurredBackdropDrawElement(
                             backdrop = backdrop,
                             tint = glassFill.tint,
+                            tintAlpha = glassFill.tintAlpha,
                             viewportBounds = viewportBounds,
                             bubbleState = bubbleState,
                             giantSliceState = giantSliceState,
@@ -375,17 +400,19 @@ private class PreBlurredBubbleState {
 private data class PreBlurredBackdropDrawElement(
     val backdrop: StaticBlurredBackdropState,
     val tint: Color,
+    val tintAlpha: Float,
     val viewportBounds: (() -> Rect?)?,
     val bubbleState: PreBlurredBubbleState,
     val giantSliceState: MutableState<IntRange?>,
     val drawObserver: (() -> Unit)?,
 ) : ModifierNodeElement<PreBlurredBackdropDrawNode>() {
     override fun create(): PreBlurredBackdropDrawNode =
-        PreBlurredBackdropDrawNode(backdrop, tint, viewportBounds, bubbleState, giantSliceState, drawObserver)
+        PreBlurredBackdropDrawNode(backdrop, tint, tintAlpha, viewportBounds, bubbleState, giantSliceState, drawObserver)
 
     override fun update(node: PreBlurredBackdropDrawNode) {
         val changed = node.backdrop !== backdrop ||
             node.tint != tint ||
+            node.tintAlpha != tintAlpha ||
             node.viewportBounds !== viewportBounds ||
             node.bubbleState !== bubbleState ||
             node.giantSliceState !== giantSliceState ||
@@ -397,6 +424,7 @@ private data class PreBlurredBackdropDrawElement(
         }
         node.backdrop = backdrop
         node.tint = tint
+        node.tintAlpha = tintAlpha
         node.viewportBounds = viewportBounds
         node.giantSliceState = giantSliceState
         node.drawObserver = drawObserver
@@ -411,6 +439,7 @@ private data class PreBlurredBackdropDrawElement(
 private class PreBlurredBackdropDrawNode(
     var backdrop: StaticBlurredBackdropState,
     var tint: Color,
+    var tintAlpha: Float,
     var viewportBounds: (() -> Rect?)?,
     var bubbleState: PreBlurredBubbleState,
     var giantSliceState: MutableState<IntRange?>,
@@ -462,6 +491,7 @@ private class PreBlurredBackdropDrawNode(
             bubbleOriginX = originX,
             bubbleOriginY = originY,
             viewportBounds = viewportBounds?.invoke(),
+            tintAlpha = tintAlpha,
         )
         drawObserver?.invoke()
         drawContent()

@@ -7,15 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -43,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import com.mine.mio.core.designsystem.theme.mioShapes
 import androidx.compose.ui.text.PlatformTextStyle
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -68,8 +69,10 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
-private val ToolbarButtonSize = 38.dp
+private val ToolbarButtonSize = Dimens.touchTargetMin
 private val TabBadgeBorder = 1.6.dp
+private val TabBadgePaddingH = 3.dp
+private val TabBadgePaddingV = 1.dp
 
 /**
  * 1:1 原生比例 Chrome Android 工具栏（支持顶部/底部位置切换）：
@@ -97,7 +100,7 @@ internal fun BrowserChromeToolbar(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = LocalSurfaceEngine.current.cardContainerColor(MaterialTheme.colorScheme.surfaceContainer),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(Modifier.fillMaxWidth().then(insetMod)) {
@@ -179,7 +182,7 @@ private fun ToolbarBrowseRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(toolbarHeight)
+            .heightIn(min = maxOf(toolbarHeight, Dimens.touchTargetMin))
             .padding(horizontal = Dimens.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
@@ -198,15 +201,17 @@ private fun ToolbarBrowseRow(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(BrowserWindowDimens.omniboxHeight)
+                .heightIn(min = BrowserWindowDimens.omniboxHeight)
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
+            contentAlignment = Alignment.CenterStart,
+            propagateMinConstraints = true,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onStartEdit)
-                    .padding(horizontal = MaterialTheme.mioSpacing.m),
+                    .padding(horizontal = MaterialTheme.mioSpacing.m, vertical = Dimens.spacingXs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
@@ -274,7 +279,7 @@ private fun InlineOmniboxEditor(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(toolbarHeight)
+            .heightIn(min = maxOf(toolbarHeight, Dimens.touchTargetMin))
             .padding(start = Dimens.spacingS, end = Dimens.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -282,12 +287,14 @@ private fun InlineOmniboxEditor(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .height(BrowserWindowDimens.omniboxHeight)
+                .heightIn(min = maxOf(BrowserWindowDimens.omniboxHeight, Dimens.touchTargetMin))
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
+            contentAlignment = Alignment.CenterStart,
+            propagateMinConstraints = true,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -349,7 +356,7 @@ private fun InlineOmniboxEditor(
         TextButton(
             onClick = onDismiss,
             contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = 0.dp),
-            modifier = Modifier.height(ToolbarButtonSize),
+            modifier = Modifier.heightIn(min = ToolbarButtonSize),
         ) {
             Text(stringResource(R.string.browser_cancel), style = MaterialTheme.typography.labelLarge)
         }
@@ -360,7 +367,7 @@ private val ToolbarDividerThickness = 0.5.dp
 private val ToolbarLoadingDotRadius = 2.dp
 private val ToolbarLoadingDotGap = 2.5.dp
 private val ToolbarActiveBorderWidth = 1.5.dp
-private val ToolbarClearButtonSize = 30.dp
+private val ToolbarClearButtonSize = Dimens.touchTargetMin
 private val ToolbarClearIconSize = 15.dp
 private val TabCountMultiDigitFontSize = 10.sp
 private val TabCountSingleDigitFontSize = 11.sp
@@ -377,16 +384,22 @@ private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> U
         contentAlignment = Alignment.Center,
     ) {
         Surface(
-            modifier = Modifier.size(BrowserWindowDimens.tabBadgeSize),
-            shape = RoundedCornerShape(BrowserWindowDimens.tabBadgeCorner),
+            modifier = Modifier.defaultMinSize(
+                minWidth = BrowserWindowDimens.tabBadgeSize,
+                minHeight = BrowserWindowDimens.tabBadgeSize,
+            ),
+            shape = MaterialTheme.mioShapes.shapeFor(BrowserWindowDimens.tabBadgeCorner),
             color = if (selected) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceContainer
+                Color.Transparent
             },
             border = BorderStroke(TabBadgeBorder, tint),
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier.padding(horizontal = TabBadgePaddingH, vertical = TabBadgePaddingV),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
                     text = if (count > 99) ":D" else count.toString(),
                     style = compactBadgeTextStyle(

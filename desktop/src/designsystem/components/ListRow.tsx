@@ -51,38 +51,27 @@ export function ListRow({
   const interactiveCls = clickable ? "mio-pressable cursor-pointer" : "";
   const dimCls = dimmed ? "opacity-55" : "";
 
-  const content = (
-    <>
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        {leading && <div className="shrink-0">{leading}</div>}
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span
-              className={`truncate text-mio-base ${
-                active ? "font-semibold text-[var(--mio-accent)]" : "font-medium text-[var(--mio-text)]"
-              }`}
-            >
-              {title}
-            </span>
-            {badge && <span className="shrink-0">{badge}</span>}
+  const mainContent = (
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+      {leading && <div className="shrink-0">{leading}</div>}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span
+            className={`truncate text-mio-base ${
+              active ? "font-semibold text-[var(--mio-accent)]" : "font-medium text-[var(--mio-text)]"
+            }`}
+          >
+            {title}
+          </span>
+          {badge && <span className="shrink-0">{badge}</span>}
+        </div>
+        {subtitle && (
+          <div className="mt-0.5 truncate text-mio-xs text-[var(--mio-text-muted)]">
+            {subtitle}
           </div>
-          {subtitle && (
-            <div className="mt-0.5 truncate text-mio-xs text-[var(--mio-text-muted)]">
-              {subtitle}
-            </div>
-          )}
-        </div>
+        )}
       </div>
-      {trailing && (
-        <div
-          data-list-trailing={stopTrailingPropagation ? "true" : undefined}
-          className="flex shrink-0 items-center gap-1.5"
-          onClick={stopTrailingPropagation ? (e) => e.stopPropagation() : undefined}
-        >
-          {trailing}
-        </div>
-      )}
-    </>
+    </div>
   );
 
   if (clickable && !stopTrailingPropagation) {
@@ -94,32 +83,46 @@ export function ListRow({
         onClick={onClick}
         className={`flex w-full items-center justify-between gap-3 text-left ${surfaceCls} ${interactiveCls} ${dimCls} ${className}`.trim()}
       >
-        {content}
+        {mainContent}
+        {trailing && <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>}
       </button>
+    );
+  }
+
+  if (clickable && stopTrailingPropagation) {
+    return (
+      <div
+        data-list-row="true"
+        data-selected={active ? "true" : "false"}
+        className={`mio-pressable flex w-full items-center justify-between gap-3 text-left ${surfaceCls} ${dimCls} ${className}`.trim()}
+      >
+        <button
+          type="button"
+          onClick={onClick}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
+        >
+          {mainContent}
+        </button>
+        {trailing && (
+          <div
+            data-list-trailing="true"
+            className="flex shrink-0 items-center gap-1.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {trailing}
+          </div>
+        )}
+      </div>
     );
   }
 
   return (
     <div
-      role={clickable ? "button" : undefined}
-      tabIndex={clickable ? 0 : undefined}
-      data-list-row={clickable ? "true" : undefined}
       data-selected={active ? "true" : "false"}
-      onClick={onClick}
-      onKeyDown={
-        clickable
-          ? (e) => {
-              if (e.target !== e.currentTarget) return;
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                onClick?.();
-              }
-            }
-          : undefined
-      }
-      className={`flex w-full items-center justify-between gap-3 text-left ${surfaceCls} ${interactiveCls} ${dimCls} ${className}`.trim()}
+      className={`flex w-full items-center justify-between gap-3 text-left ${surfaceCls} ${dimCls} ${className}`.trim()}
     >
-      {content}
+      {mainContent}
+      {trailing && <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>}
     </div>
   );
 }

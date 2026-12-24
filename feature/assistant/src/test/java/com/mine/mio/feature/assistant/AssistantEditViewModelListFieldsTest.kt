@@ -1,5 +1,10 @@
 package com.mine.mio.feature.assistant
 
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.RemoteProbeSummary
+import com.mine.mio.core.domain.remote.RemoteServerNode
+import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.ProviderRepository
@@ -94,6 +99,16 @@ class AssistantEditViewModelListFieldsTest {
         override suspend fun upsert(provider: Provider) { TODO() }
         override suspend fun delete(id: String) { TODO() }
         override suspend fun reorder(orderedIds: List<String>) { TODO() }
+    }
+
+    private class FakeServerNodesController(initialNodeId: String) : ServerNodesController {
+        override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+        override val activeState = MutableStateFlow(ActiveServerState(activeNodeId = initialNodeId))
+        override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = TODO()
+        override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = TODO()
+        override suspend fun deleteNode(id: String): Result<Unit> = TODO()
+        override suspend fun switchToLocal(): Result<ActiveServerState> = TODO()
+        override suspend fun switchToNode(id: String): Result<ActiveServerState> = TODO()
     }
 
     // 组 VM 并载入种子助手（Main 落 Unconfined → load 同步完成）。
@@ -216,5 +231,26 @@ class AssistantEditViewModelListFieldsTest {
         assertThrows(IllegalArgumentException::class.java) {
             readBoundedBytes(ByteArrayInputStream(ByteArray(17)), maxBytes = 16)
         }
+    }
+
+    @Test
+    fun `切节点中止刷盘后必须复位flushing切回原节点仍可正常落库`() = runTest {
+        val repo = FakeAssistantRepository().apply {
+            stored["e1"] = assistant().copy(name = "初名")
+        }
+        val nodes = FakeServerNodesController("node-a")
+        val vm = AssistantEditViewModel(repo, serverNodes = nodes)
+        vm.load("e1")
+
+        // 切到远端节点 B 后触发编辑：不得写入节点 B，且 flushing 必须及时复位不得永久死锁
+        nodes.activeState.value = ActiveServerState(activeNodeId = "node-b")
+        vm.onNameChange("切走时编辑")
+        assertTrue(repo.upserts.isEmpty(), "已切离绑定节点时不得向错误节点落库")
+
+        // 切回原绑定节点 A 后继续编辑：必须能重新启动 flushPending 并成功落库
+        nodes.activeState.value = ActiveServerState(activeNodeId = "node-a")
+        vm.onNameChange("切回后编辑")
+        assertEquals(listOf("切回后编辑"), repo.upserts.map { it.name }, "切回绑定节点后后续编辑须正常落库")
+        assertEquals("切回后编辑", repo.stored["e1"]?.name)
     }
 }

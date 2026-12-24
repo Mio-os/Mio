@@ -1,6 +1,6 @@
 import { formatGoalProgress, normalizeActiveGoal } from "@/api/sessionGoal";
 import { AppIcons, IconButton, pushEscapeHandler, Surface } from "@/designsystem";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   LiveViewInfo,
   PendingMessageItem,
@@ -11,6 +11,7 @@ import type {
 type DetailKind = "goal" | "todos" | "queue";
 
 interface ChatStatusStripProps {
+  scopeKey?: string;
   visible?: boolean;
   generating: boolean;
   hasLiveParts: boolean;
@@ -71,6 +72,7 @@ function resolveLiveBanner(
  * - 横向单行紧凑胶囊（运行态提示 / 目标 / 任务清单 / 我的待发），点击在独立上浮层平滑展开，绝不顶跳上方聊天记录。
  */
 export function ChatStatusStrip({
+  scopeKey = "",
   visible = true,
   generating,
   hasLiveParts,
@@ -83,7 +85,17 @@ export function ChatStatusStrip({
   onDeletePending,
 }: ChatStatusStripProps) {
   const [openDetail, setOpenDetail] = useState<DetailKind | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyIds, setBusyIds] = useState<ReadonlySet<string>>(() => new Set());
+  const opSeqRef = useRef(0);
+
+  useEffect(() => {
+    opSeqRef.current += 1;
+    setOpenDetail(null);
+    setBusyIds(new Set());
+    return () => {
+      opSeqRef.current += 1;
+    };
+  }, [scopeKey]);
 
   const normalizedGoal = normalizeActiveGoal(activeGoal);
   const doneCount = todos.filter(isTodoDone).length;
@@ -123,12 +135,24 @@ export function ChatStatusStrip({
   }
 
   async function runQueueAction(id: string, fn: () => Promise<void>) {
-    if (busyId) return;
-    setBusyId(id);
+    if (busyIds.has(id)) return;
+    const seq = opSeqRef.current;
+    setBusyIds((prev) => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
     try {
       await fn();
     } finally {
-      setBusyId(null);
+      if (opSeqRef.current === seq) {
+        setBusyIds((prev) => {
+          if (!prev.has(id)) return prev;
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+      }
     }
   }
 
@@ -210,7 +234,7 @@ export function ChatStatusStrip({
               {pendingQueue.map((item, idx) => {
                 const label =
                   item.preview?.trim() || item.texts?.join(" ").trim() || "（附件消息）";
-                const busy = busyId === item.id;
+                const busy = busyIds.has(item.id);
                 return (
                   <Surface
                     key={item.id}

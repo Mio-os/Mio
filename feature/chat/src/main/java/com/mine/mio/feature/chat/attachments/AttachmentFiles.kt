@@ -84,9 +84,9 @@ internal fun newCameraFile(context: Context): File =
     File(imageDraftDir(context), "camera_${java.util.UUID.randomUUID()}.jpg")
 
 // 拍照回调：待拍文件校验通过即成为附件；空文件（取消/失败）返回 null 由调用方丢弃
-internal suspend fun cameraPart(file: File): ChatMessagePart? = withContext(Dispatchers.IO) {
+internal suspend fun cameraPart(file: File, nodeId: String = "local"): ChatMessagePart? = withContext(Dispatchers.IO) {
     if (!file.isFile || file.length() <= 0L) null
-    else ChatMessagePart.Image(Uri.fromFile(file).toString()).also(::warmAttachmentMetadata)
+    else ChatMessagePart.Image(Uri.fromFile(file).toString()).also { warmAttachmentMetadata(it, nodeId) }
 }
 
 // 移除附件（长按删 chip / 拍完又取消）：只删真相目录里的文件（守卫只认 upload 目录）

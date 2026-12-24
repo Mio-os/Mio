@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent } from "react";
+import { memo, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type {
   ChatMessagePart,
@@ -24,9 +24,7 @@ import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
 import { ComposerAttachMenu } from "./ComposerAttachMenu";
 import {
-  MAX_ATTACHMENT_UPLOAD_BYTES,
-  makeAttachmentId,
-  prepareImageDataUrl,
+  stageComposerFiles,
   type StagedAttachment,
 } from "./composerAttachments";
 import { ComposerModelPopover } from "./ComposerModelPopover";
@@ -50,7 +48,7 @@ interface ComposerBarProps {
   pendingQueue?: PendingMessageItem[];
   onHeightChange?: (height: number) => void;
   onSelectModel: (modelId: string) => void;
-  onSend: (text: string, extraParts?: ChatMessagePart[]) => Promise<void>;
+  onSend: (text: string, extraParts?: ChatMessagePart[]) => Promise<boolean | void>;
   onEnqueue?: (parts: ChatMessagePart[]) => Promise<boolean>;
   onStopAndSendPending?: (pendingId: string) => Promise<void>;
   onPromotePending?: (pendingId: string) => Promise<void>;
@@ -64,13 +62,21 @@ interface ComposerBarProps {
   onAnswerQuestion?: (questionId: string, answer: string) => Promise<void>;
 }
 
+function isCoarsePointerDevice(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches
+  );
+}
+
 /**
- * 悬浮大圆角输入舱：
+ * 悬浮大圆角输入舱（`React.memo` 隔离 60Hz SSE 流式正文增量重渲染）：
  * - 左下保留模型品牌与思考档位按钮；
  * - 右下紧贴发送/停止左侧排布语音录入（ASR）与 `+` 附件菜单（图库 / 文件 / 应用内，1:1 对齐安卓）；
  * - 生成中支持继续输入排队插话，并在上方挂接任务进度条、排队队列与审批交互卡。
  */
-export function ComposerBar({
+export const ComposerBar = memo(function ComposerBar({
   activeSessionId = null,
   visible = true,
   subagentTitleMap = {},
@@ -114,6 +120,32 @@ export function ComposerBar({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const prevNodeIdRef = useRef(activeNodeId);
+  const activeSessionIdRef = useRef(activeSessionId);
+  const clientRef = useRef(client);
+  const prevClientRef = useRef(client);
+  const mountedRef = useRef(true);
+  activeSessionIdRef.current = activeSessionId;
+  clientRef.current = client;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  // 客户端断开/轮换或禁用时释放麦克风并清零旧句柄暂存计数，防止同节点重连后按钮永久锁死
+  useEffect(() => {
+    const clientChanged = prevClientRef.current !== client;
+    prevClientRef.current = client;
+    if (clientChanged) setUploadingCount(0);
+    if (clientChanged || !client || disabled) {
+      recorderRef.current?.cancel();
+      recorderRef.current = null;
+      setRecording(false);
+      setTranscribing(false);
+      setModelPopoverOpen(false);
+    }
+    return () => { recorderRef.current?.cancel(); recorderRef.current = null; };
+  }, [client, disabled]);
 
   // 切换服务器节点时清空草稿、已暂存附件与录音句柄，杜绝跨节点误发旧节点附件引用
   useEffect(() => {
@@ -178,57 +210,15 @@ export function ComposerBar({
     const capturedNodeId = activeNodeId;
     const capturedClient = client;
     setUploadingCount((c) => c + files.length);
-    for (const file of files) {
-      if (prevNodeIdRef.current !== capturedNodeId) break;
-      try {
-        const id = makeAttachmentId();
-        if (file.type.startsWith("image/")) {
-          const dataUrl = await prepareImageDataUrl(file);
-          if (prevNodeIdRef.current !== capturedNodeId) break;
-          setAttachments((prev) => [
-            ...prev,
-            {
-              id,
-              kind: "image",
-              name: file.name || "图片.png",
-              previewUrl: dataUrl,
-              part: { type: "image", url: dataUrl },
-            },
-          ]);
-        } else {
-          if (!capturedClient) {
-            showToast("请先连接服务器后再上传文档附件", "error");
-            continue;
-          }
-          if (file.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
-            showToast(`「${file.name || "附件"}」超过 40 MB 上限`, "error");
-            continue;
-          }
-          const stored = await capturedClient.uploadAttachmentDocument(file, file.name);
-          if (prevNodeIdRef.current !== capturedNodeId) break;
-          setAttachments((prev) => [
-            ...prev,
-            {
-              id,
-              kind: "document",
-              name: stored.name || file.name,
-              part: { type: "document", url: stored.url, fileName: stored.name || file.name },
-            },
-          ]);
-        }
-      } catch (err) {
-        if (prevNodeIdRef.current === capturedNodeId) {
-          showToast(
-            `添加附件失败：${err instanceof Error ? err.message : String(err)}`,
-            "error",
-          );
-        }
-      } finally {
-        if (prevNodeIdRef.current === capturedNodeId) {
-          setUploadingCount((c) => Math.max(0, c - 1));
-        }
-      }
-    }
+    await stageComposerFiles({
+      files,
+      client: capturedClient,
+      isCurrentScope: () =>
+        mountedRef.current && prevNodeIdRef.current === capturedNodeId && clientRef.current === capturedClient,
+      onStaged: (att) => setAttachments((prev) => [...prev, att]),
+      onStepDone: () => setUploadingCount((c) => Math.max(0, c - 1)),
+      onToast: (msg, kind) => showToast(msg, kind),
+    });
   }
 
   function handlePaste(e: ClipboardEvent<HTMLTextAreaElement>) {
@@ -253,16 +243,12 @@ export function ComposerBar({
     }
   }
 
-  useEffect(() => {
-    return () => {
-      recorderRef.current?.cancel();
-      recorderRef.current = null;
-    };
-  }, []);
-
   async function toggleVoiceInput() {
-    if (!client || transcribing) return;
+    if (!client || disabled || transcribing) return;
     const capturedNodeId = activeNodeId;
+    const capturedClient = client;
+    const isSameSessionClient = () =>
+      mountedRef.current && prevNodeIdRef.current === capturedNodeId && clientRef.current === capturedClient;
     if (recording && recorderRef.current) {
       const rec = recorderRef.current;
       recorderRef.current = null;
@@ -270,31 +256,31 @@ export function ComposerBar({
       setTranscribing(true);
       try {
         const text = await rec.stopAndTranscribe();
-        if (prevNodeIdRef.current !== capturedNodeId) return;
+        if (!isSameSessionClient()) return;
         if (text.trim()) {
           setDraft((prev) => (prev.trim() ? `${prev.trim()} ${text.trim()}` : text.trim()));
         } else {
           showToast("未识别到语音内容", "info");
         }
       } catch (err) {
-        if (prevNodeIdRef.current === capturedNodeId) {
+        if (isSameSessionClient()) {
           showToast(err instanceof Error ? err.message : String(err), "error");
         }
       } finally {
-        if (prevNodeIdRef.current === capturedNodeId) setTranscribing(false);
+        if (isSameSessionClient()) setTranscribing(false);
       }
       return;
     }
     try {
-      const rec = await startVoiceRecording(client);
-      if (prevNodeIdRef.current !== capturedNodeId) {
+      const rec = await startVoiceRecording(capturedClient);
+      if (!isSameSessionClient()) {
         rec.cancel();
         return;
       }
       recorderRef.current = rec;
       setRecording(true);
     } catch (err) {
-      if (prevNodeIdRef.current === capturedNodeId) {
+      if (isSameSessionClient()) {
         showToast(err instanceof Error ? err.message : String(err), "error");
       }
     }
@@ -310,15 +296,46 @@ export function ComposerBar({
       if (!onEnqueue || !activeSessionId) return;
       const parts: ChatMessagePart[] = [...extraParts];
       if (text) parts.push({ type: "text", content: text });
+      const prevDraft = draft;
+      const prevAttachments = attachments;
+      const startNodeId = activeNodeId;
+      const startSessionId = activeSessionId;
       setDraft("");
       setAttachments([]);
       const ok = await onEnqueue(parts);
-      if (ok) showToast("已加入排队队列", "info");
+      if (!mountedRef.current) return;
+      if (ok) {
+        showToast("已加入排队队列", "info");
+      } else {
+        if (
+          prevNodeIdRef.current === startNodeId &&
+          activeSessionIdRef.current === startSessionId
+        ) {
+          setDraft((cur) => (cur === "" ? prevDraft : cur));
+          setAttachments((cur) => (cur.length === 0 ? prevAttachments : cur));
+        }
+        showToast("排队发送失败，已保留原输入", "error");
+      }
       return;
     }
+    const prevDraft = draft;
+    const prevAttachments = attachments;
+    const startNodeId = activeNodeId;
+    const startSessionId = activeSessionId;
+    const startClient = client;
     setDraft("");
     setAttachments([]);
-    await onSend(text, extraParts);
+    const ok = await onSend(text, extraParts);
+    if (
+      mountedRef.current &&
+      ok === false &&
+      prevNodeIdRef.current === startNodeId &&
+      activeSessionIdRef.current === startSessionId &&
+      clientRef.current === startClient
+    ) {
+      setDraft((cur) => (cur === "" ? prevDraft : cur));
+      setAttachments((cur) => (cur.length === 0 ? prevAttachments : cur));
+    }
   }
 
   return (
@@ -328,6 +345,7 @@ export function ComposerBar({
     >
       {onStopAndSendPending && onPromotePending && onDeletePending && (
         <ChatStatusStrip
+          scopeKey={`${activeNodeId}:${activeSessionId ?? ""}`}
           visible={visible}
           generating={generating}
           hasLiveParts={hasLiveParts}
@@ -411,22 +429,12 @@ export function ComposerBar({
           rows={1}
           value={draft}
           disabled={disabled}
-          enterKeyHint={
-            typeof window !== "undefined" &&
-            typeof window.matchMedia === "function" &&
-            window.matchMedia("(pointer: coarse)").matches
-              ? "enter"
-              : "send"
-          }
+          enterKeyHint={isCoarsePointerDevice() ? "enter" : "send"}
           onChange={(e) => setDraft(e.target.value)}
           onPaste={handlePaste}
           onKeyDown={(e) => {
-            const isTouchSoftKeyboard =
-              typeof window !== "undefined" &&
-              typeof window.matchMedia === "function" &&
-              window.matchMedia("(pointer: coarse)").matches;
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              if (isTouchSoftKeyboard) return;
+              if (isCoarsePointerDevice()) return;
               e.preventDefault();
               void submit();
             }
@@ -434,9 +442,7 @@ export function ComposerBar({
           placeholder={
             generating
               ? "生成中，输入可排队插话…"
-              : typeof window !== "undefined" &&
-                  typeof window.matchMedia === "function" &&
-                  window.matchMedia("(pointer: coarse)").matches
+              : isCoarsePointerDevice()
                 ? "输入消息…"
                 : "输入消息…（支持粘贴图片）"
           }
@@ -472,30 +478,27 @@ export function ComposerBar({
           <div className="relative flex items-center gap-1.5">
             <button
               type="button"
+              disabled={disabled}
               onClick={() => setModelPopoverOpen((v) => !v)}
               data-model-trigger-mode={
-                !activeModel
-                  ? "unselected-icon"
-                  : hasModelBrandAsset
-                    ? "bare-brand"
-                    : "single-fallback"
+                !activeModel ? "unselected-icon" : hasModelBrandAsset ? "bare-brand" : "single-fallback"
               }
               aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
               title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-              className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors ${
+              className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${
                 !activeModel || hasModelBrandAsset
                   ? "mio-icon-btn text-[var(--mio-text)]"
                   : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
               }`}
             >
               {!activeModel ? (
-                <AppIcons.Model className="h-[22px] w-[22px]" />
+                <AppIcons.Model className="h-mio-icon-xl w-mio-icon-xl" />
               ) : (
                 <ModelBrandIcon
                   wireId={activeModel.wireId}
                   name={activeModel.name}
                   bareFallback
-                  className={hasModelBrandAsset ? "h-[24px] w-[24px]" : "h-[22px] w-[22px]"}
+                  className="h-mio-icon-xl w-mio-icon-xl"
                 />
               )}
             </button>
@@ -517,7 +520,7 @@ export function ComposerBar({
                 disabled={disabled || uploadingCount > 0}
                 onClick={() => void submit()}
                 title="加入排队队列，当前轮结束后自动发送 (Enter)"
-                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+                className="mio-tactile inline-flex h-mio-control-sm cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
               >
                 <AppIcons.Send className="h-3.5 w-3.5" />
                 <span>排队</span>
@@ -531,10 +534,10 @@ export function ComposerBar({
                 onClick={() => void toggleVoiceInput()}
                 aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
                 title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
-                className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
                   recording
                     ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
-                    : "bg-[var(--mio-surface-elevated)]/90 text-[var(--mio-text-muted)]"
+                    : "mio-action-orb text-[var(--mio-text-muted)]"
                 }`}
               >
                 {transcribing ? (
@@ -562,7 +565,7 @@ export function ComposerBar({
                 onClick={() => void onStop()}
                 aria-label="停止"
                 title="停止 (Esc)"
-                className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
+                className="mio-tactile mio-btn-danger-solid inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full"
               >
                 <AppIcons.Stop className="h-mio-icon-md w-mio-icon-md" />
               </button>
@@ -571,17 +574,11 @@ export function ComposerBar({
                 type="button"
                 disabled={disabled || !hasContent || uploadingCount > 0}
                 onClick={() => void submit()}
-                style={{
-                  boxShadow:
-                    disabled || !hasContent || uploadingCount > 0
-                      ? "none"
-                      : "var(--mio-shadow-accent-btn)",
-                }}
-                className="mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)] disabled:cursor-default disabled:opacity-35"
+                className="mio-tactile mio-btn-primary inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full before:hidden disabled:cursor-default disabled:opacity-35 disabled:shadow-none"
                 aria-label="发送"
                 title="发送 (Enter)"
               >
-                <AppIcons.Send className="h-5 w-5" />
+                <AppIcons.Send className="h-mio-icon-lg w-mio-icon-lg" />
               </button>
             )}
           </div>
@@ -594,4 +591,4 @@ export function ComposerBar({
       />
     </div>
   );
-}
+});

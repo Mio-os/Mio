@@ -116,24 +116,33 @@ fun buildSurfaceSpecPack(
     allowGlass: Boolean = true,
 ): SurfaceSpecPack {
     val r = rawRecipe.normalized()
-    if (r.baseKind == SurfaceBaseKind.Monolith) {
-        return buildMonolithSpecPack(r.borderOpacity)
-    }
-    if (r.baseKind == SurfaceBaseKind.LiquidGlass) {
-        return buildLiquidGlassSpecPack(r, allowGlass)
-    }
-    val useGlass = r.baseKind == SurfaceBaseKind.Glass && allowGlass
-    val isSolid = r.baseKind == SurfaceBaseKind.Solid
+    val builder = SPEC_PACK_BUILDERS[r.baseKind] ?: ::buildStandardSurfaceSpecPack
+    return builder(r, allowGlass)
+}
+
+private val SPEC_PACK_BUILDERS: Map<SurfaceBaseKind, (SurfacePackRecipe, Boolean) -> SurfaceSpecPack> = mapOf(
+    SurfaceBaseKind.Solid to ::buildStandardSurfaceSpecPack,
+    SurfaceBaseKind.Grain to ::buildStandardSurfaceSpecPack,
+    SurfaceBaseKind.Glass to ::buildStandardSurfaceSpecPack,
+    SurfaceBaseKind.Monolith to { r, _ -> buildMonolithSpecPack(r.borderOpacity) },
+    SurfaceBaseKind.LiquidGlass to ::buildLiquidGlassSpecPack,
+)
+
+private fun buildStandardSurfaceSpecPack(
+    r: SurfacePackRecipe,
+    allowGlass: Boolean,
+): SurfaceSpecPack {
+    val useGlass = r.baseKind.supportsBlur && allowGlass
+    val useHighBottomBar = !r.baseKind.supportsBlur && !r.baseKind.supportsGrain
     val blockBlur = r.blurPx.coerceAtLeast(4f)
     val composerBlur = (blockBlur * 0.75f).roundToInt().coerceAtLeast(4).toFloat()
     // 玻璃基底的 opacity 代表透光 tintAlpha（出厂 0.6 = GlassTintAlpha），落回实底兜底时保持满不透明防文字穿底
-    val solidFillAlpha = if (r.baseKind == SurfaceBaseKind.Glass) 1f else r.opacity
-    val blendFraction = if (r.baseKind == SurfaceBaseKind.Glass) r.opacity else GlassTintAlpha
-    val fallbackGrainAlpha = when (r.baseKind) {
-        SurfaceBaseKind.Solid -> 0f
-        SurfaceBaseKind.Grain -> r.grainOpacity
-        SurfaceBaseKind.Glass -> DefaultFallbackGrainAlpha
-        SurfaceBaseKind.Monolith, SurfaceBaseKind.LiquidGlass -> 0f
+    val solidFillAlpha = if (r.baseKind.supportsBlur) 1f else r.opacity
+    val blendFraction = if (r.baseKind.supportsBlur) r.opacity else GlassTintAlpha
+    val fallbackGrainAlpha = when {
+        r.baseKind.supportsGrain -> r.grainOpacity
+        r.baseKind.supportsBlur -> DefaultFallbackGrainAlpha
+        else -> 0f
     }
 
     fun contentSlot(tint: ColorSpec, blurDp: Float = blockBlur): SurfaceSpec =
@@ -168,7 +177,7 @@ fun buildSurfaceSpecPack(
                 borderOpacity = r.borderOpacity,
             ),
             SurfaceSlot.BottomBar to bottomBarSpec(
-                useHighContainer = isSolid,
+                useHighContainer = useHighBottomBar,
                 opacity = solidFillAlpha,
                 grainAlpha = fallbackGrainAlpha,
                 borderOpacity = r.borderOpacity,

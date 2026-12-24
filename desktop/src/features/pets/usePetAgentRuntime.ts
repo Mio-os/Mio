@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { getShellCapabilities } from "@/api/capabilities";
+import { getShellCapabilities, hasNodeCapability } from "@/api/capabilities";
+import { showToast } from "@/designsystem";
 import { speakMessageText } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
@@ -83,6 +84,8 @@ export function usePetAgentRuntime() {
     })),
   );
   const client = useNodeStore((s) => s.client);
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const serverInfo = useNodeStore((s) => s.serverInfo);
   const setActivePage = useNavStore((s) => s.setActivePage);
   const shellCaps = getShellCapabilities();
 
@@ -96,7 +99,11 @@ export function usePetAgentRuntime() {
     seq: 0,
   });
 
-  const prevRunningRef = useRef(false);
+  const prevRunScopeRef = useRef<{ nodeId: string; sid: string | null; running: boolean }>({
+    nodeId: activeNodeId,
+    sid: null,
+    running: false,
+  });
   const lastSpokenRef = useRef("");
   const lastLiveReplyTextRef = useRef("");
   const dwellTimerRef = useRef<number | null>(null);
@@ -196,9 +203,13 @@ export function usePetAgentRuntime() {
   }, [liveParts, isActiveSession, chat.messages]);
 
   useEffect(() => {
+    lastSpokenRef.current = "";
+  }, [activeNodeId]);
+
+  useEffect(() => {
     lastLiveReplyTextRef.current = "";
     clearTerminalDwell();
-  }, [targetSid, clearTerminalDwell]);
+  }, [activeNodeId, targetSid, clearTerminalDwell]);
 
   useEffect(() => {
     if (!liveParts || liveParts.length === 0) return;
@@ -208,8 +219,17 @@ export function usePetAgentRuntime() {
 
   // 驱动 6 态情绪信号（含 waiting 待确认态、done/error 滞留保护与可选 TTS 自动播报）
   useEffect(() => {
+    const prevScope = prevRunScopeRef.current;
+    const sameRunScope =
+      Boolean(targetSid) && prevScope.nodeId === activeNodeId && prevScope.sid === targetSid;
+
+    if (!sameRunScope) {
+      lastLiveReplyTextRef.current = "";
+      clearTerminalDwell();
+    }
+
     if (!pet.running) {
-      prevRunningRef.current = false;
+      prevRunScopeRef.current = { nodeId: activeNodeId, sid: targetSid, running: false };
       clearTerminalDwell();
       setSignal((prev) =>
         prev.mood === "idle" && prev.bubbleText === null
@@ -220,7 +240,11 @@ export function usePetAgentRuntime() {
     }
 
     if (pendingApprovalCount > 0 || pendingQuestionCount > 0) {
-      prevRunningRef.current = true;
+      prevRunScopeRef.current = {
+        nodeId: activeNodeId,
+        sid: targetSid,
+        running: Boolean(targetSid),
+      };
       clearTerminalDwell();
       const text =
         pendingApprovalCount > 0
@@ -235,7 +259,7 @@ export function usePetAgentRuntime() {
     }
 
     if (isRunning) {
-      prevRunningRef.current = true;
+      prevRunScopeRef.current = { nodeId: activeNodeId, sid: targetSid, running: true };
       clearTerminalDwell();
       let mood: PetAgentMood = "working";
       let text = isActiveSession ? "回复中…" : "后台会话处理中…";
@@ -260,8 +284,8 @@ export function usePetAgentRuntime() {
       return;
     }
 
-    if (prevRunningRef.current) {
-      prevRunningRef.current = false;
+    if (sameRunScope && prevScope.running) {
+      prevRunScopeRef.current = { nodeId: activeNodeId, sid: targetSid, running: false };
       clearTerminalDwell();
       dwellUntilRef.current = Date.now() + PET_TERMINAL_SIGNAL_DWELL_MS;
       dwellTimerRef.current = window.setTimeout(() => {
@@ -299,16 +323,26 @@ export function usePetAgentRuntime() {
           clickable: true,
           seq: prev.seq + 1,
         }));
-        if (pet.ttsAutoRead && client && summary && summary !== lastSpokenRef.current) {
+        if (
+          pet.ttsAutoRead &&
+          client &&
+          hasNodeCapability(serverInfo, "voice") &&
+          summary &&
+          summary !== lastSpokenRef.current
+        ) {
           lastSpokenRef.current = summary;
-          void speakMessageText(client, summary).catch(() => {});
+          void speakMessageText(client, summary).catch((err) => {
+            console.warn("[PetRuntime] 自动语音播报失败:", err);
+          });
         }
       }
       return;
     }
 
+    prevRunScopeRef.current = { nodeId: activeNodeId, sid: targetSid, running: false };
+
     // 后续 chat.messages 刷新在滞留期内不得将 done/error 信号过早抹回 idle
-    if (dwellUntilRef.current > Date.now()) {
+    if (sameRunScope && dwellUntilRef.current > Date.now()) {
       return;
     }
 
@@ -318,6 +352,9 @@ export function usePetAgentRuntime() {
         : { mood: "idle", bubbleText: null, clickable: false, seq: prev.seq + 1 },
     );
   }, [
+    activeNodeId,
+    targetSid,
+    serverInfo,
     pet.running,
     pet.ttsAutoRead,
     isRunning,
@@ -414,7 +451,9 @@ export function usePetAgentRuntime() {
         }
         unlisteners.push(...pairs);
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn("[PetRuntime] 注册悬浮窗事件监听失败:", err);
+      });
     return () => {
       disposed = true;
       for (const fn of unlisteners) fn();
@@ -444,9 +483,13 @@ export function usePetAgentRuntime() {
           if (targetSid !== chat.activeSessionId) {
             await chat.selectSession(client, targetSid);
             if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
+            if (useChatStore.getState().activeSessionId !== targetSid) {
+              return useChatStore.getState().bannerError || "切换绑定会话失败";
+            }
           }
-          await chat.sendMessage(client, text);
-          return null;
+          const ok = await chat.sendMessage(client, text);
+          if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
+          return ok ? null : (useChatStore.getState().bannerError || "发送任务失败");
         }
         if (pet.bindKind === "assistant" && pet.bindId) {
           const created = await client.createSession(
@@ -458,11 +501,16 @@ export function usePetAgentRuntime() {
           if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
           await chat.selectSession(client, created.id);
           if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
-          await chat.sendMessage(client, text);
-          return null;
+          if (useChatStore.getState().activeSessionId !== created.id) {
+            return useChatStore.getState().bannerError || "打开新建会话失败";
+          }
+          const ok = await chat.sendMessage(client, text);
+          if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
+          return ok ? null : (useChatStore.getState().bannerError || "发送任务失败");
         }
-        await chat.sendMessage(client, text);
-        return null;
+        const ok = await chat.sendMessage(client, text);
+        if (useNodeStore.getState().client !== client) return "节点已切换，请重试";
+        return ok ? null : (useChatStore.getState().bannerError || "发送任务失败");
       } catch (err) {
         return err instanceof Error ? err.message : String(err);
       }
@@ -472,10 +520,9 @@ export function usePetAgentRuntime() {
 
   const stopBoundTask = useCallback(async () => {
     if (!client || !targetSid) return;
-    try {
-      await client.stopSession(targetSid);
-    } catch {
-      // 忽略已结束任务
+    const ok = await useChatStore.getState().stopSession(client, targetSid);
+    if (!ok && useNodeStore.getState().client === client) {
+      showToast(useChatStore.getState().bannerError || "停止任务失败", "error");
     }
   }, [client, targetSid]);
 

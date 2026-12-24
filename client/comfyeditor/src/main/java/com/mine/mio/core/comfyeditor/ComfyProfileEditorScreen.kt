@@ -155,11 +155,19 @@ private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, vid
         onDismissRequest = { if (!running) onDismiss() },
         title = { Text("测试当前配置") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            ) {
                 if (doc.parameters.any { it.key == "prompt" && it.type == "string" }) {
                     EditorTextField(label = "提示词", value = prompt, onValueChange = { prompt = it })
                 }
-                ComfyArguments(doc, fields) { k, v -> fields = fields + (k to v) }
+                ComfyArguments(
+                    graph = doc,
+                    values = fields,
+                    update = { k, v -> fields = fields + (k to v) },
+                    inlineChoiceExpand = true,
+                )
                 if (message.isNotEmpty()) Text(message)
             }
         },

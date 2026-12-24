@@ -179,7 +179,7 @@ private fun EditorBlocks(
     )
     var focusRequest by remember(doc) { mutableStateOf<BlockFocusRequest?>(null) }
     var focusSeq by remember(doc) { mutableIntStateOf(0) }
-    LaunchedEffect(focusRequest?.id) {
+    LaunchedEffect(doc, focusRequest?.id) {
         val req = focusRequest ?: return@LaunchedEffect
         val count = doc.blockCount
         if (count <= 0) return@LaunchedEffect

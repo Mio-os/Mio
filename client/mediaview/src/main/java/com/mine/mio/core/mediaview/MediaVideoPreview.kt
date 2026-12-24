@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mine.mio.core.designsystem.theme.mioShapes
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -52,7 +52,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.mine.mio.core.designsystem.component.AppDialogSurface
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +76,7 @@ private const val ProgressTickMs = 200L
 @OptIn(UnstableApi::class)
 @Composable
 fun MediaVideoPreview(file: File, close: () -> Unit) {
+    if (!LocalNavForeground.current) return
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var failed by remember(file.path) { mutableStateOf(false) }
@@ -139,7 +142,7 @@ fun MediaVideoPreview(file: File, close: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Dimens.pageSideInset),
-            shape = RoundedCornerShape(VideoDialogCorner),
+            shape = MaterialTheme.mioShapes.shapeFor(VideoDialogCorner),
         ) {
             Column(
                 modifier = Modifier.padding(Dimens.spacingM),
@@ -191,13 +194,13 @@ private fun VideoViewport(
             .fillMaxWidth()
             .heightIn(max = VideoMaxHeight)
             .aspectRatio(aspectRatio, matchHeightConstraintsFirst = false)
-            .clip(RoundedCornerShape(VideoSurfaceCorner))
-            .background(Color.Black)
+            .clip(MaterialTheme.mioShapes.shapeFor(VideoSurfaceCorner))
+            .background(MaterialTheme.colorScheme.scrim)
             .clickable(enabled = !failed, onClick = onTogglePlay),
         contentAlignment = Alignment.Center,
     ) {
         if (failed) {
-            Text("无法播放本地视频", color = Color.White)
+            Text("无法播放本地视频", color = MaterialTheme.extendColors.onScrim)
         } else {
             PlayerSurface(
                 player = player,

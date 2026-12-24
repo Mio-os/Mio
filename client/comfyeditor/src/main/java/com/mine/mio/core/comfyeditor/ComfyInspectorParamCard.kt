@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +33,7 @@ import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -161,7 +161,7 @@ private fun ParamCardHeader(
         val active = exposedKey != null || expanded
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(ExposePillCorner))
+                .clip(MaterialTheme.mioShapes.shapeFor(ExposePillCorner))
                 .background(if (active) colors.primaryContainer else colors.surfaceContainerHighest)
                 .clickable(role = Role.Button, onClick = onToggleExpose)
                 .padding(horizontal = ParamExposePadH, vertical = MaterialTheme.mioSpacing.xs),
@@ -193,6 +193,7 @@ private fun ParamValueEditor(
             label = label,
             value = raw,
             choices = choices,
+            inlineExpand = true,
             onSelect = { change(doc.setInput(nodeId, fieldName, JsonPrimitive(it))) },
         )
         value.booleanOrNull != null -> Row(

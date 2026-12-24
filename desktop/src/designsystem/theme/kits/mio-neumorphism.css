@@ -77,6 +77,15 @@
 
   /* 母板基础语义引脚 */
   --mio-hairline: var(--mio-neu-etch-dark);
+  --mio-group-etch-dark: var(--mio-neu-etch-dark);
+  --mio-group-etch-light: var(--mio-neu-etch-light);
+  --mio-shell-header-border: var(--mio-border-strong) solid transparent;
+  --mio-shell-header-border-image: linear-gradient(
+      to bottom,
+      var(--mio-neu-etch-dark) 50%,
+      var(--mio-neu-etch-light) 50%
+    )
+    0 0 1 0;
   --mio-field-bg: var(--mio-neu-base);
   --mio-field-bg-hover: var(--mio-neu-base);
   --mio-segment-track: var(--mio-neu-base);
@@ -84,6 +93,15 @@
   --mio-switch-thumb: var(--mio-neu-base);
   --mio-nav-active-bg: var(--mio-neu-base);
   --mio-nav-active-border: transparent;
+  --mio-nav-parent-active-bg: var(--mio-neu-base);
+  --mio-nav-parent-active-fg: var(--mio-accent);
+  --mio-nav-parent-active-border: transparent;
+  --mio-shadow-nav-parent: var(--mio-neu-shadow-sm);
+  --mio-shadow-nav-child: var(--mio-neu-shadow-sm);
+  --mio-action-orb-bg: var(--mio-neu-base);
+  --mio-action-orb-bg-image: var(--mio-neu-bevel-raised);
+  --mio-action-orb-border: transparent;
+  --mio-action-orb-shadow: var(--mio-neu-shadow-sm);
   --mio-shadow-control: var(--mio-neu-shadow-sm);
   --mio-shadow-icon: var(--mio-neu-shadow-sm);
   --mio-shadow-switch-track: var(--mio-neu-shadow-inset-sm);
@@ -168,78 +186,4 @@
 
   --mio-badge-neutral-bg: var(--mio-neu-base);
   --mio-badge-neutral-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-/* ─── 纯新拟态基础原语（供外壳与外观预览复用，零硬编码像素/色值泄漏） ─── */
-
-.mio-neu-dot {
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  border-radius: 9999px;
-  background-color: var(--mio-accent);
-  flex-shrink: 0;
-}
-
-.mio-neu-well {
-  background-color: var(--mio-neu-base);
-  border: 1px solid transparent;
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-.mio-neu-ctrl {
-  background-color: var(--mio-neu-base);
-  background-image: var(--mio-neu-bevel-raised);
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
-  background-origin: border-box;
-  background-clip: padding-box, border-box;
-  border: 1px solid transparent;
-  box-shadow: var(--mio-neu-shadow-sm);
-  transition:
-    transform var(--mio-press-duration) var(--mio-ease-out),
-    box-shadow var(--mio-press-duration) var(--mio-ease-out),
-    color 140ms ease;
-}
-
-.mio-neu-ctrl:active:not(:disabled) {
-  transform: scale(var(--mio-press-scale));
-  background-image: none;
-  box-shadow: var(--mio-neu-shadow-inset-sm);
-}
-
-.mio-neu-header-bar {
-  background-color: var(--mio-neu-base);
-  border-bottom: 2px solid transparent;
-  border-image: linear-gradient(
-      to bottom,
-      var(--mio-neu-etch-dark) 50%,
-      var(--mio-neu-etch-light) 50%
-    )
-    0 0 1 0;
-}
-
-/* ─── 整壳凸卡 + 2px 双线物理蚀刻凹缝（清零 Tailwind v4 divide-y 底边防双线叠影，零伪元素/零 position 污染） ─── */
-
-:root[data-group-card="single_etched"] .mio-group-divided > :not(:last-child) {
-  border-bottom: 0;
-}
-
-:root[data-group-card="single_etched"] .mio-group-divided > * + * {
-  border-top: 2px solid transparent;
-  border-image: linear-gradient(
-      to bottom,
-      var(--mio-neu-etch-dark) 50%,
-      var(--mio-neu-etch-light) 50%
-    )
-    1 0 0 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mio-neu-ctrl {
-    transition-duration: 0.01ms !important;
-  }
-  .mio-neu-ctrl:active:not(:disabled) {
-    transform: none;
-  }
 }

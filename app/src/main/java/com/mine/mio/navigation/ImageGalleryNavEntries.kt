@@ -19,12 +19,12 @@ internal fun EntryProviderScope<NavKey>.imageGalleryEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
 ) {
-    entry<ImageGalleryRoute> {
+    entry<ImageGalleryRoute> { key ->
         SharedTransitionBridge {
             ImageGalleryScreen(
-                onBack = { backStack.removeLastOrNull() },
+                onBack = { backStack.popIfTop(key) },
                 onImageClick = { snapshot ->
-                    if (backStack.lastOrNull() == ImageGalleryRoute) {
+                    if (backStack.lastOrNull() == key) {
                         slots.galleryImage.value = snapshot
                         backStack.add(GalleryImagePreviewRoute(snapshot.reference))
                     }
@@ -47,7 +47,7 @@ internal fun EntryProviderScope<NavKey>.imageGalleryEntries(
             GalleryImagePreviewScreen(
                 reference = route.reference,
                 snapshot = snapshot,
-                onBack = { if (backStack.lastOrNull() == route) backStack.removeLastOrNull() },
+                onBack = { backStack.popIfTop(route) },
             )
         }
     }

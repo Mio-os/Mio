@@ -349,6 +349,7 @@
     <string name="drawer_workspace_new_folder">新建文件夹</string>
     <string name="drawer_workspace_new_folder_hint">文件夹名称</string>
     <string name="drawer_workspace_rename">重命名</string>
+    <string name="drawer_workspace_more">更多操作</string>
     <string name="drawer_workspace_avatar_title">更改头像</string>
     <string name="drawer_workspace_avatar_gallery">相册选择</string>
     <string name="drawer_workspace_avatar_url">图片链接</string>

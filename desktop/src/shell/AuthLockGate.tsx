@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { setTransportUnauthorizedListener } from "@/api/httpTransport";
-import { AppIcons, Button, Checkbox, Surface, TextInput } from "@/designsystem";
+import { AppIcons, Button, Checkbox, ImageWithFallback, Surface, TextInput } from "@/designsystem";
 import { useCreationStore } from "@/features/creation/creationStore";
 import {
   DefaultUserPortraitAvatar,
@@ -56,7 +56,6 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
   const [localError, setLocalError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
-  const [avatarFailed, setAvatarFailed] = useState(false);
   const [shaking, setShaking] = useState(false);
   const [clockLabel, setClockLabel] = useState(() => formatLockClock(new Date()));
 
@@ -161,10 +160,6 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
     return () => window.clearTimeout(timer);
   }, [shaking]);
 
-  useEffect(() => {
-    setAvatarFailed(false);
-  }, [status?.avatarUrl]);
-
   if (phase === "bypass" || phase === "authenticated") {
     return <>{children}</>;
   }
@@ -179,7 +174,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
 
   const displayName = status?.displayName || "Mio";
   const nodeName = status?.nodeName || "Mio Server";
-  const avatarSrc = status?.hasAvatar && status.avatarUrl && !avatarFailed ? status.avatarUrl : null;
+  const avatarSrc = status?.hasAvatar && status.avatarUrl ? status.avatarUrl : null;
   const lockedOut = retryAfterSeconds > 0;
   const activeError = localError || error;
 
@@ -361,17 +356,13 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
             className="mio-lock-capsule"
           >
             <div className="mio-lock-avatar-window">
-              {avatarSrc ? (
-                <img
-                  src={avatarSrc}
-                  alt={displayName}
-                  draggable={false}
-                  onError={() => setAvatarFailed(true)}
-                  className="h-full w-full select-none object-cover"
-                />
-              ) : (
-                <DefaultUserPortraitAvatar />
-              )}
+              <ImageWithFallback
+                src={avatarSrc}
+                alt={displayName}
+                draggable={false}
+                className="h-full w-full select-none object-cover"
+                fallback={<DefaultUserPortraitAvatar />}
+              />
             </div>
 
             <div className="mt-5 flex w-full flex-1 flex-col items-center px-2 text-center">
@@ -451,11 +442,12 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-3">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
-                      {avatarSrc ? (
-                        <img src={avatarSrc} alt={displayName} className="h-full w-full object-cover" />
-                      ) : (
-                        <DefaultUserPortraitAvatar />
-                      )}
+                      <ImageWithFallback
+                        src={avatarSrc}
+                        alt={displayName}
+                        className="h-full w-full object-cover"
+                        fallback={<DefaultUserPortraitAvatar />}
+                      />
                     </div>
                     <div className="min-w-0">
                       <h2 id="mio-login-title" className="truncate text-mio-lg font-semibold text-[var(--mio-text)]">

@@ -27,7 +27,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.designsystem.theme.mioControls
@@ -43,6 +45,7 @@ internal fun RichContentActivationLayer(
 ) {
     val activation by host.activation.collectAsStateWithLifecycle()
     val live by host.activationLiveState.collectAsStateWithLifecycle()
+    if (!LocalNavForeground.current) return
     val act = activation ?: return
     Dialog(
         onDismissRequest = host::activationBack, // 手势返回 = 页内回退；无历史吞掉（退出只认左上钮）
@@ -132,7 +135,7 @@ private fun FloatingChip(
         contentDescription = contentDescription,
         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
         modifier = modifier
-            .size(MaterialTheme.mioControls.heightLg)
+            .size(Dimens.touchTargetMin)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.background.copy(alpha = CHIP_MASK_ALPHA))
             .clickable(onClick = onClick)

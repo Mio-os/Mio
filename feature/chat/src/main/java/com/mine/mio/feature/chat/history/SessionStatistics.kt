@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -159,7 +159,7 @@ private fun buildSessionSummary(page: HistoryPage): SessionStatsSummary {
 
 @Composable
 private fun SessionTokenHeroCard(summary: SessionStatsSummary) {
-    val shape = RoundedCornerShape(HeroCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(HeroCorner)
     val startArgb = MaterialTheme.colorScheme.primaryContainer
         .copy(alpha = 0.50f)
         .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
@@ -241,7 +241,7 @@ internal fun MetricStripCard(
     modifier: Modifier = Modifier,
     thirdDanger: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(CardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(CardCorner)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -328,7 +328,7 @@ private fun SessionDetailCard(summary: SessionStatsSummary) {
     }
     if (modelMs + toolMs + waitMs == 0L && rows.isEmpty()) return
 
-    val shape = RoundedCornerShape(CardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(CardCorner)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -402,7 +402,7 @@ private fun TimeBreakdownBar(modelMs: Long, toolMs: Long, waitMs: Long) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(BreakdownBarHeight)
-                .clip(RoundedCornerShape(BreakdownBarHeight)),
+                .clip(CircleShape),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
         ) {
             if (modelMs > 0L) Box(Modifier.weight(modelMs / total).fillMaxHeight().background(modelColor))

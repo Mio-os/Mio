@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createApiToken, revokeApiToken, type ApiTokenItem } from "@/api/webAuth";
 import {
   AppIcons,
@@ -39,13 +39,22 @@ export function SecurityTokensCard({
   const [error, setError] = useState<string | null>(null);
   const [revealedToken, setRevealedToken] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState<ApiTokenItem | null>(null);
+  const mountedRef = useRef(true);
+  const opEpochRef = useRef(0);
 
   useEffect(() => {
+    mountedRef.current = true;
+    opEpochRef.current += 1;
     setName("");
     setCurrentPassword("");
+    setCreating(false);
     setError(null);
     setRevealedToken(null);
     setConfirmRevoke(null);
+    return () => {
+      mountedRef.current = false;
+      opEpochRef.current += 1;
+    };
   }, [baseUrl, adminSessionToken]);
 
   async function handleCopyToken(token: string) {
@@ -60,6 +69,8 @@ export function SecurityTokensCard({
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     if (!name.trim() || !currentPassword) return;
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setError(null);
     setCreating(true);
     try {
@@ -68,27 +79,35 @@ export function SecurityTokensCard({
         baseUrl,
         adminSessionToken,
       );
+      if (!isLive()) return;
       setRevealedToken(created.token);
       setName("");
       setCurrentPassword("");
       showToast("已签发新设备令牌，请立即复制妥善保存", "success");
       await onRefresh();
     } catch (err) {
+      if (!isLive()) return;
       if (await onAuthError?.(err, false)) return;
+      if (!isLive()) return;
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setCreating(false);
+      if (isLive()) setCreating(false);
     }
   }
 
   async function handleRevoke(item: ApiTokenItem) {
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setConfirmRevoke(null);
     try {
       await revokeApiToken(item.id, baseUrl, adminSessionToken);
+      if (!isLive()) return;
       showToast(`已吊销令牌「${item.name}」`, "success");
       await onRefresh();
     } catch (err) {
+      if (!isLive()) return;
       if (await onAuthError?.(err, true)) return;
+      if (!isLive()) return;
       showToast(err instanceof Error ? err.message : "吊销失败", "error");
     }
   }

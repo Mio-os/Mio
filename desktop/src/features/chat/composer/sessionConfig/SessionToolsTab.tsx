@@ -3,6 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import type { ToolCatalogItem } from "@/api/configTypes";
 import {
   AppIcons,
+  Badge,
   CardGroup,
   EmptyState,
   ListRow,
@@ -44,12 +45,12 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
     activeClientRef.current = client;
   }, [client]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
-    },
-    [],
-  );
+    };
+  }, []);
 
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const enabledGroups = effectiveCfg.localTools ?? [];
@@ -170,9 +171,9 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
                 }
                 title={meta.name}
                 badge={
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+                  <Badge tone="neutral">
                     {tools.length > 0 ? `${tools.length} 项` : "未就绪"}
-                  </span>
+                  </Badge>
                 }
                 subtitle={meta.subtitle}
                 trailing={

@@ -1,8 +1,10 @@
+import type { ChatMessagePart } from "@/api/types";
 import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
 import { useUserAvatarUrl } from "@/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
+  findActiveSession,
   resolveBannerRetryMessageId,
   resolveEffectivePermission,
   resolveEffectiveSessionConfig,
@@ -111,6 +113,52 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
     setSendSignal((n) => n + 1);
     void useChatStore.getState().sendMessage(clientRef.current, actionText);
   }, []);
+  const handleSelectModel = useCallback((id: string) => {
+    void useChatStore.getState().selectModel(clientRef.current, id);
+  }, []);
+  const handleSendMessage = useCallback((text: string, extraParts?: ChatMessagePart[]) => {
+    setSendSignal((n) => n + 1);
+    return useChatStore.getState().sendMessage(clientRef.current, text, extraParts);
+  }, []);
+  const handleEnqueueMessage = useCallback(
+    (parts: ChatMessagePart[]) => useChatStore.getState().enqueueMessage(clientRef.current, parts),
+    [],
+  );
+  const handleStopAndSendPending = useCallback((pid: string) => {
+    setSendSignal((n) => n + 1);
+    return useChatStore.getState().stopAndSendPending(clientRef.current, pid);
+  }, []);
+  const handlePromotePending = useCallback(
+    (pid: string) => useChatStore.getState().promotePending(clientRef.current, pid),
+    [],
+  );
+  const handleDeletePending = useCallback(
+    (pid: string) => useChatStore.getState().deletePending(clientRef.current, pid),
+    [],
+  );
+  const handleStopCurrent = useCallback(
+    () => useChatStore.getState().stopCurrent(clientRef.current),
+    [],
+  );
+  const handleResolveApproval = useCallback(
+    (reqId: string, allow: boolean, pattern?: string | null) =>
+      useChatStore.getState().resolveApproval(clientRef.current, reqId, allow, pattern),
+    [],
+  );
+  const handleAnswerQuestion = useCallback(
+    (qId: string, ans: string) =>
+      useChatStore.getState().answerQuestion(clientRef.current, qId, ans),
+    [],
+  );
+
+  const handleOpenSubagent = useCallback(
+    (sid: string) => {
+      const meta = useChatStore.getState().activeSubagents.find((x) => x.id === sid) ?? null;
+      setViewMode("chat");
+      void useChatStore.getState().selectSession(clientRef.current, sid, meta);
+    },
+    [setViewMode],
+  );
 
   const activeModel = chat.models.find((m) => m.id === chat.selectedModelId) ?? null;
   const isGeneratingCurrent = Boolean(
@@ -118,7 +166,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       ? chat.generatingSessions[chat.activeSessionId]
       : chat.generatingSessions["__new__"],
   );
-  const [userProfile, setUserProfile] = useState(() => readCachedUserProfile());
+  const [userProfile, setUserProfile] = useState(() => readCachedUserProfile(activeNodeId));
   const userAvatarUrl = useUserAvatarUrl(
     client,
     activeNodeId,
@@ -131,15 +179,30 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   );
 
   useEffect(() => {
+    setUserProfile(readCachedUserProfile(activeNodeId));
+    const onProfileUpdated = (ev: Event) => {
+      const detail = (
+        ev as CustomEvent<{
+          name: string;
+          persona: string;
+          hasAvatar?: boolean;
+          avatarVersion?: string;
+        }>
+      ).detail;
+      if (detail) setUserProfile(detail);
+    };
+    window.addEventListener("mio:user-profile-updated", onProfileUpdated);
     if (!client) {
-      setUserProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
-      return;
+      return () => {
+        window.removeEventListener("mio:user-profile-updated", onProfileUpdated);
+      };
     }
+    const capturedNodeId = activeNodeId;
     let cancelled = false;
     client
       .getUserProfile()
       .then((p) => {
-        if (cancelled) return;
+        if (cancelled || useNodeStore.getState().activeNodeId !== capturedNodeId) return;
         setUserProfile({
           name: p.name?.trim() || "Mio 用户",
           persona: p.persona ?? "",
@@ -148,20 +211,15 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         });
       })
       .catch(() => {
-        if (!cancelled) {
-          setUserProfile({ name: "Mio 用户", persona: "", hasAvatar: false, avatarVersion: "" });
+        if (!cancelled && useNodeStore.getState().activeNodeId === capturedNodeId) {
+          setUserProfile(readCachedUserProfile(capturedNodeId));
         }
       });
-    const onProfileUpdated = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ name: string; persona: string; hasAvatar?: boolean; avatarVersion?: string }>).detail;
-      if (detail) setUserProfile(detail);
-    };
-    window.addEventListener("mio:user-profile-updated", onProfileUpdated);
     return () => {
       cancelled = true;
       window.removeEventListener("mio:user-profile-updated", onProfileUpdated);
     };
-  }, [client, profileRev]);
+  }, [client, activeNodeId, profileRev]);
 
   const subagentTitleMap = useMemo(() => {
     const map: Record<string, string> = {};
@@ -171,9 +229,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
     return map;
   }, [chat.activeSubagents]);
 
-  const activeMainSession = chat.activeSessionId
-    ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
-    : null;
+  const activeSession = findActiveSession(chat);
   const effectiveSessionConfig = useMemo(
     () =>
       resolveEffectiveSessionConfig({
@@ -197,23 +253,23 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
       chat.draftConfigByWorkspace,
     ],
   );
-  const activeAssistantId = activeMainSession
-    ? (activeMainSession.assistantId || null)
+  const activeAssistantId = activeSession
+    ? (activeSession.assistantId || null)
     : (effectiveSessionConfig.defaultAssistantId || null);
   const displayRegexScripts = useDisplayRegexScripts({
     effectiveConfig: effectiveSessionConfig,
     assistantId: activeAssistantId,
   });
   const activeWorkspaceId =
-    activeMainSession?.config?.workspaceId || chat.activeWorkspaceId || null;
+    activeSession?.config?.workspaceId || effectiveSessionConfig.workspaceId || chat.activeWorkspaceId || null;
   const boundAssistantName = useMemo(() => {
     if (!activeAssistantId) return undefined;
     return chat.assistants.find((a) => a.id === activeAssistantId)?.name || undefined;
   }, [activeAssistantId, chat.assistants]);
   const activeSubagentBanner =
     chat.viewedSubagent ??
-    (activeMainSession && (activeMainSession.sessionType === "SUBAGENT" || activeMainSession.parentSessionId)
-      ? activeMainSession
+    (activeSession && (activeSession.sessionType === "SUBAGENT" || activeSession.parentSessionId)
+      ? activeSession
       : null);
 
   const bannerRetryTargetId = useMemo(
@@ -254,7 +310,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
               slot="float"
               opaque
               role="alert"
-              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-mio-lg border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2 text-mio-sm text-[var(--mio-danger)]"
+              className="mx-auto flex w-full max-w-[var(--mio-chat-column)] items-center justify-between gap-2 rounded-mio-lg border-[var(--mio-danger)]/40 px-3.5 py-2 text-mio-sm text-[var(--mio-danger)]"
             >
               <span className="min-w-0 flex-1 truncate" title={chat.bannerError}>
                 {chat.bannerError}
@@ -377,23 +433,15 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           todos={chat.todos}
           pendingQueue={chat.pendingQueue}
           onHeightChange={setComposerHeight}
-          onSelectModel={(id) => void useChatStore.getState().selectModel(client, id)}
-          onSend={(text, extraParts) => {
-            setSendSignal((n) => n + 1);
-            return useChatStore.getState().sendMessage(client, text, extraParts);
-          }}
-          onEnqueue={(parts) => useChatStore.getState().enqueueMessage(client, parts)}
-          onStopAndSendPending={(pid) => {
-            setSendSignal((n) => n + 1);
-            return useChatStore.getState().stopAndSendPending(client, pid);
-          }}
-          onPromotePending={(pid) => useChatStore.getState().promotePending(client, pid)}
-          onDeletePending={(pid) => useChatStore.getState().deletePending(client, pid)}
-          onStop={() => useChatStore.getState().stopCurrent(client)}
-          onResolveApproval={(reqId, allow, pattern) =>
-            useChatStore.getState().resolveApproval(client, reqId, allow, pattern)
-          }
-          onAnswerQuestion={(qId, ans) => useChatStore.getState().answerQuestion(client, qId, ans)}
+          onSelectModel={handleSelectModel}
+          onSend={handleSendMessage}
+          onEnqueue={handleEnqueueMessage}
+          onStopAndSendPending={handleStopAndSendPending}
+          onPromotePending={handlePromotePending}
+          onDeletePending={handleDeletePending}
+          onStop={handleStopCurrent}
+          onResolveApproval={handleResolveApproval}
+          onAnswerQuestion={handleAnswerQuestion}
         />
       </div>
 
@@ -405,15 +453,11 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
           <SessionObserverView
             sessionId={chat.activeSessionId}
             messages={chat.messages}
-            liveReply={chat.liveReply}
+            liveReply={observerActive ? chat.liveReply : null}
             activeModel={activeModel}
             permissionMode={resolveEffectivePermission(chat)}
             visible={visible && observerActive}
-            onOpenSubagent={(sid) => {
-              const meta = chat.activeSubagents.find((x) => x.id === sid) ?? null;
-              setViewMode("chat");
-              void useChatStore.getState().selectSession(client, sid, meta);
-            }}
+            onOpenSubagent={handleOpenSubagent}
           />
         </div>
       )}

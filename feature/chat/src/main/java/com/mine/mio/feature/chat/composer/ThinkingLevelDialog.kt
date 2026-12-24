@@ -1,11 +1,14 @@
 package com.mine.mio.feature.chat.composer
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import com.mine.mio.core.designsystem.theme.Dimens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -16,6 +19,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.ThinkingLevelSlider
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.R
@@ -26,7 +30,7 @@ private val thinkingCardPadding = 24.dp
 
 // 思考档位弹窗（旧样式恢复）：居中卡 + 公共 ThinkingLevelSlider，档名/选中位来自当前模型，
 // 点档即写回模型，不关窗可连续调，点「完成」收起。模型 chip 两叉与配置菜单「思考」行共用。
-// 壳 = FocuslessScrimDialog（不抢窗口焦点：键盘在场不收）；返回键由宿主 BackHandler 兜（chip/配置盒开着即先关）。
+// 壳 = FocuslessScrimDialog（不抢窗口焦点：键盘在场不收）；无焦点弹窗自带前台受控 BackHandler 拦截返回键。
 @Composable
 internal fun ThinkingLevelDialog(
     labels: List<String>,
@@ -34,9 +38,15 @@ internal fun ThinkingLevelDialog(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        BackHandler(enabled = LocalNavForeground.current, onBack = onDismiss)
+    }
     FocuslessScrimDialog(onDismiss = onDismiss) {
         AppDialogSurface(
-            modifier = Modifier.width(thinkingCardWidth),
+            modifier = Modifier
+                .padding(horizontal = Dimens.pageSideInset)
+                .widthIn(max = thinkingCardWidth)
+                .fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(thinkingCardPadding)) {
                 Text(

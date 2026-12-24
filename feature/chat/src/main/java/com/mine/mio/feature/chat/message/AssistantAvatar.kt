@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 涌动旋转周期：3 秒一圈匀速
@@ -30,25 +32,29 @@ private val PreviewAvatarSize = 32.dp
 @Composable
 internal fun Modifier.rotatingAvatarOutline(): Modifier {
     val cookie = MaterialShapes.Cookie6Sided.toShape()
-    val transition = rememberInfiniteTransition(label = "avatarSurge")
-    val rotateAngle = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = SurgeRotationMillis, easing = LinearEasing),
-        ),
-        label = "avatarSurgeAngle",
-    )
+    val animate = !LocalReducedMotion.current && LocalNavForeground.current
+    val rotateAngle = if (animate) {
+        val transition = rememberInfiniteTransition(label = "avatarSurge")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = SurgeRotationMillis, easing = LinearEasing),
+            ),
+            label = "avatarSurgeAngle",
+        )
+    } else {
+        null
+    }
     return drawWithCache {
         val outline = cookie.createOutline(size, layoutDirection, this)
         val path = Path().apply { addOutline(outline) }
         onDrawWithContent {
-            val angle = rotateAngle.value
+            val angle = rotateAngle?.value ?: 0f
             withTransform({
-                rotate(angle)
+                if (angle != 0f) rotate(angle)
                 clipPath(path)
-                // 裁剪区已旋转，恢复内容坐标后再绘制头像。
-                rotate(-angle)
+                if (angle != 0f) rotate(-angle)
             }) { this@onDrawWithContent.drawContent() }
         }
     }

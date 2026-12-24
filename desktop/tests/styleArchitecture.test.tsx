@@ -21,7 +21,7 @@ import { ModelEditorPanel } from "@/features/provider/ModelEditorPanel";
 import { PreferenceGeneralLayoutPanel } from "@/features/settings/PreferenceOtherPanels";
 import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
 import { ShellFrameHost } from "@/shell/ShellFrameHost";
-import { usePreferencesStore } from "@/store/preferencesStore";
+import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
 describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePack × 色彩）", () => {
@@ -368,5 +368,39 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     const el = container.firstElementChild;
     expect(el?.className).toContain("mio-slot-card");
     expect(el?.className).toContain("mio-no-backdrop");
+  });
+
+  it("useEffectiveBackground 在 suspendsWallpaper=true 时统一收口回落 default 画布且保留持久化偏好", () => {
+    function Probe() {
+      const bg = useEffectiveBackground();
+      return (
+        <div
+          data-testid="effective-bg-probe"
+          data-mode={bg.bgMode}
+          data-url={bg.activeImageUrl}
+        />
+      );
+    }
+
+    usePreferencesStore.getState().update("bgMode", "image");
+    usePreferencesStore.getState().update("bgImageUrl", "https://example.com/wall.webp");
+    useThemeStore.getState().setStyleKitId("mio_liquid_glass");
+
+    const view = render(<Probe />);
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-mode")).toBe("image");
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-url")).toBe(
+      "https://example.com/wall.webp",
+    );
+
+    useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    view.rerender(<Probe />);
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-mode")).toBe("default");
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-url")).toBe("");
+    expect(usePreferencesStore.getState().bgMode).toBe("image");
+    expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/wall.webp");
+
+    useThemeStore.getState().setStyleKitId("mio_fluid");
+    usePreferencesStore.getState().resetDefaults();
+    view.unmount();
   });
 });

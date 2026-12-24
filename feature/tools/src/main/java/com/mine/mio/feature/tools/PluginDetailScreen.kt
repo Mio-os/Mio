@@ -48,6 +48,7 @@ fun PluginDetailScreen(
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val runtimeStatuses by viewModel.runtimeStatuses.collectAsStateWithLifecycle()
     val daemonState by viewModel.daemonState.collectAsStateWithLifecycle()
+    val isLocalAndroidNode by viewModel.isLocalAndroidNode.collectAsStateWithLifecycle()
     val snackbar = rememberAppSnackbarState()
     val plugin = plugins.firstOrNull { it.manifest.id == pluginId }
 
@@ -71,6 +72,7 @@ fun PluginDetailScreen(
             sessions = sessions,
             runtimeStatus = runtimeStatuses[p.manifest.id],
             daemonState = daemonState,
+            showLocalDaemonControls = isLocalAndroidNode,
             onDescriptionChange = viewModel::onDescriptionChange,
             onSettingChange = { key, value, immediate ->
                 viewModel.onSettingChange(p.manifest.id, key, value, immediate)
@@ -98,6 +100,7 @@ private fun PluginDetailBody(
     onUiEnabledChange: (Boolean) -> Unit,
     onOpenUi: () -> Unit,
     onOpenPermissions: (() -> Unit)?,
+    showLocalDaemonControls: Boolean = true,
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
@@ -108,8 +111,9 @@ private fun PluginDetailBody(
             hasRuntime = plugin.manifest.runtime != null,
             status = runtimeStatus,
             daemonState = daemonState,
+            showLocalDaemonControls = showLocalDaemonControls,
             onEnabledChange = onEnabledChange,
-            onOpenPermissions = onOpenPermissions,
+            onOpenPermissions = if (showLocalDaemonControls) onOpenPermissions else null,
         )
         plugin.manifest.ui?.let { uiSpec ->
             PluginUiSection(

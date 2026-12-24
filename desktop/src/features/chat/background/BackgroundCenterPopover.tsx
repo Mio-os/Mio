@@ -5,6 +5,8 @@ import type { WorkspaceCheckpoint } from "@/api/runtimeTypes";
 import type { ChatSession } from "@/api/types";
 import {
   AppIcons,
+  Badge,
+  Button,
   ConfirmDialog,
   EmptyState,
   IconButton,
@@ -195,15 +197,13 @@ export function BackgroundCenterPopover({
   async function handleStopSubagent(subId: string) {
     const run = scope.begin();
     if (!run) return;
-    try {
-      await run.client.stopSession(subId);
-      if (!run.isCurrent()) return;
-      await refresh();
-    } catch (err) {
-      run.apply(() =>
-        setLoadError(`停止子代理失败：${err instanceof Error ? err.message : String(err)}`),
-      );
+    const ok = await useChatStore.getState().stopSession(run.client, subId);
+    if (!run.isCurrent()) return;
+    if (!ok) {
+      setLoadError(useChatStore.getState().bannerError || "停止子代理失败");
+      return;
     }
+    await refresh();
   }
 
   async function handleCancelJob(jobId: string) {
@@ -306,9 +306,9 @@ export function BackgroundCenterPopover({
           <div className="flex items-center gap-2">
             <span className="text-mio-md font-semibold">子代理会话</span>
             {subagents.length > 0 && (
-              <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-mio-xs text-[var(--mio-text-muted)]">
+              <Badge tone="neutral" size="sm">
                 {subagents.length}
-              </span>
+              </Badge>
             )}
           </div>
           <div className="flex items-center gap-1">
@@ -364,13 +364,13 @@ export function BackgroundCenterPopover({
                     </button>
                     <div className="flex shrink-0 items-center gap-1">
                       {running && client && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="danger"
+                          size="xs"
                           onClick={() => void handleStopSubagent(sub.id)}
-                          className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-danger-soft)] px-2 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
                         >
                           停止
-                        </button>
+                        </Button>
                       )}
                       {client && (
                         <IconButton
@@ -534,17 +534,13 @@ export function BackgroundCenterPopover({
           const targetId = deleteSubTarget.id;
           setDeletingSub(true);
           try {
-            await deleteSession(run.client, targetId);
+            const ok = await deleteSession(run.client, targetId);
             if (!run.isCurrent()) return;
+            if (!ok) {
+              throw new Error(useChatStore.getState().bannerError || "删除子代理失败");
+            }
             setDeleteSubTarget(null);
             await refresh();
-          } catch (err) {
-            run.apply(() =>
-              showToast(
-                `删除子代理失败：${err instanceof Error ? err.message : String(err)}`,
-                "error",
-              ),
-            );
           } finally {
             run.apply(() => setDeletingSub(false));
           }

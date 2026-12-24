@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -57,7 +58,12 @@ internal fun MessageContextMenu(
             shadowElevation = 0.dp,
             properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
-            Column(Modifier.surface(style, MaterialTheme.shapes.large, hazeState)) {
+            val menuShape = MaterialTheme.shapes.large
+        Column(
+            Modifier
+                .surface(style, menuShape, hazeState)
+                .clip(menuShape),
+        ) {
                 onCopy?.let { MenuAction(AppIcons.Chat_CopyOutline, com.mine.mio.core.contentui.R.string.chat_copy, onClick = { onDismiss(); it() }) }
                 onRetry?.let { MenuAction(AppIcons.Chat_Retry, R.string.chat_message_retry) { onDismiss(); it() } }
                 if (ttsPhase != null && onListen != null) VoiceMenuAction(ttsPhase) { onDismiss(); onListen() }

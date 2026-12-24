@@ -4,6 +4,7 @@ import com.mine.mio.core.designsystem.component.AppSnackbarNotice
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.editor.doc.EditorDocument
 import com.mine.mio.core.editor.format.FileKindResolver
@@ -35,7 +36,13 @@ private const val TAG = "WorkEnvEditor"
 // 保存按钮永远灰着（真机复现过）。
 class WorkEnvFileEditViewModel(
     private val fileRepo: WorkEnvFileRepository,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
 
     private val _uiState = MutableStateFlow(AdvancedEditorUiState())
     val uiState: StateFlow<AdvancedEditorUiState> = _uiState.asStateFlow()
@@ -64,6 +71,7 @@ class WorkEnvFileEditViewModel(
     fun load(envId: String, relPath: String): Job {
         loadJob?.cancel()
         val job = viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             _uiState.update { it.copy(loading = true) }
             val entry = try {
                 fileRepo.listDir(envId, relPath.substringBeforeLast('/', ""))
@@ -73,6 +81,10 @@ class WorkEnvFileEditViewModel(
             } catch (e: Exception) {
                 MineLog.w(TAG, "列目录读取基线失败 path=$relPath", e)
                 null
+            }
+            if (!isBoundNodeActive()) {
+                _uiState.update { it.copy(loading = false) }
+                return@launch
             }
             val name = relPath.substringAfterLast('/')
             // 用文件真实字节数判定容量档；列表查不到就按 0 估（此时 readText 会给出真值）
@@ -112,6 +124,10 @@ class WorkEnvFileEditViewModel(
                 MineLog.w(TAG, "读取文本文件失败 path=$relPath", e)
                 readError = e
                 null
+            }
+            if (!isBoundNodeActive()) {
+                _uiState.update { it.copy(loading = false) }
+                return@launch
             }
             if (read == null) {
                 clearReadOnly()
@@ -196,6 +212,10 @@ class WorkEnvFileEditViewModel(
     // 只读档打开：suspend（由 load 的协程直接调用，不再自带 launch——
     // 自带 launch 会让调用方在"还没打开"时就继续往下走）
     private suspend fun openReadOnly(envId: String, relPath: String, name: String, bytes: Long, heap: Long) {
+        if (!isBoundNodeActive()) {
+            _uiState.update { it.copy(loading = false) }
+            return
+        }
         val src = try {
             fileRepo.openWindowed(envId, relPath)
         } catch (e: CancellationException) {
@@ -203,6 +223,11 @@ class WorkEnvFileEditViewModel(
         } catch (e: Exception) {
             MineLog.w(TAG, "只读档打开失败 path=$relPath", e)
             null
+        }
+        if (!isBoundNodeActive()) {
+            src?.close()
+            _uiState.update { it.copy(loading = false) }
+            return
         }
         if (src == null) {
             inFlightReadOnlyPages.clear()
@@ -237,13 +262,14 @@ class WorkEnvFileEditViewModel(
 
     // 只读视图页加载：把该页的行读出来进缓存（按页号去重，在途/已缓存均忽略；临时读失败不写空洞污染缓存）
     fun loadReadOnlyPage(page: Int, fromLine: Int, toLine: Int) {
+        if (!isBoundNodeActive()) return
         val src = windowed ?: return
         val cur = _readOnlyState.value ?: return
         if (cur.pageCache.containsKey(page) || !inFlightReadOnlyPages.add(page)) return
         viewModelScope.launch {
             try {
                 val lines = src.readLines(fromLine, toLine)
-                if (windowed !== src) return@launch
+                if (!isBoundNodeActive() || windowed !== src) return@launch
                 _readOnlyState.update { it?.copy(pageCache = it.pageCache + (page to lines)) }
             } catch (e: CancellationException) {
                 throw e
@@ -258,6 +284,7 @@ class WorkEnvFileEditViewModel(
     }
 
     fun save(envId: String) {
+        if (!isBoundNodeActive()) return
         val state = _uiState.value
         val doc = state.document ?: return
         if (state.readOnly || state.saving || !state.dirty) return
@@ -280,6 +307,7 @@ class WorkEnvFileEditViewModel(
                     MineLog.w(TAG, "保存前核对磁盘基线失败 path=${state.relPath}", e)
                     null
                 }
+                if (!isBoundNodeActive()) return@launch
                 val changed = current != null && baseSize != null && baseMtime != null &&
                     (current.sizeBytes != baseSize || current.lastModified != baseMtime)
                 if (changed) {
@@ -302,6 +330,7 @@ class WorkEnvFileEditViewModel(
                     writeError = e
                     false
                 }
+                if (!isBoundNodeActive()) return@launch
                 if (ok) {
                     if (doc.revision == savedRevision) {
                         doc.markSaved()
@@ -318,6 +347,7 @@ class WorkEnvFileEditViewModel(
                         MineLog.w(TAG, "保存后刷新磁盘基线失败 path=${state.relPath}", e)
                         null
                     }
+                    if (!isBoundNodeActive()) return@launch
                     loadedSize = after?.sizeBytes
                     loadedMtime = after?.lastModified
                     _uiState.update {

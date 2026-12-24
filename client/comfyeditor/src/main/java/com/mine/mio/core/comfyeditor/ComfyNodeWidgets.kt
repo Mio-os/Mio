@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,8 +27,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.textColors
 
 private val WidgetBorderWidth = 0.8.dp
 private val WidgetMicroGap = 3.dp
@@ -60,14 +61,15 @@ internal fun NodeWidgetsColumn(widgets: List<CardWidget>, textScale: Float) {
 @Composable
 private fun CapsuleWidgetRow(widget: CardWidget) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(CapsuleCorner)
+    val widgetBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
+    val shape = MaterialTheme.mioShapes.shapeFor(CapsuleCorner)
     val shownValue = if (widget.isRandomSeed) "随机" else widget.value.ifBlank { "未选择" }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(widget.height.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLowest)
+            .background(widgetBg)
             .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = MaterialTheme.mioSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -117,14 +119,15 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
 @Composable
 private fun BooleanWidgetRow(widget: CardWidget) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(CapsuleCorner)
+    val widgetBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
+    val shape = MaterialTheme.mioShapes.shapeFor(CapsuleCorner)
     val enabled = widget.value == "开启"
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(widget.height.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLowest)
+            .background(widgetBg)
             .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = MaterialTheme.mioSpacing.compact),
         verticalAlignment = Alignment.CenterVertically,
@@ -151,13 +154,14 @@ private fun BooleanWidgetRow(widget: CardWidget) {
 @Composable
 private fun MultilineWidgetBox(widget: CardWidget) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(MultilineCorner)
+    val widgetBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
+    val shape = MaterialTheme.mioShapes.shapeFor(MultilineCorner)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(widget.height.dp)
             .clip(shape)
-            .background(colors.surfaceContainerLowest)
+            .background(widgetBg)
             .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = MaterialTheme.mioSpacing.s, vertical = MaterialTheme.mioSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(WidgetMicroGap),

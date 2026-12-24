@@ -6,6 +6,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LoadableContent
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -53,12 +55,22 @@ fun SubagentChatScreen(
     val koin = getKoin()
     val voiceProfiles = api.media.voiceProfiles
     val scope = rememberCoroutineScope()
+    val isForeground = LocalNavForeground.current
+    val boundNodeId = remember(subagentId) { globalSelection.activeNodeId.value }
+    val currentNodeId by globalSelection.activeNodeId.collectAsState()
 
-    val sessionLoad by produceState<Pair<Boolean, ChatSession?>>(false to null, subagentId) {
+    LaunchedEffect(isForeground, currentNodeId, boundNodeId) {
+        if (isForeground && currentNodeId != boundNodeId) onBack()
+    }
+    if (currentNodeId != boundNodeId) return
+
+    val sessionLoad by produceState<Pair<Boolean, ChatSession?>>(false to null, subagentId, boundNodeId) {
         val loaded = runSuspendCatching { sessions.getById(subagentId) }
             .onFailure { MineLog.w("SubagentChat", "加载子代理会话失败: id=$subagentId", it) }
             .getOrNull()
-        value = true to loaded
+        if (globalSelection.activeNodeId.value == boundNodeId) {
+            value = true to loaded
+        }
     }
     val (loaded, current) = sessionLoad
     if (!loaded) {
@@ -133,19 +145,27 @@ fun SubagentChatScreen(
         browserPane = browserPane,
         // 抽屉/新建不切本页 scoped selection，回全局入口并退出子代理页
         onSessionSelect = { id ->
-            scope.launch {
-                runSuspendCatching { sessions.getById(id) }
-                    .onSuccess { sess ->
-                        sess?.let { globalSelection.selectSessionInAssistant(it.assistantId, it.id) }
-                    }
-                    .onFailure { err ->
-                        MineLog.w("SubagentChat", "读取目标会话失败：$id", err)
-                    }
+            if (globalSelection.activeNodeId.value != boundNodeId) {
                 onBack()
+            } else {
+                scope.launch {
+                    runSuspendCatching { sessions.getById(id) }
+                        .onSuccess { sess ->
+                            if (globalSelection.activeNodeId.value == boundNodeId) {
+                                sess?.let { globalSelection.selectSessionInAssistant(it.assistantId, it.id) }
+                            }
+                        }
+                        .onFailure { err ->
+                            MineLog.w("SubagentChat", "读取目标会话失败：$id", err)
+                        }
+                    onBack()
+                }
             }
         },
         onNewChatClick = {
-            globalSelection.clearSession()
+            if (globalSelection.activeNodeId.value == boundNodeId) {
+                globalSelection.clearSession()
+            }
             onBack()
         },
     )

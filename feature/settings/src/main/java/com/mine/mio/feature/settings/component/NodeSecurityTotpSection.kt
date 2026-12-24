@@ -48,7 +48,7 @@ private fun OfflineQrCanvas(
     Canvas(
         modifier = modifier
             .size(TotpQrCodeSize)
-            .clip(RoundedCornerShape(MaterialTheme.mioShapes.mediumCorner))
+            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner))
             .background(Color.White),
     ) {
         if (size !in 1..177 || modules.size < size * size) return@Canvas

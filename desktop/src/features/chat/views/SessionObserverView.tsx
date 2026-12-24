@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { FlowSignal } from "@/api/flowTypes";
+import { useClientScope } from "@/shared";
 import { buildFlowEdgeKey, useFlowTapStore } from "@/store/flowTapStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
@@ -17,7 +18,7 @@ import type { PatchbaySelection } from "./flowPatchbayLayout";
  *   - 支持 → 接入按需独立示波器 `/api/v1/flow/stream`，渲染「顶部 HUD + 神经总线画布 + 按需右侧详情抽屉 + 可折叠底部遥测条」；
  *   - 老节点不支持 → 平滑回退 `LegacyObserverV1View`（7 模块事件投影），绝不报错。
  */
-export function SessionObserverView(props: ObserverViewCommonProps) {
+export const SessionObserverView = memo(function SessionObserverView(props: ObserverViewCommonProps) {
   const {
     sessionId,
     messages,
@@ -29,6 +30,7 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
   } = props;
 
   const client = useNodeStore((s) => s.client);
+  const clientScope = useClientScope(client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const supportsFlowTap = Boolean(client && hasNodeCapability(serverInfo, "observability.flow"));
@@ -60,6 +62,17 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [bottomCollapsed, setBottomCollapsed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+
+  // 节点或会话切换/卸载时立即清空详情选中态与在途刷新态，防止旧节点 subagentId 或刷新转圈跨节点串联
+  useEffect(() => {
+    clientScope.invalidateChannel("refresh");
+    setSelection(null);
+    setDrawerOpen(false);
+    setRefreshing(false);
+    return () => {
+      clientScope.invalidateChannel("refresh");
+    };
+  }, [client, activeNodeId, sessionId, clientScope]);
 
   // 独立按需示波器连接：仅在实况页可见且节点支持 `observability.flow` 时建连，切走立刻断开释放服务端订阅
   useEffect(() => {
@@ -106,18 +119,19 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
   }
 
   async function handleManualRefresh() {
-    if (!client) return;
+    const run = clientScope.beginChannel("refresh");
+    if (!run) return;
     setRefreshing(true);
     try {
       await Promise.all([
-        refreshSnapshot(client, sessionId),
-        ensureSessionInsights(client, activeNodeId, sessionId, {
+        refreshSnapshot(run.client, sessionId),
+        ensureSessionInsights(run.client, activeNodeId, sessionId, {
           includeSubagents: true,
           force: true,
         }),
       ]);
     } finally {
-      setRefreshing(false);
+      run.apply(() => setRefreshing(false));
     }
   }
 
@@ -187,4 +201,4 @@ export function SessionObserverView(props: ObserverViewCommonProps) {
       />
     </div>
   );
-}
+});

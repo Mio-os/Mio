@@ -90,12 +90,12 @@ export async function runDeleteSession(
   get: GetState,
   client: MioBackendClient | null,
   sessionId: string,
-): Promise<void> {
-  if (!client) return;
+): Promise<boolean> {
+  if (!client) return false;
   const guard = captureEpoch(getConfigNodeEpoch);
   try {
     await client.deleteSession(sessionId);
-    if (!guard.isFresh()) return;
+    if (!guard.isFresh()) return false;
     const state = get();
     const remaining = state.sessions.filter((s) => s.id !== sessionId);
     const remainingSubs = state.activeSubagents.filter((s) => s.id !== sessionId);
@@ -143,10 +143,12 @@ export async function runDeleteSession(
     if (wasActive && fallbackNext && guard.isFresh()) {
       await get().selectSession(client, fallbackNext.id);
     }
+    return true;
   } catch (err) {
     guard.apply(() => {
       set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
     });
+    return false;
   }
 }
 

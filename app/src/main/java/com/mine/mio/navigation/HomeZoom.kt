@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.mio.core.designsystem.component.computeMorphContentAlpha
 import com.mine.mio.core.designsystem.component.computeMorphPopupFrame
 import com.mine.mio.core.designsystem.component.drawMorphContainerFrame
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import kotlin.math.roundToInt
 
 // 主页转场规格：直接复用 ContainerMorphPreset.FullScreen（与 MorphPopup 同一套临界阻尼弹簧 + 几何/内容淡入/阴影引擎）
@@ -144,7 +145,7 @@ internal fun HomeZoomPane(
     content: @Composable () -> Unit,
 ) {
     val anchor = LocalHomeZoomAnchor.current
-    val backgroundColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val backgroundColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
     val shadowColor = MaterialTheme.colorScheme.scrim
     val morphPath = remember { Path() }
     val shadowMorphPath = remember { Path() }

@@ -33,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,11 +80,16 @@ internal fun BrowserTargetsSheet(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.36f))
+            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f))
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        val sheetShape = RoundedCornerShape(topStart = SheetTopCorner, topEnd = SheetTopCorner)
+        val sheetShape = MaterialTheme.mioShapes.shapeFor(
+            topStart = SheetTopCorner,
+            topEnd = SheetTopCorner,
+            bottomEnd = 0.dp,
+            bottomStart = 0.dp,
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -91,7 +97,7 @@ internal fun BrowserTargetsSheet(
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface), sheetShape)
                 .clickable(remember { MutableInteractionSource() }, indication = null, onClick = {}),
         ) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().clip(sheetShape)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -198,7 +204,7 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
         Surface(
-            shape = RoundedCornerShape(MaterialTheme.mioShapes.smallCorner),
+            shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.smallCorner),
             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
         ) {
             Text(

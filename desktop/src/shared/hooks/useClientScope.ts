@@ -6,6 +6,10 @@ export interface ClientRunScope<C> {
   readonly isCurrent: () => boolean;
   /** 仅在作用域仍有效时执行回调，返回是否生效（取代散落手写的 `if (clientRef.current === reqClient)`） */
   readonly apply: (fn: () => void) => boolean;
+  /** 等待异步请求并在通道已过期时吞掉迟到结果与拒绝；仅当前通道仍有效时返回值或重抛异常 */
+  readonly awaitCurrent: <T>(
+    promise: Promise<T>,
+  ) => Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false }>;
 }
 
 export interface ClientScopeController<C> {
@@ -17,6 +21,27 @@ export interface ClientScopeController<C> {
   readonly invalidateChannel: (channel: string) => void;
   /** 校验某个捕获的 client 是否仍为当前活跃连接 */
   readonly isCurrentClient: (reqClient: C) => boolean;
+}
+
+function makeRunScope<C>(reqClient: C, isCurrent: () => boolean): ClientRunScope<C> {
+  return {
+    client: reqClient,
+    isCurrent,
+    apply(fn) {
+      if (!isCurrent()) return false;
+      fn();
+      return true;
+    },
+    async awaitCurrent<T>(promise: Promise<T>) {
+      try {
+        const value = await promise;
+        return isCurrent() ? { ok: true as const, value } : { ok: false as const };
+      } catch (err) {
+        if (!isCurrent()) return { ok: false as const };
+        throw err;
+      }
+    },
+  };
 }
 
 /**
@@ -38,16 +63,7 @@ export function useClientScope<C>(client: C | null): ClientScopeController<C> {
   const begin = useCallback((): ClientRunScope<C> | null => {
     const reqClient = clientRef.current;
     if (reqClient === null) return null;
-    const isCurrent = () => clientRef.current === reqClient;
-    return {
-      client: reqClient,
-      isCurrent,
-      apply(fn) {
-        if (!isCurrent()) return false;
-        fn();
-        return true;
-      },
-    };
+    return makeRunScope(reqClient, () => clientRef.current === reqClient);
   }, []);
 
   const beginChannel = useCallback((channel: string): ClientRunScope<C> | null => {
@@ -55,17 +71,10 @@ export function useClientScope<C>(client: C | null): ClientScopeController<C> {
     if (reqClient === null) return null;
     const seq = (channelSeqRef.current.get(channel) ?? 0) + 1;
     channelSeqRef.current.set(channel, seq);
-    const isCurrent = () =>
-      clientRef.current === reqClient && channelSeqRef.current.get(channel) === seq;
-    return {
-      client: reqClient,
-      isCurrent,
-      apply(fn) {
-        if (!isCurrent()) return false;
-        fn();
-        return true;
-      },
-    };
+    return makeRunScope(
+      reqClient,
+      () => clientRef.current === reqClient && channelSeqRef.current.get(channel) === seq,
+    );
   }, []);
 
   return useMemo(

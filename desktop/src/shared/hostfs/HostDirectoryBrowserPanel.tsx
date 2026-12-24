@@ -264,13 +264,9 @@ export function HostDirectoryBrowserPanel({
         {errorText ? (
           <div className="m-2 flex items-center justify-between gap-3 rounded-mio-sm bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
             <span className="min-w-0 flex-1">{errorText}</span>
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="mio-tactile shrink-0 cursor-pointer rounded-full border border-[var(--mio-danger)]/35 px-2.5 py-0.5 text-mio-xs font-medium"
-            >
+            <Button variant="danger" size="xs" pill onClick={onRefresh}>
               重试
-            </button>
+            </Button>
           </div>
         ) : !loaded || loading ? (
           <div className="flex h-full items-center justify-center py-12">

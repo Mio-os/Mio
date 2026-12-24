@@ -119,7 +119,7 @@ export function ToolsHubSection({
           setSettingsSection("tools", next);
         }}
       />
-      <StatusBanner error={error} />
+      <StatusBanner error={error} onDismiss={() => setError(null)} />
 
       {tab === "local" && (
         <LocalToolsCatalogPanel

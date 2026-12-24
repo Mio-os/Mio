@@ -1,9 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { extractPluginUi } from "@/api/pluginAdapter";
 import type { InstalledPlugin } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import { AppIcons } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
+import { useThemeStore } from "@/store/themeStore";
 
 interface PluginUiPanelProps {
   plugin: InstalledPlugin;
@@ -12,13 +14,19 @@ interface PluginUiPanelProps {
 const THEME_VARS = [
   "--mio-bg",
   "--mio-surface",
-  "--mio-surface-2",
+  "--mio-surface-low",
+  "--mio-surface-container",
+  "--mio-surface-elevated",
   "--mio-border",
+  "--mio-hairline",
   "--mio-text",
   "--mio-text-muted",
   "--mio-accent",
+  "--mio-accent-fg",
   "--mio-accent-soft",
+  "--mio-accent-soft-fg",
   "--mio-danger",
+  "--mio-danger-fg",
   "--mio-danger-soft",
   "--mio-success",
 ];
@@ -83,7 +91,7 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function buildThemeStyleTag(): string {
+function buildThemeStyleTag(resolvedMode: "light" | "dark"): string {
   if (typeof window === "undefined" || typeof document === "undefined") return "";
   const computed = getComputedStyle(document.documentElement);
   const rules = THEME_VARS.map((v) => {
@@ -92,8 +100,10 @@ function buildThemeStyleTag(): string {
   })
     .filter(Boolean)
     .join("");
-  const scheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
-  return `<style id="mio-plugin-theme">:root{color-scheme:${scheme};${rules}}body{color:var(--mio-text);background:transparent;}</style>`;
+  const scheme =
+    document.documentElement.dataset.mode === "dark" || resolvedMode === "dark" ? "dark" : "light";
+  const aliasRule = "--mio-surface-2:var(--mio-surface-container,var(--mio-surface));";
+  return `<style id="mio-plugin-theme">:root{color-scheme:${scheme};${rules}${aliasRule}}body{color:var(--mio-text);background:transparent;}</style>`;
 }
 
 function injectIntoHead(html: string, snippet: string): string {
@@ -119,7 +129,7 @@ async function bundlePluginHtml(
   isCancelled: () => boolean,
 ): Promise<string> {
   if (typeof DOMParser === "undefined") {
-    return injectIntoHead(rawHtml, `${buildThemeStyleTag()}${PLUGIN_UI_BRIDGE_SHIM}`);
+    return injectIntoHead(rawHtml, PLUGIN_UI_BRIDGE_SHIM);
   }
   const doc = new DOMParser().parseFromString(rawHtml, "text/html");
 
@@ -180,7 +190,7 @@ async function bundlePluginHtml(
   }
 
   const serialized = `<!doctype html>\n${doc.documentElement.outerHTML}`;
-  return injectIntoHead(serialized, `${buildThemeStyleTag()}${PLUGIN_UI_BRIDGE_SHIM}`);
+  return injectIntoHead(serialized, PLUGIN_UI_BRIDGE_SHIM);
 }
 
 /**
@@ -189,8 +199,18 @@ async function bundlePluginHtml(
  */
 export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const themeSnap = useThemeStore(
+    useShallow((s) => ({
+      resolvedMode: s.resolvedMode,
+      presetId: s.presetId,
+      activeCustomColorId: s.activeCustomColorId,
+      savedColorThemes: s.savedColorThemes,
+      styleKitId: s.styleKitId,
+      activeSurfaceRecipe: s.activeSurfaceRecipe,
+    })),
+  );
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [html, setHtml] = useState<string | null>(null);
+  const [bundledBaseHtml, setBundledBaseHtml] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -204,13 +224,13 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
     let cancelled = false;
     setLoading(true);
     setError(null);
-    setHtml(null);
+    setBundledBaseHtml(null);
     client
       .fetchPluginUiAsset(pluginId, entryPath)
       .then((blob) => blob.text())
       .then((text) => bundlePluginHtml(client, pluginId, entryPath, text, () => cancelled))
       .then((bundled) => {
-        if (!cancelled) setHtml(bundled);
+        if (!cancelled) setBundledBaseHtml(bundled);
       })
       .catch((e) => {
         if (!cancelled) {
@@ -224,6 +244,12 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
       cancelled = true;
     };
   }, [pluginId, entryPath, client]);
+
+  const html = useMemo(() => {
+    if (bundledBaseHtml === null) return null;
+    void themeSnap;
+    return injectIntoHead(bundledBaseHtml, buildThemeStyleTag(themeSnap.resolvedMode));
+  }, [bundledBaseHtml, themeSnap]);
 
   useLayoutEffect(() => {
     if (!pluginId || !client || !html) return;

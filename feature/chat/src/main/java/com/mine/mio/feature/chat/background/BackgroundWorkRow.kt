@@ -32,7 +32,8 @@ internal fun BackgroundWorkRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(rowCorner))
+        modifier = Modifier.fillMaxWidth()
+            .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(rowCorner))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = rowPadding, vertical = if (trailing == null) rowVerticalPadding else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(rowPadding),

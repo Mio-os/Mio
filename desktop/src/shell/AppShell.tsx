@@ -327,15 +327,15 @@ export function AppShell() {
         return err;
       }}
       onRenameWorkspace={(id, name) =>
-        void useChatStore.getState().renameWorkspace(useNodeStore.getState().client, id, name)
+        useChatStore.getState().renameWorkspace(useNodeStore.getState().client, id, name)
       }
       onUpdateWorkspaceAvatar={(id, avatar) =>
-        void useChatStore
+        useChatStore
           .getState()
           .updateWorkspaceAvatar(useNodeStore.getState().client, id, avatar)
       }
       onDeleteWorkspace={(id) =>
-        void useChatStore.getState().deleteWorkspace(useNodeStore.getState().client, id)
+        useChatStore.getState().deleteWorkspace(useNodeStore.getState().client, id)
       }
       onSelectSession={(id) => {
         void useChatStore.getState().selectSession(useNodeStore.getState().client, id);

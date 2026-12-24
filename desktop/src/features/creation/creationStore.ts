@@ -216,6 +216,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
             comfyJobs,
             videoTasks: [...videoTasks].sort((a, b) => (b.updated || 0) - (a.updated || 0)),
             loading: false,
+            error: null,
             hydratedAt: Date.now(),
           });
         });
@@ -393,7 +394,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
         });
         if (!guard.isFresh()) return;
         await get().refreshWorks(client, guard.epoch);
-        guard.apply(() => set({ notice: "图片已生成并收入创作库" }));
+        guard.apply(() => set({ error: null, notice: "图片已生成并收入创作库" }));
       } else {
         const profile = st.imageProfiles.find((p) => p.id === source.id);
         if (!profile) throw new Error("未找到选中的高级图像渠道");
@@ -407,7 +408,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           });
           if (!guard.isFresh()) return;
           await get().refreshWorks(client, guard.epoch);
-          guard.apply(() => set({ notice: "ComfyUI 生图作业已提交" }));
+          guard.apply(() => set({ error: null, notice: "ComfyUI 生图作业已提交" }));
         } else {
           const access = await client.getImageProfileAccess(profile.id);
           if (!guard.isFresh()) return;
@@ -432,7 +433,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           });
           if (!guard.isFresh()) return;
           await get().refreshWorks(client, guard.epoch);
-          guard.apply(() => set({ notice: "图片已生成并收入创作库" }));
+          guard.apply(() => set({ error: null, notice: "图片已生成并收入创作库" }));
         }
       }
     } catch (err) {
@@ -444,12 +445,12 @@ export const useCreationStore = create<CreationState>((set, get) => ({
 
   async resumeComfyJob(client, id) {
     const guard = captureEpoch(() => creationEpoch);
-    set({ error: null });
+    set({ error: null, notice: null });
     try {
       await client.resumeComfyImageJob(id, "library");
       if (!guard.isFresh()) return;
       await get().refreshWorks(client, guard.epoch);
-      guard.apply(() => set({ notice: "已恢复 ComfyUI 作业" }));
+      guard.apply(() => set({ error: null, notice: "已恢复 ComfyUI 作业" }));
     } catch (err) {
       guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     }
@@ -457,7 +458,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
 
   async deleteImage(client, reference) {
     const guard = captureEpoch(() => creationEpoch);
-    set({ error: null });
+    set({ error: null, notice: null });
     try {
       await client.deleteMediaImages([reference]);
       guard.apply(() => {
@@ -469,6 +470,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           return {
             images: s.images.filter((i) => i.reference !== reference),
             blobUrls: nextBlobs,
+            error: null,
             notice: "已删除图片作品",
           };
         });
@@ -494,7 +496,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
       });
       if (!guard.isFresh()) return;
       await get().refreshWorks(client, guard.epoch);
-      guard.apply(() => set({ notice: "视频任务已提交队列" }));
+      guard.apply(() => set({ error: null, notice: "视频任务已提交队列" }));
     } catch (err) {
       guard.apply(() => set({ error: err instanceof Error ? err.message : String(err) }));
     } finally {
@@ -504,6 +506,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
 
   async stopVideo(client, id) {
     const guard = captureEpoch(() => creationEpoch);
+    set({ error: null, notice: null });
     try {
       await client.stopVideoTask(id);
       if (!guard.isFresh()) return;
@@ -515,6 +518,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
 
   async resumeVideo(client, id) {
     const guard = captureEpoch(() => creationEpoch);
+    set({ error: null, notice: null });
     try {
       await client.resumeVideoTask(id);
       if (!guard.isFresh()) return;
@@ -526,6 +530,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
 
   async deleteVideo(client, id) {
     const guard = captureEpoch(() => creationEpoch);
+    set({ error: null, notice: null });
     try {
       await client.deleteVideoTask(id);
       guard.apply(() => {
@@ -537,6 +542,7 @@ export const useCreationStore = create<CreationState>((set, get) => ({
           return {
             videoTasks: s.videoTasks.filter((t) => t.id !== id),
             blobUrls: nextBlobs,
+            error: null,
             notice: "已删除视频任务",
           };
         });

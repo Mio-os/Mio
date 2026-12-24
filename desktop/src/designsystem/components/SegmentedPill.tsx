@@ -12,6 +12,7 @@ interface SegmentedPillProps<T extends string> {
   onChange: (value: T) => void;
   size?: "sm" | "md";
   fullWidth?: boolean;
+  ariaLabelledBy?: string;
   className?: string;
 }
 
@@ -24,18 +25,20 @@ export function SegmentedPill<T extends string>({
   onChange,
   size = "sm",
   fullWidth = false,
+  ariaLabelledBy,
   className = "",
 }: SegmentedPillProps<T>) {
   const pad =
     size === "sm"
-      ? "h-[26px] px-2.5 text-mio-sm"
+      ? "h-[calc(var(--mio-control-h-sm)-var(--mio-seg-track-pad)*2)] px-mio-compact text-mio-sm"
       : fullWidth
-        ? "h-[30px] px-2 sm:px-3.5 text-mio-sm"
-        : "h-[30px] px-3 sm:px-3.5 text-mio-sm";
+        ? "h-[calc(var(--mio-control-h-md)-var(--mio-seg-track-pad)*2)] px-mio-md sm:px-mio-base text-mio-sm"
+        : "h-[calc(var(--mio-control-h-md)-var(--mio-seg-track-pad)*2)] px-mio-base text-mio-sm";
 
   return (
     <div
       role="tablist"
+      aria-labelledby={ariaLabelledBy}
       className={`mio-segmented-track mio-scroll-hidden inline-flex max-w-full items-center gap-0.5 overflow-x-auto ${
         fullWidth ? "w-full" : ""
       } ${className}`.trim()}

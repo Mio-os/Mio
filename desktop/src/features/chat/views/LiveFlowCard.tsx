@@ -130,26 +130,24 @@ export function LiveFlowCard({
       }}
       slot="card"
       noBackdrop
-      className={`absolute flex flex-col overflow-hidden rounded-mio-md transition-[opacity,border-color,box-shadow] duration-200 ${
-        hasActive ? "shadow-[0_0_22px_-6px_var(--mio-flow-active)]" : ""
-      }`}
+      className="absolute flex flex-col overflow-hidden rounded-mio-md transition-[opacity,border-color,box-shadow] duration-200"
     >
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect({
-            kind: "card",
-            cardId: card.id,
-            moduleIds: card.moduleIds,
-            title: card.title,
-            subtitle: card.subtitle,
-            subagentId: card.subagentId ?? null,
-          });
-        }}
-        className="mio-pressable flex h-mio-control-lg shrink-0 cursor-pointer items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-2.5 text-left"
-      >
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex h-mio-control-lg shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-2.5">
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect({
+              kind: "card",
+              cardId: card.id,
+              moduleIds: card.moduleIds,
+              title: card.title,
+              subtitle: card.subtitle,
+              subagentId: card.subagentId ?? null,
+            });
+          }}
+          className="mio-pressable flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+        >
           <span
             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-mio-xs ${
               hasWait
@@ -171,26 +169,19 @@ export function LiveFlowCard({
               {card.subtitle}
             </div>
           </div>
-        </div>
+        </button>
 
         {card.kind === "subagent" && card.subagentId ? (
-          <span
-            role="link"
-            tabIndex={0}
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onOpenSubagent(card.subagentId!);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.stopPropagation();
-                onOpenSubagent(card.subagentId!);
-              }
-            }}
-            className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
+            className="mio-pressable shrink-0 cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
           >
             进入→
-          </span>
+          </button>
         ) : card.badge ? (
           <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
             {card.badge}
@@ -208,7 +199,7 @@ export function LiveFlowCard({
             }`}
           />
         )}
-      </button>
+      </div>
 
       <div className="relative flex-1">
         {isBus && totalContextBytes > 0 && (

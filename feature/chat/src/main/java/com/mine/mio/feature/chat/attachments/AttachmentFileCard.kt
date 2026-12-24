@@ -57,7 +57,7 @@ internal fun AttachmentFileCard(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val shape = RoundedCornerShape(FileCardCorner)
+    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(FileCardCorner)
     val background = if (showBackground) Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape)
     else Modifier
     val clickModifier = if (onClick != null) Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
@@ -112,7 +112,7 @@ internal fun AttachmentFileIcon() {
             .size(FileCardBadgeSize)
             .background(
                 color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(FileCardBadgeCorner),
+                shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(FileCardBadgeCorner),
             ),
         contentAlignment = Alignment.Center,
     ) {

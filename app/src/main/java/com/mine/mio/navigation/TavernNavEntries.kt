@@ -21,7 +21,7 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(
         PresetDetailScreen(
             presetId = key.presetId,
             fallback = slots.preset.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onEntryClick = { entry ->
                 slots.presetEntry.value = entry
                 backStack.add(PresetEntryRoute(presetId = key.presetId, entryIndex = entry.entryIndex))
@@ -33,14 +33,14 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(
             presetId = key.presetId,
             entryIndex = key.entryIndex,
             fallback = slots.presetEntry.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
     entry<RegexRoute> { key ->
         RegexScreen(
             ownerAssistantId = key.ownerAssistantId,
             groupId = key.groupId,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onScriptClick = { script ->
                 slots.regexScript.value = script.takeIf { it.id.isNotBlank() }
                 backStack.add(
@@ -61,7 +61,7 @@ internal fun EntryProviderScope<NavKey>.tavernEntries(
             groupId = key.groupId,
             initialName = key.initialName,
             fallback = slots.regexScript.value?.takeIf { key.scriptId.isNotBlank() && it.id == key.scriptId },
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
 }

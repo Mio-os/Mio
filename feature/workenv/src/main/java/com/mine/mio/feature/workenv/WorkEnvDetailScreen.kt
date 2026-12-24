@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.workenv.component.WorkEnvDetailContent
@@ -33,7 +34,7 @@ fun WorkEnvDetailScreen(
     LaunchedEffect(envId) { viewModel.load(envId) }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     // 文件页签系统返回：逐级退到容器根 → 回「配置」页签 → 配置页签不拦截直退列表；顶栏 ← 仍保留一键退出。
-    BackHandler(enabled = uiState.tab == 1) { viewModel.onSystemBack() }
+    BackHandler(enabled = uiState.tab == 1 && LocalNavForeground.current) { viewModel.onSystemBack() }
     val snackbarState = rememberAppSnackbarState()
     val context = LocalContext.current
     // 一次性提示：errorText 只作触发键，展示后清位防重放

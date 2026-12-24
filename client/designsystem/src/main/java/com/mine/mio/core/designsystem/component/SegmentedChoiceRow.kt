@@ -42,7 +42,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 
 private val SegmentTrackPad = 4.dp
-private val SegmentItemMinHeight = 34.dp
+private val SegmentItemMinHeight = Dimens.touchTargetMin
 private val SegmentItemPadH = 8.dp
 private val SegmentLedDotSize = 5.dp
 private const val SegmentDisabledAlpha = 0.45f
@@ -175,7 +175,7 @@ private fun SocketSegmentItem(
         Modifier
     }
     val textColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SegmentDisabledAlpha)
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
         active && showAccentDot -> MaterialTheme.colorScheme.primary
         active -> MaterialTheme.colorScheme.onSurface
         else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -186,6 +186,7 @@ private fun SocketSegmentItem(
             .defaultMinSize(minHeight = SegmentItemMinHeight)
             .then(activeMod),
         contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
         Row(
             modifier = Modifier

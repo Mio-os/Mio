@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  ImageWithFallback,
   ModalDialog,
   showToast,
   Surface,
@@ -54,17 +55,12 @@ function AuthImageTile({
 }: {
   entry: MediaImageEntry;
   client: MioBackendClient;
-  onOpen: (url: string) => void;
+  onOpen: (url: string | null) => void;
 }) {
   const key = `img:${entry.reference}`;
   const cachedUrl = useCreationStore((s) => s.blobUrls[key]);
   const failed = useCreationStore((s) => Boolean(s.failedBlobs[key]));
   const ensureImageBlobUrl = useCreationStore((s) => s.ensureImageBlobUrl);
-  const [imgError, setImgError] = useState(false);
-
-  useEffect(() => {
-    setImgError(false);
-  }, [cachedUrl]);
 
   useEffect(() => {
     if (!cachedUrl && !failed) {
@@ -72,27 +68,31 @@ function AuthImageTile({
     }
   }, [cachedUrl, failed, client, ensureImageBlobUrl, entry.reference]);
 
+  const canOpen = Boolean(cachedUrl || failed);
+
   return (
     <Surface
       as="button"
       type="button"
       slot="card"
-      onClick={() => cachedUrl && onOpen(cachedUrl)}
+      onClick={() => {
+        if (canOpen) onOpen(cachedUrl ?? null);
+      }}
       className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-mio-lg text-left"
     >
       <div className="relative aspect-square min-h-[120px] w-full overflow-hidden bg-[var(--mio-surface-container)]">
-        {cachedUrl && !imgError ? (
-          <img
-            src={cachedUrl}
+        {canOpen ? (
+          <ImageWithFallback
+            src={cachedUrl ?? ""}
             alt={entry.creation?.prompt || "生成作品"}
-            onError={() => setImgError(true)}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            fallback={
+              <div className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-mio-xs text-[var(--mio-text-muted)]">
+                <AppIcons.Image className="h-5 w-5 opacity-45" />
+                <span>{failed ? "加载失败" : "图片加载或解码失败"}</span>
+              </div>
+            }
           />
-        ) : failed || imgError ? (
-          <div className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-mio-xs text-[var(--mio-text-muted)]">
-            <AppIcons.Image className="h-5 w-5 opacity-45" />
-            <span>{imgError ? "图片加载或解码失败" : "加载失败"}</span>
-          </div>
         ) : (
           <div className="flex h-full w-full items-center justify-center text-[var(--mio-text-muted)]">
             <AppIcons.Loading className="h-5 w-5 animate-spin opacity-60" />
@@ -175,7 +175,7 @@ function AuthVideoTile({
 }
 
 type PreviewTarget =
-  | { kind: "image"; ref: string; url: string; label: string; prompt?: string }
+  | { kind: "image"; ref: string; url: string | null; label: string; prompt?: string }
   | { kind: "video"; id: string; url: string | null; label: string; prompt?: string; loading?: boolean };
 
 /** 创作库作品画廊（防失败永转圈 + 视频按需加载 + 灯箱接入 `getMediaImageInfo` 元数据与提示词复制）。 */
@@ -193,7 +193,6 @@ export function CreationGallery({
     target: PreviewTarget;
   } | null>(null);
   const [imageInfo, setImageInfo] = useState<MediaImageInfo | null>(null);
-  const [lightboxImgError, setLightboxImgError] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<PreviewTarget | null>(null);
   const preview = previewState && previewState.ownerClient === client ? previewState.target : null;
   const activeConfirmDelete = preview ? confirmDelete : null;
@@ -204,10 +203,6 @@ export function CreationGallery({
     setConfirmDelete(null);
     setImageInfo(null);
   }, [client]);
-
-  useEffect(() => {
-    setLightboxImgError(false);
-  }, [preview?.url]);
 
   useEffect(() => {
     if (!preview || preview.kind !== "image") {
@@ -221,7 +216,11 @@ export function CreationGallery({
       .then((info) => {
         if (!cancelled) setImageInfo(info);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn("[CreationGallery] 读取图片元信息失败:", err);
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -358,19 +357,18 @@ export function CreationGallery({
             </div>
             <div className="flex min-h-0 flex-1 justify-center overflow-auto bg-[var(--mio-preview-scrim)] p-4">
               {preview.kind === "image" ? (
-                lightboxImgError ? (
-                  <div className="my-auto flex min-h-[200px] w-full flex-col items-center justify-center gap-2 py-10 text-mio-base text-[var(--mio-text-muted)]">
-                    <AppIcons.Image className="h-7 w-7 opacity-45" />
-                    <span>图片加载或解码失败</span>
-                  </div>
-                ) : (
-                  <img
-                    src={preview.url}
-                    alt="作品大图"
-                    onError={() => setLightboxImgError(true)}
-                    className="max-h-full max-w-full rounded-mio-md object-contain"
-                  />
-                )
+                <ImageWithFallback
+                  src={preview.url}
+                  resetKey={preview.ref}
+                  alt="作品大图"
+                  className="max-h-full max-w-full rounded-mio-md object-contain"
+                  fallback={
+                    <div className="my-auto flex min-h-[200px] w-full flex-col items-center justify-center gap-2 py-10 text-mio-base text-[var(--mio-text-muted)]">
+                      <AppIcons.Image className="h-7 w-7 opacity-45" />
+                      <span>图片加载或解码失败</span>
+                    </div>
+                  }
+                />
               ) : preview.loading ? (
                 <div className="my-auto flex items-center gap-2 py-16 text-mio-base text-[var(--mio-text-muted)]">
                   <AppIcons.Loading className="h-5 w-5 animate-spin" />

@@ -1,19 +1,17 @@
 import type { SlotElevation, StyleKitDefinition } from "./styleKits";
+import { isSurfaceBaseKind, SURFACE_BASE_PROFILES } from "./surfaceBaseProfiles";
 import {
-  buildLiquidGlassSlotSpecs,
-  buildMonolithSlotSpecs,
   buildSlotGrainImage,
   buildUserBubbleHighlightCssVars,
-  LIQUID_GLASS_ELEVATION_SHADOW_MAP,
-  MONOLITH_ELEVATION_SHADOW_MAP,
 } from "./surfaceLighting";
 
-export { buildSlotGrainImage };
+export { buildSlotGrainImage, isSurfaceBaseKind, SURFACE_BASE_PROFILES };
+export type { SurfaceBaseProfile } from "./surfaceBaseProfiles";
 
 /**
  * 桌面端全局表面材质引擎（单轨统一数据模型：内置包与自定义包共享同一份 `SurfacePackRecipe` 与同一条编译合成管线）：
  * - 内置 5 包（毛玻璃 glass / 细颗粒 grain / 纯色 clean / 一体压模 neumorphism / 液态玻璃 liquid_glass）本质上是 5 份填好默认参数的 `SurfacePackRecipe` 数据；
- * - 用户新建的自定义材质包产出完全同构的 `SurfacePackRecipe`，经唯一编译器 `buildSurfaceMaterialPack`
+ * - 用户新建的自定义材质包产出完全同构的 `SurfacePackRecipe`，经表驱动 `SURFACE_BASE_PROFILES`
  *   生成纯光学包，再由零特判纯函数 `composeSurfacePack(materialPack, styleKit)` 合成空间投影与透光权限；
  * - 内嵌槽（inset / thinking / codeBlock）在编译期与合成期双道焊死零模糊，防止长列表滚动掉帧。
  */
@@ -57,9 +55,9 @@ export interface SurfacePackRecipe {
   baseKind: SurfaceBaseKind;
   /** 表面主体不透明度（0.45 ~ 1.0） */
   opacity: number;
-  /** 高斯模糊强度（px，0 ~ 32；仅 baseKind === "glass" 或 "liquid_glass" 生效） */
+  /** 高斯模糊强度（px，0 ~ 32；仅 supportsBlur 基底生效） */
   blurPx: number;
-  /** 纸纹颗粒噪点透明度（0 ~ 0.08；仅 baseKind === "grain" 生效） */
+  /** 纸纹颗粒噪点透明度（0 ~ 0.08；仅 supportsGrain 基底生效） */
   grainOpacity: number;
   /** 发丝描边强度（0 ~ 1.0；0 = 无描边） */
   borderOpacity: number;
@@ -180,11 +178,11 @@ export interface ComposedSurfacePack {
   slots: Record<SurfaceSlot, SurfaceSlotSpec>;
 }
 
-/** 能力插槽查询：判断当前材质配方是否要求暂挂自定义壁纸（非破坏性，绝不清空壁纸配置）。 */
+/** 能力插槽查询：由 `SURFACE_BASE_PROFILES` 表驱动判断当前材质配方是否要求暂挂自定义壁纸。 */
 export function surfaceRecipeSuspendsWallpaper(
   recipe: Pick<SurfacePackRecipe, "baseKind">,
 ): boolean {
-  return recipe.baseKind === "monolith";
+  return SURFACE_BASE_PROFILES[recipe.baseKind]?.suspendsWallpaper ?? false;
 }
 
 const ELEVATION_SHADOW_MAP: Record<SlotElevation, string> = {
@@ -204,26 +202,30 @@ function roundInt(v: number): number {
   return Math.round(v);
 }
 
-/** 入口归一校验：将任意外部/本地存储的配方钳位到安全可读区间，并按基底类型归零无效光学通道。 */
+/** 入口归一校验：按 `SURFACE_BASE_PROFILES` 能力描述表钳位参数并归零无效光学通道。 */
 export function normalizeSurfacePackRecipe(recipe: SurfacePackRecipe): SurfacePackRecipe {
-  const baseKind: SurfaceBaseKind =
-    recipe.baseKind === "solid" ||
-    recipe.baseKind === "grain" ||
-    recipe.baseKind === "glass" ||
-    recipe.baseKind === "monolith" ||
-    recipe.baseKind === "liquid_glass"
-      ? recipe.baseKind
-      : "glass";
-  const supportsBlur = baseKind === "glass" || baseKind === "liquid_glass";
+  const baseKind: SurfaceBaseKind = isSurfaceBaseKind(recipe.baseKind) ? recipe.baseKind : "glass";
+  const profile = SURFACE_BASE_PROFILES[baseKind];
+  const rawOpacity = typeof recipe.opacity === "number" && Number.isFinite(recipe.opacity) ? recipe.opacity : 0.7;
+  const rawBlur = typeof recipe.blurPx === "number" && Number.isFinite(recipe.blurPx) ? recipe.blurPx : 20;
+  const rawGrain =
+    typeof recipe.grainOpacity === "number" && Number.isFinite(recipe.grainOpacity)
+      ? recipe.grainOpacity
+      : 0;
+  const rawBorder =
+    typeof recipe.borderOpacity === "number" && Number.isFinite(recipe.borderOpacity)
+      ? recipe.borderOpacity
+      : 1;
   return {
-    id: recipe.id.trim() || `custom-${Date.now()}`,
-    name: recipe.name.trim() || "自定义材质",
+    id: (typeof recipe.id === "string" ? recipe.id.trim() : "") || `custom-${Date.now()}`,
+    name: (typeof recipe.name === "string" ? recipe.name.trim() : "") || "自定义材质",
     baseKind,
-    opacity: baseKind === "monolith" ? 1 : Math.round(clamp(recipe.opacity, 0.45, 1) * 100) / 100,
-    blurPx: supportsBlur ? roundInt(clamp(recipe.blurPx, 4, 32)) : 0,
-    grainOpacity:
-      baseKind === "grain" ? Math.round(clamp(recipe.grainOpacity, 0.01, 0.08) * 1000) / 1000 : 0,
-    borderOpacity: Math.round(clamp(recipe.borderOpacity, 0, 1) * 100) / 100,
+    opacity: profile.locksFullOpacity ? 1 : Math.round(clamp(rawOpacity, 0.45, 1) * 100) / 100,
+    blurPx: profile.supportsBlur ? roundInt(clamp(rawBlur, 4, 32)) : 0,
+    grainOpacity: profile.supportsGrain
+      ? Math.round(clamp(rawGrain, 0.01, 0.08) * 1000) / 1000
+      : 0,
+    borderOpacity: Math.round(clamp(rawBorder, 0, 1) * 100) / 100,
     builtIn: Boolean(recipe.builtIn),
   };
 }
@@ -259,224 +261,15 @@ export function resolveSurfacePackRecipe(
   return BUILTIN_SURFACE_RECIPES[0];
 }
 
-function mixPct(baseVar: string, opacity: number): string {
-  const pct = roundInt(clamp(opacity, 0.25, 1) * 100);
-  if (pct >= 100) return baseVar;
-  return `color-mix(in srgb, ${baseVar} ${pct}%, transparent)`;
-}
-
-function resolveStroke(
-  borderOpacity: number,
-  isDark: boolean,
-  lightPct: number,
-  darkAlpha: number,
-): string {
-  if (borderOpacity <= 0.01) return "transparent";
-  if (isDark) {
-    const a = Math.round(darkAlpha * borderOpacity * 1000) / 1000;
-    return `rgba(255, 255, 255, ${a})`;
-  }
-  const pct = roundInt(lightPct * borderOpacity);
-  return `color-mix(in srgb, var(--mio-border) ${pct}%, transparent)`;
-}
-
-function resolveAccentStroke(borderOpacity: number, basePct: number): string {
-  if (borderOpacity <= 0.01) return "transparent";
-  return `color-mix(in srgb, var(--mio-accent) ${roundInt(basePct * borderOpacity)}%, transparent)`;
-}
-
 /**
- * 单轨唯一材质编译器：内置包与用户自定义包共同走此函数，零硬编码特判分支。
- * 保证 3 套出厂配方与原版毛玻璃/细颗粒/纯色逐像素对齐，同时任意用户自定义滑条组合自动保持明暗可读。
+ * 单轨唯一材质编译器：经 `SURFACE_BASE_PROFILES` 表驱动派发，内置包与用户自定义包共享同一编译管线。
  */
 export function buildSurfaceMaterialPack(
   rawRecipe: SurfacePackRecipe,
   isDark: boolean,
 ): SurfaceMaterialPack {
   const r = normalizeSurfacePackRecipe(rawRecipe);
-  const darkShift = isDark ? -0.06 : 0;
-
-  if (r.baseKind === "monolith") {
-    return {
-      id: r.id,
-      label: r.name,
-      canvasMode: "monolith",
-      suspendsWallpaper: true,
-      frameBorder: "var(--mio-neu-rim-dark)",
-      elevationShadows: MONOLITH_ELEVATION_SHADOW_MAP,
-      userBubbleFg: "var(--mio-text)",
-      slots: buildMonolithSlotSpecs(r.borderOpacity),
-    };
-  }
-
-  if (r.baseKind === "liquid_glass") {
-    return {
-      id: r.id,
-      label: r.name,
-      canvasMode: "ambient",
-      suspendsWallpaper: false,
-      frameBorder: "var(--mio-lg-glass-border)",
-      elevationShadows: LIQUID_GLASS_ELEVATION_SHADOW_MAP,
-      userBubbleFg: "var(--mio-accent-fg)",
-      slots: buildLiquidGlassSlotSpecs(r.opacity, r.blurPx, r.borderOpacity, isDark),
-    };
-  }
-
-  if (r.baseKind === "solid") {
-    const stroke = resolveStroke(r.borderOpacity, isDark, 86, 0.075);
-    const cardBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-    const panelFill = mixPct("var(--mio-surface-low)", r.opacity);
-    const cardFill = mixPct(cardBase, r.opacity);
-    const floatFill = mixPct("var(--mio-surface)", clamp(r.opacity + 0.04, 0.5, 1));
-    const insetFill = mixPct("var(--mio-surface-container)", r.opacity);
-    const assistantFill = mixPct("var(--mio-assistant-bubble)", r.opacity);
-    const userFill = mixPct("var(--mio-user-bubble)", r.opacity);
-    const pillFill = mixPct("var(--mio-surface-elevated)", r.opacity);
-    return {
-      id: r.id,
-      label: r.name,
-      canvasMode: "solid",
-      suspendsWallpaper: false,
-      frameBorder: stroke,
-      slots: {
-        panel: { bg: panelFill, opaqueBg: "var(--mio-surface-low)", blurPx: 0, border: stroke, grainOpacity: 0 },
-        card: { bg: cardFill, opaqueBg: cardBase, blurPx: 0, border: stroke, grainOpacity: 0 },
-        float: { bg: floatFill, opaqueBg: "var(--mio-surface)", blurPx: 0, border: stroke, grainOpacity: 0 },
-        inset: { bg: insetFill, opaqueBg: insetFill, blurPx: 0, border: stroke, grainOpacity: 0 },
-        assistantBubble: { bg: assistantFill, opaqueBg: "var(--mio-assistant-bubble)", blurPx: 0, border: stroke, grainOpacity: 0 },
-        userBubble: { bg: userFill, opaqueBg: "var(--mio-user-bubble)", blurPx: 0, border: resolveAccentStroke(r.borderOpacity, 18), grainOpacity: 0 },
-        pill: { bg: pillFill, opaqueBg: "var(--mio-surface-elevated)", blurPx: 0, border: stroke, grainOpacity: 0 },
-        thinking: { bg: panelFill, opaqueBg: panelFill, blurPx: 0, border: stroke, grainOpacity: 0 },
-        codeBlock: { bg: panelFill, opaqueBg: panelFill, blurPx: 0, border: stroke, grainOpacity: 0 },
-      },
-    };
-  }
-
-  if (r.baseKind === "grain") {
-    const stroke = resolveStroke(r.borderOpacity, isDark, 80, 0.061);
-    const grain = Math.round(clamp(r.grainOpacity * (isDark ? 1.125 : 0.8125), 0.008, 0.1) * 1000) / 1000;
-    const baseSurface = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-    const panelFill = mixPct(baseSurface, clamp(r.opacity - 0.02, 0.45, 1));
-    const cardFill = mixPct(baseSurface, r.opacity);
-    const floatFill = mixPct("var(--mio-surface)", clamp(r.opacity + 0.02, 0.5, 1));
-    const insetFill = mixPct("var(--mio-surface-container)", clamp(r.opacity - 0.16, 0.45, 0.95));
-    const assistantFill = mixPct("var(--mio-assistant-bubble)", r.opacity);
-    const userFill = mixPct("var(--mio-user-bubble)", r.opacity);
-    const pillFill = mixPct("var(--mio-surface-container)", clamp(r.opacity - 0.02, 0.45, 1));
-    const thinkingFill = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.06, 0.45, 0.96));
-    const codeFill = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.04, 0.45, 0.96));
-    return {
-      id: r.id,
-      label: r.name,
-      canvasMode: "grain",
-      suspendsWallpaper: false,
-      frameBorder: stroke,
-      slots: {
-        panel: { bg: panelFill, opaqueBg: baseSurface, blurPx: 0, border: stroke, grainOpacity: grain },
-        card: { bg: cardFill, opaqueBg: baseSurface, blurPx: 0, border: stroke, grainOpacity: grain },
-        float: { bg: floatFill, opaqueBg: "var(--mio-surface)", blurPx: 0, border: stroke, grainOpacity: grain },
-        inset: { bg: insetFill, opaqueBg: insetFill, blurPx: 0, border: stroke, grainOpacity: 0 },
-        assistantBubble: { bg: assistantFill, opaqueBg: "var(--mio-assistant-bubble)", blurPx: 0, border: stroke, grainOpacity: grain },
-        userBubble: { bg: userFill, opaqueBg: "var(--mio-user-bubble)", blurPx: 0, border: resolveAccentStroke(r.borderOpacity, 24), grainOpacity: grain },
-        pill: { bg: pillFill, opaqueBg: "var(--mio-surface-container)", blurPx: 0, border: stroke, grainOpacity: 0 },
-        thinking: { bg: thinkingFill, opaqueBg: thinkingFill, blurPx: 0, border: stroke, grainOpacity: 0 },
-        codeBlock: { bg: codeFill, opaqueBg: codeFill, blurPx: 0, border: stroke, grainOpacity: 0 },
-      },
-    };
-  }
-
-  // glass 基底：按主模糊值与主不透明度等比例派生 9 槽层次，内嵌槽强制零模糊
-  const stroke = resolveStroke(r.borderOpacity, isDark, 78, 0.085);
-  const softStroke = resolveStroke(r.borderOpacity, isDark, 72, 0.055);
-  const glassBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-  const panelBlur = roundInt(r.blurPx * 1.2);
-  const cardBlur = roundInt(r.blurPx);
-  const floatBlur = roundInt(r.blurPx * 1.3);
-  const assistantBlur = roundInt(r.blurPx * 0.9);
-  const userBlur = roundInt(r.blurPx * 0.7);
-  const pillBlur = roundInt(r.blurPx * 0.8);
-  const insetBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.24 + (isDark ? -0.1 : 0), 0.3, 0.88));
-  const thinkingBg = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.14 + (isDark ? -0.08 : 0), 0.35, 0.92));
-  const codeBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.1 + (isDark ? -0.08 : 0), 0.35, 0.92));
-
-  return {
-    id: r.id,
-    label: r.name,
-    canvasMode: "ambient",
-    suspendsWallpaper: false,
-    frameBorder: stroke,
-    slots: {
-      panel: {
-        bg: mixPct(glassBase, clamp(r.opacity - 0.08 + darkShift, 0.35, 0.96)),
-        opaqueBg: "var(--mio-surface-low)",
-        blurPx: panelBlur,
-        saturatePct: 160,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      card: {
-        bg: mixPct(glassBase, clamp(r.opacity + darkShift, 0.38, 0.98)),
-        opaqueBg: glassBase,
-        blurPx: cardBlur,
-        saturatePct: 150,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      float: {
-        bg: mixPct("var(--mio-surface)", clamp(r.opacity + 0.12 + (isDark ? -0.04 : 0), 0.48, 0.98)),
-        opaqueBg: "var(--mio-surface)",
-        blurPx: floatBlur,
-        saturatePct: 165,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      inset: {
-        bg: insetBg,
-        opaqueBg: insetBg,
-        blurPx: 0,
-        border: softStroke,
-        grainOpacity: 0,
-      },
-      assistantBubble: {
-        bg: mixPct(glassBase, clamp(r.opacity + 0.04 + (isDark ? -0.08 : 0), 0.4, 0.98)),
-        opaqueBg: "var(--mio-assistant-bubble)",
-        blurPx: assistantBlur,
-        saturatePct: 148,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      userBubble: {
-        bg: mixPct("var(--mio-user-bubble)", clamp(r.opacity + 0.14 + darkShift, 0.48, 0.98)),
-        opaqueBg: "var(--mio-user-bubble)",
-        blurPx: userBlur,
-        saturatePct: 150,
-        border: resolveAccentStroke(r.borderOpacity, 26),
-        grainOpacity: 0,
-      },
-      pill: {
-        bg: mixPct(glassBase, clamp(r.opacity + 0.08 + darkShift, 0.42, 0.98)),
-        opaqueBg: "var(--mio-surface-elevated)",
-        blurPx: pillBlur,
-        saturatePct: 145,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      thinking: {
-        bg: thinkingBg,
-        opaqueBg: thinkingBg,
-        blurPx: 0,
-        border: softStroke,
-        grainOpacity: 0,
-      },
-      codeBlock: {
-        bg: codeBg,
-        opaqueBg: codeBg,
-        blurPx: 0,
-        border: softStroke,
-        grainOpacity: 0,
-      },
-    },
-  };
+  return SURFACE_BASE_PROFILES[r.baseKind].buildPack(r, isDark);
 }
 
 /** 便捷入口：按材质包 ID（内置或自定义）与明暗态解析并编译为纯光学包。 */
@@ -548,18 +341,20 @@ const CSS_SLOT_KEYS: Record<SurfaceSlot, string> = {
   codeBlock: "code-block",
 };
 
-/** 将合成后的单槽说明书转为内联 CSS 变量，供实时预览卡片复用同一套合成结果。 */
+/**
+ * 将合成后的单槽说明书转为 CSS 变量（按槽独立计算背景层叠，保证通道 2 纸纹平铺与通道 4 135° 斜面微边正交共存）。
+ */
 export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<string, string> {
-  const hasBevel = SURFACE_SLOTS.some((s) => {
+  const hasAnyBevel = SURFACE_SLOTS.some((s) => {
     const img = composed.slots[s].bgImage;
     return Boolean(img && img !== "none");
   });
   const vars: Record<string, string> = {
     "--mio-frame-border": composed.frameBorder,
-    "--mio-slot-bg-repeat": hasBevel ? "no-repeat" : "repeat",
-    "--mio-slot-bg-size": hasBevel ? "100% 100%" : "140px 140px",
-    "--mio-slot-bg-origin": hasBevel ? "border-box" : "padding-box",
-    "--mio-slot-bg-clip": hasBevel ? "padding-box, border-box" : "border-box",
+    "--mio-slot-bg-repeat": hasAnyBevel ? "no-repeat" : "repeat",
+    "--mio-slot-bg-size": hasAnyBevel ? "100% 100%" : "140px 140px",
+    "--mio-slot-bg-origin": hasAnyBevel ? "border-box" : "padding-box",
+    "--mio-slot-bg-clip": hasAnyBevel ? "padding-box, border-box" : "border-box",
     ...buildUserBubbleHighlightCssVars(composed.userBubbleUsesAccentFill),
   };
   for (const slot of SURFACE_SLOTS) {
@@ -570,12 +365,39 @@ export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<
         ? `blur(${spec.blurPx}px) saturate(${spec.saturatePct ?? 150}%)`
         : "none";
     const grainImg = buildSlotGrainImage(spec.grainOpacity);
+    const hasGrain = grainImg !== "none";
+    const hasBevel = Boolean(spec.bgImage && spec.bgImage !== "none");
+
+    let bgImage = grainImg;
+    let bgRepeat = "repeat";
+    let bgSize = "140px 140px";
+    let bgOrigin = "padding-box";
+    let bgClip = "border-box";
+
+    if (hasBevel && hasGrain) {
+      bgImage = `${grainImg}, ${spec.bgImage!}`;
+      bgRepeat = "repeat, no-repeat, no-repeat";
+      bgSize = "140px 140px, 100% 100%, 100% 100%";
+      bgOrigin = "padding-box, padding-box, border-box";
+      bgClip = "padding-box, padding-box, border-box";
+    } else if (hasBevel) {
+      bgImage = spec.bgImage!;
+      bgRepeat = "no-repeat";
+      bgSize = "100% 100%";
+      bgOrigin = "border-box";
+      bgClip = "padding-box, border-box";
+    }
+
     vars[`--mio-slot-${key}-bg`] = spec.bg;
     vars[`--mio-slot-${key}-backdrop`] = backdrop;
     vars[`--mio-slot-${key}-border`] = spec.border;
     vars[`--mio-slot-${key}-shadow`] = spec.shadow;
     vars[`--mio-slot-${key}-grain-image`] = grainImg;
-    vars[`--mio-slot-${key}-bg-image`] = spec.bgImage ?? grainImg;
+    vars[`--mio-slot-${key}-bg-image`] = bgImage;
+    vars[`--mio-slot-${key}-bg-repeat`] = bgRepeat;
+    vars[`--mio-slot-${key}-bg-size`] = bgSize;
+    vars[`--mio-slot-${key}-bg-origin`] = bgOrigin;
+    vars[`--mio-slot-${key}-bg-clip`] = bgClip;
   }
   return vars;
 }
@@ -585,6 +407,7 @@ export function applyComposedSurfaceToDocument(composed: ComposedSurfacePack) {
   const root = document.documentElement;
   root.dataset.surfacePack = composed.packId;
   root.dataset.surfaceCanvas = composed.canvasMode;
+  root.dataset.suspendsWallpaper = composed.suspendsWallpaper ? "true" : "false";
   const vars = buildComposedSlotCssVars(composed);
   for (const [k, v] of Object.entries(vars)) {
     root.style.setProperty(k, v);

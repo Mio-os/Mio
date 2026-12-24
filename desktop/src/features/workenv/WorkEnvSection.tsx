@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { WorkEnv, WorkEnvCapability } from "@/api/configTypes";
 import type { LinuxEnvSnapshot } from "@/api/runtimeTypes";
@@ -42,6 +42,7 @@ interface WorkEnvSectionProps {
  * 容器节点展示独立 Linux rootfs 状态/装卸与容器内部文件，非容器节点展示宿主机能力与隔离目录）。
  */
 export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
+  const editNameInputId = useId();
   const client = useNodeStore((s) => s.client);
   const scopeRev = useScopeRevision("workenv", "linux_env");
   const serverInfo = useNodeStore((s) => s.serverInfo);
@@ -246,7 +247,14 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         leftWidth={256}
@@ -324,6 +332,7 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
                       label="删除工作环境"
                       size="sm"
                       danger
+                      disabled={deletingId !== null}
                       onClick={() => setDeleteTarget(selected)}
                     >
                       <AppIcons.Delete className="h-3.5 w-3.5" />
@@ -335,9 +344,10 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
               <div className="mt-4">
                 {detailTab === "config" ? (
                   <div className="flex flex-col gap-4">
-                    <FieldLabel label="名称">
+                    <FieldLabel label="名称" htmlFor={editNameInputId}>
                       <div className="flex items-center gap-2">
                         <TextInput
+                          id={editNameInputId}
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && void handleSaveName()}
@@ -391,16 +401,16 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
         }
         confirmLabel="删除"
         danger
+        busy={deletingId !== null}
         onClose={() => setDeleteTarget(null)}
         onConfirm={async () => {
-          if (!deleteTarget) return;
+          if (!deleteTarget || deletingIdRef.current) return;
           const run = scope.begin();
           if (!run) return;
           const target = deleteTarget;
           const wasSelected = selectedId === target.id;
           const remaining = list.filter((w) => w.id !== target.id);
           const nextSelectedId = wasSelected ? (remaining[0]?.id ?? null) : selectedId;
-          setDeleteTarget(null);
           setError(null);
           setNotice(null);
           // 删除请求发出前即刻卸载文件子面板并移除已删容器，杜绝 SSE invalidate(WORKENV) 触发对已删 ID 的 404 脏请求
@@ -415,8 +425,9 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
             await run.client.deleteWorkEnv(target.id);
           } catch (e) {
             if (!run.isCurrent()) return;
-            deletingIdRef.current = null;
-            setDeletingId(null);
+            if (deletingIdRef.current === target.id) deletingIdRef.current = null;
+            setDeletingId((cur) => (cur === target.id ? null : cur));
+            setDeleteTarget(null);
             setError(e instanceof Error ? e.message : String(e));
             await reload(target.id).catch((err) => {
               run.apply(() => setError(err instanceof Error ? err.message : String(err)));
@@ -424,8 +435,9 @@ export function WorkEnvSection({ createSignal }: WorkEnvSectionProps) {
             return;
           }
           if (!run.isCurrent()) return;
-          deletingIdRef.current = null;
-          setDeletingId(null);
+          if (deletingIdRef.current === target.id) deletingIdRef.current = null;
+          setDeletingId((cur) => (cur === target.id ? null : cur));
+          setDeleteTarget(null);
           setNotice(`已删除工作环境：${target.name}`);
           await reload(nextSelectedId).catch((err) => {
             run.apply(() => setError(err instanceof Error ? err.message : String(err)));

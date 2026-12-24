@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { effectiveContextWindowTokens } from "@/api/capabilities";
 import type { ChatMessage, ModelInfo } from "@/api/types";
 import { EmptyState, EntityCard } from "@/designsystem";
@@ -29,7 +29,7 @@ function fmtDur(ms: number): string {
 /**
  * 升级版会话统计视图：消息/Token 占比、上下文窗口占用条、分工具耗时与成功率统计、分轮性能明细。
  */
-export function SessionStatsView({
+export const SessionStatsView = memo(function SessionStatsView({
   sessionId,
   messages,
   activeModel,
@@ -252,7 +252,7 @@ export function SessionStatsView({
           </div>
 
           {summary.toolRows.length === 0 ? (
-            <EmptyState label="当前会话尚未触发工具调用" className="py-8" />
+            <EmptyState className="py-8" />
           ) : (
             <div className="mio-scroll-hidden overflow-x-auto">
             <div className="flex min-w-[528px] flex-col gap-2">
@@ -356,4 +356,4 @@ export function SessionStatsView({
       </div>
     </div>
   );
-}
+});

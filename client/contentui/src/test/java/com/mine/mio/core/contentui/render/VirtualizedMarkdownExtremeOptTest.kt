@@ -623,4 +623,51 @@ class VirtualizedMarkdownExtremeOptTest {
         assertEquals("Mounted MarkdownCodeBlock must hit pre-warmed layout with 0 extra measures", codeMeasuresBeforeMount, CodeBlockLayoutCache.measureCountForTest())
         assertEquals("Mounted ProseRun + formatted Paragraph must hit pre-warmed ParagraphLayoutCache with 0 extra misses", paraMissesBeforeMount, ParagraphLayoutCache.cacheStatsForTest().misses)
     }
+
+    @Test
+    fun proseAndFewCodeBlocksMessageBelow48BlocksEngagesVirtualizationAndChunksLongCodeBlocks() {
+        val vpHeightPx = 1600f
+        val prosePlusFourCodes = buildList {
+            repeat(4) { section ->
+                repeat(6) { p ->
+                    add(
+                        stableOf(
+                            "pc-$section-$p",
+                            DocumentBlock.Paragraph(
+                                "pc-$section-$p",
+                                listOf(InlineNode.Text("Detailed explanation paragraph $section-$p " + "token ".repeat(22))),
+                            ),
+                        ),
+                    )
+                }
+                add(
+                    stableOf(
+                        "cf-$section",
+                        DocumentBlock.CodeFence(
+                            "cf-$section",
+                            "kotlin",
+                            (1..28).joinToString("\n") { "fun helper_${section}_$it() = $it * 2" },
+                        ),
+                    ),
+                )
+            }
+        }
+        assertEquals(28, prosePlusFourCodes.size) // < VirtualizeMinBlocks (48), zero tables/math
+        val batched = batchSettledMarkdownBlocks(prosePlusFourCodes, htmlEnabled = false)
+        assertTrue("Batched segments (${batched.size}) must be fewer than raw blocks", batched.size < prosePlusFourCodes.size)
+        val metrics = evaluateSegmentsMetrics(batched, widthPx = 720, gapPx = 24, density = Density(2f, 1f))
+        assertTrue("Batched prose + 4 code blocks weight (${metrics.totalWeight}) must reach >= 40", metrics.totalWeight >= 40)
+        assertTrue("Batched prose + 4 code blocks height (${metrics.estimatedTotalHeightPx}) must exceed 1.5x viewport", metrics.estimatedTotalHeightPx > vpHeightPx * 1.5f)
+        assertTrue(
+            shouldEngageVirtualization(
+                blockCount = prosePlusFourCodes.size,
+                totalWeight = metrics.totalWeight,
+                estimatedTotalHeightPx = metrics.estimatedTotalHeightPx,
+                viewportHeightPx = vpHeightPx,
+                hasViewport = true,
+                selecting = false,
+                bodyStreaming = false,
+            ),
+        )
+    }
 }

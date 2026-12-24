@@ -15,16 +15,16 @@ import com.mine.mio.feature.skill.navigation.SkillRoute
 internal fun EntryProviderScope<NavKey>.skillEntries(
     backStack: NavBackStack<NavKey>,
 ) {
-    entry<SkillRoute> {
+    entry<SkillRoute> { key ->
         SkillListScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onSkillClick = { summary -> backStack.add(SkillDetailRoute(skillName = summary.name)) },
         )
     }
     entry<SkillDetailRoute> { key ->
         SkillDetailScreen(
             skillName = key.skillName,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onOpenFile = { skillName, relPath ->
                 backStack.add(SkillFileEditRoute(skillName = skillName, relPath = relPath))
             },
@@ -34,7 +34,7 @@ internal fun EntryProviderScope<NavKey>.skillEntries(
         SkillFileEditScreen(
             skillName = key.skillName,
             relPath = key.relPath,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
 }

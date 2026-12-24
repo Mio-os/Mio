@@ -33,17 +33,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
+import kotlin.math.ceil
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
 // 滚轮尺寸（私有集中，§7.7）
 private val wheelItemHeight = 44.dp
-private val wheelViewportHeight = 220.dp
+private const val wheelVisibleCount = 5
 private val wheelFadeHeight = 32.dp
 private val wheelHighlightRadius = 14.dp
 private val wheelHighlightPadH = 40.dp
@@ -108,16 +112,31 @@ fun WheelSheet(
 
 // 滚轮主体：中央高亮条 + 可滚动选项列 + 上下渐隐遮罩
 @Composable
+internal fun wheelItemHeight(): Dp {
+    val density = LocalDensity.current
+    val titleLineHeight = MaterialTheme.typography.titleLarge.lineHeight
+    val bodyLineHeight = MaterialTheme.typography.bodyLarge.lineHeight
+    val scaledLineDp = maxOf(
+        if (titleLineHeight.isSpecified) with(density) { ceil(titleLineHeight.toPx()).toDp() } else 0.dp,
+        if (bodyLineHeight.isSpecified) with(density) { ceil(bodyLineHeight.toPx()).toDp() } else 0.dp,
+    )
+    return maxOf(wheelItemHeight, scaledLineDp + MaterialTheme.mioSpacing.s)
+}
+
+@Composable
 private fun Wheel(
     entries: List<String>,
     listState: LazyListState,
     flingBehavior: FlingBehavior,
     selectedIndex: Int,
 ) {
+    val itemHeight = wheelItemHeight()
+    val viewportHeight = itemHeight * wheelVisibleCount
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(wheelViewportHeight),
+            .height(viewportHeight),
         contentAlignment = Alignment.Center,
     ) {
         // 中央高亮条（选中项背后的圆角色块，走 CPU 插槽 SurfaceSlot.ControlInset）
@@ -125,13 +144,16 @@ private fun Wheel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = wheelHighlightPadH)
-                .height(wheelItemHeight)
-                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), RoundedCornerShape(wheelHighlightRadius)),
+                .height(itemHeight)
+                .surface(
+                    LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null),
+                    com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(wheelHighlightRadius),
+                ),
         )
         LazyColumn(
             state = listState,
             flingBehavior = flingBehavior,
-            contentPadding = PaddingValues(vertical = (wheelViewportHeight - wheelItemHeight) / 2),
+            contentPadding = PaddingValues(vertical = (viewportHeight - itemHeight) / 2),
             modifier = Modifier.fillMaxWidth(),
         ) {
             itemsIndexed(
@@ -139,7 +161,7 @@ private fun Wheel(
                 key = { index, label -> "$index:$label" },
                 contentType = { _, _ -> "wheel-item" },
             ) { index, label ->
-                WheelItem(label = label, selected = index == selectedIndex)
+                WheelItem(label = label, selected = index == selectedIndex, itemHeight = itemHeight)
             }
         }
         FadeMask(atTop = true)
@@ -149,11 +171,11 @@ private fun Wheel(
 
 // 单个档位文本：选中高亮加粗，其余次级淡色
 @Composable
-private fun WheelItem(label: String, selected: Boolean) {
+private fun WheelItem(label: String, selected: Boolean, itemHeight: Dp) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(wheelItemHeight),
+            .height(itemHeight),
         contentAlignment = Alignment.Center,
     ) {
         Text(

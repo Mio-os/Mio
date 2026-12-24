@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,6 +23,7 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.rememberCustomFonts
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomFontGroup
@@ -75,12 +75,15 @@ internal fun CustomFontList(
                 trailingContent = {
                     Row {
                         IconButton(onClick = { onEditClick(group.id) }) {
-                            Icon(AppIcons.Settings_Edit, contentDescription = null)
+                            Icon(
+                                AppIcons.Settings_Edit,
+                                contentDescription = stringResource(R.string.settings_font_edit),
+                            )
                         }
                         IconButton(onClick = { onDeleteRequest(group) }) {
                             Icon(
                                 AppIcons.Settings_Delete,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.settings_font_delete_title),
                                 tint = MaterialTheme.colorScheme.error,
                             )
                         }
@@ -98,11 +101,12 @@ private fun CustomFontSwatch(
     selected: Boolean,
 ) {
     val fonts = rememberCustomFonts(group.latinPath, group.cjkPath)
+    val swatchShape = MaterialTheme.mioShapes.shapeFor(swatchCorner)
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(swatchSize)
-            .clip(RoundedCornerShape(swatchCorner))
+            .clip(swatchShape)
             .background(
                 if (selected) MaterialTheme.colorScheme.primaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerHighest,
@@ -110,7 +114,7 @@ private fun CustomFontSwatch(
             .border(
                 width = swatchBorderWidth,
                 color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = RoundedCornerShape(swatchCorner),
+                shape = swatchShape,
             ),
     ) {
         Text(

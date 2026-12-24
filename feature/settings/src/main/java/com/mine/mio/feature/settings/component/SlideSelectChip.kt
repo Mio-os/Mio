@@ -1,8 +1,10 @@
 package com.mine.mio.feature.settings.component
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -19,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +30,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -45,7 +52,7 @@ private const val DragSensitivity = 1.3f
 private const val ScaleFalloff = 0.55f
 
 // 二/多选「滑动胶囊」公共基座：档位列表与文案由各薄壳传入
-// 行为：拖动跟手滑动、文字随离中心距离缩放、过档中心即时震动、松手吸附最近档并回调（到头卡住）
+// 行为：支持轻点循环切换（兼容 TalkBack / 键盘 / 开关控制）与横向拖动跟手吸附；高度保底 44dp 且宽度随字号放缩扩展。
 @Composable
 internal fun <T> SlideSelectChip(
     order: List<T>,
@@ -53,57 +60,75 @@ internal fun <T> SlideSelectChip(
     onSelect: (T) -> Unit,
     label: @Composable (T) -> String,
 ) {
+    if (order.isEmpty()) return
     val vibrate = rememberVibrator()
-    val itemWidthPx = with(LocalDensity.current) { SlideItemWidth.toPx() }
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val density = LocalDensity.current
+    val itemWidth = SlideItemWidth * density.fontScale.coerceIn(1f, 2f)
+    val itemWidthPx = with(density) { itemWidth.toPx() }
 
     val currentIndex = order.indexOf(current).coerceAtLeast(0)
+    val currentLabel = label(order[currentIndex])
     // 内容平移量：0 = 第 0 档居中，-itemWidth = 第 1 档居中，以此类推
-    var offset by remember(currentIndex) { mutableFloatStateOf(-currentIndex * itemWidthPx) }
+    var offset by remember(currentIndex, itemWidthPx) { mutableFloatStateOf(-currentIndex * itemWidthPx) }
 
     val chipShape = RoundedCornerShape(percent = 50)
+    val cycleNext: () -> Unit = {
+        if (order.size > 1) {
+            val nextIndex = (currentIndex + 1) % order.size
+            vibrate(SwipeHapticMs)
+            offset = -nextIndex * itemWidthPx
+            latestOnSelect(order[nextIndex])
+        }
+    }
     // 填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（自动适配纯新拟态凹槽 / 液态玻璃 / 经典）
     Surface(
         shape = chipShape,
         color = Color.Transparent,
         modifier = Modifier
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), chipShape)
-            .pointerInput(current) {
-            var startOffset = 0f
-            var lastCentered = currentIndex
-            detectHorizontalDragGestures(
-                onDragStart = {
-                    startOffset = offset
-                    lastCentered = (-offset / itemWidthPx).roundToInt()
-                        .coerceIn(0, order.lastIndex)
-                },
-                onDragEnd = {
-                    val targetIndex = (-offset / itemWidthPx).roundToInt()
-                        .coerceIn(0, order.lastIndex)
-                    val target = order[targetIndex]
-                    if (target != current) {
-                        onSelect(target)
-                    }
-                    offset = -targetIndex * itemWidthPx
-                },
-                onDragCancel = { offset = startOffset },
-            ) { _, dragAmount ->
-                // 位移 ×灵敏度更跟手；到头卡住（不回绕）
-                offset = (offset + dragAmount * DragSensitivity)
-                    .coerceIn(-order.lastIndex * itemWidthPx, 0f)
-                // 越过另一档中心 → 即时震动（去重：只在居中档变化时震一次）
-                val centeredIndex = (-offset / itemWidthPx).roundToInt()
-                    .coerceIn(0, order.lastIndex)
-                if (centeredIndex != lastCentered) {
-                    vibrate(SwipeHapticMs)
-                    lastCentered = centeredIndex
-                }
-            }
-        },
+            .heightIn(min = Dimens.touchTargetMin)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), chipShape),
     ) {
         Box(
             modifier = Modifier
-                .width(SlideItemWidth)
-                .clip(RoundedCornerShape(percent = 50)),
+                .width(itemWidth)
+                .heightIn(min = Dimens.touchTargetMin)
+                .clip(chipShape)
+                .semantics { stateDescription = currentLabel }
+                .clickable(role = Role.Button, onClick = cycleNext)
+                .pointerInput(order, currentIndex, current, itemWidthPx) {
+                    var startOffset = 0f
+                    var lastCentered = currentIndex
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            startOffset = offset
+                            lastCentered = (-offset / itemWidthPx).roundToInt()
+                                .coerceIn(0, order.lastIndex)
+                        },
+                        onDragEnd = {
+                            val targetIndex = (-offset / itemWidthPx).roundToInt()
+                                .coerceIn(0, order.lastIndex)
+                            val target = order[targetIndex]
+                            if (target != current) {
+                                latestOnSelect(target)
+                            }
+                            offset = -targetIndex * itemWidthPx
+                        },
+                        onDragCancel = { offset = startOffset },
+                    ) { _, dragAmount ->
+                        // 位移 ×灵敏度更跟手；到头卡住（不回绕）
+                        offset = (offset + dragAmount * DragSensitivity)
+                            .coerceIn(-order.lastIndex * itemWidthPx, 0f)
+                        // 越过另一档中心 → 即时震动（去重：只在居中档变化时震一次）
+                        val centeredIndex = (-offset / itemWidthPx).roundToInt()
+                            .coerceIn(0, order.lastIndex)
+                        if (centeredIndex != lastCentered) {
+                            vibrate(SwipeHapticMs)
+                            lastCentered = centeredIndex
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -115,7 +140,7 @@ internal fun <T> SlideSelectChip(
                 order.forEachIndexed { i, item ->
                     Box(
                         modifier = Modifier
-                            .width(SlideItemWidth)
+                            .width(itemWidth)
                             .graphicsLayer {
                                 // 该档中心相对窗口中心的偏移：居中 0，相邻档为一个 item 宽；越远文字越小
                                 val dist = abs(offset + i * itemWidthPx) / itemWidthPx

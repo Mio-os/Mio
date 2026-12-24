@@ -1,6 +1,7 @@
 package com.mine.mio.core.mobile
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.app.Notification
 import android.content.ClipData
@@ -90,6 +91,16 @@ class MobileBridge(private val appContext: Context) {
 
     fun onServiceConnected(service: AccessibilityService) {
         this.service = service
+        // 运行期强制收窄事件订阅（覆盖升级安装后系统缓存的旧 XML 元数据）：
+        // 仅订阅窗口切换与通知事件，不订阅全天候 TYPE_WINDOW_CONTENT_CHANGED 与非重要节点，
+        // 杜绝将本机及 Mio 自身的 Compose 树拖入每帧全量无障碍语义比对；节点树查询走按需 allRoots() 快照。
+        runCatching {
+            service.serviceInfo = service.serviceInfo?.apply {
+                eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                    AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
+                flags = flags and AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS.inv()
+            }
+        }
         _enabled.value = true
     }
 
@@ -116,17 +127,24 @@ class MobileBridge(private val appContext: Context) {
 
     fun onEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val pkg = event.packageName?.toString()
+        val isSelfPackage = pkg == appContext.packageName
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                event.packageName?.let { currentPackage = it.toString() }
+                if (pkg != null) currentPackage = pkg
                 event.className?.let { currentActivity = it.toString() }
+                if (isSelfPackage) return
             }
-            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> recordNotification(event)
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED -> {
+                if (isSelfPackage) return
+                recordNotification(event)
+            }
+            else -> if (isSelfPackage) return
         }
         _events.tryEmit(
             AccessibilityEventSnapshot(
                 eventType = event.eventType,
-                packageName = event.packageName?.toString(),
+                packageName = pkg,
             ),
         )
     }

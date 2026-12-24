@@ -84,6 +84,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
   const dirtyFieldsRef = useRef<Set<keyof KnowledgeConfigFieldErrors>>(new Set());
 
   async function refreshActiveBase(baseId: string) {
+    if (activeBaseIdRef.current !== baseId) return;
     const run = scope.beginChannel("docs");
     if (!run) return;
     try {
@@ -97,7 +98,11 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
         setStaleCount(stale);
       });
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (activeBaseIdRef.current === baseId) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      });
     }
   }
 
@@ -136,6 +141,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     setBases(bList);
     if (mRes.status === "fulfilled") {
       setModels(mRes.value);
+      setError(null);
     } else {
       setError(
         `加载模型列表失败：${mRes.reason instanceof Error ? mRes.reason.message : String(mRes.reason)}`,
@@ -345,11 +351,15 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
       const b64 = await fileToBase64(file);
       if (!run.isCurrent()) return;
       await run.client.uploadKnowledgeDocument(baseId, file.name, file.type || "text/plain", b64);
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || activeBaseIdRef.current !== baseId) return;
       await refreshActiveBase(baseId);
-      run.apply(() => setNotice(`已导入文档：${file.name}`));
+      run.apply(() => {
+        if (activeBaseIdRef.current === baseId) setNotice(`已导入文档：${file.name}`);
+      });
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (activeBaseIdRef.current === baseId) setError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
       run.apply(() => setUploading(false));
     }
@@ -365,11 +375,13 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     setNotice(null);
     try {
       await run.client.rebuildKnowledgeBase(baseId);
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || activeBaseIdRef.current !== baseId) return;
       setNotice("已触发索引重建");
       await refreshActiveBase(baseId);
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (activeBaseIdRef.current === baseId) setError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
       run.apply(() => setRebuilding(false));
     }
@@ -384,10 +396,12 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     setError(null);
     try {
       await run.client.renameKnowledgeDocument(doc.id, nextName);
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || activeBaseIdRef.current !== baseId) return;
       await refreshActiveBase(baseId);
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (activeBaseIdRef.current === baseId) setError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
       run.apply(() => setRenamingBusy(false));
     }
@@ -403,11 +417,13 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
     setNotice(null);
     try {
       await run.client.retryKnowledgeDocument(doc.id);
-      if (!run.isCurrent()) return;
+      if (!run.isCurrent() || activeBaseIdRef.current !== baseId) return;
       setNotice(`已重试索引：${doc.name}`);
       await refreshActiveBase(baseId);
     } catch (e) {
-      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      run.apply(() => {
+        if (activeBaseIdRef.current === baseId) setError(e instanceof Error ? e.message : String(e));
+      });
     } finally {
       run.apply(() => setRetryingDocId(null));
     }
@@ -440,7 +456,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner error={error} notice={notice} onDismiss={() => { setError(null); setNotice(null); }} />
 
       <MasterDetailLayout
         listTitle={`知识库（${bases.length}）`}
@@ -451,7 +467,7 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
             key={b.id}
             appearance="grouped"
             active={!creating && activeBase?.id === b.id}
-            onClick={() => void selectBase(b)}
+            onClick={() => { setNotice(null); void selectBase(b); }}
             leading={<AppIcons.Knowledge className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />}
             title={b.name}
             subtitle={`TopK ${b.topK} · 阈值 ${b.threshold}`}
@@ -563,9 +579,14 @@ export function KnowledgeSection({ createSignal }: KnowledgeSectionProps) {
           }
           if (!run.isCurrent()) return;
           setDeleteDocTarget(null);
+          if (activeBaseIdRef.current !== baseId) return;
           setNotice(`已删除文档：${doc.name}`);
           await refreshActiveBase(baseId).catch((e) => {
-            run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+            run.apply(() => {
+              if (activeBaseIdRef.current === baseId) {
+                setError(e instanceof Error ? e.message : String(e));
+              }
+            });
           });
         }}
       />

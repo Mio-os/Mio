@@ -9,6 +9,7 @@ import {
   isSurfaceRecipeEqual,
   normalizeSurfacePackRecipe,
   resolveStyleKit,
+  subscribeStyleKitRegistry,
   surfaceRecipeSuspendsWallpaper,
   type BuiltinSurfacePackId,
   type ColorMode,
@@ -52,9 +53,30 @@ function resolveColorMode(mode: ColorMode): "light" | "dark" {
   return "light";
 }
 
+let pendingPersistedStyleKitId: string | null = null;
+
+function isSyntacticallySafeStyleKitId(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  return (
+    trimmed.length > 0 &&
+    trimmed.length <= 128 &&
+    !/[\x00-\x1f\x7f]/.test(trimmed) &&
+    trimmed !== "__proto__" &&
+    trimmed !== "constructor" &&
+    trimmed !== "prototype"
+  );
+}
+
 function readStyleKit(): StyleKitId {
-  const v = safeStorageGet(KEY_STYLE_KIT);
-  return isStyleKitId(v) ? v : DEFAULT_STYLE_KIT_ID;
+  const raw = safeStorageGet(KEY_STYLE_KIT);
+  const v = typeof raw === "string" ? raw.trim() : "";
+  if (isStyleKitId(v)) {
+    pendingPersistedStyleKitId = null;
+    return v;
+  }
+  pendingPersistedStyleKitId = isSyntacticallySafeStyleKitId(v) ? v : null;
+  return DEFAULT_STYLE_KIT_ID;
 }
 
 function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
@@ -65,10 +87,11 @@ function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
     if (!parsed || typeof parsed !== "object") return {};
     const out: Partial<Record<StyleKitId, SurfacePackRecipe>> = {};
     for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!isStyleKitId(key) || !val || typeof val !== "object") continue;
-      out[key] = normalizeSurfacePackRecipe({
+      if (!isSyntacticallySafeStyleKitId(key) || !val || typeof val !== "object") continue;
+      const cleanKey = key.trim();
+      out[cleanKey] = normalizeSurfacePackRecipe({
         ...(val as SurfacePackRecipe),
-        id: `${key}-surface`,
+        id: `${cleanKey}-surface`,
       });
     }
     return out;
@@ -181,7 +204,11 @@ interface CoreThemeSnapshot {
 function buildDerived(snap: CoreThemeSnapshot) {
   const kit = resolveStyleKit(snap.styleKitId);
   const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
-  const scopedRecipe = snap.surfaceByStyleKit[kit.id];
+  const rawScoped = snap.surfaceByStyleKit[kit.id];
+  const scopedRecipe =
+    rawScoped && kit.surfaceCapabilities.supportedKinds.includes(rawScoped.baseKind)
+      ? rawScoped
+      : undefined;
   const activeSurfaceRecipe = scopedRecipe ?? defaultRecipe;
   const isSurfaceCustomized = !isSurfaceRecipeEqual(activeSurfaceRecipe, defaultRecipe);
   return {
@@ -241,6 +268,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     },
 
     setStyleKitId(styleKitId) {
+      pendingPersistedStyleKitId = null;
       const kit = resolveStyleKit(styleKitId);
       safeStorageSet(KEY_STYLE_KIT, kit.id);
       const next = buildDerived({ ...get(), styleKitId: kit.id });
@@ -390,4 +418,23 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       syncDom(next);
     },
   };
+});
+
+subscribeStyleKitRegistry((event) => {
+  const st = useThemeStore.getState();
+  if (
+    event.type === "unregister" &&
+    (st.styleKitId === event.id || !isStyleKitId(st.styleKitId))
+  ) {
+    pendingPersistedStyleKitId = null;
+    st.setStyleKitId(DEFAULT_STYLE_KIT_ID);
+  } else if (
+    event.type === "register" &&
+    (st.styleKitId === event.id || pendingPersistedStyleKitId === event.id)
+  ) {
+    pendingPersistedStyleKitId = null;
+    const next = buildDerived({ ...st, styleKitId: event.id });
+    useThemeStore.setState(next);
+    syncDom(next);
+  }
 });

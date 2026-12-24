@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -25,12 +26,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import kotlin.math.ceil
 
 internal val TopLevelFloatingBarTopSpacing = 8.dp
 internal val TopLevelFloatingControlSize = Dimens.segmentTabActionSize
@@ -40,15 +43,24 @@ private val TopLevelFloatingActionsPadH = 6.dp
 private const val TopLevelTitlePillEnterStart = 0.35f
 
 @Composable
+internal fun topLevelLargeTitleHeight(): Dp {
+    val density = LocalDensity.current
+    val lineHeight = MaterialTheme.typography.headlineMedium.lineHeight
+    val textHeight = if (lineHeight.isSpecified) with(density) { ceil(lineHeight.toPx()).toDp() } else 0.dp
+    return maxOf(TopLevelFloatingControlSize, textHeight)
+}
+
+@Composable
 internal fun TopLevelLargeTitleHeader(
     title: String,
     collapseProgress: () -> Float,
+    height: Dp = topLevelLargeTitleHeight(),
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(TopLevelFloatingControlSize),
+            .height(height),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
@@ -94,7 +106,7 @@ internal fun TopLevelFloatingOverlayBar(
             if (title.isNotBlank()) {
                 Box(
                     modifier = Modifier
-                        .height(TopLevelFloatingControlSize)
+                        .heightIn(min = TopLevelFloatingControlSize)
                         .graphicsLayer {
                             val pillAlpha = ((collapseProgress() - TopLevelTitlePillEnterStart) /
                                 (1f - TopLevelTitlePillEnterStart)).coerceIn(0f, 1f)
@@ -102,7 +114,7 @@ internal fun TopLevelFloatingOverlayBar(
                             translationY = (1f - pillAlpha) * shiftPx
                         }
                         .topLevelFloatingCapsule(glassBackdrop)
-                        .padding(horizontal = Dimens.segmentTabTextPaddingH),
+                        .padding(horizontal = Dimens.segmentTabTextPaddingH, vertical = Dimens.spacingXs),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -126,7 +138,7 @@ internal fun TopLevelFloatingOverlayBar(
 @Composable
 private fun Modifier.topLevelFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
     val surfaceEngine = LocalSurfaceEngine.current
-    if (surfaceEngine.isGlass) {
+    if (surfaceEngine.navUsesGlass) {
         return this.liquidGlassNavBar(backdrop = glassBackdrop)
     }
     val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
@@ -141,14 +153,16 @@ private fun TopLevelFloatingActionsCapsule(
 ) {
     SubcomposeLayout { constraints ->
         val controlPx = TopLevelFloatingControlSize.roundToPx()
+        val padHPx = TopLevelFloatingActionsPadH.roundToPx()
+        val maxContentWidth = (constraints.maxWidth - padHPx * 2).coerceAtLeast(0)
         val loose = Constraints(
             minWidth = 0,
-            maxWidth = constraints.maxWidth,
+            maxWidth = maxContentWidth,
             minHeight = 0,
-            maxHeight = controlPx,
+            maxHeight = constraints.maxHeight,
         )
         val contentPlaceable = subcompose("top_actions") {
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dimens.touchTargetMin) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     content = topBarActions,
@@ -158,9 +172,12 @@ private fun TopLevelFloatingActionsCapsule(
         if (contentPlaceable == null || contentPlaceable.width == 0 || contentPlaceable.height == 0) {
             return@SubcomposeLayout layout(0, 0) {}
         }
-        val padHPx = TopLevelFloatingActionsPadH.roundToPx()
-        val capsuleH = controlPx
-        val capsuleW = if (contentPlaceable.width <= capsuleH) capsuleH else contentPlaceable.width + padHPx * 2
+        val capsuleH = maxOf(controlPx, contentPlaceable.height).coerceAtMost(constraints.maxHeight)
+        val capsuleW = if (contentPlaceable.width <= capsuleH) {
+            capsuleH.coerceAtMost(constraints.maxWidth)
+        } else {
+            (contentPlaceable.width + padHPx * 2).coerceAtMost(constraints.maxWidth)
+        }
         val bgPlaceable = subcompose("top_actions_bg") {
             Box(
                 modifier = Modifier

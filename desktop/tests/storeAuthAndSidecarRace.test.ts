@@ -35,7 +35,11 @@ vi.mock("@/api/mioClient", () => ({
 
 import { useChatStore } from "@/store/chatStore";
 import { bumpConfigNodeEpoch } from "@/store/chatSessionConfigActions";
+import { writeNodePetBinding } from "@/store/nodeScopeReset";
 import { useNodeStore, LOCAL_SIDECAR_NODE_ID } from "@/store/nodeStore";
+import { usePageCacheStore } from "@/store/pageCacheStore";
+import { usePetStore } from "@/store/petStore";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { useWebAuthStore } from "@/store/webAuthStore";
 
 function deferred<T>() {
@@ -243,5 +247,103 @@ describe("webAuthStore & nodeStore async race guards", () => {
     expect(after.approvalsBySession["s-wsB"]).toBeUndefined();
     expect(after.approvalsBySession["s-wsA"]).toEqual([otherApproval]);
     expect(after.pendingApprovals).toEqual([otherApproval]);
+  });
+
+  it("selectNode switching away from a connected node immediately tears down stale client, SSE, and serverInfo", () => {
+    const oldUnsub = vi.fn();
+    useNodeStore.setState({
+      nodes: [
+        { id: "remote-1", name: "Remote 1", baseUrl: "http://127.0.0.1:9001", token: "tok1" },
+        { id: "remote-2", name: "Remote 2", baseUrl: "http://127.0.0.1:9002", token: "tok2" },
+      ],
+      activeNodeId: "remote-1",
+      connectedNodeId: "remote-1",
+      connectedBaseUrl: "http://127.0.0.1:9001",
+      status: "connected",
+      client: {} as never,
+      serverInfo: {
+        protocolVersion: "1",
+        serverKind: "rust",
+        nodeId: "remote-1",
+        nodeName: "Remote 1",
+        capabilities: [],
+        nodeCapabilities: [],
+      } as never,
+      unsubscribeSse: oldUnsub,
+    });
+
+    useNodeStore.getState().selectNode("remote-2");
+
+    const st = useNodeStore.getState();
+    expect(oldUnsub).toHaveBeenCalledTimes(1);
+    expect(st.activeNodeId).toBe("remote-2");
+    expect(st.status).toBe("disconnected");
+    expect(st.client).toBeNull();
+    expect(st.serverInfo).toBeNull();
+    expect(st.connectedNodeId).toBeNull();
+    expect(usePreferencesStore.getState().activeBgNodeId).toBe("remote-2");
+  });
+
+  it("selectNode while already disconnected still resets pet & wallpaper scopes to the new nodeId", () => {
+    writeNodePetBinding("remote-1", { bindKind: "assistant", bindId: "asst-node-1" });
+    writeNodePetBinding("remote-2", { bindKind: "session", bindId: "sess-node-2" });
+    useNodeStore.setState({
+      nodes: [
+        { id: "remote-1", name: "Remote 1", baseUrl: "http://127.0.0.1:9001", token: "tok1" },
+        { id: "remote-2", name: "Remote 2", baseUrl: "http://127.0.0.1:9002", token: "tok2" },
+      ],
+      activeNodeId: "remote-1",
+      connectedNodeId: null,
+      status: "disconnected",
+      client: null,
+    });
+    usePreferencesStore.setState({ activeBgNodeId: "remote-1", bgLocalName: "old.png" });
+    usePetStore.setState({ bindKind: "assistant", bindId: "asst-node-1" });
+
+    useNodeStore.getState().selectNode("remote-2");
+
+    expect(usePreferencesStore.getState().activeBgNodeId).toBe("remote-2");
+    expect(usePreferencesStore.getState().bgLocalName).toBe("");
+    expect(usePetStore.getState().bindKind).toBe("session");
+    expect(usePetStore.getState().bindId).toBe("sess-node-2");
+  });
+
+  it("removeNode and disconnect keep wallpaper & pet scopes on resulting activeNodeId while clearing disconnected SWR pageCache", () => {
+    writeNodePetBinding("remote-1", { bindKind: "assistant", bindId: "asst-1" });
+    writeNodePetBinding("remote-2", { bindKind: "session", bindId: "sess-2" });
+    localStorage.setItem(
+      "mio.desktop.swr.usage.v1:remote-2",
+      JSON.stringify({ total: { promptTokens: 42, completionTokens: 7 } }),
+    );
+    useNodeStore.setState({
+      nodes: [
+        { id: "remote-1", name: "Remote 1", baseUrl: "http://127.0.0.1:9001", token: "tok1" },
+        { id: "remote-2", name: "Remote 2", baseUrl: "http://127.0.0.1:9002", token: "tok2" },
+      ],
+      activeNodeId: "remote-1",
+      connectedNodeId: "remote-1",
+      status: "connected",
+      client: {} as never,
+    });
+    usePageCacheStore.getState().switchNode("remote-1");
+
+    // 删除当前连接节点 remote-1 后自动回落至 remote-2：壁纸与伙伴作用域对齐 remote-2，但未连接态 SWR 用量保持清空
+    useNodeStore.getState().removeNode("remote-1");
+    expect(useNodeStore.getState().activeNodeId).toBe("remote-2");
+    expect(usePreferencesStore.getState().activeBgNodeId).toBe("remote-2");
+    expect(usePetStore.getState().bindKind).toBe("session");
+    expect(usePetStore.getState().bindId).toBe("sess-2");
+    expect(usePageCacheStore.getState().nodeId).toBe("");
+    expect(usePageCacheStore.getState().usageStats).toBeNull();
+
+    // 主动断开后仍保留当前选中节点 remote-2 的壁纸与伙伴作用域
+    usePageCacheStore.getState().switchNode("remote-2");
+    expect(usePageCacheStore.getState().usageStats).not.toBeNull();
+    useNodeStore.getState().disconnect();
+    expect(usePreferencesStore.getState().activeBgNodeId).toBe("remote-2");
+    expect(usePetStore.getState().bindId).toBe("sess-2");
+    expect(usePageCacheStore.getState().nodeId).toBe("");
+    expect(usePageCacheStore.getState().usageStats).toBeNull();
+    localStorage.removeItem("mio.desktop.swr.usage.v1:remote-2");
   });
 });

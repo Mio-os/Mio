@@ -1,10 +1,12 @@
 package com.mine.mio.feature.chat.message
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.CornerCurve
+import com.mine.mio.core.designsystem.theme.style.cornerShapeFor
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -37,24 +39,29 @@ internal fun chatBubbleShape(
     outerCorner: Dp = Dimens.cardGroupCorner,
     innerCorner: Dp = Dimens.cardGroupInnerCorner,
     tailCorner: Dp = BubbleTailCorner,
-): RoundedCornerShape = when (position) {
-    BubbleGroupPosition.Solo -> if (isUser) {
-        RoundedCornerShape(topStart = outerCorner, topEnd = tailCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
-    } else {
-        RoundedCornerShape(topStart = tailCorner, topEnd = outerCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
+    cornerCurve: CornerCurve = CornerCurve.Circular,
+): CornerBasedShape {
+    fun build(topStart: Dp, topEnd: Dp, bottomEnd: Dp, bottomStart: Dp): CornerBasedShape =
+        cornerShapeFor(cornerCurve, topStart, topEnd, bottomEnd, bottomStart)
+    return when (position) {
+        BubbleGroupPosition.Solo -> if (isUser) {
+            build(topStart = outerCorner, topEnd = tailCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
+        } else {
+            build(topStart = tailCorner, topEnd = outerCorner, bottomEnd = outerCorner, bottomStart = outerCorner)
+        }
+        BubbleGroupPosition.First -> if (isUser) {
+            build(topStart = outerCorner, topEnd = tailCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
+        } else {
+            build(topStart = tailCorner, topEnd = outerCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
+        }
+        BubbleGroupPosition.Middle -> build(innerCorner, innerCorner, innerCorner, innerCorner)
+        BubbleGroupPosition.Last -> build(
+            topStart = innerCorner,
+            topEnd = innerCorner,
+            bottomEnd = outerCorner,
+            bottomStart = outerCorner,
+        )
     }
-    BubbleGroupPosition.First -> if (isUser) {
-        RoundedCornerShape(topStart = outerCorner, topEnd = tailCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
-    } else {
-        RoundedCornerShape(topStart = tailCorner, topEnd = outerCorner, bottomEnd = innerCorner, bottomStart = innerCorner)
-    }
-    BubbleGroupPosition.Middle -> RoundedCornerShape(innerCorner)
-    BubbleGroupPosition.Last -> RoundedCornerShape(
-        topStart = innerCorner,
-        topEnd = innerCorner,
-        bottomEnd = outerCorner,
-        bottomStart = outerCorner,
-    )
 }
 
 @Immutable

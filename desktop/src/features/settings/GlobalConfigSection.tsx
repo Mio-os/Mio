@@ -287,7 +287,7 @@ export function GlobalConfigSection() {
 
   return (
     <div className="flex flex-col gap-5">
-      <StatusBanner error={error} />
+      <StatusBanner error={error} onDismiss={() => setError(null)} />
 
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-mio-sm text-[var(--mio-text-muted)]">
         <span>

@@ -58,6 +58,18 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const [saving, setSaving] = useState(false);
   const [compressing, setCompressing] = useState(false);
 
+  // 节点/会话切换或页签卸载时立即作废通道并复位在途态，防止按钮卡死或陈旧提示跨页签串联
+  useEffect(() => {
+    scope.invalidateChannel("save");
+    scope.invalidateChannel("compress");
+    setSaving(false);
+    setCompressing(false);
+    return () => {
+      scope.invalidateChannel("save");
+      scope.invalidateChannel("compress");
+    };
+  }, [client, chat.activeSessionId, scope]);
+
   // 点击顶部「跟随全局」或切换会话后同步表单数值
   useEffect(() => {
     setCompressModelId(effectiveCfg.compressModelId ?? "");
@@ -76,8 +88,6 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
   const chatModels = chat.models.filter((m) => m.type === "CHAT");
 
   async function handleSave() {
-    const run = scope.begin();
-    if (!run) return;
     const precompactRaw = parseOptionalInt(precompactText);
     const triggerRaw = parseOptionalInt(triggerText);
     const keepRaw = parseOptionalInt(keepText);
@@ -101,18 +111,37 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
       onStatus(null, "压缩比需为 2–100 之间的整数");
       return;
     }
+    const patch = {
+      compressModelId,
+      compressPrecompactPercent: precompactRaw,
+      compressTriggerPercent: triggerRaw,
+      compressKeepPercent: keepRaw,
+      compressRatio: ratioRaw,
+    };
+    if (!chat.activeSessionId && !client) {
+      setSaving(true);
+      onStatus(null, null);
+      try {
+        const saved = await chat.updateSessionConfig(null, patch);
+        if (saved) onStatus("本会话压缩参数已保存");
+        else onStatus(null, useChatStore.getState().bannerError || "保存本会话压缩参数失败");
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+    const run = scope.beginChannel("save");
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法保存本会话压缩参数");
+      return;
+    }
     setSaving(true);
     onStatus(null, null);
     try {
-      const saved = await chat.updateSessionConfig(run.client, {
-        compressModelId,
-        compressPrecompactPercent: precompactRaw,
-        compressTriggerPercent: triggerRaw,
-        compressKeepPercent: keepRaw,
-        compressRatio: ratioRaw,
-      });
+      const saved = await chat.updateSessionConfig(run.client, patch);
       run.apply(() => {
         if (saved) onStatus("本会话压缩参数已保存");
+        else onStatus(null, useChatStore.getState().bannerError || "保存本会话压缩参数失败");
       });
     } finally {
       run.apply(() => setSaving(false));
@@ -124,13 +153,20 @@ export function SessionCompressTab({ onStatus }: SessionCompressTabProps) {
       onStatus(null, "当前尚无已开始的历史对话，无需压缩");
       return;
     }
-    const run = scope.begin();
-    if (!run) return;
+    const run = scope.beginChannel("compress");
+    if (!run) {
+      onStatus(null, "当前未连接到服务器节点，无法执行上下文压缩");
+      return;
+    }
     setCompressing(true);
     onStatus(null, null);
     try {
       const res = await chat.compressSession(run.client);
-      if (!run.isCurrent() || !res) return;
+      if (!run.isCurrent()) return;
+      if (!res) {
+        onStatus(null, useChatStore.getState().bannerError || "当前已有压缩任务正在进行或压缩失败");
+        return;
+      }
       if (res.foldedCount > 0) {
         onStatus(`压缩完成：已折叠 ${res.foldedCount} 条消息`);
       } else if ((res.prunedCalls ?? 0) > 0 || (res.freedTokens ?? 0) > 0) {

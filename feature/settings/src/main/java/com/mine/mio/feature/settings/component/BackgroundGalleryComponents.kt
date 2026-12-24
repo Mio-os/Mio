@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +35,7 @@ import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.component.bindingItem
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.feature.settings.R
 import kotlin.math.roundToInt
@@ -88,7 +88,7 @@ internal fun BackgroundPreviewCard(background: String) {
         contentScale = ContentScale.FillWidth,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.cardGroupCorner)),
+            .clip(MaterialTheme.mioShapes.shapeFor(Dimens.cardGroupCorner)),
     )
 }
 
@@ -140,10 +140,11 @@ internal fun BackgroundPickerDialog(
                     ) {
                         items(settings.savedBackgrounds, key = { it }) { path ->
                             val selected = !settings.useGradientBackground && settings.activeBackground == path
+                            val thumbShape = MaterialTheme.mioShapes.shapeFor(BackgroundThumbCorner)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(BackgroundThumbCorner))
+                                    .clip(thumbShape)
                                     .clickable { onSelectImage(path) }
                                     .padding(vertical = Dimens.spacingXs, horizontal = Dimens.spacingXs),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -155,7 +156,7 @@ internal fun BackgroundPickerDialog(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .size(BackgroundThumbSize)
-                                        .clip(RoundedCornerShape(BackgroundThumbCorner)),
+                                        .clip(thumbShape),
                                 )
                                 Text(
                                     text = path.substringAfterLast('/').ifBlank { path },

@@ -3,6 +3,7 @@ package com.mine.mio.feature.tools.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -98,7 +99,10 @@ internal fun McpServerExtrasContent(
             ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
             MioChip(
                 selected = subTab == 0,
                 onClick = { subTab = 0 },

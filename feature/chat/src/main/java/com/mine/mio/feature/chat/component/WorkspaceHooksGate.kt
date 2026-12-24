@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -33,9 +34,12 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
+import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.WorkspaceHookRule
 import com.mine.mio.core.model.WorkspaceHooksStatus
+import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import com.mine.mio.core.designsystem.component.MioAlertDialog
@@ -53,30 +57,43 @@ private val HookRulePad = 10.dp
 internal fun WorkspaceHooksGateHost(
     workspaceId: String?,
     modifier: Modifier = Modifier,
+    workspaceRepoOverride: WorkspaceRepository? = null,
+    selectionOverride: ChatSelection? = null,
 ) {
     val wsId = workspaceId?.takeIf(String::isNotBlank) ?: return
     val api: MioApi? = remember { GlobalContext.getOrNull()?.getOrNull<MioApi>() }
-    val workspaceRepo = api?.assets?.workspaces ?: return
-    var status by remember(wsId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
-    var dismissedKey by remember(wsId) { mutableStateOf<String?>(null) }
-    var reviewOpen by remember(wsId) { mutableStateOf(false) }
-    var trusting by remember { mutableStateOf(false) }
+    val selection: ChatSelection? = selectionOverride ?: remember { GlobalContext.getOrNull()?.getOrNull<ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val workspaceRepo = workspaceRepoOverride ?: api?.assets?.workspaces ?: return
+    var status by remember(activeNodeId, wsId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
+    var dismissedKey by remember(activeNodeId, wsId) { mutableStateOf<String?>(null) }
+    var reviewOpen by remember(activeNodeId, wsId) { mutableStateOf(false) }
+    var trusting by remember(activeNodeId, wsId) { mutableStateOf(false) }
+    var trustError by remember(activeNodeId, wsId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(wsId, workspaceRepo) {
-        status = com.mine.mio.core.domain.coroutines.runSuspendCatching {
+    LaunchedEffect(activeNodeId, wsId, workspaceRepo) {
+        val loaded = com.mine.mio.core.domain.coroutines.runSuspendCatching {
             workspaceRepo.inspectHooks(wsId)
+        }.onFailure { err ->
+            MineLog.w("WorkspaceHooksGate", "探测工作区钩子状态失败: workspaceId=$wsId", err)
         }.getOrNull()
+        if (selection?.activeNodeId?.value.orEmpty() == activeNodeId) {
+            status = loaded
+        }
     }
 
     val current = status ?: return
     if (!current.exists || current.trusted) return
-    val fpKey = "${current.workspaceId}:${current.sha256 ?: current.parseError ?: "raw"}"
+    val fpKey = "$activeNodeId:${current.workspaceId}:${current.sha256 ?: current.parseError ?: "raw"}"
     if (dismissedKey == fpKey && !reviewOpen) return
 
     WorkspaceHooksBannerBar(
         status = current,
-        onReview = { reviewOpen = true },
+        onReview = {
+            trustError = null
+            reviewOpen = true
+        },
         onDismiss = { dismissedKey = fpKey },
         modifier = modifier,
     )
@@ -85,21 +102,34 @@ internal fun WorkspaceHooksGateHost(
         WorkspaceHooksReviewDialog(
             status = current,
             busy = trusting,
+            errorMessage = trustError,
             onKeepBlocked = { if (!trusting) reviewOpen = false },
             onTrust = {
                 if (trusting) return@WorkspaceHooksReviewDialog
+                val nodeAtTrust = activeNodeId
                 scope.launch {
                     trusting = true
+                    trustError = null
                     try {
-                        val updated = com.mine.mio.core.domain.coroutines.runSuspendCatching {
+                        val result = com.mine.mio.core.domain.coroutines.runSuspendCatching {
                             workspaceRepo.trustHooks(current.workspaceId, current.sha256)
-                        }.getOrNull()
-                        if (updated != null) {
-                            status = updated
-                            reviewOpen = false
+                        }.onFailure { err ->
+                            MineLog.w("WorkspaceHooksGate", "信任工作区钩子失败: workspaceId=${current.workspaceId}", err)
+                        }
+                        if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrust) {
+                            val updated = result.getOrNull()
+                            if (updated != null) {
+                                status = updated
+                                reviewOpen = false
+                            } else {
+                                val detail = result.exceptionOrNull()?.message?.trim().orEmpty()
+                                trustError = if (detail.isEmpty()) "信任工作区钩子失败，请稍后重试" else "信任失败：$detail"
+                            }
                         }
                     } finally {
-                        trusting = false
+                        if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrust) {
+                            trusting = false
+                        }
                     }
                 }
             },
@@ -132,7 +162,7 @@ internal fun WorkspaceHooksBannerBar(
     }
 
     Surface(
-        shape = RoundedCornerShape(HooksBannerCorner),
+        shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(HooksBannerCorner),
         color = container,
         tonalElevation = HookBannerElevation,
         modifier = modifier
@@ -170,6 +200,7 @@ internal fun WorkspaceHooksBannerBar(
 internal fun WorkspaceHooksReviewDialog(
     status: WorkspaceHooksStatus,
     busy: Boolean,
+    errorMessage: String? = null,
     onKeepBlocked: () -> Unit,
     onTrust: () -> Unit,
 ) {
@@ -181,6 +212,13 @@ internal fun WorkspaceHooksReviewDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.textColors.danger,
+                    )
+                }
                 Text(
                     text = if (status.isTampered) {
                         "警告：当前 .mio/hooks.json 指纹与上次信任时不一致，请确认每条命令无恶意篡改后再放行。"

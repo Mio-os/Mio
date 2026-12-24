@@ -33,7 +33,9 @@ internal fun BackgroundJobsDialog(
     val detail = jobs.firstOrNull { it.id == detailId }
 
     // 无焦点弹窗收不到返回键：详情页在场时返回 = 先回列表（否则整窗被宿主关掉）
-    androidx.activity.compose.BackHandler(enabled = detail != null) { detailId = null }
+    androidx.activity.compose.BackHandler(
+        enabled = detail != null && com.mine.mio.core.designsystem.component.LocalNavForeground.current,
+    ) { detailId = null }
 
     // 单一稳定弹窗承载列表与详情，避免点击切换时销毁重建两个 Popup 导致闪现；日志区即时占位后局部回填。
     BackgroundDialogScaffold(

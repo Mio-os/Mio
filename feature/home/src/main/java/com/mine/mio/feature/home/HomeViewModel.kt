@@ -5,15 +5,22 @@ import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.UsageStatsRepository
+import com.mine.mio.core.model.UsageStats
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 // 主页 ViewModel：订阅当前节点持久账本统计、客户端启动活跃统计与节点切换状态。
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     private val usageStatsRepository: UsageStatsRepository,
     private val clientActivityRepository: ClientActivityRepository,
@@ -25,15 +32,29 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            usageStatsRepository.observe()
-                .catch { e ->
-                    MineLog.w(TAG, "加载主页用量统计失败", e)
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = formatError("加载用量统计失败", e),
-                        )
-                    }
+            serverNodesController.activeState
+                .map { it.activeNodeId }
+                .distinctUntilChanged()
+                .flatMapLatest {
+                    usageStatsRepository.observe()
+                        .onStart {
+                            _uiState.update {
+                                it.copy(
+                                    stats = UsageStats(),
+                                    isLoading = true,
+                                    errorMessage = null,
+                                )
+                            }
+                        }
+                        .catch { e ->
+                            MineLog.w(TAG, "加载主页用量统计失败", e)
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    errorMessage = formatError("加载用量统计失败", e),
+                                )
+                            }
+                        }
                 }
                 .collect { stats ->
                     _uiState.update { it.copy(isLoading = false, stats = stats, errorMessage = null) }
@@ -55,9 +76,6 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             serverNodesController.activeState
-                .catch { e ->
-                    MineLog.w(TAG, "监听当前服务器节点状态失败", e)
-                }
                 .collect { node ->
                     _uiState.update {
                         it.copy(

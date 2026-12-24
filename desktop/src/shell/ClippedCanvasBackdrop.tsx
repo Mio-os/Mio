@@ -74,12 +74,11 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
 export function TroughAmbientBackdrop() {
   const bg = useEffectiveBackground();
   const isDark = useIsDarkMode();
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
+  const activeImageUrl = bg.activeImageUrl;
 
-  const isAmbientGradient = !suspendsWallpaper && bg.bgMode === "gradient";
-  const isAmbientImage = !suspendsWallpaper && bg.bgMode === "image" && Boolean(activeImageUrl);
+  const isAmbientGradient = bg.bgMode === "gradient";
+  const isAmbientImage = bg.bgMode === "image" && Boolean(activeImageUrl);
 
   return (
     <div
@@ -193,22 +192,20 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
   const pillsClipId = `${uid}-pills`;
   const bg = useEffectiveBackground();
   const isDark = useIsDarkMode();
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
 
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = suspendsWallpaper ? "" : bg.activeImageUrl;
+  const activeImageUrl = bg.activeImageUrl;
 
   const clipPathD = buildClippedCanvasPath(geometry);
   const hasClip = Boolean(clipPathD);
 
-  const customFillStyle = suspendsWallpaper
-    ? undefined
-    : bg.bgMode === "solid"
+  const customFillStyle =
+    bg.bgMode === "solid"
       ? { background: bg.bgSolidColor }
       : bg.bgMode === "gradient"
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
-  const effectiveBgMode = suspendsWallpaper ? "default" : bg.bgMode;
+  const effectiveBgMode = bg.bgMode;
 
   return (
     <>

@@ -17,6 +17,7 @@ internal class WorkEnvNameController(
     private val repo: WorkEnvRepository,
     private val scope: CoroutineScope,
     private val debounceMs: Long = 300L,
+    private val isNodeActive: () -> Boolean = { true },
 ) {
 
     private val saveMutex = Mutex()
@@ -38,10 +39,12 @@ internal class WorkEnvNameController(
 
     private suspend fun persist() {
         saveMutex.withLock {
+            if (!isNodeActive()) return
             val id = envId()
             if (id.isEmpty()) return
             try {
                 val env = repo.getById(id) ?: return
+                if (!isNodeActive()) return
                 val newName = name().trim().ifBlank { env.name }
                 if (newName != env.name) repo.rename(env.id, newName)
             } catch (e: CancellationException) {

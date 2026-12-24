@@ -102,7 +102,11 @@ export function reconcilePendingQueueOnTerminal(
       bumpPendingQueueVersion(sid);
       set({ pendingQueue: Array.isArray(items) ? items : [] });
     })
-    .catch(() => {});
+    .catch((err) => {
+      if (!isStale()) {
+        console.warn("[chatPendingActions] 终态对齐待发队列失败:", err);
+      }
+    });
 }
 
 /** 运行中排队插话（Steer / Pending Queue）。 */
@@ -117,7 +121,17 @@ export async function runEnqueueMessage(
   const guard = captureEpoch(getConfigNodeEpoch);
   try {
     const ok = await client.enqueueMessage(sid, parts);
-    await refreshPendingQueue(set, get, client, sid, true, guard.isFresh);
+    await refreshPendingQueue(set, get, client, sid, ok, guard.isFresh);
+    if (!ok) {
+      guard.apply(() => {
+        if (get().activeSessionId === sid) {
+          set({
+            bannerError: "排队发送失败：当前轮次已结束或队列暂不可用，请重试",
+            bannerErrorRetry: null,
+          });
+        }
+      });
+    }
     return ok;
   } catch (err) {
     guard.apply(() => {
@@ -143,8 +157,18 @@ export async function runStopAndSendPending(
   if (!client || !sid) return;
   const guard = captureEpoch(getConfigNodeEpoch);
   try {
-    await client.stopAndSendPending(sid, activeRunId ?? "", pendingId);
-    await refreshPendingQueue(set, get, client, sid, true, guard.isFresh);
+    const ok = await client.stopAndSendPending(sid, activeRunId ?? "", pendingId);
+    await refreshPendingQueue(set, get, client, sid, ok, guard.isFresh);
+    if (!ok) {
+      guard.apply(() => {
+        if (get().activeSessionId === sid) {
+          set({
+            bannerError: "插队直发失败：当前轮次已变更或消息已移出队列",
+            bannerErrorRetry: null,
+          });
+        }
+      });
+    }
   } catch (err) {
     guard.apply(() => {
       if (get().activeSessionId === sid) {
@@ -168,8 +192,18 @@ export async function runPromotePending(
   if (!client || !sid) return;
   const guard = captureEpoch(getConfigNodeEpoch);
   try {
-    await client.promotePending(sid, pendingId);
+    const ok = await client.promotePending(sid, pendingId);
     await refreshPendingQueue(set, get, client, sid, false, guard.isFresh);
+    if (!ok) {
+      guard.apply(() => {
+        if (get().activeSessionId === sid) {
+          set({
+            bannerError: "置顶排队消息失败：消息已移出队列",
+            bannerErrorRetry: null,
+          });
+        }
+      });
+    }
   } catch (err) {
     guard.apply(() => {
       if (get().activeSessionId === sid) {
@@ -196,7 +230,10 @@ export async function runDeletePending(
   const optimisticVer = bumpPendingQueueVersion(sid);
   set({ pendingQueue: prev.filter((item) => item.id !== pendingId) });
   try {
-    await client.deletePending(sid, pendingId);
+    const ok = await client.deletePending(sid, pendingId);
+    if (!ok) {
+      await refreshPendingQueue(set, get, client, sid, false, guard.isFresh);
+    }
   } catch (err) {
     const errMsg = `取消排队消息失败：${err instanceof Error ? err.message : String(err)}`;
     guard.apply(() => {

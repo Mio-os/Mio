@@ -121,7 +121,7 @@ private fun InspectorHeader(
                         style = MaterialTheme.typography.labelSmall,
                         color = outputColor,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(MaterialTheme.mioShapes.xsCorner))
+                            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.xsCorner))
                             .background(outputColor.copy(alpha = 0.14f))
                             .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
                     )

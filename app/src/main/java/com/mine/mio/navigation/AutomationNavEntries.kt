@@ -31,7 +31,7 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
 ) {
     automationScopeEntries(backStack, slots.automationScope)
     entry<AutomationRoute> { key ->
-        AutomationListDestination(backStack, slots, anchorSessionId = key.anchorSessionId)
+        AutomationListDestination(backStack, slots, route = key, anchorSessionId = key.anchorSessionId)
     }
     entry<AutomationTaskRoute> { key ->
         AutomationTaskDetailScreen(
@@ -39,27 +39,26 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             taskId = key.taskId,
             anchorSessionId = key.anchorSessionId,
             fallback = slots.automationTask.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onOpenTools = { id -> backStack.add(AutomationTaskToolsRoute(id)) },
             onOpenBindings = { backStack.add(AutomationBindingsRoute(key.taskId)) },
             onOpenScope = slots.automationScope.opener(backStack, key),
         )
     }
     entry<AutomationBindingsRoute> { key ->
-        AutomationBindingsScreen(key.taskId, onBack = { backStack.removeLastOrNull() })
+        AutomationBindingsScreen(key.taskId, onBack = { backStack.popIfTop(key) })
     }
     entry<AutomationTaskToolsRoute> { key ->
         AutomationToolsScreen(
             taskId = key.taskId,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             sections = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
         )
     }
     entry<AutomationTaskEditorRoute> { key ->
         val closeEditor: () -> Unit = {
-            if (backStack.lastOrNull() == key) {
+            if (backStack.popIfTop(key)) {
                 slots.automationDraftEditor.value = null
-                backStack.removeLastOrNull()
             }
         }
         AutomationTaskEditorScreen(
@@ -77,25 +76,23 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
             onOpenScope = slots.automationScope.opener(backStack, key),
         )
     }
-    entry<AutomationDraftToolsRoute> {
+    entry<AutomationDraftToolsRoute> { key ->
         AutomationDraftToolsScreen(
             viewModel = remember { slots.automationDraftEditor.value },
             onBack = {
-                if (backStack.lastOrNull() == AutomationDraftToolsRoute) {
+                if (backStack.popIfTop(key)) {
                     slots.automationDraftEditor.value = null
-                    backStack.removeLastOrNull()
                 }
             },
             sections = { localTools, onToggleTool -> TaskToolsBody(localTools, onToggleTool) },
         )
     }
-    entry<AutomationDraftBindingsRoute> {
+    entry<AutomationDraftBindingsRoute> { key ->
         AutomationDraftBindingsScreen(
             editor = remember { slots.automationDraftEditor.value },
             onBack = {
-                if (backStack.lastOrNull() == AutomationDraftBindingsRoute) {
+                if (backStack.popIfTop(key)) {
                     slots.automationDraftEditor.value = null
-                    backStack.removeLastOrNull()
                 }
             },
         )
@@ -106,9 +103,10 @@ internal fun EntryProviderScope<NavKey>.automationEntries(
 private fun AutomationListDestination(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
+    route: AutomationRoute,
     anchorSessionId: String? = null,
 ) {
-    val onBack: () -> Unit = { backStack.removeLastOrNull() }
+    val onBack: () -> Unit = { backStack.popIfTop(route) }
     val onOpenTask: (AutomationTask) -> Unit = { task ->
         slots.automationTask.value = task
         backStack.add(AutomationTaskRoute(task.id, anchorSessionId))

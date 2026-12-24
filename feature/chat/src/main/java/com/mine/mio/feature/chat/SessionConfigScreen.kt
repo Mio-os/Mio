@@ -167,13 +167,18 @@ private fun InjectPageHost(
     val presets by vm.presets.collectAsStateWithLifecycle()
     val regexes by vm.regexScripts.collectAsStateWithLifecycle()
     val serverState by vm.activeServerState.collectAsStateWithLifecycle()
+    val selection = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
     val shown = config ?: fallbackConfig
     val activeWorkspaceId = shown?.workspaceId.orEmpty()
-    var hooksStatus by remember(activeWorkspaceId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
-    var revokingHooks by remember { mutableStateOf(false) }
+    var hooksStatus by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
+    var revokingHooks by remember(activeNodeId, activeWorkspaceId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(activeWorkspaceId) {
-        hooksStatus = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
+    LaunchedEffect(activeNodeId, activeWorkspaceId) {
+        val loaded = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
+        if (selection?.activeNodeId?.value.orEmpty() == activeNodeId) {
+            hooksStatus = loaded
+        }
     }
     val modelRepo = koinInject<com.mine.mio.core.domain.api.MioApi>().chat.models
     val models by modelRepo.models.collectAsStateWithLifecycle(
@@ -217,11 +222,20 @@ private fun InjectPageHost(
             onAutoCheckpointsChange = { vm.setAutoCheckpoints(owner, it) },
             onRevokeHooks = {
                 if (activeWorkspaceId.isNotBlank() && !revokingHooks) {
+                    val nodeAtRevoke = activeNodeId
                     scope.launch {
                         revokingHooks = true
-                        hooksStatus = vm.revokeWorkspaceHooks(activeWorkspaceId)
-                        revokingHooks = false
-                        snackbar.show("已撤销当前工作区钩子信任", AppSnackbarType.Success)
+                        try {
+                            val nextHooks = vm.revokeWorkspaceHooks(activeWorkspaceId)
+                            if (nextHooks != null && selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke) {
+                                hooksStatus = nextHooks
+                                snackbar.show("已撤销当前工作区钩子信任", AppSnackbarType.Success)
+                            }
+                        } finally {
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke) {
+                                revokingHooks = false
+                            }
+                        }
                     }
                 }
             },

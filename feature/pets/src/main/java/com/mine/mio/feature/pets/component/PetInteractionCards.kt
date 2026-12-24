@@ -9,13 +9,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import com.mine.mio.core.designsystem.theme.mioShapes
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,8 +74,8 @@ private val InputCapsuleBorderWidth = 0.5.dp
 private val InputCapsulePaddingStart = 16.dp
 private val InputCapsulePaddingEnd = 8.dp
 private val InputCapsulePaddingV = 8.dp
-private val InputFieldMinHeight = 36.dp
-private val InputActionButtonSize = 36.dp
+private val InputFieldMinHeight = Dimens.touchTargetMin
+private val InputActionButtonSize = Dimens.touchTargetMin
 private val InputActionIconSize = 18.dp
 private val InputSpinnerStroke = 2.dp
 
@@ -88,6 +89,7 @@ internal fun PetTheme(settings: SettingsRepository, content: @Composable () -> U
         ColorMode.Light -> false
     }
     val styleKit = rememberMioStyleKit(styleKitId = effect.styleKitId)
+    val activeSurfacePack = effect.activeSurfacePack()
     MioTheme(
         themeId = theme.themeId,
         darkTheme = dark,
@@ -95,9 +97,10 @@ internal fun PetTheme(settings: SettingsRepository, content: @Composable () -> U
         customThemes = theme.customThemes,
         scrollBounce = effect.scrollBounce,
         styleKit = styleKit,
+        surfacePack = activeSurfacePack,
     ) {
         CompositionLocalProvider(
-            LocalSurfaceEngine provides rememberSurfaceEngine(effect.activeSurfacePack(), styleKit),
+            LocalSurfaceEngine provides rememberSurfaceEngine(activeSurfacePack, styleKit),
             content = content,
         )
     }
@@ -120,7 +123,7 @@ internal fun PetCard(
             .fillMaxWidth()
             .surface(cardStyle, cardShape),
     ) {
-        val body = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
+        val body = if (scrollable) Modifier.clip(cardShape).verticalScroll(rememberScrollState()) else Modifier.clip(cardShape)
         Column(
             modifier = body.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -181,7 +184,7 @@ internal fun PetInputCard(
             if (requester.requestFocus()) keyboard?.show()
         }
     }
-    val capsuleShape = RoundedCornerShape(InputCapsuleCorner)
+    val capsuleShape = MaterialTheme.mioShapes.shapeFor(InputCapsuleCorner)
     val capsuleStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface)
     Box(
         modifier = modifier
@@ -271,14 +274,11 @@ private fun PetInputActionCircle(
     onVoice: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val engine = LocalSurfaceEngine.current
     val showVoice = !hasText && !busy && canVoice
-    val container = when {
-        busy || canSend -> scheme.primary
-        showVoice -> scheme.surfaceContainerHighest
-        else -> scheme.surfaceContainerHighest.copy(alpha = 0.6f)
-    }
+    val isPrimary = busy || canSend
     val tint = when {
-        busy || canSend -> scheme.onPrimary
+        isPrimary -> scheme.onPrimary
         showVoice -> scheme.onSurface
         else -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
     }
@@ -288,23 +288,33 @@ private fun PetInputActionCircle(
         else -> canSend
     }
     val description = if (showVoice) "语音输入" else "发送"
+    val containerMod = when {
+        isPrimary -> Modifier.clip(CircleShape).background(scheme.primary)
+        showVoice -> Modifier.surface(engine.surface(SurfaceSlot.ControlRaised), CircleShape)
+        else -> Modifier.surface(engine.surface(SurfaceSlot.ControlInset), CircleShape)
+    }
     Box(
         modifier = Modifier
             .size(InputActionButtonSize)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(enabled = enabled, role = Role.Button, onClick = { if (showVoice) onVoice() else onSend() })
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
+            .then(containerMod),
     ) {
-        when {
-            busy -> CircularProgressIndicator(
-                modifier = Modifier.size(InputActionIconSize),
-                strokeWidth = InputSpinnerStroke,
-                color = tint,
-            )
-            showVoice -> Icon(AppIcons.Settings_Voice, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
-            else -> Icon(AppIcons.Chat_Send, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(enabled = enabled, role = Role.Button, onClick = { if (showVoice) onVoice() else onSend() })
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                busy -> CircularProgressIndicator(
+                    modifier = Modifier.size(InputActionIconSize),
+                    strokeWidth = InputSpinnerStroke,
+                    color = tint,
+                )
+                showVoice -> Icon(AppIcons.Settings_Voice, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
+                else -> Icon(AppIcons.Chat_Send, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
+            }
         }
     }
 }

@@ -63,7 +63,7 @@ internal fun EditableBlock(
         mutableStateOf(TextFieldValue(if (initial.isEmpty()) "" else document.textOfLines(initial.first, initial.last)))
     }
     // 文档修订号变化 → 若块内文本与文档不一致（外部替换/撤销/相邻块跨行溢出）则无损回灌
-    LaunchedEffect(revision, block) {
+    LaunchedEffect(document, revision, block) {
         val live = document.blockRange(block)
         if (live.isEmpty()) return@LaunchedEffect
         val latest = document.textOfLines(live.first, live.last)

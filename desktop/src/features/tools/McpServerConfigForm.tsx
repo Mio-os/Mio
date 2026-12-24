@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { McpServer, McpTransport } from "@/api/configTypes";
 import {
   Button,
@@ -93,6 +94,7 @@ export function McpServerConfigForm({
   onCheckAndDiscover,
   onSave,
 }: McpServerConfigFormProps) {
+  const transportLabelId = useId();
   return (
     <>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -102,13 +104,14 @@ export function McpServerConfigForm({
             onChange={(e) => onChangeDraft({ ...draft, name: e.target.value })}
           />
         </FieldLabel>
-        <FieldLabel label="传输协议">
+        <FieldLabel label="传输协议" labelId={transportLabelId}>
           <SegmentedPill
             value={draft.transport}
             options={MCP_TRANSPORT_OPTIONS}
             onChange={(transport) => onChangeDraft({ ...draft, transport })}
             size="md"
             fullWidth
+            ariaLabelledBy={transportLabelId}
           />
         </FieldLabel>
       </div>

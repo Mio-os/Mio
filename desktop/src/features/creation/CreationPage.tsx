@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AppIcons, SegmentedPill, StatusBanner, type SegmentedOption } from "@/designsystem";
 import { DisconnectedCard, PageStageShell } from "@/shared";
@@ -87,6 +87,14 @@ export function CreationPage({ visible = true }: CreationPageProps) {
     }
   }
 
+  const handleLoadVideoWorkflow = useCallback(
+    (pid: string) => {
+      if (!client) return Promise.resolve(null);
+      return store.loadVideoWorkflow(client, pid);
+    },
+    [client, store.loadVideoWorkflow],
+  );
+
   return (
     <PageStageShell contentClassName="gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -122,7 +130,7 @@ export function CreationPage({ visible = true }: CreationPageProps) {
                 videoProfiles={store.videoProfiles}
                 videoTasks={store.videoTasks}
                 busy={store.submittingVideo}
-                loadWorkflow={(pid) => store.loadVideoWorkflow(client, pid)}
+                loadWorkflow={handleLoadVideoWorkflow}
                 onSubmit={(pid, p, args) => store.submitVideo(client, pid, p, args)}
                 onStop={(id) => store.stopVideo(client, id)}
                 onResume={(id) => store.resumeVideo(client, id)}

@@ -21,4 +21,8 @@ internal class PetProcessSessions {
     fun accepted(binding: PetBinding, sessionId: String) {
         if (binding.sessionId == null) index.update { it + (binding.assistantId to sessionId) }
     }
+
+    fun clear() {
+        index.value = emptyMap()
+    }
 }

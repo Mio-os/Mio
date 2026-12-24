@@ -49,18 +49,16 @@ import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
-private val MinimapCloseButtonSize = 22.dp
 private val MinimapCanvasCorner = 8.dp
 private val MinimapNodeCorner = 2.dp
 private val MinimapViewportCorner = 3.dp
 private val MinimapViewportStroke = 1.2.dp
 
-private val MinimapButtonSize = 40.dp
+private val MinimapButtonSize = Dimens.touchTargetMin
 private val MinimapButtonIcon = 18.dp
 private val MinimapWidth = 164.dp
 private val MinimapCanvasHeight = 96.dp
 private val MinimapCorner = 14.dp
-private val MinimapHeaderHeight = 28.dp
 private val MinimapCloseIcon = 14.dp
 private val MinimapElevation = 4.dp
 private const val MinimapWorldPadding = 80f
@@ -86,8 +84,7 @@ internal fun ComfyMinimap(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(MinimapHeaderHeight)
-                    .padding(horizontal = MaterialTheme.mioSpacing.compact),
+                    .padding(start = MaterialTheme.mioSpacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -98,7 +95,7 @@ internal fun ComfyMinimap(
                 )
                 Box(
                     modifier = Modifier
-                        .size(MinimapCloseButtonSize)
+                        .size(Dimens.touchTargetMin)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) { state.minimapExpanded = false },
                     contentAlignment = Alignment.Center,
@@ -144,6 +141,7 @@ private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val colors = MaterialTheme.colorScheme
+    val canvasBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
     val outputColor = MaterialTheme.extendColors.green6
     val latestLayout = rememberUpdatedState(layout)
     val bounds = computeWorldBounds(state, layout)
@@ -175,7 +173,7 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
             },
     ) {
         drawRoundRect(
-            color = colors.surfaceContainerLowest,
+            color = canvasBg,
             cornerRadius = CornerRadius(MinimapCanvasCorner.toPx()),
         )
         val projection = projectBounds(bounds, size) ?: return@Canvas

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -37,9 +36,10 @@ import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetTheme
 import com.mine.mio.core.designsystem.theme.PresetThemes
+import com.mine.mio.core.designsystem.theme.mioShapes
 
 // 预设主题按钮尺寸
-internal val PresetButtonShape = RoundedCornerShape(16.dp)
+internal val PresetButtonCorner = 16.dp
 private val PresetCircleSize = 48.dp
 private val PresetCheckSize = 16.dp
 private val PresetCircleSelectedRadius = 12.dp
@@ -60,7 +60,7 @@ internal fun PresetThemeButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         modifier = modifier
-            .clip(PresetButtonShape)
+            .clip(MaterialTheme.mioShapes.shapeFor(PresetButtonCorner))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = LocalIndication.current,

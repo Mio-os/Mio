@@ -54,4 +54,24 @@ class DetailSnapshotSlots internal constructor(internal val automationScope: Aut
     val automationTask = mutableStateOf<AutomationTask?>(null)
     val automationDraftEditor = mutableStateOf<com.mine.mio.feature.automation.AutomationEditorViewModel?>(null)
     val traceRecord = mutableStateOf<Pair<String, com.mine.mio.core.domain.session.TraceRecord>?>(null)
+
+    fun clearForNodeSwitch() {
+        draftImage.value = null
+        galleryImage.value = null
+        memoryFile.value = null
+        provider.value = null
+        model.value = null
+        preset.value = null
+        presetEntry.value = null
+        regexScript.value = null
+        voiceProfile.value = null
+        assistant.value = null
+        mcpServer.value = null
+        knowledgeBase.value = null
+        networkLog.value = null
+        workEnv.value = null
+        automationTask.value = null
+        automationDraftEditor.value = null
+        traceRecord.value = null
+    }
 }

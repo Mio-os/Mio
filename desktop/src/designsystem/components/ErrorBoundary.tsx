@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
+import { Button } from "./Button";
 
 interface ErrorBoundaryProps {
   /** 传入作用域键（如当前设置页 ID），切换页签时自动重置异常态。 */
@@ -57,14 +58,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         <div className="max-w-[var(--mio-dialog-w-md)] break-all rounded-mio-sm bg-[var(--mio-surface-container)] px-3 py-2 font-mono text-mio-sm text-[var(--mio-text-muted)]">
           {error.message || String(error)}
         </div>
-        <button
-          type="button"
+        <Button
+          variant="primary"
+          size="sm"
+          pill
           onClick={this.handleReset}
-          className="mio-tactile inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--mio-accent)] px-4 text-mio-sm font-medium text-[var(--mio-accent-fg)]"
         >
           <AppIcons.Refresh className="h-3.5 w-3.5" />
           <span>重试</span>
-        </button>
+        </Button>
       </div>
     );
   }

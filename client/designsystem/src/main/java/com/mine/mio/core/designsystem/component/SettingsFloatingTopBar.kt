@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -39,6 +41,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import kotlin.math.ceil
 
 // 悬浮顶栏尺寸：按钮与底部 SegmentTabAction（Dimens.segmentTabActionSize = 44dp）严格同大，图标 20dp
 private val TopBarControlSize = Dimens.segmentTabActionSize
@@ -57,14 +60,22 @@ private const val TitlePillEnterStart = 0.35f
 // 悬浮顶栏行总高（不含状态栏），供内容区首项顶部让位
 internal val SettingsFloatingTopBarHeight = TopBarTopSpacing + TopBarControlSize + TopBarBottomSpacing
 
-// 展开态大标题占位高，未滚动时填补顶部空旷感
+// 展开态大标题占位保底高，未滚动时填补顶部空旷感；实际高度按字体放缩自适应防 1.3x 裁切
 internal val SettingsFloatingLargeTitleHeight = 44.dp
+
+@Composable
+internal fun settingsFloatingLargeTitleHeight(): Dp {
+    val density = LocalDensity.current
+    val lineHeight = MaterialTheme.typography.headlineMedium.lineHeight
+    val textHeight = if (lineHeight.isSpecified) with(density) { ceil(lineHeight.toPx()).toDp() } else 0.dp
+    return maxOf(SettingsFloatingLargeTitleHeight, textHeight + LargeTitleBottomPadding)
+}
 
 // 悬浮胶囊统一材质：接入全局三档材质——玻璃走液态玻璃，纯色/质感与底部 SegmentTabRow/SegmentTabAction 完全同源
 @Composable
 private fun Modifier.settingsFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
     val surfaceEngine = LocalSurfaceEngine.current
-    if (surfaceEngine.isGlass) {
+    if (surfaceEngine.navUsesGlass) {
         return this.liquidGlassNavBar(backdrop = glassBackdrop)
     }
     val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
@@ -95,12 +106,11 @@ internal fun SettingsFloatingTopBar(
         horizontalArrangement = Arrangement.spacedBy(TopBarCapsuleGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        SettingsFloatingBackButton(onBack = onBack, glassBackdrop = glassBackdrop)
+        Box(
             modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(TopBarCapsuleGap),
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.CenterStart,
         ) {
-            SettingsFloatingBackButton(onBack = onBack, glassBackdrop = glassBackdrop)
             if (title.isNotBlank()) {
                 SettingsFloatingTitleCapsule(
                     title = title,
@@ -121,7 +131,7 @@ internal fun SettingsFloatingTopBar(
 internal fun SettingsFloatingLargeTitle(
     title: String,
     collapseProgress: () -> Float,
-    height: Dp = SettingsFloatingLargeTitleHeight,
+    height: Dp = settingsFloatingLargeTitleHeight(),
     startPadding: Dp = LargeTitleStartPadding,
     modifier: Modifier = Modifier,
 ) {
@@ -145,12 +155,14 @@ internal fun SettingsFloatingLargeTitle(
     }
 }
 
-// 独立返回圆形按钮：与底部 SegmentTabAction 同宽同高（44dp），外层负责悬浮材质，内层裁剪圆形水波纹
+// 独立返回圆形按钮：与底部 SegmentTabAction 同宽同高（44dp），外层负责悬浮材质，内层裁剪圆形水波纹；
+// 非栈顶（退出转场动画窗口）忽略点击，杜绝连点返回误弹出下层页面。
 @Composable
 private fun SettingsFloatingBackButton(
     onBack: () -> Unit,
     glassBackdrop: Backdrop?,
 ) {
+    val isForeground = LocalNavForeground.current
     Box(
         modifier = Modifier
             .size(TopBarControlSize)
@@ -160,7 +172,7 @@ private fun SettingsFloatingBackButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onBack),
+                .clickable(role = Role.Button, onClick = { if (isForeground) onBack() }),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -183,7 +195,7 @@ private fun SettingsFloatingTitleCapsule(
     val shiftPx = with(LocalDensity.current) { TopBarTitleShiftY.toPx() }
     Box(
         modifier = Modifier
-            .height(TopBarControlSize)
+            .heightIn(min = TopBarControlSize)
             .graphicsLayer {
                 val pillAlpha = ((collapseProgress() - TitlePillEnterStart) / (1f - TitlePillEnterStart))
                     .coerceIn(0f, 1f)
@@ -191,7 +203,7 @@ private fun SettingsFloatingTitleCapsule(
                 translationY = (1f - pillAlpha) * shiftPx
             }
             .settingsFloatingCapsule(glassBackdrop)
-            .padding(horizontal = TopBarTitlePaddingH),
+            .padding(horizontal = TopBarTitlePaddingH, vertical = Dimens.spacingXs),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -212,14 +224,16 @@ private fun SettingsFloatingActionsCapsule(
 ) {
     SubcomposeLayout { constraints ->
         val controlPx = TopBarControlSize.roundToPx()
+        val padHPx = TopBarActionsPaddingH.roundToPx()
+        val maxContentWidth = (constraints.maxWidth - padHPx * 2).coerceAtLeast(0)
         val loose = Constraints(
             minWidth = 0,
-            maxWidth = constraints.maxWidth,
+            maxWidth = maxContentWidth,
             minHeight = 0,
-            maxHeight = controlPx,
+            maxHeight = constraints.maxHeight,
         )
         val contentPlaceable = subcompose("actions") {
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dimens.touchTargetMin) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     content = topBarActions,
@@ -229,12 +243,11 @@ private fun SettingsFloatingActionsCapsule(
         if (contentPlaceable == null || contentPlaceable.width == 0 || contentPlaceable.height == 0) {
             return@SubcomposeLayout layout(0, 0) {}
         }
-        val padHPx = TopBarActionsPaddingH.roundToPx()
-        val capsuleH = controlPx
+        val capsuleH = maxOf(controlPx, contentPlaceable.height).coerceAtMost(constraints.maxHeight)
         val capsuleW = if (contentPlaceable.width <= capsuleH) {
-            capsuleH
+            capsuleH.coerceAtMost(constraints.maxWidth)
         } else {
-            contentPlaceable.width + padHPx * 2
+            (contentPlaceable.width + padHPx * 2).coerceAtMost(constraints.maxWidth)
         }
         val bgPlaceable = subcompose("bg") {
             Box(

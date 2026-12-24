@@ -56,12 +56,16 @@ export function ComfyWorkflowFieldset({
   const [msg, setMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    scope.invalidateChannel("comfyOp");
     setBusy(false);
     setMsg(null);
-  }, [client]);
+    return () => {
+      scope.invalidateChannel("comfyOp");
+    };
+  }, [client, scope]);
 
   async function handleFetchDefs() {
-    const run = scope.begin();
+    const run = scope.beginChannel("comfyOp");
     if (!run) return;
     setBusy(true);
     setMsg(null);
@@ -80,7 +84,7 @@ export function ComfyWorkflowFieldset({
   }
 
   async function handleVerify() {
-    const run = scope.begin();
+    const run = scope.beginChannel("comfyOp");
     if (!run) return;
     let graph: Record<string, unknown>;
     try {

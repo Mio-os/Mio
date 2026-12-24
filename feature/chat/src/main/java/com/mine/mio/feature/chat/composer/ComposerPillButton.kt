@@ -22,8 +22,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalHomeZoomAnchor
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.ShortDoubleTapGestureLayer
 import com.mine.mio.core.designsystem.component.rememberVibrator
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.feature.chat.composer.ComposerPillWaveform.drawPillWaveform
 import com.mine.mio.core.audio.VoiceInputState
@@ -54,7 +56,7 @@ internal fun ComposerDecorPill(
     val homeAnchor = LocalHomeZoomAnchor.current
     // 生成周期动态动画：仅在需要绘制动态描边时才挂载 InfiniteTransition（空闲态零动画实例、零重绘）；
     // State<Float> 在 drawBehind 的生成分支内才求值，避免空闲态每帧重绘静态白线。
-    val borderAnimating = messageAnimation && generating
+    val borderAnimating = messageAnimation && generating && !LocalReducedMotion.current && LocalNavForeground.current
     val pillTransition = if (borderAnimating) rememberInfiniteTransition(label = "pill-border") else null
     val pulseAlphaState = if (pillTransition != null && awaitingFirstToken) {
         pillTransition.animateFloat(

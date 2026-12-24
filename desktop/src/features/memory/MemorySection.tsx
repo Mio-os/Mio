@@ -79,11 +79,14 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   async function reload(targetScope = scope, preferName?: string | null, preserveDirty = false) {
     const run = clientScope.beginChannel("load");
     if (!run) return;
-    const [all, nonGlobal] = await Promise.all([
-      run.client.listMemoryFiles(targetScope),
-      run.client.listNonGlobalMemoryScopes(),
-    ]);
-    if (!run.isCurrent()) return;
+    const res = await run.awaitCurrent(
+      Promise.all([
+        run.client.listMemoryFiles(targetScope),
+        run.client.listNonGlobalMemoryScopes(),
+      ]),
+    );
+    if (!res.ok) return;
+    const [all, nonGlobal] = res.value;
     const list = all.filter((f) => f.category === category);
     const curDraft = draftRef.current;
     const prevFile =
@@ -158,6 +161,14 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
   useEffect(() => {
     const clientChanged = prevClientRef.current !== client;
     prevClientRef.current = client;
+    clientScope.invalidateChannel("save");
+    clientScope.invalidateChannel("move");
+    clientScope.invalidateChannel("pin");
+    clientScope.invalidateChannel("delete");
+    setSaving(false);
+    setMoving(false);
+    setConfirmClearScope(false);
+    setDeleteFileTarget(null);
     const run = clientScope.begin();
     if (!run) return;
     if (clientChanged && (scope.type !== "GLOBAL" || scope.id !== "")) {
@@ -168,6 +179,12 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     reload(targetScope, null).catch((e) => {
       run.apply(() => setError(e instanceof Error ? e.message : String(e)));
     });
+    return () => {
+      clientScope.invalidateChannel("save");
+      clientScope.invalidateChannel("move");
+      clientScope.invalidateChannel("pin");
+      clientScope.invalidateChannel("delete");
+    };
   }, [client, category, scope.type, scope.id]);
 
   useEffect(() => {
@@ -209,7 +226,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   async function handleSave() {
     if (!draft || saving) return;
-    const run = clientScope.begin();
+    const run = clientScope.beginChannel("save");
     if (!run) return;
     const validationErr = validateMemoryFileName(draft.name);
     if (validationErr) {
@@ -244,7 +261,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   async function handleMove(index: number, delta: -1 | 1) {
     if (moving) return;
-    const run = clientScope.begin();
+    const run = clientScope.beginChannel("move");
     if (!run) return;
     const nextIdx = index + delta;
     if (nextIdx < 0 || nextIdx >= files.length) return;
@@ -254,6 +271,8 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     const [picked] = ordered.splice(index, 1);
     ordered.splice(nextIdx, 0, picked);
     setMoving(true);
+    setError(null);
+    setNotice(null);
     setFiles(ordered);
     try {
       await run.client.reorderMemoryFiles(
@@ -276,7 +295,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
 
   async function handleDeleteCurrentScope() {
     if (scope.type === "GLOBAL") return;
-    const run = clientScope.begin();
+    const run = clientScope.beginChannel("delete");
     if (!run) return;
     const targetScope = scope;
     try {
@@ -360,17 +379,25 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         </div>
 
         {scope.type !== "GLOBAL" && (
-          <button
-            type="button"
+          <Button
+            variant="danger"
+            size="xs"
+            pill
             onClick={() => setConfirmClearScope(true)}
-            className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-danger-soft)] px-3 py-1 text-mio-xs font-medium text-[var(--mio-danger)]"
           >
             清空此作用域
-          </button>
+          </Button>
         )}
       </div>
 
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         listTitle={`${scopeLabel(scope)}（${files.length}）`}
@@ -384,6 +411,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
             onClick={() => {
               setNameError(null);
               setError(null);
+              setNotice(null);
               setDraft({ name: f.name, content: f.content, isNew: false });
             }}
             leading={<AppIcons.Memory className="h-4 w-4 text-[var(--mio-accent)]" />}
@@ -432,10 +460,12 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                         label={activeFile.pinned ? "取消常驻注入" : "设为常驻注入"}
                         size="sm"
                         onClick={() => {
-                          const run = clientScope.begin();
+                          const run = clientScope.beginChannel("pin");
                           if (!run) return;
                           const targetScope = scope;
                           const targetName = activeFile.name;
+                          setError(null);
+                          setNotice(null);
                           void run.client
                             .setMemoryPinned(targetScope, category, targetName, !activeFile.pinned)
                             .then(() =>
@@ -535,7 +565,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
         onClose={() => setDeleteFileTarget(null)}
         onConfirm={async () => {
           if (!deleteFileTarget) return;
-          const run = clientScope.begin();
+          const run = clientScope.beginChannel("delete");
           if (!run) return;
           const targetScope = scope;
           const name = deleteFileTarget.name;

@@ -49,17 +49,20 @@ fun SettingsBackgroundScreen(
     var showPickerDialog by remember { mutableStateOf(false) }
     var pendingDeletePath by remember { mutableStateOf<String?>(null) }
     var pendingNodeSlotWire by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingNodeId by rememberSaveable { mutableStateOf<String?>(null) }
     var localCopyError by remember { mutableStateOf<String?>(null) }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val slotWire = pendingNodeSlotWire
+        val launchedNodeId = pendingNodeId
         pendingNodeSlotWire = null
+        pendingNodeId = null
         val slot = NodeBackgroundSlot.entries.firstOrNull { it.wire == slotWire }
         if (uri != null) {
             localCopyError = null
             if (slot != null) {
                 // 云端上传全流程托管至 ViewModelScope + applicationContext，旋转屏幕不中断且保证后台清理临时文件
-                viewModel.onUploadNodeBackgroundUri(context, slot, uri)
+                viewModel.onUploadNodeBackgroundUri(context, slot, uri, expectedNodeId = launchedNodeId)
             } else {
                 scope.launch {
                     val copied = copyLocalBackgroundToFiles(context, uri)
@@ -92,6 +95,7 @@ fun SettingsBackgroundScreen(
             localCopyError = null
             viewModel.clearNodeBackgroundError()
             pendingNodeSlotWire = slot.wire
+            pendingNodeId = viewModel.currentActiveNodeId
             galleryLauncher.launch("image/*")
         },
         onNodeDeleteSlot = {
@@ -124,6 +128,7 @@ fun SettingsBackgroundScreen(
                 showPickerDialog = false
                 localCopyError = null
                 pendingNodeSlotWire = null
+                pendingNodeId = null
                 galleryLauncher.launch("image/*")
             },
             onConfirmUrl = { url ->

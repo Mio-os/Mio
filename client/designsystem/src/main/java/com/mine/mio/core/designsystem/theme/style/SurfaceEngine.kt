@@ -50,7 +50,7 @@ internal fun resolveColorSpec(spec: ColorSpec): Color = when (spec) {
 }
 
 @Composable
-fun rememberMonolithColors(): MonolithColors {
+internal fun rememberMonolithColors(): MonolithColors {
     val scheme = MaterialTheme.colorScheme
     val isDark = LocalDarkMode.current
     return remember(scheme.surfaceContainerHigh, scheme.surfaceContainer, isDark) {
@@ -59,7 +59,7 @@ fun rememberMonolithColors(): MonolithColors {
 }
 
 @Composable
-fun rememberLiquidGlassColors(): LiquidGlassColors {
+internal fun rememberLiquidGlassColors(): LiquidGlassColors {
     val scheme = MaterialTheme.colorScheme
     val isDark = LocalDarkMode.current
     return remember(scheme.surfaceContainer, isDark) {
@@ -122,6 +122,7 @@ fun resolveSurfaceStyle(spec: SurfaceSpec): SurfaceStyle {
                     tint = tint,
                     blurRadius = effect.blurDp.dp,
                     hazeStyle = glassHazeStyle(tint, effect.blurDp.dp, effect.tintAlpha),
+                    tintAlpha = effect.tintAlpha,
                 )
             }
             is EffectSpec.Grain -> {
@@ -234,12 +235,32 @@ private val LiquidGlassCardOuterShadows = listOf(
     ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.Absolute(0x0A000000L)),
 )
 
-private fun applyOpticalChannels(
-    baseSpec: SurfaceSpec,
-    pack: SurfacePackRecipe,
-    elevation: SurfaceElevation,
-): SurfaceSpec {
-    if (pack.baseKind == SurfaceBaseKind.Monolith) {
+/**
+ * 单基底声明式光学配置表：将阴影高度映射、画布/容器/分割线语义色源与用户气泡对比色规则统一表驱动化，
+ * 使 `SurfaceEngine` 彻底消除 `when (activePack.baseKind)` 硬编码分支。
+ */
+private data class BaseOpticalDescriptor(
+    val pageCanvasColor: ColorSpec? = null,
+    val cardContainerColor: ColorSpec? = null,
+    val insetContainerColor: ColorSpec? = null,
+    val dialogContainerColor: ColorSpec? = null,
+    val dividerColor: ColorSpec? = null,
+    val hasEtchedGroovePalette: Boolean = false,
+    val userBubbleNeutralOnSurface: Boolean = false,
+    val applyElevation: (SurfaceSpec, SurfacePackRecipe, SurfaceElevation) -> SurfaceSpec = { spec, _, elevation ->
+        spec.copy(elevationDp = elevation.dp)
+    },
+)
+
+private val MonolithOpticalDescriptor = BaseOpticalDescriptor(
+    pageCanvasColor = ColorSpec.MonolithBase,
+    cardContainerColor = ColorSpec.MonolithBase,
+    insetContainerColor = ColorSpec.MonolithBase,
+    dialogContainerColor = ColorSpec.MonolithBase,
+    dividerColor = null,
+    hasEtchedGroovePalette = true,
+    userBubbleNeutralOnSurface = true,
+    applyElevation = { baseSpec, pack, elevation ->
         val hasBevel = pack.borderOpacity > 0.01f
         val raisedBevel = if (hasBevel) {
             RimStrokeSpec.DirectionalBevel(
@@ -261,7 +282,7 @@ private fun applyOpticalChannels(
         } else {
             null
         }
-        return when (elevation) {
+        when (elevation) {
             SurfaceElevation.None -> baseSpec.copy(elevationDp = 0f)
             SurfaceElevation.Inset -> baseSpec.copy(
                 elevationDp = 0f,
@@ -284,9 +305,18 @@ private fun applyOpticalChannels(
                 rimStroke = raisedBevel,
             )
         }
-    }
-    if (pack.baseKind == SurfaceBaseKind.LiquidGlass) {
-        return when (elevation) {
+    },
+)
+
+private val LiquidGlassOpticalDescriptor = BaseOpticalDescriptor(
+    pageCanvasColor = ColorSpec.LiquidGlassCanvas,
+    cardContainerColor = ColorSpec.LiquidGlassSheet,
+    insetContainerColor = ColorSpec.LiquidGlassCodeBg,
+    dialogContainerColor = ColorSpec.LiquidGlassSheet,
+    dividerColor = ColorSpec.LiquidGlassSeparator,
+    userBubbleNeutralOnSurface = false,
+    applyElevation = { baseSpec, _, elevation ->
+        when (elevation) {
             SurfaceElevation.None, SurfaceElevation.Inset -> baseSpec.copy(elevationDp = 0f)
             SurfaceElevation.Card -> baseSpec.copy(
                 elevationDp = 0f,
@@ -298,9 +328,27 @@ private fun applyOpticalChannels(
                 innerShadows = LiquidGlassIslandInnerShadows,
             )
         }
-    }
-    return baseSpec.copy(elevationDp = elevation.dp)
-}
+    },
+)
+
+private val StandardOpticalDescriptor = BaseOpticalDescriptor()
+
+private val BASE_OPTICAL_DESCRIPTORS: Map<SurfaceBaseKind, BaseOpticalDescriptor> = mapOf(
+    SurfaceBaseKind.Solid to StandardOpticalDescriptor,
+    SurfaceBaseKind.Grain to StandardOpticalDescriptor,
+    SurfaceBaseKind.Glass to StandardOpticalDescriptor,
+    SurfaceBaseKind.Monolith to MonolithOpticalDescriptor,
+    SurfaceBaseKind.LiquidGlass to LiquidGlassOpticalDescriptor,
+)
+
+private fun opticalDescriptorFor(kind: SurfaceBaseKind): BaseOpticalDescriptor =
+    BASE_OPTICAL_DESCRIPTORS[kind] ?: StandardOpticalDescriptor
+
+private fun applyOpticalChannels(
+    baseSpec: SurfaceSpec,
+    pack: SurfacePackRecipe,
+    elevation: SurfaceElevation,
+): SurfaceSpec = opticalDescriptorFor(pack.baseKind).applyElevation(baseSpec, pack, elevation)
 
 // 纯函数合成器（标准材质包配方 × 骨相空间拓扑，与桌面端 composeSurfacePack 严格同构）：
 // 内置包与用户自定义包共享同一条编译与合成路径，严禁出现 `if (kit == ... && pack == ...)` 特判。
@@ -311,8 +359,7 @@ internal fun composeSurfaceSpec(
     styleKit: MioStyleKit,
 ): SurfaceSpec {
     val topology = styleKit.topologyFor(slot)
-    val supportsGlass = pack.baseKind == SurfaceBaseKind.Glass || pack.baseKind == SurfaceBaseKind.LiquidGlass
-    val allowGlass = supportsGlass &&
+    val allowGlass = pack.baseKind.supportsBlur &&
         hasGlassBackdrop &&
         topology.translucency == SurfaceTranslucency.Full
     return applyOpticalChannels(
@@ -328,18 +375,32 @@ class SurfaceEngine(
     val activePack: SurfacePackRecipe,
     val styleKit: MioStyleKit = MioStyleKits.Default,
 ) {
+    private val descriptor: BaseOpticalDescriptor = opticalDescriptorFor(activePack.baseKind)
+
     val isGlass: Boolean
-        get() = activePack.baseKind == SurfaceBaseKind.Glass || activePack.baseKind == SurfaceBaseKind.LiquidGlass
+        get() = activePack.baseKind.supportsBlur
+
+    /** 声明式能力引脚：悬浮顶/底导航轨是否启用无色光学水晶折射透镜（常规磨砂玻璃不误入透镜折射）。 */
+    val usesChromaticNavLens: Boolean
+        get() = activePack.baseKind.usesChromaticNavLens
+
+    /** 声明式导航轨透光判据：仅当材质支持模糊且当前骨相拓扑声明 `BottomBar` 为 `Full` 透光时启用玻璃导航轨。 */
+    val navUsesGlass: Boolean
+        get() = isGlass && styleKit.topologyFor(SurfaceSlot.BottomBar).translucency == SurfaceTranslucency.Full
+
+    /** 声明式导航轨水滴透镜判据：仅当导航轨启用玻璃且材质具备无色水晶折射透镜引脚时启用三层放大镜与鼓胀物理。 */
+    val navUsesChromaticLens: Boolean
+        get() = navUsesGlass && usesChromaticNavLens
 
     val isMonolith: Boolean
-        get() = activePack.baseKind == SurfaceBaseKind.Monolith
+        get() = activePack.baseKind.locksFullOpacity && activePack.baseKind.suspendsWallpaper
 
     val isLiquidGlass: Boolean
-        get() = activePack.baseKind == SurfaceBaseKind.LiquidGlass
+        get() = activePack.baseKind.usesChromaticNavLens
 
     /** 标准 CPU 插槽能力位：当前材质基底是否要求暂挂自定义图片/渐变壁纸（业务只读此位，严禁按风格名分支）。 */
     val suspendsWallpaper: Boolean
-        get() = activePack.baseKind == SurfaceBaseKind.Monolith
+        get() = activePack.baseKind.suspendsWallpaper
 
     // 预编译允许透光与实底兜底两张 21 槽索引表，组合期 O(1) 零分配查询
     private val glassAllowedPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = true)
@@ -364,13 +425,13 @@ class SurfaceEngine(
         )
     }
 
-    /** 按当前材质基底与表面显隐状态返回用户气泡正文对比色（关气泡外壳统一回退 onSurface 避免浅底白字）。 */
+    /** 按当前材质描述符与表面显隐状态返回用户气泡正文对比色（关气泡外壳统一回退 onSurface 避免浅底白字）。 */
     @Composable
     fun userBubbleContentColor(surfaceVisible: Boolean = true): Color {
         if (!surfaceVisible) return MaterialTheme.colorScheme.onSurface
         return when {
             userBubbleUsesPrimaryFill -> MaterialTheme.colorScheme.onPrimary
-            activePack.baseKind == SurfaceBaseKind.Monolith -> MaterialTheme.colorScheme.onSurface
+            descriptor.userBubbleNeutralOnSurface -> MaterialTheme.colorScheme.onSurface
             else -> MaterialTheme.colorScheme.onPrimaryContainer
         }
     }
@@ -383,36 +444,42 @@ class SurfaceEngine(
             usesPrimaryFill = surfaceVisible && userBubbleUsesPrimaryFill,
         )
 
-    /** 当前材质基底的页面画布底色：Monolith 锁唯一母板底，LiquidGlass 锁 Apple 浅/OLED 纯黑画布，其余回退默认槽位。 */
+    /** 当前材质描述符声明的页面画布底色。 */
     @Composable
-    fun pageCanvasColor(fallback: Color): Color = when (activePack.baseKind) {
-        SurfaceBaseKind.Monolith -> rememberMonolithColors().base
-        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().canvas
-        else -> fallback
-    }
+    fun pageCanvasColor(fallback: Color): Color =
+        descriptor.pageCanvasColor?.let { resolveColorSpec(it) } ?: fallback
 
     /** 标准卡片/预览容器底色（供需取纯色值的宿主组件消费，零风格名分支）。 */
     @Composable
-    fun cardContainerColor(fallback: Color): Color = when (activePack.baseKind) {
-        SurfaceBaseKind.Monolith -> rememberMonolithColors().base
-        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().sheet
-        else -> fallback
-    }
+    fun cardContainerColor(fallback: Color): Color =
+        descriptor.cardContainerColor?.let { resolveColorSpec(it) } ?: fallback
+
+    /** 标准内嵌槽/填底输入框底色（供输入框、非选中芯片等消费）。 */
+    @Composable
+    fun insetContainerColor(fallback: Color): Color =
+        descriptor.insetContainerColor?.let { resolveColorSpec(it) } ?: fallback
 
     /** 标准弹窗/底抽屉容器底色（供 `ModalBottomSheet` / `AlertDialog` 等宿主消费）。 */
     @Composable
-    fun dialogContainerColor(fallback: Color): Color = when (activePack.baseKind) {
-        SurfaceBaseKind.Monolith -> rememberMonolithColors().base
-        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().sheet
-        else -> fallback
-    }
+    fun dialogContainerColor(fallback: Color): Color =
+        descriptor.dialogContainerColor?.let { resolveColorSpec(it) } ?: fallback
 
-    /** 标准分割线/发丝线色值（按当前材质基底自适应）。 */
+    /** 标准分割线/发丝线色值（按当前材质描述符自适应）。 */
     @Composable
-    fun dividerColor(fallback: Color): Color = when (activePack.baseKind) {
-        SurfaceBaseKind.Monolith -> rememberMonolithColors().etchDark
-        SurfaceBaseKind.LiquidGlass -> rememberLiquidGlassColors().separator
-        else -> fallback
+    fun dividerColor(fallback: Color): Color =
+        descriptor.dividerColor?.let { resolveColorSpec(it) }
+            ?: if (descriptor.hasEtchedGroovePalette) rememberMonolithColors().etchDark else fallback
+
+    /** 双线蚀刻凹槽配色对 `(darkGroove, lightHighlight)`（任意骨相与材质包混搭时均提供声明式兜底）。 */
+    @Composable
+    fun etchedDividerColors(
+        fallbackDark: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        fallbackLight: Color = MaterialTheme.colorScheme.surfaceBright.copy(alpha = 0.45f),
+    ): Pair<Color, Color> = if (descriptor.hasEtchedGroovePalette) {
+        val mono = rememberMonolithColors()
+        mono.etchDark to mono.etchLight
+    } else {
+        dividerColor(fallbackDark) to fallbackLight
     }
 
     // 槽位解析：只解析本槽，不再整包重建；若当前已处于外层毛玻璃气泡内，嵌套槽位降级为轻量半透明玻璃底色，

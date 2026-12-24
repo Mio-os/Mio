@@ -111,9 +111,13 @@ export function PetOverlayWindowApp() {
         }
         unlisten = fn;
         // 监听就绪后主动握手请求主窗补发最新状态，杜绝新建窗口漏接首帧
-        void emit("mio-pet-overlay-ready", {}).catch(() => {});
+        void emit("mio-pet-overlay-ready", {}).catch((err) => {
+          console.warn("[PetOverlay] 发送悬浮窗就绪握手失败:", err);
+        });
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn("[PetOverlay] 注册悬浮窗事件监听失败:", err);
+      });
 
     return () => {
       disposed = true;

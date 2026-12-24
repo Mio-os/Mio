@@ -39,7 +39,7 @@ internal fun VisualStyleSection(
             ),
         )
 
-        MioStyleKits.builtIn.chunked(2).forEach { rowKits ->
+        MioStyleKits.all().chunked(2).forEach { rowKits ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),

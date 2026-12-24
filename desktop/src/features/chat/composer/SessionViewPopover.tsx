@@ -124,21 +124,23 @@ export function SessionViewPopover({
   async function createDir(folderName: string) {
     if (creating) return;
     const scope = clientScope.begin();
-    if (!scope || !listing.currentPath) return;
+    if (!scope || !listing.currentPath) {
+      throw new Error("当前未连接到服务器节点或目录尚未就绪");
+    }
     setCreating(true);
-    setError(null);
     try {
-      const created = await scope.client.createHostDirectory(listing.currentPath, folderName, "");
-      if (!scope.isCurrent()) return;
-      if (created) {
-        await browse(created);
-      } else {
-        scope.apply(() => setError("创建目录失败，请检查名称与权限"));
+      let created: string | null;
+      try {
+        created = await scope.client.createHostDirectory(listing.currentPath, folderName, "");
+      } catch (e) {
+        if (!scope.isCurrent()) return;
+        throw e instanceof Error ? e : new Error("创建目录失败");
       }
-    } catch (e) {
-      scope.apply(() => {
-        setError(e instanceof Error ? e.message : "创建目录失败");
-      });
+      if (!scope.isCurrent()) return;
+      if (!created) {
+        throw new Error("创建目录失败，请检查名称与权限");
+      }
+      await browse(created);
     } finally {
       scope.apply(() => setCreating(false));
     }

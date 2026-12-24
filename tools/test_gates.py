@@ -731,13 +731,31 @@ package demo
 fun bad(kitId: String, engine: Any, kind: Any) {
     val a = kitId == MioStyleKits.ID_NEUMORPHISM
     val b = kitId == MioStyleKits.ID_LIQUID_GLASS
-    val c = engine.isMonolith || engine.isLiquidGlass
-    val d = kind == SurfaceBaseKind.Monolith
+    val c = engine.isMonolith || engine.isLiquidGlass || engine.isGlass
+    val d = kind == SurfaceBaseKind.Monolith || kind == SurfaceBaseKind.Glass
     val e = solidStyle(SchemeColorSlot.SurfaceBright)
+    val f = solidStyle(SchemeColorSlot.TertiaryContainer)
 }
 """
         hits_leaks = ssg.scan_kotlin_source(bad_leaks, "feature/demo/BadLeaks.kt")
-        self.assertEqual(len(hits_leaks), 6, f"expected 6 S2+S3 hits, got: {hits_leaks}")
+        self.assertEqual(len(hits_leaks), 9, f"expected 9 S2+S3 hits, got: {hits_leaks}")
+
+        bad_clip_order = """
+package demo
+@Composable
+fun BadClipOrder(shape: Any, style: Any, shapes: Any, corner: Any) {
+    Box(Modifier.clip(shape).surface(style, shape))
+    Box(
+        Modifier
+            .clip(shapes.shapeFor(corner))
+            .surface(style, shapes.shapeFor(corner))
+    )
+}
+"""
+        hits_clip = ssg.scan_kotlin_source(bad_clip_order, "feature/demo/BadClipOrder.kt")
+        self.assertEqual(len(hits_clip), 2, f"expected 2 S4 hits (including nested parens), got: {hits_clip}")
+        self.assertIn("S4 clip-before-surface", str(hits_clip[0]))
+        self.assertIn("S4 clip-before-surface", str(hits_clip[1]))
 
     def test_allows_socketed_mio_controls_non_m3_views_comments_and_previews(self) -> None:
         good_compose = """
@@ -759,6 +777,7 @@ fun GoodScreen() {
     EntityCard {}
     EditorTextField(value = "", onValueChange = {})
     val s = LocalSurfaceEngine.current.surface(SurfaceSlot.Card)
+    Box(Modifier.surface(s, shape).clip(shape))
 }
 
 @Preview

@@ -28,6 +28,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.editor.R
@@ -115,7 +116,7 @@ private fun PageBlock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface))
                 .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
         ) {
             Text(

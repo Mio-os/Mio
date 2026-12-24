@@ -5,8 +5,10 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -29,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -232,7 +235,7 @@ internal fun ShellApprovalDialog(
     request: ToolApprovalRequest,
     onDecision: (allow: Boolean, rememberPattern: String?) -> Unit,
 ) {
-    BackHandler(enabled = true) {}
+    BackHandler(enabled = com.mine.mio.core.designsystem.component.LocalNavForeground.current) {}
     FocuslessScrimDialog(
         onDismiss = {},
         dismissOnScrimClick = false,
@@ -298,7 +301,7 @@ internal fun ShellApprovalCard(
             summary.riskWarning?.let { warning ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(ApprovalRiskCorner),
+                    shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ApprovalRiskCorner),
                     color = MaterialTheme.colorScheme.errorContainer.copy(alpha = ApprovalRiskContainerAlpha),
                 ) {
                     Text(
@@ -312,7 +315,7 @@ internal fun ShellApprovalCard(
 
             AppDialogInsetSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(ApprovalCodeCorner),
+                shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ApprovalCodeCorner),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SelectionContainer {
@@ -339,19 +342,24 @@ internal fun ShellApprovalCard(
                         )
                     }
                     if (summary.expandable) {
-                        Text(
-                            text = stringResource(
-                                if (expanded) R.string.chat_tool_approval_collapse else R.string.chat_tool_approval_expand,
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                        Box(
                             modifier = Modifier
                                 .align(Alignment.End)
-                                .padding(end = Dimens.spacingS, bottom = Dimens.spacingXs)
-                                .clip(RoundedCornerShape(Dimens.spacingS))
-                                .clickable { expanded = !expanded }
+                                .padding(end = Dimens.spacingXs)
+                                .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
+                                .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(Dimens.spacingS))
+                                .clickable(role = Role.Button) { expanded = !expanded }
                                 .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (expanded) R.string.chat_tool_approval_collapse else R.string.chat_tool_approval_expand,
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }

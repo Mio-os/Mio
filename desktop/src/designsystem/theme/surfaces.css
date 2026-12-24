@@ -65,10 +65,10 @@
   .mio-slot-panel {
     background-color: var(--mio-slot-panel-bg, color-mix(in srgb, var(--mio-surface) 62%, transparent));
     background-image: var(--mio-slot-panel-bg-image, var(--mio-slot-panel-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-panel-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-panel-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-panel-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-panel-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
     -webkit-backdrop-filter: var(--mio-slot-panel-backdrop, blur(24px) saturate(160%));
     border: var(--mio-border-hairline) solid var(--mio-slot-panel-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
@@ -79,10 +79,10 @@
   .mio-slot-card {
     background-color: var(--mio-slot-card-bg, color-mix(in srgb, var(--mio-surface) 70%, transparent));
     background-image: var(--mio-slot-card-bg-image, var(--mio-slot-card-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-card-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-card-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-card-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-card-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-card-backdrop, blur(20px) saturate(150%));
     -webkit-backdrop-filter: var(--mio-slot-card-backdrop, blur(20px) saturate(150%));
     border: var(--mio-border-hairline) solid var(--mio-slot-card-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
@@ -93,10 +93,10 @@
   .mio-slot-float {
     background-color: var(--mio-slot-float-bg, color-mix(in srgb, var(--mio-surface) 82%, transparent));
     background-image: var(--mio-slot-float-bg-image, var(--mio-slot-float-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-float-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-float-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-float-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-float-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
     -webkit-backdrop-filter: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
     border: var(--mio-border-hairline) solid var(--mio-slot-float-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
@@ -107,10 +107,10 @@
   .mio-slot-inset {
     background-color: var(--mio-slot-inset-bg, color-mix(in srgb, var(--mio-bg) 46%, transparent));
     background-image: var(--mio-slot-inset-bg-image, var(--mio-slot-inset-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-inset-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-inset-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-inset-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-inset-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-inset-backdrop, none);
     -webkit-backdrop-filter: var(--mio-slot-inset-backdrop, none);
     border: var(--mio-border-hairline) solid var(--mio-slot-inset-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
@@ -120,10 +120,10 @@
   .mio-slot-assistant-bubble {
     background-color: var(--mio-slot-assistant-bubble-bg, color-mix(in srgb, var(--mio-surface) 74%, transparent));
     background-image: var(--mio-slot-assistant-bubble-bg-image, var(--mio-slot-assistant-bubble-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-assistant-bubble-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-assistant-bubble-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-assistant-bubble-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-assistant-bubble-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-assistant-bubble-backdrop, blur(18px) saturate(148%));
     -webkit-backdrop-filter: var(--mio-slot-assistant-bubble-backdrop, blur(18px) saturate(148%));
     border: var(--mio-border-hairline) solid var(--mio-slot-assistant-bubble-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
@@ -134,10 +134,10 @@
   .mio-slot-user-bubble {
     background-color: var(--mio-slot-user-bubble-bg, color-mix(in srgb, var(--mio-user-bubble) 84%, transparent));
     background-image: var(--mio-slot-user-bubble-bg-image, var(--mio-slot-user-bubble-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-user-bubble-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-user-bubble-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-user-bubble-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-user-bubble-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-user-bubble-backdrop, blur(14px) saturate(150%));
     -webkit-backdrop-filter: var(--mio-slot-user-bubble-backdrop, blur(14px) saturate(150%));
     border: var(--mio-border-hairline) solid var(--mio-slot-user-bubble-border, color-mix(in srgb, var(--mio-accent) 26%, transparent));
@@ -148,10 +148,10 @@
   .mio-slot-pill {
     background-color: var(--mio-slot-pill-bg, color-mix(in srgb, var(--mio-surface) 78%, transparent));
     background-image: var(--mio-slot-pill-bg-image, var(--mio-slot-pill-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-pill-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-pill-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-pill-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-pill-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
     -webkit-backdrop-filter: var(--mio-slot-pill-backdrop, blur(16px) saturate(145%));
     border: var(--mio-border-hairline) solid var(--mio-slot-pill-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
@@ -161,10 +161,10 @@
   .mio-slot-thinking {
     background-color: var(--mio-slot-thinking-bg, color-mix(in srgb, var(--mio-surface-low) 56%, transparent));
     background-image: var(--mio-slot-thinking-bg-image, var(--mio-slot-thinking-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-thinking-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-thinking-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-thinking-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-thinking-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-thinking-backdrop, none);
     -webkit-backdrop-filter: var(--mio-slot-thinking-backdrop, none);
     border: var(--mio-border-hairline) solid var(--mio-slot-thinking-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
@@ -174,10 +174,10 @@
   .mio-slot-code-block {
     background-color: var(--mio-slot-code-block-bg, color-mix(in srgb, var(--mio-bg) 60%, transparent));
     background-image: var(--mio-slot-code-block-bg-image, var(--mio-slot-code-block-grain-image, none));
-    background-repeat: var(--mio-slot-bg-repeat, repeat);
-    background-size: var(--mio-slot-bg-size, 140px 140px);
-    background-origin: var(--mio-slot-bg-origin, padding-box);
-    background-clip: var(--mio-slot-bg-clip, border-box);
+    background-repeat: var(--mio-slot-code-block-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+    background-size: var(--mio-slot-code-block-bg-size, var(--mio-slot-bg-size, 140px 140px));
+    background-origin: var(--mio-slot-code-block-bg-origin, var(--mio-slot-bg-origin, padding-box));
+    background-clip: var(--mio-slot-code-block-bg-clip, var(--mio-slot-bg-clip, border-box));
     backdrop-filter: var(--mio-slot-code-block-backdrop, none);
     -webkit-backdrop-filter: var(--mio-slot-code-block-backdrop, none);
     border: var(--mio-border-hairline) solid var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 84%, transparent));
@@ -197,6 +197,9 @@
   :root:not([data-rich-bg="true"]) .mio-slot-card,
   :root:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
   :root:not([data-rich-bg="true"]) .mio-slot-user-bubble,
+  :root[data-suspends-wallpaper="true"] .mio-slot-card,
+  :root[data-suspends-wallpaper="true"] .mio-slot-assistant-bubble,
+  :root[data-suspends-wallpaper="true"] .mio-slot-user-bubble,
   .mio-no-backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -366,4 +369,49 @@
 .mio-slot-user-bubble hr,
 .mio-slot-user-bubble .mio-markdown hr {
   border-color: var(--mio-user-bubble-quote-border);
+}
+
+/* ─── 声明式圆角曲率与分组卡片拓扑规则（按能力属性 [data-corner-curve] / [data-group-card] 派发，所有内置及自定义 StyleKit 自动复用） ─── */
+
+@supports (corner-shape: squircle) {
+  :root[data-corner-curve="squircle"] .mio-slot-card,
+  :root[data-corner-curve="squircle"] .mio-slot-float,
+  :root[data-corner-curve="squircle"] .mio-slot-panel,
+  :root[data-corner-curve="squircle"] .mio-slot-assistant-bubble,
+  :root[data-corner-curve="squircle"] .mio-slot-user-bubble,
+  :root[data-corner-curve="squircle"] .mio-field,
+  :root[data-corner-curve="squircle"] .mio-btn-primary,
+  :root[data-corner-curve="squircle"] .mio-btn-secondary {
+    corner-shape: squircle;
+  }
+}
+
+:root[data-group-card="single_etched"] .mio-group-divided > :not(:last-child) {
+  border-bottom: 0;
+}
+
+:root[data-group-card="single_etched"] .mio-group-divided > * + * {
+  border-top: var(--mio-border-strong) solid transparent;
+  border-image: linear-gradient(
+      to bottom,
+      var(--mio-group-etch-dark) 50%,
+      var(--mio-group-etch-light) 50%
+    )
+    1 0 0 0;
+}
+
+:root[data-group-card="single_hairline_inset"] .mio-group-divided > :not(:last-child) {
+  border-bottom: 0;
+}
+
+:root[data-group-card="single_hairline_inset"] .mio-group-divided > * + * {
+  border-top: 0;
+  background-image: linear-gradient(
+    to right,
+    transparent var(--mio-space-lg),
+    var(--mio-hairline) var(--mio-space-lg)
+  );
+  background-size: 100% 0.5px;
+  background-repeat: no-repeat;
+  background-position: top left;
 }

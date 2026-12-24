@@ -48,32 +48,50 @@ class StaticBlurredBackdropState {
     var mode: StaticBackdropMode by mutableStateOf(StaticBackdropMode.PassthroughTint)
         internal set
 
+    var baseColor: Color by mutableStateOf(Color.Unspecified)
+        internal set
+
+    var hasGradientOverlay: Boolean by mutableStateOf(false)
+        internal set
+
     var blurredBitmap: ImageBitmap? by mutableStateOf(null)
         internal set
 
     var originInWindow: Offset = Offset.Zero
         internal set
 
+    var originOnScreen: Offset = Offset.Zero
+        internal set
+
     var sizePx: IntSize = IntSize.Zero
         internal set
 
-    fun updateBounds(origin: Offset, size: IntSize) {
+    fun updateBounds(origin: Offset, size: IntSize, screenOrigin: Offset = origin) {
         originInWindow = origin
+        originOnScreen = screenOrigin
         sizePx = size
     }
 
-    fun setPassthroughTint() {
+    fun setPassthroughTint(
+        canvasColor: Color = Color.Unspecified,
+        hasGradient: Boolean = false,
+    ) {
         mode = StaticBackdropMode.PassthroughTint
+        baseColor = canvasColor
+        hasGradientOverlay = hasGradient
         if (blurredBitmap != null) blurredBitmap = null
     }
 
     fun setDynamic() {
         mode = StaticBackdropMode.Dynamic
+        hasGradientOverlay = false
         if (blurredBitmap != null) blurredBitmap = null
     }
 
-    fun setPreBlurredImage(bitmap: ImageBitmap?) {
+    fun setPreBlurredImage(bitmap: ImageBitmap?, canvasColor: Color = Color.Unspecified) {
         mode = StaticBackdropMode.PreBlurredImage
+        baseColor = canvasColor
+        hasGradientOverlay = false
         blurredBitmap = bitmap
     }
 }
@@ -226,8 +244,10 @@ internal fun DrawScope.drawStaticGlassBackdrop(
     bubbleOriginX: Float,
     bubbleOriginY: Float,
     viewportBounds: Rect? = null,
+    tintAlpha: Float = GlassTintAlpha,
+    useScreenCoordinates: Boolean = false,
 ) {
-    val tintColor = tint.copy(alpha = GlassTintAlpha)
+    val tintColor = tint.copy(alpha = tintAlpha)
     if (size.width <= 0f || size.height <= 0f) return
     if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
         drawRect(tintColor)
@@ -236,10 +256,13 @@ internal fun DrawScope.drawStaticGlassBackdrop(
     val bmp = backdrop.blurredBitmap
     val bgSize = backdrop.sizePx
     if (bmp == null || bmp.width <= 0 || bmp.height <= 0 || bgSize.width <= 0 || bgSize.height <= 0) {
+        if (backdrop.baseColor != Color.Unspecified) {
+            drawRect(backdrop.baseColor)
+        }
         drawRect(tintColor)
         return
     }
-    val bgOrigin = backdrop.originInWindow
+    val bgOrigin = if (useScreenCoordinates) backdrop.originOnScreen else backdrop.originInWindow
     val visTopLocal = if (viewportBounds != null) {
         max(0f, viewportBounds.top - bubbleOriginY)
     } else {

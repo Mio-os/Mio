@@ -26,8 +26,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.rememberNavGlassBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.model.UsageMetrics
@@ -103,12 +103,7 @@ internal fun HomeFamilyContent(
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
-    val glassBackdrop = if (LocalSurfaceEngine.current.isGlass) {
-        rememberLayerBackdrop {
-            drawRect(pageBg)
-            drawContent()
-        }
-    } else null
+    val glassBackdrop = rememberNavGlassBackdrop(pageBg)
     Box(modifier = Modifier.fillMaxSize()) {
         // 底色与玻璃采样源留在淡出层外，避免切页淡出瞬间露底或折射闪断；
         // 该 glassBackdrop 仅由下方兄弟 HomeBottomBar 消费，绝不向子树注入（防 layerBackdrop 内自采样 SIGSEGV）

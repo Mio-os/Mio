@@ -21,6 +21,9 @@
     <string name="datadetails_cleanup_empty">共 0 项</string>
     <string name="datadetails_cleanup_found">共 %1$d 项 · %2$s</string>
     <string name="datadetails_cleanup_done">已清理 %1$d 项 · %2$s</string>
+    <string name="datadetails_cleanup_scan_failed">扫描失败，请重试</string>
+    <string name="datadetails_cleanup_clean_failed">清理失败，请重试</string>
+    <string name="datadetails_cleanup_error_detail">%1$s：%2$s</string>
     <string name="datadetails_cleanup_confirm_title">删除残留文件</string>
     <string name="datadetails_cleanup_confirm_message">将删除 %1$d 项无归属残留，释放约 %2$s。确定删除？</string>
 </resources>

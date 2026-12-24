@@ -1,5 +1,6 @@
 import {
   AppIcons,
+  Badge,
   EmptyState,
   EntityCard,
   SegmentedPill,
@@ -357,10 +358,10 @@ export function ObserverNodeInspector({
                         key={sa.id}
                         as="button"
                         type="button"
-                        slot="card"
+                        slot="inset"
                         radius="sm"
                         onClick={() => onOpenSubagent(sa.id)}
-                        className="mio-tactile flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left"
+                        className="mio-pressable flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left"
                       >
                         <span className="truncate font-medium text-[var(--mio-text)]">
                           {sa.title || "子代理"}
@@ -383,15 +384,15 @@ export function ObserverNodeInspector({
                         className="flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/65 px-3 py-1.5 text-mio-xs"
                       >
                         <span className="truncate font-mono">{j.title || j.command || j.id}</span>
-                        <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
+                        <Badge tone="neutral" mono>
                           {j.state}
-                        </span>
+                        </Badge>
                       </div>
                     ))}
                   </div>
                 )}
                 {subagents.length === 0 && jobs.length === 0 && (
-                  <EmptyState label="暂无子代理或后台作业" className="py-6" />
+                  <EmptyState className="py-6" />
                 )}
               </div>
             )}

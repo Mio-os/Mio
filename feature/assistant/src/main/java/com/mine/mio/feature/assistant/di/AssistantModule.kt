@@ -18,5 +18,10 @@ val assistantModule = module {
         AssistantViewModel(api.chat.assistants, api.assets.regexes, get(), get())
     }
     viewModel { AssistantDetailViewModel(get<MioApi>().chat.assistants) }
-    viewModel { AssistantEditViewModel(get<MioApi>().chat.assistants) }
+    viewModel {
+        AssistantEditViewModel(
+            assistantRepo = get<MioApi>().chat.assistants,
+            serverNodes = getOrNull(),
+        )
+    }
 }

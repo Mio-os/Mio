@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -24,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.ThinkingLevelSlider
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.provider.R
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -68,11 +68,12 @@ internal fun ThinkingSectionTitle(
 @Composable
 internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
     // 填充归 surface 收口（surfaceBright 纯色槽）
+    val cardShape = MaterialTheme.mioShapes.shapeFor(Dimens.cardGroupCorner)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), RoundedCornerShape(Dimens.cardGroupCorner)),
-        shape = RoundedCornerShape(Dimens.cardGroupCorner),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), cardShape),
+        shape = cardShape,
         color = Color.Transparent,
     ) {
         Column(

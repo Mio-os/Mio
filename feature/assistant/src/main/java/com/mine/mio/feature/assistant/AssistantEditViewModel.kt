@@ -2,6 +2,7 @@ package com.mine.mio.feature.assistant
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.log.MineLog
@@ -24,7 +25,12 @@ import kotlinx.coroutines.sync.withLock
 class AssistantEditViewModel(
     private val assistantRepo: AssistantRepository,
     private val flushDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
 
     private val _assistant = MutableStateFlow<Assistant?>(null)
     val assistant: StateFlow<Assistant?> = _assistant.asStateFlow()
@@ -44,14 +50,17 @@ class AssistantEditViewModel(
         flushing || pendingSave != null || editRevision > persistedRevision
 
     fun load(assistantId: String) {
+        if (!isBoundNodeActive()) return
         val startRevision = synchronized(stateLock) {
             if (hasUnsavedLocked()) return
             editRevision
         }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 val loaded = assistantRepo.getById(assistantId)
+                if (!isBoundNodeActive()) return@launch
                 val canApply = synchronized(stateLock) {
                     !hasUnsavedLocked() && editRevision == startRevision
                 }
@@ -62,7 +71,9 @@ class AssistantEditViewModel(
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "load assistant failed: id=$assistantId", e)
-                _errors.tryEmit(formatAssistantError(e, "加载助手失败"))
+                if (isBoundNodeActive()) {
+                    _errors.tryEmit(formatAssistantError(e, "加载助手失败"))
+                }
             }
         }
     }
@@ -109,6 +120,10 @@ class AssistantEditViewModel(
                         }
                     } ?: break
                     val (toSave, revision) = snapshot
+                    if (!isBoundNodeActive()) {
+                        synchronized(stateLock) { flushing = false }
+                        break
+                    }
                     try {
                         assistantRepo.upsert(toSave)
                         synchronized(stateLock) {
@@ -125,7 +140,9 @@ class AssistantEditViewModel(
                         throw e
                     } catch (e: Exception) {
                         MineLog.w(TAG, "save assistant failed: id=${toSave.id}", e)
-                        _errors.tryEmit(formatAssistantError(e, "保存助手失败"))
+                        if (isBoundNodeActive()) {
+                            _errors.tryEmit(formatAssistantError(e, "保存助手失败"))
+                        }
                     }
                 }
             }
@@ -142,9 +159,10 @@ class AssistantEditViewModel(
             latest
         }
         super.onCleared()
-        if (unsaved != null) {
+        if (unsaved != null && isBoundNodeActive()) {
             CoroutineScope(SupervisorJob() + flushDispatcher).launch {
                 saveMutex.withLock {
+                    if (!isBoundNodeActive()) return@withLock
                     try {
                         assistantRepo.upsert(unsaved)
                     } catch (e: CancellationException) {

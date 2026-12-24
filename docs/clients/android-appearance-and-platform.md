@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Android 三层外观架构与 3 模玻璃 GPU 管线、`MotionPhotoReader`、共享编辑器、`BrowserBridge` 悬浮浏览器、`VirtualDisplay` 虚拟副屏与桌宠引擎
+> **状态**：CANONICAL · **最后核对**：2026-12-25 · **覆盖范围**：Android 三层外观架构、3 模玻璃与双 `RenderNode` GPU 管线、动态高刷与导航前台守卫、`MotionPhotoReader`、共享编辑器、`BrowserBridge` 悬浮浏览器、`VirtualDisplay` 虚拟副屏与桌宠引擎
 
 # Android 视觉玻璃管线、共享编辑器与宿主机能力适配
 
@@ -16,8 +16,9 @@
   - `MioStyleKit`：内置 `Classic`、`Floating`、`Neumorphism`、`LiquidGlass` 4 套预设，定义 14 个 `SurfaceSlot` 拓扑（含 `Pill`）、`GroupCardVariant` 三态分组、`CornerCurve` 超椭圆曲率，以及 `shapes` / `spacing` / `icons` / `controls` / `borders` 五组 `@Immutable` 几何槽位，经 `LocalMioStyleKit` / `MaterialTheme.mio*` 派发并由 `./gradlew dimensGate` 静态校验（详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md) 与 [optical-surface-and-stylekits.md](optical-surface-and-stylekits.md)）；
   - `SurfacePackRecipe`：内置 5 种表面基底配方（含 `Monolith` 一体压模与 `LiquidGlass` 无色光学水晶）；
   - 色彩与图标：内置 `Claude`、`Holst`、`Indigo`、`Inkstone`、`PineInk` 5 套主题色预设及 96 个自定义 `ImageVector`（`AppIcons`）。
-- **4 通道统一渲染收口**：`SurfaceModifier.kt` 基于 Compose BOM `2026.11.01` 原生 `dropShadow`、`innerShadow` 与 135° `Brush.linearGradient` 斜面描边封装共享原语，`Modifier.surface` 与 `ViewportClampedGlassSurface` 的 3 条渲染分支统一调用该组原语。
-- **`AppPopover` 浮层规范**：采用无焦点蒙层（focusless-scrim）架构，配合 `LocalNavForeground` 在页面切换时自动收起；`feature/*` 模块中禁止直接使用裸 `DropdownMenu`。
+- **4 通道统一渲染与静态玻璃下沉**：`SurfaceModifier.kt` 基于 Compose BOM `2026.11.01` 原生 `dropShadow`、`innerShadow` 与 135° `Brush.linearGradient` 斜面描边封装共享原语，`@Composable Modifier.surface` 直接消费 `LocalStaticBlurredBackdrop`（静态背景零实时 `hazeBlur`），并与 `ViewportClampedGlassSurface` 共同执行基于 `SurfaceStyle.opticalProfile()` 的双 `RenderNode` 内容层隔离。
+- **动态高刷解锁与背景限帧**：`MainActivity` 在窗口附着/恢复时自动枚举与当前物理分辨率匹配的最高刷新率 `Display.Mode` 并写入 `preferredDisplayModeId`；`MessageListBody` 显式投票同分辨率峰值帧率 `preferredFrameRate(peakFrameRate)`；`MeshGradientBackground` 响应 `LocalReducedMotion` 与 `LocalNavForeground`（非前台或减动效时冻结，活跃态采用组合期预构建单位 `RadialGradientShader` + 矩阵平移缩放并声明低帧率偏好）。
+- **导航前景门控与防双弹栈**：`NavForegroundDecorator` 为每个路由注入 `LocalNavForeground` 并提供 `MutableList<NavKey>.popIfTop(key)`，全量路由返回回调、顶栏返回钮、`AppPopover`、全屏弹窗（`MioAlertDialog` / `MioModalBottomSheet` / `FocuslessScrimDialog` / `CodeViewerScreen` / 媒体预览）与 `BrowserPane` 均受 `LocalNavForeground` 门控；`feature/*` 中禁止使用裸 `DropdownMenu`，远端节点在 `HostDirectoryBrowserPanel` 中不触发本地 Android 权限页。
 
 ### 1.2 3 模玻璃 GPU 渲染分级
 
@@ -67,7 +68,8 @@
 
 源码：`platform/android/mobile/`（16 个 `.kt` + 1 个 `IMobileShellService.aidl`，2,364 行）
 
-1. **三级特权回退链（`AndroidDeviceBackend`）**：
+- **三级特权回退链（`AndroidDeviceBackend`）与无障碍零自环**：
+   - `mobile_accessibility_service.xml` 与 `MobileBridge` 移除全包名 `typeWindowContentChanged` 与 `flagIncludeNotImportantViews` 并过滤自身 `packageName` 自环事件，`AndroidDeviceBackend.waitFor(element != null)` 采用窗口事件唤醒配合 `120ms` 按需 `allRoots()` 轮询，防止 Mio 自身 Compose 树常驻全量读屏扫描；
    - **截图**：`VirtualDisplay.captureFrame` → Root/Shizuku `screencap -p`（可穿透 `FLAG_SECURE`）→ `MediaProjection`；
    - **输入注入**：`VirtualDisplay` 虚拟屏事件注入 → 无障碍服务手势 → Root/Shizuku `input` 命令；
    - **UI 节点树**：指定 `via_adb=true` 或无障碍未开启时走 `uiautomator dump`，否则读取无障碍多窗口节点树。

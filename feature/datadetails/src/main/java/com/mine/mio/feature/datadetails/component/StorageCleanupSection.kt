@@ -17,10 +17,12 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.OrphanCategory
 import com.mine.mio.core.domain.repository.OrphanCategoryReport
 import com.mine.mio.core.domain.repository.OrphanCleanResult
 import com.mine.mio.core.domain.repository.OrphanScanReport
+import com.mine.mio.feature.datadetails.OrphanCleanupFailure
 import com.mine.mio.feature.datadetails.R
 import com.mine.mio.feature.datadetails.formatBytes
 
@@ -33,6 +35,7 @@ internal fun CardGroupScope.orphanCleanupItem(
     cleaning: Boolean,
     report: OrphanScanReport?,
     lastResult: OrphanCleanResult?,
+    cleanupError: OrphanCleanupFailure? = null,
     onScan: () -> Unit,
     onRequestClean: () -> Unit,
 ) {
@@ -49,7 +52,11 @@ internal fun CardGroupScope.orphanCleanupItem(
         },
         headlineContent = { Text(stringResource(R.string.datadetails_cleanup_title)) },
         supportingContent = {
-            Text(cleanupRowSubtitle(scanning, cleaning, report, lastResult))
+            val showError = !busy && cleanupError != null
+            Text(
+                text = cleanupRowSubtitle(scanning, cleaning, report, lastResult, cleanupError),
+                color = if (showError) MaterialTheme.textColors.danger else MaterialTheme.textColors.secondary,
+            )
         },
         trailingContent = {
             CleanupTrailingAction(
@@ -110,9 +117,18 @@ private fun cleanupRowSubtitle(
     cleaning: Boolean,
     report: OrphanScanReport?,
     lastResult: OrphanCleanResult?,
+    cleanupError: OrphanCleanupFailure?,
 ): String = when {
     scanning -> stringResource(R.string.datadetails_cleanup_scanning)
     cleaning -> stringResource(R.string.datadetails_cleanup_cleaning)
+    cleanupError != null -> {
+        val base = stringResource(
+            if (cleanupError.isClean) R.string.datadetails_cleanup_clean_failed else R.string.datadetails_cleanup_scan_failed,
+        )
+        cleanupError.detail?.let { detail ->
+            stringResource(R.string.datadetails_cleanup_error_detail, base, detail)
+        } ?: base
+    }
     report != null && !report.isEmpty -> stringResource(
         R.string.datadetails_cleanup_found,
         report.totalCount,

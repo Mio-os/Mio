@@ -53,6 +53,7 @@ fun FocuslessScrimDialog(
     dismissOnScrimClick: Boolean = true,
     content: @Composable () -> Unit,
 ) {
+    if (!LocalNavForeground.current) return
     val scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = ScrimAlpha)
     Popup(
         alignment = Alignment.Center,
@@ -97,8 +98,12 @@ fun AppDialogSurface(
     val engine = LocalSurfaceEngine.current
     Box(
         modifier = modifier.surface(engine.surface(SurfaceSlot.DialogSurface, null), resolvedShape),
+        propagateMinConstraints = true,
     ) {
-        Box(modifier = Modifier.clip(resolvedShape)) {
+        Box(
+            modifier = Modifier.clip(resolvedShape),
+            propagateMinConstraints = true,
+        ) {
             content()
         }
     }
@@ -116,8 +121,12 @@ fun AppDialogInsetSurface(
     val engine = LocalSurfaceEngine.current
     Box(
         modifier = modifier.surface(engine.surface(SurfaceSlot.DialogInset, null), resolvedShape),
+        propagateMinConstraints = true,
     ) {
-        Box(modifier = Modifier.clip(resolvedShape)) {
+        Box(
+            modifier = Modifier.clip(resolvedShape),
+            propagateMinConstraints = true,
+        ) {
             content()
         }
     }
@@ -140,6 +149,7 @@ fun MioAlertDialog(
     shape: Shape? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
+    if (!LocalNavForeground.current) return
     val shapes = LocalMioStyleKit.current.shapes
     val resolvedShape = shape ?: shapes.shapeFor(shapes.largeCorner)
     val containerColor = LocalSurfaceEngine.current.dialogContainerColor(AlertDialogDefaults.containerColor)
@@ -174,6 +184,7 @@ fun MioModalBottomSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!LocalNavForeground.current) return
     val resolvedColor = containerColor
         ?: LocalSurfaceEngine.current.dialogContainerColor(BottomSheetDefaults.ContainerColor)
     ModalBottomSheet(

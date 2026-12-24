@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.runtime.setValue
 import com.mine.mio.core.model.WorkspaceCheckpoint
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,6 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CornerCountBadge
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.icon.AppIcons
@@ -87,23 +90,32 @@ internal fun BackgroundCenterPillSlot(
     modifier: Modifier = Modifier,
 ) {
     val viewModel: BackgroundCenterViewModel = koinViewModel()
-    val children by remember(viewModel, sessionId) { viewModel.childrenFor(sessionId) }
+    val selection = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val children by remember(viewModel, activeNodeId, sessionId) { viewModel.childrenFor(sessionId) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val runningIds by remember(viewModel, sessionId) { viewModel.runningSubagentIdsFor(sessionId) }
+    val runningIds by remember(viewModel, activeNodeId, sessionId) { viewModel.runningSubagentIdsFor(sessionId) }
         .collectAsStateWithLifecycle(initialValue = emptySet())
-    val jobs by remember(viewModel, sessionId) { viewModel.jobsFor(sessionId) }
+    val jobs by remember(viewModel, activeNodeId, sessionId) { viewModel.jobsFor(sessionId) }
         .collectAsStateWithLifecycle(initialValue = viewModel.currentJobsFor(sessionId))
-    var dialog by remember { mutableStateOf<BackgroundDialog?>(null) }
-    var checkpoints by remember(sessionId) { mutableStateOf<List<WorkspaceCheckpoint>>(emptyList()) }
+    var dialog by remember(activeNodeId, sessionId) { mutableStateOf<BackgroundDialog?>(null) }
+    var checkpoints by remember(activeNodeId, sessionId) { mutableStateOf<List<WorkspaceCheckpoint>>(emptyList()) }
     // 锚点浮层收口：菜单开合/拦截层/返回键归属统一走 AppPopover（二次点入口 = 收）
     val popover = rememberAppPopoverState()
-    LaunchedEffect(sessionId, popover.expanded, dialog) {
+    LaunchedEffect(activeNodeId, sessionId, popover.expanded, dialog) {
         if (popover.expanded || dialog == BackgroundDialog.Checkpoints) {
-            checkpoints = viewModel.loadCheckpoints(sessionId)
+            val loaded = viewModel.loadCheckpoints(sessionId)
+            if (selection?.activeNodeId?.value.orEmpty() == activeNodeId) {
+                checkpoints = loaded
+            }
         }
     }
-    // 无焦点弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）
-    BackHandler(enabled = dialog != null) { dialog = null }
+    // 无焦点弹窗收不到返回键：开着时由本件兜「先关」（否则返回会直接 pop 聊天页）；退至非前台路由时自动收起
+    val isForeground = LocalNavForeground.current
+    LaunchedEffect(dialog, isForeground) {
+        if (dialog != null && !isForeground) dialog = null
+    }
+    BackHandler(enabled = dialog != null && isForeground) { dialog = null }
 
     val runningSubagents = children.count { it.id in runningIds }
     val runningJobs = jobs.count { it.state == "running" }
@@ -126,6 +138,7 @@ internal fun BackgroundCenterPillSlot(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(pillSlotSize)
+                    .clip(CircleShape)
                     .clickable(onClick = popover::toggle),
             ) {
                 // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
@@ -175,25 +188,33 @@ internal fun BackgroundCenterPillSlot(
         }
     }
 
-    dialog?.let { target ->
-        BackgroundCenterDialogHost(
-            dialog = target,
-            children = children,
-            runningSubagentIds = runningIds,
-            jobs = jobs,
-            checkpoints = checkpoints,
-            onOpenSubagent = onOpenSubagent,
-            onDeleteSubagent = viewModel::deleteSubagent,
-            onCancelJob = viewModel::cancelJob,
-            readJobOutput = viewModel::readJobOutput,
-            onRestoreCheckpoint = { cp ->
-                val sid = sessionId.orEmpty()
-                viewModel.restoreCheckpoint(sid, cp.id).also { res ->
-                    if (res.isSuccess) checkpoints = viewModel.loadCheckpoints(sessionId)
-                }
-            },
-            onDismiss = { dialog = null },
-        )
+    if (isForeground) {
+        dialog?.let { target ->
+            BackgroundCenterDialogHost(
+                dialog = target,
+                children = children,
+                runningSubagentIds = runningIds,
+                jobs = jobs,
+                checkpoints = checkpoints,
+                onOpenSubagent = onOpenSubagent,
+                onDeleteSubagent = viewModel::deleteSubagent,
+                onCancelJob = viewModel::cancelJob,
+                readJobOutput = viewModel::readJobOutput,
+                onRestoreCheckpoint = { cp ->
+                    val nodeAtRestore = activeNodeId
+                    val sid = sessionId.orEmpty()
+                    viewModel.restoreCheckpoint(sid, cp.id).also { res ->
+                        if (res.isSuccess && selection?.activeNodeId?.value.orEmpty() == nodeAtRestore) {
+                            val reloaded = viewModel.loadCheckpoints(sessionId)
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtRestore) {
+                                checkpoints = reloaded
+                            }
+                        }
+                    }
+                },
+                onDismiss = { dialog = null },
+            )
+        }
     }
 }
 

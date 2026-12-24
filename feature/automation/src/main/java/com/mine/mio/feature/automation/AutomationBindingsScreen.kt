@@ -47,7 +47,7 @@ fun AutomationDraftBindingsScreen(
     onBack: () -> Unit,
     viewModel: AutomationBindingsViewModel = koinViewModel(),
 ) {
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = com.mine.mio.core.designsystem.component.LocalNavForeground.current, onBack = onBack)
     if (editor == null) {
         LaunchedEffect(Unit) { onBack() }
         return

@@ -491,6 +491,8 @@ input[type="number"].mio-field,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
+  .animate-spin,
   .mio-tactile,
   .mio-pressable,
   .mio-option-row,

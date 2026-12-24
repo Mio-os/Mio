@@ -43,6 +43,7 @@ internal fun UserBodyBubble(
         outerCorner = shapes.groupOuterCorner,
         innerCorner = shapes.groupInnerCorner,
         tailCorner = shapes.bubbleTailCorner,
+        cornerCurve = shapes.cornerCurve,
     )
     val viewport = LocalContentViewport.current
     val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }

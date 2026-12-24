@@ -3,7 +3,7 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { resolveEffectiveModelId } from "./chatModelHelpers";
 import { applySnapshotPatch, makeClientId, type ChatState } from "./chatServerEvents";
-import { getConfigNodeEpoch } from "./chatSessionConfigActions";
+import { findActiveSession, getConfigNodeEpoch } from "./chatSessionConfigActions";
 export {
   runDeletePending,
   runEnqueueMessage,
@@ -91,7 +91,10 @@ export async function runRefreshSubagents(
       const stillMatches =
         (cur.viewedSubagent?.parentSessionId ?? cur.activeSessionId) === targetParent;
       if (stillMatches) {
-        set({ activeSubagents: subs });
+        const nextViewed = cur.viewedSubagent
+          ? (subs.find((sub) => sub.id === cur.viewedSubagent!.id) ?? cur.viewedSubagent)
+          : null;
+        set({ activeSubagents: subs, viewedSubagent: nextViewed });
       }
     });
   } catch {
@@ -202,14 +205,14 @@ export async function runSendMessage(
   client: MioBackendClient | null,
   rawText: string,
   extraParts: ChatMessagePart[] = [],
-): Promise<void> {
+): Promise<boolean> {
   const text = rawText.trim();
   const parts: ChatMessagePart[] = [...extraParts];
   if (text) parts.push({ type: "text", content: text });
-  if (parts.length === 0) return;
+  if (parts.length === 0) return false;
   if (!client) {
     set({ bannerError: "请先在「设置 → 服务器节点」中连接真实服务器。", bannerErrorRetry: null });
-    return;
+    return false;
   }
 
   const guard = captureEpoch(getConfigNodeEpoch);
@@ -225,11 +228,11 @@ export async function runSendMessage(
       bannerError: "尚未选择模型，请先在「设置 → 提供商 → 通用模型」中添加并选择模型。",
       bannerErrorRetry: null,
     });
-    return;
+    return false;
   }
 
   const activeSid = state.activeSessionId;
-  const curSession = activeSid ? state.sessions.find((s) => s.id === activeSid) : null;
+  const curSession = findActiveSession(state);
 
   if (activeSid && curSession?.modelId !== effectiveModelId) {
     try {
@@ -237,12 +240,19 @@ export async function runSendMessage(
         client.chooseModel(activeSid, curSession?.assistantId ?? "", effectiveModelId),
         client.updateSelection({ modelId: effectiveModelId }),
       ]);
-      if (!guard.isFresh()) return;
+      if (!guard.isFresh()) return false;
       set((s) => ({
         selectedModelId: s.activeSessionId === activeSid ? effectiveModelId : s.selectedModelId,
         sessions: s.sessions.map((item) =>
           item.id === activeSid ? { ...item, modelId: effectiveModelId } : item,
         ),
+        activeSubagents: s.activeSubagents.map((item) =>
+          item.id === activeSid ? { ...item, modelId: effectiveModelId } : item,
+        ),
+        viewedSubagent:
+          s.viewedSubagent?.id === activeSid
+            ? { ...s.viewedSubagent, modelId: effectiveModelId }
+            : s.viewedSubagent,
       }));
     } catch (err) {
       guard.apply(() => {
@@ -251,7 +261,7 @@ export async function runSendMessage(
           bannerErrorRetry: null,
         });
       });
-      return;
+      return false;
     }
   } else if (state.selectedModelId !== effectiveModelId) {
     set({ selectedModelId: effectiveModelId });
@@ -260,7 +270,7 @@ export async function runSendMessage(
     });
   }
 
-  if (!guard.isFresh()) return;
+  if (!guard.isFresh()) return false;
 
   const requestId = makeClientId("req");
   const optimisticUser: ChatMessage = {
@@ -318,7 +328,7 @@ export async function runSendMessage(
       parts,
       requestId,
     });
-    if (!guard.isFresh()) return;
+    if (!guard.isFresh()) return false;
     if (!resp.accepted) {
       set((s) => {
         const nextGen = { ...s.generatingSessions };
@@ -333,7 +343,7 @@ export async function runSendMessage(
           bannerErrorRetry: null,
         };
       });
-      return;
+      return false;
     }
 
     const targetSid = resp.sessionId || activeSid;
@@ -389,7 +399,7 @@ export async function runSendMessage(
           ? client.getTimeline(targetSid).catch(() => null)
           : Promise.resolve(null),
       ]);
-      if (!guard.isFresh()) return;
+      if (!guard.isFresh()) return false;
       const lateErr = consumePendingSessionError(targetSid, resp.runId, sendStartTick);
       let didInitialReconcile = false;
       set((s) => {
@@ -463,6 +473,7 @@ export async function runSendMessage(
         });
       }
     }
+    return true;
   } catch (err) {
     guard.apply(() => {
       set((s) => {
@@ -479,5 +490,6 @@ export async function runSendMessage(
         };
       });
     });
+    return false;
   }
 }

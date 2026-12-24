@@ -65,6 +65,8 @@ class SessionLocalToolsViewModel(
     private val workspaceRepo: WorkspaceRepository? = null,
 ) : ViewModel() {
 
+    private val boundNodeId: String = selection.activeNodeId.value
+
     val config: StateFlow<SessionConfig?> = configs.observe(owner)
         .catch { e ->
             MineLog.w(TAG, "观察会话工具配置失败", e)
@@ -128,6 +130,7 @@ class SessionLocalToolsViewModel(
     )
 
     fun openWorkspaceSources() {
+        if (selection.activeNodeId.value != boundNodeId) return
         val current = config.value ?: return
         val sid = owner.sessionId.orEmpty()
         viewModelScope.launch {
@@ -144,16 +147,18 @@ class SessionLocalToolsViewModel(
                         .groupBy { it.file.path }.map { (path, docs) -> path to docs.any { it.family in families } }
                     WorkspaceSources(instructions, workspaceSkills?.list(run).orEmpty().map { it.id }, inspection.notices)
                 }
-                if (config.value == current) {
+                if (selection.activeNodeId.value == boundNodeId && config.value == current) {
                     _workspaceSources.value = sources
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "读取工作区来源失败: sid=$sid", e)
-                val msg = e.message?.takeIf { it.isNotBlank() } ?: "读取工作区来源失败"
-                _workspaceError.value = msg
-                _events.trySend(AppSnackbarNotice(msg, AppSnackbarType.Error))
+                if (selection.activeNodeId.value == boundNodeId) {
+                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "读取工作区来源失败"
+                    _workspaceError.value = msg
+                    _events.trySend(AppSnackbarNotice(msg, AppSnackbarType.Error))
+                }
             }
         }
     }
@@ -168,6 +173,7 @@ class SessionLocalToolsViewModel(
         val roots: HostDirectoryRoots = HostDirectoryRoots(),
         val listing: HostDirectoryListing = HostDirectoryListing(currentPath = ""),
         val creating: Boolean = false,
+        val isRemoteHost: Boolean = false,
         val error: String? = null,
     )
 
@@ -179,11 +185,13 @@ class SessionLocalToolsViewModel(
     val workDirectoryRejected = _workDirectoryRejected.asStateFlow()
 
     fun openWorkDirectory() {
+        if (selection.activeNodeId.value != boundNodeId) return
         _workDirectoryRejected.value = false
         directoryJob?.cancel()
+        val remote = boundNodeId != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext[Job]
-            _directoryPicker.update { it.copy(loading = true) }
+            _directoryPicker.update { it.copy(loading = true, isRemoteHost = remote) }
             try {
                 val current = config.value ?: configs.observe(owner).first()
                 val wsId = current?.workspaceId?.takeIf { it.isNotBlank() }
@@ -194,11 +202,16 @@ class SessionLocalToolsViewModel(
                 val targetPath = initialPath.ifBlank { roots.defaultPath }
                 val listing = workEnvRepo.listDirectories("", targetPath, includeFiles = true)
                 if (directoryJob !== self) return@launch
+                if (selection.activeNodeId.value != boundNodeId) {
+                    _directoryPicker.update { it.copy(loading = false) }
+                    return@launch
+                }
                 _directoryPicker.value = DirectoryPickerState(
                     loaded = true,
                     loading = false,
                     roots = roots,
                     listing = listing,
+                    isRemoteHost = remote,
                     error = listing.error,
                 )
             } catch (error: CancellationException) {
@@ -209,12 +222,16 @@ class SessionLocalToolsViewModel(
             } catch (error: Exception) {
                 MineLog.w(TAG, "打开工作目录失败", error)
                 if (directoryJob === self) {
-                    _directoryPicker.update {
-                        it.copy(
-                            loaded = true,
-                            loading = false,
-                            error = error.message ?: "读取目录失败",
-                        )
+                    if (selection.activeNodeId.value == boundNodeId) {
+                        _directoryPicker.update {
+                            it.copy(
+                                loaded = true,
+                                loading = false,
+                                error = error.message ?: "读取目录失败",
+                            )
+                        }
+                    } else {
+                        _directoryPicker.update { it.copy(loading = false) }
                     }
                 }
             }
@@ -224,13 +241,19 @@ class SessionLocalToolsViewModel(
     }
 
     fun onBrowseDirectory(path: String) {
+        if (selection.activeNodeId.value != boundNodeId) return
         directoryJob?.cancel()
+        val remote = boundNodeId != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext[Job]
-            _directoryPicker.update { it.copy(loading = true) }
+            _directoryPicker.update { it.copy(loading = true, isRemoteHost = remote) }
             try {
                 val listing = workEnvRepo.listDirectories("", path, includeFiles = true)
                 if (directoryJob !== self) return@launch
+                if (selection.activeNodeId.value != boundNodeId) {
+                    _directoryPicker.update { it.copy(loading = false) }
+                    return@launch
+                }
                 _directoryPicker.update {
                     it.copy(
                         loaded = true,
@@ -247,12 +270,16 @@ class SessionLocalToolsViewModel(
             } catch (error: Exception) {
                 MineLog.w(TAG, "浏览目录失败: path=$path", error)
                 if (directoryJob === self) {
-                    _directoryPicker.update {
-                        it.copy(
-                            loaded = true,
-                            loading = false,
-                            error = error.message ?: "读取目录失败",
-                        )
+                    if (selection.activeNodeId.value == boundNodeId) {
+                        _directoryPicker.update {
+                            it.copy(
+                                loaded = true,
+                                loading = false,
+                                error = error.message ?: "读取目录失败",
+                            )
+                        }
+                    } else {
+                        _directoryPicker.update { it.copy(loading = false) }
                     }
                 }
             }
@@ -267,21 +294,28 @@ class SessionLocalToolsViewModel(
     }
 
     fun onRefreshDirectoryPicker() {
+        if (selection.activeNodeId.value != boundNodeId) return
         val activePath = _directoryPicker.value.listing.currentPath
         directoryJob?.cancel()
+        val remote = boundNodeId != com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext[Job]
-            _directoryPicker.update { it.copy(loading = true) }
+            _directoryPicker.update { it.copy(loading = true, isRemoteHost = remote) }
             try {
                 val roots = workEnvRepo.browseRoots("")
                 val targetPath = activePath.ifBlank { roots.defaultPath }
                 val listing = workEnvRepo.listDirectories("", targetPath, includeFiles = true)
                 if (directoryJob !== self) return@launch
+                if (selection.activeNodeId.value != boundNodeId) {
+                    _directoryPicker.update { it.copy(loading = false) }
+                    return@launch
+                }
                 _directoryPicker.value = DirectoryPickerState(
                     loaded = true,
                     loading = false,
                     roots = roots,
                     listing = listing,
+                    isRemoteHost = remote,
                     error = listing.error,
                 )
             } catch (error: CancellationException) {
@@ -292,12 +326,16 @@ class SessionLocalToolsViewModel(
             } catch (error: Exception) {
                 MineLog.w(TAG, "刷新目录选择器失败: path=$activePath", error)
                 if (directoryJob === self) {
-                    _directoryPicker.update {
-                        it.copy(
-                            loaded = true,
-                            loading = false,
-                            error = error.message ?: "刷新目录失败",
-                        )
+                    if (selection.activeNodeId.value == boundNodeId) {
+                        _directoryPicker.update {
+                            it.copy(
+                                loaded = true,
+                                loading = false,
+                                error = error.message ?: "刷新目录失败",
+                            )
+                        }
+                    } else {
+                        _directoryPicker.update { it.copy(loading = false) }
                     }
                 }
             }
@@ -307,6 +345,7 @@ class SessionLocalToolsViewModel(
     }
 
     fun onCreateDirectory(name: String, onCreated: () -> Unit = {}) {
+        if (selection.activeNodeId.value != boundNodeId) return
         val current = _directoryPicker.value
         val parentPath = current.listing.currentPath
         if (name.isBlank() || current.creating) return
@@ -316,9 +355,13 @@ class SessionLocalToolsViewModel(
             val self = coroutineContext[Job]
             try {
                 val created = workEnvRepo.createDirectory("", parentPath, name)
+                if (selection.activeNodeId.value != boundNodeId) {
+                    _directoryPicker.update { it.copy(creating = false) }
+                    return@launch
+                }
                 if (created != null) {
                     val listing = workEnvRepo.listDirectories("", created, includeFiles = true)
-                    if (directoryJob === self) {
+                    if (directoryJob === self && selection.activeNodeId.value == boundNodeId) {
                         _directoryPicker.update {
                             it.copy(
                                 loading = false,
@@ -327,10 +370,10 @@ class SessionLocalToolsViewModel(
                                 error = listing.error,
                             )
                         }
+                        onCreated()
                     } else {
                         _directoryPicker.update { it.copy(creating = false) }
                     }
-                    onCreated()
                 } else {
                     _directoryPicker.update {
                         it.copy(
@@ -345,12 +388,16 @@ class SessionLocalToolsViewModel(
                 throw error
             } catch (error: Exception) {
                 MineLog.w(TAG, "新建目录失败: parent=$parentPath, name=$name", error)
-                _directoryPicker.update {
-                    it.copy(
-                        loading = false,
-                        creating = false,
-                        error = error.message ?: "新建文件夹失败",
-                    )
+                if (selection.activeNodeId.value == boundNodeId) {
+                    _directoryPicker.update {
+                        it.copy(
+                            loading = false,
+                            creating = false,
+                            error = error.message ?: "新建文件夹失败",
+                        )
+                    }
+                } else {
+                    _directoryPicker.update { it.copy(creating = false) }
                 }
             }
         }
@@ -359,6 +406,7 @@ class SessionLocalToolsViewModel(
     }
 
     fun changeWorkDirectory(path: String, onChanged: () -> Unit = {}) {
+        if (selection.activeNodeId.value != boundNodeId) return
         val current = config.value ?: return
         if (!_workspaceChanging.compareAndSet(false, true)) return
         val sid = owner.sessionId
@@ -370,22 +418,29 @@ class SessionLocalToolsViewModel(
                     } else {
                         workEnvRepo.resolveWorkDirectory(current.workenvId, path)
                     }
-                    if (directory != null && config.value == current) {
-                        configs.update(owner) { it.copy(workspaceCwd = directory) }
+                    if (selection.activeNodeId.value != boundNodeId) {
+                        false
+                    } else if (directory != null && config.value == current) {
+                        configs.update(owner, expectedNodeId = boundNodeId) { it.copy(workspaceCwd = directory) }
                         true
                     } else {
                         false
                     }
                 } else {
-                    workspaceRebinder?.changeDirectory(sid, current.workenvId, path) == true
+                    if (selection.activeNodeId.value != boundNodeId) false
+                    else workspaceRebinder?.changeDirectory(sid, current.workenvId, path) == true
                 }
-                _workDirectoryRejected.value = !changed
-                if (changed) onChanged()
+                if (selection.activeNodeId.value == boundNodeId) {
+                    _workDirectoryRejected.value = !changed
+                    if (changed) onChanged()
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 MineLog.w(TAG, "切换工作目录失败: path=$path", error)
-                _workDirectoryRejected.value = true
+                if (selection.activeNodeId.value == boundNodeId) {
+                    _workDirectoryRejected.value = true
+                }
             } finally {
                 _workspaceChanging.value = false
             }
@@ -394,17 +449,20 @@ class SessionLocalToolsViewModel(
 
     // 统一写入：已建会话写独立快照；未落户新会话仅写当前工作区稀疏草稿，绝不改写全局配置。
     private fun writeConfig(transform: (SessionConfig) -> SessionConfig) {
+        if (selection.activeNodeId.value != boundNodeId) return
         viewModelScope.launch {
             try {
-                configs.update(owner, transform)
+                configs.update(owner, expectedNodeId = boundNodeId, transform = transform)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "写入会话工具配置失败", e)
-                val detail = e.message?.trim().orEmpty()
-                val msg = if (detail.isNotEmpty()) "保存配置失败：$detail" else "保存会话工具配置失败，请重试"
-                _workspaceError.value = msg
-                _events.trySend(AppSnackbarNotice(msg, AppSnackbarType.Error))
+                if (selection.activeNodeId.value == boundNodeId) {
+                    val detail = e.message?.trim().orEmpty()
+                    val msg = if (detail.isNotEmpty()) "保存配置失败：$detail" else "保存会话工具配置失败，请重试"
+                    _workspaceError.value = msg
+                    _events.trySend(AppSnackbarNotice(msg, AppSnackbarType.Error))
+                }
             }
         }
     }

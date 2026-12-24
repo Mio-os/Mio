@@ -22,10 +22,10 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
     backStack: NavBackStack<NavKey>,
     slots: DetailSnapshotSlots,
 ) {
-    entry<AssistantRoute> {
+    entry<AssistantRoute> { key ->
         SharedTransitionBridge {
             AssistantScreen(
-                onBack = { backStack.removeLastOrNull() },
+                onBack = { backStack.popIfTop(key) },
                 onCreateClick = { backStack.add(AssistantDetailRoute()) },
                 onAssistantClick = { id -> backStack.add(AssistantDetailRoute(assistantId = id)) },
             )
@@ -35,7 +35,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
         SharedTransitionBridge {
             AssistantDetailScreen(
                 assistantId = key.assistantId,
-                onBack = { backStack.removeLastOrNull() },
+                onBack = { backStack.popIfTop(key) },
                 onCardClick = { a ->
                     slots.assistant.value = a
                     backStack.add(AssistantPromptRoute(a.id))
@@ -48,7 +48,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
         AssistantPromptScreen(
             assistantId = key.assistantId,
             fallback = slots.assistant.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onAltGreetingsClick = { a ->
                 slots.assistant.value = a
                 backStack.add(AssistantAltGreetingsRoute(a.id))
@@ -59,7 +59,7 @@ internal fun EntryProviderScope<NavKey>.assistantEntries(
         AssistantAltGreetingsScreen(
             assistantId = key.assistantId,
             fallback = slots.assistant.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
 }

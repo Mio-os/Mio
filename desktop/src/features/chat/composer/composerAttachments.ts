@@ -1,3 +1,4 @@
+import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessagePart } from "@/api/types";
 
 export interface StagedAttachment {
@@ -54,4 +55,60 @@ export async function prepareImageDataUrl(file: File): Promise<string> {
     img.onerror = () => resolve(raw);
     img.src = raw;
   });
+}
+
+export async function stageComposerFiles(options: {
+  files: File[];
+  client: MioBackendClient | null;
+  isCurrentScope: () => boolean;
+  onStaged: (attachment: StagedAttachment) => void;
+  onStepDone: () => void;
+  onToast: (message: string, kind: "error" | "info") => void;
+}): Promise<void> {
+  const { files, client, isCurrentScope, onStaged, onStepDone, onToast } = options;
+  for (const file of files) {
+    if (!isCurrentScope()) break;
+    try {
+      const id = makeAttachmentId();
+      if (file.type.startsWith("image/")) {
+        const dataUrl = await prepareImageDataUrl(file);
+        if (!isCurrentScope()) break;
+        onStaged({
+          id,
+          kind: "image",
+          name: file.name || "图片.png",
+          previewUrl: dataUrl,
+          part: { type: "image", url: dataUrl },
+        });
+      } else {
+        if (!client) {
+          onToast("请先连接服务器后再上传文档附件", "error");
+          continue;
+        }
+        if (file.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
+          onToast(`「${file.name || "附件"}」超过 40 MB 上限`, "error");
+          continue;
+        }
+        const stored = await client.uploadAttachmentDocument(file, file.name);
+        if (!isCurrentScope()) break;
+        onStaged({
+          id,
+          kind: "document",
+          name: stored.name || file.name,
+          part: { type: "document", url: stored.url, fileName: stored.name || file.name },
+        });
+      }
+    } catch (err) {
+      if (isCurrentScope()) {
+        onToast(
+          `添加附件失败：${err instanceof Error ? err.message : String(err)}`,
+          "error",
+        );
+      }
+    } finally {
+      if (isCurrentScope()) {
+        onStepDone();
+      }
+    }
+  }
 }

@@ -26,12 +26,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -93,6 +97,16 @@ fun ModelSelectMenu(
     val positionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
         dropdownMenuAnchorPosition = CenteredModelMenuPosition,
     )
+    val winWidthPx = LocalWindowInfo.current.containerSize.width
+    val menuWidth = if (winWidthPx > 0) {
+        with(LocalDensity.current) {
+            val availableWidth = (winWidthPx.toDp() - Dimens.pageSideInset * 2)
+                .coerceAtLeast(Dimens.touchTargetMin)
+            ModelMenuWidth.coerceAtMost(availableWidth)
+        }
+    } else {
+        ModelMenuWidth
+    }
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -106,11 +120,17 @@ fun ModelSelectMenu(
             dismissOnBackPress = false,
         ),
     ) {
+        val menuShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ModelMenuCorner)
         Column(
             modifier = Modifier
-                .width(ModelMenuWidth)
+                .width(menuWidth)
                 .heightIn(max = ModelMenuMaxHeight)
-                .surface(surfaceStyle, RoundedCornerShape(ModelMenuCorner), hazeState)
+                .surface(
+                    surfaceStyle,
+                    menuShape,
+                    hazeState,
+                )
+                .clip(menuShape)
                 .verticalScroll(rememberScrollState()),
         ) {
             if (grouped.isEmpty()) {

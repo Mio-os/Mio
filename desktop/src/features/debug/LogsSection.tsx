@@ -80,7 +80,11 @@ export function LogsSection() {
       return;
     }
     const run = beginLoadForSession(targetSid);
-    if (!run) return;
+    if (!run) {
+      setRefreshing(false);
+      return;
+    }
+    setRefreshing(false);
     setError(null);
     run.client
       .readSessionLogs(targetSid)

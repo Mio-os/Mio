@@ -99,13 +99,15 @@ internal fun rememberComposerTaskBarState(
 ): ComposerTaskBarState? {
     val sid = sessionId?.takeIf { it.isNotBlank() } ?: return null
     val api = koinInject<com.mine.mio.core.domain.api.MioApi>()
+    val selection = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
     val todos: SessionTodoSource = api.agent.todos
     // 目标工具把主会话和子代理目标都按会话 ID 写入应用内核。
     val presentation: AgentPresentation = api.agent.presentation
-    return key(sid) {
-        val pending by remember(viewModel, sid) { viewModel.pendingOf(sid) }.collectAsStateWithLifecycle(initialValue = emptyList())
-        val goal by remember(presentation, sid) { presentation.observeGoal(sid) }.collectAsStateWithLifecycle()
-        val checklist by remember(todos, sid) {
+    return key(activeNodeId, sid) {
+        val pending by remember(viewModel, activeNodeId, sid) { viewModel.pendingOf(sid) }.collectAsStateWithLifecycle(initialValue = emptyList())
+        val goal by remember(presentation, activeNodeId, sid) { presentation.observeGoal(sid) }.collectAsStateWithLifecycle()
+        val checklist by remember(todos, activeNodeId, sid) {
             flow {
                 todos.preload(sid)
                 emitAll(todos.list(sid))
@@ -124,7 +126,7 @@ internal fun rememberComposerTaskBarState(
         val todoTitle = stringResource(
             R.string.chat_task_todo, checklist.count { it.status == TodoStatus.COMPLETED }, checklist.size,
         )
-        var expandedKey by remember(sid) { mutableStateOf<String?>(null) }
+        var expandedKey by remember(activeNodeId, sid) { mutableStateOf<String?>(null) }
         val tasks = buildList {
             addAll(pendingTasks)
             goal?.let { current -> add(TaskItem("goal", goalTitle, "$goalTitle · ${current.text}") { GoalDetails(current) }) }
@@ -223,7 +225,9 @@ private fun AnimatedTaskPanel(
     bodyHeight: Dp,
     onClose: () -> Unit,
 ) {
-    var lastPanel by remember(sessionId) { mutableStateOf(panel) }
+    val selection = remember { org.koin.core.context.GlobalContext.getOrNull()?.getOrNull<com.mine.mio.core.domain.ChatSelection>() }
+    val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
+    var lastPanel by remember(activeNodeId, sessionId) { mutableStateOf(panel) }
     if (panel != null) lastPanel = panel
 
     val progress by animateFloatAsState(
@@ -322,7 +326,7 @@ private fun TaskChip(label: String, selected: Boolean, onClick: () -> Unit) {
 private fun TaskSurface(modifier: Modifier, border: BorderStroke? = null, content: @Composable () -> Unit) {
     val glass = LocalComposerGlass.current
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
-    val shape = RoundedCornerShape(ComposerDimens.cardCorner)
+    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ComposerDimens.cardCorner)
     Surface(modifier.surface(style, shape, glass.hazeState), shape = shape, color = Color.Transparent, border = border, content = content)
 }
 

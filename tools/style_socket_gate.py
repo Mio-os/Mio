@@ -13,11 +13,10 @@ bypassing StyleKits with raw Material3 controls or concrete style branches:
       OutlinedButton / OutlinedTextField.
   - S2 (Concrete Style Branching): Blocks concrete StyleKit IDs or SurfaceBaseKind
     branches (`ID_NEUMORPHISM`, `ID_LIQUID_GLASS`, `ID_CLASSIC`, `ID_FLOATING`,
-    `.isMonolith`, `.isLiquidGlass`, `SurfaceBaseKind.Monolith`,
-    `SurfaceBaseKind.LiquidGlass`) outside `@Preview` functions.
-  - S3 (Direct SurfaceBright Card Bypass): Blocks `solidStyle(SchemeColorSlot.SurfaceBright`
-    and `solidStyle(SchemeColorSlot.Surface` outside `client/designsystem/` (must
-    consume `LocalSurfaceEngine.current.surface(SurfaceSlot.*, ...)`).
+    `.isMonolith`, `.isLiquidGlass`, `.isGlass`, `SurfaceBaseKind.*`) outside
+    `@Preview` functions.
+  - S3 (Direct solidStyle Bypass): Blocks `solidStyle(...)` outside
+    `client/designsystem/` (must consume `LocalSurfaceEngine.current.surface(SurfaceSlot.*, ...)`).
 """
 
 from __future__ import annotations
@@ -74,13 +73,37 @@ FUN_NAME_DECL_RE = re.compile(
     r"^\s*(?:(?:public|private|internal|override|inline)\s+)*fun\b"
 )
 STYLE_LEAK_RE = re.compile(
-    r"\b(?:ID_NEUMORPHISM|ID_LIQUID_GLASS|ID_CLASSIC|ID_FLOATING)\b"
-    r"|\.(?:isMonolith|isLiquidGlass)\b"
-    r"|\bSurfaceBaseKind\.(?:Monolith|LiquidGlass)\b"
+    r"\b(?:ID_NEUMORPHISM|ID_LIQUID_GLASS|ID_CLASSIC|ID_FLOATING"
+    r"|NEUMORPHISM_STYLE_KIT_ID|LIQUID_GLASS_STYLE_KIT_ID|FLOATING_STYLE_KIT_ID|CLASSIC_STYLE_KIT_ID"
+    r"|ID_CLEAN|ID_GRAIN|ID_GLASS"
+    r"|rememberMonolithColors|rememberLiquidGlassColors)\b"
+    r"|\.(?:isMonolith|isLiquidGlass|isGlass)\b"
+    r"|\bSurfaceBaseKind\.[A-Za-z_][A-Za-z0-9_]*\b"
 )
 SOLID_SURFACE_BYPASS_RE = re.compile(
-    r"\bsolidStyle\s*\(\s*SchemeColorSlot\.(?:SurfaceBright|Surface)\b"
+    r"\bsolidStyle\s*\("
 )
+CLIP_CALL_START_RE = re.compile(r"\.clip\s*\(")
+FOLLOWING_SURFACE_RE = re.compile(r"^\s*\.surface\s*\(")
+
+
+def _find_clip_before_surface_lines(clean: str) -> list[int]:
+    """Return 1-based line numbers where `.clip(...)` (with arbitrarily nested parens) is immediately followed by `.surface(...)`."""
+    hit_lines: list[int] = []
+    for m in CLIP_CALL_START_RE.finditer(clean):
+        depth = 1
+        i = m.end()
+        n = len(clean)
+        while i < n and depth > 0:
+            ch = clean[i]
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            i += 1
+        if depth == 0 and FOLLOWING_SURFACE_RE.match(clean[i:]):
+            hit_lines.append(clean.count("\n", 0, m.start()) + 1)
+    return hit_lines
 
 PREVIEW_ANNOT_RE = re.compile(r"@Preview\b")
 FUN_DECL_RE = re.compile(r"\bfun\b")
@@ -204,6 +227,12 @@ def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
         for m in SOLID_SURFACE_BYPASS_RE.finditer(line):
             offenders.append(
                 f"[S3 surface-bypass] {rel}:{lineno} ({m.group(0)} — use LocalSurfaceEngine.current.surface(SurfaceSlot.*))"
+            )
+
+    for lineno in _find_clip_before_surface_lines(clean):
+        if (lineno - 1) not in preview_lines:
+            offenders.append(
+                f"[S4 clip-before-surface] {rel}:{lineno} (.clip(...) before .surface(...) amputates outer shadows; apply .surface(...) first)"
             )
 
     return offenders

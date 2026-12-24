@@ -215,6 +215,24 @@
     box-shadow: var(--mio-badge-neutral-shadow);
   }
 
+  /* 辅助圆形操作钮与设置父级激活胶囊插槽 */
+  .mio-action-orb {
+    border: var(--mio-border-hairline) solid var(--mio-action-orb-border);
+    background-color: var(--mio-action-orb-bg);
+    background-image: var(--mio-action-orb-bg-image);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+    background-origin: var(--mio-btn-bg-origin);
+    background-clip: var(--mio-btn-bg-clip);
+    box-shadow: var(--mio-action-orb-shadow);
+  }
+  .mio-nav-parent-active {
+    border: var(--mio-border-hairline) solid var(--mio-nav-parent-active-border);
+    background-color: var(--mio-nav-parent-active-bg);
+    color: var(--mio-nav-parent-active-fg);
+    box-shadow: var(--mio-shadow-nav-parent);
+  }
+
   /* 移动 Web 底部胶囊导航选中态插槽 */
   .mio-mobile-nav-active {
     background-color: var(--mio-mobile-nav-active-bg);

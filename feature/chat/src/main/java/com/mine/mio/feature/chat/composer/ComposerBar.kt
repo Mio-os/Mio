@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -50,9 +49,12 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.attachments.AttachmentChips
 import com.mine.mio.core.designsystem.theme.contextRingColors
-import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.surfaceOuterShadows
+import com.mine.mio.core.designsystem.theme.style.withoutOuterShadows
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.MioTheme
 
@@ -196,11 +198,11 @@ private fun ComposerBubbleColumn(
     val bottomCornerDp = with(density) {
         (cornerPx * (1f - (imeBottomPx / cornerPx).coerceIn(0f, 1f))).toDp()
     }
-    val bubbleShape = RoundedCornerShape(
+    val bubbleShape = LocalMioStyleKit.current.shapes.shapeFor(
         topStart = composerBarCornerRadius,
         topEnd = composerBarCornerRadius,
-        bottomStart = bottomCornerDp,
         bottomEnd = bottomCornerDp,
+        bottomStart = bottomCornerDp,
     )
     // 表面风格（玻璃 = 毛玻璃采样；否则纯色质感 = 混色 + 磨砂颗粒 + 发丝描边），填充/描边全由 surface 收口
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
@@ -218,10 +220,10 @@ private fun ComposerBubbleColumn(
                 bottom = bottomMargin,
             )
             .fillMaxWidth()
-            .clip(bubbleShape)
-            // 挖 1dp 格线需要离屏合成：Clear 只作用在本层（气泡），不会捅穿到窗口根
+            // 外阴影置于 Offscreen 离屏 FBO 之外防硬裁切，内层离屏合成仅承载底色/斜面与 Clear 挖孔
+            .surfaceOuterShadows(surfaceStyle, bubbleShape)
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .surface(surfaceStyle, bubbleShape, hazeState)
+            .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
             .drawWithCache {
                 val ring = decorPillRingGeometry()
                 onDrawWithContent {
@@ -229,7 +231,8 @@ private fun ComposerBubbleColumn(
                     drawDecorPillHole(ring)
                     drawPillContextRing(ring, contextRing, ringColors)
                 }
-            },
+            }
+            .clip(bubbleShape),
         content = content,
     )
 }

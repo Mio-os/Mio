@@ -27,27 +27,53 @@ function buildFieldBaseClass(className: string): string {
     .join(" ");
 }
 
-/** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片）。 */
+/** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片；多控件并排行传入 `htmlFor`，控件组/SegmentedPill 传入 `labelId` 以避免 `<label>` 嵌套多个可标记控件）。 */
 export function FieldLabel({
   label,
+  htmlFor,
+  labelId,
   hint,
   error,
   children,
 }: {
   label: string;
+  htmlFor?: string;
+  labelId?: string;
   hint?: string;
   error?: string | null;
   children: ReactNode;
 }) {
+  const footer = error ? (
+    <span className="font-normal text-mio-xs text-[var(--mio-danger)]">{error}</span>
+  ) : hint ? (
+    <span className="font-normal text-mio-xs text-[var(--mio-text-muted)]">{hint}</span>
+  ) : null;
+
+  if (labelId) {
+    return (
+      <div className="flex flex-col gap-1.5 text-mio-sm font-medium text-[var(--mio-text)]/80">
+        <span id={labelId}>{label}</span>
+        {children}
+        {footer}
+      </div>
+    );
+  }
+
+  if (htmlFor) {
+    return (
+      <div className="flex flex-col gap-1.5 text-mio-sm font-medium text-[var(--mio-text)]/80">
+        <label htmlFor={htmlFor}>{label}</label>
+        {children}
+        {footer}
+      </div>
+    );
+  }
+
   return (
     <label className="flex flex-col gap-1.5 text-mio-sm font-medium text-[var(--mio-text)]/80">
       <span>{label}</span>
       {children}
-      {error ? (
-        <span className="font-normal text-mio-xs text-[var(--mio-danger)]">{error}</span>
-      ) : hint ? (
-        <span className="font-normal text-mio-xs text-[var(--mio-text-muted)]">{hint}</span>
-      ) : null}
+      {footer}
     </label>
   );
 }
@@ -218,6 +244,9 @@ export function Checkbox({
   );
 }
 
+const HAS_SWITCH_PAD_Y_CLS_RE = /(?:^|\s)(?:p|py|pt|pb)-[^\s]+/;
+const HAS_SWITCH_GAP_CLS_RE = /(?:^|\s)gap(?:-[xy])?-[^\s]+/;
+
 /** 标准开关行（对齐安卓 `PlainToggleRow`，统一左右对齐与副说明文案）。 */
 export function SwitchRow({
   label,
@@ -234,10 +263,12 @@ export function SwitchRow({
   disabled?: boolean;
   className?: string;
 }) {
+  const padYCls = HAS_SWITCH_PAD_Y_CLS_RE.test(className) ? "" : "py-1.5";
+  const gapCls = HAS_SWITCH_GAP_CLS_RE.test(className) ? "" : "gap-4";
   return (
     <div
       onClick={disabled ? undefined : () => onChange(!checked)}
-      className={`flex items-center justify-between gap-4 py-1.5 ${disabled ? "" : "cursor-pointer"} ${className}`.trim()}
+      className={`flex items-center justify-between ${gapCls} ${padYCls} ${disabled ? "" : "cursor-pointer"} ${className}`.replace(/\s+/g, " ").trim()}
     >
       <div className="min-w-0">
         <div className="text-[length:var(--mio-text-base)] font-medium text-[var(--mio-text)]">{label}</div>

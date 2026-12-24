@@ -2,6 +2,7 @@ package com.mine.mio.feature.settings.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -99,7 +100,10 @@ internal fun NodeSecurityTokensCard(
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    ) {
                         listOf(null to "永不过期", 30 to "30 天", 90 to "90 天", 365 to "1 年").forEach { (days, label) ->
                             MioChip(
                                 selected = expiryDays == days,

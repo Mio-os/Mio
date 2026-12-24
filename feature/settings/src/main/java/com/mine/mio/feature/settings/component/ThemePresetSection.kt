@@ -34,12 +34,12 @@ internal fun ThemePresetSection(
         modifier = Modifier.padding(start = MaterialTheme.mioSpacing.xs, bottom = MaterialTheme.mioSpacing.s),
     )
     // 填充归 surface 收口（surfaceBright 纯色槽）
-    val previewShape = RoundedCornerShape(MaterialTheme.mioShapes.groupOuterCorner)
+    val previewShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupOuterCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(previewShape)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape)
+            .clip(previewShape),
     ) {
         PresetThemeButtonGroup(
             themeId = themeId,

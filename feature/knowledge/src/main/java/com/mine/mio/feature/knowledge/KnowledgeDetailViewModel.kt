@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.component.AppSnackbarNotice
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.KnowledgeIndexRepository
 import com.mine.mio.core.domain.repository.ModelRepository
@@ -37,7 +38,12 @@ class KnowledgeDetailViewModel(
     private val knowledgeBaseRepo: KnowledgeBaseRepository,
     private val indexRepo: KnowledgeIndexRepository,
     private val modelRepo: ModelRepository,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
 
     private val _uiState = MutableStateFlow(KnowledgeDetailUiState())
     val uiState: StateFlow<KnowledgeDetailUiState> = _uiState.asStateFlow()
@@ -77,6 +83,7 @@ class KnowledgeDetailViewModel(
 
     // 进入页面加载：库配置 + 模型清单 + 文档流订阅 + 陈旧块统计
     fun load(kbId: String) {
+        if (!isBoundNodeActive()) return
         loadJob?.cancel()
         saveJob?.cancel()
         saveJob = null
@@ -88,9 +95,10 @@ class KnowledgeDetailViewModel(
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "加载知识库配置失败: kbId=$kbId", e)
-                notifyError(e, "加载知识库失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "加载知识库失败，请重试")
                 null
             } ?: return@launch
+            if (!isBoundNodeActive()) return@launch
             val models = try {
                 modelRepo.models.first()
             } catch (e: CancellationException) {
@@ -99,6 +107,7 @@ class KnowledgeDetailViewModel(
                 MineLog.w(TAG, "加载知识库可选模型失败: kbId=$kbId", e)
                 emptyList()
             }
+            if (!isBoundNodeActive()) return@launch
             _uiState.update {
                 it.copy(
                     kbId = kb.id,
@@ -118,10 +127,14 @@ class KnowledgeDetailViewModel(
             indexRepo.documents(kbId)
                 .catch { e ->
                     MineLog.w(TAG, "观察知识库文档流失败: kbId=$kbId", e)
+                    if (!isBoundNodeActive()) return@catch
                     _uiState.update { it.copy(docsLoaded = true) }
                     notifyError(e, "加载文档列表失败，请重试")
                 }
-                .collect { docs -> _uiState.update { it.copy(docs = docs, docsLoaded = true) } }
+                .collect { docs ->
+                    if (!isBoundNodeActive()) return@collect
+                    _uiState.update { it.copy(docs = docs, docsLoaded = true) }
+                }
         }
     }
 
@@ -166,74 +179,88 @@ class KnowledgeDetailViewModel(
 
     // SAF 选中一个文件 → 导入；解析/切块/embedding 全在 core:knowledge，文档流自动刷新状态
     fun onImportFile(fileName: String, mime: String, bytes: ByteArray) {
+        if (!isBoundNodeActive()) return
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
         viewModelScope.launch {
             try {
+                if (!isBoundNodeActive()) return@launch
                 indexRepo.importFile(kbId, fileName, mime, bytes)
+                if (!isBoundNodeActive()) return@launch
                 refreshStaleCount()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "导入知识库文件失败: kbId=$kbId, file=$fileName", e)
-                notifyError(e, "导入文件失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "导入文件失败，请重试")
             }
         }
     }
 
     fun onRenameDocument(docId: String, name: String) {
+        if (!isBoundNodeActive()) return
         viewModelScope.launch {
             try {
+                if (!isBoundNodeActive()) return@launch
                 indexRepo.renameDocument(docId, name)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "重命名文档失败: docId=$docId", e)
-                notifyError(e, "重命名文档失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "重命名文档失败，请重试")
             }
         }
     }
 
     fun onRetryDocument(docId: String) {
+        if (!isBoundNodeActive()) return
         viewModelScope.launch {
             try {
+                if (!isBoundNodeActive()) return@launch
                 indexRepo.retryDocument(docId)
+                if (!isBoundNodeActive()) return@launch
                 refreshStaleCount()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "重试索引文档失败: docId=$docId", e)
-                notifyError(e, "重试索引失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "重试索引失败，请重试")
             }
         }
     }
 
     fun onDeleteDocument(docId: String) {
+        if (!isBoundNodeActive()) return
         viewModelScope.launch {
             try {
+                if (!isBoundNodeActive()) return@launch
                 indexRepo.deleteDocument(docId)
+                if (!isBoundNodeActive()) return@launch
                 refreshStaleCount()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "删除文档失败: docId=$docId", e)
-                notifyError(e, "删除文档失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "删除文档失败，请重试")
             }
         }
     }
 
     fun onRebuildClick() {
+        if (!isBoundNodeActive()) return
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
         viewModelScope.launch {
             try {
+                if (!isBoundNodeActive()) return@launch
                 indexRepo.rebuild(kbId)
+                if (!isBoundNodeActive()) return@launch
                 refreshStaleCount()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "重建知识库索引失败: kbId=$kbId", e)
-                notifyError(e, "重建索引失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "重建索引失败，请重试")
             }
         }
     }
@@ -263,8 +290,10 @@ class KnowledgeDetailViewModel(
                 return
             }
             hasPendingSave = false
+            if (!isBoundNodeActive()) return
             try {
                 val kb = knowledgeBaseRepo.getById(s.kbId) ?: return
+                if (!isBoundNodeActive()) return
                 knowledgeBaseRepo.upsert(
                     kb.copy(
                         name = s.name.trim().ifBlank { kb.name },
@@ -280,7 +309,7 @@ class KnowledgeDetailViewModel(
                 throw e
             } catch (e: Exception) {
                 MineLog.w(TAG, "保存知识库配置失败: kbId=${s.kbId}", e)
-                notifyError(e, "保存知识库配置失败，请重试")
+                if (isBoundNodeActive()) notifyError(e, "保存知识库配置失败，请重试")
             }
         }
     }
@@ -291,11 +320,13 @@ class KnowledgeDetailViewModel(
         saveJob?.cancel()
         saveJob = null
         val snapshot = _uiState.value
-        if (pending && snapshot.kbId.isNotBlank()) {
+        if (pending && snapshot.kbId.isNotBlank() && isBoundNodeActive()) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 saveMutex.withLock {
+                    if (!isBoundNodeActive()) return@withLock
                     try {
                         val kb = knowledgeBaseRepo.getById(snapshot.kbId) ?: return@withLock
+                        if (!isBoundNodeActive()) return@withLock
                         knowledgeBaseRepo.upsert(
                             kb.copy(
                                 name = snapshot.name.trim().ifBlank { kb.name },
@@ -318,6 +349,7 @@ class KnowledgeDetailViewModel(
     }
 
     private suspend fun refreshStaleCount() {
+        if (!isBoundNodeActive()) return
         val kbId = _uiState.value.kbId
         if (kbId.isBlank()) return
         val count = try {
@@ -328,6 +360,7 @@ class KnowledgeDetailViewModel(
             MineLog.w(TAG, "统计陈旧分块失败: kbId=$kbId", e)
             return
         }
+        if (!isBoundNodeActive()) return
         _uiState.update { if (it.kbId == kbId) it.copy(staleCount = count) else it }
     }
 

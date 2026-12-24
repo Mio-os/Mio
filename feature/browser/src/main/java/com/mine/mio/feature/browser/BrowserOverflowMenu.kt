@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -56,8 +57,8 @@ private val OverflowCheckboxBorder = 1.5.dp
 private val OverflowCheckboxIconSize = 13.dp
 private val OverflowDividerThickness = 0.5.dp
 
-private val MenuRowHeight = 42.dp
-private val IconStripHeight = 44.dp
+private val MenuRowHeight = Dimens.touchTargetMin
+private val IconStripHeight = Dimens.touchTargetMin
 private val CheckboxSize = 18.dp
 private val AspectPillCorner = 8.dp
 
@@ -101,6 +102,7 @@ internal fun BrowserOverflowMenu(
         ) {
             Column(
                 modifier = Modifier
+                    .clip(menuShape)
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = MaterialTheme.mioSpacing.xs),
             ) {
@@ -286,9 +288,9 @@ private fun MenuRowItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(MenuRowHeight)
+            .heightIn(min = MenuRowHeight)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = OverflowItemPadH),
+            .padding(horizontal = OverflowItemPadH, vertical = Dimens.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m),
     ) {
@@ -318,7 +320,7 @@ private fun MenuRowItem(
 private fun ChromeCheckMark(checked: Boolean) {
     Surface(
         modifier = Modifier.size(CheckboxSize),
-        shape = RoundedCornerShape(MaterialTheme.mioShapes.groupInnerCorner),
+        shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupInnerCorner),
         color = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
         border = if (checked) null else BorderStroke(OverflowCheckboxBorder, MaterialTheme.colorScheme.onSurfaceVariant),
     ) {
@@ -355,14 +357,16 @@ private fun FloatingAspectRow(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(MaterialTheme.mioControls.heightXs)
+                    .heightIn(min = Dimens.touchTargetMin)
                     .surface(engine.surface(slot), pillShape),
+                contentAlignment = Alignment.Center,
+                propagateMinConstraints = true,
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
                         .clip(pillShape)
-                        .clickable(role = Role.Button) { onSelect(aspect) },
+                        .clickable(role = Role.Button) { onSelect(aspect) }
+                        .padding(horizontal = Dimens.spacingXs, vertical = Dimens.spacingXs),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

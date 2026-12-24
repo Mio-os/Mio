@@ -170,6 +170,7 @@ private fun DataStatsGroup(
             cleaning = uiState.cleaning,
             report = uiState.scanReport,
             lastResult = uiState.lastCleanResult,
+            cleanupError = uiState.cleanupError,
             onScan = onScanOrphans,
             onRequestClean = onRequestClean,
         )

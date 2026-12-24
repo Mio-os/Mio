@@ -65,8 +65,12 @@
   --mio-popover-w-lg: min(var(--mio-popover-ideal-lg), calc(100vw - var(--mio-viewport-edge-gap) * 2));
   --mio-popover-max-h: min(68dvh, var(--mio-popover-ideal-max-h));
 
-  /* 7. 控件专属语义色阶：内凹表单底、发丝分隔线、分段轨道与悬停填充 */
+  /* 7. 控件专属语义色阶：内凹表单底、发丝分隔线、蚀刻双线、顶栏分隔与悬停填充 */
   --mio-hairline: color-mix(in srgb, var(--mio-border) 68%, transparent);
+  --mio-group-etch-dark: var(--mio-hairline);
+  --mio-group-etch-light: color-mix(in srgb, var(--mio-surface) 65%, transparent);
+  --mio-shell-header-border: transparent;
+  --mio-shell-header-border-image: none;
   --mio-field-bg: color-mix(in srgb, var(--mio-surface) 78%, var(--mio-surface-container));
   --mio-field-bg-hover: color-mix(in srgb, var(--mio-surface) 92%, var(--mio-surface-container));
   --mio-segment-track: color-mix(in srgb, var(--mio-text) 5.5%, transparent);
@@ -76,6 +80,13 @@
   --mio-nav-guide: color-mix(in srgb, var(--mio-border) 88%, var(--mio-text-muted) 12%);
   --mio-nav-active-bg: var(--mio-surface);
   --mio-nav-active-border: color-mix(in srgb, var(--mio-border) 72%, transparent);
+  --mio-nav-parent-active-bg: var(--mio-accent);
+  --mio-nav-parent-active-fg: var(--mio-accent-fg);
+  --mio-nav-parent-active-border: transparent;
+  --mio-action-orb-bg: color-mix(in srgb, var(--mio-surface-elevated) 90%, transparent);
+  --mio-action-orb-bg-image: none;
+  --mio-action-orb-border: transparent;
+  --mio-action-orb-shadow: none;
 
   /* 8. 流体内容列宽（窄窗 100% 自适应不硬切，宽屏舒展并支持边缘自由拖拽调节） */
   --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));

@@ -65,6 +65,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.koin.compose.koinInject
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.MioButton
 
 private const val MCP_APP_DIALOG_TAG = "McpAppDialog"
@@ -84,6 +85,7 @@ internal fun McpAppFullscreenDialog(
     serverRepo: McpServerRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().tools.mcpServers,
     registry: McpToolRegistry = koinInject<com.mine.mio.core.domain.api.MioApi>().tools.mcpToolRegistry,
 ) {
+    if (!LocalNavForeground.current) return
     var reloadNonce by remember(part.serverId, part.resourceUri) { mutableIntStateOf(0) }
     var loadState by remember(part.serverId, part.resourceUri, reloadNonce) {
         mutableStateOf<McpAppLoadState>(McpAppLoadState.Loading)

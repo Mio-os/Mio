@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { revokeAllAuthSessions, revokeAuthSession, type AuthSessionItem } from "@/api/webAuth";
 import {
   Badge,
@@ -32,14 +32,25 @@ export function SecuritySessionsCard({
   onAuthError,
 }: SecuritySessionsCardProps) {
   const [confirmKickAll, setConfirmKickAll] = useState(false);
+  const mountedRef = useRef(true);
+  const opEpochRef = useRef(0);
 
   useEffect(() => {
+    mountedRef.current = true;
+    opEpochRef.current += 1;
     setConfirmKickAll(false);
+    return () => {
+      mountedRef.current = false;
+      opEpochRef.current += 1;
+    };
   }, [baseUrl, adminSessionToken]);
 
   async function handleRevokeOne(item: AuthSessionItem) {
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     try {
       await revokeAuthSession(item.id, baseUrl, adminSessionToken);
+      if (!isLive()) return;
       showToast(`已将「${item.label}」踢下线`, "success");
       if (item.current) {
         onAllRevoked();
@@ -47,19 +58,26 @@ export function SecuritySessionsCard({
         await onRefresh();
       }
     } catch (err) {
+      if (!isLive()) return;
       if (await onAuthError?.(err, true)) return;
+      if (!isLive()) return;
       showToast(err instanceof Error ? err.message : "踢下线失败", "error");
     }
   }
 
   async function handleKickAll() {
+    const epoch = opEpochRef.current;
+    const isLive = () => mountedRef.current && opEpochRef.current === epoch;
     setConfirmKickAll(false);
     try {
       await revokeAllAuthSessions(baseUrl, adminSessionToken);
+      if (!isLive()) return;
       showToast("已退出并吊销全部已登录设备会话", "success");
       onAllRevoked();
     } catch (err) {
+      if (!isLive()) return;
       if (await onAuthError?.(err, true)) return;
+      if (!isLive()) return;
       showToast(err instanceof Error ? err.message : "全设备登出失败", "error");
     }
   }

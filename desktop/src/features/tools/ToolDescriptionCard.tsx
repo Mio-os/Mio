@@ -132,6 +132,14 @@ export function ToolDescriptionList({
   }, [client, isControlled, clearAllTimers]);
 
   // 非受控模式下自动拉取当前节点的工具描述覆盖表
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (isControlled || items.length === 0) return;
     const run = scope.beginChannel("desc-load");
@@ -139,11 +147,18 @@ export function ToolDescriptionList({
     void run.client
       .getToolDescriptions()
       .then((map) => {
-        run.apply(() => setInternalOverrides(map));
+        run.apply(() => {
+          if (mountedRef.current) setInternalOverrides(map);
+        });
       })
       .catch((e) => {
-        run.apply(() => onError?.(e instanceof Error ? e.message : String(e)));
+        run.apply(() => {
+          if (mountedRef.current) onError?.(e instanceof Error ? e.message : String(e));
+        });
       });
+    return () => {
+      scope.invalidateChannel("desc-load");
+    };
   }, [isControlled, items.length, client, scope, scopeRev, onError]);
 
   const applyOverrides = useCallback(
@@ -172,6 +187,7 @@ export function ToolDescriptionList({
         .setToolDescription(toolName, wireValue)
         .then(() => {
           run.apply(() => {
+            if (!mountedRef.current) return;
             applyOverrides((prev) => {
               const next = { ...prev };
               if (wireValue) next[toolName] = wireValue;
@@ -185,15 +201,18 @@ export function ToolDescriptionList({
               toolName,
               window.setTimeout(() => {
                 fadeTimersRef.current.delete(toolName);
-                run.apply(() =>
-                  setSyncStates((prev) => ({ ...prev, [toolName]: "idle" })),
-                );
+                run.apply(() => {
+                  if (mountedRef.current) {
+                    setSyncStates((prev) => ({ ...prev, [toolName]: "idle" }));
+                  }
+                });
               }, 1600),
             );
           });
         })
         .catch((e) => {
           run.apply(() => {
+            if (!mountedRef.current) return;
             setSyncStates((prev) => ({ ...prev, [toolName]: "idle" }));
             onError?.(e instanceof Error ? e.message : String(e));
           });
@@ -202,21 +221,27 @@ export function ToolDescriptionList({
     [scope, applyOverrides, onError],
   );
 
-  // 卸载时立即冲刷仍在防抖队列里的修改，杜绝切页丢失编辑
+  // 卸载时立即冲刷仍在防抖队列里的修改（仅限当前仍绑定同一 client 时，杜绝跨节点卸载错写）
   useEffect(() => {
+    const boundClient = client;
     return () => {
       const pendingEntries = Array.from(pendingValuesRef.current.entries());
       clearAllTimers();
       if (pendingEntries.length === 0) return;
-      const run = scope.begin();
-      if (!run || typeof run.client.setToolDescription !== "function") return;
+      if (
+        !boundClient ||
+        useNodeStore.getState().client !== boundClient ||
+        typeof boundClient.setToolDescription !== "function"
+      ) {
+        return;
+      }
       for (const [toolName, wireValue] of pendingEntries) {
-        void run.client.setToolDescription(toolName, wireValue).catch((err) => {
+        void boundClient.setToolDescription(toolName, wireValue).catch((err) => {
           console.warn("[ToolDescriptionList] flush on unmount failed:", toolName, err);
         });
       }
     };
-  }, [clearAllTimers, scope]);
+  }, [client, clearAllTimers]);
 
   if (items.length === 0) {
     return <EmptyState className={emptyClassName} />;

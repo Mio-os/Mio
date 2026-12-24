@@ -3,10 +3,12 @@ import path from "node:path";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  Badge,
   Button,
   EmptyState,
   IconButton,
   STYLE_KITS,
+  SwitchRow,
   TextArea,
   TextInput,
   applyStyleKitToDocument,
@@ -186,7 +188,18 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
           "thinking",
           "code-block",
         ]) {
-          for (const prop of ["bg", "bg-image", "grain-image", "backdrop", "border", "shadow"]) {
+          for (const prop of [
+            "bg",
+            "bg-image",
+            "bg-repeat",
+            "bg-size",
+            "bg-origin",
+            "bg-clip",
+            "grain-image",
+            "backdrop",
+            "border",
+            "shadow",
+          ]) {
             defined.add(`--mio-slot-${slot}-${prop}`);
           }
         }
@@ -284,8 +297,26 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
     ).toBe(2);
     expect(
       findDesktopStyleSocketLeaks(
+        "shell/BadFrame.tsx",
+        '<div className="mio-lg-island" style={{ color: "var(--mio-neu-base)" }} />',
+      ).length,
+    ).toBe(2);
+    expect(
+      findDesktopStyleSocketLeaks(
         "designsystem/theme/kits/custom.css",
         ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
+      ).length,
+    ).toBe(1);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/kits/custom.css",
+        ".mio-neu-ctrl { box-shadow: none; }",
+      ).length,
+    ).toBe(1);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/kits/custom.css",
+        ':root[data-style-kit="custom"] { --mio-density: 1; .mio-btn-primary { color: red; } }',
       ).length,
     ).toBe(1);
     expect(
@@ -347,9 +378,52 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
     expect(searchInput.getByLabelText("搜索框").className).toContain("px-3");
     searchInput.unmount();
 
-    const tabBtn = render(<Button className="rounded-t-md">单角</Button>);
+    const tabBtn = render(<Button className="rounded-t-mio-sm">单角</Button>);
     expect(tabBtn.getByRole("button", { name: "单角" }).className).toContain("rounded-mio-sm");
     tabBtn.unmount();
+
+    const badgeView = render(
+      <Badge tone="neutral" size="sm" className="px-3 py-1 font-semibold text-mio-sm text-[var(--mio-text)]">
+        徽标
+      </Badge>,
+    );
+    const badgeEl = badgeView.getByText("徽标");
+    expect(badgeEl.className).toContain("text-mio-sm");
+    expect(badgeEl.className).toContain("text-[var(--mio-text)]");
+    expect(badgeEl.className).not.toContain("text-[var(--mio-text-muted)]");
+    expect(badgeEl.className).not.toContain("text-mio-xs");
+    expect(badgeEl.className).not.toContain("px-2.5");
+    expect(badgeEl.className).not.toContain("py-0.5");
+    badgeView.unmount();
+
+    const truncBadge = render(
+      <Badge tone="neutral" size="sm" mono className="truncate">
+        mcp__very_long_tool_name
+      </Badge>,
+    );
+    const innerTrunc = truncBadge.getByText("mcp__very_long_tool_name");
+    expect(innerTrunc.className).toContain("truncate");
+    expect(innerTrunc.parentElement?.className).toContain("min-w-0");
+    expect(innerTrunc.parentElement?.className).not.toContain("shrink-0");
+    expect(innerTrunc.parentElement?.className).not.toContain("whitespace-nowrap");
+    truncBadge.unmount();
+
+    const betweenBtn = render(
+      <Button className="w-full justify-between gap-1">分布</Button>,
+    );
+    expect(betweenBtn.getByRole("button", { name: "分布" }).className).not.toContain("justify-center");
+    expect(betweenBtn.getByRole("button", { name: "分布" }).className).not.toContain("gap-1.5");
+    betweenBtn.unmount();
+
+    const tightSwitch = render(
+      <SwitchRow label="紧凑开关" checked={false} onChange={() => {}} className="gap-3 py-0" />,
+    );
+    const switchRoot = tightSwitch.container.firstElementChild as HTMLElement;
+    expect(switchRoot.className).not.toContain("py-1.5");
+    expect(switchRoot.className).not.toContain("gap-4");
+    tightSwitch.unmount();
+
+    expect(findTsxHardcodedSizes('<div className="rounded-lg text-sm" />').length).toBeGreaterThan(0);
 
     const areaView = render(<TextArea aria-label="文本域" className="resize-none" />);
     expect(areaView.getByLabelText("文本域").className).toContain("resize-none");

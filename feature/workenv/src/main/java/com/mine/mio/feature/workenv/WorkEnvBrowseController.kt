@@ -16,6 +16,7 @@ internal class WorkEnvBrowseController(
     private val scope: CoroutineScope,
     private val state: () -> WorkEnvDetailUiState,
     private val update: ((WorkEnvDetailUiState) -> WorkEnvDetailUiState) -> Unit,
+    private val isNodeActive: () -> Boolean = { true },
 ) {
     private var navJob: Job? = null
 
@@ -34,7 +35,7 @@ internal class WorkEnvBrowseController(
                     MineLog.w(TAG, "读取工作环境文件失败: envId=$envId, path=${entry.relPath}", e)
                     null
                 }
-                if (state().envId != envId) return@launch
+                if (!isNodeActive() || state().envId != envId) return@launch
                 if (text == null) {
                     update { it.copy(errorText = R.string.workenv_read_failed) }
                     return@launch
@@ -85,7 +86,7 @@ internal class WorkEnvBrowseController(
                 MineLog.w(TAG, "列目录失败: envId=$envId, path=$targetPath", e)
                 null
             }
-            if (state().envId != envId) return@launch
+            if (!isNodeActive() || state().envId != envId) return@launch
             update {
                 if (entries == null) {
                     it.copy(currentPath = targetPath, entries = emptyList(), entriesLoaded = true, errorText = R.string.workenv_list_failed)
@@ -98,6 +99,7 @@ internal class WorkEnvBrowseController(
 
     // 新建空文件/目录落位当前目录：失败 = 一次性提示；无论成败重列目录与统计。
     fun onCreateEntry(name: String, isDirectory: Boolean) {
+        if (!isNodeActive()) return
         scope.launch {
             val current = state()
             val ok = try {
@@ -108,6 +110,7 @@ internal class WorkEnvBrowseController(
                 MineLog.w(TAG, "新建工作环境条目失败: envId=${current.envId}, path=${current.currentPath}, name=$name", e)
                 false
             }
+            if (!isNodeActive()) return@launch
             if (!ok) {
                 update { it.copy(errorText = R.string.workenv_create_failed) }
             }
@@ -123,6 +126,7 @@ internal class WorkEnvBrowseController(
     fun onDeleteFileConfirm() {
         val target = state().deleteFileTarget ?: return
         update { it.copy(deleteFileTarget = null) }
+        if (!isNodeActive()) return
         scope.launch {
             val envId = state().envId
             val deleted = try {
@@ -133,6 +137,7 @@ internal class WorkEnvBrowseController(
                 MineLog.w(TAG, "删除工作环境条目失败: envId=$envId, path=${target.relPath}", e)
                 false
             }
+            if (!isNodeActive()) return@launch
             if (!deleted) update { it.copy(errorText = R.string.workenv_delete_failed) }
             refreshDir()
             refreshStats()
@@ -141,10 +146,12 @@ internal class WorkEnvBrowseController(
 
     // SAF 多选导入到当前目录：逐文件落位，结果计数回调给 Screen 发 snackbar。
     fun onImportFiles(files: List<WorkEnvImportFile>, onResult: (ok: Int, fail: Int) -> Unit) {
+        if (!isNodeActive()) return
         scope.launch {
             val current = state()
             var ok = 0
             files.forEach { file ->
+                if (!isNodeActive()) return@launch
                 val landed = try {
                     fileRepo.importFile(current.envId, current.currentPath, file.name, file.bytes)
                 } catch (e: CancellationException) {
@@ -155,6 +162,7 @@ internal class WorkEnvBrowseController(
                 }
                 if (landed != null) ok++
             }
+            if (!isNodeActive()) return@launch
             refreshDir()
             refreshStats()
             onResult(ok, files.size - ok)
@@ -190,7 +198,7 @@ internal class WorkEnvBrowseController(
             MineLog.w(TAG, "刷新工作环境目录失败: envId=${current.envId}, path=${current.currentPath}", e)
             null
         }
-        if (state().envId != current.envId || state().currentPath != current.currentPath) return
+        if (!isNodeActive() || state().envId != current.envId || state().currentPath != current.currentPath) return
         update {
             if (entries == null) {
                 val awaitingContainer = it.capability?.supportsContainer == true && !it.containerReady
@@ -215,7 +223,7 @@ internal class WorkEnvBrowseController(
             MineLog.w(TAG, "刷新工作环境统计失败: envId=$envId", e)
             null
         } ?: return
-        if (state().envId != envId) return
+        if (!isNodeActive() || state().envId != envId) return
         update { it.copy(stats = stats) }
     }
 

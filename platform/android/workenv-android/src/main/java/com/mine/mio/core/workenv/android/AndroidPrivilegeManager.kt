@@ -2,10 +2,12 @@ package com.mine.mio.core.workenv.android
 
 import android.content.Context
 import android.os.Process
+import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.workenv.AdbShellExecutor
 import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
 import com.mine.mio.core.model.AndroidPrivilegeStatus
 import com.mine.mio.core.model.AndroidPrivilegeTier
+import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +45,11 @@ class AndroidPrivilegeManager(
     init {
         // 已配置高特权档位时在冷启动后台自动执行一次轻量探测，避免用户未访问权限页前一直冻结在 STANDARD
         if (configured != AndroidPrivilegeTier.STANDARD) {
-            scope.launch { runCatching { refreshPassive() } }
+            scope.launch {
+                runSuspendCatching { refreshPassive() }.onFailure {
+                    MineLog.w("AndroidPrivilegeManager", "冷启动探测特权状态失败", it)
+                }
+            }
         }
     }
 

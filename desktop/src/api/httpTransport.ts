@@ -285,7 +285,7 @@ export class HttpTransport {
         } finally {
           lastSeq = resumeState.lastSeq;
           if (reader) {
-            void reader.cancel().catch(() => {});
+            void reader.cancel().catch(() => { /* stream reader teardown */ });
           }
         }
 
@@ -362,7 +362,7 @@ export class HttpTransport {
           onError(err instanceof Error ? err : new Error(String(err)));
         } finally {
           if (reader) {
-            void reader.cancel().catch(() => {});
+            void reader.cancel().catch(() => { /* stream reader teardown */ });
           }
         }
 
@@ -434,11 +434,11 @@ function readChunkWithIdleTimeout(
       fn();
     };
     const onAbort = () => {
-      void reader.cancel().catch(() => {});
+      void reader.cancel().catch(() => { /* stream reader teardown */ });
       finish(() => reject(new Error("SSE aborted")));
     };
     const timer = setTimeout(() => {
-      void reader.cancel().catch(() => {});
+      void reader.cancel().catch(() => { /* stream reader teardown */ });
       finish(() => reject(new Error("SSE 空闲读超时，准备重连")));
     }, timeoutMs);
     if (signal.aborted) {

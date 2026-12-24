@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -58,11 +58,11 @@ import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
-private val ToolbarHeight = 40.dp
-private val ToolbarButtonSize = 36.dp
+private val ToolbarHeight = Dimens.touchTargetMin
+private val ToolbarButtonSize = Dimens.touchTargetMin
 private val ToolbarIconSize = 18.dp
 private val ToolbarElevation = 4.dp
-private val ZoomTextMinWidth = 42.dp
+private val ZoomTextMinWidth = Dimens.touchTargetMin
 
 @Composable
 internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
@@ -76,7 +76,7 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow))
             .onSizeChanged { state.resize(Size(it.width / density, it.height / density)) },
     ) {
         LaunchedEffect(state.viewport, state.centerOnOpen, layout) {
@@ -137,7 +137,7 @@ private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, mod
     val colors = MaterialTheme.colorScheme
     Box(
         modifier = modifier
-            .height(ToolbarHeight)
+            .heightIn(min = ToolbarHeight)
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
     ) {
         Row(
@@ -148,7 +148,7 @@ private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, mod
             ToolbarTextAction("−", "缩小") { state.transform(state.viewport.center, Offset.Zero, .8f) }
             Box(
                 modifier = Modifier
-                    .height(ToolbarButtonSize)
+                    .heightIn(min = ToolbarButtonSize)
                     .widthIn(min = ZoomTextMinWidth)
                     .clip(CircleShape)
                     .clickable(role = Role.Button) {

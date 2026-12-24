@@ -188,16 +188,13 @@ export function SettingsTreeNav({
                   aria-expanded={isBranchActive}
                   title={group.label}
                   onClick={() => handleRailGroupClick(group)}
-                  style={
-                    isBranchActive ? { boxShadow: "var(--mio-shadow-nav-parent)" } : undefined
-                  }
                   className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ${
                     isBranchActive
-                      ? "mio-tactile mio-nav-parent-active bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
+                      ? "mio-tactile mio-nav-parent-active"
                       : "mio-pressable text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                   }`}
                 >
-                  <GroupIcon className="h-[17px] w-[17px] shrink-0" />
+                  <GroupIcon className="h-mio-icon-sm w-mio-icon-sm shrink-0" />
                 </button>
 
                 {isBranchActive && children.length > 0 && (
@@ -220,7 +217,7 @@ export function SettingsTreeNav({
                           style={
                             active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined
                           }
-                          className={`relative z-10 flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-full border ${
+                          className={`relative z-10 flex h-mio-control-xs w-mio-control-xs cursor-pointer items-center justify-center rounded-full border ${
                             active
                               ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-accent)]"
                               : "mio-pressable border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
@@ -292,14 +289,9 @@ export function SettingsTreeNav({
                 type="button"
                 aria-expanded={isOpen}
                 onClick={() => handleNodeClick(group)}
-                style={
-                  isParentHighlighted
-                    ? { boxShadow: "var(--mio-shadow-nav-parent)" }
-                    : undefined
-                }
                 className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-full px-3 py-mio-md text-left text-mio-base font-medium ${
                   isParentHighlighted
-                    ? "mio-tactile mio-nav-parent-active bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
+                    ? "mio-tactile mio-nav-parent-active"
                     : isBranchActive
                       ? "mio-pressable font-semibold text-[var(--mio-accent)]"
                       : "mio-pressable text-[var(--mio-text)]/85 hover:text-[var(--mio-text)]"
@@ -367,7 +359,7 @@ export function SettingsTreeNav({
                             }`}
                           >
                             <ChildIcon
-                              className={`h-[15px] w-[15px] shrink-0 ${
+                              className={`h-mio-icon-xs w-mio-icon-xs shrink-0 ${
                                 active ? "text-[var(--mio-accent)]" : "opacity-70"
                               }`}
                             />

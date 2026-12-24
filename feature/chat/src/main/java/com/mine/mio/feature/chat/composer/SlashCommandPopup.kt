@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,7 @@ import com.mine.mio.core.domain.command.SlashCommandResult
 import com.mine.mio.core.domain.command.SlashCommandSource
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val slashPanelCorner = 20.dp
@@ -127,7 +127,7 @@ internal fun SlashCommandPopup(
     }
     val visible = query != null && keyedMatched.isNotEmpty()
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
-    val panelShape = RoundedCornerShape(slashPanelCorner)
+    val panelShape = MaterialTheme.mioShapes.shapeFor(slashPanelCorner)
 
     AnimatedVisibility(
         visible = visible,
@@ -142,8 +142,8 @@ internal fun SlashCommandPopup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(panelShape)
-                .surface(surfaceStyle, panelShape, hazeState),
+                .surface(surfaceStyle, panelShape, hazeState)
+                .clip(panelShape),
         ) {
             SlashPopupHeader(count = keyedMatched.size)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
@@ -187,7 +187,7 @@ private fun SlashPopupHeader(count: Int) {
         )
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(slashPillCorner))
+                .clip(MaterialTheme.mioShapes.shapeFor(slashPillCorner))
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
                 .padding(horizontal = slashCountHorizontal, vertical = slashCountVertical),
         ) {
@@ -227,7 +227,7 @@ private fun SlashCommandRow(
         Box(
             modifier = Modifier
                 .size(slashBadgeBoxSize)
-                .clip(RoundedCornerShape(slashBadgeBoxCorner))
+                .clip(MaterialTheme.mioShapes.shapeFor(slashBadgeBoxCorner))
                 .background(badge.container),
             contentAlignment = Alignment.Center,
         ) {
@@ -276,7 +276,7 @@ private fun SlashCommandRow(
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(slashPillCorner))
+                .clip(MaterialTheme.mioShapes.shapeFor(slashPillCorner))
                 .background(badge.container.copy(alpha = 0.72f))
                 .padding(horizontal = slashPillHorizontal, vertical = slashPillVertical),
         ) {

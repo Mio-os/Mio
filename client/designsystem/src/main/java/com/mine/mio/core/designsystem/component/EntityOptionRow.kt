@@ -36,7 +36,7 @@ fun EntityOptionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Dimens.cardGroupInnerCorner))
+            .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(Dimens.cardGroupInnerCorner))
             .clickable(onClick = onClick)
             .padding(vertical = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,

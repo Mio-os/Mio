@@ -97,6 +97,7 @@ export function DataBackupSection() {
     if (!run) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await action(run);
     } catch (e) {
@@ -199,7 +200,14 @@ export function DataBackupSection() {
 
   return (
     <div className="flex flex-col gap-4">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <CardGroup title="数据占用详情" bodyClassName="flex flex-col gap-3">
         {storage ? (

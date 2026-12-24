@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { VoiceProfile } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { GeminiVoice } from "@/api/runtimeTypes";
-import { Button, ChoiceChip, FieldLabel, TextInput } from "@/designsystem";
+import { Button, ButtonLabel, ChoiceChip, FieldLabel, TextInput } from "@/designsystem";
 
 interface VoiceGeminiPanelProps {
   client: MioBackendClient;
@@ -52,6 +52,12 @@ export function VoiceGeminiPanel({
     setRepSampleName("");
     setRepConsentB64("");
     setRepConsentName("");
+    return () => {
+      fetchSeqRef.current += 1;
+      repSeqRef.current += 1;
+      readSeqRef.current.sample += 1;
+      readSeqRef.current.consent += 1;
+    };
   }, [client, draft.id]);
 
   function pickAudioBase64(
@@ -234,7 +240,11 @@ export function VoiceGeminiPanel({
             />
           </FieldLabel>
           <div className="grid grid-cols-2 gap-2">
-            <label className="mio-pressable flex cursor-pointer items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-text-muted)]">
+            <ButtonLabel
+              variant="secondary"
+              size="xs"
+              className="min-w-0 w-full justify-between font-normal text-[var(--mio-text-muted)]"
+            >
               <span className="truncate">{repSampleName || "选择样本音频"}</span>
               <input
                 type="file"
@@ -244,8 +254,12 @@ export function VoiceGeminiPanel({
                   pickAudioBase64("sample", e.target.files?.[0], setRepSampleB64, setRepSampleName)
                 }
               />
-            </label>
-            <label className="mio-pressable flex cursor-pointer items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-text-muted)]">
+            </ButtonLabel>
+            <ButtonLabel
+              variant="secondary"
+              size="xs"
+              className="min-w-0 w-full justify-between font-normal text-[var(--mio-text-muted)]"
+            >
               <span className="truncate">{repConsentName || "选择授权录音"}</span>
               <input
                 type="file"
@@ -260,7 +274,7 @@ export function VoiceGeminiPanel({
                   )
                 }
               />
-            </label>
+            </ButtonLabel>
           </div>
           <div className="flex justify-end">
             <Button

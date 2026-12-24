@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import type { WorkspaceHooksStatus } from "@/api/runtimeTypes";
 import {
   AppIcons,
   Badge,
   Button,
+  EmptyState,
   IconButton,
   ModalDialog,
   showToast,
@@ -23,7 +24,7 @@ interface WorkspaceHooksBannerProps {
  * - 无钩子文件或当前 SHA-256 已信任时完全隐身，零视觉干扰；
  * - 首次发现或文件指纹被篡改时给出温和/红色安全提醒，引导用户逐条审阅完整 Shell 命令后再放行。
  */
-export function WorkspaceHooksBanner({
+export const WorkspaceHooksBanner = memo(function WorkspaceHooksBanner({
   workspaceId,
   topOffsetClass = "top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))]",
 }: WorkspaceHooksBannerProps) {
@@ -66,7 +67,7 @@ export function WorkspaceHooksBanner({
 
   useEffect(() => {
     void loadHooks();
-  }, [loadHooks, workspaceRev]);
+  }, [client, loadHooks, workspaceRev]);
 
   useEffect(() => {
     const onChanged = (ev: Event) => {
@@ -124,9 +125,10 @@ export function WorkspaceHooksBanner({
     <>
       <Surface
         slot="float"
+        opaque
         className={`pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2.5 rounded-mio-lg px-3.5 py-2 text-mio-sm ${topOffsetClass} ${
           tampered || hasParseError
-            ? "border-[var(--mio-danger)]/45 bg-[var(--mio-danger-soft)]/90 text-[var(--mio-danger)]"
+            ? "border-[var(--mio-danger)]/45 text-[var(--mio-danger)]"
             : "border-[var(--mio-flow-wait)]/45 text-[var(--mio-text)]"
         }`}
       >
@@ -209,9 +211,7 @@ export function WorkspaceHooksBanner({
               声明的命令规则（{status.hooks.length}）
             </div>
             {status.hooks.length === 0 ? (
-              <div className="rounded-mio-sm border border-[var(--mio-hairline)] px-3 py-4 text-center text-mio-sm text-[var(--mio-text-muted)]">
-                暂无可执行规则
-              </div>
+              <EmptyState className="py-4" />
             ) : (
               status.hooks.map((rule, idx) => (
                 <div
@@ -249,4 +249,4 @@ export function WorkspaceHooksBanner({
       </ModalDialog>
     </>
   );
-}
+});

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -40,8 +41,8 @@ import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.feature.pets.overlay.PetBadgeState
 import com.mine.mio.feature.pets.overlay.PetShortcut
 
-internal const val PetActionBarWidthDp = 180
-internal const val PetActionBarHeightDp = 48
+internal const val PetActionBarWidthDp = 196
+internal const val PetActionBarHeightDp = 52
 internal const val PetActionBarGapDp = 8
 
 @Composable
@@ -128,18 +129,23 @@ internal fun PetClipStrip(
             val chipStyle = engine.surface(SurfaceSlot.ControlRaised)
             clips.forEach { clip ->
                 Box(
-                    modifier = Modifier
-                        .surface(chipStyle, CircleShape)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = { onSelectClip(clip) })
-                        .padding(horizontal = ClipChipPaddingH, vertical = ClipChipPaddingV),
+                    modifier = Modifier.surface(chipStyle, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = clip.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = { onSelectClip(clip) })
+                            .padding(horizontal = ClipChipPaddingH, vertical = ClipChipPaddingV),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = clip.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -196,7 +202,7 @@ internal fun PetRunBadge(state: PetBadgeState, onClickBubble: () -> Unit = {}) {
 
 private val ActionBarPadding = 4.dp
 private val ActionBarItemGap = 4.dp
-private val ActionBarButtonSize = 40.dp
+private val ActionBarButtonSize = Dimens.touchTargetMin
 private val ActionBarIconSize = 18.dp
 private val ActionBarElevation = 4.dp
 private val ClipStripCorner = 18.dp

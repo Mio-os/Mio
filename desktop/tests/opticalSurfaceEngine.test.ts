@@ -5,11 +5,15 @@ import {
   applyMioThemeToDocument,
   applyStyleKitToDocument,
   buildComposedSlotCssVars,
+  buildStyleKitCssRule,
   buildSurfaceMaterialPack,
   composeSurfacePack,
+  DEFAULT_STYLE_KIT_ID,
   deriveLiquidGlassPalette,
   deriveMonolithPalette,
   generateM3Palette,
+  getAllStyleKits,
+  registerStyleKit,
   resolveSemanticSurfaceVars,
   resolveStyleKit,
   resolveSurfaceMaterialPack,
@@ -17,9 +21,11 @@ import {
   STYLE_KITS,
   SURFACE_SLOTS,
   THEME_PRESET_LIST,
+  unregisterStyleKit,
   type StyleKitDefinition,
   type SurfacePackRecipe,
 } from "@/designsystem";
+import { useThemeStore } from "@/store/themeStore";
 
 describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
   it("纯新拟态母板色学在全 5 套内置主题与极端自定义 M3 种子色下永不漂移至纯白或纯黑", () => {
@@ -199,16 +205,27 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(mixed.surface).toBe(expectedNeu.base);
     expect(mixed.surfaceContainer).toBe(expectedNeu.base);
 
-    // 3. 合成未注册的第 4 套自定义 CPU StyleKit，直接驱动 DOM 属性与表面合成器
-    const syntheticCpuKit = {
+    // 3. 动态注册第 4 套自定义 CPU StyleKit，自动向 <head> 投射 :root[data-style-kit] 槽位规则且零 root.style 内联污染
+    const syntheticCpuKit: StyleKitDefinition = {
       ...STYLE_KITS.mio_neumorphism,
-      id: "custom_ceramic_cpu" as unknown as StyleKitDefinition["id"],
+      id: "custom_ceramic_cpu",
       label: "陶瓷微浮雕 CPU",
-      canvasThemeMode: "monolith_base" as const,
+      canvasThemeMode: "monolith_base",
+      radii: { ...STYLE_KITS.mio_neumorphism.radii, md: 17 },
     };
+    registerStyleKit(syntheticCpuKit);
+    expect(getAllStyleKits().some((k) => k.id === "custom_ceramic_cpu")).toBe(true);
+    expect(resolveStyleKit("custom_ceramic_cpu").radii.md).toBe(17);
+
+    document.documentElement.removeAttribute("style");
     applyStyleKitToDocument(syntheticCpuKit);
     expect(document.documentElement.dataset.styleKit).toBe("custom_ceramic_cpu");
     expect(document.documentElement.dataset.canvasTheme).toBe("monolith_base");
+    expect(document.documentElement.style.getPropertyValue("--mio-radius-md")).toBe("");
+    const dynamicSheet = document.getElementById("mio-dynamic-style-kits");
+    expect(dynamicSheet?.textContent).toContain(':root[data-style-kit="custom_ceramic_cpu"]');
+    expect(dynamicSheet?.textContent).toContain("--mio-radius-md: 17px;");
+
     const composed = composeSurfacePack(
       resolveSurfaceMaterialPack("neumorphism", false),
       syntheticCpuKit,
@@ -216,11 +233,30 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(composed.suspendsWallpaper).toBe(true);
     expect(composed.slots.card.bg).toBe("var(--mio-neu-base)");
     expect(composed.slots.inset.shadow).toBe("var(--mio-neu-shadow-inset)");
+
+    // 4. 通道 2 纸纹颗粒与通道 4 斜面微描边在同一槽位正交共存（互不覆盖 background-repeat/clip）
+    const hybridComposed = {
+      ...composed,
+      slots: {
+        ...composed.slots,
+        card: { ...composed.slots.card, grainOpacity: 0.032 },
+      },
+    };
+    const hybridVars = buildComposedSlotCssVars(hybridComposed);
+    expect(hybridVars["--mio-slot-card-bg-image"]).toContain("var(--mio-neu-bevel-raised)");
+    expect(hybridVars["--mio-slot-card-bg-repeat"]).toBe("repeat, no-repeat, no-repeat");
+    expect(hybridVars["--mio-slot-card-bg-clip"]).toBe("padding-box, padding-box, border-box");
+
+    unregisterStyleKit("custom_ceramic_cpu");
+    expect(getAllStyleKits().some((k) => k.id === "custom_ceramic_cpu")).toBe(false);
+    expect(document.documentElement.dataset.styleKit).toBe("mio_fluid");
+    expect(document.documentElement.dataset.canvasTheme).toBe("standard");
   });
 
   it("CSS 防回归守门：surfaces.css 槽位禁写 position: relative，两套套件 CSS 为纯 CPU 引脚表且清零 divide-y 底边", () => {
     const themeDir = path.resolve(__dirname, "../src/designsystem/theme");
     const surfacesCss = fs.readFileSync(path.join(themeDir, "surfaces.css"), "utf8");
+    const fluidCss = fs.readFileSync(path.join(themeDir, "kits/mio-fluid.css"), "utf8");
     const neuCss = fs.readFileSync(path.join(themeDir, "kits/mio-neumorphism.css"), "utf8");
     const lgCss = fs.readFileSync(path.join(themeDir, "kits/mio-liquid-glass.css"), "utf8");
 
@@ -230,16 +266,15 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
       expect(block, `槽位严禁声明 position: relative:\n${block}`).not.toMatch(/position\s*:\s*relative/i);
     }
 
-    expect(neuCss).toContain(".mio-group-divided > :not(:last-child)");
-    expect(neuCss).toContain("border-bottom: 0;");
-    expect(lgCss).toContain(".mio-group-divided > :not(:last-child)");
-    expect(lgCss).toContain("border-bottom: 0;");
+    // 分组卡片拓扑与超椭圆曲率规则全部按能力属性归口至 surfaces.css（所有内置及自定义 StyleKit 自动复用）
+    expect(surfacesCss).toContain(':root[data-group-card="single_etched"] .mio-group-divided > :not(:last-child)');
+    expect(surfacesCss).toContain(':root[data-group-card="single_hairline_inset"] .mio-group-divided > :not(:last-child)');
+    expect(surfacesCss).toContain("border-bottom: 0;");
+    expect(surfacesCss).toContain('@supports (corner-shape: squircle)');
 
-    // 纯 CPU 引脚表守门：套件 CSS 不再侵入具体控件类名（全部经 controls.css / controlSockets.css 消费 --mio-* 引脚）
-    for (const kitCss of [neuCss, lgCss]) {
-      expect(kitCss).not.toMatch(
-        /:root\[data-style-kit="[^"]+"\]\s+\.mio-(?:btn-|field|select-field|number-field|tactile-switch|segmented-|choice-chip|win-btn|modal-surface)/,
-      );
+    // 100% 纯 CPU 引脚表守门：三套 kits/*.css 严禁包含任何类选择器（零 .mio-neu-* / .mio-lg-* / 控件覆写）
+    for (const kitCss of [fluidCss, neuCss, lgCss]) {
+      expect(kitCss).not.toMatch(/\.[a-zA-Z_-][a-zA-Z0-9_-]*\s*\{/);
     }
 
     // 正交级联守门：monolith 画布与不透明浮层规则必须位于 liquid_glass_oled 之后，
@@ -296,5 +331,78 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(surfacesCss).toContain("var(--mio-user-bubble-link)");
     expect(surfacesCss).toContain(".mio-slot-user-bubble code:not(pre code)");
     expect(surfacesCss).toContain(".mio-slot-user-bubble blockquote");
+  });
+
+  it("unregisterStyleKit 同步回退 useThemeStore 状态与 4 通道 DOM 变量，且 buildStyleKitCssRule 拦截 CSS 注入逃逸", () => {
+    const customMonoKit: StyleKitDefinition = {
+      ...STYLE_KITS.mio_neumorphism,
+      id: "custom_temp_mono",
+      label: "临时新拟态",
+    };
+    registerStyleKit(customMonoKit);
+    useThemeStore.getState().setStyleKitId("custom_temp_mono");
+    expect(useThemeStore.getState().styleKitId).toBe("custom_temp_mono");
+    expect(useThemeStore.getState().suspendsWallpaper).toBe(true);
+    expect(document.documentElement.dataset.surfaceCanvas).toBe("monolith");
+
+    unregisterStyleKit("custom_temp_mono");
+    expect(useThemeStore.getState().styleKitId).toBe(DEFAULT_STYLE_KIT_ID);
+    expect(useThemeStore.getState().suspendsWallpaper).toBe(false);
+    expect(document.documentElement.dataset.styleKit).toBe(DEFAULT_STYLE_KIT_ID);
+    expect(document.documentElement.dataset.canvasTheme).toBe("standard");
+    expect(document.documentElement.dataset.surfaceCanvas).toBe("ambient");
+
+    // 恶意 controlPins / easeOut 注入载荷必须被编译层拦截，不得拼入生成的 CSS 规则
+    const maliciousKit: StyleKitDefinition = {
+      ...STYLE_KITS.mio_fluid,
+      id: 'evil"\n} body { display: none } :root[data-x="',
+      motion: {
+        ...STYLE_KITS.mio_fluid.motion,
+        easeOut: "ease; } body { visibility: hidden",
+      },
+      controlPins: {
+        "--mio-safe-pin": "color-mix(in srgb, var(--mio-accent) 24%, transparent)",
+        "--mio-bad-name: 0; } body { opacity: 0; --mio-x": "1",
+        "--mio-bad-semi": "10px; position: fixed",
+        "--mio-bad-url": "url(https://evil.example/x.png)",
+      },
+    };
+    const rule = buildStyleKitCssRule(maliciousKit);
+    expect(rule).toContain("--mio-safe-pin: color-mix(in srgb, var(--mio-accent) 24%, transparent);");
+    expect(rule).not.toContain("visibility: hidden");
+    expect(rule).not.toContain("position: fixed");
+    expect(rule).not.toContain("evil.example");
+    expect(rule).not.toContain("opacity: 0");
+    expect(rule).toContain("--mio-ease-out: cubic-bezier(0.22, 1, 0.36, 1);");
+
+    // 迟到注册恢复：若 localStorage 保存了启动后才由插件注册的自定义 StyleKit 与专属材质微调，
+    // 启动初态安全回退至默认风格，待 registerStyleKit 到达后自动恢复用户选中的风格与受支持材质
+    localStorage.setItem("mio.desktop.theme.styleKit.v3", "late_plugin_kit");
+    localStorage.setItem(
+      "mio.desktop.theme.surfaceByStyle.v3",
+      JSON.stringify({
+        late_plugin_kit: {
+          id: "late_plugin_kit-surface",
+          baseKind: "glass",
+          blurPx: 28,
+          opacity: 0.74,
+          grainOpacity: 0.02,
+          borderOpacity: 0.24,
+        },
+      }),
+    );
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().styleKitId).toBe(DEFAULT_STYLE_KIT_ID);
+
+    const lateKit: StyleKitDefinition = {
+      ...STYLE_KITS.mio_fluid,
+      id: "late_plugin_kit",
+      label: "延迟加载风格",
+    };
+    registerStyleKit(lateKit);
+    expect(useThemeStore.getState().styleKitId).toBe("late_plugin_kit");
+    expect(useThemeStore.getState().activeSurfaceRecipe.blurPx).toBe(28);
+    expect(document.documentElement.dataset.styleKit).toBe("late_plugin_kit");
+    unregisterStyleKit("late_plugin_kit");
   });
 });

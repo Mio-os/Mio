@@ -1,4 +1,4 @@
-> **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Desktop/Web（`desktop/src/designsystem/theme/`）与 Android（`client/designsystem/.../theme/`）UI 风格尺寸槽位契约、四层归属标准与静态门禁
+> **状态**：CANONICAL · **最后核对**：2026-12-25 · **覆盖范围**：Desktop/Web（`desktop/src/designsystem/theme/`）与 Android（`client/designsystem/.../theme/`）UI 风格尺寸槽位契约、开放式动态注册表、四层归属标准与静态门禁
 
 # UI 风格尺寸槽位契约与四层归属标准
 
@@ -52,11 +52,10 @@ Mio 的三层正交外观架构——风格骨架 (`StyleKit`) × 光学表面 (
 当前已内置 Desktop 3 套（`mio_fluid` / `mio_neumorphism` / `mio_liquid_glass`）与 Android 4 套（`mio_classic` / `mio_floating` / `mio_neumorphism` / `mio_liquid_glass`）风格骨架，完整的 4 通道光学管线见 [optical-surface-and-stylekits.md](optical-surface-and-stylekits.md)。新增一套风格骨架的步骤如下：
 
 - **Desktop / Web**：
-  1. 在 `desktop/src/designsystem/theme/kits/` 下新建 `<style-id>.css`，在 `:root[data-style-kit="<style-id>"]` 选择器内覆写 G1~G7 变量（调整 `--mio-density` 即可按比例缩放全部 `--mio-space-*`）；
-  2. 在 `index.css` 中引入该样式文件，并在 `styleKits.ts` 中注册 `StyleKitDefinition`；
-  3. 运行期切换由 `applyStyleKitToDocument()` 同步更新根节点 `data-style-kit` / `data-shell-variant` / `data-group-card` / `data-corner-curve` 属性，无内联样式覆盖与重排闪烁；`Popover` 动态读取 `--mio-radius-xl`，`Select` 动态读取 `--mio-popover-ideal-max-h`。
+  1. 内置风格在 `desktop/src/designsystem/theme/kits/` 下提供纯 `:root[data-style-kit="<style-id>"]` 变量表并在 `index.css` / `styleKits.ts` 登记；运行期动态扩展或导入的自定义风格可直接调用 `registerStyleKit(def)`，由 `styleKitCssCompiler.ts` 在 `<style id="mio-dynamic-style-kits">` 中生成并注入对应的 G1~G7、密度与动效变量，无需手写静态 CSS 文件；
+  2. 运行期切换由 `applyStyleKitToDocument()` 同步更新根节点 `data-style-kit` / `data-shell-variant` / `data-group-card` / `data-corner-curve` / `data-canvas-theme` 属性，无内联样式覆盖与重排闪烁；`Popover` 动态读取 `--mio-radius-xl` 并遵循 `prefers-reduced-motion`，`Select` 动态读取 `--mio-popover-ideal-max-h`。
 - **Android**：
-  1. 在 `MioStyleKits` 中新增 `MioStyleKit` 预设实例，按需覆盖 `shapes`、`spacing`、`icons`、`controls`、`borders` 五个 `@Immutable` 数据块；
+  1. 内置或运行期动态扩展风格均通过 `MioStyleKits.register(kit)` 登记 `MioStyleKit`（含 `shapes`、`spacing`、`icons`、`controls`、`borders` 五个 `@Immutable` 数据块，四角圆角统一经 `shapes.shapeFor(topStart, topEnd, bottomEnd, bottomStart)` 响应 `Circular` / `Squircle` 曲率）；
   2. `MioTheme` 通过 `LocalMioStyleKit`（`staticCompositionLocalOf`）向下派发，`toMaterialShapes()` 自动映射 `extraSmall` / `small` / `medium` / `large`。
 
 ---
@@ -65,9 +64,10 @@ Mio 的三层正交外观架构——风格骨架 (`StyleKit`) × 光学表面 (
 
 ### 4.1 Desktop / Web 门禁与 CSS 层叠约定
 
-- **`hardcodedSizeLeaks`（第 23 项）与 `styleSocketLeaks`（第 24 项）门禁（`desktop/scripts/check-gates.mjs`）**：
+- **`hardcodedSizeLeaks`（第 23 项）、`styleSocketLeaks`（第 24 项）与 `rawImgLeaks`（第 25 项）门禁（`desktop/scripts/check-gates.mjs`）**：
   - 第 23 项扫描全仓 TSX 与非 Token / 非风格套件 CSS（支持嵌套 `@media` 解析与 CSS 字符串内 `"//"` 保护），拦截裸字号 `text-[Npx]`、裸圆角 `rounded-[Npx]` 及未走槽位的裸像素尺寸，CSS 中仅放行 `--mio-*` 与 `--_*` 变量声明；
-  - 第 24 项校验风格套件隔离边界：`designsystem/theme/` 外禁止硬编码具体风格 ID 或 `baseKind` 材质判断，`kits/*.css` 禁止侵入具体控件选择器（仅声明纯 `--mio-*` 风格令牌表），`surfaces.css` 仅消费 `data-canvas-theme` / `data-surface-canvas` 能力属性；
+  - 第 24 项校验风格套件隔离边界：`designsystem/theme/` 外禁止硬编码具体风格 ID、`baseKind` 材质判断或 `--mio-neu-*`/`--mio-lg-*`/`.mio-neu-*`/`.mio-lg-*` 预设前缀，`kits/*.css` 严禁出现任何非 `:root` 选择器（100% 纯化为变量表），`surfaces.css` 仅消费能力属性；
+  - 第 25 项校验图片错误回退边界（禁止无回退的裸 `<img>`）；
   - 契约单测：`desktop/tests/styleKitDimensionSlots.test.tsx` 校验全部 `kits/*.css` 与 `STYLE_KITS` 的 G1~G7 变量一致性、全仓 `--mio-*` 引用完整性及 Gate #23/#24 正反例自测。
 - **Tailwind v4 层级与组件私有变量约定**：
   - `controls.css` 与 `controlSockets.css` 中的控件基类统一放入 `@layer components`，消费 `tokens.css` 声明的标准化 `--mio-*` 语义令牌，避免压过 Tailwind v4 `@layer utilities`；`IconButton`、`Button`、`EmptyState`、`TextInput` 设有级联互斥保护；
@@ -78,7 +78,7 @@ Mio 的三层正交外观架构——风格骨架 (`StyleKit`) × 光学表面 (
 
 - **`dimensGate`（`tools/dimens_gate.py`）与 `styleSocketGate`（`tools/style_socket_gate.py`）静态门禁（均接入 Gradle `qualityCheck`）**：
   - `dimensGate` 使用模板感知的 Kotlin 词法扫描器剥离注释、常规字符串、4+ 引号原始字符串及 `${...}` 嵌套表达式，按作用域栈清零生产函数体/类体/内联 Lambda 内的裸 `.dp`/`.sp`/`Dp(...)`；
-  - `styleSocketGate` 拦截业务模块调用未接插槽的裸 Material3 控件（`Switch`/`Slider`/`FilterChip`/`Button`/`AlertDialog`/`ModalBottomSheet`/`Card`/`OutlinedTextField` 等，含尾随 Lambda 与别名/全限定调用）、具体风格 ID/基底特判与 `solidStyle(SurfaceBright)` 绕过；
+  - `styleSocketGate` 拦截业务模块调用未接插槽的裸 Material3 控件（`Switch`/`Slider`/`FilterChip`/`Button`/`AlertDialog`/`ModalBottomSheet`/`Card`/`OutlinedTextField` 等，含尾随 Lambda 与别名/全限定调用）、具体风格 ID / `SurfaceBaseKind.*` / `.isGlass` 基底特判、`rememberMonolithColors` / `rememberLiquidGlassColors` 泄漏与 `solidStyle(` 绕过；
   - 配套测试：`tools/test_gates.py` 门禁正反例自测与 `client/designsystem/.../MioStyleKitDimensionSlotsTest.kt` 契约单测。
 - **弹层与侧栏 Modifier 顺序约定**：
   - `HostDirectoryBrowserPanel`、`DrawerWorkspaceBar`、`ShellApprovalDialog` 等大容器统一采用 `.padding(horizontal = ...).widthIn(max = ...).fillMaxWidth()`（`fraction = 1f`，不使用 `< 1f` 比例叠乘），保证窄分屏不裁切、宽屏受 `max` 约束居中。

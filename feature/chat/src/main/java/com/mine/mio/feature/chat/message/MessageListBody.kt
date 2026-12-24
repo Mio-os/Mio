@@ -28,6 +28,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -72,6 +74,7 @@ internal fun MessageListBody(
     onWarmPages: (Boolean) -> Unit = {},
     interaction: MessageInteractionState? = null,
     messageBubbleVisible: Boolean = true,
+    prewarmSlot: (@Composable (com.mine.mio.core.contentui.render.ContentViewport) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val listState = scroll.list
@@ -145,6 +148,7 @@ internal fun MessageListBody(
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
     if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
+    val peakFrameRate = rememberPeakDisplayFrameRate()
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalBackgroundTextMeasurementExecutor provides ChatTextMeasurementExecutor,
@@ -157,6 +161,7 @@ internal fun MessageListBody(
             LocalReadPositions provides positions,
             LocalTopStageAnchor provides scroll.topStage,
         ) {
+            prewarmSlot?.invoke(contentViewport)
             NativeMessageSelection(interaction, messageBubbleVisible = messageBubbleVisible) {
                 LazyColumn(
                     state = listState,
@@ -164,6 +169,7 @@ internal fun MessageListBody(
                     overscrollEffect = null,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (peakFrameRate > 0f) Modifier.preferredFrameRate(peakFrameRate) else Modifier)
                         .trackListTouch(touchFlag)
                         .nestedScroll(viewportDirectionObserver)
                         .nestedScroll(scroll.userScrollConnection)
@@ -234,4 +240,30 @@ private fun FollowFab(
         onClick = onClick,
         modifier = modifier,
     )
+}
+
+@Composable
+private fun rememberPeakDisplayFrameRate(): Float {
+    val view = LocalView.current
+    return remember(view) {
+        val activeDisplay = view.display ?: return@remember 0f
+        val currentMode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            activeDisplay.mode
+        } else {
+            null
+        }
+        val peakHz = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M && currentMode != null) {
+            activeDisplay.supportedModes
+                .asSequence()
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxOfOrNull { it.refreshRate }
+                ?: activeDisplay.refreshRate
+        } else {
+            activeDisplay.refreshRate
+        }
+        if (peakHz > 60.5f) peakHz else 0f
+    }
 }

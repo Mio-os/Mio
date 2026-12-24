@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -48,7 +48,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
-private val TriggerShape = RoundedCornerShape(16.dp)
+private val TriggerCornerRadius = 16.dp
 // 展开正文高度封顶（TurnTrigger 卡 body max-height 240dp）：超出内部滚动
 private val TriggerBodyMaxHeight = 240.dp
 private val TriggerTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -96,19 +96,22 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
     }
     val scrollState = rememberScrollState()
     val haze = config.hazeState
+    val triggerShape = LocalMioStyleKit.current.shapes.shapeFor(TriggerCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBox, haze).respectMessageSurface()
     Surface(
-        shape = TriggerShape,
+        shape = triggerShape,
         // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同盒头卡写法）
         color = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .fillMaxWidth()
-            .surface(style, TriggerShape, haze)
-            .clip(TriggerShape)
-            .clickable { if (!open) anchor?.enterReading(); open = !open },
+            .surface(style, triggerShape, haze),
     ) {
-        Column {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { if (!open) anchor?.enterReading(); open = !open },
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.s),

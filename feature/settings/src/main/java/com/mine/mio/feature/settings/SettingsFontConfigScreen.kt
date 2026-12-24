@@ -119,12 +119,12 @@ private fun FontPresetSection(
         modifier = Modifier.padding(start = presetTitleInset, bottom = sectionSpacing),
     )
     // 填充归 surface 收口（surfaceBright 纯色槽）
-    val previewShape = RoundedCornerShape(presetCorner)
+    val previewShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(presetCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(previewShape)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), previewShape)
+            .clip(previewShape),
     ) {
         PresetFontButtonGroup(
             fontGroupId = fontGroupId,

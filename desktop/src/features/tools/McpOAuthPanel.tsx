@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
 import { Button, FieldLabel, showToast, TextInput } from "@/designsystem";
 import { validateHttpUrl } from "@/shared";
@@ -27,6 +27,8 @@ export function McpOAuthPanel({
   onGoToConfig,
 }: McpOAuthPanelProps) {
   const client = useNodeStore((s) => s.client);
+  const callbackInputId = useId();
+  const tokenInputId = useId();
   const [oauthUrl, setOauthUrl] = useState("");
   const [oauthCallback, setOauthCallback] = useState("");
   const [oauthManualToken, setOauthManualToken] = useState("");
@@ -44,6 +46,9 @@ export function McpOAuthPanel({
     setOauthCallback("");
     setOauthManualToken("");
     setBusy(false);
+    return () => {
+      opSeqRef.current += 1;
+    };
   }, [server.id, client]);
 
   if (!client) return null;
@@ -214,9 +219,10 @@ export function McpOAuthPanel({
         </div>
       )}
 
-      <FieldLabel label="粘贴回调 URI（mio:// 或 http://localhost...）">
+      <FieldLabel label="粘贴回调 URI（mio:// 或 http://localhost...）" htmlFor={callbackInputId}>
         <div className="flex gap-2">
           <TextInput
+            id={callbackInputId}
             disabled={!isSaved || busy}
             value={oauthCallback}
             onChange={(e) => setOauthCallback(e.target.value)}
@@ -234,9 +240,10 @@ export function McpOAuthPanel({
         </div>
       </FieldLabel>
 
-      <FieldLabel label="或直接写入 Bearer Token">
+      <FieldLabel label="或直接写入 Bearer Token" htmlFor={tokenInputId}>
         <div className="flex gap-2">
           <TextInput
+            id={tokenInputId}
             type="password"
             disabled={!isSaved || busy}
             value={oauthManualToken}

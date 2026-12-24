@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.R
@@ -57,6 +58,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.channels.Channel
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 private val SettingsTopBarHeight = 56.dp
@@ -66,6 +68,15 @@ private val ClassicLargeTitleScrollStartPadding = 4.dp
 private val ClassicLargeTitleBottomPadding = 6.dp
 private const val ClassicLargeTitleFadeRate = 1.4f
 private val ClassicAlwaysCollapsed: () -> Float = { 1f }
+
+// 大标题槽位高随当前字体放缩自适应：1.0x 下与 SettingsLargeTitleExtra 像素一致，大字号放缩下向上取整像素防裁剪。
+@Composable
+internal fun settingsClassicLargeTitleHeight(): Dp {
+    val density = LocalDensity.current
+    val lineHeight = MaterialTheme.typography.headlineMedium.lineHeight
+    val textHeight = if (lineHeight.isSpecified) with(density) { ceil(lineHeight.toPx()).toDp() } else 0.dp
+    return maxOf(SettingsLargeTitleExtra, textHeight + ClassicLargeTitleBottomPadding)
+}
 
 // 简洁版固定高度顶栏：高度恒为状态栏 + 56dp，杜绝在 Scaffold.topBar 内动态改高度引发整页每帧重排；
 // 折叠态小标题透明度仅在绘制期 graphicsLayer 内读取。
@@ -78,6 +89,7 @@ internal fun SettingsCollapsingTopBar(
     collapsible: Boolean = true,
 ) {
     val barBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
+    val isForeground = LocalNavForeground.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -86,7 +98,7 @@ internal fun SettingsCollapsingTopBar(
             .height(SettingsTopBarHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
+        IconButton(onClick = { if (isForeground) onBack() }) {
             Icon(
                 imageVector = AppIcons.Back,
                 contentDescription = stringResource(R.string.settings_back),
@@ -119,13 +131,14 @@ internal fun SettingsCollapsingTopBar(
 private fun ClassicLargeTitleHeader(
     title: String,
     collapseProgress: () -> Float,
+    height: Dp = settingsClassicLargeTitleHeight(),
     startPadding: Dp = ClassicLargeTitleStartPadding,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(SettingsLargeTitleExtra),
+            .height(height),
         contentAlignment = Alignment.BottomStart,
     ) {
         Text(
@@ -154,7 +167,8 @@ internal fun SimpleSettingsPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
-    val largeTitlePx = with(density) { SettingsLargeTitleExtra.toPx() }.coerceAtLeast(1f)
+    val largeTitleHeight = settingsClassicLargeTitleHeight()
+    val largeTitlePx = with(density) { largeTitleHeight.toPx() }.coerceAtLeast(1f)
     val extraPx = largeTitlePx.roundToInt()
     val scrollState = if (contentScrollable) rememberScrollState() else null
     val titleState = if (!contentScrollable && collapsible) rememberCollapsibleTitleState(largeTitlePx) else null
@@ -201,6 +215,7 @@ internal fun SimpleSettingsPage(
                         ClassicLargeTitleHeader(
                             title = title,
                             collapseProgress = collapseProgress,
+                            height = largeTitleHeight,
                             startPadding = ClassicLargeTitleScrollStartPadding,
                         )
                     }
@@ -236,6 +251,7 @@ internal fun SimpleSettingsPage(
                     ClassicLargeTitleHeader(
                         title = title,
                         collapseProgress = collapseProgress,
+                        height = largeTitleHeight,
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .graphicsLayer { translationY = -titleState.scrollPx },
@@ -277,7 +293,8 @@ internal fun SimpleSettingsTabsPage(
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
     val density = LocalDensity.current
-    val largeTitlePx = with(density) { SettingsLargeTitleExtra.toPx() }.coerceAtLeast(1f)
+    val largeTitleHeight = settingsClassicLargeTitleHeight()
+    val largeTitlePx = with(density) { largeTitleHeight.toPx() }.coerceAtLeast(1f)
     val extraPx = largeTitlePx.roundToInt()
     val titleState = rememberCollapsibleTitleState(largeTitlePx)
     val collapseProgress: () -> Float = remember(titleState) { { titleState.collapseProgress } }
@@ -294,12 +311,7 @@ internal fun SimpleSettingsTabsPage(
     }
     val dragEnabled = pagerState != null && !keyboardVisible
     val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
-    val glassBackdrop = if (tabs != null && LocalSurfaceEngine.current.isGlass) {
-        rememberLayerBackdrop {
-            drawRect(pageBg)
-            drawContent()
-        }
-    } else null
+    val glassBackdrop = rememberNavGlassBackdrop(pageBg, enabled = tabs != null)
 
     Scaffold(
         containerColor = pageBg,
@@ -352,6 +364,7 @@ internal fun SimpleSettingsTabsPage(
             ClassicLargeTitleHeader(
                 title = title,
                 collapseProgress = collapseProgress,
+                height = largeTitleHeight,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .graphicsLayer { translationY = -titleState.scrollPx },

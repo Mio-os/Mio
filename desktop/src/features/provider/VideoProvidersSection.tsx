@@ -100,8 +100,9 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
   async function reload(preferId?: string | null, preserveDirty = false) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const data = await run.client.listVideoProfiles();
-    if (!run.isCurrent()) return;
+    const res = await run.awaitCurrent(run.client.listVideoProfiles());
+    if (!res.ok) return;
+    const data = res.value;
     const curDraft = draftRef.current;
     const curSaved = curDraft && listRef.current.some((x) => x.id === curDraft.profile.id);
     const isDirty = Boolean(
@@ -171,16 +172,17 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
       setError(null);
       setNotice(null);
       setComfyGraphJson("{}");
+      const defaultSpec = getVideoProtocolSpec("SEEDANCE");
       setDraft({
         profile: {
           id: `vid-${Date.now()}`,
           name: "",
-          baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
+          baseUrl: defaultSpec.defaultBaseUrl,
           wireId: "",
-          aspectRatio: "16:9",
+          aspectRatio: defaultSpec.ratios[0] ?? "16:9",
           protocol: "SEEDANCE",
-          duration: 5,
-          resolution: "720p",
+          duration: defaultSpec.durations[0] ?? 5,
+          resolution: defaultSpec.resolutions[0] ?? "720p",
           path: "",
         },
         apiKey: "",
@@ -329,15 +331,31 @@ export function VideoProvidersSection({ createSignal }: VideoProvidersSectionPro
                     disabled={isSaved}
                     onChange={(e) => {
                       const nextProto = e.target.value as VideoProtocol;
+                      const prevMeta = getVideoProtocolSpec(draft.profile.protocol);
                       const meta = getVideoProtocolSpec(nextProto);
+                      const curBase = draft.profile.baseUrl.trim();
                       setDraft({
                         ...draft,
                         profile: {
                           ...draft.profile,
                           protocol: nextProto,
-                          aspectRatio: meta.ratios[0],
-                          duration: meta.durations[0] ?? null,
-                          resolution: meta.resolutions[0] ?? null,
+                          baseUrl:
+                            !curBase || curBase === prevMeta.defaultBaseUrl
+                              ? meta.defaultBaseUrl
+                              : draft.profile.baseUrl,
+                          aspectRatio: meta.ratios.includes(draft.profile.aspectRatio)
+                            ? draft.profile.aspectRatio
+                            : meta.ratios[0],
+                          duration:
+                            draft.profile.duration != null &&
+                            meta.durations.includes(draft.profile.duration)
+                              ? draft.profile.duration
+                              : (meta.durations[0] ?? null),
+                          resolution:
+                            draft.profile.resolution &&
+                            meta.resolutions.includes(draft.profile.resolution)
+                              ? draft.profile.resolution
+                              : (meta.resolutions[0] ?? null),
                         },
                       });
                     }}

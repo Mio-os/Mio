@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
@@ -19,7 +20,7 @@ import {
   revokeBlobUrl,
 } from "./nodeBackgroundSync";
 import { registerNodeScopeReset } from "./nodeScopeReset";
-import { isSameOriginWebNode } from "./nodeStore";
+import { isSameOriginWebNode, useNodeStore } from "./nodeStore";
 import {
   applyPreferencesToDocument,
   DEFAULT_PREFS,
@@ -36,12 +37,13 @@ import {
   type EffectiveBackgroundView,
   type StartupPage,
 } from "./preferencesResolve";
-import { safeStorageSet } from "./safeStorage";
+import { safeStorageGet, safeStorageSet } from "./safeStorage";
 import {
   clearLocalWallpaperBlob,
   loadLocalWallpaperBlob,
   saveLocalWallpaperBlob,
 } from "./wallpaperStorage";
+import { useThemeStore } from "./themeStore";
 import { useWebAuthStore } from "./webAuthStore";
 
 export {
@@ -123,7 +125,7 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   ...loadPreferences(),
   bgLocalObjectUrl: "",
   bgLocalSize: 0,
-  activeBgNodeId: "local",
+  activeBgNodeId: safeStorageGet("mio.desktop.activeNodeId.v1") || "local-default",
   nodeBg: null,
   nodeBgSyncing: false,
   nodeBgLandscapeUrl: "",
@@ -371,14 +373,19 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   },
 
   syncDocument() {
+    const activeNodeId = useNodeStore.getState().activeNodeId || get().activeBgNodeId;
+    if (activeNodeId && activeNodeId !== get().activeBgNodeId) {
+      set({ activeBgNodeId: activeNodeId });
+    }
     applyDocFromState(get());
-    void get().hydrateLocalWallpaper(get().activeBgNodeId);
+    void get().hydrateLocalWallpaper(activeNodeId);
   },
 }));
 
-/** 统一订阅当前生效的聊天/舞台背景（自动融合节点云端双槽壁纸与本机覆盖，零重复判断）。 */
+/** 统一订阅当前生效的聊天/舞台背景（自动融合节点云端双槽壁纸、本机覆盖与材质包壁纸暂挂策略，零重复判断）。 */
 export function useEffectiveBackground(): EffectiveBackgroundView {
-  return usePreferencesStore(
+  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
+  const resolved = usePreferencesStore(
     useShallow((s) =>
       resolveEffectiveBgView({
         bgSourcePolicy: s.bgSourcePolicy,
@@ -395,6 +402,13 @@ export function useEffectiveBackground(): EffectiveBackgroundView {
         viewportSlot: s.viewportSlot,
       }),
     ),
+  );
+  return useMemo(
+    () =>
+      suspendsWallpaper
+        ? { ...resolved, bgMode: "default", activeImageUrl: "" }
+        : resolved,
+    [resolved, suspendsWallpaper],
   );
 }
 

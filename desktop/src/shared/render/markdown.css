@@ -61,8 +61,14 @@
   padding: 0;
   gap: 0;
   border-radius: var(--mio-radius-md);
-  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-border) 82%, transparent);
-  background: var(--mio-slot-code-block-bg, color-mix(in srgb, var(--mio-bg) 72%, transparent));
+  border: var(--mio-border-hairline) solid var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 82%, transparent));
+  background-color: var(--mio-slot-code-block-bg, color-mix(in srgb, var(--mio-bg) 72%, transparent));
+  background-image: var(--mio-slot-code-block-bg-image, var(--mio-slot-code-block-grain-image, none));
+  background-repeat: var(--mio-slot-code-block-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+  background-size: var(--mio-slot-code-block-bg-size, var(--mio-slot-bg-size, 140px 140px));
+  background-origin: var(--mio-slot-code-block-bg-origin, var(--mio-slot-bg-origin, padding-box));
+  background-clip: var(--mio-slot-code-block-bg-clip, var(--mio-slot-bg-clip, border-box));
+  box-shadow: var(--mio-slot-code-block-shadow, none);
   overflow: hidden;
   isolation: isolate;
 }
@@ -92,8 +98,15 @@
 
 .mio-markdown pre {
   border-radius: var(--mio-radius-md);
-  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-border) 80%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border: var(--mio-border-hairline) solid
+    var(--mio-slot-code-block-border, color-mix(in srgb, var(--mio-border) 80%, transparent));
+  background-color: var(--mio-slot-code-block-bg, color-mix(in srgb, var(--mio-bg) 72%, transparent));
+  background-image: var(--mio-slot-code-block-bg-image, var(--mio-slot-code-block-grain-image, none));
+  background-repeat: var(--mio-slot-code-block-bg-repeat, var(--mio-slot-bg-repeat, repeat));
+  background-size: var(--mio-slot-code-block-bg-size, var(--mio-slot-bg-size, 140px 140px));
+  background-origin: var(--mio-slot-code-block-bg-origin, var(--mio-slot-bg-origin, padding-box));
+  background-clip: var(--mio-slot-code-block-bg-clip, var(--mio-slot-bg-clip, border-box));
+  box-shadow: var(--mio-slot-code-block-shadow, none);
   overflow-x: auto;
 }
 

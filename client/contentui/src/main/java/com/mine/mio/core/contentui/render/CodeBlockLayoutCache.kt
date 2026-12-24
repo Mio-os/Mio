@@ -26,11 +26,24 @@ internal data class CodeBlockLayoutKey(
     val fontFamilyResolver: FontFamily.Resolver,
 )
 
+internal const val CodeLayoutChunkLines = 8
+
+internal class CodeLayoutChunk(
+    val topY: Float,
+    val bottomY: Float,
+    val layout: TextLayoutResult,
+)
+
 internal class CachedCodeBlockLayout(
     val text: AnnotatedString,
-    val layout: TextLayoutResult,
+    val chunks: List<CodeLayoutChunk>,
+    val widthPx: Int,
+    val heightPx: Int,
     val weightBytes: Long,
-)
+) {
+    val layout: TextLayoutResult
+        get() = chunks.first().layout
+}
 
 /**
  * L0 纯内容寻址代码块排版缓存（只读派生，零节点状态）：
@@ -92,19 +105,50 @@ internal object CodeBlockLayoutCache {
             layoutDirection = key.layoutDirection,
             fontFamilyResolver = key.fontFamilyResolver,
         )
-        val layout = measurer.measure(
-            text = text,
-            style = TextStyle(
-                color = key.primaryColor,
-                fontFamily = FontFamily.Monospace,
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-            ),
-            softWrap = false,
-            constraints = Constraints(),
+        val style = TextStyle(
+            color = key.primaryColor,
+            fontFamily = FontFamily.Monospace,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
         )
-        val weight = 2_048L + text.length * 16L + text.spanStyles.size * 48L
-        return CachedCodeBlockLayout(text = text, layout = layout, weightBytes = weight)
+        val chunks = if (lines.lineCount <= CodeLayoutChunkLines) {
+            val singleLayout = measurer.measure(
+                text = text,
+                style = style,
+                softWrap = false,
+                constraints = Constraints(),
+            )
+            listOf(CodeLayoutChunk(topY = 0f, bottomY = singleLayout.size.height.toFloat(), layout = singleLayout))
+        } else {
+            val builtChunks = ArrayList<CodeLayoutChunk>((lines.lineCount + CodeLayoutChunkLines - 1) / CodeLayoutChunkLines)
+            var startLine = 0
+            var accY = 0f
+            while (startLine < lines.lineCount) {
+                val endLine = (startLine + CodeLayoutChunkLines).coerceAtMost(lines.lineCount)
+                val chunkText = buildLineAnnotatedString(lines, startLine, endLine, key.colors)
+                val chunkLayout = measurer.measure(
+                    text = chunkText,
+                    style = style,
+                    softWrap = false,
+                    constraints = Constraints(),
+                )
+                val h = chunkLayout.size.height.toFloat()
+                builtChunks.add(CodeLayoutChunk(topY = accY, bottomY = accY + h, layout = chunkLayout))
+                accY += h
+                startLine = endLine
+            }
+            builtChunks
+        }
+        val totalWidth = chunks.maxOf { it.layout.size.width }
+        val totalHeight = chunks.last().bottomY.toInt()
+        val weight = 2_048L + text.length * 16L + text.spanStyles.size * 48L + chunks.size * 512L
+        return CachedCodeBlockLayout(
+            text = text,
+            chunks = chunks,
+            widthPx = totalWidth,
+            heightPx = totalHeight,
+            weightBytes = weight,
+        )
     }
 
     fun clear() = cache.clear()

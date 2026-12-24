@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +45,7 @@ import com.mine.mio.core.designsystem.component.MioOutlinedButton
 // 档位行私有尺寸（集中声明）
 private val LevelRowCorner = 12.dp
 private val LevelIndexWidth = 16.dp
-private val LevelDeleteButtonSize = 32.dp
+private val LevelDeleteButtonSize = Dimens.touchTargetMin
 private val LevelDeleteIconSize = 16.dp
 private val LevelSelectedBorderWidth = 1.dp
 
@@ -103,7 +102,7 @@ internal fun ThinkingLevelsSection(
         MioOutlinedButton(
             onClick = onAdd,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(LevelRowCorner),
+            shape = LocalMioStyleKit.current.shapes.shapeFor(LevelRowCorner),
         ) {
             Text(stringResource(R.string.model_thinking_level_add))
         }

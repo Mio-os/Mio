@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { VideoProfile } from "@/api/configTypes";
 import type { ComfyWorkflow, VideoTask } from "@/api/creationTypes";
 import type { JsonValue } from "@/api/generated/mioModel.generated";
@@ -81,6 +81,8 @@ export function VideoComposerCard({
   }, [videoProfiles, profileId]);
 
   const activeProfile = videoProfiles.find((p) => p.id === profileId) ?? null;
+  const loadWorkflowRef = useRef(loadWorkflow);
+  loadWorkflowRef.current = loadWorkflow;
 
   useEffect(() => {
     setFields({});
@@ -93,7 +95,8 @@ export function VideoComposerCard({
       return;
     }
     let cancelled = false;
-    void loadWorkflow(profileId)
+    void loadWorkflowRef
+      .current(profileId)
       .then((wf) => {
         if (!cancelled) setWorkflow(wf);
       })
@@ -105,7 +108,7 @@ export function VideoComposerCard({
     return () => {
       cancelled = true;
     };
-  }, [profileId, activeProfile?.protocol, activeProfile?.workflow, loadWorkflow]);
+  }, [client, profileId, activeProfile?.protocol, activeProfile?.workflow]);
 
   const isComfy = isWorkflowMediaProtocol(activeProfile?.protocol);
   const needsMainPrompt = !isComfy || hasComfyPromptParam(workflow);

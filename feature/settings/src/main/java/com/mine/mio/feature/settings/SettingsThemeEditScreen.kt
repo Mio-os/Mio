@@ -45,7 +45,7 @@ fun SettingsThemeEditScreen(
     viewModel: SettingsThemeEditViewModel = koinViewModel(parameters = { parametersOf(themeId) }),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    BackHandler(enabled = state.isSaving) {}
+    BackHandler(enabled = state.isSaving && com.mine.mio.core.designsystem.component.LocalNavForeground.current) {}
     LaunchedEffect(state.isSaved) { if (state.isSaved) onBack() }
     SettingsThemeEditScreenContent(
         state = state,

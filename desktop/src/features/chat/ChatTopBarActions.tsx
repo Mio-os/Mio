@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AppIcons, IconButton, showToast } from "@/designsystem";
-import { isCanonicalLocalToolGroup } from "@/shared";
+import { isCanonicalLocalToolGroup, useClientScope } from "@/shared";
 import {
+  findActiveSession,
   resolveEffectivePermission,
   resolveEffectiveSessionConfig,
   resolveThinkingConfig,
@@ -198,10 +199,14 @@ export function ChatTopBarRightActions({
   const [bgActiveCount, setBgActiveCount] = useState(0);
   const [sessionConfigTab, setSessionConfigTab] = useState<SessionConfigTab | null>(null);
   const [compressing, setCompressing] = useState(false);
+  const scope = useClientScope(client);
 
-  const activeSession = chat.activeSessionId
-    ? chat.sessions.find((s) => s.id === chat.activeSessionId) ?? null
-    : null;
+  useEffect(() => {
+    scope.invalidateChannel("compress");
+    setCompressing(false);
+  }, [client, chat.activeSessionId, scope]);
+
+  const activeSession = findActiveSession(chat);
   const effectiveCfg = resolveEffectiveSessionConfig(chat);
   const resolvedWorkspaceId = effectiveCfg.workspaceId || chat.activeWorkspaceId || "";
   const activeWorkspace =
@@ -220,14 +225,20 @@ export function ChatTopBarRightActions({
     : undefined;
 
   async function handleCompressNow() {
-    if (!client || compressing) return;
+    if (compressing) return;
     if (!chat.activeSessionId) {
       showToast("当前尚无历史对话可压缩", "info");
       return;
     }
+    const run = scope.beginChannel("compress");
+    if (!run) {
+      showToast("当前未连接到服务器节点，无法执行上下文压缩", "error");
+      return;
+    }
     setCompressing(true);
     try {
-      const res = await chat.compressSession(client);
+      const res = await chat.compressSession(run.client);
+      if (!run.isCurrent()) return;
       if (res) {
         if (res.foldedCount > 0) {
           showToast(`上下文压缩完成：已折叠 ${res.foldedCount} 条消息`, "success");
@@ -241,7 +252,7 @@ export function ChatTopBarRightActions({
         }
       }
     } finally {
-      setCompressing(false);
+      run.apply(() => setCompressing(false));
     }
   }
 
@@ -290,7 +301,7 @@ export function ChatTopBarRightActions({
         modelName={activeModel ? activeModel.name || activeModel.wireId : ""}
         thinkingLevels={thinkingCfg.levels}
         thinkingIndex={thinkingCfg.selectedIndex}
-        onChangeThinking={(idx) => void chat.selectThinkingLevel(client, idx)}
+        onChangeThinking={(idx) => chat.selectThinkingLevel(client, idx)}
       />
 
       <div className="relative">

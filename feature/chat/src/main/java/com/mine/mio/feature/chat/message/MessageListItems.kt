@@ -77,7 +77,11 @@ internal fun LazyListScope.messageItems(
             if (!isRowLast && t != null && (!t.renderRow || t.suppressStandaloneEventCard)) {
                 "hidden"
             } else {
-                messageRowContentType(messages[idx], streaming = generating && isRowLast)
+                messageRowContentType(
+                    message = messages[idx],
+                    turn = t,
+                    streaming = generating && isRowLast,
+                )
             }
         },
     ) { rowIndex, row ->
@@ -222,32 +226,51 @@ private const val GeneratingIndicatorItemKey = "generating-indicator"
 
 internal const val AssistantRichTextCharsThreshold = 600
 
-// 区分轻量/重型消息行 contentType，供 Compose LazyLayoutPrefetchState 精确统计每类行的平均组合与测量耗时；
-// 流式生成中的助手消息恒定归为 assistant_rich，避免流式增长跨越 600 字阈值中途切 contentType。
-internal fun messageRowContentType(message: ChatMessage, streaming: Boolean = false): String {
+// 按实际渲染子树结构细化消息行 contentType，供 Compose LazyLayoutPrefetchState 精确统计每类行的平均组合与测量耗时：
+// - 已折入回合顶栏胶囊的 Thinking / Tool / Hook 与置底 DeliverableBar 不再误标为重型正文气泡；
+// - 纯顶栏过程行、摘要卡、流式生成行、含代码/表格回复、长散文回复与短文本回复严格分桶。
+internal fun messageRowContentType(
+    message: ChatMessage,
+    turn: TurnRowPresentation? = null,
+    streaming: Boolean = false,
+): String {
     if (message.role == ChatRole.User) {
         return if (isEventTriggerMessage(message)) "trigger" else "user_message"
     }
-    if (streaming) return "assistant_rich"
+    if (turn?.isSummaryMessage == true || isSummaryMessage(message)) {
+        return "assistant_summary"
+    }
+    if (streaming) return "assistant_streaming"
+    if (turn != null && !turn.hasVisibleBody) {
+        return "assistant_header_only"
+    }
     var textChars = 0
+    var hasCodeOrTable = false
     for (part in message.parts) {
         when (part) {
             is ChatMessagePart.Text -> {
-                textChars += part.content.length
-                if (textChars >= AssistantRichTextCharsThreshold) return "assistant_rich"
+                val content = part.content
+                textChars += content.length
+                if (!hasCodeOrTable && (content.contains("```") || content.contains("\n|"))) {
+                    hasCodeOrTable = true
+                }
             }
-            is ChatMessagePart.NativeState -> Unit
-            is ChatMessagePart.Thinking,
-            is ChatMessagePart.Tool,
-            is ChatMessagePart.Hook,
             is ChatMessagePart.Image,
             is ChatMessagePart.Document,
             is ChatMessagePart.WebSearch,
             is ChatMessagePart.A2ui,
-            is ChatMessagePart.McpApp,
-            is ChatMessagePart.Summary,
-            is ChatMessagePart.Deliverable -> return "assistant_rich"
+            is ChatMessagePart.McpApp -> return "assistant_media_card"
+            is ChatMessagePart.Summary -> return "assistant_summary"
+            is ChatMessagePart.NativeState,
+            is ChatMessagePart.Thinking,
+            is ChatMessagePart.Tool,
+            is ChatMessagePart.Hook,
+            is ChatMessagePart.Deliverable -> Unit
         }
     }
-    return "assistant_short"
+    return when {
+        hasCodeOrTable -> "assistant_code_or_table"
+        textChars >= AssistantRichTextCharsThreshold -> "assistant_long_prose"
+        else -> "assistant_short"
+    }
 }

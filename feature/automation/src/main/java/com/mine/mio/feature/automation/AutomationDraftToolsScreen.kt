@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.SettingsPage
 
 @Composable
@@ -12,7 +13,7 @@ fun AutomationDraftToolsScreen(
     onBack: () -> Unit,
     sections: @Composable (List<String>, (String, Boolean) -> Unit) -> Unit,
 ) {
-    BackHandler { onBack() }
+    BackHandler(enabled = LocalNavForeground.current) { onBack() }
     LaunchedEffect(viewModel) {
         if (viewModel == null) onBack()
     }

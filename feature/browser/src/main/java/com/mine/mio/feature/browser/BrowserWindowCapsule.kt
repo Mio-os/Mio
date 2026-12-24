@@ -1,23 +1,25 @@
 package com.mine.mio.feature.browser
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -34,6 +36,9 @@ import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -58,63 +63,64 @@ internal fun BrowserWindowCapsule(
     val activeFavicon = state.tabPreviews[state.activeTabId]?.favicon
     val isWorking = state.status == BrowserStatus.Working
 
-    Surface(
+    Box(
         modifier = Modifier
             .offset { IntOffset(bounds.x.roundToInt(), bounds.y.roundToInt()) }
             .size(with(density) { bounds.width.toDp() }, with(density) { bounds.height.toDp() })
             .browserWindowDrag(window) { delta ->
                 window.geometry = window.geometry.moveCapsule(delta.x, delta.y, safe, capsule)
             }
-            .semantics { contentDescription = description }
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.browser_window_restore)) {
-                window.geometry = window.geometry.restore()
-            },
-        shape = CircleShape,
-        color = colors.surfaceContainerHigh.copy(alpha = 0.96f),
-        contentColor = colors.onSurface,
-        border = BorderStroke(BrowserWindowDimens.border, colors.outlineVariant.copy(alpha = 0.8f)),
-        shadowElevation = BrowserWindowDimens.shadow,
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
-        ) {
-            Box(contentAlignment = Alignment.BottomEnd) {
-                TabFaviconBadge(favicon = activeFavicon, host = host, modifier = Modifier.size(CapsuleFaviconSize))
-                if (isWorking) {
-                    Box(
-                        modifier = Modifier
-                            .size(CapsuleStatusDotSize)
-                            .background(colors.primary, CircleShape),
+        CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+                    .semantics { contentDescription = description }
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.browser_window_restore)) {
+                        window.geometry = window.geometry.restore()
+                    }
+                    .padding(horizontal = MaterialTheme.mioSpacing.m),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
+            ) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    TabFaviconBadge(favicon = activeFavicon, host = host, modifier = Modifier.size(CapsuleFaviconSize))
+                    if (isWorking) {
+                        Box(
+                            modifier = Modifier
+                                .size(CapsuleStatusDotSize)
+                                .background(colors.primary, CircleShape),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        text = "$title$countSuffix",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = stringResource(browserStatusLabel(state.status)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isWorking) colors.primary else colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { liveRegion = LiveRegionMode.Polite },
-            ) {
-                Text(
-                    text = "$title$countSuffix",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(browserStatusLabel(state.status)),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isWorking) colors.primary else colors.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Icon(
+                    imageVector = AppIcons.Chat_Expand,
+                    contentDescription = null,
+                    modifier = Modifier.size(BrowserWindowDimens.smallIcon),
+                    tint = colors.onSurfaceVariant,
                 )
             }
-            Icon(
-                imageVector = AppIcons.Chat_Expand,
-                contentDescription = null,
-                modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                tint = colors.onSurfaceVariant,
-            )
         }
     }
 }

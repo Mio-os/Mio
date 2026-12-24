@@ -36,10 +36,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
@@ -48,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -55,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -72,7 +82,7 @@ private val CodeBodyPaddingHorizontal = 12.dp
 private val CodeBodyPaddingVertical = 10.dp
 internal val CodeFontSize = 12.sp
 internal val CodeLineHeight = 16.sp
-private val CodeExpandButtonSize = 36.dp
+private val CodeExpandButtonSize = Dimens.touchTargetMin
 private val CodeExpandIconSize = 18.dp
 private val CodeExpandInset = 6.dp
 private const val CodeExpandBgAlpha = 0.78f
@@ -167,11 +177,14 @@ private fun FloatingExpandAction(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
+    val bgColor = LocalSurfaceEngine.current
+        .cardContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh)
+        .copy(alpha = CodeExpandBgAlpha)
     Box(
         modifier = modifier
             .size(CodeExpandButtonSize)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = CodeExpandBgAlpha))
+            .background(bgColor)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -237,18 +250,17 @@ private fun CodeBody(source: MarkdownCodeSource) {
                             density = density,
                         )
                     }
-                    val widthDp = with(density) { cached.layout.size.width.toDp() }
-                    val heightDp = with(density) { cached.layout.size.height.toDp() }
+                    // 语义树仅暴露无语法着色 SpanStyle 的纯文本，避免无障碍开启时将数百个颜色 Span 转换为 SpannableString 并跨进程序列化。
+                    val plainSemanticsText = remember(source.preview) { AnnotatedString(source.preview) }
+                    val cullHolder = remember { CodeBlockCullHolder() }
+                    cullHolder.bind(cached)
+                    val widthDp = with(density) { cached.widthPx.toDp() }
+                    val heightDp = with(density) { cached.heightPx.toDp() }
                     Spacer(
                         modifier = Modifier
                             .size(widthDp, heightDp)
-                            .semantics { this.text = cached.text }
-                            .drawBehind {
-                                drawText(
-                                    textLayoutResult = cached.layout,
-                                    color = primaryColor,
-                                )
-                            },
+                            .semantics { this.text = plainSemanticsText }
+                            .then(CodeBlockViewportCullElement(cullHolder, viewport, primaryColor)),
                     )
                 } else {
                     val settledText = remember(layoutKey, source.previewLines) {
@@ -335,5 +347,123 @@ private fun CodePreviewFooter(totalLines: Int, onClick: () -> Unit) {
             tint = MaterialTheme.textColors.link,
             modifier = Modifier.size(MaterialTheme.mioIcons.sm),
         )
+    }
+}
+
+private class CodeBlockCullHolder {
+    var cached: CachedCodeBlockLayout? = null
+    var originY: Float = Float.NaN
+    var recordedTop: Float = Float.POSITIVE_INFINITY
+    var recordedBottom: Float = Float.NEGATIVE_INFINITY
+    var recordedAll: Boolean = false
+    var drawNode: CodeBlockViewportCullNode? = null
+
+    fun bind(next: CachedCodeBlockLayout) {
+        if (cached !== next) {
+            cached = next
+            recordedTop = Float.POSITIVE_INFINITY
+            recordedBottom = Float.NEGATIVE_INFINITY
+            recordedAll = false
+            drawNode?.invalidateDraw()
+        }
+    }
+
+    fun recordWindow(cullWindow: ClosedFloatingPointRange<Float>?, totalHeightPx: Float) {
+        if (cullWindow == null || (cullWindow.start <= 0f && cullWindow.endInclusive >= totalHeightPx)) {
+            recordedAll = true
+            recordedTop = Float.NEGATIVE_INFINITY
+            recordedBottom = Float.POSITIVE_INFINITY
+        } else {
+            recordedAll = false
+            recordedTop = cullWindow.start
+            recordedBottom = cullWindow.endInclusive
+        }
+    }
+}
+
+private data class CodeBlockViewportCullElement(
+    val holder: CodeBlockCullHolder,
+    val viewport: ContentViewport?,
+    val primaryColor: Color,
+) : ModifierNodeElement<CodeBlockViewportCullNode>() {
+    override fun create(): CodeBlockViewportCullNode =
+        CodeBlockViewportCullNode(holder, viewport, primaryColor)
+
+    override fun update(node: CodeBlockViewportCullNode) {
+        val changed = node.holder !== holder || node.viewport !== viewport || node.primaryColor != primaryColor
+        if (node.holder !== holder) {
+            if (node.holder.drawNode === node) node.holder.drawNode = null
+            node.holder = holder
+            holder.drawNode = node
+        }
+        node.viewport = viewport
+        node.primaryColor = primaryColor
+        if (changed) node.invalidateDraw()
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "codeBlockViewportCull"
+    }
+}
+
+private class CodeBlockViewportCullNode(
+    var holder: CodeBlockCullHolder,
+    var viewport: ContentViewport?,
+    var primaryColor: Color,
+) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
+    override fun onAttach() {
+        holder.drawNode = this
+    }
+
+    override fun onDetach() {
+        if (holder.drawNode === this) holder.drawNode = null
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val vp = viewport ?: return
+        val layout = holder.cached ?: return
+        val topY = coordinates.positionInWindow().y
+        holder.originY = topY
+        if (layout.chunks.size <= 1) return
+        if (
+            needsProseRedrawForViewport(
+                recordedAll = holder.recordedAll,
+                recordedTop = holder.recordedTop,
+                recordedBottom = holder.recordedBottom,
+                totalHeightPx = layout.heightPx.toFloat(),
+                viewportBounds = vp.boundsInWindow(),
+                originYInWindow = topY,
+            )
+        ) {
+            invalidateDraw()
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val layout = holder.cached
+        if (layout == null) {
+            drawContent()
+            return
+        }
+        if (layout.chunks.size <= 1) {
+            holder.recordedAll = true
+            drawText(textLayoutResult = layout.layout, color = primaryColor)
+            drawContent()
+            return
+        }
+        val cullWindow = computeProseCullWindowLocalY(
+            viewportBounds = viewport?.boundsInWindow(),
+            originYInWindow = holder.originY,
+        )
+        holder.recordWindow(cullWindow, layout.heightPx.toFloat())
+        for (chunk in layout.chunks) {
+            if (!isProseOpVisible(chunk.topY, chunk.bottomY, cullWindow)) continue
+            drawText(
+                textLayoutResult = chunk.layout,
+                color = primaryColor,
+                topLeft = Offset(0f, chunk.topY),
+            )
+        }
+        drawContent()
     }
 }

@@ -260,6 +260,19 @@ export function Popover({
     }
 
     measureGeometry();
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (prefersReducedMotion) {
+      progressRef.current = target;
+      velocityRef.current = 0;
+      applyMorphFrame(target);
+      if (!openRef.current) {
+        setMounted(false);
+      }
+      return;
+    }
     applyMorphFrame(progressRef.current);
 
     let lastTime: number | null = null;

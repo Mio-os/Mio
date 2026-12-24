@@ -47,6 +47,8 @@ export interface ThemePresetDefinition {
   /** 实体色卡底部英文手写标识（与主题色彩一并构成色板签章） */
   scriptName: string;
   swatches: [string, string, string, string];
+  /** 可选声明式 7 层由深到浅色阶数据（缺省时由 `derivePaletteChromaticRamp` 自动按感知明度提取，零 `switch(id)` 硬编码）。 */
+  swatchRamp?: readonly [string, string, string, string, string, string, string];
   light: MioPalette;
   dark: MioPalette;
 }
@@ -61,6 +63,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
     label: "Claude",
     scriptName: "Claude",
     swatches: ["#C96442", "#F7E3D9", "#FAF9F5", "#6F675C"],
+    swatchRamp: ["#4A1B0B", "#7A3620", "#C96442", "#E4906E", "#FFDBCE", "#E9E6DC", "#FAF9F5"],
     light: {
       bg: "#FAF9F5",
       surface: "#FFFFFF",
@@ -111,6 +114,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
     label: "暮紫",
     scriptName: "Holst",
     swatches: ["#6D5284", "#E8CED6", "#F1EEF2", "#B39CCB"],
+    swatchRamp: ["#4A355E", "#6D5284", "#8D73A8", "#B39CCB", "#D1B6C7", "#E8CED6", "#F1EEF2"],
     light: {
       bg: "#F9F6FA",
       surface: "#FFFFFF",
@@ -161,6 +165,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
     label: "松烟绿",
     scriptName: "Pine Ink",
     swatches: ["#2E6F5E", "#D2ECE3", "#F6F9F7", "#4A6375"],
+    swatchRamp: ["#0E382C", "#1E4E41", "#2E6F5E", "#4A6375", "#84CEB8", "#D2ECE3", "#F6F9F7"],
     light: {
       bg: "#F6F9F7",
       surface: "#FFFFFF",
@@ -211,6 +216,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
     label: "墨岩",
     scriptName: "Inkstone",
     swatches: ["#22252A", "#DCE0E7", "#F8F8F9", "#565B64"],
+    swatchRamp: ["#22252A", "#3B3F47", "#565B64", "#8A8E96", "#B5B8C0", "#DCE0E7", "#F8F8F9"],
     light: {
       bg: "#F8F8F9",
       surface: "#FFFFFF",
@@ -261,6 +267,7 @@ export const THEME_PRESETS: Record<ThemePresetId, ThemePresetDefinition> = {
     label: "靛蓝",
     scriptName: "Indigo",
     swatches: ["#5E6AD2", "#E0E7FF", "#F5F7FF", "#818CF8"],
+    swatchRamp: ["#1E1B4B", "#3730A3", "#5E6AD2", "#818CF8", "#A5B4FC", "#E0E7FF", "#F5F7FF"],
     light: {
       bg: "#F5F7FF",
       surface: "#FFFFFF",

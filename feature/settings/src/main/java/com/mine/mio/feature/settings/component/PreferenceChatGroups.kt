@@ -56,6 +56,10 @@ internal fun ChatDisplayGroup(
             headlineContent = { Text(stringResource(R.string.settings_item_assistant_avatar)) },
             supportingContent = { Text(stringResource(R.string.settings_item_assistant_avatar_desc)) },
             trailingContent = { AssistantHeaderChip(current = assistantHeader, onSelect = onAssistantHeaderSelect) },
+            onClick = {
+                val entries = AssistantHeaderDisplay.entries
+                onAssistantHeaderSelect(entries[(entries.indexOf(assistantHeader) + 1) % entries.size])
+            },
         )
         preferenceSwitch(R.string.settings_item_message_bubble, R.string.settings_item_message_bubble_desc, messageBubble, onMessageBubbleToggle)
         preferenceSwitch(R.string.settings_item_datetime, R.string.settings_item_datetime_desc, dateTime, onDateTimeToggle)

@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,6 +38,7 @@ import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -55,7 +54,7 @@ internal fun AppSnackbarContent(
 ) {
     val style = snackbarSurface(type)
     val accentColor = snackbarAccentColor(type)
-    val shape = RoundedCornerShape(Dimens.snackbarCornerRadius)
+    val shape = MaterialTheme.mioShapes.shapeFor(Dimens.snackbarCornerRadius)
     var overflowed by remember(message) { mutableStateOf(false) }
     val tapModifier = if (overflowed) {
         Modifier.clickable(
@@ -72,7 +71,6 @@ internal fun AppSnackbarContent(
         modifier = modifier
             .widthIn(max = Dimens.snackbarMaxWidth)
             .surface(style, shape)
-            .clip(shape)
             .then(tapModifier),
         shape = shape,
         // Surface 只做壳；柔和浅绿/浅红毛玻璃底、描边与投影全由 Modifier.surface 装配

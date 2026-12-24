@@ -80,7 +80,11 @@ internal fun SessionViewMenu(
                 onOpenDirectory = { page = SessionViewMenuPage.Directory },
             )
             SessionViewMenuPage.Directory -> {
-                BackHandler(enabled = menu.expanded && page == SessionViewMenuPage.Directory) {
+                BackHandler(
+                    enabled = menu.expanded &&
+                        page == SessionViewMenuPage.Directory &&
+                        com.mine.mio.core.designsystem.component.LocalNavForeground.current,
+                ) {
                     page = SessionViewMenuPage.Main
                 }
                 configOwner?.let { owner ->

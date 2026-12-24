@@ -42,7 +42,8 @@ export async function runCreateWorkspace(
 ): Promise<string | null> {
   const cleanName = name.trim();
   const cleanPath = path.trim();
-  if (!client || !cleanName || !cleanPath) return "名称与目录不能为空";
+  if (!client) return "当前未连接到服务器节点";
+  if (!cleanName || !cleanPath) return "名称与目录不能为空";
   const guard = captureEpoch(ctx.getEpoch);
   try {
     const created = await client.createWorkspace(cleanName, cleanPath);
@@ -81,9 +82,10 @@ export async function runRenameWorkspace(
   client: MioBackendClient | null,
   workspaceId: string,
   name: string,
-): Promise<void> {
+): Promise<string | null> {
   const clean = name.trim();
-  if (!client || !clean) return;
+  if (!client) return "当前未连接到服务器节点";
+  if (!clean) return "工作区名称不能为空";
   const guard = captureEpoch(ctx.getEpoch);
   try {
     await client.renameWorkspace(workspaceId, clean);
@@ -92,10 +94,13 @@ export async function runRenameWorkspace(
         workspaces: s.workspaces.map((w) => (w.id === workspaceId ? { ...w, name: clean } : w)),
       }));
     });
+    return null;
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
     guard.apply(() => {
-      ctx.set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+      ctx.set({ bannerError: msg, bannerErrorRetry: null });
     });
+    return guard.isFresh() ? msg : null;
   }
 }
 
@@ -104,8 +109,8 @@ export async function runUpdateWorkspaceAvatar(
   client: MioBackendClient | null,
   workspaceId: string,
   avatar: string | null,
-): Promise<void> {
-  if (!client) return;
+): Promise<string | null> {
+  if (!client) return "当前未连接到服务器节点";
   const guard = captureEpoch(ctx.getEpoch);
   try {
     const nextAvatar = avatar ?? "";
@@ -117,13 +122,16 @@ export async function runUpdateWorkspaceAvatar(
         ),
       }));
     });
+    return null;
   } catch (err) {
+    const msg = `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}`;
     guard.apply(() => {
       ctx.set({
-        bannerError: `更新工作区头像失败：${err instanceof Error ? err.message : String(err)}`,
+        bannerError: msg,
         bannerErrorRetry: null,
       });
     });
+    return guard.isFresh() ? msg : null;
   }
 }
 
@@ -131,19 +139,19 @@ export async function runDeleteWorkspace(
   ctx: WorkspaceActionContext,
   client: MioBackendClient | null,
   workspaceId: string,
-): Promise<void> {
-  if (!client) return;
+): Promise<string | null> {
+  if (!client) return "当前未连接到服务器节点";
   const guard = captureEpoch(ctx.getEpoch);
   try {
     await client.deleteWorkspace(workspaceId);
-    if (!guard.isFresh()) return;
+    if (!guard.isFresh()) return null;
     // 同步清理该工作区的记忆空间（对齐安卓 ChatDrawerViewModel）
     await client.deleteMemoryScope({ type: "WORKSPACE", id: workspaceId }).catch((err) => {
       guard.apply(() => {
         console.warn(`[chatStore] deleteMemoryScope failed (${workspaceId}):`, err);
       });
     });
-    if (!guard.isFresh()) return;
+    if (!guard.isFresh()) return null;
     const wasActive = ctx.get().activeWorkspaceId === workspaceId;
     const remaining = ctx.get().workspaces.filter((w) => w.id !== workspaceId);
     const keepIds = new Set(remaining.map((w) => w.id));
@@ -156,15 +164,18 @@ export async function runDeleteWorkspace(
       activeWorkspaceId: nextWsId,
       ...pruneWorkspaceCaches(s, keepIds),
     }));
-    if (!wasActive) return;
+    if (!wasActive) return null;
     const scoped = filterSessionsByWorkspace(ctx.get().sessions, remaining, nextWsId);
     await ctx.get().selectSession(client, scoped[0]?.id ?? null);
     guard.apply(() => {
       void refreshWorkspaceConfig(ctx.set, client, nextWsId);
     });
+    return null;
   } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
     guard.apply(() => {
-      ctx.set({ bannerError: err instanceof Error ? err.message : String(err), bannerErrorRetry: null });
+      ctx.set({ bannerError: msg, bannerErrorRetry: null });
     });
+    return guard.isFresh() ? msg : null;
   }
 }

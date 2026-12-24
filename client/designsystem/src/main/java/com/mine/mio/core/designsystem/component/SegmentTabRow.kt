@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -97,7 +96,8 @@ fun SegmentTabRow(
     val pos = (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex)
     val direction = rememberTabDirection(pos)
     val surfaceEngine = LocalSurfaceEngine.current
-    val glassNav = surfaceEngine.isGlass
+    val glassNav = surfaceEngine.navUsesGlass
+    val chromaticLensNav = surfaceEngine.navUsesChromaticLens
     val lensLift = rememberGlassLensLift(
         currentPos = { (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex) },
         settledTarget = selected.coerceIn(0, count - 1).toFloat(),
@@ -105,36 +105,48 @@ fun SegmentTabRow(
     val pressProgress = lensLift.pressProgress
     var touchPosition by remember { mutableStateOf(Offset.Zero) }
     val onSelectTracked: (Int) -> Unit = { idx ->
-        lensLift.expectTarget(idx.toFloat())
+        if (chromaticLensNav) lensLift.expectTarget(idx.toFloat())
         onSelect(idx)
     }
-    val fallbackBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val fallbackBg = surfaceEngine.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
     val resolvedBackdrop = if (glassNav) {
         glassBackdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
     } else null
-    val tabsBackdrop = if (glassNav) rememberLayerBackdrop() else null
+    val tabsBackdrop = if (chromaticLensNav) rememberLayerBackdrop() else null
     val combinedBackdrop = if (resolvedBackdrop != null && tabsBackdrop != null) {
         rememberCombinedBackdrop(resolvedBackdrop, tabsBackdrop)
     } else null
 
+    val shapes = LocalMioStyleKit.current.shapes
+    val trackShape = shapes.shapeFor(Dimens.segmentTabCorner)
+    val thumbShape = shapes.shapeFor(Dimens.segmentTabButtonCorner)
     val trackSurfaceMod = if (resolvedBackdrop != null) {
-        Modifier
-            .liquidGlassNavBar(backdrop = resolvedBackdrop, pressProgress = { pressProgress.value })
-            .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
+        val baseGlass = Modifier.liquidGlassNavBar(
+            backdrop = resolvedBackdrop,
+            pressProgress = { if (chromaticLensNav) pressProgress.value else 0f },
+        )
+        if (chromaticLensNav) {
+            baseGlass.liquidGlassTouchGlow(
+                pressProgress = { pressProgress.value },
+                touchPosition = { touchPosition },
+            )
+        } else {
+            baseGlass
+        }
     } else if (LocalMioStyleKit.current.controlTheme.skin == ControlSkin.TactileMonolith) {
         Modifier.surface(
             surfaceEngine.surface(SurfaceSlot.ControlInset, null),
-            RoundedCornerShape(Dimens.segmentTabCorner),
+            trackShape,
         )
     } else {
         val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
             .copy(elevation = Dimens.segmentTabElevation)
-        Modifier.surface(barStyle, RoundedCornerShape(Dimens.segmentTabCorner))
+        Modifier.surface(barStyle, trackShape)
     }
 
     // Initial 立即鼓起水滴，Final 在子项 clickable 写完 expectTarget 后再触发释放，确保滑到位才落平；
     // finally 兜底保证手势协程被外部取消时绝不遗留 holding = true。
-    val touchTrackMod = if (glassNav) {
+    val touchTrackMod = if (chromaticLensNav) {
         Modifier.pointerInput(lensLift) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -230,7 +242,7 @@ fun SegmentTabRow(
                         },
                     ),
             ) {
-                if (!glassNav) {
+                if (!chromaticLensNav) {
                     Box(
                         modifier = Modifier
                             .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
@@ -238,7 +250,7 @@ fun SegmentTabRow(
                             .height(Dimens.segmentTabHeight)
                             .surface(
                                 surfaceEngine.surface(SurfaceSlot.ControlRaised, null),
-                                RoundedCornerShape(Dimens.segmentTabButtonCorner),
+                                thumbShape,
                             ),
                     )
                 }

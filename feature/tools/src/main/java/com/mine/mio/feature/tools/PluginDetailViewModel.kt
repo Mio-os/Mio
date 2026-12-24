@@ -26,11 +26,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,6 +53,10 @@ class PluginDetailViewModel(
     private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
 
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
+
     val plugins: StateFlow<List<InstalledPlugin>> = pluginManager.plugins
 
     val runtimeStatuses: StateFlow<Map<String, PluginRuntimeStatus>> =
@@ -57,6 +64,14 @@ class PluginDetailViewModel(
 
     val daemonState: StateFlow<DaemonState> =
         keepAliveControl?.daemonState ?: MutableStateFlow(DaemonState())
+
+    val isLocalAndroidNode: StateFlow<Boolean> = serverNodes?.activeState
+        ?.map { it.activeNodeId == com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID }
+        ?.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            serverNodes.activeState.value.activeNodeId == com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID,
+        ) ?: MutableStateFlow(true)
 
     private val _overrides = MutableStateFlow<Map<String, String>>(emptyMap())
     val overrides: StateFlow<Map<String, String>> = _overrides.asStateFlow()
@@ -81,8 +96,10 @@ class PluginDetailViewModel(
 
     init {
         viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 val stored = descriptionRepo.overrides.first()
+                if (!isBoundNodeActive()) return@launch
                 _overrides.update { stored + it }
             } catch (e: CancellationException) {
                 throw e
@@ -98,6 +115,7 @@ class PluginDetailViewModel(
                         emit(emptyList())
                     }
                     .collect { list ->
+                        if (!isBoundNodeActive()) return@collect
                         _assistants.value = list.map { PluginPickerOption(it.id, it.name.ifBlank { it.id }) }
                     }
             }
@@ -110,6 +128,7 @@ class PluginDetailViewModel(
                         emit(emptyList())
                     }
                     .collect { list ->
+                        if (!isBoundNodeActive()) return@collect
                         _sessions.value = list.map { PluginPickerOption(it.id, it.title.ifBlank { it.id }) }
                     }
             }
@@ -118,11 +137,15 @@ class PluginDetailViewModel(
     }
 
     fun loadConfig(pluginId: String) {
+        if (!isBoundNodeActive()) return
         loadConfigJob?.cancel()
         _configValues.value = emptyMap()
         loadConfigJob = viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
-                _configValues.value = withContext(io) { pluginManager.configValues(pluginId) }
+                val loaded = withContext(io) { pluginManager.configValues(pluginId) }
+                if (!isBoundNodeActive()) return@launch
+                _configValues.value = loaded
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -148,13 +171,15 @@ class PluginDetailViewModel(
         saveJobs.remove(toolName)?.cancel()
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(300)
-            try {
-                descriptionRepo.setOverride(toolName, text)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "保存插件工具描述失败: tool=$toolName", e)
-                notifyError(e, "保存工具描述失败")
+            if (isBoundNodeActive()) {
+                try {
+                    descriptionRepo.setOverride(toolName, text)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "保存插件工具描述失败: tool=$toolName", e)
+                    notifyError(e, "保存工具描述失败")
+                }
             }
             if (saveJobs[toolName] === coroutineContext[Job]) {
                 if (pendingDescriptions[toolName] == text) pendingDescriptions.remove(toolName)
@@ -174,13 +199,15 @@ class PluginDetailViewModel(
         settingSaveJobs.remove(mapKey)?.cancel()
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             if (!immediate) delay(300)
-            try {
-                withContext(io) { pluginManager.setConfigValue(pluginId, key, value) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "保存插件配置项失败: pluginId=$pluginId, key=$key", e)
-                notifyError(e, "保存插件配置失败")
+            if (isBoundNodeActive()) {
+                try {
+                    withContext(io) { pluginManager.setConfigValue(pluginId, key, value) }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "保存插件配置项失败: pluginId=$pluginId, key=$key", e)
+                    notifyError(e, "保存插件配置失败")
+                }
             }
             if (settingSaveJobs[mapKey] === coroutineContext[Job]) {
                 if (pendingSettings[mapKey] == value) pendingSettings.remove(mapKey)
@@ -192,7 +219,9 @@ class PluginDetailViewModel(
     }
 
     fun setEnabled(id: String, enabled: Boolean) {
+        if (!isBoundNodeActive()) return
         viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 withContext(io) { pluginManager.setEnabled(id, enabled) }
             } catch (e: CancellationException) {
@@ -205,7 +234,9 @@ class PluginDetailViewModel(
     }
 
     fun setUiEnabled(id: String, enabled: Boolean) {
+        if (!isBoundNodeActive()) return
         viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 withContext(io) { pluginManager.setUiEnabled(id, enabled) }
             } catch (e: CancellationException) {
@@ -226,9 +257,10 @@ class PluginDetailViewModel(
         saveJobs.clear()
         settingSaveJobs.values.forEach { it.cancel() }
         settingSaveJobs.clear()
-        if (descriptions.isNotEmpty() || settings.isNotEmpty()) {
+        if ((descriptions.isNotEmpty() || settings.isNotEmpty()) && isBoundNodeActive()) {
             CoroutineScope(SupervisorJob() + io).launch {
                 descriptions.forEach { (toolName, description) ->
+                    if (!isBoundNodeActive()) return@launch
                     try {
                         descriptionRepo.setOverride(toolName, description)
                     } catch (e: CancellationException) {
@@ -238,6 +270,7 @@ class PluginDetailViewModel(
                     }
                 }
                 settings.forEach { (pair, value) ->
+                    if (!isBoundNodeActive()) return@launch
                     val (pluginId, key) = pair
                     try {
                         pluginManager.setConfigValue(pluginId, key, value)
@@ -253,6 +286,7 @@ class PluginDetailViewModel(
     }
 
     private fun notifyError(error: Throwable, fallback: String) {
+        if (!isBoundNodeActive()) return
         val detail = error.message?.trim().orEmpty()
         _events.tryEmit(AppSnackbarNotice(detail.ifEmpty { fallback }, AppSnackbarType.Error))
     }

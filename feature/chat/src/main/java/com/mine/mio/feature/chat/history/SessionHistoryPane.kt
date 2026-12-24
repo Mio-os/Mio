@@ -190,7 +190,7 @@ internal fun TraceList(
     val tolerance = with(LocalDensity.current) { Dimens.spacingXl.roundToPx() }
     var following by remember(list, focused) { mutableStateOf(!focused) }
     var previousFirstKey by remember(list) { mutableStateOf(visible.first().key) }
-    LaunchedEffect(list, tolerance) {
+    LaunchedEffect(list, focused, tolerance) {
         snapshotFlow { list.isScrollInProgress to list.isNearBottom(tolerance) }
             .collect { (moving, nearEnd) -> if (moving) following = nearEnd }
     }
@@ -202,7 +202,7 @@ internal fun TraceList(
             if (anchor > 0) list.scrollToItem(anchor + headerCount)
         }
     }
-    LaunchedEffect(visible.last().key) {
+    LaunchedEffect(following, visible.last().key) {
         if (following && !list.isScrollInProgress) {
             list.scrollToItem((totalCount - 1).coerceAtLeast(0), traceTailOffset)
             list.scrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)

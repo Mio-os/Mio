@@ -1,4 +1,5 @@
-import { AppIcons, EntityCard, IconButton, Surface } from "@/designsystem";
+import { AppIcons, Badge, EntityCard, IconButton, Surface } from "@/designsystem";
+import { useClientScope } from "@/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChatMessage, ModelInfo, SessionPermission } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatServerEvents";
@@ -90,6 +91,7 @@ export function LegacyObserverV1View({
   visible = true,
 }: ObserverViewCommonProps) {
   const client = useNodeStore((s) => s.client);
+  const clientScope = useClientScope(client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const storedTelemetry = useObserverStore((s) =>
     sessionId ? s.bySession[sessionId] : undefined,
@@ -113,9 +115,19 @@ export function LegacyObserverV1View({
   const [refreshing, setRefreshing] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  useEffect(() => {
+    clientScope.invalidateChannel("refresh");
+    setRefreshing(false);
+    return () => {
+      clientScope.invalidateChannel("refresh");
+    };
+  }, [client, activeNodeId, sessionId, clientScope]);
+
   const refreshContext = useCallback(
     async (force = false) => {
       if (!client || !sessionId) return;
+      const run = force ? clientScope.beginChannel("refresh") : null;
+      if (force && !run) return;
       if (force) setRefreshing(true);
       try {
         const res = await ensureSessionInsights(client, activeNodeId, sessionId, {
@@ -123,6 +135,7 @@ export function LegacyObserverV1View({
           force,
         });
         if (
+          (run && !run.isCurrent()) ||
           useNodeStore.getState().activeNodeId !== activeNodeId ||
           useChatStore.getState().activeSessionId !== sessionId
         ) {
@@ -130,10 +143,10 @@ export function LegacyObserverV1View({
         }
         hydrateHistorical(sessionId, messages, res.logs, res.subagents, res.jobs, permissionMode);
       } finally {
-        if (force) setRefreshing(false);
+        if (run) run.apply(() => setRefreshing(false));
       }
     },
-    [client, activeNodeId, sessionId, messages, permissionMode, hydrateHistorical, ensureSessionInsights],
+    [client, clientScope, activeNodeId, sessionId, messages, permissionMode, hydrateHistorical, ensureSessionInsights],
   );
 
   useEffect(() => {
@@ -156,9 +169,9 @@ export function LegacyObserverV1View({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="text-mio-md font-semibold text-[var(--mio-text)]">运行实况（兼容投影）</span>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 text-mio-sm text-[var(--mio-text-muted)]">
+            <Badge tone="neutral" size="sm" className="px-3 py-1 text-mio-sm">
               {phaseLabel}
-            </span>
+            </Badge>
             {activeModel && (
               <Surface as="span" slot="pill" className="rounded-full px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                 {activeModel.name}

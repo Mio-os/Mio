@@ -226,7 +226,7 @@ private fun DetailFlatCard(
     dangerLabels: Set<String> = emptySet(),
 ) {
     if (rows.isEmpty()) return
-    val shape = RoundedCornerShape(DetailCardCorner)
+    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(DetailCardCorner)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -288,7 +288,7 @@ internal fun TraceSnapshotTabBody(
 private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> Unit) {
     if (rawEvents.isNullOrEmpty()) return
     val expanded = remember(rawEvents) { mutableStateMapOf<String, Boolean>() }
-    val shape = RoundedCornerShape(DetailCardCorner)
+    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(DetailCardCorner)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
         Text(
             text = "原始事件 JSON",
@@ -299,9 +299,9 @@ private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> U
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(shape)
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-                .border(DetailCardBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape),
+                .border(DetailCardBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+                .clip(shape),
         ) {
             rawEvents.forEachIndexed { index, raw ->
                 val isOpen = expanded[raw.key] == true

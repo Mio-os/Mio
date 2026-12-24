@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { PendingQuestionInfo, ToolApprovalInfo } from "@/api/types";
-import { AppIcons, Button, ChoiceChip, Surface, TextInput } from "@/designsystem";
+import { AppIcons, Badge, Button, ChoiceChip, Surface, TextInput } from "@/designsystem";
 
 const LEGACY_BOILERPLATE_WARNING = "此操作将修改工作区或执行宿主机命令，请确认后放行。";
 const MAX_COLLAPSED_LINES = 3;
@@ -144,11 +144,12 @@ export function ChatInteractionDock({
 
     async function decide(allow: boolean, pattern?: string | null) {
       if (busy) return;
-      setBusyId(headApproval.id);
+      const targetId = headApproval.id;
+      setBusyId(targetId);
       try {
-        await onResolveApproval(headApproval.id, allow, pattern);
+        await onResolveApproval(targetId, allow, pattern);
       } finally {
-        setBusyId(null);
+        setBusyId((cur) => (cur === targetId ? null : cur));
       }
     }
 
@@ -159,7 +160,7 @@ export function ChatInteractionDock({
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
               <AppIcons.Terminal className="h-4 w-4" />
             </span>
-            <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
+            <span className="shrink-0 text-mio-base font-semibold text-[var(--mio-text)]">
               {resolveApprovalTitle(headApproval.toolName)}
             </span>
             {activeSessionId && headApproval.sessionId && headApproval.sessionId !== activeSessionId && (
@@ -167,9 +168,9 @@ export function ChatInteractionDock({
                 来自子代理 · {subagentTitleMap[headApproval.sessionId] || headApproval.sessionId.slice(0, 8)}
               </span>
             )}
-            <span className="truncate rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+            <Badge tone="neutral" size="sm" mono className="truncate">
               {headApproval.toolName}
-            </span>
+            </Badge>
           </div>
           {approvals.length > 1 && (
             <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
@@ -207,14 +208,14 @@ export function ChatInteractionDock({
         )}
 
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={busy}
             onClick={() => void decide(false, null)}
-            className="mio-tactile inline-flex h-8 cursor-pointer items-center rounded-full border border-[var(--mio-border)] px-3.5 text-mio-sm font-medium text-[var(--mio-text)] hover:border-[var(--mio-danger)]/50 hover:text-[var(--mio-danger)] disabled:opacity-45"
+            className="hover:border-[var(--mio-danger)]/50 hover:text-[var(--mio-danger)]"
           >
             拒绝
-          </button>
+          </Button>
           {remember?.pattern && (
             <Button
               disabled={busy}
@@ -247,11 +248,12 @@ export function ChatInteractionDock({
     async function submitAnswer(text: string) {
       const cleaned = text.trim();
       if (!cleaned || busy || !headQuestion) return;
-      setBusyId(headQuestion.id);
+      const targetId = headQuestion.id;
+      setBusyId(targetId);
       try {
-        await onAnswerQuestion(headQuestion.id, cleaned);
+        await onAnswerQuestion(targetId, cleaned);
       } finally {
-        setBusyId(null);
+        setBusyId((cur) => (cur === targetId ? null : cur));
       }
     }
 

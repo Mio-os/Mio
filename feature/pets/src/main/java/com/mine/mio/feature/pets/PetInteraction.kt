@@ -21,6 +21,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -41,7 +42,9 @@ internal class PetInteraction(
     private val tasks: PetTasks,
     profiles: VoiceProfilesRepository,
     speech: SpeechService,
+    private val activeNodeId: StateFlow<String> = MutableStateFlow(com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID),
 ) {
+    private var currentNodeId: String = activeNodeId.value
     private val scope = configuration.scope
     private val controls = MutableStateFlow(PetsControls())
     private val catalog = configuration.catalog
@@ -130,6 +133,17 @@ internal class PetInteraction(
                 }
             }
         }
+        scope.launch {
+            activeNodeId.collect { nextNodeId ->
+                if (nextNodeId == currentNodeId) return@collect
+                currentNodeId = nextNodeId
+                cancelRecording()
+                resetPlayback()
+                recordedReplies.clear()
+                processSessions.clear()
+                controls.value = PetsControls()
+            }
+        }
     }
 
     internal fun onDraft(text: String) {
@@ -153,28 +167,32 @@ internal class PetInteraction(
     private fun sendTask(binding: PetBinding, text: String, consumeDraft: Boolean, onSent: () -> Unit) {
         val assistant = catalog.value.assistant ?: return
         if (controls.value.sending || voice.state.value.isBusy || recordingLimit?.isActive == true || text.isBlank()) return
+        val nodeAtSend = activeNodeId.value
         controls.update { it.copy(sending = true, error = null, submitted = null) }
         scope.launch {
             try {
                 val target = processSessions.resolve(binding, sessions::getById)
+                if (activeNodeId.value != nodeAtSend) return@launch
                 when (val sent = tasks.send(target, assistant, text)) {
                     is SendChatResult.Accepted -> {
-                        onAccepted(binding, text.takeIf { consumeDraft }, sent)
-                        onSent()
+                        if (activeNodeId.value == nodeAtSend) {
+                            onAccepted(nodeAtSend, binding, text.takeIf { consumeDraft }, sent)
+                            onSent()
+                        }
                     }
-                    is SendChatResult.Rejected -> onError(sent.message)
+                    is SendChatResult.Rejected -> if (activeNodeId.value == nodeAtSend) onError(sent.message)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                showFailure("任务发送失败", e)
+                if (activeNodeId.value == nodeAtSend) showFailure("任务发送失败", e)
             } finally {
                 controls.update { it.copy(sending = false) }
             }
         }
     }
 
-    private fun onAccepted(binding: PetBinding, draft: String?, sent: SendChatResult.Accepted) {
+    private fun onAccepted(nodeAtSend: String, binding: PetBinding, draft: String?, sent: SendChatResult.Accepted) {
         processSessions.accepted(binding, sent.sessionId)
         controls.update {
             it.copy(
@@ -182,13 +200,13 @@ internal class PetInteraction(
                 submitted = PetSubmission(binding, sent.runId, sent.queued),
             )
         }
-        scope.launch { onTerminal(sent.runId, binding, sent.sessionId) }
+        scope.launch { onTerminal(nodeAtSend, sent.runId, binding, sent.sessionId) }
     }
 
-    private suspend fun onTerminal(runId: String, binding: PetBinding, sessionId: String) {
+    private suspend fun onTerminal(nodeAtSend: String, runId: String, binding: PetBinding, sessionId: String) {
         try {
             val run = tasks.await(runId) ?: return
-            if (!isCurrent(binding, sessionId)) return
+            if (activeNodeId.value != nodeAtSend || !isCurrent(binding, sessionId)) return
             controls.update { it.copy(unread = binding) }
             if (run.state != AgentRunView.State.COMPLETED) {
                 val reason = run.failureCode?.takeIf(String::isNotBlank)?.let(::petFailureLabel) ?: "任务未完成"
@@ -196,7 +214,7 @@ internal class PetInteraction(
                 return
             }
             val reply = run.resultMessageId?.let { tasks.reply(it) }
-            if (!isCurrent(binding, sessionId)) return
+            if (activeNodeId.value != nodeAtSend || !isCurrent(binding, sessionId)) return
             val preview = reply?.text?.trim()?.replace(Regex("\\s+"), " ")?.take(MaxOutcomePreviewChars)
             _outcomes.tryEmit(PetOutcomeNotice(runId, success = true, summary = preview))
 

@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -127,7 +127,7 @@ private fun PetStageControl(
         val engine = LocalSurfaceEngine.current
         val shapes = LocalMioStyleKit.current.shapes
         Box(
-            modifier = Modifier.height(petBubbleSlotHeight),
+            modifier = Modifier.heightIn(min = petBubbleSlotHeight),
             contentAlignment = Alignment.BottomCenter,
         ) {
             if (!previewLine.isNullOrBlank()) {

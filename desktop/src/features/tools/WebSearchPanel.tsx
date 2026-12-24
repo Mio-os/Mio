@@ -58,6 +58,8 @@ export function WebSearchPanel({
   const scope = useClientScope(client);
 
   const startCreate = useCallback(() => {
+    scope.invalidateChannel("test");
+    setTestBusy(false);
     const id = `ws-${Date.now()}`;
     setDraft({
       creating: true,
@@ -74,12 +76,14 @@ export function WebSearchPanel({
     setTestResult(null);
     setNotice(null);
     setError(null);
-  }, []);
+  }, [scope]);
 
   async function reload(preferId?: string | null, preserveUi = false) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const settings = await run.client.getWebSearchSettings();
+    const res = await run.awaitCurrent(run.client.getWebSearchSettings());
+    if (!res.ok) return;
+    const settings = res.value;
     run.apply(() => {
       const list = settings.services ?? [];
       setServices(list);
@@ -273,6 +277,8 @@ export function WebSearchPanel({
       onChangeDetailTab={setDetailTab}
       onChangeDraft={setDraft}
       onEngineSwitched={() => {
+        scope.invalidateChannel("test");
+        setTestBusy(false);
         setError(null);
         setNotice(null);
         setTestResult(null);
@@ -309,6 +315,8 @@ export function WebSearchPanel({
                     size="sm"
                     variant="secondary"
                     onClick={() => {
+                      scope.invalidateChannel("test");
+                      setTestBusy(false);
                       setDraft({ creating: false, service: normalizeService(svc) });
                       setTestResult(null);
                       setNotice(null);
@@ -366,6 +374,8 @@ export function WebSearchPanel({
                 active={draft?.service.id === svc.id}
                 dimmed={!svc.enabled}
                 onClick={() => {
+                  scope.invalidateChannel("test");
+                  setTestBusy(false);
                   setDraft({ creating: false, service: normalizeService(svc) });
                   setTestResult(null);
                   setNotice(null);

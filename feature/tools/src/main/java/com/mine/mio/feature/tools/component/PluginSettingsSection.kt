@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +32,7 @@ import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.plugin.PluginSettingSpec
@@ -80,7 +80,7 @@ private fun PluginTextSettingsCard(
     values: Map<String, String>,
     onSettingChange: (String, String, Boolean) -> Unit,
 ) {
-    val shape = RoundedCornerShape(Dimens.cardGroupCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupOuterCorner)
     Surface(
         shape = shape,
         color = Color.Transparent,

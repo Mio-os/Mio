@@ -22,7 +22,7 @@ interface ProviderModelsTabProps {
   onClosePicker: () => void;
   onFetchRemote: () => void;
   onToggleRemote: (rm: ModelInfo) => void;
-  onAddModel: (wireId: string, name: string, type: ModelType) => Promise<void>;
+  onAddModel: (wireId: string, name: string, type: ModelType) => Promise<boolean | void>;
   onEditModel: (model: ModelInfo) => void;
   onDeleteModel: (modelId: string) => void;
 }
@@ -61,9 +61,11 @@ export function ProviderModelsTab({
 
   async function handleManualAdd() {
     if (!newWireId.trim()) return;
-    await onAddModel(newWireId.trim(), newModelName.trim(), newModelType);
-    setNewWireId("");
-    setNewModelName("");
+    const ok = await onAddModel(newWireId.trim(), newModelName.trim(), newModelType);
+    if (ok !== false) {
+      setNewWireId("");
+      setNewModelName("");
+    }
   }
 
   return (

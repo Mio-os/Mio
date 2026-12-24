@@ -1,13 +1,16 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { strToU8, zipSync } from "fflate";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { MioBackendClient } from "@/api/mioClient";
 import { PetBehaviorEngine } from "@/features/pets/core/petBehaviorEngine";
 import { BUILTIN_PACK_ID, parseMioPetManifest } from "@/features/pets/core/petPackSpec";
 import { parsePetPackZipBuffer } from "@/features/pets/core/petPackStorage";
 import { computePetPopupPlacement } from "@/features/pets/PetQuickPanels";
 import { PetsPage } from "@/features/pets/PetsPage";
+import { usePetAgentRuntime } from "@/features/pets/usePetAgentRuntime";
 import { useChatStore } from "@/store/chatStore";
+import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 
 describe("批次4：桌宠动画包解析、物理引擎与防越界布局真数据测试", () => {
@@ -221,7 +224,7 @@ describe("批次4：PetsPage 浏览器禁用假开关、防误删与独立窗关
     await user.click(screen.getByRole("tab", { name: /动画包/ }));
     expect(screen.getByText("内置")).toBeInTheDocument();
     expect(screen.getByText("Codex 精灵图")).toBeInTheDocument();
-    const customRow = screen.getByText("自定义猫猫").closest('[role="button"]');
+    const customRow = screen.getByText("自定义猫猫").closest("button, [role='button']");
     expect(customRow).not.toBeNull();
     expect(customRow?.className).not.toContain("mio-tactile");
     await user.click(customRow!);
@@ -245,5 +248,107 @@ describe("批次4：PetsPage 浏览器禁用假开关、防误删与独立窗关
     usePetStore.getState().handleOverlayClosedByUser();
     expect(usePetStore.getState().desktopOverlayEnabled).toBe(false);
     expect(usePetStore.getState().running).toBe(false);
+  });
+
+  it("usePetAgentRuntime 切会话/切节点不误触发假 done 信号，且自动语音播报严格受 voice 节点能力门控", () => {
+    const listVoiceProfiles = vi.fn().mockResolvedValue([]);
+    const mockClient = { listVoiceProfiles } as unknown as MioBackendClient;
+
+    useNodeStore.setState({
+      activeNodeId: "node-a",
+      client: mockClient,
+      serverInfo: { version: "1.0.0", os: "linux", arch: "x86_64", capabilities: ["chat"] },
+    });
+    usePetStore.setState({
+      running: true,
+      bindKind: "active",
+      bindId: "",
+      ttsAutoRead: true,
+    });
+    useChatStore.setState({
+      sessions: [
+        { id: "s-run", title: "生成中会话", assistantId: "a1", updatedAt: 1, pinned: false },
+        { id: "s-idle", title: "空闲历史会话", assistantId: "a1", updatedAt: 2, pinned: false },
+      ],
+      activeSessionId: "s-run",
+      generatingSessions: { "s-run": true },
+      messages: [],
+      bannerError: null,
+    });
+
+    const { result } = renderHook(() => usePetAgentRuntime());
+    expect(result.current.signal.mood).toBe("thinking");
+
+    // 1. 从生成中的 s-run 切到空闲的 s-idle：必须回到 idle，绝不把 s-idle 历史消息当成新完成的 done 播报
+    act(() => {
+      useChatStore.setState({
+        activeSessionId: "s-idle",
+        messages: [
+          {
+            id: "m-old",
+            role: "Assistant",
+            parts: [{ type: "text", content: "这是一条旧会话历史回复" }],
+            createdAt: 1,
+          },
+        ],
+      });
+    });
+    expect(result.current.signal.mood).toBe("idle");
+    expect(listVoiceProfiles).not.toHaveBeenCalled();
+
+    // 2. 在无 voice 能力的节点上真实完成 s-run：显示 done 气泡，但绝不越权请求 listVoiceProfiles
+    act(() => {
+      useChatStore.setState({
+        activeSessionId: "s-run",
+        generatingSessions: { "s-run": true },
+        messages: [],
+      });
+    });
+    expect(result.current.signal.mood).toBe("thinking");
+    act(() => {
+      useChatStore.setState({
+        generatingSessions: {},
+        messages: [
+          {
+            id: "m-done",
+            role: "Assistant",
+            parts: [{ type: "text", content: "本轮任务真实完成" }],
+            createdAt: 2,
+          },
+        ],
+      });
+    });
+    expect(result.current.signal.mood).toBe("done");
+    expect(listVoiceProfiles).not.toHaveBeenCalled();
+
+    // 3. 切到具备 voice 能力的节点后完成新一轮生成：正常触发自动 TTS
+    act(() => {
+      useNodeStore.setState({
+        activeNodeId: "node-b",
+        client: mockClient,
+        serverInfo: { version: "1.0.0", os: "linux", arch: "x86_64", capabilities: ["chat", "voice"] },
+      });
+      useChatStore.setState({
+        activeSessionId: "s-run",
+        generatingSessions: { "s-run": true },
+        messages: [],
+      });
+    });
+    expect(result.current.signal.mood).toBe("thinking");
+    act(() => {
+      useChatStore.setState({
+        generatingSessions: {},
+        messages: [
+          {
+            id: "m-done-voice",
+            role: "Assistant",
+            parts: [{ type: "text", content: "带语音节点任务完成" }],
+            createdAt: 3,
+          },
+        ],
+      });
+    });
+    expect(result.current.signal.mood).toBe("done");
+    expect(listVoiceProfiles).toHaveBeenCalledTimes(1);
   });
 });

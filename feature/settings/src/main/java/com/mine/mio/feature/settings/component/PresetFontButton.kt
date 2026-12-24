@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -38,13 +37,14 @@ import com.mine.mio.core.designsystem.theme.PresetFontGroup
 import com.mine.mio.core.designsystem.theme.PresetFontGroups
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 // 预设字体按钮尺寸
 private val PresetFontBoxWidth = 88.dp
 private val PresetFontBoxHeight = 52.dp
-private val PresetFontBoxShape = RoundedCornerShape(12.dp)
+private val PresetFontBoxCorner = 12.dp
 private val PresetFontCheckSize = 16.dp
 private val PresetFontCheckIconSize = 12.dp
 
@@ -56,11 +56,12 @@ internal fun PresetFontButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val boxShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(PresetFontBoxCorner)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         modifier = modifier
-            .clip(PresetButtonShape)
+            .clip(MaterialTheme.mioShapes.shapeFor(PresetButtonCorner))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = LocalIndication.current,
@@ -72,13 +73,13 @@ internal fun PresetFontButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = PresetFontBoxWidth, height = PresetFontBoxHeight)
-                .clip(PresetFontBoxShape)
-                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), PresetFontBoxShape)
+                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), boxShape)
                 .border(
                     width = MaterialTheme.mioBorders.strong,
                     color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = PresetFontBoxShape,
-                ),
+                    shape = boxShape,
+                )
+                .clip(boxShape),
         ) {
             Text(
                 text = "你好,Mine",

@@ -71,7 +71,9 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
   async function reload(preferId?: string | null, preserveDirty = false) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const list = await run.client.listVoiceProfiles();
+    const res = await run.awaitCurrent(run.client.listVoiceProfiles());
+    if (!res.ok) return;
+    const list = res.value;
     run.apply(() => {
       const curDraft = draftRef.current;
       const prevSaved = curDraft

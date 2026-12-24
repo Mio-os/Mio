@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ClientActivityStats
@@ -62,7 +62,7 @@ internal fun HomeAppInfoCard(
     remoteOsName: String,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(appCardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(appCardCorner)
     val displayDays = maxOf(clientActivity.activeDays, nodeProfile.activeDays, if (clientActivity.launchCount > 0L) 1 else 0)
     val daysSub = if (isRemoteNode && nodeProfile.activeDays > 0) {
         stringResource(R.string.home_app_node_days, nodeProfile.activeDays)
@@ -169,7 +169,7 @@ private fun AppInfoTile(
     sub: String?,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(appTileCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(appTileCorner)
     Column(
         modifier = modifier
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape)

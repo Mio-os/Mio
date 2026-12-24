@@ -100,8 +100,9 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
   async function reload(preferId?: string | null, preserveDirty = false) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const data = await run.client.listImageProfiles();
-    if (!run.isCurrent()) return;
+    const res = await run.awaitCurrent(run.client.listImageProfiles());
+    if (!res.ok) return;
+    const data = res.value;
     const curDraft = draftRef.current;
     const curSaved = curDraft && listRef.current.some((x) => x.id === curDraft.profile.id);
     const isDirty = Boolean(
@@ -171,13 +172,14 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
       setError(null);
       setNotice(null);
       setComfyGraphJson("{}");
+      const defaultSpec = getImageProtocolSpec("OPENAI_IMAGES");
       setDraft({
         profile: {
           id: `img-${Date.now()}`,
           name: "",
-          baseUrl: "https://api.openai.com/v1",
+          baseUrl: defaultSpec.defaultBaseUrl,
           wireId: "",
-          aspectRatio: "1:1",
+          aspectRatio: defaultSpec.ratios[0] ?? "1:1",
           protocol: "OPENAI_IMAGES",
           path: "",
         },
@@ -327,13 +329,18 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                     disabled={isSaved}
                     onChange={(e) => {
                       const nextProto = e.target.value as AdvancedImageProtocol;
+                      const prevMeta = getImageProtocolSpec(draft.profile.protocol);
                       const meta = getImageProtocolSpec(nextProto);
+                      const curBase = draft.profile.baseUrl.trim();
                       setDraft({
                         ...draft,
                         profile: {
                           ...draft.profile,
                           protocol: nextProto,
-                          baseUrl: draft.profile.baseUrl.trim() || meta.defaultBaseUrl,
+                          baseUrl:
+                            !curBase || curBase === prevMeta.defaultBaseUrl
+                              ? meta.defaultBaseUrl
+                              : draft.profile.baseUrl,
                           aspectRatio: meta.ratios.includes(draft.profile.aspectRatio)
                             ? draft.profile.aspectRatio
                             : meta.ratios[0],

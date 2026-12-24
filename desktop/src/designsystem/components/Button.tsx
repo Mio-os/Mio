@@ -12,15 +12,15 @@ const VARIANT_CLS: Record<ButtonVariant, string> = {
 };
 
 const SIZE_HEIGHT_CLS: Record<ButtonSize, string> = {
-  xs: "h-6",
-  sm: "h-7",
-  md: "h-8",
+  xs: "h-mio-control-xs",
+  sm: "h-mio-control-sm",
+  md: "h-mio-control-md",
 };
 
 const SIZE_PAD_CLS: Record<ButtonSize, string> = {
-  xs: "px-2",
-  sm: "px-2.5",
-  md: "px-3.5",
+  xs: "px-mio-md",
+  sm: "px-mio-compact",
+  md: "px-mio-base",
 };
 
 const SIZE_TEXT_CLS: Record<ButtonSize, string> = {
@@ -41,6 +41,9 @@ const HAS_HEIGHT_CLS_RE = /(?:^|\s)(?:h|size)-[^\s]+/;
 const HAS_PAD_X_CLS_RE = /(?:^|\s)(?:p|px)-[^\s]+/;
 const HAS_TEXT_SIZE_CLS_RE =
   /(?:^|\s)text-(?:mio-(?:2xs|xs|sm|base|md|lg|xl|2xl)|xs|sm|base|lg|xl|2xl|\[length:)/;
+const HAS_JUSTIFY_CLS_RE =
+  /(?:^|\s)justify-(?:start|end|center|between|around|evenly|stretch|normal)(?:\s|$)/;
+const HAS_GAP_CLS_RE = /(?:^|\s)gap(?:-[xy])?-[^\s]+/;
 
 function buildButtonClass(
   variant: ButtonVariant,
@@ -57,8 +60,12 @@ function buildButtonClass(
   const heightCls = HAS_HEIGHT_CLS_RE.test(className) ? "" : SIZE_HEIGHT_CLS[size];
   const padCls = HAS_PAD_X_CLS_RE.test(className) ? "" : SIZE_PAD_CLS[size];
   const textCls = HAS_TEXT_SIZE_CLS_RE.test(className) ? "" : SIZE_TEXT_CLS[size];
+  const justifyCls = HAS_JUSTIFY_CLS_RE.test(className) ? "" : "justify-center";
+  const gapCls = HAS_GAP_CLS_RE.test(className) ? "" : "gap-1.5";
   return [
-    "mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap font-medium disabled:cursor-default disabled:opacity-45",
+    "mio-tactile inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium disabled:cursor-default disabled:opacity-45",
+    justifyCls,
+    gapCls,
     VARIANT_CLS[variant],
     heightCls,
     padCls,

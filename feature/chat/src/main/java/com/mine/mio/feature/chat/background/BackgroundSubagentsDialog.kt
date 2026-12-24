@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,7 +29,9 @@ import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioControls
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 
 // 子代理列表：侧边栏行式——单行「会话名（左） + 运行中小圆点（右）」，点行进子代理会话页。
 // 长按只留「删除」（先弹确认）：严格只展示当前会话的直属子代理（含本会话派生的自动化子代理）。
@@ -69,14 +72,19 @@ internal fun BackgroundSubagentsDialog(
     }
 
     // 无焦点弹窗收不到返回键：确认在场时返回 = 先关确认
-    androidx.activity.compose.BackHandler(enabled = deleteTarget != null) { deleteTarget = null }
+    androidx.activity.compose.BackHandler(
+        enabled = deleteTarget != null && com.mine.mio.core.designsystem.component.LocalNavForeground.current,
+    ) { deleteTarget = null }
 
     // 删除确认（删子会话连带消息与附属数据，两级：长按菜单 → 确认弹窗）；
     // 壳 = FocuslessScrimDialog：宿主弹窗已无焦点，确认同口径（键盘/焦点链全程不断）
     deleteTarget?.let { target ->
         FocuslessScrimDialog(onDismiss = { deleteTarget = null }) {
             AppDialogSurface(
-                modifier = Modifier.widthIn(min = Dimens.dialogMinWidth, max = MaterialTheme.mioControls.dialogMaxWidthLg),
+                modifier = Modifier
+                    .padding(horizontal = Dimens.pageSideInset)
+                    .widthIn(min = Dimens.dialogMinWidth, max = MaterialTheme.mioControls.dialogMaxWidthSm)
+                    .fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(MaterialTheme.mioSpacing.xxl)) {
                     Text(
@@ -132,6 +140,8 @@ private fun SubagentRow(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = onMenuDismiss,
+            shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
+            containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
             // 不抢焦点：宿主弹窗已无焦点，行菜单同口径（键盘/焦点链全程不断）；外点/返回归 AppPopover
             properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {

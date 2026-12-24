@@ -14,12 +14,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,17 +30,18 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioPageChrome
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.rememberLiquidGlassColors
-import com.mine.mio.core.designsystem.theme.style.rememberMonolithColors
-import com.mine.mio.core.designsystem.theme.style.solidColor
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.feature.settings.R
 
 private val StyleCardPadding = 12.dp
@@ -67,7 +68,6 @@ private val WireframeEtchHalf = 1.dp
 private val WireframeHairline = 0.5.dp
 private val WireframeSheetHeight = 38.dp
 private val WireframeInsetStart = 8.dp
-private val WireframeIslandWidth = 34.dp
 private val WireframeIslandHeight = 14.dp
 
 // 单个 UI 风格骨架预览卡：底色与圆角严格对齐下方 CardGroup（统一 SurfaceBright，绝不用 primaryContainer 糊成黑块），
@@ -83,7 +83,7 @@ internal fun StyleKitWireframeCard(
     val shapes = LocalMioStyleKit.current.shapes
     val shape = shapes.shapeFor(shapes.groupOuterCorner)
     val engine = LocalSurfaceEngine.current
-    val containerColor = engine.cardContainerColor(solidColor(SchemeColorSlot.SurfaceBright))
+    val containerColor = engine.cardContainerColor(scheme.surfaceBright)
     val border = BorderStroke(
         width = if (selected) StyleCardSelectedBorder else StyleCardIdleBorder,
         color = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha),
@@ -141,200 +141,44 @@ internal fun StyleKitWireframeCard(
     }
 }
 
-// 迷你手机界面骨架示意：直观区分 4 套骨相（经典拼缝 / 沉浸悬浮 / 纯新拟态蚀刻整壳 / iOS 液态玻璃水晶岛）
+// 迷你手机界面骨架示意：纯声明式读取 kit 的默认材质包、圆角曲率（Circular / Squircle）、
+// 页面顶底栏壳体（Classic / Floating）与分组卡片拓扑（Split / SingleEtched / SingleHairlineInset），
+// 任意内置或用户动态导入的自定义 MioStyleKit 零代码补丁自动生成匹配缩略骨架。
 @Composable
 private fun PhoneChromeWireframe(kit: MioStyleKit) {
     val scheme = MaterialTheme.colorScheme
-    val frameShape = RoundedCornerShape(WireframeCorner)
-    val cardShape = RoundedCornerShape(Dimens.spacingS)
-
-    if (kit.shapes.groupCardVariant == GroupCardVariant.SingleEtched) {
-        val mono = rememberMonolithColors()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WireframeHeight)
-                .clip(frameShape)
-                .background(mono.base)
-                .border(StyleCardIdleBorder, mono.rimDark, frameShape)
-                .padding(Dimens.spacingS),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-                ) {
-                    Box(modifier = Modifier.size(WireframeDotSize).clip(CircleShape).background(scheme.primary))
-                    Box(
-                        modifier = Modifier
-                            .width(WireframeTitleWidth)
-                            .height(WireframeLineSmall)
-                            .clip(CircleShape)
-                            .background(scheme.onSurface.copy(alpha = 0.45f)),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(WireframeIslandWidth)
-                        .height(WireframeIslandHeight)
-                        .clip(CircleShape)
-                        .background(mono.base)
-                        .border(StyleCardIdleBorder, mono.etchDark, CircleShape),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(WireframeSheetHeight)
-                    .clip(cardShape)
-                    .background(mono.base)
-                    .border(StyleCardIdleBorder, mono.rimLight, cardShape)
-                    .padding(horizontal = Dimens.spacingS),
-                verticalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(WireframeLineSmall)
-                        .clip(CircleShape)
-                        .background(scheme.onSurface.copy(alpha = 0.42f)),
-                )
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(modifier = Modifier.fillMaxWidth().height(WireframeEtchHalf).background(mono.etchDark))
-                    Box(modifier = Modifier.fillMaxWidth().height(WireframeEtchHalf).background(mono.etchLight))
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.55f)
-                        .height(WireframeLineSmall)
-                        .clip(CircleShape)
-                        .background(scheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(WireframeBottomBarHeight)
-                    .clip(CircleShape)
-                    .background(mono.base)
-                    .border(StyleCardIdleBorder, mono.etchDark, CircleShape),
-            )
-        }
-        return
+    val previewPack = remember(kit.id, kit.surfaceCapabilities.defaultPresetId) {
+        SurfacePackRecipes.defaultForStyleKit(kit.id, kit.surfaceCapabilities.defaultPresetId)
     }
+    val previewEngine = rememberSurfaceEngine(activePack = previewPack, styleKit = kit)
+    val frameShape = kit.shapes.shapeFor(WireframeCorner)
+    val scaledCardRadius = (kit.shapes.groupOuterCorner * 0.45f).coerceIn(Dimens.spacingXs, WireframeCorner)
+    val cardShape = kit.shapes.shapeFor(scaledCardRadius)
+    val canvasColor = previewEngine.pageCanvasColor(scheme.surfaceContainerLow)
+    val frameBorderColor = previewEngine.dividerColor(
+        scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha),
+    )
+    val useTactileInset = kit.controlTheme.skin == ControlSkin.TactileMonolith
+    val navSlot = if (useTactileInset) SurfaceSlot.ControlInset else SurfaceSlot.Pill
+    val cardStyle = previewEngine.surface(SurfaceSlot.Card, null)
+    val secondaryCardStyle = previewEngine.surface(SurfaceSlot.ControlInset, null)
 
-    if (kit.shapes.groupCardVariant == GroupCardVariant.SingleHairlineInset) {
-        val lg = rememberLiquidGlassColors()
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(WireframeHeight)
-                .clip(frameShape)
-                .background(lg.canvas)
-                .border(StyleCardIdleBorder, lg.separator, frameShape)
-                .padding(Dimens.spacingS),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(WireframeLargeTitleWidth)
-                        .height(WireframeIslandHeight)
-                        .clip(CircleShape)
-                        .background(lg.glassBg)
-                        .border(WireframeHairline, lg.glassBorder, CircleShape),
-                )
-                Box(
-                    modifier = Modifier
-                        .size(WireframeActionDotSize)
-                        .clip(CircleShape)
-                        .background(lg.glassBg)
-                        .border(WireframeHairline, lg.glassBorder, CircleShape),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(WireframeSheetHeight)
-                    .clip(cardShape)
-                    .background(lg.sheet)
-                    .padding(vertical = Dimens.spacingXs),
-                verticalArrangement = Arrangement.SpaceEvenly,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = Dimens.spacingS)
-                        .fillMaxWidth(0.7f)
-                        .height(WireframeLineSmall)
-                        .clip(CircleShape)
-                        .background(scheme.onSurface.copy(alpha = 0.42f)),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = WireframeInsetStart)
-                        .height(WireframeHairline)
-                        .background(lg.separator),
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = Dimens.spacingS)
-                        .fillMaxWidth(0.5f)
-                        .height(WireframeLineSmall)
-                        .clip(CircleShape)
-                        .background(scheme.primary.copy(alpha = 0.72f)),
-                )
-            }
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .width(WireframePillWidth)
-                        .height(WireframePillHeight)
-                        .clip(CircleShape)
-                        .background(lg.glassBg)
-                        .border(WireframeHairline, lg.glassBorder, CircleShape),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.size(WireframeDotSize).clip(CircleShape).background(scheme.primary))
-                    Box(modifier = Modifier.size(WireframeDotSize).clip(CircleShape).background(scheme.onSurfaceVariant.copy(alpha = 0.45f)))
-                    Box(modifier = Modifier.size(WireframeDotSize).clip(CircleShape).background(scheme.onSurfaceVariant.copy(alpha = 0.45f)))
-                }
-            }
-        }
-        return
-    }
-
-    val pageChrome = kit.pageChrome
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(WireframeHeight)
             .clip(frameShape)
-            .background(scheme.surfaceContainerLow)
-            .border(StyleCardIdleBorder, scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha), frameShape)
+            .background(canvasColor)
+            .border(StyleCardIdleBorder, frameBorderColor, frameShape)
             .padding(Dimens.spacingS),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (pageChrome == MioPageChrome.Classic) {
+        if (kit.pageChrome == MioPageChrome.Classic) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(WireframeTopBarHeight)
-                    .clip(cardShape)
-                    .background(scheme.surfaceContainerHighest)
+                    .surface(previewEngine.surface(navSlot, null), cardShape)
                     .padding(horizontal = Dimens.spacingS),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -350,7 +194,7 @@ private fun PhoneChromeWireframe(kit: MioStyleKit) {
                         .width(WireframeTitleWidth)
                         .height(WireframeLineSmall)
                         .clip(CircleShape)
-                        .background(scheme.onSurfaceVariant.copy(alpha = 0.55f)),
+                        .background(scheme.onSurface.copy(alpha = 0.48f)),
                 )
             }
         } else {
@@ -364,43 +208,121 @@ private fun PhoneChromeWireframe(kit: MioStyleKit) {
                 Box(
                     modifier = Modifier
                         .width(WireframeLargeTitleWidth)
-                        .height(WireframeLargeTitleHeight)
-                        .clip(CircleShape)
-                        .background(scheme.primary),
+                        .height(if (kit.shapes.groupCardVariant == GroupCardVariant.Split) WireframeLargeTitleHeight else WireframeIslandHeight)
+                        .then(
+                            if (kit.shapes.groupCardVariant == GroupCardVariant.Split) {
+                                Modifier.clip(CircleShape).background(scheme.primary)
+                            } else {
+                                Modifier.surface(previewEngine.surface(SurfaceSlot.Pill, null), CircleShape)
+                            },
+                        ),
                 )
                 Box(
                     modifier = Modifier
-                        .size(WireframeActionDotSize)
-                        .clip(CircleShape)
-                        .background(scheme.surfaceContainerHighest),
+                        .size(if (useTactileInset) WireframeIslandHeight else WireframeActionDotSize)
+                        .surface(previewEngine.surface(navSlot, null), CircleShape),
                 )
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(WireframeCardHeight)
-                    .clip(cardShape)
-                    .background(solidColor(SchemeColorSlot.SurfaceBright)),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.76f)
-                    .height(WireframeCardHeight)
-                    .clip(cardShape)
-                    .background(scheme.surfaceContainerHigh),
-            )
+        when (kit.shapes.groupCardVariant) {
+            GroupCardVariant.Split -> {
+                Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(WireframeCardHeight)
+                            .surface(cardStyle, cardShape),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.76f)
+                            .height(WireframeCardHeight)
+                            .surface(secondaryCardStyle, cardShape),
+                    )
+                }
+            }
+            GroupCardVariant.SingleEtched -> {
+                val (etchDark, etchLight) = previewEngine.etchedDividerColors()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(WireframeSheetHeight)
+                        .surface(cardStyle, cardShape)
+                        .padding(horizontal = Dimens.spacingS),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .height(WireframeLineSmall)
+                            .clip(CircleShape)
+                            .background(scheme.onSurface.copy(alpha = 0.42f)),
+                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Box(modifier = Modifier.fillMaxWidth().height(WireframeEtchHalf).background(etchDark))
+                        Box(modifier = Modifier.fillMaxWidth().height(WireframeEtchHalf).background(etchLight))
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(WireframeLineSmall)
+                            .clip(CircleShape)
+                            .background(scheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                    )
+                }
+            }
+            GroupCardVariant.SingleHairlineInset -> {
+                val sepColor = previewEngine.dividerColor(
+                    scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(WireframeSheetHeight)
+                        .surface(cardStyle, cardShape)
+                        .padding(vertical = Dimens.spacingXs),
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = Dimens.spacingS)
+                            .fillMaxWidth(0.7f)
+                            .height(WireframeLineSmall)
+                            .clip(CircleShape)
+                            .background(scheme.onSurface.copy(alpha = 0.42f)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = WireframeInsetStart)
+                            .height(WireframeHairline)
+                            .background(sepColor),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = Dimens.spacingS)
+                            .fillMaxWidth(0.5f)
+                            .height(WireframeLineSmall)
+                            .clip(CircleShape)
+                            .background(scheme.primary.copy(alpha = 0.72f)),
+                    )
+                }
+            }
         }
 
-        if (pageChrome == MioPageChrome.Classic) {
+        if (kit.pageChrome == MioPageChrome.Classic) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(WireframeBottomBarHeight)
-                    .clip(cardShape)
-                    .background(scheme.surfaceContainerHighest),
+                    .surface(
+                        previewEngine.surface(
+                            if (useTactileInset) SurfaceSlot.ControlInset else SurfaceSlot.BottomBar,
+                            null,
+                        ),
+                        if (useTactileInset) CircleShape else cardShape,
+                    ),
             )
         } else {
             Box(
@@ -411,9 +333,7 @@ private fun PhoneChromeWireframe(kit: MioStyleKit) {
                     modifier = Modifier
                         .width(WireframePillWidth)
                         .height(WireframePillHeight)
-                        .clip(CircleShape)
-                        .background(solidColor(SchemeColorSlot.SurfaceBright))
-                        .border(StyleCardIdleBorder, scheme.outlineVariant, CircleShape),
+                        .surface(previewEngine.surface(SurfaceSlot.BottomBar, null), CircleShape),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -427,13 +347,13 @@ private fun PhoneChromeWireframe(kit: MioStyleKit) {
                         modifier = Modifier
                             .size(WireframeDotSize)
                             .clip(CircleShape)
-                            .background(scheme.outline),
+                            .background(scheme.onSurfaceVariant.copy(alpha = 0.45f)),
                     )
                     Box(
                         modifier = Modifier
                             .size(WireframeDotSize)
                             .clip(CircleShape)
-                            .background(scheme.outline),
+                            .background(scheme.onSurfaceVariant.copy(alpha = 0.45f)),
                     )
                 }
             }

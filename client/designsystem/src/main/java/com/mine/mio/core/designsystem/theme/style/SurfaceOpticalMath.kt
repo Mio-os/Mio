@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -166,32 +168,57 @@ fun deriveLiquidGlassColors(
 }
 
 /**
- * 轻量级 G2 连续曲率超椭圆圆角（Apple Squircle 近似，支持四角不对称半径与 RTL 镜像）。
+ * 轻量级 G2 连续曲率超椭圆圆角（Apple Squircle 近似，继承 [CornerBasedShape] 以原生直通 Material3 `Shapes` 与四角几何断言）。
  * 全部半径严格钳位在 `min(w, h) / 2` 内，绝不产生自交路径。
  */
 @Immutable
-data class ContinuousRoundedCornerShape(
-    val topStart: Dp,
-    val topEnd: Dp,
-    val bottomEnd: Dp,
-    val bottomStart: Dp,
-) : Shape {
-    constructor(all: Dp) : this(all, all, all, all)
+class ContinuousRoundedCornerShape(
+    topStart: CornerSize,
+    topEnd: CornerSize,
+    bottomEnd: CornerSize,
+    bottomStart: CornerSize,
+) : CornerBasedShape(
+    topStart = topStart,
+    topEnd = topEnd,
+    bottomEnd = bottomEnd,
+    bottomStart = bottomStart,
+) {
+    constructor(
+        topStart: Dp,
+        topEnd: Dp,
+        bottomEnd: Dp,
+        bottomStart: Dp,
+    ) : this(
+        topStart = CornerSize(topStart),
+        topEnd = CornerSize(topEnd),
+        bottomEnd = CornerSize(bottomEnd),
+        bottomStart = CornerSize(bottomStart),
+    )
+
+    constructor(all: Dp) : this(
+        topStart = CornerSize(all),
+        topEnd = CornerSize(all),
+        bottomEnd = CornerSize(all),
+        bottomStart = CornerSize(all),
+    )
 
     override fun createOutline(
         size: Size,
+        topStart: Float,
+        topEnd: Float,
+        bottomEnd: Float,
+        bottomStart: Float,
         layoutDirection: LayoutDirection,
-        density: Density,
     ): Outline {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return Outline.Rectangle(Rect.Zero)
         val isRtl = layoutDirection == LayoutDirection.Rtl
         val maxR = min(w, h) / 2f
-        val tl = with(density) { (if (isRtl) topEnd else topStart).toPx() }.coerceIn(0f, maxR)
-        val tr = with(density) { (if (isRtl) topStart else topEnd).toPx() }.coerceIn(0f, maxR)
-        val br = with(density) { (if (isRtl) bottomStart else bottomEnd).toPx() }.coerceIn(0f, maxR)
-        val bl = with(density) { (if (isRtl) bottomEnd else bottomStart).toPx() }.coerceIn(0f, maxR)
+        val tl = (if (isRtl) topEnd else topStart).coerceIn(0f, maxR)
+        val tr = (if (isRtl) topStart else topEnd).coerceIn(0f, maxR)
+        val br = (if (isRtl) bottomStart else bottomEnd).coerceIn(0f, maxR)
+        val bl = (if (isRtl) bottomEnd else bottomStart).coerceIn(0f, maxR)
         if (tl + tr + br + bl <= 0f) {
             return Outline.Rectangle(Rect(0f, 0f, w, h))
         }
@@ -226,4 +253,36 @@ data class ContinuousRoundedCornerShape(
         }
         return Outline.Generic(path)
     }
+
+    override fun copy(
+        topStart: CornerSize,
+        topEnd: CornerSize,
+        bottomEnd: CornerSize,
+        bottomStart: CornerSize,
+    ): ContinuousRoundedCornerShape = ContinuousRoundedCornerShape(
+        topStart = topStart,
+        topEnd = topEnd,
+        bottomEnd = bottomEnd,
+        bottomStart = bottomStart,
+    )
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ContinuousRoundedCornerShape) return false
+        return topStart == other.topStart &&
+            topEnd == other.topEnd &&
+            bottomEnd == other.bottomEnd &&
+            bottomStart == other.bottomStart
+    }
+
+    override fun hashCode(): Int {
+        var result = topStart.hashCode()
+        result = 31 * result + topEnd.hashCode()
+        result = 31 * result + bottomEnd.hashCode()
+        result = 31 * result + bottomStart.hashCode()
+        return result
+    }
+
+    override fun toString(): String =
+        "ContinuousRoundedCornerShape(topStart=$topStart, topEnd=$topEnd, bottomEnd=$bottomEnd, bottomStart=$bottomStart)"
 }

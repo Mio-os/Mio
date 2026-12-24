@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +47,7 @@ private val SkeletonGroupTitleHeight = 12.dp
 private val SkeletonGroupRowHeight = 56.dp
 private val SkeletonGroupRowTrailingWidth = 52.dp
 private val SkeletonGroupRowTrailingHeight = 24.dp
-private val SkeletonBarShape = RoundedCornerShape(6.dp)
+private val SkeletonBarCorner = 6.dp
 private val TitleWidthFractions = floatArrayOf(0.54f, 0.42f, 0.62f, 0.48f, 0.58f)
 private val SubtitleWidthFractions = floatArrayOf(0.36f, 0.28f, 0.40f, 0.32f, 0.34f)
 
@@ -185,17 +184,19 @@ fun EntityCardSkeletonList(
         modifier = containerModifier,
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
+        val barShape = MaterialTheme.mioShapes.shapeFor(SkeletonBarCorner)
         repeat(count) { index ->
             val isFirst = index == 0
             val isLast = index == count - 1
+            val shapes = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes
             val shape = if (!grouped) {
                 MaterialTheme.shapes.medium
             } else {
-                RoundedCornerShape(
-                    topStart = if (isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-                    topEnd = if (isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-                    bottomStart = if (isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-                    bottomEnd = if (isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+                shapes.shapeFor(
+                    topStart = if (isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+                    topEnd = if (isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+                    bottomEnd = if (isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
+                    bottomStart = if (isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
                 )
             }
             val titleFraction = TitleWidthFractions[index % TitleWidthFractions.size]
@@ -224,14 +225,14 @@ fun EntityCardSkeletonList(
                             modifier = Modifier
                                 .fillMaxWidth(titleFraction)
                                 .height(SkeletonTitleHeight),
-                            shape = SkeletonBarShape,
+                            shape = barShape,
                         )
                         if (showSubtitle) {
                             ShimmerBox(
                                 modifier = Modifier
                                     .fillMaxWidth(subtitleFraction)
                                     .height(SkeletonSubtitleHeight),
-                                shape = SkeletonBarShape,
+                                shape = barShape,
                             )
                         }
                     }
@@ -260,6 +261,7 @@ fun CardGroupSkeleton(
             .testTag(LOADABLE_SKELETON_TAG),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingL),
     ) {
+        val barShape = MaterialTheme.mioShapes.shapeFor(SkeletonBarCorner)
         repeat(groups) { groupIndex ->
             Column(modifier = Modifier.fillMaxWidth()) {
                 ShimmerBox(
@@ -271,17 +273,18 @@ fun CardGroupSkeleton(
                         )
                         .width(SkeletonGroupTitleWidth)
                         .height(SkeletonGroupTitleHeight),
-                    shape = SkeletonBarShape,
+                    shape = barShape,
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing)) {
                     repeat(rowsPerGroup) { rowIndex ->
+                        val shapes = MaterialTheme.mioShapes
                         val isFirst = rowIndex == 0
                         val isLast = rowIndex == rowsPerGroup - 1
-                        val shape = RoundedCornerShape(
-                            topStart = if (isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-                            topEnd = if (isFirst) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-                            bottomStart = if (isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
-                            bottomEnd = if (isLast) Dimens.cardGroupCorner else Dimens.cardGroupInnerCorner,
+                        val shape = shapes.shapeFor(
+                            topStart = if (isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+                            topEnd = if (isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+                            bottomEnd = if (isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
+                            bottomStart = if (isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
                         )
                         val titleFraction = TitleWidthFractions[(groupIndex + rowIndex) % TitleWidthFractions.size]
                         Row(
@@ -298,7 +301,7 @@ fun CardGroupSkeleton(
                                     modifier = Modifier
                                         .fillMaxWidth(titleFraction)
                                         .height(SkeletonTitleHeight),
-                                    shape = SkeletonBarShape,
+                                    shape = barShape,
                                 )
                             }
                             Spacer(Modifier.width(Dimens.spacingM))

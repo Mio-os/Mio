@@ -78,9 +78,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     // NavHost 级编辑会话注册表（输入框放大 → 全屏编辑器跨 Entry 取源）
     editorSessions: EditorSessionRegistry,
 ) {
-    entry<PromptInjectionRoute> {
+    entry<PromptInjectionRoute> { key ->
         PromptInjectionScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onPresetClick = { preset ->
                 slots.preset.value = preset
                 backStack.add(PresetDetailRoute(preset.id))
@@ -89,9 +89,9 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         )
     }
     toolsEntries(backStack, slots) // 工具家族（工具集合/插件/本地工具/组设置/MCP，见 ToolsNavEntries.kt，守 300 硬门拆出）
-    entry<KnowledgeRoute> {
+    entry<KnowledgeRoute> { key ->
         KnowledgeBaseScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onKnowledgeBaseClick = { kb ->
                 slots.knowledgeBase.value = kb
                 backStack.add(KnowledgeDetailRoute(kbId = kb.id))
@@ -102,7 +102,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         KnowledgeDetailScreen(
             kbId = key.kbId,
             fallback = slots.knowledgeBase.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onOpenDocument = { doc -> backStack.add(KnowledgeDocumentRoute(doc.id, doc.name)) },
         )
     }
@@ -110,13 +110,13 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         KnowledgeDocumentScreen(
             docId = key.docId,
             name = key.name,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
     skillEntries(backStack) // 技能三页（列表/详情/文件编辑，见 SkillNavEntries.kt，守 300 硬门拆出）
-    entry<MemoryRoute> {
+    entry<MemoryRoute> { key ->
         MemoryScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onFileClick = { file ->
                 slots.memoryFile.value = file
                 backStack.add(MemoryFileEditRoute(name = file.name, category = file.category.name.lowercase(), scope = "global"))
@@ -127,7 +127,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
     entry<WorkspaceMemoryRoute> { key ->
         WorkspaceMemoryScreen(
             workspaceId = key.workspaceId,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onFileClick = { file ->
                 slots.memoryFile.value = file
                 backStack.add(
@@ -148,12 +148,12 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             scope = key.scope,
             workspaceId = key.workspaceId,
             fallback = slots.memoryFile.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
-    entry<WorkEnvRoute> {
+    entry<WorkEnvRoute> { key ->
         WorkEnvScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onWorkEnvClick = { env ->
                 slots.workEnv.value = env
                 backStack.add(WorkEnvDetailRoute(envId = env.id))
@@ -164,7 +164,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         WorkEnvDetailScreen(
             envId = key.envId,
             fallback = slots.workEnv.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             // 文件页点文本文件 → 高级文本编辑页（不再走底部预览弹层）
             onOpenFile = { envId, relPath -> backStack.add(WorkEnvFileEditRoute(envId = envId, relPath = relPath)) },
         )
@@ -173,7 +173,7 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         WorkEnvFileEditScreen(
             envId = key.envId,
             relPath = key.relPath,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
     // 通用文本编辑页（输入框放大入口）：从 NavHost 级注册表取源，编辑实时写回宿主。
@@ -183,26 +183,26 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         if (source == null) {
             // 源不在 = 会话已被清理（宿主已 Pop，或进程重建丢了内存会话）。
             // 不提供无归属的空白编辑面：直接退回，交由宿主原有机制处理。
-            LaunchedEffect(key.sessionId) { backStack.removeLastOrNull() }
+            LaunchedEffect(key.sessionId) { backStack.popIfTop(key) }
         } else {
-            EditorSourcePage(source = source, onBack = { backStack.removeLastOrNull() })
+            EditorSourcePage(source = source, onBack = { backStack.popIfTop(key) })
         }
     }
-    entry<DataDetailsRoute> {
+    entry<DataDetailsRoute> { key ->
         DataDetailsScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onAssistantUsageClick = { backStack.add(AssistantUsageRoute) },
             onImagesClick = { backStack.add(ImageGalleryRoute) },
         )
     }
-    entry<AssistantUsageRoute> {
-        AssistantUsageScreen(onBack = { backStack.removeLastOrNull() })
+    entry<AssistantUsageRoute> { key ->
+        AssistantUsageScreen(onBack = { backStack.popIfTop(key) })
     }
     imageGalleryEntries(backStack, slots)
-    entry<MediaSettingsRoute> { MediaSettingsRouteContent(onBack = { backStack.removeLastOrNull() }) }
-    entry<ServerNodesRoute> { ServerNodesScreen(onBack = { backStack.removeLastOrNull() }) }
-    entry<NodeSecurityRoute> { NodeSecurityScreen(onBack = { backStack.removeLastOrNull() }) }
-    entry<PermissionsRoute> {
+    entry<MediaSettingsRoute> { key -> MediaSettingsRouteContent(onBack = { backStack.popIfTop(key) }) }
+    entry<ServerNodesRoute> { key -> ServerNodesScreen(onBack = { backStack.popIfTop(key) }) }
+    entry<NodeSecurityRoute> { key -> NodeSecurityScreen(onBack = { backStack.popIfTop(key) }) }
+    entry<PermissionsRoute> { key ->
         val context = LocalContext.current
         val captureLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult(),
@@ -212,23 +212,23 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
             }
         }
         PermissionsScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onEnableCaptureClick = {
                 context.getSystemService(MediaProjectionManager::class.java)
                     ?.let { captureLauncher.launch(it.createScreenCaptureIntent()) }
             },
         )
     }
-    entry<DataManageRoute> {
-        DataManageScreen(onBack = { backStack.removeLastOrNull() })
+    entry<DataManageRoute> { key ->
+        DataManageScreen(onBack = { backStack.popIfTop(key) })
     }
-    entry<GlobalConfigRoute> {
-        GlobalConfigScreen(onBack = { backStack.removeLastOrNull() })
+    entry<GlobalConfigRoute> { key ->
+        GlobalConfigScreen(onBack = { backStack.popIfTop(key) })
     }
     automationEntries(backStack, slots)
-    entry<NetworkCaptureRoute> {
+    entry<NetworkCaptureRoute> { key ->
         NetworkCaptureScreen(
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
             onEntryClick = { entry ->
                 slots.networkLog.value = entry
                 backStack.add(NetworkLogDetailRoute(entryId = entry.id))
@@ -239,11 +239,11 @@ internal fun EntryProviderScope<NavKey>.settingsEntries(
         NetworkLogDetailScreen(
             entryId = key.entryId,
             fallback = slots.networkLog.value,
-            onBack = { backStack.removeLastOrNull() },
+            onBack = { backStack.popIfTop(key) },
         )
     }
-    entry<LogcatRoute> {
-        LogcatScreen(onBack = { backStack.removeLastOrNull() })
+    entry<LogcatRoute> { key ->
+        LogcatScreen(onBack = { backStack.popIfTop(key) })
     }
     preferenceEntries(backStack) // 偏好域（外观/聊天/布局/通用/调试 + 主题/字体配置与新建，见 SettingsPreferenceNavEntries.kt）
     providerEntries(backStack, slots) // 提供商三页（列表/详情/模型编辑，见 ProviderNavEntries.kt，守 300 硬门）

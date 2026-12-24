@@ -62,11 +62,11 @@ class ChatSelection(
             map[draftScopeKey(workspaceId, nodeId)] ?: JsonObject(emptyMap())
         }.distinctUntilChanged()
 
-    fun draftPatch(workspaceId: String): JsonObject =
-        _draftConfigPatches.value[draftScopeKey(workspaceId)] ?: JsonObject(emptyMap())
+    fun draftPatch(workspaceId: String, nodeId: String = _activeNodeId.value): JsonObject =
+        _draftConfigPatches.value[draftScopeKey(workspaceId, nodeId)] ?: JsonObject(emptyMap())
 
-    fun setDraftPatch(workspaceId: String, patch: JsonObject) {
-        val key = draftScopeKey(workspaceId)
+    fun setDraftPatch(workspaceId: String, patch: JsonObject, nodeId: String = _activeNodeId.value) {
+        val key = draftScopeKey(workspaceId, nodeId)
         val cleaned = JsonObject(patch.filterValues { it !is JsonNull })
         val next = _draftConfigPatches.value.toMutableMap()
         if (cleaned.isEmpty()) next.remove(key) else next[key] = cleaned
@@ -78,27 +78,27 @@ class ChatSelection(
             map[draftScopeKey(workspaceId, nodeId)] ?: SessionPermission.GUARDED
         }.distinctUntilChanged()
 
-    fun draftPermission(workspaceId: String): SessionPermission =
-        _draftPermissions.value[draftScopeKey(workspaceId)] ?: SessionPermission.GUARDED
+    fun draftPermission(workspaceId: String, nodeId: String = _activeNodeId.value): SessionPermission =
+        _draftPermissions.value[draftScopeKey(workspaceId, nodeId)] ?: SessionPermission.GUARDED
 
-    fun setDraftPermission(workspaceId: String, mode: SessionPermission) {
-        val key = draftScopeKey(workspaceId)
+    fun setDraftPermission(workspaceId: String, mode: SessionPermission, nodeId: String = _activeNodeId.value) {
+        val key = draftScopeKey(workspaceId, nodeId)
         val next = _draftPermissions.value.toMutableMap()
         if (mode == SessionPermission.GUARDED) next.remove(key) else next[key] = mode
         _draftPermissions.value = next
     }
 
     /** 仅清 Class A 配方草稿（供「设为工作区默认」调用，避免误清未发会话已选的软权限）。 */
-    fun clearDraftConfigOnly(workspaceId: String) {
-        val key = draftScopeKey(workspaceId)
+    fun clearDraftConfigOnly(workspaceId: String, nodeId: String = _activeNodeId.value) {
+        val key = draftScopeKey(workspaceId, nodeId)
         val current = _draftConfigPatches.value
         if (key in current) {
             _draftConfigPatches.value = current - key
         }
     }
 
-    fun clearDraft(workspaceId: String) {
-        val key = draftScopeKey(workspaceId)
+    fun clearDraft(workspaceId: String, nodeId: String = _activeNodeId.value) {
+        val key = draftScopeKey(workspaceId, nodeId)
         val current = _draftConfigPatches.value
         if (key in current) {
             _draftConfigPatches.value = current - key

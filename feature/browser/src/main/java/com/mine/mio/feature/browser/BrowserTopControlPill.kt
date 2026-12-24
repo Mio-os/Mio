@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -47,6 +48,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.browser.BrowserStatus
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -63,7 +65,7 @@ private val BreathingDotsCanvasPad = 4.dp
 private val ControlPillElevation = 6.dp
 
 private val HandleTouchWidth = 68.dp
-private val MenuActionSize = 34.dp
+private val MenuActionSize = Dimens.touchTargetMin
 
 internal const val TopHandleFadeStartScale = .42f
 internal const val TopHandleMenuMinScale = .48f
@@ -184,7 +186,7 @@ private fun FramelessThreeDots(
     val reducedMotion = LocalReducedMotion.current
     val animatedAlphaState = animateFloatAsState(visual.alpha, tween(160), label = "Dots alpha")
     val dragSpreadState = animateFloatAsState(if (dragging) 1f else 0f, tween(140), label = "Dots spread")
-    val wavePhaseState = if (isWorking && !reducedMotion) {
+    val wavePhaseState = if (isWorking && !reducedMotion && LocalNavForeground.current) {
         rememberInfiniteTransition(label = "BrowserDotsWave").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -252,7 +254,7 @@ internal fun SequentialBreathingDots(
 ) {
     val reducedMotion = LocalReducedMotion.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val phaseState = if (!reducedMotion) {
+    val phaseState = if (!reducedMotion && LocalNavForeground.current) {
         rememberInfiniteTransition(label = "MiniDotsWave").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -310,7 +312,7 @@ private fun BrowserTopActionBar(
             TextButton(
                 onClick = onCancel,
                 contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = 0.dp),
-                modifier = Modifier.height(MenuActionSize),
+                modifier = Modifier.heightIn(min = MenuActionSize),
             ) {
                 Text(stringResource(R.string.browser_cancel), style = MaterialTheme.typography.labelMedium)
             }

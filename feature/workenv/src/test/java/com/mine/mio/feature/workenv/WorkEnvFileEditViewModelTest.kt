@@ -1,5 +1,11 @@
 package com.mine.mio.feature.workenv
 
+import com.mine.mio.core.domain.remote.ActiveServerState
+import com.mine.mio.core.domain.remote.ActiveServerStatus
+import com.mine.mio.core.domain.remote.RemoteProbeSummary
+import com.mine.mio.core.domain.remote.RemoteServerNode
+import com.mine.mio.core.domain.remote.RemoteServerNodeDraft
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.WorkEnvFileRepository
 import com.mine.mio.core.model.WorkEnvCapability
 import com.mine.mio.core.model.WorkEnvFileEntry
@@ -9,6 +15,7 @@ import com.mine.mio.core.editor.format.FileKind
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -32,6 +39,7 @@ class WorkEnvFileEditViewModelTest {
     private class FakeRepo : WorkEnvFileRepository {
         var entries: List<WorkEnvFileEntry> = emptyList()
         var readResult: WorkEnvFileText? = null
+        var readGate: CompletableDeferred<Unit>? = null
         var writeOk = true
         var writeGate: CompletableDeferred<Unit>? = null
         val writes = mutableListOf<Triple<String, String, String>>() // relPath, content, encoding
@@ -39,7 +47,10 @@ class WorkEnvFileEditViewModelTest {
 
         override suspend fun listDir(envId: String, relPath: String) = entries
         override suspend fun exportTo(envId: String, relPath: String, dest: java.io.File) = true
-        override suspend fun readText(envId: String, relPath: String, maxBytes: Int) = readResult
+        override suspend fun readText(envId: String, relPath: String, maxBytes: Int): WorkEnvFileText? {
+            readGate?.await()
+            return readResult
+        }
         override suspend fun importFile(envId: String, relDir: String, name: String, bytes: ByteArray): String? = null
         override suspend fun createEntry(envId: String, relDir: String, name: String, isDirectory: Boolean) = true
         override suspend fun delete(envId: String, relPath: String) = true
@@ -239,6 +250,61 @@ class WorkEnvFileEditViewModelTest {
             assertTrue(vm.uiState.value.dirty, "保存期间发生的新编辑不得被旧保存回调清空 dirty")
             assertTrue(vm.uiState.value.document?.dirty == true)
         }
+    }
+
+    @Test
+    fun `切换活跃节点后保存中止写入防跨节点串写`() = runTest {
+        val activeState = MutableStateFlow(ActiveServerState(activeNodeId = "node-a", status = ActiveServerStatus.CONNECTED))
+        val nodes = object : ServerNodesController {
+            override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = Result.failure(UnsupportedOperationException())
+            override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = Result.failure(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String): Result<Unit> = Result.success(Unit)
+            override suspend fun switchToLocal(): Result<ActiveServerState> = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String): Result<ActiveServerState> = Result.success(activeState.value)
+        }
+        val repo = FakeRepo().apply {
+            entries = listOf(entry(10))
+            readResult = WorkEnvFileText(text = "v0", totalBytes = 10)
+        }
+        val vm = WorkEnvFileEditViewModel(repo, serverNodes = nodes)
+        vm.load("env", "workspace/a.md")
+        advanceUntilIdle()
+        vm.onCommitBlock(0, 0, "v1")
+        activeState.value = ActiveServerState(activeNodeId = "node-b", status = ActiveServerStatus.CONNECTED)
+        vm.save("env")
+        advanceUntilIdle()
+        assertTrue(repo.writes.isEmpty(), "切节点后 save 严禁向新节点落盘旧节点文件内容")
+    }
+
+    @Test
+    fun `加载途中切换活跃节点必须清除loading避免永久转圈`() = runTest {
+        val activeState = MutableStateFlow(ActiveServerState(activeNodeId = "node-a", status = ActiveServerStatus.CONNECTED))
+        val nodes = object : ServerNodesController {
+            override val nodes = MutableStateFlow<List<RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: RemoteServerNodeDraft): Result<RemoteProbeSummary> = Result.failure(UnsupportedOperationException())
+            override suspend fun saveNode(draft: RemoteServerNodeDraft): Result<RemoteServerNode> = Result.failure(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String): Result<Unit> = Result.success(Unit)
+            override suspend fun switchToLocal(): Result<ActiveServerState> = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String): Result<ActiveServerState> = Result.success(activeState.value)
+        }
+        val gate = CompletableDeferred<Unit>()
+        val repo = FakeRepo().apply {
+            entries = listOf(entry(10))
+            readResult = WorkEnvFileText(text = "v0", totalBytes = 10)
+            readGate = gate
+        }
+        val vm = WorkEnvFileEditViewModel(repo, serverNodes = nodes)
+        vm.load("env", "workspace/a.md")
+        assertTrue(vm.uiState.value.loading)
+
+        activeState.value = ActiveServerState(activeNodeId = "node-b", status = ActiveServerStatus.CONNECTED)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.loading, "切节点中止 load 后 loading 必须及时复位")
+        assertNull(vm.uiState.value.document)
     }
 
 }

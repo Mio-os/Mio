@@ -11,9 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -58,11 +59,12 @@ import com.mine.mio.core.designsystem.component.MioTonalButton
 
 private val ActiveBorderWidth = 2.dp
 private val SwitcherTopBarHeight = 48.dp
-private val SwitcherNewTabHeight = 34.dp
 private val SwitcherDividerThickness = 0.5.dp
 private val SwitcherEmptyIconSize = 22.dp
 private val FaviconSize = 18.dp
-private val CloseButtonSize = 28.dp
+private val FaviconBadgePadH = 3.dp
+private val FaviconBadgePadV = 1.dp
+private val CloseButtonSize = Dimens.touchTargetMin
 private val FaviconInitialFontSize = 10.sp
 private val FaviconFallbackIconSize = 12.dp
 
@@ -81,20 +83,23 @@ internal fun BrowserTabSwitcher(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface),
+    ) {
         Column(Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(SwitcherTopBarHeight)
-                    .padding(horizontal = Dimens.spacingS),
+                    .heightIn(min = SwitcherTopBarHeight)
+                    .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
                 MioTonalButton(
                     onClick = onNewTab,
-                    contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = 0.dp),
-                    modifier = Modifier.height(SwitcherNewTabHeight),
+                    contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+                    modifier = Modifier.heightIn(min = Dimens.touchTargetMin),
                 ) {
                     Icon(AppIcons.Add, null, Modifier.size(MaterialTheme.mioIcons.sm))
                     Text(
@@ -111,7 +116,7 @@ internal fun BrowserTabSwitcher(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onDone, modifier = Modifier.size(MaterialTheme.mioControls.heightMd)) {
+                IconButton(onClick = onDone, modifier = Modifier.size(Dimens.touchTargetMin)) {
                     Icon(
                         imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.browser_page),
@@ -155,7 +160,7 @@ private fun ChromeTabGridCard(
     val cardStyle = LocalSurfaceEngine.current.surface(
         if (active) SurfaceSlot.CardSelected else SurfaceSlot.Card,
     )
-    val thumbShape = RoundedCornerShape(
+    val thumbShape = LocalMioStyleKit.current.shapes.shapeFor(
         topStart = BrowserWindowDimens.tabThumbTopCorner,
         topEnd = BrowserWindowDimens.tabThumbTopCorner,
         bottomStart = BrowserWindowDimens.tabThumbBottomCorner,
@@ -176,7 +181,7 @@ private fun ChromeTabGridCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(BrowserWindowDimens.tabCardHeaderHeight)
+                    .heightIn(min = maxOf(BrowserWindowDimens.tabCardHeaderHeight, Dimens.touchTargetMin))
                     .padding(start = MaterialTheme.mioSpacing.compact, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
@@ -205,7 +210,7 @@ private fun ChromeTabGridCard(
                     .padding(start = MaterialTheme.mioSpacing.sm, end = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm)
                     .aspectRatio(0.86f)
                     .clip(thumbShape)
-                    .background(MaterialTheme.colorScheme.surface),
+                    .background(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface)),
                 contentAlignment = Alignment.Center,
             ) {
                 val thumb = preview?.thumbnail
@@ -259,27 +264,35 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
                 .clip(CircleShape),
         )
     } else {
-        Surface(
-            modifier = modifier.size(FaviconSize),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val initial = host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
-                if (initial != null) {
-                    Text(
-                        text = initial.toString(),
-                        style = compactBadgeTextStyle(FaviconInitialFontSize, MaterialTheme.colorScheme.primary),
-                        maxLines = 1,
-                    )
-                } else {
-                    Icon(
-                        imageVector = AppIcons.Tool_Browser,
-                        contentDescription = null,
-                        modifier = Modifier.size(FaviconFallbackIconSize),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        val badgeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge)
+        val initial = host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
+        if (initial != null) {
+            Box(
+                modifier = modifier
+                    .defaultMinSize(minWidth = FaviconSize, minHeight = FaviconSize)
+                    .surface(badgeStyle, CircleShape)
+                    .padding(horizontal = FaviconBadgePadH, vertical = FaviconBadgePadV),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = initial.toString(),
+                    style = compactBadgeTextStyle(FaviconInitialFontSize, MaterialTheme.colorScheme.primary),
+                    maxLines = 1,
+                )
+            }
+        } else {
+            Box(
+                modifier = modifier
+                    .size(FaviconSize)
+                    .surface(badgeStyle, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = AppIcons.Tool_Browser,
+                    contentDescription = null,
+                    modifier = Modifier.size(FaviconFallbackIconSize),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

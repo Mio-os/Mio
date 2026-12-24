@@ -84,7 +84,7 @@ export interface ChatState {
 
   hydrateFromClient: (client: MioBackendClient) => Promise<void>;
   selectModel: (client: MioBackendClient | null, modelId: string) => Promise<void>;
-  selectThinkingLevel: (client: MioBackendClient | null, index: number) => Promise<void>;
+  selectThinkingLevel: (client: MioBackendClient | null, index: number) => Promise<boolean>;
   selectPermission: (client: MioBackendClient | null, mode: SessionPermission) => Promise<void>;
   confirmPermission: (client: MioBackendClient | null) => Promise<void>;
   cancelPermission: (client: MioBackendClient | null) => Promise<void>;
@@ -95,7 +95,7 @@ export interface ChatState {
   resetSessionConfig: (client: MioBackendClient | null) => Promise<SessionConfig | null>;
   promoteDraftToWorkspaceDefault: (client: MioBackendClient | null) => Promise<boolean>;
   resetDraftToWorkspaceDefault: () => void;
-  setSessionAssistant: (client: MioBackendClient | null, assistantId: string) => Promise<void>;
+  setSessionAssistant: (client: MioBackendClient | null, assistantId: string) => Promise<boolean>;
   compressSession: (client: MioBackendClient | null) => Promise<CompressResponse | null>;
   selectWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
   createWorkspace: (client: MioBackendClient | null, name: string, path: string) => Promise<string | null>;
@@ -103,13 +103,13 @@ export interface ChatState {
     client: MioBackendClient | null,
     workspaceId: string,
     name: string,
-  ) => Promise<void>;
+  ) => Promise<string | null>;
   updateWorkspaceAvatar: (
     client: MioBackendClient | null,
     workspaceId: string,
     avatar: string | null,
-  ) => Promise<void>;
-  deleteWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<void>;
+  ) => Promise<string | null>;
+  deleteWorkspace: (client: MioBackendClient | null, workspaceId: string) => Promise<string | null>;
   selectSession: (
     client: MioBackendClient | null,
     sessionId: string | null,
@@ -124,7 +124,7 @@ export interface ChatState {
     client: MioBackendClient | null,
     text: string,
     extraParts?: ChatMessagePart[],
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   enqueueMessage: (
     client: MioBackendClient | null,
     parts: ChatMessagePart[],
@@ -133,6 +133,7 @@ export interface ChatState {
   promotePending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
   deletePending: (client: MioBackendClient | null, pendingId: string) => Promise<void>;
   stopCurrent: (client: MioBackendClient | null) => Promise<void>;
+  stopSession: (client: MioBackendClient | null, sessionId: string) => Promise<boolean>;
   branchSession: (
     client: MioBackendClient | null,
     sessionId?: string | null,
@@ -160,7 +161,7 @@ export interface ChatState {
   ) => Promise<void>;
   renameSession: (client: MioBackendClient | null, sessionId: string, title: string) => Promise<void>;
   togglePinSession: (client: MioBackendClient | null, sessionId: string, pinned: boolean) => Promise<void>;
-  deleteSession: (client: MioBackendClient | null, sessionId: string) => Promise<void>;
+  deleteSession: (client: MioBackendClient | null, sessionId: string) => Promise<boolean>;
   batchPinSessions: (client: MioBackendClient | null, ids: string[], pinned: boolean) => Promise<void>;
   batchDeleteSessions: (client: MioBackendClient | null, ids: string[]) => Promise<void>;
   handleServerEvent: (

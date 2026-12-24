@@ -44,6 +44,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
       serverInfo: s.serverInfo,
       sidecarInfo: s.sidecarInfo,
       error: s.error,
+      setError: s.setError,
       selectNode: s.selectNode,
       upsertNode: s.upsertNode,
       removeNode: s.removeNode,
@@ -152,6 +153,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
     }
     setUrlError(null);
     setFormError(null);
+    node.setError(null);
     const saved: SavedNodeProfile = {
       id: draft.id,
       name: draft.name.trim() || "未命名节点",
@@ -171,6 +173,7 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
     if (stoppingSidecar) return;
     setStoppingSidecar(true);
     setFormError(null);
+    node.setError(null);
     setNotice(null);
     try {
       await node.stopLocalSidecar();
@@ -305,7 +308,15 @@ export function NodesSection({ onConnect, createSignal }: NodesSectionProps) {
         </div>
       </EntityCard>
 
-      <StatusBanner error={formError ?? node.error} notice={notice} />
+      <StatusBanner
+        error={formError ?? node.error}
+        notice={notice}
+        onDismiss={() => {
+          setFormError(null);
+          node.setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         listTitle={`已保存节点（${node.nodes.length}）`}

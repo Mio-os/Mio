@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary } from "@/api/configTypes";
 import {
   AppIcons,
+  Button,
   EmptyState,
   EntityIcon,
   ModelBrandIcon,
@@ -205,13 +206,14 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
       )}
 
       {hasMore && (
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={() => setExpanded((v) => !v)}
-          className="mio-tactile mt-1 flex w-full cursor-pointer items-center justify-center gap-1 rounded-mio-sm border border-[var(--mio-border)]/70 py-1.5 text-mio-sm text-[var(--mio-text-muted)]"
+          className="mt-1 w-full"
         >
           <span>{expanded ? "收起" : `展开全部 (${totalCount})`}</span>
-        </button>
+        </Button>
       )}
     </Surface>
   );

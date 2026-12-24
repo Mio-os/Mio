@@ -391,7 +391,9 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
               : refreshed,
           }));
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          console.warn("[webAuthStore] 同步锁屏壁纸状态失败:", err);
+        });
     },
 
     syncLockProfileAfterMutation(clearAvatar = false) {
@@ -439,7 +441,9 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
             };
           });
         })
-        .catch(() => undefined);
+        .catch((err) => {
+          console.warn("[webAuthStore] 同步锁屏个人资料失败:", err);
+        });
     },
 
     async lockNow(revokeAll = false) {
@@ -543,7 +547,9 @@ export const useWebAuthStore = create<WebAuthState>((set, get) => {
             },
           });
         })
-        .catch(() => {});
+        .catch((err) => {
+          console.warn("[webAuthStore] 会话失效后刷新认证状态失败:", err);
+        });
     },
 
     clearError() {

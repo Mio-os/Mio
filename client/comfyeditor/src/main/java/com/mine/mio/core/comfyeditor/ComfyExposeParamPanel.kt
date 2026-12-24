@@ -41,7 +41,7 @@ import kotlin.math.round
 import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val ParameterKeyPattern = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
-private val StepButtonSize = 36.dp
+private val StepButtonSize = Dimens.touchTargetMin
 
 @Composable
 internal fun ExposeParameterInlineEditor(

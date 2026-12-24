@@ -16,6 +16,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import com.mine.mio.core.contentui.render.LocalContentViewport
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.model.ChatMessage
 import kotlinx.coroutines.flow.first
 
@@ -58,7 +59,9 @@ internal fun InlineSelectionLifecycle(state: MessageInteractionState, listState:
             state.close(owner)
         }
         is MessageInteraction.Selecting -> {
-            if (LocalOnBackPressedDispatcherOwner.current != null) BackHandler { state.close(owner) }
+            if (LocalOnBackPressedDispatcherOwner.current != null) {
+                BackHandler(enabled = LocalNavForeground.current) { state.close(owner) }
+            }
             LaunchedEffect(owner) {
                 snapshotFlow { owner.start.placed }.first { it }
                 // Let all Text nodes finish their global-position callbacks for this placement.

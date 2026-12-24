@@ -19,9 +19,9 @@ export interface CardGroupProps {
 
 const BODY_PAD: Record<NonNullable<CardGroupProps["padding"]>, string> = {
   none: "",
-  sm: "p-3.5",
-  md: "px-3.5 py-3.5 sm:px-5 sm:py-4",
-  list: "p-2",
+  sm: "p-mio-base",
+  md: "p-mio-base sm:px-mio-xl sm:py-mio-lg",
+  list: "p-mio-md",
 };
 
 /**
@@ -43,9 +43,9 @@ export function CardGroup({
   const divideClass = divided ? "mio-group-divided divide-y divide-[var(--mio-hairline)]" : "";
 
   return (
-    <section className={`mio-group-shell flex min-w-0 flex-col gap-2 ${className}`.trim()}>
+    <section className={`mio-group-shell flex min-w-0 flex-col gap-mio-md ${className}`.trim()}>
       {(title || titleAction) && (
-        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 pt-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-mio-md gap-y-mio-sm px-mio-base pt-0.5">
           {title ? (
             <h3 className="m-0 min-w-0 text-mio-base font-semibold tracking-[0.01em] text-[var(--mio-accent)]">
               {title}

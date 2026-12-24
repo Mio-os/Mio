@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  ImageWithFallback,
   ListRow,
   ModalDialog,
   StatusBanner,
@@ -71,17 +72,17 @@ function MediaListThumb({
 
   return (
     <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]">
-      {thumbUrl && !failed ? (
-        <img
-          src={thumbUrl}
+      {thumbUrl || failed ? (
+        <ImageWithFallback
+          src={failed ? "" : thumbUrl}
           alt={alt}
-          onError={() => setFailed(true)}
           className="h-full w-full object-cover"
-        />
-      ) : failed ? (
-        <AppIcons.Image
-          aria-label="缩略图加载失败"
-          className="h-4 w-4 text-[var(--mio-text-muted)] opacity-55"
+          fallback={
+            <AppIcons.Image
+              aria-label="缩略图加载失败"
+              className="h-4 w-4 text-[var(--mio-text-muted)] opacity-55"
+            />
+          }
         />
       ) : (
         <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-text-muted)] opacity-55" />
@@ -103,7 +104,6 @@ export function MediaSection() {
   const [previewTarget, setPreviewTarget] = useState<MediaImageEntry | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewInfo, setPreviewInfo] = useState<MediaImageInfo | null>(null);
-  const [previewImgError, setPreviewImgError] = useState(false);
   const [previewBlobFailed, setPreviewBlobFailed] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<MediaImageEntry | null>(null);
@@ -114,10 +114,14 @@ export function MediaSection() {
   async function reload() {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const [st, list] = await Promise.all([
-      run.client.getMediaImageStorage(),
-      run.client.listMediaImages(),
-    ]);
+    const res = await run.awaitCurrent(
+      Promise.all([
+        run.client.getMediaImageStorage(),
+        run.client.listMediaImages(),
+      ]),
+    );
+    if (!res.ok) return;
+    const [st, list] = res.value;
     run.apply(() => {
       setStorage(st);
       setImages(list);
@@ -161,7 +165,6 @@ export function MediaSection() {
     if (!client || !previewTarget) {
       setPreviewUrl(null);
       setPreviewInfo(null);
-      setPreviewImgError(false);
       setPreviewBlobFailed(false);
       return;
     }
@@ -170,7 +173,6 @@ export function MediaSection() {
     setLoadingPreview(true);
     setPreviewInfo(null);
     setPreviewUrl(null);
-    setPreviewImgError(false);
     setPreviewBlobFailed(false);
     Promise.allSettled([
       client.getMediaImageInfo(previewTarget.reference),
@@ -332,21 +334,22 @@ export function MediaSection() {
                 </div>
               ) : (
                 <>
-                  {previewUrl && !previewImgError ? (
+                  {(previewUrl || previewBlobFailed) && (
                     <div className="flex max-h-[280px] min-h-[140px] shrink-0 items-center justify-center overflow-hidden rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] p-2">
-                      <img
-                        src={previewUrl}
+                      <ImageWithFallback
+                        src={previewBlobFailed ? "" : previewUrl}
+                        resetKey={previewTarget.reference}
                         alt={previewInfo?.title || previewTarget.reference}
-                        onError={() => setPreviewImgError(true)}
                         className="max-h-[260px] max-w-full rounded-mio-sm object-contain"
+                        fallback={
+                          <div className="flex flex-col items-center justify-center gap-2 px-4 py-6 text-mio-sm text-[var(--mio-text-muted)]">
+                            <AppIcons.Image className="h-6 w-6 opacity-45" />
+                            <span>图片加载或解码失败</span>
+                          </div>
+                        }
                       />
                     </div>
-                  ) : previewBlobFailed || previewImgError ? (
-                    <div className="flex min-h-[140px] shrink-0 flex-col items-center justify-center gap-2 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] px-4 py-8 text-mio-sm text-[var(--mio-text-muted)]">
-                      <AppIcons.Image className="h-6 w-6 opacity-45" />
-                      <span>图片加载或解码失败</span>
-                    </div>
-                  ) : null}
+                  )}
                   <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/75 px-3 text-mio-sm">
                     <div className="flex justify-between gap-2 py-2">
                       <span className="text-[var(--mio-text-muted)]">引用键</span>
@@ -428,6 +431,7 @@ export function MediaSection() {
           if (
             !run.apply(() => {
               setDeleteTarget(null);
+              setError(null);
               setNotice("已删除媒体条目");
               if (previewTarget?.reference === target.reference) setPreviewTarget(null);
             })

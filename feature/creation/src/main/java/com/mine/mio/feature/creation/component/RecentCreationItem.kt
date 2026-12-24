@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaImageSize
@@ -61,7 +61,7 @@ internal fun RecentCreationItem(
     val image = rememberMediaImage(media, entry.reference)
     var decodeFailed by remember(image.source) { mutableStateOf(false) }
     val aspect = remember(entry.size) { resolveAspect(entry.size) }
-    val shape = RoundedCornerShape(creationWorkCardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(creationWorkCardCorner)
     Surface(
         modifier = Modifier
             .fillMaxWidth()

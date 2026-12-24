@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.VideoGenerationService
@@ -68,7 +68,7 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
         val sec = (task.durationMs / 1000L).coerceAtLeast(1L)
         if (task.durationMs > 0L) "${sec}s" else "视频"
     }
-    val shape = RoundedCornerShape(creationWorkCardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(creationWorkCardCorner)
 
     Surface(
         modifier = Modifier

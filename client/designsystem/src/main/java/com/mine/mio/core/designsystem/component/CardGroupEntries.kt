@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
@@ -27,8 +26,6 @@ import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
-import com.mine.mio.core.designsystem.theme.style.rememberLiquidGlassColors
-import com.mine.mio.core.designsystem.theme.style.rememberMonolithColors
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -148,7 +145,8 @@ internal fun CardGroupListItem(
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val shapes = LocalMioStyleKit.current.shapes
+    val innerCorner = shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -161,35 +159,41 @@ internal fun CardGroupListItem(
         targetValue = if (isPressed || isLast) outerCorner else innerCorner,
         label = "CardGroupBottomCorner",
     )
+    val rowShape = shapes.shapeFor(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    ListItem(
-        supportingContent = item.supportingContent,
-        leadingContent = item.leadingContent,
-        trailingContent = item.trailingContent,
+    Box(
         modifier = item.modifier
             .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    topStart = topCorner,
-                    topEnd = topCorner,
-                    bottomStart = bottomCorner,
-                    bottomEnd = bottomCorner,
-                )
-            )
-            .then(
-                // 点击/长按任一非空即可点：combinedClickable 统一承载（涟漪按压效果与旧 clickable 一致）
-                if (item.onClick != null || item.onLongClick != null) {
-                    Modifier.combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = LocalIndication.current,
-                        onClick = { item.onClick?.invoke() },
-                        onLongClick = item.onLongClick,
-                    )
-                } else Modifier
-            ),
-        colors = ListItemDefaults.colors(containerColor = solidColor(SchemeColorSlot.SurfaceBright)),
+            .surface(cardStyle, rowShape),
     ) {
-        item.headlineContent()
+        ListItem(
+            supportingContent = item.supportingContent,
+            leadingContent = item.leadingContent,
+            trailingContent = item.trailingContent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(rowShape)
+                .then(
+                    // 点击/长按任一非空即可点：combinedClickable 统一承载（涟漪按压效果与旧 clickable 一致）
+                    if (item.onClick != null || item.onLongClick != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            onClick = { item.onClick?.invoke() },
+                            onLongClick = item.onLongClick,
+                        )
+                    } else Modifier
+                ),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ) {
+            item.headlineContent()
+        }
     }
 }
 
@@ -202,7 +206,8 @@ internal fun CardGroupExpandableListItem(
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val shapes = LocalMioStyleKit.current.shapes
+    val innerCorner = shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -214,49 +219,51 @@ internal fun CardGroupExpandableListItem(
         targetValue = if (isPressed || isLast) outerCorner else innerCorner,
         label = "CardGroupExpandableBottomCorner",
     )
+    val rowShape = shapes.shapeFor(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    Column(
+    Box(
         modifier = item.modifier
             .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    topStart = topCorner,
-                    topEnd = topCorner,
-                    bottomStart = bottomCorner,
-                    bottomEnd = bottomCorner,
-                )
-            ),
+            .surface(cardStyle, rowShape),
     ) {
-        ListItem(
-            supportingContent = item.supportingContent,
-            leadingContent = item.leadingContent,
-            trailingContent = item.trailingContent,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics {
-                    stateDescription = if (item.expanded) "已展开" else "已收起"
-                    if (item.expanded) {
-                        collapse { item.onExpandedChange(false); true }
-                    } else {
-                        expand { item.onExpandedChange(true); true }
-                    }
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = { item.onExpandedChange(!item.expanded) },
-                ),
-            colors = ListItemDefaults.colors(containerColor = solidColor(SchemeColorSlot.SurfaceBright)),
+                .clip(rowShape),
         ) {
-            item.headlineContent()
-        }
-        AnimatedVisibility(visible = item.expanded) {
-            Box(
+            ListItem(
+                supportingContent = item.supportingContent,
+                leadingContent = item.leadingContent,
+                trailingContent = item.trailingContent,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), RectangleShape),
+                    .semantics {
+                        stateDescription = if (item.expanded) "已展开" else "已收起"
+                        if (item.expanded) {
+                            collapse { item.onExpandedChange(false); true }
+                        } else {
+                            expand { item.onExpandedChange(true); true }
+                        }
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = { item.onExpandedChange(!item.expanded) },
+                    ),
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) {
-                item.expandedContent()
+                item.headlineContent()
+            }
+            AnimatedVisibility(visible = item.expanded) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    item.expandedContent()
+                }
             }
         }
     }
@@ -270,9 +277,17 @@ internal fun CardGroupHeader(
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val shapes = LocalMioStyleKit.current.shapes
+    val innerCorner = shapes.groupInnerCorner
     val topCorner = if (isFirst) outerCorner else innerCorner
     val bottomCorner = if (isLast) outerCorner else innerCorner
+    val headerShape = shapes.shapeFor(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
@@ -281,15 +296,8 @@ internal fun CardGroupHeader(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = topCorner,
-                            topEnd = topCorner,
-                            bottomStart = bottomCorner,
-                            bottomEnd = bottomCorner,
-                        )
-                    )
-                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), RectangleShape)
+                    .surface(cardStyle, headerShape)
+                    .clip(headerShape)
                     .padding(
                         start = Dimens.cardGroupHeaderStart,
                         top = Dimens.cardGroupHeaderTop,
@@ -455,9 +463,10 @@ private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
 
 @Composable
 private fun UnifiedShellDivider(variant: GroupCardVariant) {
+    val engine = LocalSurfaceEngine.current
     when (variant) {
         GroupCardVariant.SingleEtched -> {
-            val mono = rememberMonolithColors()
+            val (etchDark, etchLight) = engine.etchedDividerColors()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -467,18 +476,20 @@ private fun UnifiedShellDivider(variant: GroupCardVariant) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(EtchedDividerHalfHeight)
-                        .background(mono.etchDark),
+                        .background(etchDark),
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(EtchedDividerHalfHeight)
-                        .background(mono.etchLight),
+                        .background(etchLight),
                 )
             }
         }
         GroupCardVariant.SingleHairlineInset -> {
-            val hairlineColor = LocalSurfaceEngine.current.dividerColor(rememberLiquidGlassColors().separator)
+            val hairlineColor = engine.dividerColor(
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

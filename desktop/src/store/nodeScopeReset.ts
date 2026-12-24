@@ -4,7 +4,12 @@
  */
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
-type NodeScopeResetHandler = (nextNodeId: string) => void;
+export interface NodeScopeResetOptions {
+  /** 是否同步从磁盘水合目标节点的 SWR 页面快照（仅在进入连接中/已连接态时置 true；断开或切节点未连时置 false 防残留旧用量）。 */
+  hydratePageCache?: boolean;
+}
+
+type NodeScopeResetHandler = (nextNodeId: string, options?: NodeScopeResetOptions) => void;
 
 const resetHandlers = new Set<NodeScopeResetHandler>();
 
@@ -15,10 +20,10 @@ export function registerNodeScopeReset(handler: NodeScopeResetHandler): () => vo
   };
 }
 
-export function notifyNodeScopeReset(nextNodeId: string): void {
+export function notifyNodeScopeReset(nextNodeId: string, options?: NodeScopeResetOptions): void {
   for (const handler of resetHandlers) {
     try {
-      handler(nextNodeId);
+      handler(nextNodeId, options);
     } catch {
       // 单个 Store 重置异常不得阻断其余 Store 清理
     }

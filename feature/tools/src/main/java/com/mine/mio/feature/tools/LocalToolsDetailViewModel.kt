@@ -2,6 +2,8 @@ package com.mine.mio.feature.tools
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.ToolCatalog
@@ -15,9 +17,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -26,7 +31,20 @@ import kotlinx.coroutines.launch
 class LocalToolsDetailViewModel(
     private val catalog: ToolCatalog,
     private val descriptionRepo: ToolDescriptionRepository,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
+
+    val isLocalAndroidNode: StateFlow<Boolean> = serverNodes?.activeState
+        ?.map { it.activeNodeId == LOCAL_SERVER_NODE_ID }
+        ?.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            serverNodes.activeState.value.activeNodeId == LOCAL_SERVER_NODE_ID,
+        ) ?: MutableStateFlow(true)
 
     private val _tools = MutableStateFlow<List<Tool>>(emptyList())
     val tools: StateFlow<List<Tool>> = _tools.asStateFlow()
@@ -41,8 +59,10 @@ class LocalToolsDetailViewModel(
 
     init {
         viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 val stored = descriptionRepo.overrides.first()
+                if (!isBoundNodeActive()) return@launch
                 _overrides.update { stored + it }
             } catch (e: CancellationException) {
                 throw e
@@ -54,11 +74,14 @@ class LocalToolsDetailViewModel(
 
     // 载入某工具组的工具清单（先同步读缓存，再异步对齐当前节点最新目录）。
     fun load(groupId: String) {
+        if (!isBoundNodeActive()) return
         _tools.value = catalog.all().filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 val latest = catalog.currentTools()
+                if (!isBoundNodeActive()) return@launch
                 _tools.value = latest.filter { it.definition.source == ToolSource.LOCAL && it.definition.group == groupId }
             } catch (e: CancellationException) {
                 throw e
@@ -73,9 +96,10 @@ class LocalToolsDetailViewModel(
         pendingDescriptions.clear()
         saveJobs.values.forEach { it.cancel() }
         saveJobs.clear()
-        if (pending.isNotEmpty()) {
+        if (pending.isNotEmpty() && isBoundNodeActive()) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                 pending.forEach { (toolName, description) ->
+                    if (!isBoundNodeActive()) return@launch
                     try {
                         descriptionRepo.setOverride(toolName, description)
                     } catch (e: CancellationException) {
@@ -96,12 +120,14 @@ class LocalToolsDetailViewModel(
         saveJobs.remove(toolName)?.cancel()
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(300)
-            try {
-                descriptionRepo.setOverride(toolName, text)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "保存工具描述失败: tool=$toolName", e)
+            if (isBoundNodeActive()) {
+                try {
+                    descriptionRepo.setOverride(toolName, text)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "保存工具描述失败: tool=$toolName", e)
+                }
             }
             if (saveJobs[toolName] === coroutineContext[Job]) {
                 if (pendingDescriptions[toolName] == text) pendingDescriptions.remove(toolName)

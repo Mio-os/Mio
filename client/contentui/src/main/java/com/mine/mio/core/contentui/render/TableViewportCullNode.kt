@@ -75,10 +75,28 @@ internal class TableCanvasHolder(
     var lastDrawnRows: IntRange = IntRange.EMPTY
     var lastDrawnCols: IntRange = IntRange.EMPTY
     var drawCount: Int = 0
+    private var cachedSemanticsTexts: List<AnnotatedString>? = null
     internal var drawNode: TableViewportCullNode? = null
+
+    fun plainCellsFor(geometry: TableGeometry): List<AnnotatedString> {
+        if (this.geometry === geometry) {
+            cachedSemanticsTexts?.let { return it }
+        }
+        val plain = ArrayList<AnnotatedString>(geometry.cells.size)
+        for (cell in geometry.cells) {
+            plain.add(AnnotatedString(cell.styled.text))
+        }
+        if (this.geometry === geometry) {
+            cachedSemanticsTexts = plain
+        }
+        return plain
+    }
 
     fun updateGeometry(next: TableGeometry?, nextViewportWidthPx: Int) {
         if (geometry !== next || viewportWidthPx != nextViewportWidthPx) {
+            if (geometry !== next) {
+                cachedSemanticsTexts = null
+            }
             geometry = next
             viewportWidthPx = nextViewportWidthPx
             hasDrawn = false
@@ -232,11 +250,12 @@ internal class TableViewportCullNode(
         hasPublishedSemantics = true
         lastSemanticsRows = rows
         if (!rows.isEmpty()) {
+            val plainCells = holder.plainCellsFor(g)
             val columns = g.widths.size
             val texts = ArrayList<AnnotatedString>(rows.count() * columns)
             for (r in rows) {
                 val base = r * columns
-                for (c in 0 until columns) texts.add(g.cells[base + c].styled)
+                for (c in 0 until columns) texts.add(plainCells[base + c])
             }
             this[SemanticsProperties.Text] = texts
         }

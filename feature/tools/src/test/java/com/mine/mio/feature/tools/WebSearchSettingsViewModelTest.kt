@@ -161,6 +161,44 @@ class WebSearchSettingsViewModelTest {
         assertTrue(vm.state.value.status!!.contains("503 upstream"))
     }
 
+    @Test
+    fun `加载途中切换节点必须清除loading避免永久卡在加载态`() = runTest(mainDispatcher) {
+        val gate = CompletableDeferred<WebSearchSettings>()
+        val gatedRepo = object : WebSearchSettingsRepository {
+            override val settings: Flow<WebSearchSettings> = flow { emit(gate.await()) }
+            override suspend fun save(service: WebSearchService, creating: Boolean) = Unit
+            override suspend fun setServiceEnabled(id: String, enabled: Boolean) = Unit
+            override suspend fun remove(id: String) = Unit
+        }
+        val activeState = MutableStateFlow(com.mine.mio.core.domain.remote.ActiveServerState(activeNodeId = "node-a"))
+        val nodes = object : com.mine.mio.core.domain.remote.ServerNodesController {
+            override val nodes = MutableStateFlow<List<com.mine.mio.core.domain.remote.RemoteServerNode>>(emptyList())
+            override val activeState = activeState
+            override suspend fun probe(draft: com.mine.mio.core.domain.remote.RemoteServerNodeDraft) = Result.failure<com.mine.mio.core.domain.remote.RemoteProbeSummary>(UnsupportedOperationException())
+            override suspend fun saveNode(draft: com.mine.mio.core.domain.remote.RemoteServerNodeDraft) = Result.failure<com.mine.mio.core.domain.remote.RemoteServerNode>(UnsupportedOperationException())
+            override suspend fun deleteNode(id: String) = Result.success(Unit)
+            override suspend fun switchToLocal() = Result.success(activeState.value)
+            override suspend fun switchToNode(id: String) = Result.success(activeState.value)
+        }
+        val vm = WebSearchSettingsViewModel(
+            gatedRepo,
+            WebSearchRepository { _, query, _ -> WebSearchQueryResult(query) },
+            object : ToolCatalog {
+                override fun all(): List<Tool> = emptyList()
+                override fun findByName(name: String): Tool? = null
+                override suspend fun refreshMCP(serverIds: List<String>) = Unit
+            },
+            serverNodes = nodes,
+        )
+        vm.load("s", null)
+        assertTrue(vm.state.value.loading)
+
+        activeState.value = com.mine.mio.core.domain.remote.ActiveServerState(activeNodeId = "node-b")
+        gate.complete(WebSearchSettings(emptyList()))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.loading, "切节点中止 load 后 loading 必须及时复位")
+    }
+
     private fun viewModel(settings: Settings) = WebSearchSettingsViewModel(
         settings, WebSearchRepository { _, query, _ -> WebSearchQueryResult(query) },
         object : ToolCatalog {

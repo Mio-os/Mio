@@ -65,17 +65,23 @@ fun ChatDrawer(
 ) {
     val selection = koinInject<ChatSelection>()
     val drawerViewModel: ChatDrawerViewModel = koinViewModel()
+    val activeNodeId by selection.activeNodeId.collectAsStateWithLifecycle()
     val selectedSessionId by selection.selectedSessionId.collectAsStateWithLifecycle()
     val workspaces by drawerViewModel.workspaces.collectAsStateWithLifecycle()
     val activeWorkspace by drawerViewModel.activeWorkspace.collectAsStateWithLifecycle()
     val items by drawerViewModel.items.collectAsStateWithLifecycle(initialValue = emptyList())
     val createState by drawerViewModel.createWorkspace.collectAsStateWithLifecycle()
 
-    var multiSelectMode by remember { mutableStateOf(false) }
-    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var multiSelectMode by remember(activeNodeId) { mutableStateOf(false) }
+    var selectedIds by remember(activeNodeId) { mutableStateOf(emptySet<String>()) }
 
     val drawerShape = if (roundedEnd) {
-        RoundedCornerShape(topEnd = DrawerOverlayCorner, bottomEnd = DrawerOverlayCorner)
+        com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(
+            topStart = 0.dp,
+            topEnd = DrawerOverlayCorner,
+            bottomEnd = DrawerOverlayCorner,
+            bottomStart = 0.dp,
+        )
     } else {
         RectangleShape
     }
@@ -95,30 +101,34 @@ fun ChatDrawer(
                     onExit = { multiSelectMode = false; selectedIds = emptySet() },
                 )
             } else {
-                DrawerWorkspaceHeaderBar(
-                    workspaces = workspaces,
-                    activeWorkspace = activeWorkspace,
-                    onSelectWorkspace = drawerViewModel::selectWorkspace,
-                    onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
-                    onRenameWorkspace = drawerViewModel::renameWorkspace,
-                    onUpdateWorkspaceAvatar = drawerViewModel::updateWorkspaceAvatar,
-                    onDeleteWorkspace = drawerViewModel::deleteWorkspace,
+                androidx.compose.runtime.key(activeNodeId) {
+                    DrawerWorkspaceHeaderBar(
+                        workspaces = workspaces,
+                        activeWorkspace = activeWorkspace,
+                        onSelectWorkspace = drawerViewModel::selectWorkspace,
+                        onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
+                        onRenameWorkspace = drawerViewModel::renameWorkspace,
+                        onUpdateWorkspaceAvatar = drawerViewModel::updateWorkspaceAvatar,
+                        onDeleteWorkspace = drawerViewModel::deleteWorkspace,
+                    )
+                }
+            }
+            androidx.compose.runtime.key(activeNodeId) {
+                SessionDrawerList(
+                    items = items,
+                    selectedSessionId = selectedSessionId,
+                    multiSelectMode = multiSelectMode,
+                    selectedIds = selectedIds,
+                    onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
+                    onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
+                    onSessionClick = onSessionClick,
+                    onDeleteRequest = drawerViewModel::deleteSession,
+                    scrollIndex = drawerViewModel.drawerScrollIndex,
+                    scrollOffset = drawerViewModel.drawerScrollOffset,
+                    onScrolled = drawerViewModel::onDrawerScrolled,
+                    modifier = Modifier.weight(1f),
                 )
             }
-            SessionDrawerList(
-                items = items,
-                selectedSessionId = selectedSessionId,
-                multiSelectMode = multiSelectMode,
-                selectedIds = selectedIds,
-                onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
-                onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
-                onSessionClick = onSessionClick,
-                onDeleteRequest = drawerViewModel::deleteSession,
-                scrollIndex = drawerViewModel.drawerScrollIndex,
-                scrollOffset = drawerViewModel.drawerScrollOffset,
-                onScrolled = drawerViewModel::onDrawerScrolled,
-                modifier = Modifier.weight(1f),
-            )
             if (multiSelectMode) {
                 DrawerMultiSelectFooter(
                     items = items,

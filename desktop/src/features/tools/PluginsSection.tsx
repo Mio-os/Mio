@@ -73,16 +73,26 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
   selectedIdRef.current = selectedId;
   const scope = useClientScope(client);
 
-  const handleNotice = useCallback((msg: string) => setNotice(msg), []);
-  const handleError = useCallback((msg: string) => setError(msg), []);
+  const handleNotice = useCallback((msg: string) => {
+    setError(null);
+    setNotice(msg);
+  }, []);
+  const handleError = useCallback((msg: string) => {
+    setNotice(null);
+    setError(msg);
+  }, []);
 
   async function reload(preferId?: string | null) {
     const run = scope.beginChannel("load");
     if (!run) return;
-    const [list, statuses] = await Promise.all([
-      run.client.listPlugins(),
-      run.client.listPluginRuntimeStatuses(),
-    ]);
+    const res = await run.awaitCurrent(
+      Promise.all([
+        run.client.listPlugins(),
+        run.client.listPluginRuntimeStatuses(),
+      ]),
+    );
+    if (!res.ok) return;
+    const [list, statuses] = res.value;
     run.apply(() => {
       setPlugins(list);
       const map: Record<string, PluginRuntimeStatus> = {};
@@ -165,7 +175,9 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
         previousStaged.stagingPath &&
         previousStaged.stagingPath !== result.stagingPath
       ) {
-        void run.client.cancelPluginStage(previousStaged.stagingPath).catch(() => {});
+        void run.client.cancelPluginStage(previousStaged.stagingPath).catch((err) => {
+          console.warn("[PluginsSection] 清理上一预检临时包失败:", err);
+        });
       }
       run.apply(() => {
         setStaged(result);
@@ -246,6 +258,10 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
       <StatusBanner
         error={error}
         notice={stagingBusy ? "正在解析插件包并做风险预检…" : notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
       />
 
       <MasterDetailLayout
@@ -429,7 +445,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                         {activePlugin.manifest.permissions.map((perm) => (
                           <span
                             key={perm}
-                            className="rounded-md bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]"
+                            className="rounded-mio-xs bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]"
                           >
                             {perm}
                           </span>
@@ -446,6 +462,8 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                         onChange={(enabled) => {
                           const run = scope.begin();
                           if (!run) return;
+                          setError(null);
+                          setNotice(null);
                           void run.client
                             .togglePlugin(activeId, enabled)
                             .then(() => (run.isCurrent() ? reload(activeId) : undefined))
@@ -464,6 +482,8 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                           onChange={(v) => {
                             const run = scope.begin();
                             if (!run) return;
+                            setError(null);
+                            setNotice(null);
                             void run.client
                               .togglePluginUi(activeId, v)
                               .then(() => (run.isCurrent() ? reload(activeId) : undefined))

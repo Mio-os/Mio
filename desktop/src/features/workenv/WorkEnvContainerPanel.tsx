@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkEnvCapability } from "@/api/configTypes";
 import type { LinuxEnvSnapshot, LinuxEnvStatus } from "@/api/runtimeTypes";
 import {
@@ -57,6 +57,8 @@ export function WorkEnvContainerPanel({
   const workEnvIdRef = useRef(workEnvId);
   workEnvIdRef.current = workEnvId;
 
+  // 渲染期同步重置表单，避免首次挂载被动 effect 晚于同步点击而清空刚打开的安装表单；
+  // 同时仅在依赖变更或卸载清理时作废 containerOp 通道，杜绝切换回旧工作环境或切页签后陈旧回包串联。
   const [prevScope, setPrevScope] = useState({ client, workEnvId });
   if (prevScope.client !== client || prevScope.workEnvId !== workEnvId) {
     setPrevScope({ client, workEnvId });
@@ -64,6 +66,12 @@ export function WorkEnvContainerPanel({
     setConfirmUninstall(false);
     setBusy(false);
   }
+
+  useEffect(() => {
+    return () => {
+      scope.invalidateChannel("containerOp");
+    };
+  }, [client, workEnvId, scope]);
 
   if (!capability) return null;
 
@@ -108,7 +116,7 @@ export function WorkEnvContainerPanel({
   }
 
   function beginForEnv() {
-    const run = scope.begin();
+    const run = scope.beginChannel("containerOp");
     if (!run) return null;
     const targetEnvId = workEnvId;
     const isCurrent = () => run.isCurrent() && workEnvIdRef.current === targetEnvId;
@@ -162,9 +170,15 @@ export function WorkEnvContainerPanel({
     const run = beginForEnv();
     if (!run) return;
     setBusy(true);
+    onError(null);
+    onNotice(null);
     try {
-      await run.client.clearLinuxEnvFailure(run.targetEnvId);
+      const ok = await run.client.clearLinuxEnvFailure(run.targetEnvId);
       if (!run.isCurrent()) return;
+      if (!ok) {
+        run.apply(() => onError("清除失败记录失败"));
+        return;
+      }
       await onChanged();
     } catch (e) {
       run.apply(() => onError(e instanceof Error ? e.message : String(e)));

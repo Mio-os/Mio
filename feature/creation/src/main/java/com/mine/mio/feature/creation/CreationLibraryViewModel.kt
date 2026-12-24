@@ -19,6 +19,7 @@ import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
@@ -37,10 +38,16 @@ class CreationLibraryViewModel(
     private val media: MediaRepository,
     private val saved: SavedStateHandle,
     private val imageJobs: ComfyImageJobs? = null,
+    private val activeNodeId: StateFlow<String> = MutableStateFlow(com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID),
 ) : ViewModel() {
+    private val boundNodeId: String = activeNodeId.value
+    private val promptKey: String = scopedSavedKey(PromptKey, boundNodeId)
+    private val sourceModeKey: String = scopedSavedKey(SourceModeKey, boundNodeId)
+    private val sourceIdKey: String = scopedSavedKey(SourceIdKey, boundNodeId)
+
     private val current = MutableStateFlow(CreationLibraryUiState(
-        prompt = (saved.get<Any?>(PromptKey) as? String).orEmpty(),
-        selection = restoreSelection(saved),
+        prompt = (saved.get<Any?>(promptKey) as? String).orEmpty(),
+        selection = restoreSelection(saved, sourceModeKey, sourceIdKey),
     ))
     val state = current.asStateFlow()
 
@@ -55,6 +62,7 @@ class CreationLibraryViewModel(
                     emit(emptyList())
                 }
                 .collect { rows ->
+                    if (activeNodeId.value != boundNodeId) return@collect
                     val options = rows.filter { it.type == ModelType.IMAGE }.associate { it.id to it.displayName }
                     current.update { it.copy(models = options) }
                 }
@@ -66,6 +74,7 @@ class CreationLibraryViewModel(
                     emit(emptyList())
                 }
                 .collect { rows ->
+                    if (activeNodeId.value != boundNodeId) return@collect
                     val options = rows.associate { it.id to it.name }
                     current.update { it.copy(profiles = options, workflows = rows.mapNotNull { p -> p.workflow?.let { p.id to it } }.toMap()) }
                 }
@@ -77,6 +86,7 @@ class CreationLibraryViewModel(
                     emit(emptyList())
                 }
                 .collect { entries ->
+                    if (activeNodeId.value != boundNodeId) return@collect
                     val works = entries.filter { it.creation != null }
                     current.update { it.copy(works = works, worksLoaded = true) }
                 }
@@ -91,7 +101,7 @@ class CreationLibraryViewModel(
             jobs.jobs
                 .catch { e ->
                     MineLog.w(TAG, "监听生图任务流失败", e)
-                    if (trackedImageJobId != null) {
+                    if (trackedImageJobId != null && activeNodeId.value == boundNodeId) {
                         trackedImageJobId = null
                         current.update {
                             it.copy(busy = false, feedback = CreationFeedback.Failure("任务状态监听中断"))
@@ -99,6 +109,7 @@ class CreationLibraryViewModel(
                     }
                 }
                 .collect { all ->
+                    if (activeNodeId.value != boundNodeId) return@collect
                     val libraryJobs = all.filter { it.owner == "library" }
                     val active = libraryJobs.firstOrNull { it.id == trackedImageJobId && it.state !in ComfyTerminalStates }
                         ?: libraryJobs.firstOrNull { it.state !in ComfyTerminalStates }
@@ -126,19 +137,20 @@ class CreationLibraryViewModel(
     }
 
     fun editPrompt(prompt: String) {
-        saved[PromptKey] = prompt
+        saved[promptKey] = prompt
         current.update { it.copy(prompt = prompt) }
     }
 
     fun selectSource(source: CreationSourceRef) {
-        saved[SourceModeKey] = source.mode.name
-        saved[SourceIdKey] = source.id
+        saved[sourceModeKey] = source.mode.name
+        saved[sourceIdKey] = source.id
         current.update { it.copy(selection = source, fields = emptyMap()) }
     }
 
     fun editField(key: String, value: String) { current.update { it.copy(fields = it.fields + (key to value)) } }
 
     fun generate() {
+        if (activeNodeId.value != boundNodeId) return
         val draft = current.value
         if (!draft.canGenerate || !current.compareAndSet(draft, draft.copy(busy = true, feedback = null))) return
         val source = requireNotNull(draft.selection)
@@ -149,7 +161,15 @@ class CreationLibraryViewModel(
                 if (graph != null) {
                     val jobs = requireNotNull(imageJobs)
                     observeImageJobs(jobs)
+                    if (activeNodeId.value != boundNodeId) {
+                        current.update { it.copy(busy = false) }
+                        return@launch
+                    }
                     val job = jobs.submit(work, graph.formArguments(work.prompt, draft.fields), "library", java.util.UUID.randomUUID().toString())
+                    if (activeNodeId.value != boundNodeId) {
+                        current.update { it.copy(busy = false) }
+                        return@launch
+                    }
                     if (job.state in ComfyTerminalStates) {
                         trackedImageJobId = null
                         current.update { it.copy(busy = false, feedback = terminalFeedback(job)) }
@@ -160,8 +180,12 @@ class CreationLibraryViewModel(
                     return@launch
                 }
                 when (source.mode) {
-                    ImageCreationMode.SIMPLE -> simple.generate(source.id, work.prompt) { media.publishCreation(it, work) }
-                    ImageCreationMode.ADVANCED -> advanced.generate(source.id, work.prompt, null) { media.publishCreation(it, work) }
+                    ImageCreationMode.SIMPLE -> simple.generate(source.id, work.prompt) {
+                        if (activeNodeId.value == boundNodeId) media.publishCreation(it, work)
+                    }
+                    ImageCreationMode.ADVANCED -> advanced.generate(source.id, work.prompt, null) {
+                        if (activeNodeId.value == boundNodeId) media.publishCreation(it, work)
+                    }
                 }
                 CreationFeedback.Saved
             } catch (cancel: CancellationException) {
@@ -175,7 +199,11 @@ class CreationLibraryViewModel(
                 MineLog.w(TAG, "创作库生图失败: ${source.mode}/${source.id}", e)
                 CreationFeedback.Failure()
             }
-            current.update { it.copy(busy = false, feedback = feedback) }
+            if (activeNodeId.value == boundNodeId) {
+                current.update { it.copy(busy = false, feedback = feedback) }
+            } else {
+                current.update { it.copy(busy = false) }
+            }
         }
     }
 
@@ -186,10 +214,18 @@ class CreationLibraryViewModel(
     private companion object {
         const val TAG = "CreationLibraryVM"
 
-        fun restoreSelection(saved: SavedStateHandle): CreationSourceRef? {
-            val rawMode = saved.get<Any?>(SourceModeKey) as? String ?: return null
+        fun scopedSavedKey(base: String, nodeId: String): String =
+            if (nodeId == com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID || nodeId.isBlank()) base
+            else "$base:$nodeId"
+
+        fun restoreSelection(
+            saved: SavedStateHandle,
+            modeKey: String = SourceModeKey,
+            idKey: String = SourceIdKey,
+        ): CreationSourceRef? {
+            val rawMode = saved.get<Any?>(modeKey) as? String ?: return null
             val mode = ImageCreationMode.entries.firstOrNull { it.name == rawMode }
-            val id = (saved.get<Any?>(SourceIdKey) as? String)?.takeIf { it.isNotBlank() }
+            val id = (saved.get<Any?>(idKey) as? String)?.takeIf { it.isNotBlank() }
             if (mode == null || id == null) {
                 MineLog.w(TAG, "忽略损坏的创作来源恢复态: mode=$rawMode, id=$id")
                 return null

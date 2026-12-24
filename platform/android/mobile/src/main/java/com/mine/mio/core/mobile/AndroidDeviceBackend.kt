@@ -353,7 +353,10 @@ class AndroidDeviceBackend(
                 if (roots.isNotEmpty() && MobileNodeFinder.find(roots, target, null, null, false, 1).isNotEmpty()) {
                     return@withTimeoutOrNull true
                 }
-                bridge.events.first()
+                // 窗口切换事件立即唤醒，同窗口内异步加载按 120ms 节拍按需采样节点树，无需全局订阅 TYPE_WINDOW_CONTENT_CHANGED。
+                withTimeoutOrNull(ELEMENT_WAIT_POLL_MS) {
+                    bridge.events.first()
+                }
             }
             false
         }
@@ -425,6 +428,7 @@ class AndroidDeviceBackend(
     }
 
     companion object {
+        private const val ELEMENT_WAIT_POLL_MS = 120L
         private const val DUMP_TIMEOUT_MS = 20_000L
         private const val ADB_XML_CAP = 30_000
         private const val MAX_EDGE = 1568

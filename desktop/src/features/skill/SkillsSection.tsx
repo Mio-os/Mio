@@ -120,6 +120,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       setError(res.errorMessage);
     } else if (catalogError) {
       setError(catalogError);
+    } else {
+      setError(null);
     }
     const extraCatalog = catalog.filter(
       (item) => item.source === "plugin" || item.source === "mcp",
@@ -264,7 +266,14 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   return (
     <div className="flex flex-col gap-3.5">
-      <StatusBanner error={error} notice={notice} />
+      <StatusBanner
+        error={error}
+        notice={notice}
+        onDismiss={() => {
+          setError(null);
+          setNotice(null);
+        }}
+      />
 
       <MasterDetailLayout
         listTitle={`统一技能目录（${totalSkillCount}）`}
@@ -287,6 +296,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                       scope.invalidateChannel("select");
                       pendingPreferCustomRef.current = null;
                       setLoadingBundled(false);
+                      setError(null);
+                      setNotice(null);
                       updateSelection({ kind: "custom", skill: s });
                     }}
                     leading={<AppIcons.Skill className="h-4 w-4 text-[var(--mio-accent)]" />}
@@ -310,6 +321,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                       scope.invalidateChannel("select");
                       pendingPreferCustomRef.current = null;
                       setLoadingBundled(false);
+                      setError(null);
+                      setNotice(null);
                       updateSelection({ kind: "catalog", item });
                     }}
                     leading={<AppIcons.Layers className="h-4 w-4 text-[var(--mio-accent)]" />}
@@ -334,6 +347,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                       scope.invalidateChannel("select");
                       pendingPreferCustomRef.current = null;
                       setLoadingBundled(false);
+                      setError(null);
+                      setNotice(null);
                       updateSelection({ kind: "catalog", item });
                     }}
                     leading={<AppIcons.Plugin className="h-4 w-4 text-[var(--mio-success)]" />}
@@ -538,7 +553,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
           setError(null);
           setNotice(null);
           try {
-            await run.client.deleteSkill(name);
+            const ok = await run.client.deleteSkill(name);
+            if (!run.isCurrent()) return;
+            if (!ok) throw new Error(`删除技能「${name}」失败`);
           } catch (e) {
             if (!run.isCurrent()) return;
             throw e;

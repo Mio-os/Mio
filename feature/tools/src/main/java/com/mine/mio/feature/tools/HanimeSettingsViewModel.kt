@@ -2,6 +2,7 @@ package com.mine.mio.feature.tools
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.domain.remote.ServerNodesController
 import com.mine.mio.core.domain.repository.ToolSettingsRepository
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
@@ -22,7 +23,12 @@ import kotlinx.coroutines.launch
 class HanimeSettingsViewModel(
     private val settingsRepo: ToolSettingsRepository,
     private val flushDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val serverNodes: ServerNodesController? = null,
 ) : ViewModel() {
+
+    private val boundNodeId: String? = serverNodes?.activeState?.value?.activeNodeId
+    private fun isBoundNodeActive(): Boolean =
+        boundNodeId == null || serverNodes?.activeState?.value?.activeNodeId == boundNodeId
 
     private val _cookie = MutableStateFlow("")
     val cookie: StateFlow<String> = _cookie.asStateFlow()
@@ -33,9 +39,10 @@ class HanimeSettingsViewModel(
 
     init {
         viewModelScope.launch {
+            if (!isBoundNodeActive()) return@launch
             try {
                 val loaded = settingsRepo.hanimeCookie.first()
-                if (!userEdited) _cookie.value = loaded
+                if (!userEdited && isBoundNodeActive()) _cookie.value = loaded
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -51,12 +58,14 @@ class HanimeSettingsViewModel(
         saveJob?.cancel()
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             delay(500)
-            try {
-                settingsRepo.setHanimeCookie(text)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                MineLog.w(TAG, "保存 Hanime Cookie 失败", e)
+            if (isBoundNodeActive()) {
+                try {
+                    settingsRepo.setHanimeCookie(text)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w(TAG, "保存 Hanime Cookie 失败", e)
+                }
             }
             if (saveJob === coroutineContext[Job] && pendingCookie == text) {
                 pendingCookie = null
@@ -71,8 +80,9 @@ class HanimeSettingsViewModel(
         pendingCookie = null
         saveJob?.cancel()
         saveJob = null
-        if (toFlush != null) {
+        if (toFlush != null && isBoundNodeActive()) {
             CoroutineScope(SupervisorJob() + flushDispatcher).launch {
+                if (!isBoundNodeActive()) return@launch
                 try {
                     settingsRepo.setHanimeCookie(toFlush)
                 } catch (e: CancellationException) {

@@ -63,7 +63,13 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 
   if (!renderMarkdown) {
     return (
-      <div className="mio-ink-assistant whitespace-pre-wrap break-words text-[length:var(--mio-chat-font-size)] leading-[1.72]">
+      <div
+        style={{
+          fontFamily: "var(--mio-chat-font-family)",
+          fontWeight: "var(--mio-chat-font-weight)" as never,
+        }}
+        className="mio-ink-assistant select-text whitespace-pre-wrap break-words text-[length:var(--mio-chat-font-size)] leading-[1.72]"
+      >
         {content}
       </div>
     );

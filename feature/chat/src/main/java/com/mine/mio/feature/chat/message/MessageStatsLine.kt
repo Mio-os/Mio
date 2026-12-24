@@ -188,6 +188,7 @@ private fun StatsBlock(
 // 浮窗本体：抬到块顶之上（块高 + PeekGap 上移），Popup 独立窗层不被列表裁剪，松手即隐
 @Composable
 private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @Composable () -> Unit) {
+    if (!com.mine.mio.core.designsystem.component.LocalNavForeground.current) return
     val gapPx = with(LocalDensity.current) { PeekGap.roundToPx() }
     Popup(
         alignment = if (edgeAligned) Alignment.BottomEnd else Alignment.BottomStart,
@@ -196,7 +197,7 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
         onDismissRequest = {},
     ) {
         // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
-        val popupShape = RoundedCornerShape(MaterialTheme.mioShapes.mediumCorner)
+        val popupShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)
         Surface(
             shape = popupShape,
             tonalElevation = StatsPopupElevation,

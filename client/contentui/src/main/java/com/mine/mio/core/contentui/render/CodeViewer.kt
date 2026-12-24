@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -46,6 +47,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.R
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.mioIcons
 
 // 完整代码查看器（2026-11-08 预览方案 P0）：>50 行代码块的全屏阅读面——
@@ -65,6 +67,7 @@ internal fun CodeViewerScreen(
     language: String,
     onDismiss: () -> Unit,
 ) {
+    if (!LocalNavForeground.current) return
     LocalContentInteraction.current.ReadingEntry()
     Dialog(
         onDismissRequest = onDismiss,
@@ -86,30 +89,45 @@ private fun CodeViewerContent(
         syncGet = { CodeLineIndexes.get(code) },
         prepare = { CodeLineIndexes.prepare(code) },
     )
-    if (index == null) {
-        Text(stringResource(R.string.content_loading))
-        return
-    }
-    val totalLines = index.lines
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBoxDialog, null)
+    val viewerShape = MaterialTheme.shapes.large
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(Dimens.spacingM)
-            .surface(style, MaterialTheme.shapes.large),
+            .surface(style, viewerShape)
+            .clip(viewerShape),
     ) {
+        val headerTitle = if (index != null) {
+            stringResource(R.string.chat_code_full_title, language.ifBlank { "code" }, index.lines)
+        } else {
+            language.ifBlank { "code" }
+        }
         CodeViewerHeader(
-            title = stringResource(R.string.chat_code_full_title, language.ifBlank { "code" }, totalLines),
+            title = headerTitle,
             code = code,
             onDismiss = onDismiss,
         )
-        CodeViewerBody(
-            code = code,
-            language = language,
-            totalLines = totalLines,
-            index = index,
-            modifier = Modifier.weight(1f),
-        )
+        if (index == null) {
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.content_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.textColors.secondary,
+                )
+            }
+        } else {
+            CodeViewerBody(
+                code = code,
+                language = language,
+                totalLines = index.lines,
+                index = index,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

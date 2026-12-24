@@ -82,33 +82,51 @@ class SessionConfigAccess(
         }
     }
 
-    suspend fun update(owner: SessionConfigOwner, transform: (SessionConfig) -> SessionConfig) {
+    private fun isNodeStillActive(expectedNodeId: String?): Boolean =
+        selection == null || expectedNodeId == null || selection.activeNodeId.value == expectedNodeId
+
+    suspend fun update(
+        owner: SessionConfigOwner,
+        expectedNodeId: String? = selection?.activeNodeId?.value,
+        transform: (SessionConfig) -> SessionConfig,
+    ) {
+        if (!isNodeStillActive(expectedNodeId)) return
         val sessionId = owner.sessionId
         if (sessionId == null) {
             val wsId = resolveWorkspaceId(owner)
             val base = configs.workspaceConfig(wsId).effective.copy(workspaceId = wsId)
-            val currentDraft = selection?.draftPatch(wsId) ?: JsonObject(emptyMap())
+            if (!isNodeStillActive(expectedNodeId)) return
+            val nodeKey = expectedNodeId ?: selection?.activeNodeId?.value.orEmpty()
+            val currentDraft = selection?.draftPatch(wsId, nodeKey) ?: JsonObject(emptyMap())
             val current = base.applySparsePatch(currentDraft).copy(workspaceId = wsId)
             val next = transform(current).copy(workspaceId = wsId)
             if (next == current) return
             val diff = next.diffAgainst(base)
-            selection?.setDraftPatch(wsId, diff)
+            if (!isNodeStillActive(expectedNodeId)) return
+            selection?.setDraftPatch(wsId, diff, nodeKey)
             return
         }
         val session = sessions.getById(sessionId) ?: return
+        if (!isNodeStillActive(expectedNodeId)) return
         val fallback = session.config ?: configs.workspaceConfig(resolveWorkspaceId(owner)).effective
+        if (!isNodeStillActive(expectedNodeId)) return
         sessions.updateConfig(sessionId) { current -> transform(current ?: fallback) }
     }
 
     /** 一键将当前未落户新会话草稿提升为「当前工作区默认配置」（绝不触碰 GLOBAL 及其他工作区）。 */
-    suspend fun promoteDraftToWorkspaceDefault(owner: SessionConfigOwner): Boolean {
-        if (owner.sessionId != null) return false
+    suspend fun promoteDraftToWorkspaceDefault(
+        owner: SessionConfigOwner,
+        expectedNodeId: String? = selection?.activeNodeId?.value,
+    ): Boolean {
+        if (owner.sessionId != null || !isNodeStillActive(expectedNodeId)) return false
         val wsId = resolveWorkspaceId(owner)
-        val draft = selection?.draftPatch(wsId) ?: return false
+        val nodeKey = expectedNodeId ?: selection?.activeNodeId?.value.orEmpty()
+        val draft = selection?.draftPatch(wsId, nodeKey) ?: return false
         val filtered = JsonObject(draft.filterKeys { it != "workspaceId" })
         if (filtered.isEmpty()) return false
         val saved = configs.updateWorkspaceConfig(wsId, filtered)
-        selection.clearDraftConfigOnly(wsId)
+        if (!isNodeStillActive(expectedNodeId)) return false
+        selection.clearDraftConfigOnly(wsId, nodeKey)
         if (selection.selectedSessionId.value == null &&
             selection.currentWorkspaceId.value.trim().ifBlank { "default" } == wsId
         ) {
@@ -118,12 +136,18 @@ class SessionConfigAccess(
     }
 
     /** 重置当前草稿（清空草稿并同步回落工作区默认助手）或已建会话（拷贝所属工作区默认，保留 workspaceId）。 */
-    suspend fun resetToWorkspaceDefault(owner: SessionConfigOwner) {
+    suspend fun resetToWorkspaceDefault(
+        owner: SessionConfigOwner,
+        expectedNodeId: String? = selection?.activeNodeId?.value,
+    ) {
+        if (!isNodeStillActive(expectedNodeId)) return
         val sessionId = owner.sessionId
         if (sessionId == null) {
             val wsId = resolveWorkspaceId(owner)
-            selection?.clearDraft(wsId)
+            val nodeKey = expectedNodeId ?: selection?.activeNodeId?.value.orEmpty()
+            selection?.clearDraft(wsId, nodeKey)
             val wsDefaultAssistant = configs.workspaceConfig(wsId).effective.defaultAssistantId
+            if (!isNodeStillActive(expectedNodeId)) return
             if (selection != null && selection.selectedSessionId.value == null &&
                 selection.currentWorkspaceId.value.trim().ifBlank { "default" } == wsId
             ) {

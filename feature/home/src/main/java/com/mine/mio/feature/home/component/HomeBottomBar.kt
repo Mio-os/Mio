@@ -39,12 +39,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.component.liquidGlassNavBar
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.home.HomeTab
 import com.mine.mio.feature.home.R
@@ -80,7 +79,8 @@ internal fun HomeBottomBar(
             .navigationBarsPadding()
             .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
     ) {
-        if (glassBackdrop != null) {
+        val engine = LocalSurfaceEngine.current
+        if (glassBackdrop != null && engine.navUsesChromaticLens) {
             GlassHomeBottomBar(
                 selectedTab = selectedTab,
                 onHomeClick = onHomeClick,
@@ -99,6 +99,7 @@ internal fun HomeBottomBar(
                 onPlusClick = onPlusClick,
                 onCreationClick = onCreationClick,
                 onSettingsClick = onSettingsClick,
+                glassBackdrop = glassBackdrop.takeIf { engine.navUsesGlass },
                 pagerPosition = pagerPosition,
             )
         }
@@ -115,9 +116,15 @@ private fun NormalHomeBottomBar(
     onPlusClick: () -> Unit,
     onCreationClick: () -> Unit,
     onSettingsClick: () -> Unit,
+    glassBackdrop: Backdrop?,
     pagerPosition: (() -> Float)?,
 ) {
     val floatingStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
+    val barSurfaceMod = if (glassBackdrop != null) {
+        Modifier.liquidGlassNavBar(backdrop = glassBackdrop)
+    } else {
+        Modifier.surface(floatingStyle, CircleShape)
+    }
     val (motion, displaySlot) = rememberHomeBarSlotMotion(selectedTab, pagerPosition)
     val selectSlot: (Int) -> Unit = { idx ->
         when {
@@ -132,7 +139,7 @@ private fun NormalHomeBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(homeBottomBarHeight)
-            .surface(floatingStyle, CircleShape)
+            .then(barSurfaceMod)
             .padding(horizontal = homeBarInnerPadding)
             .homeBarSlotGesture(
                 motion = motion,

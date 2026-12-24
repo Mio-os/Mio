@@ -10,13 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +33,10 @@ import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
@@ -42,12 +45,9 @@ import com.mine.mio.feature.chat.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
-// 长按菜单圆角（仅本文件使用）
-private val DrawerMenuShape = RoundedCornerShape(16.dp)
-private val DrawerRowShape = RoundedCornerShape(ChatDimens.drawerSessionHighlightCorner)
-// 会话行高亮气泡：纵向内边距 6 / 高亮背景抬升 8dp
+private val DrawerMenuCorner = 16.dp
+// 会话行高亮气泡：纵向内边距 6
 private val DrawerRowVerticalPadding = 6.dp
-private val DrawerHighlightElevation = 8.dp
 // 分区头左缩进：8（外边距）+ 12（内缩）= 20dp，与行内文字左对齐
 private val DrawerHeaderTextInset = 20.dp
 
@@ -78,17 +78,22 @@ internal fun DrawerSessionRow(
     val menuOpenNow by rememberUpdatedState(menuOpen)
     DisposableEffect(Unit) { onDispose { if (menuOpenNow) onMenuDismiss() } }
 
+    val rowShape = MaterialTheme.mioShapes.shapeFor(ChatDimens.drawerSessionHighlightCorner)
+    val selectedMod = if (highlighted) {
+        Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null), rowShape)
+    } else {
+        Modifier
+    }
+
     // modifier = 列表项动画槽（Lazy 侧传 animateItem()）：必须落在整行根节点上
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Dimens.spacingS)  // 气泡左右外边距 8dp（行间距由外层 spacedBy 统一）
-                .clip(DrawerRowShape)
+                .then(selectedMod)
+                .clip(rowShape)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .background(
-                    if (highlighted) MaterialTheme.colorScheme.surfaceColorAtElevation(DrawerHighlightElevation) else Color.Transparent
-                )
                 .padding(
                     horizontal = Dimens.spacingM,
                     vertical = DrawerRowVerticalPadding,
@@ -202,7 +207,8 @@ private fun SessionMenu(
         onDismissRequest = onDismiss,
         modifier = Modifier.width(ChatDimens.drawerMenuWidth),
         offset = DpOffset(offsetX, 0.dp),
-        shape = DrawerMenuShape,
+        shape = MaterialTheme.mioShapes.shapeFor(DrawerMenuCorner),
+        containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
         // 无焦点（不动焦点链/不收键盘）；外点与返回键归宿主 AppPopover
         properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {

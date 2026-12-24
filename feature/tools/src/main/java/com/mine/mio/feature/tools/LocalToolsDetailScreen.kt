@@ -38,11 +38,13 @@ fun LocalToolsDetailScreen(
     LaunchedEffect(groupId) { viewModel.load(groupId) }
     val tools by viewModel.tools.collectAsStateWithLifecycle()
     val overrides by viewModel.overrides.collectAsStateWithLifecycle()
+    val isLocalAndroidNode by viewModel.isLocalAndroidNode.collectAsStateWithLifecycle()
 
     LocalToolsDetailContent(
         groupId = groupId,
         tools = tools,
         overrides = overrides,
+        isLocalAndroidNode = isLocalAndroidNode,
         onBack = onBack,
         onSettingsClick = onSettingsClick,
         onDescriptionChange = viewModel::onDescriptionChange,
@@ -57,12 +59,16 @@ private fun LocalToolsDetailContent(
     onBack: () -> Unit,
     onSettingsClick: () -> Unit,
     onDescriptionChange: (String, String) -> Unit,
+    isLocalAndroidNode: Boolean = true,
 ) {
+    val showGroupSettings = groupId == HANIME_TOOL_ID ||
+        groupId == VERCEL_GATEWAY_TOOL_ID ||
+        (groupId == DEVICE_TOOL_ID && isLocalAndroidNode)
     SettingsPage(
         title = toolSetDisplayName(groupId),
         onBack = onBack,
         topBarActions = {
-            if (groupId == HANIME_TOOL_ID || groupId == DEVICE_TOOL_ID || groupId == VERCEL_GATEWAY_TOOL_ID) {
+            if (showGroupSettings) {
                 IconButton(onClick = onSettingsClick) {
                     Icon(
                         imageVector = AppIcons.Settings_Preference,
