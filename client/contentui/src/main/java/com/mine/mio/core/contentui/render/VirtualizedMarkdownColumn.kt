@@ -311,7 +311,9 @@ private fun VirtualizedMarkdownEngine(
             val dir = viewport.scrollDirection
             val dirChanged = dir != registry.lastScrollDirection
             if (oy == registry.originY && !dirChanged) return@onLayoutRectChanged
+            val wasUnpositioned = registry.originY.isNaN()
             registry.originY = oy
+            registry.cacheEntry?.lastOriginY = oy
             val fw = registry.fenwick
             if (fw.size > 0) {
                 val win = viewport.boundsInWindow()
@@ -327,9 +329,14 @@ private fun VirtualizedMarkdownEngine(
                         prewarmer.schedule(registry.lastSegments, targets, registry.lastWidthPx, env)
                     }
                 }
-                // 仅当可见+过扫滞回窗口真正切换时才推进版本号触发 SubcomposeLayout 重测，
-                // 稳态滚动期间（20~40 帧滞回带内）做到零重测、零子组合、零重绘失效。
-                if (nextWin != registry.lastWindow) {
+                // 首次落地（wasUnpositioned）若实际可见段已完整落在首测已挂载的 lastWindow 内，
+                // 不因过扫边缘收窄而立刻触发第二次 SubcomposeLayout 重测；仅在缺失可见段或稳态跨越滞回带时重测。
+                val skipInitialShrinkRemeasure = wasUnpositioned && !registry.lastWindow.isEmpty() && run {
+                    val strictVis = computeVirtualizedBlockWindow(fw, lt, lb, overscanPx = 0f, previous = IntRange.EMPTY)
+                    strictVis.isEmpty() ||
+                        (strictVis.first >= registry.lastWindow.first && strictVis.last <= registry.lastWindow.last)
+                }
+                if (nextWin != registry.lastWindow && !skipInitialShrinkRemeasure) {
                     windowRevision.intValue++
                 }
             }
@@ -391,6 +398,9 @@ private fun VirtualizedMarkdownEngine(
                 }
                 fenwick.reset(restored, count, gapPx)
                 registry.cacheEntry = cached
+                if (registry.originY.isNaN() && cached.lastOriginY.isFinite() && viewport.scrollDirection == 0) {
+                    registry.originY = cached.lastOriginY
+                }
             } else {
                 val initHeights = IntArray(count)
                 val initSigs = arrayOfNulls<String>(count)

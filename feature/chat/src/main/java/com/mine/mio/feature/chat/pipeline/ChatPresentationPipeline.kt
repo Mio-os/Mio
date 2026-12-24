@@ -433,6 +433,7 @@ internal class ChatPresentationPipeline(
 
     private companion object {
         const val TAG = "ChatPresentationPipeline"
-        const val DEFAULT_MAX_SESSIONS = 4
+        // 与 ChatSessionManager.sessionCacheMax = 12 对齐：来回切换多会话不踢出已预处理 Markdown 槽位。
+        const val DEFAULT_MAX_SESSIONS = 12
     }
 }

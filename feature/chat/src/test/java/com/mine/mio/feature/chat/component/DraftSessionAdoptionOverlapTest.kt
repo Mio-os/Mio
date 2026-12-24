@@ -169,22 +169,18 @@ class DraftSessionAdoptionOverlapTest {
         compose.onAllNodesWithText("会话一进行中").assertCountEquals(1)
         compose.onAllNodesWithContentDescription(retryDesc).assertCountEquals(0)
 
-        // 从生成中的 s1 切向同样在生成中的 s2：退场 85ms 内双槽并存期间，s1 旧槽必须冻结 generating=true，绝不闪出重试按钮。
+        // 从生成中的 s1 切向同样在生成中的 s2：常驻单 LazyColumn 原位切槽，逐帧零双槽叠影、零闪出重试按钮。
         compose.mainClock.autoAdvance = false
         compose.runOnUiThread {
             uiState = ChatUiState(sessionId = "s2", messages = listOf(msg2), generating = true, awaitingFirstToken = true)
         }
-        repeat(3) {
+        compose.waitForIdle()
+        repeat(6) {
             frame()
+            compose.onAllNodesWithText("会话一进行中").assertCountEquals(0)
+            compose.onAllNodesWithText("会话二进行中").assertCountEquals(1)
             compose.onAllNodesWithContentDescription(retryDesc).assertCountEquals(0)
         }
-        compose.onAllNodesWithText("会话一进行中").assertCountEquals(1)
-        compose.onAllNodesWithText("会话二进行中").assertCountEquals(1)
-
-        repeat(20) { frame() }
-        compose.onAllNodesWithText("会话一进行中").assertCountEquals(0)
-        compose.onAllNodesWithText("会话二进行中").assertCountEquals(1)
-        compose.onAllNodesWithContentDescription(retryDesc).assertCountEquals(0)
     }
 
     @Test

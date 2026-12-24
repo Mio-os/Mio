@@ -55,6 +55,8 @@ internal class ChatSessionManager(
     // 会话维度驻留快照（窗口 + 版本图 + 分页锚，见 SessionCache）：切换时用缓存占位立刻切壳、
     // 转场不等 DB 读，再异步读最新覆盖；LruMap 有界（帽见 sessionCacheMax）。
     internal val cacheBySession = LruMap<String, SessionCache>(sessionCacheMax)
+    // 本代连接期内已向服务端同步过的会话集合：命中内存缓存且滚动锚点在窗内时切回直接 0ms 复用，零冗余 HTTP/SQLite 重读。
+    private val syncedSessions = HashSet<String>()
     private var pageJob: Job? = null
     private val adjacent = AdjacentSessionPages(scope, ::prepareAdjacent)
     // Per-session 单调版本号 + conflated 串行重载协调器：彻底消灭并发 reload 的 stale-wins 与 switchSession 覆盖（C4）。
@@ -98,7 +100,8 @@ internal class ChatSessionManager(
         // 当前显示会话已变 → 通知滚动寄存体（落盘判据「最后所在会话」随之切换；在飞写被取消，见其 KDoc）
         savedScrolls.switchTo(sid)
         // 立即用内存缓存或远端 L2 磁盘尾页 SWR 占位切壳，让转场在点击/冷启瞬间 0ms 亮屏、不等网络回包。
-        val placeholder = cacheBySession[sid]
+        val memCached = cacheBySession[sid]
+        val placeholder = memCached
             ?: messageRepo.cachedTailWindow(sid)?.let(SessionCache::from)?.also { cacheBySession[sid] = it }
         val coldRestore = mainChat && selection.isStartupSession(sid)
         store.applySessionSwitchPlaceholder(
@@ -108,8 +111,17 @@ internal class ChatSessionManager(
             coldRestore = coldRestore,
             keepSentId = oldSid == sid,
         )
-        val switchEpoch = nextEpoch(sid)
         val saved = savedScrolls[sid]
+        val anchorCovered = saved == null ||
+            saved.anchorId.isEmpty() ||
+            (memCached != null && saved.dataIndexOf(memCached.messages) != null)
+        // 热内存缓存命中且已同步、锚点在窗内（SSE 实况通道实时维护变更，失活时 invalidateCache/resetForBackendSwitch 会摘除）：
+        // 直接复用内存窗口，不再重复发 HTTP getWindow 重查 SQLite 与全量反序列化。
+        if (memCached != null && sid in syncedSessions && anchorCovered) {
+            greetings.onSessionChanged(sid, empty = !memCached.paged && memCached.messages.isEmpty())
+            return
+        }
+        val switchEpoch = nextEpoch(sid)
         val request = placeholder?.refreshRequest() ?: TimelineWindowRequest(
             anchorId = saved?.anchorId?.takeIf(String::isNotBlank),
             lastId = saved?.lastVisibleId,
@@ -127,10 +139,11 @@ internal class ChatSessionManager(
             store.clearSessionLoading(sid)
             throw error
         }
-        val cache = SessionCache.from(window)
+        val cache = SessionCache.from(window, preserveReadRange = placeholder?.keepReadRange == true)
         prepare(sid, cache)
         // 若期间已有更新的 reload/switch 落位，不拿旧回包倒灌覆盖（C4）。
         if (sessionEpochs[sid] != switchEpoch) return
+        syncedSessions.add(sid)
         if (_uiState.value.sessionId == sid) {
             if (saved != null && saved.anchorId.isNotEmpty() && window.restoredAnchorId != saved.anchorId &&
                 saved.dataIndexOf(cache.messages) == null
@@ -175,6 +188,7 @@ internal class ChatSessionManager(
                     return
                 }
                 cacheBySession[sid] = loaded
+                syncedSessions.add(sid)
             }
         }
         if (selection.backendGeneration.value != startGen) return
@@ -195,6 +209,7 @@ internal class ChatSessionManager(
     // 同一视口内的重载保留已载两端；按会话串行合并 latest-wins，任何并发触发只让最新快照胜出（C4）。
     fun invalidateCache(sessionId: String) {
         cacheBySession.remove(sessionId)
+        syncedSessions.remove(sessionId)
     }
 
     suspend fun reload(sessionId: String) {
@@ -219,10 +234,14 @@ internal class ChatSessionManager(
                 try {
                     val current = cacheBySession[sessionId]
                     val request = current?.refreshRequest() ?: TimelineWindowRequest()
-                    val cache = SessionCache.from(messageRepo.getWindow(sessionId, request))
+                    val cache = SessionCache.from(
+                        messageRepo.getWindow(sessionId, request),
+                        preserveReadRange = current?.keepReadRange == true,
+                    )
                     prepare(sessionId, cache)
                     if (sessionEpochs[sessionId] == epoch && sessionId !in deletedSessions) {
                         cacheBySession[sessionId] = cache
+                        syncedSessions.add(sessionId)
                         store.applyWindow(sessionId, cache)
                     }
                     batchWaiters.forEach { it.complete(Unit) }
@@ -350,6 +369,7 @@ internal class ChatSessionManager(
             return
         }
         cacheBySession[sid] = cache
+        syncedSessions.add(sid)
         store.applyWindow(sid, cache)
     }
 
@@ -363,6 +383,7 @@ internal class ChatSessionManager(
         reloadWaiters.clear()
         sessionEpochs.clear()
         cacheBySession.clear()
+        syncedSessions.clear()
         sessionDrafts.switchNode(nextNodeId)
         savedScrolls.switchNode(nextNodeId)
         scaffoldCaches?.clear()
@@ -383,6 +404,7 @@ internal class ChatSessionManager(
             messages = adopted,
             versions = _uiState.value.versions.filterKeys { it in ids },
         )
+        syncedSessions.add(sessionId)
     }
     private companion object {
         // 驻留快照缓存容量：与远端 12 会话尾页 SWR 配额对齐；当前会话每帧被读 ⇒ LRU 保活永不被驱逐。

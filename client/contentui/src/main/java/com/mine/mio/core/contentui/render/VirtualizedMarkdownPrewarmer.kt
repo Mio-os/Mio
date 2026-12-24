@@ -7,10 +7,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
@@ -465,63 +462,4 @@ private fun resolvePrewarmInline(
     val key = if (sig != null) pEnv.key(nodes, sig) else pEnv.key(nodes)
     val rendered = RichInlineCache.get(key) ?: pEnv.build(nodes).also { RichInlineCache.put(key, it) }
     return env.bodyFonts.applyTo(rendered.text, cacheable = true)
-}
-
-/**
- * 列表视口级跨消息后台排版预热门面（对外仅暴露最小句柄，内部排版环境与缓存键全部保持 `:client:contentui` 私有封装）：
- * 无论单条消息是否达到内部 `VirtualizedMarkdownColumn` 阈值，只要即将进入外层 `LazyColumn` 预留窗口，
- * 即在 [ContentPreparationDispatcher] 提前预热段落、代码块与表格排版，消除滚入帧的主线程冷测量。
- */
-@Stable
-class MarkdownViewportPrewarmer internal constructor(
-    private val scheduler: MarkdownPrewarmScheduler,
-    private val env: PrewarmEnvironment,
-    private val htmlEnabled: Boolean,
-) {
-    fun scheduleArtifacts(
-        artifacts: List<MarkdownArtifact>,
-        widthPx: Int,
-        maxSegments: Int = MaxPrewarmBatchSegments,
-    ) {
-        if (widthPx <= 0 || maxSegments <= 0 || artifacts.isEmpty()) return
-        val combined = ArrayList<MarkdownRenderSegment>(minOf(maxSegments, artifacts.size * 4))
-        for (artifact in artifacts) {
-            if (artifact.stableBlocks.isEmpty()) continue
-            val segments = batchSettledMarkdownBlocks(artifact.stableBlocks, htmlEnabled)
-            for (seg in segments) {
-                combined.add(seg)
-                if (combined.size >= maxSegments) break
-            }
-            if (combined.size >= maxSegments) break
-        }
-        if (combined.isEmpty()) return
-        val indices = IntArray(combined.size) { it }
-        scheduler.schedule(
-            segments = combined,
-            targetIndices = indices,
-            widthPx = widthPx,
-            env = env,
-        )
-    }
-
-    fun cancelAll() {
-        scheduler.cancelAll()
-    }
-}
-
-@Composable
-fun rememberMarkdownViewportPrewarmer(htmlEnabled: Boolean): MarkdownViewportPrewarmer {
-    val scope = rememberCoroutineScope()
-    val scheduler = remember(scope) { MarkdownPrewarmScheduler(scope) }
-    val env = rememberPrewarmEnvironment(htmlEnabled = htmlEnabled)
-    DisposableEffect(scheduler) {
-        onDispose { scheduler.cancelAll() }
-    }
-    return remember(scheduler, env, htmlEnabled) {
-        MarkdownViewportPrewarmer(
-            scheduler = scheduler,
-            env = env,
-            htmlEnabled = htmlEnabled,
-        )
-    }
 }

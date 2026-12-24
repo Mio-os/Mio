@@ -79,7 +79,7 @@ internal fun MessageListBody(
     val listState = scroll.list
     val touchFlag = scroll.touch
     val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll)
-    val placed = remember(listState) { mutableStateOf(false) }
+    val placed = remember(listState) { mutableStateOf(listState.layoutInfo.totalItemsCount > 0) }
     LaunchedEffect(listState) {
         if (!placed.value) {
             snapshotFlow { listState.layoutInfo.totalItemsCount > 0 }.first { it }

@@ -75,6 +75,16 @@ internal fun readAnchorIndex(
     return messages.indexOfFirst { it.id == messageId }
 }
 
+private class BoundScrollSlot(
+    var sid: String,
+    var follow: FollowState,
+    var paddingPx: Float,
+    var hasNewer: Boolean,
+    var messages: List<ChatMessage>,
+    var rows: List<MessageReadRow>,
+    var positions: BodyReadPositions,
+)
+
 // 保存读位、接入 Home 生命周期与发送事件；跟随反馈和滚动执行交给统一控制器。
 @Composable
 internal fun MessageListScrollEffects(
@@ -95,11 +105,26 @@ internal fun MessageListScrollEffects(
 ) {
     val listState = scroll.list
     val followState = scroll.follow
-    val latestSid by rememberUpdatedState(sid)
-    val latestFollow by rememberUpdatedState(followState)
-    val latestPadding by rememberUpdatedState(bottomPaddingPx)
-    val latestHasNewer by rememberUpdatedState(hasNewer)
-    val latestMessages by rememberUpdatedState(messages)
+    // 按 instanceKey 绑定当前槽位的会话上下文：当外层常驻 MessageList 切会话换 instanceKey 时，
+    // 旧槽位 DisposableEffect.onDispose 仍精确写入旧会话 sid，绝不向新会话串写滚动位。
+    val boundSlot = remember(instanceKey) {
+        BoundScrollSlot(
+            sid = sid,
+            follow = followState,
+            paddingPx = bottomPaddingPx,
+            hasNewer = hasNewer,
+            messages = messages,
+            rows = rows,
+            positions = positions,
+        )
+    }
+    boundSlot.sid = sid
+    boundSlot.follow = followState
+    boundSlot.paddingPx = bottomPaddingPx
+    boundSlot.hasNewer = hasNewer
+    boundSlot.messages = messages
+    boundSlot.rows = rows
+    boundSlot.positions = positions
     var handledSend by rememberSaveable(instanceKey) { mutableStateOf<String?>(null) }
 
     val foreground = LocalNavForeground.current
@@ -120,30 +145,29 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    val latestRows by rememberUpdatedState(rows)
-    fun capture(): SavedScroll? {
+    fun capture(slot: BoundScrollSlot): SavedScroll? {
         val layout = listState.layoutInfo
         val firstIndex = listState.firstVisibleItemIndex
         val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return null
         val message = messageIdForReadKey(first.key as String)
-        val index = readAnchorIndex(message, firstIndex, latestRows, latestMessages)
+        val index = readAnchorIndex(message, firstIndex, slot.rows, slot.messages)
         if (index < 0) return null
         return SavedScroll(message, listState.firstVisibleItemScrollOffset,
-            positions.capture(message, layout.beforeContentPadding),
+            slot.positions.capture(message, layout.beforeContentPadding),
             layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
-            latestMessages.getOrNull(index - 1)?.id)
+            slot.messages.getOrNull(index - 1)?.id)
     }
 
     // 1. 位置记录：用户处于跟底态或贴底时记贴底哨兵，否则记首可见消息 id + 偏移；首帧布局前不记。
     // 仅在滚动停稳与离场时抓一次坐标，避免 120Hz 滑动每帧遍历块坐标并反复取消重建去抖协程。
     if (savedScroll != null) {
-        fun snapshotPosition(): SavedScroll? {
+        fun snapshotPosition(slot: BoundScrollSlot): SavedScroll? {
             val layout = listState.layoutInfo
             if (layout.visibleItemsInfo.isEmpty()) return null
-            return if (!latestHasNewer && (latestFollow.isFollowing || layout.isAtBottom(latestPadding))) {
+            return if (!slot.hasNewer && (slot.follow.isFollowing || layout.isAtBottom(slot.paddingPx))) {
                 SavedScroll.Bottom
             } else {
-                capture()
+                capture(slot)
             }
         }
         val settledInitialized = remember(listState, instanceKey) { BooleanArray(1) }
@@ -158,26 +182,29 @@ internal fun MessageListScrollEffects(
                         offset = listState.firstVisibleItemScrollOffset,
                         canScrollForward = listState.canScrollForward,
                         itemCount = listState.layoutInfo.totalItemsCount,
-                        atBottomEligible = !latestHasNewer,
+                        atBottomEligible = !boundSlot.hasNewer,
                     )
                 }
             }
                 .filterNotNull()
                 .collect {
-                    val position = snapshotPosition() ?: return@collect
+                    val position = snapshotPosition(boundSlot) ?: return@collect
                     if (!settledInitialized[0]) {
                         settledInitialized[0] = true
                         return@collect
                     }
-                    savedScroll[latestSid] = position
+                    savedScroll[boundSlot.sid] = position
                 }
         }
         DisposableEffect(savedScroll, listState, instanceKey) {
             onDispose {
-                snapshotPosition()?.let { savedScroll[latestSid] = it }
+                snapshotPosition(boundSlot)?.let { savedScroll[boundSlot.sid] = it }
             }
         }
     }
+
+    val latestRows by rememberUpdatedState(rows)
+    val latestMessages by rememberUpdatedState(messages)
 
     MessageFollowEffect(
         scroll = scroll,

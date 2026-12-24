@@ -22,6 +22,7 @@ internal class ChatScaffoldCaches(
     }
 
     private companion object {
-        const val DEFAULT_MAX_ENTRIES = 4
+        // 与 ChatSessionManager.sessionCacheMax = 12 对齐，避免 3~4 次切会话就把历史快照踢出缓存。
+        const val DEFAULT_MAX_ENTRIES = 12
     }
 }

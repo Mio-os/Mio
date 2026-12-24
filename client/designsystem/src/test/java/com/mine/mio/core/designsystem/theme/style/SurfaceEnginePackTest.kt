@@ -1,12 +1,10 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
-import dev.chrisbanes.haze.blur.HazeBlurStyle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -170,26 +168,7 @@ class SurfaceEnginePackTest {
     }
 
     @Test
-    fun `SurfaceOpticalProfile 按声明式通道特征自动推导图层隔离且动态注册 StyleKit 自动同步默认材质`() {
-        val flatSolid = SurfaceStyle(fill = SurfaceFill.Solid(Color.White))
-        val flatProfile = flatSolid.opticalProfile()
-        assertTrue(flatProfile.isPositionInvariant)
-        assertEquals(0, flatProfile.blurShadowLayerCount)
-        assertFalse(flatProfile.benefitsFromIsolatedContentLayer)
-
-        val multiShadowCustom = SurfaceStyle(
-            fill = SurfaceFill.Solid(Color.Gray),
-            outerShadows = listOf(SurfaceShadowLayer(radius = 12.dp, color = Color.Black)),
-            innerShadows = listOf(SurfaceShadowLayer(radius = 6.dp, color = Color.White)),
-        )
-        val heavyProfile = multiShadowCustom.opticalProfile()
-        assertTrue(heavyProfile.isPositionInvariant)
-        assertEquals(2, heavyProfile.blurShadowLayerCount)
-        assertTrue(heavyProfile.benefitsFromIsolatedContentLayer)
-
-        val glassStyle = SurfaceStyle(fill = SurfaceFill.Glass(Color.White, 16.dp, HazeBlurStyle {}))
-        assertFalse(glassStyle.opticalProfile().isPositionInvariant)
-
+    fun `动态注册 StyleKit 自动同步默认材质且玻璃导航轨能力引脚对齐`() {
         // 四角非对称 shapeFor 自动响应 Circular 与 Squircle 曲率；toMaterialShapes 保持 RoundedCornerShape 硬件快路径
         assertTrue(MioStyleKits.Classic.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is RoundedCornerShape)
         assertTrue(MioStyleKits.LiquidGlass.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is ContinuousRoundedCornerShape)

@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.compose.animation.animateContentSize
@@ -9,35 +10,36 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.InlineNonBodyContent
+import com.mine.mio.feature.chat.message.LocalMessageListEpoch
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.core.designsystem.theme.mioSpacing
@@ -58,19 +60,20 @@ internal fun SummaryBlock(
     preparedArtifact: MarkdownArtifact? = null,
     onUnfold: (() -> Unit)? = null,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    var expanded by key(LocalMessageListEpoch.current) { rememberSaveable { mutableStateOf(false) } }
     val anchor = LocalListAnchor.current
     val haze = config.hazeState
-    val summaryShape = LocalMioStyleKit.current.shapes.shapeFor(SummaryCardCornerRadius)
+    val summaryShape = RoundedCornerShape(SummaryCardCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
-    Surface(
+    val viewport = LocalContentViewport.current
+    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
+    ViewportClampedGlassSurface(
+        style = style,
         shape = summaryShape,
-        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳
-        color = Color.Transparent,
-        // 显式 contentColor：透明壳时 contentColorFor 推导不出 onSurface，正文会变黑
+        hazeState = haze,
+        viewportBounds = viewportBounds,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = modifier.fillMaxWidth()
-            .surface(style, summaryShape, haze),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier

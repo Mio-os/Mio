@@ -103,32 +103,3 @@ fun SurfaceStyle.untinted(): SurfaceStyle = copy(
     innerShadows = emptyList(),
     rimStroke = null,
 )
-
-/**
- * 声明式表面光学渲染特征（纯函数由 [SurfaceStyle] 4 个通道自动推导，零风格名或基底枚举硬编码）：
- * 未来内置新增或用户导入的任意自定义材质包均通过此特征自动决定图层缓存与隔离策略。
- */
-@Immutable
-data class SurfaceOpticalProfile(
-    /** 表面绘制是否与窗口滚动坐标无关（非实时折射采样）。 */
-    val isPositionInvariant: Boolean,
-    /** 半径 > 0 的内外模糊软阴影总层数。 */
-    val blurShadowLayerCount: Int,
-    /** 外壳含多层阴影、内凹阴影或方向性斜面描边，需将前景正文隔离至独立 `RenderNode` 防止滚屏裁剪互相重录。 */
-    val benefitsFromIsolatedContentLayer: Boolean,
-)
-
-fun SurfaceStyle.opticalProfile(): SurfaceOpticalProfile {
-    val invariant = fill !is SurfaceFill.Glass
-    val blurShadows = outerShadows.count { it.radius > 0.dp } + innerShadows.count { it.radius > 0.dp }
-    val hasComplexOptics = blurShadows > 0 ||
-        elevation > 0.dp ||
-        rimStroke is SurfaceRimStroke.DirectionalBevel ||
-        fill is SurfaceFill.Grain ||
-        fill is SurfaceFill.Gradient
-    return SurfaceOpticalProfile(
-        isPositionInvariant = invariant,
-        blurShadowLayerCount = blurShadows,
-        benefitsFromIsolatedContentLayer = invariant && hasComplexOptics,
-    )
-}

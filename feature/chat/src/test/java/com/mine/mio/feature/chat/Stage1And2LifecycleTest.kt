@@ -70,6 +70,48 @@ class Stage1And2LifecycleTest {
     }
 
     @Test
+    fun `SessionCache 上滑加载到顶后刷新不丢失 keepReadRange 避免历史被截断回末页`() {
+        val m1 = ChatMessage("m1", ChatRole.User, listOf(ChatMessagePart.Text("old")), createdAt = 1L)
+        val m2 = ChatMessage("m2", ChatRole.Assistant, listOf(ChatMessagePart.Text("tail")), createdAt = 2L)
+        val initial = SessionCache(
+            messages = listOf(m2),
+            versions = mapOf("m2" to listOf("m2")),
+            hasOlder = true,
+            newerCount = 0,
+        )
+        assertTrue(initial.keepReadRange)
+
+        // 加载最旧一页到顶后 hasOlder 变为 false，但 keepReadRange 必须维持 true
+        val olderPage = com.mine.mio.core.model.TimelineWindow(
+            timeline = com.mine.mio.core.model.SessionTimeline(
+                messages = listOf(m1),
+                versions = mapOf("m1" to listOf("m1")),
+            ),
+            hasOlder = false,
+            newerCount = 0,
+            restoredAnchorId = "m2",
+        )
+        val expanded = initial.withPage(olderPage, older = true)
+        assertFalse(expanded.hasOlder)
+        assertTrue(expanded.keepReadRange)
+        assertEquals("m1", expanded.refreshRequest().anchorId)
+
+        // 切回/重载返回完整区间（hasOlder=false, newerCount=0）时 preserveReadRange 透传，绝不退回 false
+        val refreshedWindow = com.mine.mio.core.model.TimelineWindow(
+            timeline = com.mine.mio.core.model.SessionTimeline(
+                messages = listOf(m1, m2),
+                versions = mapOf("m1" to listOf("m1"), "m2" to listOf("m2")),
+            ),
+            hasOlder = false,
+            newerCount = 0,
+            restoredAnchorId = "m1",
+        )
+        val refreshed = SessionCache.from(refreshedWindow, preserveReadRange = expanded.keepReadRange)
+        assertTrue(refreshed.keepReadRange)
+        assertEquals("m1", refreshed.refreshRequest().anchorId)
+    }
+
+    @Test
     fun `ChatTimelineStore 收尾前 flush 保留尾帧、多段换棒清旧段、墓碑防复活、clearSessionLive 解锁会话`() {
         val scheduled = mutableListOf<() -> Unit>()
         val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { scheduled += it }

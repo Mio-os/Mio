@@ -27,12 +27,14 @@ internal data class SessionCache(
             messages = page.timeline.messages + messages,
             versions = versions + page.timeline.versions,
             hasOlder = page.hasOlder,
+            keepReadRange = true,
         )
     } else {
         copy(
             messages = messages + page.timeline.messages,
             versions = versions + page.timeline.versions,
             newerCount = page.newerCount,
+            keepReadRange = true,
         )
     }
 
@@ -63,8 +65,15 @@ internal data class SessionCache(
     }
 
     companion object {
-        fun from(window: TimelineWindow) = SessionCache(
-            window.timeline.messages, window.timeline.versions, window.hasOlder, window.newerCount,
+        fun from(
+            window: TimelineWindow,
+            preserveReadRange: Boolean = false,
+        ) = SessionCache(
+            messages = window.timeline.messages,
+            versions = window.timeline.versions,
+            hasOlder = window.hasOlder,
+            newerCount = window.newerCount,
+            keepReadRange = preserveReadRange || window.hasOlder || window.newerCount > 0,
         )
     }
 }

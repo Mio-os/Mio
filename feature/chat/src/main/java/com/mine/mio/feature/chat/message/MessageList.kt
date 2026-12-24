@@ -5,15 +5,15 @@ import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import com.mine.mio.feature.chat.viewstate.TailScrollOffset
 import com.mine.mio.feature.chat.viewstate.initialMessageListPosition
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.key
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,6 +85,9 @@ internal data class MessageListActions(
     val onExpandEdit: ((String, String) -> Unit)? = null,
 )
 
+// 单调会话槽位代次：常驻 MessageList 每次切会话自增 1，供条目内 rememberSaveable（如摘要展开态）在切会话时复位、同会话滚屏时保活。
+internal val LocalMessageListEpoch = compositionLocalOf { 0L }
+
 @Composable
 internal fun MessageList(
     messages: List<ChatMessage>,
@@ -97,39 +100,45 @@ internal fun MessageList(
     innerPadding: PaddingValues = PaddingValues(0.dp),
     config: MessageDisplayConfig = MessageDisplayConfig(),
     sessionId: String? = null,
-    // 逻辑槽位实例键：新会话首发转正（null → realId）沿用同一 instanceKey，避免重建 LazyListState 与闪烁；普通切会话自动换键。
+    // 逻辑槽位实例键：新会话首发转正（null → realId）沿用同一 instanceKey，切会话仅切换会话态而保留常驻 LazyColumn 槽池。
     instanceKey: Any? = sessionId,
     savedScroll: SavedScrollStore? = null,
     contentTopInset: Dp = 0.dp,
     readOnly: Boolean = false,
     restoreCold: Boolean = false,
     sentMessageId: String? = null,
-) = key(instanceKey) {
+) {
     val generating = generation.generating
     val newerCount = paging.newerCount
     val density = LocalDensity.current
     val sid = sessionId.orEmpty()
+    val epochTracker = remember { MessageListEpochTracker(instanceKey) }
+    val sessionEpoch = epochTracker.sync(instanceKey)
     val interaction = remember(instanceKey, readOnly) { if (readOnly) null else MessageInteractionState() }
     if (interaction != null) KeepInlineSelectionOnCurrentMessage(interaction, messages)
     val saved = remember(instanceKey) { savedScroll?.get(sid) }
     val anchorDataIndex = saved?.dataIndexOf(messages)
     val restoreBlock = saved?.block
     val readOffset = if (anchorDataIndex != null) saved.offset else 0
-    val positions = remember { BodyReadPositions() }
+    val positions = remember(instanceKey) { BodyReadPositions() }
     // 首挂即锁定初始化模式：冷恢复或跟底离场返程（SavedScroll.Bottom）直接以最新底构造 LazyListState，
-    // 不复用 5 秒前的 SaveableState 旧偏移；切勿随 LocalNavForeground 在线切分支。
+    // 历史读位返程命中常驻 sessionListStates 时零重建复用，避免重新测量与滚动跳变。
     val mountRestoreBottom = remember(instanceKey) { restoreCold || (saved != null && saved.anchorId.isEmpty() && newerCount == 0) }
     val coldTail = mountRestoreBottom && newerCount == 0 && anchorDataIndex == null
     val rows = remember(messages.size) { List(messages.size) { MessageReadRow(it) } }
     val readIndex = anchorDataIndex
     val initial = initialMessageListPosition(rows.size, readIndex, readOffset, coldTail)
-    val listState = if (mountRestoreBottom) {
-        remember(instanceKey) { LazyListState(initial.index, initial.offset) }
-    } else {
-        rememberLazyListState(initial.index, initial.offset)
+    // 单一常驻 LazyListState 配合常驻 LazyColumn：切会话时通过同步 requestScrollToItem 立即落位并清空动画器，
+    // 绝不替换 LazyListState 实例，保证 SubcomposeLayoutState 复用槽池与 LazyLayoutPrefetchState 全程热保活且零旧项残留。
+    val listState = remember { LazyListState(initial.index, initial.offset) }
+    val scrollTargetTracker = remember { SessionScrollJumpTracker(instanceKey) }
+    if (scrollTargetTracker.shouldJump(instanceKey)) {
+        SideEffect {
+            listState.requestScrollToItem(initial.index, initial.offset)
+        }
     }
     val scope = rememberCoroutineScope()
-    val followState = remember {
+    val followState = remember(instanceKey) {
         FollowState(
             detachBandPx = with(density) { FollowBandDp.toPx() },
             attachBandPx = with(density) { AttachBandDp.toPx() },
@@ -137,13 +146,13 @@ internal fun MessageList(
             if (anchorDataIndex != null) it.startDetached()
         }
     }
-    val touchFlag = remember { ListTouchFlag() }
+    val touchFlag = remember(instanceKey) { ListTouchFlag() }
     val scroll = remember(listState, followState) { MessageScrollController(listState, followState, touchFlag) }
     val ttsController = LocalTtsPlayback.current
     val ttsState = ttsController?.state?.collectAsStateWithLifecycle()?.value
 
     val scrollTraceOn = rememberScrollTraceProbeEnabled().value
-    val probeSlot = if (scrollTraceOn) remember { ChatScrollProbe.nextSlot() } else 0
+    val probeSlot = if (scrollTraceOn) remember(instanceKey) { ChatScrollProbe.nextSlot() } else 0
     if (scrollTraceOn) {
         ChatScrollProbe.ev("restore", slot = probeSlot) {
             "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
@@ -151,7 +160,7 @@ internal fun MessageList(
                 "size=${messages.size} part=${restoreBlock?.part} block=${restoreBlock?.ordinal} mode=${if (anchorDataIndex != null) "D" else "F"}"
         }
         SideEffect { ChatScrollProbe.ev("ML重组", slot = probeSlot) }
-        DisposableEffect(Unit) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
+        DisposableEffect(instanceKey) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
     }
 
     val bottomPaddingPx = with(density) { bottomAnchorPadding(innerPadding).toPx() }
@@ -292,29 +301,56 @@ internal fun MessageList(
     }
 
     val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
-    MessageListBody(
-        scroll = scroll,
-        innerPadding = innerPadding, contentTopInset = contentTopInset,
-        listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
-        rows = rows, coldTail = initialColdTail,
-        hasOlder = paging.hasOlder, hasNewer = newerCount > 0, loadingOlder = paging.loadingOlder,
-        onLoadPage = paging.onLoadPage,
-        onWarmPages = paging.onWarmPages,
-        onJumpToBottom = {
-            ChatScrollProbe.ev("fab onClick") {
-                "newer=$newerCount req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
-            }
-            scope.launch { scroll.jumpToBottom() }
-            if (newerCount > 0) {
-                ChatScrollProbe.ev("fab jumpToLatest") { "newer=$newerCount" }
-                paging.onJumpToLatest()
-            }
-        },
-        modifier = modifier,
-        interaction = interaction,
-        messageBubbleVisible = config.messageBubble,
-        content = listContent,
-    )
+    CompositionLocalProvider(LocalMessageListEpoch provides sessionEpoch) {
+        MessageListBody(
+            scroll = scroll,
+            innerPadding = innerPadding, contentTopInset = contentTopInset,
+            listAnchor = listAnchor, probeSlot = probeSlot, positions = positions,
+            rows = rows, coldTail = initialColdTail,
+            hasOlder = paging.hasOlder, hasNewer = newerCount > 0, loadingOlder = paging.loadingOlder,
+            onLoadPage = paging.onLoadPage,
+            onWarmPages = paging.onWarmPages,
+            onJumpToBottom = {
+                ChatScrollProbe.ev("fab onClick") {
+                    "newer=$newerCount req=${scroll.requestedBottom} phase=${scroll.phase} uScr=${scroll.userScrolling} prog=${listState.isScrollInProgress} rows=${rows.size} msgs=${messages.size} idx=${listState.firstVisibleItemIndex} off=${listState.firstVisibleItemScrollOffset}"
+                }
+                scope.launch { scroll.jumpToBottom() }
+                if (newerCount > 0) {
+                    ChatScrollProbe.ev("fab jumpToLatest") { "newer=$newerCount" }
+                    paging.onJumpToLatest()
+                }
+            },
+            modifier = modifier,
+            interaction = interaction,
+            messageBubbleVisible = config.messageBubble,
+            content = listContent,
+        )
+    }
+}
+
+private class MessageListEpochTracker(initialKey: Any?) {
+    private var lastKey: Any? = initialKey
+    private var epoch: Long = 1L
+
+    fun sync(currentKey: Any?): Long {
+        if (currentKey != lastKey) {
+            lastKey = currentKey
+            epoch += 1L
+        }
+        return epoch
+    }
+}
+
+private class SessionScrollJumpTracker(initialKey: Any?) {
+    private var lastKey: Any? = initialKey
+
+    fun shouldJump(currentKey: Any?): Boolean {
+        if (currentKey != lastKey) {
+            lastKey = currentKey
+            return true
+        }
+        return false
+    }
 }
 
 @Preview(showBackground = true, heightDp = 600)

@@ -1,15 +1,8 @@
 package com.mine.mio.feature.chat.component
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,11 +38,8 @@ import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-// 会话切换转场：先干脆清场（85ms）再微幅上浮淡入（45ms 错峰 + 165ms），消除文字重影与慢热两段式
-private const val sessionSwitchFadeOutMillis = 85
-private const val sessionSwitchFadeInDelayMillis = 45
-private const val sessionSwitchFadeInMillis = 165
-private const val sessionContentRevealMillis = 140
+// 会话切换转场：单常驻 LazyColumn 宿主 + GPU graphicsLayer 微幅上浮淡入（零双槽叠影、零 SubcomposeLayoutState 槽池销毁）
+private const val sessionSwitchFadeInMillis = 150
 private const val sessionSkeletonDelayMillis = 120L
 private val sessionEnterShift = 8.dp
 
@@ -154,155 +145,151 @@ private fun ChatSessionSwitcherContent(
     contentTopInset: Dp = 0.dp,
 ) {
     // 逻辑槽位追踪器：区分「懒创建空聊天首发原地转正（null → realId 且携带 sentMessageId）」与「跨会话切换」：
-    // - 首发转正保持同一个 instanceId，AnimatedContent 零双槽叠影、MessageList/LazyColumn 零冷重建；
-    // - 真正跨会话切换（含从空新聊天点抽屉切去既有会话）才递增 instanceId 播标准转场，且退场旧槽冻结离场前 generation 快照。
+    // - 首发转正保持同一个 instanceId，MessageList/LazyListState 零切换；
+    // - 跨会话切换递增 instanceId 驱动独立会话态与轻量 GPU 淡入，同时保持单一常驻 LazyColumn 不销毁，
+    //   让 SubcomposeLayoutState 复用槽池与 GPU RenderNode 在 A → B → A 切回期间全程热保活。
     val slotTracker = remember { SessionSlotTracker(chrome.sessionId) }
     val currentInstanceId = slotTracker.sync(chrome.sessionId, chrome.sentMessageId)
     val adoptedSessionId = slotTracker.adoptedSessionId
-    val targetSlot = remember(currentInstanceId, chrome.coldSessionRestore) {
-        SessionContentSlot(currentInstanceId, chrome.coldSessionRestore)
+    val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }.toFloat()
+
+    val sid = chrome.sessionId
+    val slotKey = sid.orEmpty()
+    val isAdopted = sid != null && sid == adoptedSessionId
+    val cached = contentCache[slotKey]
+    val prepared = preparedPages[slotKey] ?: preparedPages[""].takeIf { isAdopted }
+    val hasCachedMessages = cached?.messages?.isNotEmpty() == true || chrome.hasMessages
+    val waiting = prepared == null || (sid != null && chrome.sessionLoading && !hasCachedMessages)
+
+    var showSkeleton by remember(currentInstanceId) { mutableStateOf(false) }
+    LaunchedEffect(currentInstanceId, waiting) {
+        if (waiting) {
+            delay(sessionSkeletonDelayMillis)
+            showSkeleton = true
+        } else {
+            showSkeleton = false
+        }
     }
-    val enterShiftPx = with(LocalDensity.current) { sessionEnterShift.roundToPx() }
-    AnimatedContent(
-        targetState = targetSlot,
-        contentKey = { it.instanceId },
-        transitionSpec = {
-            if (targetState.coldRestore) {
-                (EnterTransition.None togetherWith ExitTransition.None) using null
+
+    // 跨会话就绪帧轻量 GPU 上浮淡入（纯 graphicsLayer 属性动画，不卸载重建 LazyColumn 树）。
+    val switchProgress = remember { Animatable(1f) }
+    var lastAnimatedInstanceId by remember { mutableStateOf(currentInstanceId) }
+    LaunchedEffect(currentInstanceId, waiting, chrome.coldSessionRestore) {
+        if (waiting) return@LaunchedEffect
+        if (currentInstanceId != lastAnimatedInstanceId) {
+            lastAnimatedInstanceId = currentInstanceId
+            if (chrome.coldSessionRestore) {
+                switchProgress.snapTo(1f)
             } else {
-                val enter = fadeIn(
-                    tween(sessionSwitchFadeInMillis, delayMillis = sessionSwitchFadeInDelayMillis, easing = FastOutSlowInEasing),
-                ) + slideInVertically(
-                    tween(sessionSwitchFadeInMillis, delayMillis = sessionSwitchFadeInDelayMillis, easing = FastOutSlowInEasing),
-                ) { enterShiftPx }
-                val exit = fadeOut(tween(sessionSwitchFadeOutMillis, easing = FastOutSlowInEasing))
-                (enter togetherWith exit) using null
-            }
-        },
-        label = "session-switch",
-    ) { slot ->
-        val active = slot.instanceId == currentInstanceId
-        val slotState = remember(slot.instanceId) {
-            SlotBoundSnapshot(
-                sessionId = chrome.sessionId,
-                generation = MessageGenerationState(),
-            )
-        }
-        if (active) {
-            slotState.sessionId = chrome.sessionId
-        }
-        val sid = slotState.sessionId
-        val slotKey = sid.orEmpty()
-        val isAdopted = sid != null && sid == adoptedSessionId
-        if (active) {
-            slotState.generation = MessageGenerationState(
-                generating = chrome.generating,
-                awaitingFirstToken = chrome.awaitingFirstToken,
-                flowNode = chrome.flowNode,
-                activityLabel = chrome.activityLabel,
-                retrying = chrome.retrying,
-                skipInitialIndicatorEnter = isAdopted,
-            )
-        }
-        val cached = contentCache[slotKey]
-        val loading = active && chrome.sessionLoading
-        val prepared = preparedPages[slotKey] ?: preparedPages[""].takeIf { isAdopted }
-        val hasCachedMessages = cached?.messages?.isNotEmpty() == true || (active && chrome.hasMessages)
-        val waiting = prepared == null || (sid != null && loading && !hasCachedMessages)
-        var showSkeleton by remember(slot.instanceId) { mutableStateOf(false) }
-        LaunchedEffect(slot.instanceId, waiting) {
-            if (waiting) {
-                delay(sessionSkeletonDelayMillis)
-                showSkeleton = true
-            } else {
-                showSkeleton = false
+                switchProgress.snapTo(0f)
+                switchProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(sessionSwitchFadeInMillis, easing = FastOutSlowInEasing),
+                )
             }
         }
-        val stage = when {
-            !waiting -> SessionSlotStage.Ready
-            showSkeleton -> SessionSlotStage.Skeleton
-            else -> SessionSlotStage.Blank
-        }
-        val onColdStartReady = LocalColdStartReady.current
-        if (active && stage != SessionSlotStage.Blank) {
-            SideEffect { onColdStartReady?.invoke() }
-        }
-        val content: @Composable (SessionSlotStage) -> Unit = { currentStage ->
-            when (currentStage) {
-                SessionSlotStage.Blank -> Box(Modifier.fillMaxSize())
-                SessionSlotStage.Skeleton -> SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
-                SessionSlotStage.Ready -> if (prepared != null) {
-                    CompositionLocalProvider(
-                        LocalSentImageSizes provides prepared.sentImageSizes,
-                    ) {
-                        val generation = slotState.generation
-                        val paging = remember(
-                            active,
-                            prepared.hasOlder,
-                            prepared.newerCount,
-                            prepared.canLoadNewer,
-                            chrome.loadingOlder,
-                            onLoadPage,
-                            onWarmPages,
-                            onJumpToLatest,
-                        ) {
-                            MessagePagingState(
-                                hasOlder = active && prepared.hasOlder,
-                                newerCount = if (active) prepared.newerCount else 0,
-                                loadingOlder = active && chrome.loadingOlder,
-                                onLoadPage = { older -> if (active && (older || prepared.canLoadNewer)) onLoadPage(older) },
-                                onWarmPages = { older -> if (active) onWarmPages(older) },
-                                onJumpToLatest = onJumpToLatest,
-                            )
-                        }
-                        val actions = remember(onRegenerate, onSwipeVersion, onDeleteMessage, onEditMessage, onUnfoldSummary, onExpandEdit) {
-                            MessageListActions(
-                                onRegenerate = onRegenerate,
-                                onSwipeVersion = onSwipeVersion,
-                                onDelete = onDeleteMessage,
-                                onEdit = onEditMessage,
-                                onUnfoldSummary = onUnfoldSummary,
-                                onExpandEdit = onExpandEdit,
-                            )
-                        }
-                        MessageList(
-                            messages = prepared.messages,
-                            versions = prepared.versions,
-                            preparedMessages = prepared.bodies,
-                            generation = generation,
-                            paging = paging,
-                            actions = actions,
-                            innerPadding = innerPadding,
-                            config = displayConfig,
-                            sessionId = sid,
-                            instanceKey = slot.instanceId,
-                            savedScroll = savedScroll,
-                            restoreCold = slot.coldRestore,
-                            contentTopInset = contentTopInset,
-                            sentMessageId = chrome.sentMessageId?.takeIf { active },
-                        )
-                    }
+    }
+
+    val stage = when {
+        !waiting -> SessionSlotStage.Ready
+        showSkeleton -> SessionSlotStage.Skeleton
+        else -> SessionSlotStage.Blank
+    }
+    val onColdStartReady = LocalColdStartReady.current
+    if (stage != SessionSlotStage.Blank) {
+        SideEffect { onColdStartReady?.invoke() }
+    }
+
+    // 记住最近一次就绪载荷：切换到冷未缓存会话的短暂 waiting 窗口内不卸载底层 LazyColumn，
+    // 仅在表层覆盖骨架屏并隐藏底层，新会话到达后原位替换并淡入，彻底保全复用槽池。
+    val hostSnapshot = remember { PersistentReadyHost() }
+    if (!waiting) {
+        hostSnapshot.prepared = prepared
+        hostSnapshot.sessionId = sid
+        hostSnapshot.instanceId = currentInstanceId
+        hostSnapshot.coldRestore = chrome.coldSessionRestore
+        hostSnapshot.generation = MessageGenerationState(
+            generating = chrome.generating,
+            awaitingFirstToken = chrome.awaitingFirstToken,
+            flowNode = chrome.flowNode,
+            activityLabel = chrome.activityLabel,
+            retrying = chrome.retrying,
+            skipInitialIndicatorEnter = isAdopted,
+        )
+        hostSnapshot.sentMessageId = chrome.sentMessageId
+    }
+
+    val readyPrepared = hostSnapshot.prepared
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (readyPrepared != null) {
+            val visibleNow = !waiting
+            val paging = remember(
+                visibleNow,
+                readyPrepared.hasOlder,
+                readyPrepared.newerCount,
+                readyPrepared.canLoadNewer,
+                chrome.loadingOlder,
+                onLoadPage,
+                onWarmPages,
+                onJumpToLatest,
+            ) {
+                MessagePagingState(
+                    hasOlder = visibleNow && readyPrepared.hasOlder,
+                    newerCount = if (visibleNow) readyPrepared.newerCount else 0,
+                    loadingOlder = visibleNow && chrome.loadingOlder,
+                    onLoadPage = { older -> if (visibleNow && (older || readyPrepared.canLoadNewer)) onLoadPage(older) },
+                    onWarmPages = { older -> if (visibleNow) onWarmPages(older) },
+                    onJumpToLatest = onJumpToLatest,
+                )
+            }
+            val actions = remember(onRegenerate, onSwipeVersion, onDeleteMessage, onEditMessage, onUnfoldSummary, onExpandEdit) {
+                MessageListActions(
+                    onRegenerate = onRegenerate,
+                    onSwipeVersion = onSwipeVersion,
+                    onDelete = onDeleteMessage,
+                    onEdit = onEditMessage,
+                    onUnfoldSummary = onUnfoldSummary,
+                    onExpandEdit = onExpandEdit,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = if (visibleNow) switchProgress.value else 0f
+                        alpha = p
+                        translationY = (1f - p) * enterShiftPx
+                    },
+            ) {
+                CompositionLocalProvider(
+                    LocalSentImageSizes provides readyPrepared.sentImageSizes,
+                ) {
+                    MessageList(
+                        messages = readyPrepared.messages,
+                        versions = readyPrepared.versions,
+                        preparedMessages = readyPrepared.bodies,
+                        generation = hostSnapshot.generation,
+                        paging = paging,
+                        actions = actions,
+                        innerPadding = innerPadding,
+                        config = displayConfig,
+                        sessionId = hostSnapshot.sessionId,
+                        instanceKey = hostSnapshot.instanceId,
+                        savedScroll = savedScroll,
+                        restoreCold = hostSnapshot.coldRestore,
+                        contentTopInset = contentTopInset,
+                        sentMessageId = hostSnapshot.sentMessageId?.takeIf { visibleNow },
+                    )
                 }
             }
         }
-        // 仅按冷恢复决定是否包裹 Crossfade（不可随 isAdopted 在线切换分支，避免首发转正瞬间整棵卸载重建）。
-        if (slot.coldRestore) {
-            content(stage)
-        } else {
-            Crossfade(
-                targetState = stage,
-                animationSpec = tween(sessionContentRevealMillis, easing = FastOutSlowInEasing),
-                label = "session-content-reveal",
-                content = content,
-            )
+        if (stage == SessionSlotStage.Skeleton) {
+            SessionLoadingSkeleton(innerPadding = innerPadding, contentTopInset = contentTopInset)
         }
     }
 }
 
 private enum class SessionSlotStage { Blank, Skeleton, Ready }
-
-// 转场中的槽按逻辑实例 ID 锚定：首发原地转正沿用同一 instanceId，跨会话切换才分配新 ID。
-private data class SessionContentSlot(val instanceId: Long, val coldRestore: Boolean)
 
 private class SessionSlotTracker(initialSessionId: String?) {
     var lastSessionId: String? = initialSessionId
@@ -324,7 +311,11 @@ private class SessionSlotTracker(initialSessionId: String?) {
     }
 }
 
-private class SlotBoundSnapshot(
-    var sessionId: String?,
-    var generation: MessageGenerationState,
-)
+private class PersistentReadyHost {
+    var prepared: PreparedChatContent? = null
+    var sessionId: String? = null
+    var instanceId: Long = 1L
+    var coldRestore: Boolean = false
+    var generation: MessageGenerationState = MessageGenerationState()
+    var sentMessageId: String? = null
+}
