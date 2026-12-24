@@ -2,31 +2,32 @@
 
 Mio 是本地优先的全平台 AI Agent 系统：后端由单一无头 Rust 运行时（`core-rs/`）承载，通过 `/api/v1/*` HTTP/SSE 协议驱动 Android（Jetpack Compose）、Desktop（Tauri 2 + React）与 Web 客户端。
 
-## 1. 研发工作流
+## 1. 研发工作流与边界铁律
 
-根据任务规模按以下两档流程执行（所有对外文档必须采用严谨、平实的工程技术表述，禁止直接照搬口语类比或堆砌修辞口号；与用户对话解释时保持简明直白并结合具体示例）：
+### 核心执行边界（最高优先级）
+- **严格范围锁（Scope Lock）**：只允许修改完成用户当前指令所必需的文件与逻辑，**严禁顺手修改或“优化”用户未提及的页面、模块与交互**。
+- **用户自有 UI 设计与视觉冻结（Visual Freeze）**：项目的视觉风格与布局由用户自己把控。**严禁调用任何外部第三方 UI 设计/审计技能（如 `impeccable`、`web-design-guidelines`、`emil-design-eng` 等）擅自重设计界面，严禁拿通用无障碍尺寸（如强制 44px/48dp）或极端大字号折行去改动现有紧凑布局**。凡非用户明确要求改外观的任务（如性能优化、底层解耦、修逻辑 Bug），必须保持现有界面尺寸、间距、圆角、配色与排版**像素级不变**。
 
-### A. 新功能研发、能力扩展与跨模块重构（执行 `mio-feature` 六阶段闭环）
-1. **外部调研**：先通过联网搜索查阅最新官方文档、协议规范与成熟工程实践，不依赖模型静态记忆推断 API 用法。
-2. **源码与边界评估**：对照现有模块接口、Trait 与公共组件原语评估接入路径；跨层边界使用显式接口解耦，模块独有细节保持内部私有，避免硬编码耦合或过度抽象。
-3. **方案评审**：在 `docs/plans/` 编写简明设计简报并复核接口与隔离边界；涉及协议、数据库 Schema 或核心交互变更时先与用户确认方案。
+### A. 新功能研发、能力扩展与跨模块重构（执行 `mio-feature` 流程）
+1. **外部调研**：先联网搜索最新官方文档、协议规范与成熟工程实践，不依赖模型静态记忆推断 API 用法。
+2. **源码与边界评估**：对照现有接口、Trait 与现有组件原语评估接入路径；跨层边界通过显式契约解耦，单模块私有细节保持内部封闭。
+3. **方案评审**：在 `docs/plans/` 编写简明设计简报并明确改动文件边界；涉及协议、数据库 Schema 或界面交互变更时先与用户确认方案。
 4. **分阶段实现与增量编译**：按依赖顺序分阶段编码，**每完成一阶段立即编译并跑通定向测试**，通过后再进入下一阶段。
-5. **全仓全量构建验证**：全部阶段完成后，对全仓所有相关端（`core-rs` 全 Workspace、Android、Desktop 及契约/文档门禁）执行完整编译与测试。
-6. **零缺陷收敛审查（Clean-Pass Gate）**：全盘审查错误处理、资源/进程生命周期、多节点隔离、能力门控与主题兼容性。**凡本轮发现任何缺陷，修复并补齐测试后必须重新开启下一轮完整审查；直至新一轮审查零问题通过，方可清理临时草稿、同步 `docs/` 现态文档并提交。**
+5. **全仓构建验证**：全部阶段完成后，对受影响的各端（`core-rs`、Android、Desktop 及契约/文档门禁）执行完整编译与测试。
+6. **限定范围的缺陷审查（Diff-Scoped Audit，最多 2 轮）**：**仅针对本次任务目标与本次 `git diff` 改动范围**核查客观功能缺陷（编译失败、崩溃、并发死锁/泄漏、数据错乱、多节点串台、本次引入的回归）。**严禁做脱离本次改动的全仓漫游挑刺，严禁在审查轮追加主观 UI/UX 调整**；审查修复最多不超过 2 轮，确认本次改动零客观缺陷后清理临时草稿、同步 `docs/` 并提交。
 
 ### B. 明确的单点修复与局部微调
-1. 按下方「任务路由表」阅读对应技能或模块文档，核实目标代码上下文。
-2. 直接实施最小化修改（同一问题连续 3 次局部修补未解决时，停止表层特判，回到基础层重新设计）。
-3. 运行受影响模块的测试与门禁，完成一轮完整自审确认零遗留问题后同步文档并提交（若是 Bug 修复，按 `mio-bugfix` 自动完成回归测试与经验分流）。
+1. 按下方「任务路由表」核实目标代码上下文，直接实施最小化修改（同一问题连续 3 次局部修补未解决时，停止表层特判，回到基础层重新设计）。
+2. 运行受影响模块的测试与门禁，自查本次 `git diff` 无回归后同步文档并提交（若是 Bug 修复，按 `mio-bugfix` 补充回归测试与经验归档）。
 
-> **仓库与交付约定**：主干 `main` 绑定私有远端 `origin`，默认仅在本地验证并执行 `git commit`，**未经明确指令不执行 `git push`**；`keystore/`、`website/.env.local`、`.env*`、`local.properties` 严禁入库。客户端默认空状态文案为「暂无」；UI 变更默认交付代码、门禁结果与验收要点，仅在用户明确要求时接管窗口或真机测试。
+> **仓库与交付约定**：主干 `main` 绑定私有远端 `origin`，默认仅在本地验证并执行 `git commit`，**未经明确指令不执行 `git push`**；`keystore/`、`website/.env.local`、`.env*`、`local.properties` 严禁入库。客户端默认空状态文案为「暂无」；UI 变更默认交付代码与门禁结果，仅在用户明确要求时接管窗口或真机测试。所有对外文档采用严谨平实的工程技术表述，不照搬口语类比或堆砌修辞口号。
 
 ## 2. 任务路由表（编码前必读）
 
 | 任务类型 | 触及路径 | 动工前必须加载的技能与文档 |
 |---|---|---|
 | **新功能设计、平台能力扩展或跨模块重构** | 跨模块 / 新增模块 | [.agents/skills/mio-feature/SKILL.md](.agents/skills/mio-feature/SKILL.md)、[ARCHITECTURE.md](ARCHITECTURE.md) |
-| **客户端界面、组件、主题样式或前端状态** | `feature/**` · `client/**` · `app/**` · `desktop/src/**` | [.agents/skills/mio-ui/SKILL.md](.agents/skills/mio-ui/SKILL.md)、[DESIGN.md](DESIGN.md)、[ui-rules.md](docs/guides/ui-rules.md)（桌面端加读 [desktop/AGENTS.md](desktop/AGENTS.md)） |
+| **客户端界面接入（严格复用既有组件，禁擅自改设计）** | `feature/**` · `client/**` · `app/**` · `desktop/src/**` | Android 读 [feature/AGENTS.md](feature/AGENTS.md) 与 [ui-rules.md](docs/guides/ui-rules.md)；桌面端读 [desktop/AGENTS.md](desktop/AGENTS.md) |
 | **HTTP/SSE 接口、DTO、能力枚举、限值或 SQLite 表结构** | `contracts.json` · `mio-model` · `mio-db` · `mio-server` · `core/remote` · `desktop/src/api` | [.agents/skills/mio-contract/SKILL.md](.agents/skills/mio-contract/SKILL.md)、[api-and-protocol.md](docs/specs/api-and-protocol.md) |
 | **新增或修改内置工具、MCP 运行时或插件 API** | `mio-tools` · `mio-kernel` · `mio-plugin` · `examples/plugins` | [.agents/skills/mio-tool/SKILL.md](.agents/skills/mio-tool/SKILL.md)、[docs/tools/README.md](docs/tools/README.md) |
 | **缺陷排查、回归修复或复核问题闭环** | 全仓任意模块 | [.agents/skills/mio-bugfix/SKILL.md](.agents/skills/mio-bugfix/SKILL.md)、[engineering-standards.md](docs/guides/engineering-standards.md) |
@@ -35,7 +36,7 @@ Mio 是本地优先的全平台 AI Agent 系统：后端由单一无头 Rust 运
 
 ## 3. 核心架构约束
 
-1. **模块化契约与封装边界**：运行时与客户端通过 `/api/v1/*` 协议解耦，核心与操作系统能力通过 `PlatformAdapters` Trait 解耦，业务视图与视觉风格通过设计系统组件与语义令牌解耦。跨模块边界禁止硬编码具体实现分支；单模块或单组件私有细节保持内部封闭，不向全局契约泄漏。
+1. **模块化契约与封装边界**：运行时与客户端通过 `/api/v1/*` 协议解耦，核心与操作系统能力通过 `PlatformAdapters` Trait 解耦，业务视图与主题通过现有设计系统组件与令牌解耦。跨模块边界禁止硬编码具体实现分支；单模块或单组件私有细节保持内部封闭，不向全局契约泄漏。
 2. **宿主能力对齐与双能力表分离**：功能层对齐用户在宿主设备上的真实可操作范围，执行授权由权限策略独立控制，不在业务层预设冗余阉割。三端客户端实现完整业务功能共集，业务显隐仅看所连节点的 `nodeCapabilities`；窗口、托盘、桌宠、流体云等宿主特性仅看本机 `shellCapabilities`。
 3. **数据库无损迁移与多节点隔离**：核心 SQLite 库（`mio.db`、`knowledge.db`、`memory.db`）禁止静默清库，Schema 变更必须编写幂等 `Migration` 与迁移单测；除 L0 纯内容哈希缓存外，客户端所有状态、缓存与订阅流均按 `nodeId` 隔离。
 4. **错误处理、聊天布局与文件体积**：禁止静默吞错或丢弃子进程 `stderr`。主聊天时间线保持正向列表与单消息单列表项（按回合聚合头像与执行过程）。单文件行数上限：生产 `.kt`/`.ts`/`.tsx`/`.css` ≤ **600** 行，生产 `.rs` ≤ **800** 行（不含 `#[cfg(test)]`），测试文件 ≤ **800** 行。

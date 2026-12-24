@@ -2,7 +2,7 @@
 
 > **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：Android 与 Desktop/Web 客户端界面规范
 
-动工修改 UI 前请先加载技能 [mio-ui](../../.agents/skills/mio-ui/SKILL.md) 并阅读全局视觉语言 [DESIGN.md](../../DESIGN.md)。桌面端 23 项门禁细则见 [desktop/AGENTS.md](../../desktop/AGENTS.md)，Android 业务模块细则见 [feature/AGENTS.md](../../feature/AGENTS.md)。
+> **视觉设计主权与冻结原则**：Mio 的视觉风格、控件紧凑比例与页面布局由用户自行设计把控。**未经用户明确要求改外观，严禁擅自修改现有控件尺寸、间距、圆角、配色与布局结构，严禁调用外部第三方 UI 设计技能或套用通用无障碍尺寸（如强制 44px/48dp、极端字号折行）去改造既有界面**。桌面端架构门禁见 [desktop/AGENTS.md](../../desktop/AGENTS.md)，Android 业务模块边界见 [feature/AGENTS.md](../../feature/AGENTS.md)。
 
 ---
 

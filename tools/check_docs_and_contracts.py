@@ -181,7 +181,6 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
         root / "AGENTS.md",
         root / "CLAUDE.md",
         root / "ARCHITECTURE.md",
-        root / "DESIGN.md",
         root / "CHANGELOG.md",
         root / "website/README.md",
     ]

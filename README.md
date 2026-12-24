@@ -91,7 +91,6 @@ pnpm.cmd test
 
 - **研发工作流与任务路由**：[AGENTS.md](AGENTS.md)
 - **系统架构总览**：[ARCHITECTURE.md](ARCHITECTURE.md)
-- **全局视觉与交互设计规范**：[DESIGN.md](DESIGN.md)
 - **权威现态文档目录**：[docs/README.md](docs/README.md)
   - 工具系统：[docs/tools/README.md](docs/tools/README.md)
   - HTTP/SSE 接口：[docs/api/README.md](docs/api/README.md)

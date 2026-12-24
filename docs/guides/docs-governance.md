@@ -13,7 +13,7 @@
 | 层级 | 位置 | 作用与篇幅要求 |
 |---|---|---|
 | **L1 全局路由** | 根 [AGENTS.md](../../AGENTS.md)（软链 [CLAUDE.md](../../CLAUDE.md)）及子目录 `AGENTS.md` | 常驻上下文。只放开发四步流程、**任务触发路由表**、4 条顶层架构边界与常用验证命令（根文件控制在 100 行以内）。 |
-| **L2 任务技能** | `.agents/skills/<name>/SKILL.md` | 按需触发的标准化工程清单（`mio-feature`、`mio-ui`、`mio-contract`、`mio-tool`、`mio-bugfix`、`mio-release`）。YAML `description` 声明触发条件，正文聚焦具体执行步骤与接口原语速查。 |
+| **L2 任务技能** | `.agents/skills/<name>/SKILL.md` | 按需触发的标准化工程清单（`mio-feature`、`mio-contract`、`mio-tool`、`mio-bugfix`、`mio-release`）。YAML `description` 声明触发条件，正文聚焦具体执行步骤与契约边界。 |
 | **L3 现态模块文档** | `docs/{tools,api,plugins,core,clients,specs,guides}/` | 记录系统当前的真实设计、跨模块调用链与数据契约；改动对应域代码时同提交同步更新。 |
 | **L4 历史决策与临时草稿** | `docs/adr/`（不可变历史决策）<br>`docs/plans/`（临时施工草稿） | 已生效 ADR 不回改，推翻时新建下一编号 ADR；`docs/plans/` 仅放进行中的草稿，**绝不作为现态依据**，落地后及时清理。 |
 
