@@ -58,11 +58,11 @@ import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
-private val ToolbarHeight = Dimens.touchTargetMin
-private val ToolbarButtonSize = Dimens.touchTargetMin
+private val ToolbarHeight = 40.dp
+private val ToolbarButtonSize = 36.dp
 private val ToolbarIconSize = 18.dp
 private val ToolbarElevation = 4.dp
-private val ZoomTextMinWidth = Dimens.touchTargetMin
+private val ZoomTextMinWidth = 42.dp
 
 @Composable
 internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {

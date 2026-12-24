@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 
 private val PressExpandDelta = 12.dp
 
+private val DefaultGlassBlur = 8.dp
 private val DefaultRefractionHeight = 20.dp
 private val DefaultRefractionAmount = 24.dp
 private val NavBarShadowRadius = 14.dp
@@ -64,13 +65,9 @@ private const val GlowAmbientAlpha = 0.08f
 private const val GlowSpotAlpha = 0.22f
 private const val GlowRadiusFactor = 1.45f
 
-internal fun glassNavTintAlpha(
-    isDark: Boolean,
-    supportsBlur: Boolean,
-    packOpacity: Float = 0.6f,
-): Float = when {
-    supportsBlur && isDark -> (DarkGlassTintAlpha * (packOpacity / 0.6f)).coerceIn(0.36f, 0.96f)
-    supportsBlur -> (LightGlassTintAlpha * (packOpacity / 0.6f)).coerceIn(0.42f, 0.96f)
+internal fun glassNavTintAlpha(isDark: Boolean, supportsBlur: Boolean): Float = when {
+    supportsBlur && isDark -> DarkGlassTintAlpha
+    supportsBlur -> LightGlassTintAlpha
     isDark -> FallbackDarkGlassTintAlpha
     else -> FallbackLightGlassTintAlpha
 }
@@ -107,18 +104,13 @@ fun rememberNavGlassBackdrop(
 @Composable
 fun Modifier.liquidGlassNavBar(
     backdrop: Backdrop? = null,
-    blurRadius: Dp = Dp.Unspecified,
+    blurRadius: Dp = DefaultGlassBlur,
     refractionHeight: Dp = DefaultRefractionHeight,
     refractionAmount: Dp = DefaultRefractionAmount,
     pressProgress: () -> Float = { 0f },
     samplingLayer: Boolean = false,
 ): Modifier {
     val engine = LocalSurfaceEngine.current
-    val resolvedBlurRadius = if (blurRadius != Dp.Unspecified) {
-        blurRadius
-    } else {
-        (engine.activePack.blurPx * 0.45f).coerceIn(4f, 20f).dp
-    }
     val isDark = LocalDarkMode.current
     val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val chromaticLens = engine.navUsesChromaticLens
@@ -126,14 +118,10 @@ fun Modifier.liquidGlassNavBar(
     val scheme = MaterialTheme.colorScheme
     val fallbackBg = engine.pageCanvasColor(scheme.surfaceContainerLow)
     val resolvedBackdrop = backdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
-    val surfaceTint = scheme.surfaceBright.copy(
-        alpha = glassNavTintAlpha(isDark, supportsBlur, engine.activePack.opacity),
-    )
+    val surfaceTint = scheme.surfaceBright.copy(alpha = glassNavTintAlpha(isDark, supportsBlur))
     val brightnessBoost = if (isDark) DarkGlassBrightnessBoost else LightGlassBrightnessBoost
-    val borderScale = (engine.activePack.borderOpacity / 0.36f).coerceIn(0f, 1.4f)
-    val highlightBase = if (isDark) DarkHighlightAlpha else LightHighlightAlpha
     val highlightStyle = HighlightStyle.Default(
-        color = scheme.surfaceBright.copy(alpha = (highlightBase * borderScale).coerceIn(0f, 1f)),
+        color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
     )
     val barShadow = Shadow(
         radius = NavBarShadowRadius,
@@ -147,7 +135,7 @@ fun Modifier.liquidGlassNavBar(
             if (supportsBlur) {
                 vibrancy()
                 colorControls(brightness = brightnessBoost)
-                blur(resolvedBlurRadius.toPx())
+                blur(blurRadius.toPx())
             }
             if (supportsLens) {
                 val factor = if (samplingLayer) pressProgress() else 1f
@@ -161,9 +149,9 @@ fun Modifier.liquidGlassNavBar(
                 }
             }
         },
-        highlight = if (borderScale <= 0.01f) null else ({
+        highlight = {
             Highlight(alpha = if (samplingLayer) pressProgress() else 1f, style = highlightStyle)
-        }),
+        },
         shadow = if (samplingLayer) null else ({ barShadow }),
         layerBlock = if (samplingLayer || !chromaticLens) null else {
             {

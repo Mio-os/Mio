@@ -153,20 +153,16 @@ fun MioTheme(
             runCatching { prewarmGrainNoiseSource(context.applicationContext) }
         }
     }
-    // 正交混搭优先级对齐桌面端 resolveSemanticSurfaceVars：一体压模母板材质高于骨相 canvasThemeMode
-    val effectiveCanvasMode = if (surfacePack?.baseKind?.let { it.locksFullOpacity && it.suspendsWallpaper } == true) {
-        CanvasThemeMode.MonolithBase
-    } else {
-        styleKit.canvasThemeMode
-    }
-    val target: ColorScheme = remember(context, themeId, customThemes, darkTheme, dynamicColor, effectiveCanvasMode) {
+    // 解析目标色板：动态颜色优先（取壁纸配色），否则按 themeId 选预设/自定义主题；
+    // 按 styleKit.canvasThemeMode 协议覆写画布背景与卡片亮面槽位（零风格 ID 硬编码），且不篡改 surfaceContainer* 源槽。
+    val target: ColorScheme = remember(context, themeId, customThemes, darkTheme, dynamicColor, styleKit.canvasThemeMode) {
         val base = when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
             else -> resolveColorScheme(themeId, customThemes, darkTheme)
         }
-        when (effectiveCanvasMode) {
+        when (styleKit.canvasThemeMode) {
             CanvasThemeMode.MonolithBase -> {
                 val mono = deriveMonolithColors(base.surfaceContainerHigh, base.surfaceContainer, darkTheme)
                 base.copy(background = mono.base, surface = mono.base)

@@ -74,7 +74,6 @@ internal fun MessageListBody(
     onWarmPages: (Boolean) -> Unit = {},
     interaction: MessageInteractionState? = null,
     messageBubbleVisible: Boolean = true,
-    prewarmSlot: (@Composable (com.mine.mio.core.contentui.render.ContentViewport) -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val listState = scroll.list
@@ -161,7 +160,6 @@ internal fun MessageListBody(
             LocalReadPositions provides positions,
             LocalTopStageAnchor provides scroll.topStage,
         ) {
-            prewarmSlot?.invoke(contentViewport)
             NativeMessageSelection(interaction, messageBubbleVisible = messageBubbleVisible) {
                 LazyColumn(
                     state = listState,

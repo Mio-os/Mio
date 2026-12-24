@@ -23,7 +23,6 @@ import androidx.compose.ui.graphics.RadialGradientShader
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.preferredFrameRate
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
@@ -32,14 +31,13 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val AmbientMeshFrameRateHz = 24f
 private const val StaticBlob1Progress = 0.25f
 private const val StaticBlob2Progress = 0.52f
 private const val StaticBlob3Progress = 0.78f
 
 // 动态网格渐变背景：基础色 + 3 个沿近圆轨道漂移的径向光斑，色彩统一取自 MaterialTheme.extendColors。
 // - 遵守 LocalReducedMotion 与 LocalNavForeground：减动效或页面退居后台栈时冻结静态帧，零后台 VSync 唤醒；
-// - 活跃期声明 24Hz 低帧率偏好（不阻挡滚动期 LazyColumn 的峰值高刷投票），并复用单位 RadialGradientShader + 矩阵变换，零每帧 JNI Shader 分配。
+// - 复用单位 RadialGradientShader + 矩阵变换，零每帧 JNI Shader 分配，且不投低刷新率投票干扰主聊天 120Hz 窗口。
 @Composable
 fun MeshGradientBackground(modifier: Modifier = Modifier) {
     val reducedMotion = LocalReducedMotion.current
@@ -65,8 +63,7 @@ fun MeshGradientBackground(modifier: Modifier = Modifier) {
         blob3Progress = remember { mutableFloatStateOf(StaticBlob3Progress) }
     }
 
-    val frameRateMod = if (animate) Modifier.preferredFrameRate(AmbientMeshFrameRateHz) else Modifier
-    Canvas(modifier = modifier.fillMaxSize().then(frameRateMod)) {
+    Canvas(modifier = modifier.fillMaxSize()) {
         val canvasSize = size
         val maxDim = maxOf(canvasSize.width, canvasSize.height)
         if (maxDim <= 0f) return@Canvas

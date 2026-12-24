@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -69,7 +70,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
-private val ToolbarButtonSize = Dimens.touchTargetMin
+private val ToolbarButtonSize = 38.dp
 private val TabBadgeBorder = 1.6.dp
 private val TabBadgePaddingH = 3.dp
 private val TabBadgePaddingV = 1.dp
@@ -182,7 +183,7 @@ private fun ToolbarBrowseRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = maxOf(toolbarHeight, Dimens.touchTargetMin))
+            .height(toolbarHeight)
             .padding(horizontal = Dimens.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
@@ -201,17 +202,15 @@ private fun ToolbarBrowseRow(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = BrowserWindowDimens.omniboxHeight)
+                .height(BrowserWindowDimens.omniboxHeight)
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
-            contentAlignment = Alignment.CenterStart,
-            propagateMinConstraints = true,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClick = onStartEdit)
-                    .padding(horizontal = MaterialTheme.mioSpacing.m, vertical = Dimens.spacingXs),
+                    .padding(horizontal = MaterialTheme.mioSpacing.m),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
@@ -279,7 +278,7 @@ private fun InlineOmniboxEditor(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = maxOf(toolbarHeight, Dimens.touchTargetMin))
+            .height(toolbarHeight)
             .padding(start = Dimens.spacingS, end = Dimens.spacingXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -287,14 +286,12 @@ private fun InlineOmniboxEditor(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = maxOf(BrowserWindowDimens.omniboxHeight, Dimens.touchTargetMin))
+                .height(BrowserWindowDimens.omniboxHeight)
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
-            contentAlignment = Alignment.CenterStart,
-            propagateMinConstraints = true,
         ) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -367,7 +364,7 @@ private val ToolbarDividerThickness = 0.5.dp
 private val ToolbarLoadingDotRadius = 2.dp
 private val ToolbarLoadingDotGap = 2.5.dp
 private val ToolbarActiveBorderWidth = 1.5.dp
-private val ToolbarClearButtonSize = Dimens.touchTargetMin
+private val ToolbarClearButtonSize = 30.dp
 private val ToolbarClearIconSize = 15.dp
 private val TabCountMultiDigitFontSize = 10.sp
 private val TabCountSingleDigitFontSize = 11.sp

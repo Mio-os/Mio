@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,8 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -36,7 +35,6 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
@@ -55,7 +53,7 @@ private val composerPaddingBottom = 12.dp
 private val paramChipPadH = 10.dp
 private val paramChipPadV = 5.dp
 private val paramChipGap = 6.dp
-private val sendButtonSize = Dimens.touchTargetMin
+private val sendButtonSize = 40.dp
 private val sendIconSize = 20.dp
 private val sendProgressSize = 18.dp
 private val progressStroke = 2.dp
@@ -126,7 +124,7 @@ internal fun CreationComposerCard(
     extraFields: (@Composable () -> Unit)? = null,
 ) {
     CreationSurfaceCard(
-        shape = MaterialTheme.mioShapes.shapeFor(composerCorner),
+        shape = RoundedCornerShape(composerCorner),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -228,7 +226,7 @@ private fun ComposerFooter(
         val active = canSubmit || busy
         val accentDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
         val engine = LocalSurfaceEngine.current
-        if (accentDot || !active) {
+        if (accentDot) {
             val btnFg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
             val slot = if (active) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
             Box(
@@ -240,35 +238,33 @@ private fun ComposerFooter(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .clickable(enabled = canSubmit, role = Role.Button, onClick = onSubmit)
-                        .semantics { contentDescription = submitContentDescription },
+                        .clickable(enabled = canSubmit, role = Role.Button, onClick = onSubmit),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(sendProgressSize), strokeWidth = progressStroke, color = btnFg)
                     } else {
-                        Icon(AppIcons.Chat_Send, contentDescription = null, tint = btnFg, modifier = Modifier.size(sendIconSize))
+                        Icon(AppIcons.Chat_Send, contentDescription = submitContentDescription, tint = btnFg, modifier = Modifier.size(sendIconSize))
                     }
                 }
             }
         } else {
-            val btnBg = MaterialTheme.colorScheme.primary
-            val btnFg = MaterialTheme.colorScheme.onPrimary
+            val btnBg = if (active) MaterialTheme.colorScheme.primary else solidColor(SchemeColorSlot.SurfaceContainerHigh)
+            val btnFg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.textColors.disabled
             Surface(
                 onClick = onSubmit,
                 enabled = canSubmit,
                 shape = CircleShape,
                 color = btnBg,
                 contentColor = btnFg,
-                modifier = Modifier
-                    .size(sendButtonSize)
-                    .semantics { contentDescription = submitContentDescription },
+                border = if (active) null else creationHairlineBorder(),
+                modifier = Modifier.size(sendButtonSize),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(sendProgressSize), strokeWidth = progressStroke, color = btnFg)
                     } else {
-                        Icon(AppIcons.Chat_Send, contentDescription = null, modifier = Modifier.size(sendIconSize))
+                        Icon(AppIcons.Chat_Send, contentDescription = submitContentDescription, modifier = Modifier.size(sendIconSize))
                     }
                 }
             }

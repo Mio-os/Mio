@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.mine.mio.feature.chat.composer.SessionView
 import com.mine.mio.feature.chat.composer.SessionViewMenu
 import androidx.compose.material3.Icon
@@ -65,7 +66,7 @@ internal fun ChatTopBar(
     modifier: Modifier = Modifier,
 ) {
     val hazeState = composer.hazeState
-    val pillShape = LocalMioStyleKit.current.shapes.shapeFor(topBarPillCornerRadius)
+    val pillShape = RoundedCornerShape(topBarPillCornerRadius)
     // 底盘风格 = 输入框同槽；行层解析一次、菜单圆与右侧胶囊共用
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     Row(

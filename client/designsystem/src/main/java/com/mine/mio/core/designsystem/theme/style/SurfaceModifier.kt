@@ -2,7 +2,6 @@ package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -17,22 +16,13 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.shadow.Shadow
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.positionOnScreen
-import androidx.compose.ui.node.DrawModifierNode
-import androidx.compose.ui.node.GlobalPositionAwareModifierNode
-import androidx.compose.ui.node.ModifierNodeElement
-import androidx.compose.ui.node.invalidateDraw
-import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
@@ -43,7 +33,7 @@ import kotlin.math.max
 import kotlin.math.sin
 
 // 表面渲染唯一收口：按 SurfaceStyle 装配「投影 + 填充 + 描边」，组件不得手拼三件套。
-// Glass = 自动优先消费 LocalStaticBlurredBackdrop（PassthroughTint 0.01ms / PreBlurredImage 0.05ms），仅动态视频背景回落实时 hazeBlur；
+// Glass = clip 后 hazeBlur（无采样源降级平涂，保证悬浮顶栏/输入栏实时模糊下方滚动消息）；
 // Grain = clip + 预烘焙瓷砖单次 SrcOver 平铺；Solid = background 自带形状
 internal val GrainFillBlendMode: BlendMode = BlendMode.SrcOver
 
@@ -55,32 +45,15 @@ fun Modifier.surface(
     openTop: Boolean = false,
     openBottom: Boolean = false,
 ): Modifier {
-    val staticBackdrop = LocalStaticBlurredBackdrop.current
     val fill: Modifier = when (val f = style.fill) {
         is SurfaceFill.Glass -> {
             val haze = hazeState
-            when {
-                haze != null &&
-                    staticBackdrop != null &&
-                    staticBackdrop.mode == StaticBackdropMode.PassthroughTint &&
-                    !staticBackdrop.hasGradientOverlay -> {
-                    val canvasBase = if (staticBackdrop.baseColor != Color.Unspecified) {
-                        staticBackdrop.baseColor
-                    } else {
-                        MaterialTheme.colorScheme.background
-                    }
-                    val occludedFill = f.tint.copy(alpha = f.tintAlpha).compositeOver(canvasBase)
-                    Modifier.background(occludedFill, shape)
-                }
-                haze != null && staticBackdrop != null && staticBackdrop.mode == StaticBackdropMode.PreBlurredImage ->
-                    Modifier
-                        .clip(shape)
-                        .then(StaticSurfaceGlassElement(backdrop = staticBackdrop, tint = f.tint, tintAlpha = f.tintAlpha))
-                haze != null ->
-                    Modifier
-                        .clip(shape)
-                        .hazeBlur(HazeInput.Sources(haze), f.hazeStyle)
-                else -> Modifier.background(f.tint, shape)
+            if (haze != null) {
+                Modifier
+                    .clip(shape)
+                    .hazeBlur(HazeInput.Sources(haze), f.hazeStyle)
+            } else {
+                Modifier.background(f.tint, shape)
             }
         }
         is SurfaceFill.Grain -> Modifier
@@ -301,54 +274,4 @@ internal fun coverPlacement(dst: Size, src: Size): Pair<Offset, Size> {
     val w = src.width * scale
     val h = src.height * scale
     return Offset((dst.width - w) / 2f, (dst.height - h) / 2f) to Size(w, h)
-}
-
-private data class StaticSurfaceGlassElement(
-    val backdrop: StaticBlurredBackdropState,
-    val tint: Color,
-    val tintAlpha: Float,
-) : ModifierNodeElement<StaticSurfaceGlassNode>() {
-    override fun create(): StaticSurfaceGlassNode = StaticSurfaceGlassNode(backdrop, tint, tintAlpha)
-
-    override fun update(node: StaticSurfaceGlassNode) {
-        val changed = node.backdrop !== backdrop || node.tint != tint || node.tintAlpha != tintAlpha
-        node.backdrop = backdrop
-        node.tint = tint
-        node.tintAlpha = tintAlpha
-        if (changed) node.invalidateDraw()
-    }
-
-    override fun InspectorInfo.inspectableProperties() {
-        name = "staticSurfaceGlass"
-    }
-}
-
-private class StaticSurfaceGlassNode(
-    var backdrop: StaticBlurredBackdropState,
-    var tint: Color,
-    var tintAlpha: Float,
-) : Modifier.Node(), DrawModifierNode, GlobalPositionAwareModifierNode {
-    private var originX: Float = 0f
-    private var originY: Float = 0f
-
-    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
-        val pos = coordinates.positionOnScreen()
-        if (pos.x != originX || pos.y != originY) {
-            originX = pos.x
-            originY = pos.y
-            invalidateDraw()
-        }
-    }
-
-    override fun ContentDrawScope.draw() {
-        drawStaticGlassBackdrop(
-            backdrop = backdrop,
-            tint = tint,
-            bubbleOriginX = originX,
-            bubbleOriginY = originY,
-            tintAlpha = tintAlpha,
-            useScreenCoordinates = true,
-        )
-        drawContent()
-    }
 }

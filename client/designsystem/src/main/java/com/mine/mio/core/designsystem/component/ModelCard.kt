@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,7 +46,7 @@ import com.mine.mio.core.model.Modality
 // 模型行卡专属尺寸（私有集中）：竖内边距 9 / 名称→副标 2；横内边距与图标→文字间距走公共 EntityCard 标准
 private val ModelCardPaddingV = 9.dp
 private val ModelCardNameToSubtitleGap = 2.dp
-// 行尾「更多」按钮图标尺寸（外层走 IconButton 保持 48dp 标准触控热区）
+// 行尾「更多」按钮（三点，点击进设置/编辑）：尺寸 = 底部导航页签图标槽（24dp）；点击热区 = 按钮本身，不走 IconButton 48dp 扩张
 private val ModelCardSettingsSize = 24.dp
 
 // 模型行卡（单列通栏一行，对齐 CardGroup 20dp/4dp 拼合语言）：提供商模型列表 / 模型挑选器共用。
@@ -79,11 +79,11 @@ fun ModelCard(
             targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
             label = "ModelCardBottomCorner",
         )
-        shapes.shapeFor(
+        RoundedCornerShape(
             topStart = topCorner,
             topEnd = topCorner,
-            bottomEnd = bottomCorner,
             bottomStart = bottomCorner,
+            bottomEnd = bottomCorner,
         )
     }
     val cardSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
@@ -128,17 +128,17 @@ fun ModelCard(
                     )
                     ModelSubtitleText(model = model)
                 }
-                // 行尾插槽优先（如可用模型挑选器的 +/✓ 图标）；未提供时回落到 48dp 标准触控热区三点设置钮
+                // 行尾插槽优先（如可用模型挑选器的 +/✓ 图标）；未提供时回落到三点设置钮
                 if (trailing != null) {
                     trailing()
                 } else if (onOpenSettings != null) {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = AppIcons.More_Vertical,
-                            contentDescription = stringResource(R.string.model_card_settings),
-                            modifier = Modifier.size(ModelCardSettingsSize),
-                        )
-                    }
+                    Icon(
+                        imageVector = AppIcons.More_Vertical,
+                        contentDescription = stringResource(R.string.model_card_settings),
+                        modifier = Modifier
+                            .size(ModelCardSettingsSize)
+                            .clickable(onClick = onOpenSettings),
+                    )
                 }
             }
         }

@@ -520,7 +520,7 @@ export const ComposerBar = memo(function ComposerBar({
                 disabled={disabled || uploadingCount > 0}
                 onClick={() => void submit()}
                 title="加入排队队列，当前轮结束后自动发送 (Enter)"
-                className="mio-tactile inline-flex h-mio-control-sm cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
               >
                 <AppIcons.Send className="h-3.5 w-3.5" />
                 <span>排队</span>
@@ -534,7 +534,7 @@ export const ComposerBar = memo(function ComposerBar({
                 onClick={() => void toggleVoiceInput()}
                 aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
                 title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
-                className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
                   recording
                     ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
                     : "mio-action-orb text-[var(--mio-text-muted)]"
@@ -565,7 +565,7 @@ export const ComposerBar = memo(function ComposerBar({
                 onClick={() => void onStop()}
                 aria-label="停止"
                 title="停止 (Esc)"
-                className="mio-tactile mio-btn-danger-solid inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full"
+                className="mio-tactile mio-btn-danger-solid inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full"
               >
                 <AppIcons.Stop className="h-mio-icon-md w-mio-icon-md" />
               </button>
@@ -574,11 +574,11 @@ export const ComposerBar = memo(function ComposerBar({
                 type="button"
                 disabled={disabled || !hasContent || uploadingCount > 0}
                 onClick={() => void submit()}
-                className="mio-tactile mio-btn-primary inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full before:hidden disabled:cursor-default disabled:opacity-35 disabled:shadow-none"
+                className="mio-tactile mio-btn-primary inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full before:hidden disabled:cursor-default disabled:opacity-35 disabled:shadow-none"
                 aria-label="发送"
                 title="发送 (Enter)"
               >
-                <AppIcons.Send className="h-mio-icon-lg w-mio-icon-lg" />
+                <AppIcons.Send className="h-5 w-5" />
               </button>
             )}
           </div>

@@ -190,10 +190,10 @@ class SurfaceEnginePackTest {
         val glassStyle = SurfaceStyle(fill = SurfaceFill.Glass(Color.White, 16.dp, HazeBlurStyle {}))
         assertFalse(glassStyle.opticalProfile().isPositionInvariant)
 
-        // 四角非对称 shapeFor 自动响应 Circular 与 Squircle 曲率，且 toMaterialShapes 原生直通超椭圆曲率
+        // 四角非对称 shapeFor 自动响应 Circular 与 Squircle 曲率；toMaterialShapes 保持 RoundedCornerShape 硬件快路径
         assertTrue(MioStyleKits.Classic.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is RoundedCornerShape)
         assertTrue(MioStyleKits.LiquidGlass.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is ContinuousRoundedCornerShape)
-        assertTrue(MioStyleKits.LiquidGlass.shapes.toMaterialShapes().medium is ContinuousRoundedCornerShape)
+        assertTrue(MioStyleKits.LiquidGlass.shapes.toMaterialShapes().medium is RoundedCornerShape)
 
         // 动态注册用户自定义 MioStyleKit 后，resolve 与 defaultForStyleKit 零硬编码同步生效
         val importedKit = MioStyleKits.Classic.copy(
@@ -208,14 +208,14 @@ class SurfaceEnginePackTest {
         assertEquals("user_imported_crystal_v1", MioStyleKits.resolve("user_imported_crystal_v1").id)
         assertEquals(SurfacePackRecipes.LiquidGlass, SurfacePackRecipes.defaultForStyleKit("user_imported_crystal_v1"))
 
-        // 导航轨透光与水滴折射透镜严格遵循 BottomBar 骨相拓扑 × 材质透镜能力引脚
-        val classicGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Classic)
-        assertFalse(classicGlass.navUsesGlass)
-        assertFalse(classicGlass.navUsesChromaticLens)
+        // 导航轨透光与水滴折射透镜对所有支持模糊与光学透镜的玻璃基底（Glass 与 LiquidGlass）统一生效，非玻璃基底关闭
+        val classicSolid = SurfaceEngine(SurfacePackRecipes.Clean, MioStyleKits.Classic)
+        assertFalse(classicSolid.navUsesGlass)
+        assertFalse(classicSolid.navUsesChromaticLens)
 
         val floatingGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Floating)
         assertTrue(floatingGlass.navUsesGlass)
-        assertFalse(floatingGlass.navUsesChromaticLens)
+        assertTrue(floatingGlass.navUsesChromaticLens)
 
         val liquidCrystal = SurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.LiquidGlass)
         assertTrue(liquidCrystal.navUsesGlass)

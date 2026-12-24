@@ -1,5 +1,6 @@
 package com.mine.mio.feature.assistant
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,14 +155,14 @@ private fun GreetingCard(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = AppIcons.Settings_Delete,
-                        contentDescription = stringResource(R.string.card_greetings_delete),
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(Dimens.iconMedium),
-                    )
-                }
+                Icon(
+                    imageVector = AppIcons.Settings_Delete,
+                    contentDescription = stringResource(R.string.card_greetings_delete),
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .size(Dimens.iconMedium)
+                        .clickable(onClick = onDelete),
+                )
             }
             EditorTextField(
                 label = null,

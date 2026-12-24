@@ -35,8 +35,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.SurfaceBaseKind
-import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
 import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
@@ -266,109 +264,6 @@ class StaticBlurredBackdropTest {
         assertTrue(
             "Giant PreBlurredImage bubble with bmp==null fallback past 20k px must draw tint over black (pixel=0x${Integer.toHexString(centerWithoutBmp)})",
             centerWithoutBmp != AndroidColor.BLACK,
-        )
-    }
-
-    @Test
-    fun customGlassPackOpacityPropagatesThroughSurfaceFillGlassToStaticBackdrop() {
-        val baked = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(AndroidColor.rgb(0, 0, 255))
-        }.asImageBitmap()
-        val backdrop = StaticBlurredBackdropState().apply {
-            updateBounds(Offset.Zero, IntSize(120, 120))
-            setPreBlurredImage(baked)
-        }
-        val lowOpacityEngine = SurfaceEngine(
-            SurfacePackRecipe(
-                id = "custom-low",
-                name = "低透",
-                baseKind = SurfaceBaseKind.Glass,
-                opacity = 0.48f,
-                blurPx = 20f,
-                grainOpacity = 0f,
-                borderOpacity = 0.2f,
-            ),
-        )
-        val highOpacityEngine = SurfaceEngine(
-            SurfacePackRecipe(
-                id = "custom-high",
-                name = "高实",
-                baseKind = SurfaceBaseKind.Glass,
-                opacity = 0.92f,
-                blurPx = 20f,
-                grainOpacity = 0f,
-                borderOpacity = 0.2f,
-            ),
-        )
-        var useHigh by mutableIntStateOf(0)
-        var lowAlpha = 0f
-        var highAlpha = 0f
-        compose.setContent {
-            MioTheme(darkTheme = false) {
-                val haze = rememberHazeState()
-                CompositionLocalProvider(
-                    LocalBackdrop provides Backdrop(haze),
-                    LocalStaticBlurredBackdrop provides backdrop,
-                ) {
-                    val lowStyle = lowOpacityEngine.surface(SurfaceSlot.AssistantBubble)
-                    val highStyle = highOpacityEngine.surface(SurfaceSlot.AssistantBubble)
-                    lowAlpha = (lowStyle.fill as SurfaceFill.Glass).tintAlpha
-                    highAlpha = (highStyle.fill as SurfaceFill.Glass).tintAlpha
-                    Box(
-                        Modifier
-                            .size(80.dp)
-                            .surface(if (useHigh == 1) highStyle else lowStyle, RoundedCornerShape(8.dp))
-                            .testTag("custom-glass-box"),
-                    )
-                }
-            }
-        }
-        compose.waitForIdle()
-        assertEquals(0.48f, lowAlpha, 0.001f)
-        assertEquals(0.92f, highAlpha, 0.001f)
-        val lowBmp = compose.onNodeWithTag("custom-glass-box").captureToImage().asAndroidBitmap()
-        val lowRed = AndroidColor.red(lowBmp.getPixel(lowBmp.width / 2, lowBmp.height / 2))
-
-        compose.runOnIdle { useHigh = 1 }
-        compose.waitForIdle()
-        val highBmp = compose.onNodeWithTag("custom-glass-box").captureToImage().asAndroidBitmap()
-        val highRed = AndroidColor.red(highBmp.getPixel(highBmp.width / 2, highBmp.height / 2))
-        assertTrue(
-            "Higher custom SurfacePackRecipe.opacity must produce stronger light tint over blue static backdrop (lowRed=$lowRed, highRed=$highRed)",
-            highRed > lowRed + 40,
-        )
-    }
-
-    @Test
-    fun floatingSurfaceInPassthroughTintOccludesForegroundContentUnderneath() {
-        val backdrop = StaticBlurredBackdropState().apply {
-            updateBounds(Offset.Zero, IntSize(200, 200))
-            setPassthroughTint(canvasColor = Color(0xFF101216), hasGradient = false)
-        }
-        val glassEngine = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Floating)
-        compose.setContent {
-            MioTheme(darkTheme = true) {
-                val haze = rememberHazeState()
-                CompositionLocalProvider(
-                    LocalBackdrop provides Backdrop(haze),
-                    LocalStaticBlurredBackdrop provides backdrop,
-                ) {
-                    val pillStyle = glassEngine.surface(SurfaceSlot.Pill)
-                    // Bright green foreground sibling underneath the floating glass pill (simulating MessageList text)
-                    Box(Modifier.size(80.dp).background(Color(0xFF00FF00)).testTag("floating-host")) {
-                        Box(Modifier.size(80.dp).surface(pillStyle, RoundedCornerShape(8.dp)))
-                    }
-                }
-            }
-        }
-        compose.waitForIdle()
-        val bmp = compose.onNodeWithTag("floating-host").captureToImage().asAndroidBitmap()
-        val center = bmp.getPixel(bmp.width / 2, bmp.height / 2)
-        val green = AndroidColor.green(center)
-        val blue = AndroidColor.blue(center)
-        assertTrue(
-            "PassthroughTint floating surface must composite over baseColor and completely occlude bright green foreground underneath (green=$green, blue=$blue)",
-            green < 60 && kotlin.math.abs(green - blue) < 25,
         )
     }
 }

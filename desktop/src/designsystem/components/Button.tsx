@@ -12,15 +12,15 @@ const VARIANT_CLS: Record<ButtonVariant, string> = {
 };
 
 const SIZE_HEIGHT_CLS: Record<ButtonSize, string> = {
-  xs: "h-mio-control-xs",
-  sm: "h-mio-control-sm",
-  md: "h-mio-control-md",
+  xs: "h-6",
+  sm: "h-7",
+  md: "h-8",
 };
 
 const SIZE_PAD_CLS: Record<ButtonSize, string> = {
-  xs: "px-mio-md",
-  sm: "px-mio-compact",
-  md: "px-mio-base",
+  xs: "px-2",
+  sm: "px-2.5",
+  md: "px-3.5",
 };
 
 const SIZE_TEXT_CLS: Record<ButtonSize, string> = {

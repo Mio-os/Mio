@@ -41,7 +41,7 @@ class PreferenceLayoutScreenLayoutTest {
     }
 
     @Test
-    fun `SlideSelectChip 支持轻点循环切换且触控高度不小于44dp`() {
+    fun `SlideSelectChip 支持轻点循环切换`() {
         var mode by mutableStateOf(SidebarMode.Overlay)
         compose.setContent {
             MioTheme {
@@ -50,11 +50,6 @@ class PreferenceLayoutScreenLayoutTest {
         }
         compose.waitForIdle()
         val chip = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.StateDescription))
-        val bounds = chip.getUnclippedBoundsInRoot()
-        assertTrue(
-            "SlideSelectChip 高度须 >= 44dp (实测 ${bounds.bottom - bounds.top})",
-            (bounds.bottom - bounds.top) >= 44.dp,
-        )
         chip.performClick()
         compose.waitForIdle()
         assertEquals(SidebarMode.Push, mode)

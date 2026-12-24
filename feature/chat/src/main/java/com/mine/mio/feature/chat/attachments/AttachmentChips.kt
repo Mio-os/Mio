@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 
 import com.mine.mio.core.designsystem.component.sharedElementTransition
 import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
@@ -61,7 +60,7 @@ private val AttachmentGap = 8.dp
 private val DraftFileMinWidth = 140.dp
 private val DraftFileMaxWidth = 220.dp
 private val RemoveTouchSize = 48.dp
-private val RemoveFileButtonSize = Dimens.touchTargetMin
+private val RemoveFileButtonSize = 32.dp
 private val RemoveBadgeSize = 24.dp
 private val RemoveBadgeInset = 4.dp
 private val RemoveIconSize = 16.dp
@@ -119,7 +118,7 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
         DraftImagePreviewRoute(if (managed) url else Uri.fromFile(file).toString(), sessionId, index)
     }
     val size = localSize ?: image?.info?.size
-    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(AttachmentThumbnailCorner)
+    val shape = RoundedCornerShape(AttachmentThumbnailCorner)
     var thumbnail by remember(file) { mutableStateOf<Painter?>(null) }
     Box(Modifier.attachmentThumbnailSize { size?.aspectRatio ?: 1f }) {
         MediaImageThumbnail(

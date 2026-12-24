@@ -65,7 +65,7 @@ private val BreathingDotsCanvasPad = 4.dp
 private val ControlPillElevation = 6.dp
 
 private val HandleTouchWidth = 68.dp
-private val MenuActionSize = Dimens.touchTargetMin
+private val MenuActionSize = 34.dp
 
 internal const val TopHandleFadeStartScale = .42f
 internal const val TopHandleMenuMinScale = .48f
@@ -312,7 +312,7 @@ private fun BrowserTopActionBar(
             TextButton(
                 onClick = onCancel,
                 contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = 0.dp),
-                modifier = Modifier.heightIn(min = MenuActionSize),
+                modifier = Modifier.height(MenuActionSize),
             ) {
                 Text(stringResource(R.string.browser_cancel), style = MaterialTheme.typography.labelMedium)
             }

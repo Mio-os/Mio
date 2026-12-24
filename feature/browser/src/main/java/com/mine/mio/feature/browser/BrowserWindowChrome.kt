@@ -323,7 +323,7 @@ private fun AiTouchLockFeedbackPill(
             shadowElevation = ChromeBannerElevation,
         ) {
             Row(
-                modifier = Modifier.padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.xs),
+                modifier = Modifier.padding(start = MaterialTheme.mioSpacing.m, end = MaterialTheme.mioSpacing.sm, top = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
             ) {
@@ -343,21 +343,15 @@ private fun AiTouchLockFeedbackPill(
                         .height(ChromeBannerDividerHeight)
                         .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.28f)),
                 )
-                Box(
+                Text(
+                    text = stringResource(R.string.browser_ai_locked_takeover),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.inversePrimary,
                     modifier = Modifier
-                        .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
-                        .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onTakeOver)
-                        .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xs),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.browser_ai_locked_takeover),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.inversePrimary,
-                    )
-                }
+                        .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
+                )
             }
         }
     }

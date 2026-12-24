@@ -1,10 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,7 +19,6 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -87,49 +83,33 @@ fun MioChip(
             val shape = CircleShape
             val slot = if (selected) SurfaceSlot.ControlInset else SurfaceSlot.ControlRaised
             val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            val interactionSource = remember { MutableInteractionSource() }
             Box(
                 modifier = modifier
                     .alpha(if (enabled) 1f else DisabledControlAlpha)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onClick,
-                    )
-                    .minimumInteractiveComponentSize(),
+                    .defaultMinSize(minHeight = ChipMinHeight)
+                    .surface(engine.surface(slot, null), shape),
                 contentAlignment = Alignment.Center,
-                propagateMinConstraints = true,
             ) {
-                Box(
+                Row(
                     modifier = Modifier
-                        .defaultMinSize(minHeight = ChipMinHeight)
-                        .surface(engine.surface(slot, null), shape),
-                    contentAlignment = Alignment.Center,
-                    propagateMinConstraints = true,
+                        .clip(shape)
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                        .padding(horizontal = ChipPadH, vertical = ChipPadV),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(shape)
-                            .indication(interactionSource, LocalIndication.current)
-                            .padding(horizontal = ChipPadH, vertical = ChipPadV),
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (selected && kit.controlTheme.accentIndicatorDot && leadingIcon == null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(ControlLedDotSize)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                            )
-                        }
-                        CompositionLocalProvider(LocalContentColor provides contentColor) {
-                            leadingIcon?.invoke()
-                            ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                                label()
-                            }
+                    if (selected && kit.controlTheme.accentIndicatorDot && leadingIcon == null) {
+                        Box(
+                            modifier = Modifier
+                                .size(ControlLedDotSize)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                    }
+                    CompositionLocalProvider(LocalContentColor provides contentColor) {
+                        leadingIcon?.invoke()
+                        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                            label()
                         }
                     }
                 }
@@ -144,36 +124,21 @@ fun MioChip(
                 idleBg
             }
             val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-            val interactionSource = remember { MutableInteractionSource() }
-            Box(
+            Row(
                 modifier = modifier
                     .alpha(if (enabled) 1f else DisabledControlAlpha)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Button,
-                        onClick = onClick,
-                    )
-                    .minimumInteractiveComponentSize(),
-                contentAlignment = Alignment.Center,
-                propagateMinConstraints = true,
+                    .defaultMinSize(minHeight = ChipMinHeight)
+                    .clip(shape)
+                    .background(bgColor)
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                    .padding(horizontal = ChipPadH, vertical = ChipPadV),
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = ChipMinHeight)
-                        .clip(shape)
-                        .background(bgColor)
-                        .indication(interactionSource, LocalIndication.current)
-                        .padding(horizontal = ChipPadH, vertical = ChipPadV),
-                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CompositionLocalProvider(LocalContentColor provides contentColor) {
-                        leadingIcon?.invoke()
-                        ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                            label()
-                        }
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    leadingIcon?.invoke()
+                    ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                        label()
                     }
                 }
             }

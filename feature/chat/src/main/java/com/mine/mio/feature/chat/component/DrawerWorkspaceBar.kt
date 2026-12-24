@@ -80,6 +80,7 @@ private val SwitcherHeaderHeight = 52.dp
 private val SwitcherListMaxHeight = 360.dp
 private val SwitcherRowCorner = 14.dp
 private val SwitcherAvatarSize = 44.dp
+private val SwitcherMoreButtonSize = 36.dp
 private val SwitcherMoreIconSize = 20.dp
 private val SwitcherActiveDotSize = 8.dp
 private val SwitcherActiveDotGap = 6.dp
@@ -401,7 +402,13 @@ private fun DrawerWorkspaceSwitcherDialog(
                                 }
                             }
                             Spacer(modifier = Modifier.width(Dimens.spacingXs))
-                            IconButton(onClick = { onOpenActions(ws) }) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(SwitcherMoreButtonSize)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenActions(ws) },
+                            ) {
                                 Icon(
                                     imageVector = AppIcons.More_Vertical,
                                     contentDescription = stringResource(R.string.drawer_workspace_more),

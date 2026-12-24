@@ -40,36 +40,11 @@ private val EstimateMathMinHeight = 56.dp
 
 /**
  * Post-batching complexity weight for virtualization threshold evaluation.
- * - Heavy leaves (tables, code fences, math, media, unbatched containers) carry their structural weights;
- * - Flattened [MarkdownRenderSegment.ProseRun] scales declaratively with its underlying flattened entry
- *   count and character volume so multi-paragraph + multi-code-block messages below 48 raw blocks are
- *   not underestimated as weight = 1 after prose batching.
+ * Heavy leaves (tables, code fences, math, media, unbatched containers) carry higher weights than
+ * flattened [MarkdownRenderSegment.ProseRun] or plain prose singles.
  */
 fun segmentComplexityWeight(segment: MarkdownRenderSegment): Int = when (segment) {
-    is MarkdownRenderSegment.ProseRun -> {
-        if (segment.entries.isNotEmpty()) {
-            var chars = 0
-            var structuralWeight = 0
-            for (entry in segment.entries) {
-                when (entry) {
-                    is FlattenedProseEntry.Text -> {
-                        chars += entry.charCount
-                        structuralWeight += 1
-                    }
-                    is FlattenedProseEntry.Heading -> {
-                        chars += entry.charCount
-                        structuralWeight += 2
-                    }
-                    is FlattenedProseEntry.Divider -> {
-                        structuralWeight += 1
-                    }
-                }
-            }
-            maxOf(structuralWeight, (chars + 179) / 180).coerceAtLeast(1)
-        } else {
-            segment.blocks.sumOf { blockComplexityWeight(it.block) }.coerceAtLeast(1)
-        }
-    }
+    is MarkdownRenderSegment.ProseRun -> 1
     is MarkdownRenderSegment.Single -> blockComplexityWeight(segment.block.block)
 }
 

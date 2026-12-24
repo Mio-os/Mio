@@ -135,7 +135,7 @@ private fun FloatingChip(
         contentDescription = contentDescription,
         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
         modifier = modifier
-            .size(Dimens.touchTargetMin)
+            .size(MaterialTheme.mioControls.heightLg)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.background.copy(alpha = CHIP_MASK_ALPHA))
             .clickable(onClick = onClick)

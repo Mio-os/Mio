@@ -313,17 +313,6 @@ internal fun MessageList(
         modifier = modifier,
         interaction = interaction,
         messageBubbleVisible = config.messageBubble,
-        prewarmSlot = { viewport ->
-            ChatViewportLayoutPrewarmer(
-                listState = listState,
-                viewport = viewport,
-                messages = messages,
-                preparedMessages = preparedMessages,
-                generating = generating && newerCount == 0,
-                markdownEnabled = config.markdownEnabled,
-                htmlEnabled = config.htmlEnabled,
-            )
-        },
         content = listContent,
     )
 }

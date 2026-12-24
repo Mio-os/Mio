@@ -50,7 +50,7 @@ internal fun resolveColorSpec(spec: ColorSpec): Color = when (spec) {
 }
 
 @Composable
-internal fun rememberMonolithColors(): MonolithColors {
+fun rememberMonolithColors(): MonolithColors {
     val scheme = MaterialTheme.colorScheme
     val isDark = LocalDarkMode.current
     return remember(scheme.surfaceContainerHigh, scheme.surfaceContainer, isDark) {
@@ -59,7 +59,7 @@ internal fun rememberMonolithColors(): MonolithColors {
 }
 
 @Composable
-internal fun rememberLiquidGlassColors(): LiquidGlassColors {
+fun rememberLiquidGlassColors(): LiquidGlassColors {
     val scheme = MaterialTheme.colorScheme
     val isDark = LocalDarkMode.current
     return remember(scheme.surfaceContainer, isDark) {
@@ -384,11 +384,11 @@ class SurfaceEngine(
     val usesChromaticNavLens: Boolean
         get() = activePack.baseKind.usesChromaticNavLens
 
-    /** 声明式导航轨透光判据：仅当材质支持模糊且当前骨相拓扑声明 `BottomBar` 为 `Full` 透光时启用玻璃导航轨。 */
+    /** 声明式导航轨透光判据：凡当前材质基底支持模糊，均启用玻璃导航轨（与既有玻璃/悬浮导航视觉完全一致）。 */
     val navUsesGlass: Boolean
-        get() = isGlass && styleKit.topologyFor(SurfaceSlot.BottomBar).translucency == SurfaceTranslucency.Full
+        get() = isGlass
 
-    /** 声明式导航轨水滴透镜判据：仅当导航轨启用玻璃且材质具备无色水晶折射透镜引脚时启用三层放大镜与鼓胀物理。 */
+    /** 声明式导航轨水滴透镜判据：凡导航轨启用玻璃且材质具备光学折射透镜引脚，均启用三层放大镜与鼓胀物理。 */
     val navUsesChromaticLens: Boolean
         get() = navUsesGlass && usesChromaticNavLens
 

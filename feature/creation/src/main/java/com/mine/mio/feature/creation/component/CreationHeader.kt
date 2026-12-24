@@ -7,9 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -144,7 +142,6 @@ private fun MediaKindOption(label: String, selected: Boolean, onClick: () -> Uni
     CompositionLocalProvider(LocalContentColor provides fg) {
         Box(
             modifier = Modifier
-                .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
                 .clip(CircleShape)
                 .background(bg)
                 .then(borderMod)
@@ -170,34 +167,28 @@ internal fun SourceSelectorPill(label: String, isReady: Boolean, isMissing: Bool
         else -> MaterialTheme.colorScheme.outline
     }
     val textColor = if (isReady) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary
-    val pillStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset)
+    val pillBorder = creationHairlineBorder()?.let { Modifier.border(it, CircleShape) } ?: Modifier
     CompositionLocalProvider(LocalContentColor provides textColor) {
-        Box(
+        Row(
             modifier = Modifier
-                .heightIn(min = Dimens.touchTargetMin)
-                .surface(pillStyle, CircleShape),
-            contentAlignment = Alignment.CenterStart,
-            propagateMinConstraints = true,
+                .clip(CircleShape)
+                .background(solidColor(SchemeColorSlot.SurfaceContainerHigh))
+                .then(pillBorder)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = sourcePillPadH, vertical = sourcePillPadV),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(sourcePillGap),
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onClick)
-                    .padding(horizontal = sourcePillPadH, vertical = sourcePillPadV),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(sourcePillGap),
-            ) {
-                Box(modifier = Modifier.size(sourceDotSize).clip(CircleShape).background(dotColor))
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Icon(AppIcons.Chevron_Right, contentDescription = null, modifier = Modifier.size(sourceChevronSize))
-            }
+            Box(modifier = Modifier.size(sourceDotSize).clip(CircleShape).background(dotColor))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(AppIcons.Chevron_Right, contentDescription = null, modifier = Modifier.size(sourceChevronSize))
         }
     }
 }

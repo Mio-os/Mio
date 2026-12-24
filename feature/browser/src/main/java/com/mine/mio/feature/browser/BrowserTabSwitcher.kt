@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -59,12 +60,13 @@ import com.mine.mio.core.designsystem.component.MioTonalButton
 
 private val ActiveBorderWidth = 2.dp
 private val SwitcherTopBarHeight = 48.dp
+private val SwitcherNewTabHeight = 34.dp
 private val SwitcherDividerThickness = 0.5.dp
 private val SwitcherEmptyIconSize = 22.dp
 private val FaviconSize = 18.dp
 private val FaviconBadgePadH = 3.dp
 private val FaviconBadgePadV = 1.dp
-private val CloseButtonSize = Dimens.touchTargetMin
+private val CloseButtonSize = 28.dp
 private val FaviconInitialFontSize = 10.sp
 private val FaviconFallbackIconSize = 12.dp
 
@@ -98,8 +100,8 @@ internal fun BrowserTabSwitcher(
             ) {
                 MioTonalButton(
                     onClick = onNewTab,
-                    contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
-                    modifier = Modifier.heightIn(min = Dimens.touchTargetMin),
+                    contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = 0.dp),
+                    modifier = Modifier.height(SwitcherNewTabHeight),
                 ) {
                     Icon(AppIcons.Add, null, Modifier.size(MaterialTheme.mioIcons.sm))
                     Text(
@@ -116,7 +118,7 @@ internal fun BrowserTabSwitcher(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onDone, modifier = Modifier.size(Dimens.touchTargetMin)) {
+                IconButton(onClick = onDone, modifier = Modifier.size(MaterialTheme.mioControls.heightMd)) {
                     Icon(
                         imageVector = AppIcons.Close,
                         contentDescription = stringResource(R.string.browser_page),
@@ -181,7 +183,7 @@ private fun ChromeTabGridCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = maxOf(BrowserWindowDimens.tabCardHeaderHeight, Dimens.touchTargetMin))
+                    .height(BrowserWindowDimens.tabCardHeaderHeight)
                     .padding(start = MaterialTheme.mioSpacing.compact, end = MaterialTheme.mioSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),

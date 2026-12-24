@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.rememberVibrator
 import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -40,11 +39,11 @@ import com.mine.mio.feature.settings.R
 
 // 滑动/分段三档从左到右：浅色 → 跟随系统 → 深色（系统居中，默认）
 private val SlideOrder = listOf(ColorMode.Light, ColorMode.System, ColorMode.Dark)
+private val chipWidth = 102.dp
+private val chipHeight = 32.dp
 private val chipPad = 3.dp
-private val cellWidth = Dimens.touchTargetMin
-private val chipWidth = cellWidth * 3 + chipPad * 2
-private val chipHeight = Dimens.touchTargetMin
-private val chipIconSize = 18.dp
+private val cellWidth = 32.dp
+private val chipIconSize = 16.dp
 private const val SwitchHapticMs = 25L
 
 // 颜色模式三态紧凑图标分段胶囊（M3E 高阻尼弹簧滑块 + 点选/轻滑切换，克制不晃眼）

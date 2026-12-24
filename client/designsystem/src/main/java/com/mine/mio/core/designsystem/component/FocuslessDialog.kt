@@ -98,12 +98,8 @@ fun AppDialogSurface(
     val engine = LocalSurfaceEngine.current
     Box(
         modifier = modifier.surface(engine.surface(SurfaceSlot.DialogSurface, null), resolvedShape),
-        propagateMinConstraints = true,
     ) {
-        Box(
-            modifier = Modifier.clip(resolvedShape),
-            propagateMinConstraints = true,
-        ) {
+        Box(modifier = Modifier.clip(resolvedShape)) {
             content()
         }
     }
@@ -121,12 +117,8 @@ fun AppDialogInsetSurface(
     val engine = LocalSurfaceEngine.current
     Box(
         modifier = modifier.surface(engine.surface(SurfaceSlot.DialogInset, null), resolvedShape),
-        propagateMinConstraints = true,
     ) {
-        Box(
-            modifier = Modifier.clip(resolvedShape),
-            propagateMinConstraints = true,
-        ) {
+        Box(modifier = Modifier.clip(resolvedShape)) {
             content()
         }
     }

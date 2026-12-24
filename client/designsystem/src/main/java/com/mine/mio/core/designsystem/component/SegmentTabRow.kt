@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -117,9 +118,8 @@ fun SegmentTabRow(
         rememberCombinedBackdrop(resolvedBackdrop, tabsBackdrop)
     } else null
 
-    val shapes = LocalMioStyleKit.current.shapes
-    val trackShape = shapes.shapeFor(Dimens.segmentTabCorner)
-    val thumbShape = shapes.shapeFor(Dimens.segmentTabButtonCorner)
+    val trackShape = RoundedCornerShape(Dimens.segmentTabCorner)
+    val thumbShape = RoundedCornerShape(Dimens.segmentTabButtonCorner)
     val trackSurfaceMod = if (resolvedBackdrop != null) {
         val baseGlass = Modifier.liquidGlassNavBar(
             backdrop = resolvedBackdrop,

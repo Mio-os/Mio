@@ -39,7 +39,7 @@ enum class SurfaceBaseKind(
         supportsGrain = false,
         locksFullOpacity = false,
         suspendsWallpaper = false,
-        usesChromaticNavLens = false,
+        usesChromaticNavLens = true,
     ),
     Monolith(
         supportsBlur = false,

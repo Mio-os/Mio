@@ -86,13 +86,11 @@ internal fun <T> SlideSelectChip(
         shape = chipShape,
         color = Color.Transparent,
         modifier = Modifier
-            .heightIn(min = Dimens.touchTargetMin)
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), chipShape),
     ) {
         Box(
             modifier = Modifier
                 .width(itemWidth)
-                .heightIn(min = Dimens.touchTargetMin)
                 .clip(chipShape)
                 .semantics { stateDescription = currentLabel }
                 .clickable(role = Role.Button, onClick = cycleNext)

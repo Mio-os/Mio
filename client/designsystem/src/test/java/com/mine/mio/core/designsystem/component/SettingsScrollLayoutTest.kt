@@ -489,42 +489,6 @@ class SettingsScrollLayoutTest {
     }
 
     @Test
-    fun `2x字号下悬浮操作胶囊不裁切TextButton且SegmentedChoiceRow热区不小于44dp`() {
-        compose.setContent {
-            val baseDensity = LocalDensity.current
-            val doubleDensity = object : Density {
-                override val density: Float = baseDensity.density
-                override val fontScale: Float = 2.0f
-                override fun TextUnit.toDp(): Dp = Dp(value * fontScale)
-            }
-            CompositionLocalProvider(LocalDensity provides doubleDensity) {
-                MioTheme(styleKit = MioStyleKits.Floating) {
-                    TopLevelFloatingOverlayBar(
-                        title = "设置",
-                        collapseProgress = { 1f },
-                        topBarActions = {
-                            androidx.compose.material3.TextButton(
-                                onClick = {},
-                                modifier = Modifier.testTag("floating_action_btn"),
-                            ) {
-                                Text("保存设置")
-                            }
-                        },
-                        glassBackdrop = null,
-                    )
-                }
-            }
-        }
-        compose.waitForIdle()
-        val actionBounds = compose.onNodeWithTag("floating_action_btn").getUnclippedBoundsInRoot()
-        val actionHeight = actionBounds.bottom - actionBounds.top
-        assertTrue(
-            "2.0x 字号下悬浮顶栏 TextButton 不得被压死在 44dp 内 (实测 $actionHeight)",
-            actionHeight > 44.dp,
-        )
-    }
-
-    @Test
     fun `2x字号下WheelSheet单项高度随titleLarge自适应不裁切`() {
         var computedItemHeight = 0.dp
         compose.setContent {

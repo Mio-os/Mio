@@ -342,24 +342,19 @@ internal fun ShellApprovalCard(
                         )
                     }
                     if (summary.expandable) {
-                        Box(
+                        Text(
+                            text = stringResource(
+                                if (expanded) R.string.chat_tool_approval_collapse else R.string.chat_tool_approval_expand,
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
                                 .align(Alignment.End)
-                                .padding(end = Dimens.spacingXs)
-                                .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
-                                .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(Dimens.spacingS))
+                                .padding(end = Dimens.spacingS, bottom = Dimens.spacingXs)
+                                .clip(RoundedCornerShape(Dimens.spacingS))
                                 .clickable(role = Role.Button) { expanded = !expanded }
                                 .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (expanded) R.string.chat_tool_approval_collapse else R.string.chat_tool_approval_expand,
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                        )
                     }
                 }
             }

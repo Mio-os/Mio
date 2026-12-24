@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -76,17 +76,15 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = HomeSearchHeight)
+                        .height(HomeSearchHeight)
                         .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape),
-                    contentAlignment = Alignment.CenterStart,
-                    propagateMinConstraints = true,
                 ) {
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .clip(CircleShape)
                             .clickable(role = Role.Button, onClick = onOpenAddress)
-                            .padding(horizontal = Dimens.spacingL, vertical = Dimens.spacingS),
+                            .padding(horizontal = Dimens.spacingL),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                     ) {

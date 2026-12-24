@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +33,7 @@ import com.mine.mio.feature.tools.R
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
-private val HeaderDeleteButtonSize = Dimens.touchTargetMin
+private val HeaderDeleteButtonSize = 32.dp
 private val HeaderDeleteIconSize = 18.dp
 private val HeaderEmptyPaddingV = 12.dp
 
@@ -68,12 +68,11 @@ internal fun McpHeadersSection(
             EmptyHeadersCard()
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioShapes.groupItemSpacing)) {
-                val shapes = MaterialTheme.mioShapes
                 headers.forEachIndexed { index, entry ->
                     key(entry.id) {
                         HeaderEntryRow(
                             entry = entry,
-                            shape = headerRowShape(shapes, index, headers.size),
+                            shape = headerRowShape(index, headers.size),
                             onKeyChange = { onHeaderKeyChange(entry.id, it) },
                             onValueChange = { onHeaderValueChange(entry.id, it) },
                             onRemove = { onRemoveHeader(entry.id) },
@@ -87,7 +86,7 @@ internal fun McpHeadersSection(
 
 @Composable
 private fun EmptyHeadersCard() {
-    val shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupOuterCorner)
+    val shape = RoundedCornerShape(Dimens.cardGroupCorner)
     Surface(
         shape = shape,
         color = Color.Transparent,
@@ -107,7 +106,7 @@ private fun EmptyHeadersCard() {
 @Composable
 private fun HeaderEntryRow(
     entry: McpHeaderEntry,
-    shape: CornerBasedShape,
+    shape: RoundedCornerShape,
     onKeyChange: (String) -> Unit,
     onValueChange: (String) -> Unit,
     onRemove: () -> Unit,
@@ -154,18 +153,14 @@ private fun HeaderEntryRow(
     }
 }
 
-private fun headerRowShape(
-    shapes: com.mine.mio.core.designsystem.theme.style.MioStyleShapes,
-    index: Int,
-    count: Int,
-): CornerBasedShape {
-    val outer = shapes.groupOuterCorner
-    val inner = shapes.groupInnerCorner
+private fun headerRowShape(index: Int, count: Int): RoundedCornerShape {
+    val outer = Dimens.cardGroupCorner
+    val inner = Dimens.cardGroupInnerCorner
     return when {
-        count <= 1 -> shapes.shapeFor(outer)
-        index == 0 -> shapes.shapeFor(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
-        index == count - 1 -> shapes.shapeFor(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
-        else -> shapes.shapeFor(inner)
+        count <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        index == count - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
     }
 }
 

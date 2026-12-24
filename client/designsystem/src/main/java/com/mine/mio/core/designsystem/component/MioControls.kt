@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -24,12 +23,10 @@ import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Switch
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -43,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -103,67 +99,45 @@ fun MioSwitch(
             )
             val trackStyle = engine.surface(SurfaceSlot.ControlInset, null)
             val thumbStyle = engine.surface(SurfaceSlot.ControlRaised, null)
-            val interactionSource = remember { MutableInteractionSource() }
-            val minTouch = LocalMinimumInteractiveComponentSize.current
             val toggleMod = if (onCheckedChange != null) {
-                val minSizeMod = if (minTouch != Dp.Unspecified && minTouch > 0.dp) {
-                    Modifier.defaultMinSize(minWidth = minTouch, minHeight = minTouch)
-                } else {
-                    Modifier
-                }
-                Modifier
-                    .toggleable(
-                        value = checked,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Switch,
-                        onValueChange = onCheckedChange,
-                    )
-                    .then(minSizeMod)
+                Modifier.toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                )
             } else {
                 Modifier
             }
             Box(
                 modifier = modifier
                     .alpha(if (enabled) 1f else DisabledControlAlpha)
-                    .then(toggleMod),
-                contentAlignment = Alignment.Center,
+                    .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
+                    .surface(trackStyle, CircleShape)
+                    .then(toggleMod)
+                    .padding(SwitchTrackPad),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
-                        .surface(trackStyle, CircleShape),
-                    contentAlignment = Alignment.CenterStart,
+                        .offset(x = thumbOffset)
+                        .size(SwitchThumbSize)
+                        .surface(thumbStyle, CircleShape),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .clip(CircleShape)
-                            .indication(interactionSource, LocalIndication.current),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(SwitchTrackPad)
-                            .offset(x = thumbOffset)
-                            .size(SwitchThumbSize)
-                            .surface(thumbStyle, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (controlTheme.accentIndicatorDot) {
-                            Box(
-                                modifier = Modifier
-                                    .size(ControlLedDotSize)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (checked) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LedOffAlpha)
-                                        },
-                                    ),
-                            )
-                        }
+                    if (controlTheme.accentIndicatorDot) {
+                        Box(
+                            modifier = Modifier
+                                .size(ControlLedDotSize)
+                                .clip(CircleShape)
+                                .background(
+                                    if (checked) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LedOffAlpha)
+                                    },
+                                ),
+                        )
                     }
                 }
             }
@@ -179,57 +153,40 @@ fun MioSwitch(
             } else {
                 MaterialTheme.colorScheme.onSurface.copy(alpha = IosTrackUncheckedAlpha)
             }
-            val interactionSource = remember { MutableInteractionSource() }
-            val minTouch = LocalMinimumInteractiveComponentSize.current
             val toggleMod = if (onCheckedChange != null) {
-                val minSizeMod = if (minTouch != Dp.Unspecified && minTouch > 0.dp) {
-                    Modifier.defaultMinSize(minWidth = minTouch, minHeight = minTouch)
-                } else {
-                    Modifier
-                }
-                Modifier
-                    .toggleable(
-                        value = checked,
-                        interactionSource = interactionSource,
-                        indication = null,
-                        enabled = enabled,
-                        role = Role.Switch,
-                        onValueChange = onCheckedChange,
-                    )
-                    .then(minSizeMod)
+                Modifier.toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                )
             } else {
                 Modifier
             }
             Box(
                 modifier = modifier
                     .alpha(if (enabled) 1f else DisabledControlAlpha)
-                    .then(toggleMod),
-                contentAlignment = Alignment.Center,
+                    .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
+                    .clip(CircleShape)
+                    .background(trackColor)
+                    .then(toggleMod)
+                    .padding(SwitchIosPad),
+                contentAlignment = Alignment.CenterStart,
             ) {
                 Box(
                     modifier = Modifier
-                        .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
-                        .clip(CircleShape)
-                        .background(trackColor)
-                        .indication(interactionSource, LocalIndication.current)
-                        .padding(SwitchIosPad),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .offset(x = thumbOffset)
-                            .size(SwitchIosThumbSize)
-                            .dropShadow(
-                                shape = CircleShape,
-                                shadow = Shadow(
-                                    radius = ControlIosShadowRadius,
-                                    color = Color.Black.copy(alpha = IosThumbShadowAlpha),
-                                    offset = DpOffset(0.dp, ControlIosShadowOffsetY),
-                                ),
-                            )
-                            .background(Color.White, CircleShape),
-                    )
-                }
+                        .offset(x = thumbOffset)
+                        .size(SwitchIosThumbSize)
+                        .dropShadow(
+                            shape = CircleShape,
+                            shadow = Shadow(
+                                radius = ControlIosShadowRadius,
+                                color = Color.Black.copy(alpha = IosThumbShadowAlpha),
+                                offset = DpOffset(0.dp, ControlIosShadowOffsetY),
+                            ),
+                        )
+                        .background(Color.White, CircleShape),
+                )
             }
         }
     }
@@ -437,44 +394,35 @@ private fun TactileSocketButton(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .minimumInteractiveComponentSize(),
+            .defaultMinSize(minHeight = ButtonMinHeight)
+            .surface(surfaceStyle, shape),
         contentAlignment = Alignment.Center,
-        propagateMinConstraints = true,
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .defaultMinSize(minHeight = ButtonMinHeight)
-                .surface(surfaceStyle, shape),
-            contentAlignment = Alignment.Center,
-            propagateMinConstraints = true,
+                .clip(shape)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .padding(effectivePadding),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier
-                    .clip(shape)
-                    .indication(interactionSource, LocalIndication.current)
-                    .padding(effectivePadding),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (showAccentDot) {
-                    Box(
-                        modifier = Modifier
-                            .size(ControlLedDotSize)
-                            .clip(CircleShape)
-                            .background(contentColor),
-                    )
-                }
-                CompositionLocalProvider(LocalContentColor provides contentColor) {
-                    ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                        content()
-                    }
+            if (showAccentDot) {
+                Box(
+                    modifier = Modifier
+                        .size(ControlLedDotSize)
+                        .clip(CircleShape)
+                        .background(contentColor),
+                )
+            }
+            CompositionLocalProvider(LocalContentColor provides contentColor) {
+                ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                    content()
                 }
             }
         }

@@ -146,13 +146,13 @@ data class MioStyleShapes(
         bottomStart = bottomStart,
     )
 
-    /** 映射到 Material 3 Shapes；全部档位原生跟随当前风格的 `cornerCurve`（圆形 / 超椭圆连续曲率） */
+    /** 映射到 Material 3 Shapes：保持 `RoundedCornerShape` 硬件 `SkRRect` 裁剪与阴影快路径。 */
     fun toMaterialShapes(): Shapes = Shapes(
-        extraSmall = shapeFor(xsCorner),
-        small = shapeFor(smallCorner),
-        medium = shapeFor(mediumCorner),
-        large = shapeFor(largeCorner),
-        extraLarge = shapeFor(groupOuterCorner),
+        extraSmall = RoundedCornerShape(xsCorner),
+        small = RoundedCornerShape(smallCorner),
+        medium = RoundedCornerShape(mediumCorner),
+        large = RoundedCornerShape(largeCorner),
+        extraLarge = RoundedCornerShape(groupOuterCorner),
     )
 }
 
@@ -383,7 +383,7 @@ object MioStyleKits {
             defaultPresetId = SurfacePackRecipes.ID_GLASS,
             supportedKinds = AllSurfaceKinds,
         ),
-        slotTopology = FloatingSlotTopology,
+        slotTopology = DefaultSlotTopology,
     )
 
     val Neumorphism: MioStyleKit = MioStyleKit(

@@ -54,8 +54,8 @@ import com.mine.mio.core.model.HostDirectoryRoot
 import com.mine.mio.core.model.HostDirectoryRoots
 
 private val DefaultPanelWidth = 328.dp
-private val HeaderHeight = 48.dp
-private val HeaderButtonSize = Dimens.touchTargetMin
+private val HeaderHeight = 46.dp
+private val HeaderButtonSize = 32.dp
 private val HeaderIconSize = 18.dp
 private val DefaultListHeight = 264.dp
 private val RowHorizontal = 14.dp

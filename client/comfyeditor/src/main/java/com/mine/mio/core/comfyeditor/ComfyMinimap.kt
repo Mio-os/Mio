@@ -49,16 +49,18 @@ import kotlinx.serialization.json.JsonObject
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
+private val MinimapCloseButtonSize = 22.dp
 private val MinimapCanvasCorner = 8.dp
 private val MinimapNodeCorner = 2.dp
 private val MinimapViewportCorner = 3.dp
 private val MinimapViewportStroke = 1.2.dp
 
-private val MinimapButtonSize = Dimens.touchTargetMin
+private val MinimapButtonSize = 40.dp
 private val MinimapButtonIcon = 18.dp
 private val MinimapWidth = 164.dp
 private val MinimapCanvasHeight = 96.dp
 private val MinimapCorner = 14.dp
+private val MinimapHeaderHeight = 28.dp
 private val MinimapCloseIcon = 14.dp
 private val MinimapElevation = 4.dp
 private const val MinimapWorldPadding = 80f
@@ -84,7 +86,8 @@ internal fun ComfyMinimap(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = MaterialTheme.mioSpacing.compact),
+                    .height(MinimapHeaderHeight)
+                    .padding(horizontal = MaterialTheme.mioSpacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -95,7 +98,7 @@ internal fun ComfyMinimap(
                 )
                 Box(
                     modifier = Modifier
-                        .size(Dimens.touchTargetMin)
+                        .size(MinimapCloseButtonSize)
                         .clip(CircleShape)
                         .clickable(role = Role.Button) { state.minimapExpanded = false },
                     contentAlignment = Alignment.Center,

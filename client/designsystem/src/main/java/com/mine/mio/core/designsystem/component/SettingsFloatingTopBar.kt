@@ -195,7 +195,7 @@ private fun SettingsFloatingTitleCapsule(
     val shiftPx = with(LocalDensity.current) { TopBarTitleShiftY.toPx() }
     Box(
         modifier = Modifier
-            .heightIn(min = TopBarControlSize)
+            .height(TopBarControlSize)
             .graphicsLayer {
                 val pillAlpha = ((collapseProgress() - TitlePillEnterStart) / (1f - TitlePillEnterStart))
                     .coerceIn(0f, 1f)
@@ -203,7 +203,7 @@ private fun SettingsFloatingTitleCapsule(
                 translationY = (1f - pillAlpha) * shiftPx
             }
             .settingsFloatingCapsule(glassBackdrop)
-            .padding(horizontal = TopBarTitlePaddingH, vertical = Dimens.spacingXs),
+            .padding(horizontal = TopBarTitlePaddingH),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -230,10 +230,10 @@ private fun SettingsFloatingActionsCapsule(
             minWidth = 0,
             maxWidth = maxContentWidth,
             minHeight = 0,
-            maxHeight = constraints.maxHeight,
+            maxHeight = controlPx,
         )
         val contentPlaceable = subcompose("actions") {
-            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dimens.touchTargetMin) {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     content = topBarActions,
@@ -243,7 +243,7 @@ private fun SettingsFloatingActionsCapsule(
         if (contentPlaceable == null || contentPlaceable.width == 0 || contentPlaceable.height == 0) {
             return@SubcomposeLayout layout(0, 0) {}
         }
-        val capsuleH = maxOf(controlPx, contentPlaceable.height).coerceAtMost(constraints.maxHeight)
+        val capsuleH = controlPx
         val capsuleW = if (contentPlaceable.width <= capsuleH) {
             capsuleH.coerceAtMost(constraints.maxWidth)
         } else {

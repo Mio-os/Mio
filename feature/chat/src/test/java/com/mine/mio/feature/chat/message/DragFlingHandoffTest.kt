@@ -245,37 +245,14 @@ class DragFlingHandoffTest {
             ChatRole.Assistant,
             listOf(ChatMessagePart.Tool("search", "ok"), ChatMessagePart.Text("ok")),
         )
-        val codeReply = ChatMessage(
-            "a5",
-            ChatRole.Assistant,
-            listOf(ChatMessagePart.Text("Here is code:\n```kotlin\nval x = 1\n```")),
-        )
-        val mediaReply = ChatMessage(
-            "a6",
-            ChatRole.Assistant,
-            listOf(ChatMessagePart.Image("https://example.com/a.png")),
-        )
-        val summaryReply = ChatMessage(
-            "a7",
-            ChatRole.Assistant,
-            listOf(ChatMessagePart.Summary("Conversation summary", foldedFromId = "m1", foldedToId = "m2")),
-        )
-        val headerOnlyTurn = TurnRowPresentation(hasVisibleBody = false, renderRow = true)
 
         assertEquals("user_message", messageRowContentType(user))
         assertEquals("trigger", messageRowContentType(trigger))
         assertEquals("assistant_short", messageRowContentType(shortReply))
-        assertEquals("assistant_streaming", messageRowContentType(shortReply, streaming = true))
-        assertEquals("assistant_long_prose", messageRowContentType(longReply))
-        // Thinking/Tool 已折入顶栏 TurnProcessPill，不再污染重型正文/代码块预取耗时均值
-        assertEquals("assistant_short", messageRowContentType(foldReply))
-        assertEquals("assistant_short", messageRowContentType(toolReply))
-        assertEquals("assistant_code_or_table", messageRowContentType(codeReply))
-        assertEquals("assistant_media_card", messageRowContentType(mediaReply))
-        assertEquals("assistant_summary", messageRowContentType(summaryReply))
-        assertEquals("assistant_header_only", messageRowContentType(toolReply, turn = headerOnlyTurn))
-        assertEquals(listOf(5, 6, 7, 8, 1, 0), collectUpcomingMessageIndices(10, firstVisible = 2, lastVisible = 4, scrollDirection = 1).toList())
-        assertEquals(listOf(2, 1, 0, 5, 6), collectUpcomingMessageIndices(10, firstVisible = 3, lastVisible = 4, scrollDirection = -1).toList())
+        assertEquals("assistant_rich", messageRowContentType(shortReply, streaming = true))
+        assertEquals("assistant_rich", messageRowContentType(longReply))
+        assertEquals("assistant_rich", messageRowContentType(foldReply))
+        assertEquals("assistant_rich", messageRowContentType(toolReply))
     }
 
     @Test
