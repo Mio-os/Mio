@@ -11,7 +11,6 @@ import androidx.compose.runtime.remember
 import com.mine.mio.core.contentui.rememberStablePrepared
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -71,10 +70,10 @@ internal fun InlineParagraphText(
     val textStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
-    val backgroundLuminance = colorScheme.surface.luminance()
     val bodyFonts = LocalBodyFonts.current
+    val contentColors = rememberMarkdownContentColors()
 
-    val environment = ParagraphEnvironment(colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled)
+    val environment = ParagraphEnvironment(colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors)
     val signature = LocalInlineSignatureIndex.current?.get(nodes)
     val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
     val key = signature?.let { environment.key(nodes, it) }
@@ -142,6 +141,7 @@ internal fun buildRenderedParagraph(
     backgroundLuminance: Float,
     latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
+    contentColors: MarkdownContentColors = defaultMarkdownContentColors(colorScheme),
 ): RenderedParagraph {
     val probeOn = com.mine.mio.core.model.log.ProbeGate.uiPerfOn
     val buildStart = if (probeOn) System.nanoTime() else 0L
@@ -152,7 +152,10 @@ internal fun buildRenderedParagraph(
     val inlineContents = mutableMapOf<String, InlineTextContent>()
     val text = buildAnnotatedString {
         nodes.forEach {
-            appendInlineNode(this, it, colorScheme, inlineContents, textStyle, htmlEnabled, backgroundLuminance, latexMeasurer, contentColor)
+            appendInlineNode(
+                this, it, colorScheme, inlineContents, textStyle, htmlEnabled,
+                backgroundLuminance, latexMeasurer, contentColor, contentColors,
+            )
         }
     }
     if (probeOn) {
@@ -176,10 +179,14 @@ private fun appendInlineNode(
     backgroundLuminance: Float,
     latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
+    contentColors: MarkdownContentColors,
 ) {
     fun appendAll(children: List<InlineNode>) {
         for (child in children) {
-            appendInlineNode(builder, child, colorScheme, inlineContents, textStyle, htmlEnabled, backgroundLuminance, latexMeasurer, contentColor)
+            appendInlineNode(
+                builder, child, colorScheme, inlineContents, textStyle, htmlEnabled,
+                backgroundLuminance, latexMeasurer, contentColor, contentColors,
+            )
         }
     }
 
@@ -193,7 +200,8 @@ private fun appendInlineNode(
             SpanStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 0.95.em,
-                color = colorScheme.primary,
+                color = contentColors.inlineCode,
+                background = contentColors.inlineCodeBackground,
             ),
         ) { builder.append(node.code) }
         is InlineNode.Link -> {
@@ -201,7 +209,7 @@ private fun appendInlineNode(
             if (safeHref != null) {
                 builder.withLink(LinkAnnotation.Url(safeHref)) {
                     builder.withStyle(
-                        SpanStyle(color = colorScheme.primary, textDecoration = TextDecoration.Underline),
+                        SpanStyle(color = contentColors.link, textDecoration = TextDecoration.Underline),
                     ) { appendAll(node.children) }
                 }
             } else {

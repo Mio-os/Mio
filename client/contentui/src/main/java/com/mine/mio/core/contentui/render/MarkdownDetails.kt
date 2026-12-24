@@ -2,6 +2,7 @@ package com.mine.mio.core.contentui.render
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -29,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.resolveBubbleTextSelectionColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.contentui.R
 import com.mine.mio.core.contentui.document.DocumentBlock
@@ -55,6 +58,7 @@ internal fun MarkdownDetailsBlock(
     val onExpand = LocalContentInteraction.current.onExpand()
     val contour = MaterialTheme.shapes.large
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Details, hazeState).respectMessageSurface()
+    val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.colorScheme, usesPrimaryFill = false)
     Surface(
         shape = contour,
         color = Color.Transparent,
@@ -64,27 +68,33 @@ internal fun MarkdownDetailsBlock(
             .padding(vertical = DetailsCardVerticalMargin)
             .surface(style, contour, hazeState),
     ) {
-        // 流式增长期间不重复重启 animateContentSize 弹簧（避免与内部表格异步测量错拍抖动），静态点按展开/收起保持缓动。
-        val bodyAnim = if (LocalBodyStreaming.current) Modifier else Modifier.animateContentSize()
-        Column(modifier = bodyAnim) {
-            DetailsHeaderRow(
-                summary = block.summary,
-                contour = contour,
-                expanded = expanded,
-                onToggle = {
-                    if (!expanded) onExpand()
-                    expanded = !expanded
-                },
-            )
-            if (expanded) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = DetailsBodyInset, end = DetailsBodyInset, bottom = DetailsHeaderPadding),
-                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m),
-                ) {
-                    ForEachKeyedBlock(block.children) { child ->
-                        MarkdownDocumentBlock(child, hazeState, htmlEnabled = true)
+        // 详情折叠卡自带中性 Details 表面：嵌套在强调色用户气泡内时重置内容高亮与选区回默认色板。
+        CompositionLocalProvider(
+            LocalMarkdownContentColors provides null,
+            LocalTextSelectionColors provides neutralSelectionColors,
+        ) {
+            // 流式增长期间不重复重启 animateContentSize 弹簧（避免与内部表格异步测量错拍抖动），静态点按展开/收起保持缓动。
+            val bodyAnim = if (LocalBodyStreaming.current) Modifier else Modifier.animateContentSize()
+            Column(modifier = bodyAnim) {
+                DetailsHeaderRow(
+                    summary = block.summary,
+                    contour = contour,
+                    expanded = expanded,
+                    onToggle = {
+                        if (!expanded) onExpand()
+                        expanded = !expanded
+                    },
+                )
+                if (expanded) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = DetailsBodyInset, end = DetailsBodyInset, bottom = DetailsHeaderPadding),
+                        verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.m),
+                    ) {
+                        ForEachKeyedBlock(block.children) { child ->
+                            MarkdownDocumentBlock(child, hazeState, htmlEnabled = true)
+                        }
                     }
                 }
             }

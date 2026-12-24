@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +59,7 @@ import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.resolveBubbleTextSelectionColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.selection.inlineSelectionText
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
@@ -133,19 +136,26 @@ fun MarkdownCodeBlock(
     // 外观对齐色进风格槽（玻璃/纯色质感两族），填充/描边全由 surface 收口；
     // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 三档材质统一完全隐身
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
+    // 代码块自带中性 CodeBlock 表面：若外层处于强调色实底用户气泡内，重置内容高亮与选区回中性色板，防止浅底白字。
+    val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.colorScheme, usesPrimaryFill = false)
     Box(
         modifier = modifier.surface(style, contour, hazeState),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().then(copyOnLongPress)) {
-            CodeBody(source)
-        }
-        if (onExpand != null) {
-            DisableSelection {
-                FloatingExpandAction(
-                    onClick = onExpand,
-                    contentDescription = expandContentDescription ?: stringResource(R.string.chat_html_open_fullscreen),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(CodeExpandInset),
-                )
+        CompositionLocalProvider(
+            LocalMarkdownContentColors provides null,
+            LocalTextSelectionColors provides neutralSelectionColors,
+        ) {
+            Box(modifier = Modifier.fillMaxWidth().then(copyOnLongPress)) {
+                CodeBody(source)
+            }
+            if (onExpand != null) {
+                DisableSelection {
+                    FloatingExpandAction(
+                        onClick = onExpand,
+                        contentDescription = expandContentDescription ?: stringResource(R.string.chat_html_open_fullscreen),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(CodeExpandInset),
+                    )
+                }
             }
         }
     }

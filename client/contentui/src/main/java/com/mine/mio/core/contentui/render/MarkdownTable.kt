@@ -199,11 +199,12 @@ fun MarkdownTable(
     val shape = MaterialTheme.shapes.small
     val scrollState = rememberScrollState()
     val viewport = LocalContentViewport.current
+    val contentColors = rememberMarkdownContentColors()
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .border(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant, shape),
+            .border(MaterialTheme.mioBorders.hairline, contentColors.tableBorder, shape),
     ) {
         val scrollModifier = Modifier.fillMaxWidth().horizontalScroll(scrollState)
         if (viewport != null) {

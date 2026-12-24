@@ -22,6 +22,8 @@ internal class InlineCacheKey(
     val textStyle: TextStyle,
     val contentColor: Color,
     val linkColor: Color,
+    val inlineCodeColor: Color,
+    val inlineCodeBackground: Color,
     val markBackground: Color,
     val markForeground: Color,
     val backgroundLuminance: Float,
@@ -36,6 +38,8 @@ internal class InlineCacheKey(
             textStyle == other.textStyle &&
             contentColor == other.contentColor &&
             linkColor == other.linkColor &&
+            inlineCodeColor == other.inlineCodeColor &&
+            inlineCodeBackground == other.inlineCodeBackground &&
             markBackground == other.markBackground &&
             markForeground == other.markForeground &&
             backgroundLuminance == other.backgroundLuminance &&
@@ -50,6 +54,8 @@ internal class InlineCacheKey(
         h = 31 * h + textStyle.hashCode()
         h = 31 * h + contentColor.hashCode()
         h = 31 * h + linkColor.hashCode()
+        h = 31 * h + inlineCodeColor.hashCode()
+        h = 31 * h + inlineCodeBackground.hashCode()
         h = 31 * h + markBackground.hashCode()
         h = 31 * h + markForeground.hashCode()
         h = 31 * h + backgroundLuminance.hashCode()

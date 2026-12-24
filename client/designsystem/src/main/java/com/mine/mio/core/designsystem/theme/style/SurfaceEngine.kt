@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -343,6 +345,11 @@ class SurfaceEngine(
     private val glassAllowedPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = true)
     private val opaqueFallbackPack: SurfaceSpecPack = buildSurfaceSpecPack(activePack, allowGlass = false)
 
+    /** 标准 CPU 插槽能力位：用户气泡是否以主题强调色（primary）实底填充（零风格名分支，未来自定义 CPU 包自动生效）。 */
+    val userBubbleUsesPrimaryFill: Boolean =
+        (opaqueFallbackPack[SurfaceSlot.UserBubble].fill as? FillSpec.Solid)?.color ==
+            ColorSpec.Scheme(SchemeColorSlot.Primary)
+
     // 槽位解析：纯函数合并标准材质包与骨相槽位拓扑
     internal fun specFor(slot: SurfaceSlot, hasGlassBackdrop: Boolean): SurfaceSpec {
         val topology = styleKit.topologyFor(slot)
@@ -357,13 +364,24 @@ class SurfaceEngine(
         )
     }
 
-    /** 按当前材质基底返回用户气泡正文对比色（纯新拟态走 onSurface，液态玻璃走 onPrimary，其余走 onPrimaryContainer）。 */
+    /** 按当前材质基底与表面显隐状态返回用户气泡正文对比色（关气泡外壳统一回退 onSurface 避免浅底白字）。 */
     @Composable
-    fun userBubbleContentColor(): Color = when (activePack.baseKind) {
-        SurfaceBaseKind.Monolith -> MaterialTheme.colorScheme.onSurface
-        SurfaceBaseKind.LiquidGlass -> MaterialTheme.colorScheme.onPrimary
-        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    fun userBubbleContentColor(surfaceVisible: Boolean = true): Color {
+        if (!surfaceVisible) return MaterialTheme.colorScheme.onSurface
+        return when {
+            userBubbleUsesPrimaryFill -> MaterialTheme.colorScheme.onPrimary
+            activePack.baseKind == SurfaceBaseKind.Monolith -> MaterialTheme.colorScheme.onSurface
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
+        }
     }
+
+    /** 按当前用户气泡底色提供高对比文本选区高亮与手柄色（强调色实底上反转为 onPrimary，防止同色隐身）。 */
+    @Composable
+    fun userBubbleTextSelectionColors(surfaceVisible: Boolean = true): TextSelectionColors =
+        resolveBubbleTextSelectionColors(
+            colorScheme = MaterialTheme.colorScheme,
+            usesPrimaryFill = surfaceVisible && userBubbleUsesPrimaryFill,
+        )
 
     /** 当前材质基底的页面画布底色：Monolith 锁唯一母板底，LiquidGlass 锁 Apple 浅/OLED 纯黑画布，其余回退默认槽位。 */
     @Composable
@@ -431,6 +449,24 @@ private val DefaultEngine = SurfaceEngine(activePack = SurfacePackRecipes.Grain)
 val LocalInsideGlassSurface = staticCompositionLocalOf { false }
 
 private const val NestedGlassTintAlpha = 0.48f
+private const val PrimaryFillSelectionBgAlpha = 0.32f
+private const val DefaultSelectionBgAlpha = 0.40f
+
+/** 纯函数选区色派生：强调色实底容器使用高对比 onPrimary 手柄与半透选区底，中性容器沿用 primary。 */
+fun resolveBubbleTextSelectionColors(
+    colorScheme: ColorScheme,
+    usesPrimaryFill: Boolean,
+): TextSelectionColors = if (usesPrimaryFill) {
+    TextSelectionColors(
+        handleColor = colorScheme.onPrimary,
+        backgroundColor = colorScheme.onPrimary.copy(alpha = PrimaryFillSelectionBgAlpha),
+    )
+} else {
+    TextSelectionColors(
+        handleColor = colorScheme.primary,
+        backgroundColor = colorScheme.primary.copy(alpha = DefaultSelectionBgAlpha),
+    )
+}
 
 val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
 

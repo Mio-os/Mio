@@ -138,4 +138,29 @@ class SurfaceEnginePackTest {
         assertTrue(bar.effects.none { it is EffectSpec.Glass })
         assertEquals(6f, bar.elevationDp)
     }
+
+    @Test
+    fun `userBubbleUsesPrimaryFill 与选区色派生按材质底色自动防同色隐身`() {
+        val lg = SurfaceEngine(activePack = SurfacePackRecipes.LiquidGlass, styleKit = MioStyleKits.LiquidGlass)
+        val neu = SurfaceEngine(activePack = SurfacePackRecipes.Neumorphism, styleKit = MioStyleKits.Neumorphism)
+        val glass = SurfaceEngine(activePack = SurfacePackRecipes.Glass, styleKit = MioStyleKits.Classic)
+
+        assertTrue(lg.userBubbleUsesPrimaryFill)
+        assertTrue(!neu.userBubbleUsesPrimaryFill)
+        assertTrue(!glass.userBubbleUsesPrimaryFill)
+
+        for (preset in com.mine.mio.core.designsystem.theme.PresetThemes) {
+            for (dark in listOf(false, true)) {
+                val scheme = preset.getColorScheme(dark)
+                val accentSel = resolveBubbleTextSelectionColors(scheme, usesPrimaryFill = true)
+                val neutralSel = resolveBubbleTextSelectionColors(scheme, usesPrimaryFill = false)
+                assertEquals(scheme.onPrimary, accentSel.handleColor)
+                assertEquals(scheme.onPrimary.red, accentSel.backgroundColor.red)
+                assertEquals(scheme.onPrimary.green, accentSel.backgroundColor.green)
+                assertEquals(scheme.onPrimary.blue, accentSel.backgroundColor.blue)
+                assertTrue(accentSel.handleColor != scheme.primary)
+                assertEquals(scheme.primary, neutralSel.handleColor)
+            }
+        }
+    }
 }

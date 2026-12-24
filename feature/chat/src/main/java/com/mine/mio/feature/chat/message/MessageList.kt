@@ -295,6 +295,7 @@ internal fun MessageList(
         },
         modifier = modifier,
         interaction = interaction,
+        messageBubbleVisible = config.messageBubble,
         content = listContent,
     )
 }

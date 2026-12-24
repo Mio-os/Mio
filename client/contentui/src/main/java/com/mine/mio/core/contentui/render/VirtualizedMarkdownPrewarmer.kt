@@ -104,7 +104,7 @@ internal data class PrewarmEnvironment(
     val typography: Typography,
     val baseStyle: TextStyle,
     val resolvedTextColor: Color,
-    val linkColor: Color,
+    val contentColors: MarkdownContentColors,
     val bodyFonts: CustomTextFonts,
     val latexMeasurer: LatexInlineMeasurer,
     val density: Density,
@@ -134,7 +134,7 @@ internal fun rememberPrewarmEnvironment(htmlEnabled: Boolean): PrewarmEnvironmen
     val baseStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
     val resolvedColor = baseStyle.color.takeOrElse { contentColor }
-    val linkColor = MaterialTheme.textColors.link
+    val contentColors = rememberMarkdownContentColors()
     val bodyFonts = LocalBodyFonts.current
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
     val codeColors = MaterialTheme.codeHighlightColors
@@ -142,13 +142,13 @@ internal fun rememberPrewarmEnvironment(htmlEnabled: Boolean): PrewarmEnvironmen
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val fontResolver = LocalFontFamilyResolver.current
-    val paragraphEnv = ParagraphEnvironment(colorScheme, baseStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled)
+    val paragraphEnv = ParagraphEnvironment(colorScheme, baseStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors)
     val cellPadHPx = with(density) { CellPaddingHorizontal.roundToPx() }
     val cellPadVPx = with(density) { CellPaddingVertical.roundToPx() }
     val minCellWidthPx = with(density) { MinCellWidth.roundToPx() }
 
     return remember(
-        htmlEnabled, colorScheme, typography, baseStyle, contentColor, linkColor, bodyFonts,
+        htmlEnabled, colorScheme, typography, baseStyle, contentColor, contentColors, bodyFonts,
         latexMeasurer, codeColors, codePrimaryColor, density, layoutDirection, fontResolver,
     ) {
         PrewarmEnvironment(
@@ -160,7 +160,7 @@ internal fun rememberPrewarmEnvironment(htmlEnabled: Boolean): PrewarmEnvironmen
             typography = typography,
             baseStyle = baseStyle,
             resolvedTextColor = resolvedColor,
-            linkColor = linkColor,
+            contentColors = contentColors,
             bodyFonts = bodyFonts,
             latexMeasurer = latexMeasurer,
             density = density,
@@ -407,11 +407,12 @@ private suspend fun prewarmProseRun(
         typography = env.typography,
         baseStyle = env.baseStyle,
         resolvedColor = env.resolvedTextColor,
-        linkColor = env.linkColor,
+        linkColor = env.contentColors.listBullet,
         bodyFonts = env.bodyFonts,
         htmlEnabled = env.htmlEnabled,
         latexMeasurer = env.latexMeasurer,
         buildSemantics = false,
+        contentColors = env.contentColors,
     )
     val bulletGapPx = with(env.density) { ProseListBulletEndGapDp.dp.roundToPx() }
     for (entry in prepared.entries) {
@@ -456,7 +457,7 @@ private fun resolvePrewarmInline(
     if (single != null) {
         return env.bodyFonts.applyTo(AnnotatedString(single.value), cacheable = true)
     }
-    val pEnv = ParagraphEnvironment(env.colorScheme, style, color, env.latexMeasurer, env.bodyFonts, env.htmlEnabled)
+    val pEnv = ParagraphEnvironment(env.colorScheme, style, color, env.latexMeasurer, env.bodyFonts, env.htmlEnabled, env.contentColors)
     val sig = signatures?.get(nodes)
     val key = if (sig != null) pEnv.key(nodes, sig) else pEnv.key(nodes)
     val rendered = RichInlineCache.get(key) ?: pEnv.build(nodes).also { RichInlineCache.put(key, it) }

@@ -254,4 +254,47 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(lgOpaqueIdx).toBeGreaterThan(-1);
     expect(monoOpaqueIdx).toBeGreaterThan(lgOpaqueIdx);
   });
+
+  it("iOS 液态玻璃强调色实底用户气泡自动切换高对比链接/行内代码/引用/选区引脚，避免与 --mio-accent 同色隐身", () => {
+    applyMioThemeToDocument(
+      "claude",
+      "light",
+      "liquid_glass",
+      null,
+      "tonal_spot",
+      "standard",
+      "mio_liquid_glass",
+    );
+    const root = document.documentElement;
+    expect(root.style.getPropertyValue("--mio-user-bubble-link")).toBe("var(--mio-accent-fg)");
+    expect(root.style.getPropertyValue("--mio-user-bubble-code-fg")).toBe("var(--mio-accent-fg)");
+    expect(root.style.getPropertyValue("--mio-user-bubble-code-bg")).toContain("var(--mio-accent-fg)");
+    expect(root.style.getPropertyValue("--mio-user-bubble-quote-border")).toContain("var(--mio-accent-fg)");
+    expect(root.style.getPropertyValue("--mio-user-bubble-selection-bg")).toContain("var(--mio-accent-fg)");
+
+    // 切回标准毛玻璃或纯新拟态时恢复常规强调色引脚
+    applyMioThemeToDocument(
+      "claude",
+      "light",
+      "glass",
+      null,
+      "tonal_spot",
+      "standard",
+      "mio_fluid",
+    );
+    expect(root.style.getPropertyValue("--mio-user-bubble-link")).toBe("var(--mio-accent)");
+    expect(root.style.getPropertyValue("--mio-user-bubble-code-fg")).toBe("var(--mio-accent)");
+    expect(root.style.getPropertyValue("--mio-user-bubble-selection-bg")).toContain("var(--mio-accent)");
+
+    const surfacesCss = fs.readFileSync(
+      path.resolve(__dirname, "../src/designsystem/theme/surfaces.css"),
+      "utf8",
+    );
+    expect(surfacesCss).toContain(".mio-slot-user-bubble::selection");
+    expect(surfacesCss).toContain("var(--mio-user-bubble-selection-bg)");
+    expect(surfacesCss).toContain(".mio-slot-user-bubble a");
+    expect(surfacesCss).toContain("var(--mio-user-bubble-link)");
+    expect(surfacesCss).toContain(".mio-slot-user-bubble code:not(pre code)");
+    expect(surfacesCss).toContain(".mio-slot-user-bubble blockquote");
+  });
 });

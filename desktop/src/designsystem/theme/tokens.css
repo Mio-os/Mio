@@ -19,6 +19,14 @@
   --mio-accent-soft-fg: #8a3e23;
   --mio-user-bubble: #f7e3d9;
   --mio-user-bubble-fg: #8a3e23;
+  --mio-user-bubble-link: var(--mio-accent);
+  --mio-user-bubble-code-bg: var(--mio-surface-elevated);
+  --mio-user-bubble-code-fg: var(--mio-accent);
+  --mio-user-bubble-quote-border: var(--mio-accent);
+  --mio-user-bubble-quote-bg: color-mix(in srgb, var(--mio-surface-elevated) 55%, transparent);
+  --mio-user-bubble-quote-fg: var(--mio-text-muted);
+  --mio-user-bubble-selection-bg: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+  --mio-user-bubble-selection-fg: inherit;
   --mio-assistant-bubble: #ffffff;
   --mio-danger: #b03d2e;
   --mio-danger-fg: #ffffff;

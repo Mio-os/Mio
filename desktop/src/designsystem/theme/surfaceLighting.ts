@@ -498,6 +498,33 @@ function bakeStaticGrainPngUrl(clampedOpacity: number): string | null {
   }
 }
 
+export function buildUserBubbleHighlightCssVars(
+  usesAccentFill: boolean,
+): Record<string, string> {
+  if (usesAccentFill) {
+    return {
+      "--mio-user-bubble-link": "var(--mio-accent-fg)",
+      "--mio-user-bubble-code-bg": "color-mix(in srgb, var(--mio-accent-fg) 18%, transparent)",
+      "--mio-user-bubble-code-fg": "var(--mio-accent-fg)",
+      "--mio-user-bubble-quote-border": "color-mix(in srgb, var(--mio-accent-fg) 55%, transparent)",
+      "--mio-user-bubble-quote-bg": "color-mix(in srgb, var(--mio-accent-fg) 12%, transparent)",
+      "--mio-user-bubble-quote-fg": "color-mix(in srgb, var(--mio-accent-fg) 85%, transparent)",
+      "--mio-user-bubble-selection-bg": "color-mix(in srgb, var(--mio-accent-fg) 34%, transparent)",
+      "--mio-user-bubble-selection-fg": "var(--mio-accent-fg)",
+    };
+  }
+  return {
+    "--mio-user-bubble-link": "var(--mio-accent)",
+    "--mio-user-bubble-code-bg": "var(--mio-surface-elevated)",
+    "--mio-user-bubble-code-fg": "var(--mio-accent)",
+    "--mio-user-bubble-quote-border": "var(--mio-accent)",
+    "--mio-user-bubble-quote-bg": "color-mix(in srgb, var(--mio-surface-elevated) 55%, transparent)",
+    "--mio-user-bubble-quote-fg": "var(--mio-text-muted)",
+    "--mio-user-bubble-selection-bg": "color-mix(in srgb, var(--mio-accent) 28%, transparent)",
+    "--mio-user-bubble-selection-fg": "inherit",
+  };
+}
+
 export function buildSlotGrainImage(opacity: number): string {
   if (opacity <= 0) return "none";
   const clamped = Math.min(1, Math.max(0, Math.round(opacity * 1000) / 1000));

@@ -3,6 +3,7 @@ import {
   buildLiquidGlassSlotSpecs,
   buildMonolithSlotSpecs,
   buildSlotGrainImage,
+  buildUserBubbleHighlightCssVars,
   LIQUID_GLASS_ELEVATION_SHADOW_MAP,
   MONOLITH_ELEVATION_SHADOW_MAP,
 } from "./surfaceLighting";
@@ -151,6 +152,8 @@ export interface SurfaceMaterialPack {
   elevationShadows?: Record<SlotElevation, string>;
   /** 可选覆盖用户气泡文字前景变量（例如新拟态用 --mio-text、液态玻璃用 --mio-accent-fg） */
   userBubbleFg?: string;
+  /** 标准 CPU 能力位：用户气泡是否以主题强调色（--mio-accent）实底填充（自动翻转内部链接/代码/选区色） */
+  userBubbleUsesAccentFill?: boolean;
   slots: Record<SurfaceSlot, SurfaceMaterialSlotSpec>;
 }
 
@@ -173,6 +176,7 @@ export interface ComposedSurfacePack {
   suspendsWallpaper: boolean;
   frameBorder: string;
   userBubbleFg?: string;
+  userBubbleUsesAccentFill: boolean;
   slots: Record<SurfaceSlot, SurfaceSlotSpec>;
 }
 
@@ -516,6 +520,9 @@ export function composeSurfacePack(
       bgImage,
     };
   }
+  const userBubbleUsesAccentFill =
+    materialPack.userBubbleUsesAccentFill ??
+    (slots.userBubble.bg === "var(--mio-accent)");
   return {
     packId: materialPack.id,
     styleKitId: styleKit.id,
@@ -524,6 +531,7 @@ export function composeSurfacePack(
     suspendsWallpaper: materialPack.suspendsWallpaper,
     frameBorder: materialPack.frameBorder,
     userBubbleFg: materialPack.userBubbleFg,
+    userBubbleUsesAccentFill,
     slots,
   };
 }
@@ -552,6 +560,7 @@ export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<
     "--mio-slot-bg-size": hasBevel ? "100% 100%" : "140px 140px",
     "--mio-slot-bg-origin": hasBevel ? "border-box" : "padding-box",
     "--mio-slot-bg-clip": hasBevel ? "padding-box, border-box" : "border-box",
+    ...buildUserBubbleHighlightCssVars(composed.userBubbleUsesAccentFill),
   };
   for (const slot of SURFACE_SLOTS) {
     const spec = composed.slots[slot];

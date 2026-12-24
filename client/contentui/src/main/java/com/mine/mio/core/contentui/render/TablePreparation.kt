@@ -84,7 +84,7 @@ private fun TableEnvironment.layoutKey() = TableLayoutKey(
 private fun tableKey(model: TableModel, environment: TableEnvironment) = TableKey(
     model,
     environment.paragraph.key(emptyList()),
-    environment.paragraph.math.cacheKey.takeIf { model.hasInlineMath },
+    environment.paragraph.math?.cacheKey?.takeIf { model.hasInlineMath },
     environment.layoutKey(),
 )
 

@@ -14,11 +14,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import dev.chrisbanes.haze.HazeState
@@ -47,7 +45,7 @@ fun MarkdownDocumentBlock(
         is DocumentBlock.Table -> MarkdownTable(block, htmlEnabled = htmlEnabled)
         is DocumentBlock.ThematicBreak -> HorizontalDivider(
             modifier = Modifier,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+            color = rememberMarkdownContentColors().divider,
             thickness = MarkdownRuleThickness,
         )
         is DocumentBlock.MathBlock -> MathBlock(block.latex, modifier = Modifier.fillMaxWidth())
@@ -82,8 +80,9 @@ private fun WithOptionalBlockStyle(
     content: @Composable () -> Unit,
 ) {
     val colorScheme = MaterialTheme.colorScheme
+    val contentColors = rememberMarkdownContentColors()
     val spanStyle = if (htmlEnabled && style != null && !style.isEmpty) {
-        style.toComposeSpanStyle(colorScheme, colorScheme.surface.luminance())
+        style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance)
     } else null
     if (spanStyle != null) {
         ProvideTextStyle(LocalTextStyle.current.merge(spanStyle), content)
@@ -175,7 +174,7 @@ private fun MarkdownListBlock(
                 Row(modifier = Modifier.padding(vertical = MarkdownListRowPadV)) {
                     Text(
                         text = LocalBodyFonts.current.rememberText(bullet),
-                        color = MaterialTheme.textColors.link,
+                        color = rememberMarkdownContentColors().listBullet,
                         style = LocalTextStyle.current,
                         modifier = Modifier.padding(end = ListBulletEndGap),
                     )
@@ -203,14 +202,14 @@ private fun MarkdownBlockquoteBlock(
     hazeState: HazeState?,
     htmlEnabled: Boolean = false,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
-    ProvideTextStyle(LocalTextStyle.current.copy(fontStyle = FontStyle.Italic, color = colorScheme.onSurfaceVariant)) {
+    val contentColors = rememberMarkdownContentColors()
+    ProvideTextStyle(LocalTextStyle.current.copy(fontStyle = FontStyle.Italic, color = contentColors.quoteText)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawWithContent {
                     drawRect(
-                        color = colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                        color = contentColors.quoteBar,
                         size = Size(BlockQuoteBarWidth.toPx(), size.height),
                     )
                     drawContent()

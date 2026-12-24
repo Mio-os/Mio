@@ -1,16 +1,23 @@
 package com.mine.mio.core.contentui.render
 
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.PointerId
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.untinted
+import com.mine.mio.core.designsystem.theme.textColors
 import dev.chrisbanes.haze.HazeState
 
 /** Mutable source revisions never displace immutable results in the shared LRU. */
@@ -68,6 +75,72 @@ interface ContentInteraction {
 
     @Composable
     fun ReadingEntry() = Unit
+}
+
+private const val DefaultDividerAlpha = 0.40f
+private const val DefaultQuoteBarAlpha = 0.30f
+private const val OnPrimaryInlineCodeBgAlpha = 0.16f
+private const val OnPrimaryMutedFgAlpha = 0.85f
+private const val OnPrimaryDividerAlpha = 0.42f
+private const val OnPrimaryQuoteBarAlpha = 0.55f
+private const val OnPrimaryTableBorderAlpha = 0.35f
+
+/**
+ * Markdown 富文本高亮与结构语义色板（按容器底色与表面协议解耦）：
+ * - 中性/容器底表面沿用主题强调色 `primary`；
+ * - 主题强调色实底容器（如液态玻璃用户气泡）切换为基于 `onPrimary` 派生的高对比色板，防止链接、行内代码、
+ *   列表圆点、分隔线、引用条与边框同色隐身；
+ * - 内部自带独立中性表面的代码块/详情卡自动重置为 `null`，避免浅底白字串色。
+ */
+@Immutable
+data class MarkdownContentColors(
+    val link: Color,
+    val inlineCode: Color,
+    val inlineCodeBackground: Color,
+    val listBullet: Color,
+    val divider: Color,
+    val quoteText: Color,
+    val quoteBar: Color,
+    val tableBorder: Color,
+    val surfaceLuminance: Float,
+)
+
+fun defaultMarkdownContentColors(
+    colorScheme: ColorScheme,
+    linkColor: Color = colorScheme.primary,
+): MarkdownContentColors = MarkdownContentColors(
+    link = colorScheme.primary,
+    inlineCode = colorScheme.primary,
+    inlineCodeBackground = Color.Unspecified,
+    listBullet = linkColor,
+    divider = colorScheme.primary.copy(alpha = DefaultDividerAlpha),
+    quoteText = colorScheme.onSurfaceVariant,
+    quoteBar = colorScheme.onSurfaceVariant.copy(alpha = DefaultQuoteBarAlpha),
+    tableBorder = colorScheme.outlineVariant,
+    surfaceLuminance = colorScheme.surface.luminance(),
+)
+
+fun onPrimaryMarkdownContentColors(colorScheme: ColorScheme): MarkdownContentColors = MarkdownContentColors(
+    link = colorScheme.onPrimary,
+    inlineCode = colorScheme.onPrimary,
+    inlineCodeBackground = colorScheme.onPrimary.copy(alpha = OnPrimaryInlineCodeBgAlpha),
+    listBullet = colorScheme.onPrimary.copy(alpha = OnPrimaryMutedFgAlpha),
+    divider = colorScheme.onPrimary.copy(alpha = OnPrimaryDividerAlpha),
+    quoteText = colorScheme.onPrimary.copy(alpha = OnPrimaryMutedFgAlpha),
+    quoteBar = colorScheme.onPrimary.copy(alpha = OnPrimaryQuoteBarAlpha),
+    tableBorder = colorScheme.onPrimary.copy(alpha = OnPrimaryTableBorderAlpha),
+    surfaceLuminance = colorScheme.primary.luminance(),
+)
+
+val LocalMarkdownContentColors = compositionLocalOf<MarkdownContentColors?> { null }
+
+@Composable
+fun rememberMarkdownContentColors(): MarkdownContentColors {
+    val override = LocalMarkdownContentColors.current
+    if (override != null) return override
+    val colorScheme = MaterialTheme.colorScheme
+    val linkColor = MaterialTheme.textColors.link
+    return remember(colorScheme, linkColor) { defaultMarkdownContentColors(colorScheme, linkColor) }
 }
 
 val LocalContentInteraction = compositionLocalOf<ContentInteraction> { object : ContentInteraction {} }

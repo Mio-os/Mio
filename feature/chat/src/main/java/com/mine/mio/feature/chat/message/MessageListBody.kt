@@ -71,6 +71,7 @@ internal fun MessageListBody(
     onLoadPage: (Boolean) -> Unit = {},
     onWarmPages: (Boolean) -> Unit = {},
     interaction: MessageInteractionState? = null,
+    messageBubbleVisible: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val listState = scroll.list
@@ -156,7 +157,7 @@ internal fun MessageListBody(
             LocalReadPositions provides positions,
             LocalTopStageAnchor provides scroll.topStage,
         ) {
-            NativeMessageSelection(interaction) {
+            NativeMessageSelection(interaction, messageBubbleVisible = messageBubbleVisible) {
                 LazyColumn(
                     state = listState,
                     cacheWindow = cacheWindow,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMen
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuDataProvider
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,10 +21,16 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.richtext.wholeMarkdownSelectionText
 
 @Composable
-internal fun NativeMessageSelection(state: MessageInteractionState?, content: @Composable () -> Unit) {
+internal fun NativeMessageSelection(
+    state: MessageInteractionState?,
+    messageBubbleVisible: Boolean = true,
+    content: @Composable () -> Unit,
+) {
     if (state == null) {
         content()
         return
@@ -48,16 +55,26 @@ internal fun NativeMessageSelection(state: MessageInteractionState?, content: @C
     val adapter = remember(clipboard, toolbar, dropdown, state, allLabel) {
         NativeMessageSelectionAdapter(clipboard, toolbar, dropdown, state, allLabel)
     }
+    val engine = LocalSurfaceEngine.current
+    val selectingUserMessage = (state.active as? MessageInteraction.Selecting)?.message?.role == ChatRole.User
+    val originalSelectionColors = LocalTextSelectionColors.current
+    val containerSelectionColors = if (selectingUserMessage && messageBubbleVisible && engine.userBubbleUsesPrimaryFill) {
+        engine.userBubbleTextSelectionColors(surfaceVisible = true)
+    } else {
+        originalSelectionColors
+    }
     CompositionLocalProvider(
         LocalClipboard provides adapter.clipboard,
         LocalTextContextMenuToolbarProvider provides adapter.toolbar,
         LocalTextContextMenuDropdownProvider provides adapter.dropdown,
+        LocalTextSelectionColors provides containerSelectionColors,
     ) {
         SelectionContainer(state = state.selection) {
             CompositionLocalProvider(
                 LocalClipboard provides clipboard,
                 LocalTextContextMenuToolbarProvider provides toolbar,
                 LocalTextContextMenuDropdownProvider provides dropdown,
+                LocalTextSelectionColors provides originalSelectionColors,
                 LocalSelectionContainerActive provides true,
             ) {
                 body()

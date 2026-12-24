@@ -292,7 +292,7 @@ class MessageSelectionBoundaryTest {
     private fun SelectionFixture(state: MessageInteractionState, list: LazyListState, content: @Composable () -> Unit) {
         MioTheme {
             CompositionLocalProvider(LocalMessageInteraction provides state) {
-                NativeMessageSelection(state, content)
+                NativeMessageSelection(state, content = content)
                 InlineSelectionLifecycle(state, list)
             }
         }

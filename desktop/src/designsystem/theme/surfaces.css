@@ -329,3 +329,41 @@
   -webkit-text-fill-color: var(--mio-text);
   background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
 }
+
+/* 用户气泡高亮与选区语义插槽（置于无层区以稳压 base.css ::selection 与 markdown.css 常规高亮） */
+.mio-slot-user-bubble::selection,
+.mio-slot-user-bubble *::selection {
+  background: var(--mio-user-bubble-selection-bg);
+  color: var(--mio-user-bubble-selection-fg);
+}
+
+.mio-slot-user-bubble .mio-slot-code-block::selection,
+.mio-slot-user-bubble .mio-slot-code-block *::selection {
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+  color: inherit;
+}
+
+.mio-slot-user-bubble a,
+.mio-slot-user-bubble .mio-markdown a {
+  color: var(--mio-user-bubble-link);
+  text-decoration: underline;
+  text-underline-offset: var(--mio-space-2xs);
+}
+
+.mio-slot-user-bubble code:not(pre code),
+.mio-slot-user-bubble .mio-markdown code:not(pre code) {
+  background: var(--mio-user-bubble-code-bg);
+  color: var(--mio-user-bubble-code-fg);
+}
+
+.mio-slot-user-bubble blockquote,
+.mio-slot-user-bubble .mio-markdown blockquote {
+  border-left-color: var(--mio-user-bubble-quote-border);
+  background: var(--mio-user-bubble-quote-bg);
+  color: var(--mio-user-bubble-quote-fg);
+}
+
+.mio-slot-user-bubble hr,
+.mio-slot-user-bubble .mio-markdown hr {
+  border-color: var(--mio-user-bubble-quote-border);
+}
