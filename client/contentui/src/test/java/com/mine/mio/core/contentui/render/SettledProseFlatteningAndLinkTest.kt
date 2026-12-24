@@ -666,18 +666,4 @@ class SettledProseFlatteningAndLinkTest {
             bullet1.x >= item1.x + item1.layout.size.width,
         )
     }
-
-    @Test
-    fun virtualizedBlockHeightCacheIsolatesHtmlEnabledTrueVsFalse() {
-        val segs = listOf(
-            MarkdownRenderSegment.Single(
-                0,
-                stableOf("p1", DocumentBlock.Paragraph("p1", listOf(InlineNode.Text("Styled text")))),
-            ),
-        )
-        val density = Density(2f, 1f)
-        val keyTrue = VirtualizedBlockHeightCache.keyOfSegments(segs, 720, 24, density, htmlEnabled = true)
-        val keyFalse = VirtualizedBlockHeightCache.keyOfSegments(segs, 720, 24, density, htmlEnabled = false)
-        assertNotEquals("Cache keys MUST isolate htmlEnabled=true vs false", keyTrue, keyFalse)
-    }
 }

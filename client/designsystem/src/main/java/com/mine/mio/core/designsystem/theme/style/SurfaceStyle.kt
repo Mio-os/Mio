@@ -83,7 +83,7 @@ sealed interface SurfaceRimStroke {
 }
 
 // 单个表面槽位的完整外观说明书：4 通道（外影 + 填充 + 内影 + 方向微边）；
-// 渲染唯一收口 = Modifier.surface（及 ViewportClampedGlassSurface 复用同一组原语），组件不得手拼三件套
+// 渲染唯一收口 = Modifier.surface（及 GlassSurface 复用同一组原语），组件不得手拼三件套
 @Immutable
 data class SurfaceStyle(
     val fill: SurfaceFill,

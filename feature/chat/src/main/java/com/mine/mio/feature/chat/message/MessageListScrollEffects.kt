@@ -1,14 +1,11 @@
 package com.mine.mio.feature.chat.message
 
-import com.mine.mio.feature.chat.viewstate.SavedScroll
-import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import com.mine.mio.core.designsystem.component.LocalNavForeground
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,7 +14,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.feature.chat.viewstate.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.filterNotNull
@@ -63,17 +63,23 @@ internal fun LazyListLayoutInfo.isAtBottom(bottomPaddingPx: Float): Boolean {
     return overhang <= BottomTolerancePx
 }
 
-// Layout may still report an older row after history is prepended or a body page is split.
+// 根据首可见列表行解析对应真实消息下标；当列表刚前插历史或重切行导致下标瞬态滞后一帧时回退按 id 查表。
 internal fun readAnchorIndex(
     messageId: String,
     firstRow: Int,
-    rows: List<MessageReadRow>,
+    rows: List<ChatRowAnchor>,
     messages: List<ChatMessage>,
 ): Int {
-    val index = rows.getOrNull(firstRow)?.index
-    if (index != null && messages.getOrNull(index)?.id == messageId) return index
+    val row = rows.getOrNull(firstRow)
+    if (row != null) {
+        val index = row.messageIndex
+        if (row.messageId == messageId || messages.getOrNull(index)?.id == messageId) return index
+    }
     return messages.indexOfFirst { it.id == messageId }
 }
+
+private fun ChatRowAnchor.resolveMessageId(messages: List<ChatMessage>): String =
+    messageId.ifEmpty { messages.getOrNull(messageIndex)?.id.orEmpty() }
 
 private data class BoundScrollSnapshot(
     val sid: String,
@@ -81,8 +87,7 @@ private data class BoundScrollSnapshot(
     val paddingPx: Float,
     val hasNewer: Boolean,
     val messages: List<ChatMessage>,
-    val rows: List<MessageReadRow>,
-    val positions: BodyReadPositions,
+    val rows: List<ChatRowAnchor>,
 )
 
 private class BoundScrollSlot(
@@ -100,9 +105,8 @@ internal fun MessageListScrollEffects(
     bottomPaddingPx: Float,
     sentMessageId: String?,
     hasNewer: Boolean,
-    positions: BodyReadPositions,
     messages: List<ChatMessage>,
-    rows: List<MessageReadRow>,
+    rows: List<ChatRowAnchor>,
     autoScroll: Boolean = true,
     pinUserMessage: Boolean = false,
     peekMaxPx: Int = 0,
@@ -118,10 +122,7 @@ internal fun MessageListScrollEffects(
         hasNewer = hasNewer,
         messages = messages,
         rows = rows,
-        positions = positions,
     )
-    // 按 instanceKey 绑定当前槽位的会话上下文：仅在 SideEffect 提交期更新快照，遵循 Compose 组合可中止重启契约；
-    // 当切入冷会话 waiting 隐藏态（active = false）时立刻同步快照旧会话滚动位并停写，防止延迟 onDispose 串写。
     val boundSlot = remember(instanceKey) { BoundScrollSlot(currentSnapshot) }
     var handledSend by rememberSaveable(instanceKey) { mutableStateOf<String?>(null) }
 
@@ -132,13 +133,23 @@ internal fun MessageListScrollEffects(
         val layout = listState.layoutInfo
         val firstIndex = listState.firstVisibleItemIndex
         val first = layout.visibleItemsInfo.firstOrNull { it.index == firstIndex } ?: return null
-        val message = messageIdForReadKey(first.key as String)
+        val firstKey = first.key as String
+        val firstRow = slot.rows.getOrNull(firstIndex)
+        val message = firstRow?.resolveMessageId(slot.messages)?.takeIf { it.isNotEmpty() }
+            ?: firstKey.substringBefore('#')
         val index = readAnchorIndex(message, firstIndex, slot.rows, slot.messages)
         if (index < 0) return null
-        return SavedScroll(message, listState.firstVisibleItemScrollOffset,
-            slot.positions.capture(message, layout.beforeContentPadding),
-            layout.visibleItemsInfo.lastOrNull()?.let { messageIdForReadKey(it.key as String) },
-            slot.messages.getOrNull(index - 1)?.id)
+        val lastVisibleId = layout.visibleItemsInfo.lastOrNull()?.let { item ->
+            slot.rows.getOrNull(item.index)?.resolveMessageId(slot.messages)?.takeIf { it.isNotEmpty() }
+                ?: (item.key as String).substringBefore('#')
+        }
+        return SavedScroll(
+            anchorId = message,
+            offset = listState.firstVisibleItemScrollOffset,
+            rowKey = firstKey.takeIf { it != message },
+            lastVisibleId = lastVisibleId,
+            previousId = slot.messages.getOrNull(index - 1)?.id,
+        )
     }
 
     fun snapshotPosition(slot: BoundScrollSnapshot): SavedScroll? {
@@ -175,8 +186,6 @@ internal fun MessageListScrollEffects(
         }
     }
 
-    // 1. 位置记录：用户处于跟底态或贴底时记贴底哨兵，否则记首可见消息 id + 偏移；首帧布局前不记。
-    // 仅在滚动停稳与离场时抓一次坐标，避免 120Hz 滑动每帧遍历块坐标并反复取消重建去抖协程。
     if (savedScroll != null) {
         val settledInitialized = remember(listState, instanceKey) { BooleanArray(1) }
         LaunchedEffect(listState, instanceKey, active) {
@@ -224,15 +233,12 @@ internal fun MessageListScrollEffects(
         probeSlot = probeSlot,
         anchorRowIndex = {
             val targetId = scroll.topStage.messageId ?: return@MessageFollowEffect -1
-            latestRows.indexOfLast { latestMessages.getOrNull(it.index)?.id == targetId }
+            latestRows.indexOfFirst { it.resolveMessageId(latestMessages) == targetId }
         },
         peekMaxPx = peekMaxPx,
     )
 
-    // 3. 主动发送等自己的消息进入尾部窗口，按 2x2 滚动行为矩阵置顶或回底。
-    // 注意：handledSend 不可放在控制 LaunchedEffect 存活的 if 条件里，否则首行赋值 handledSend = sentMessageId
-    // 会立即把 LaunchedEffect 移出组合并取消在途的 pinMessageToTop / animateScrollToItem。
-    val sendInRows = sentMessageId != null && rows.any { messages.getOrNull(it.index)?.id == sentMessageId }
+    val sendInRows = sentMessageId != null && rows.any { it.resolveMessageId(messages) == sentMessageId }
     LaunchedEffect(listState, sentMessageId, effectiveForeground, sendInRows) {
         if (sentMessageId == null || !effectiveForeground || !sendInRows || sentMessageId == handledSend) return@LaunchedEffect
         handledSend = sentMessageId
@@ -240,7 +246,7 @@ internal fun MessageListScrollEffects(
             ChatScrollProbe.ev("newMsg置顶", slot = probeSlot) { "total=${latestRows.size} auto=${scroll.autoScrollEnabled}" }
             scroll.pinMessageToTop(
                 messageId = sentMessageId,
-                anchorRowIndex = { latestRows.indexOfLast { latestMessages.getOrNull(it.index)?.id == sentMessageId } },
+                anchorRowIndex = { latestRows.indexOfFirst { it.resolveMessageId(latestMessages) == sentMessageId } },
                 peekMaxPx = peekMaxPx,
             )
         } else {
@@ -248,5 +254,4 @@ internal fun MessageListScrollEffects(
             scroll.jumpToBottom(followAfter = scroll.autoScrollEnabled)
         }
     }
-
 }

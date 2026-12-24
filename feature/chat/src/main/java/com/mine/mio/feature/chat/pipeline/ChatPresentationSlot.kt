@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.pipeline
 
 import com.mine.mio.core.contentui.render.MarkdownArtifact
+import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.MonotonicTextStamps
@@ -297,3 +298,75 @@ internal fun canDeferLiveTailPublish(
     }
     return true
 }
+
+internal const val CHAT_TRIM_MEMORY_UI_HIDDEN = 20
+internal const val CHAT_TRIM_MEMORY_BACKGROUND = 40
+
+internal fun estimateMessagePartsBytes(parts: List<ChatMessagePart>): Long {
+    var bytes = 64L
+    for (part in parts) {
+        bytes += when (part) {
+            is ChatMessagePart.Text -> 64L + part.content.length * 2L
+            is ChatMessagePart.Thinking -> 64L + part.content.length * 2L
+            is ChatMessagePart.Summary -> 96L + part.content.length * 2L
+            is ChatMessagePart.Tool -> 128L + (part.name.length + part.content.length + part.arguments.length) * 2L
+            is ChatMessagePart.Image -> 96L + part.url.length * 2L
+            is ChatMessagePart.Document -> 96L + (part.url.length + part.fileName.length) * 2L
+            is ChatMessagePart.Deliverable -> 96L + (part.path.length + part.description.length) * 2L
+            else -> 160L
+        }
+    }
+    return bytes
+}
+
+internal fun estimateMessageBytes(msg: ChatMessage): Long =
+    192L + estimateMessagePartsBytes(msg.parts)
+
+internal fun estimateMessagesBytes(
+    messages: List<ChatMessage>,
+    versions: Map<String, List<String>>,
+): Long {
+    var bytes = 256L + versions.size * 64L
+    for (i in messages.indices) {
+        bytes += estimateMessageBytes(messages[i])
+    }
+    return bytes
+}
+
+internal fun estimatePreparedChatContentBytes(content: PreparedChatContent): Long {
+    var bytes = 1024L + estimateMessagesBytes(content.messages, content.versions) +
+        content.sentImageSizes.size * 64L + content.lookedUpImageRefs.size * 48L
+    for (body in content.bodies.values) {
+        bytes += 384L + estimateMessagePartsBytes(body.parts) * 2L
+    }
+    return bytes
+}
+
+internal fun estimatePreparedChatContentDeltaBytes(
+    settled: PreparedChatContent,
+    published: PreparedChatContent,
+): Long {
+    if (published === settled) return 0L
+    var bytes = 256L
+    val baseMsgs = settled.messages
+    val pubMsgs = published.messages
+    val shared = minOf(baseMsgs.size, pubMsgs.size)
+    for (i in 0 until shared) {
+        if (pubMsgs[i] !== baseMsgs[i]) {
+            bytes += estimateMessageBytes(pubMsgs[i])
+        }
+    }
+    for (i in shared until pubMsgs.size) {
+        bytes += estimateMessageBytes(pubMsgs[i])
+    }
+    val baseBodies = settled.bodies
+    for ((id, body) in published.bodies) {
+        if (baseBodies[id] !== body) {
+            bytes += 384L + estimateMessagePartsBytes(body.parts) * 2L
+        }
+    }
+    return bytes
+}
+
+internal fun estimateHistoryPageBytes(page: HistoryPage): Long =
+    512L + page.rows.size * 384L + page.runs.size * 256L

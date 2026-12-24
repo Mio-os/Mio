@@ -16,6 +16,8 @@ internal data class PreparedChatContent(
     val tailReady: Boolean = true,
     val sentImageSizes: Map<String, MediaImageSize> = emptyMap(),
     val lookedUpImageRefs: Set<String> = emptySet(),
+    // 单调发布版本号：供 Compose 列表 O(1) 判等与热路径短路，彻底消灭大集合 List/Map.equals。
+    val revision: Long = 0L,
 )
 
 // 历史冷消息等待 FinalMarkdownCache 预热；当前在飞或刚原位升格的前台回复直接直通最新内容（零冻结、零截留）。

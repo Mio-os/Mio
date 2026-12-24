@@ -280,13 +280,15 @@ class MioApp : Application() {
         internal fun decideTrimMemoryAction(level: Int): TrimMemoryDecision {
             val clearUi = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
                 level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-            // 浏览器标签页属用户有状态页面而非可重建图片缓存：绝不在常规切后台（UI_HIDDEN/BACKGROUND/MODERATE）销毁，
-            // 仅在系统即将 OOM 强杀的 TRIM_MEMORY_COMPLETE 时才尝试回收无人工交互的闲置 AI 浏览器。
+            // 浏览器标签页属用户有状态页面而非可重建图片缓存：绝不在常规切后台（UI_HIDDEN/BACKGROUND）销毁，
+            // 仅在旧系统 OOM 临界（COMPLETE）回收闲置 AI 遗留页。
             val releaseBrowser = level >= android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+            // 对齐 Android 14+ 双档 onTrimMemory 契约（系统不再派发 RUNNING_* / MODERATE / COMPLETE）：
+            // UI_HIDDEN(20) 轻度收缩，BACKGROUND(40) 即执行激进 Rust 页缓存与隔离体回收。
             val rustAggressive = when {
                 level < android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> null
                 level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE -> true
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> true
                 else -> false
             }
             return TrimMemoryDecision(

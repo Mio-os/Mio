@@ -24,8 +24,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.FrameRateCategory
 import androidx.compose.ui.Modifier
@@ -65,8 +65,7 @@ internal fun MessageListBody(
     onJumpToBottom: () -> Unit,
     modifier: Modifier = Modifier,
     contentTopInset: Dp = 0.dp,
-    positions: BodyReadPositions,
-    rows: List<MessageReadRow>,
+    rows: List<ChatRowAnchor>,
     coldTail: Boolean,
     sessionKey: Any? = null,
     generating: Boolean = false,
@@ -83,7 +82,8 @@ internal fun MessageListBody(
     val touchFlag = scroll.touch
     val paging = rememberPageScroll(listState, rows, hasOlder, hasNewer, onLoadPage, onWarmPages, touchFlag, scroll)
     val placed = remember(listState) { mutableStateOf(listState.layoutInfo.totalItemsCount > 0) }
-    val sessionPlaced = remember(listState, sessionKey) { mutableStateOf(false) }
+    // 非快照纯布尔引用：仅在 Layout/Measure 期读写，彻底杜绝测量期写 Snapshot State 触发 Backwards Write 多付一帧。
+    val sessionPlaced = remember(listState, sessionKey) { BodySlotRef(false) }
     LaunchedEffect(listState) {
         if (!placed.value) {
             snapshotFlow { listState.layoutInfo.totalItemsCount > 0 }.first { it }
@@ -124,15 +124,6 @@ internal fun MessageListBody(
             }
         }
     }
-    val aboveViewportScrollAdjust: (Int) -> Unit = remember(scroll, listState) {
-        { deltaPx ->
-            // 仅在非自动跟底态补偿视口上方估算修正，避免干扰程序自动跟底或顶部舞台；
-            // dispatchRawDelta(+delta) 推进偏移量并上移内容，抵消上方块增高带来的视觉下推。
-            if (deltaPx != 0 && !scroll.follow.isFollowing) {
-                listState.dispatchRawDelta(deltaPx.toFloat())
-            }
-        }
-    }
     // 同步活跃滑动状态给 ContentViewport，便于大表在 Fling 期间主动退让到后台预热而非阻塞主线程。
     LaunchedEffect(scroll, contentViewport) {
         snapshotFlow { scroll.userScrolling }
@@ -158,19 +149,20 @@ internal fun MessageListBody(
     // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
     ChatScrollJankTickerHost(probeSlot)
     if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
-    Box(modifier.fillMaxSize()) {
-        // 遵守 Android 15+ ARR 规范：触摸滑动/惯性 Fling 由 LazyColumn 与 HWUI 原生自动投票；
-        // 非触摸驱动的流式吐字由独立零尺寸叶子节点原地切换 High/Default，避免滑动起止触发 MessageListBody 重组或篡改 LazyColumn 修饰符链。
-        GeneratingFrameRateVote(generating = generating)
+    // 遵守 Android 15+ ARR 规范（绘制面积 > 7% 门限）：把 preferredFrameRate 挂在真实占满视口的主容器上，
+    // 流式吐字期原地切换 High，空闲态释放为 Default，绝不挂在 0×0 空白 Box 投无效空票。
+    Box(
+        modifier
+            .fillMaxSize()
+            .preferredFrameRate(if (generating) FrameRateCategory.High else FrameRateCategory.Default),
+    ) {
         CompositionLocalProvider(
             LocalBackgroundTextMeasurementExecutor provides ChatTextMeasurementExecutor,
             LocalLatexMeasurer provides latexEnvironment.measurer,
             LocalLatexEnvironment provides latexEnvironment,
             com.mine.mio.core.contentui.render.LocalContentViewport provides contentViewport,
-            com.mine.mio.core.contentui.render.LocalAboveViewportScrollAdjust provides aboveViewportScrollAdjust,
             LocalMessageInteraction provides interaction,
             LocalListAnchor provides listAnchor,
-            LocalReadPositions provides positions,
             LocalTopStageAnchor provides scroll.topStage,
         ) {
             NativeMessageSelection(interaction, messageBubbleVisible = messageBubbleVisible) {
@@ -199,9 +191,8 @@ internal fun MessageListBody(
                                 layout(list.width, list.height) { list.placeRelative(0, 0) }
                             }
                         }
-                        .onGloballyPositioned {
+                        .onPlaced {
                             contentViewport.update(it)
-                            positions.viewport = it
                         },
                     contentPadding = PaddingValues(
                         start = Dimens.spacingL,
@@ -257,14 +248,5 @@ private fun FollowFab(
 }
 
 internal const val ChatMessageListTestTag = "mio_chat_message_list"
-
-@Composable
-private fun GeneratingFrameRateVote(generating: Boolean) {
-    Box(
-        modifier = Modifier.preferredFrameRate(
-            if (generating) FrameRateCategory.High else FrameRateCategory.Default,
-        ),
-    )
-}
 
 private class BodySlotRef<T>(var value: T)

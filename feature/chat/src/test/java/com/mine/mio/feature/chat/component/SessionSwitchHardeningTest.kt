@@ -22,7 +22,6 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.ChatUiState
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.LocalSummaryExpansionState
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
@@ -30,7 +29,6 @@ import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.SummaryExpansionState
 import com.mine.mio.feature.chat.message.parts.SummaryBlock
 import com.mine.mio.feature.chat.message.parts.rememberSummaryExpanded
-import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
@@ -58,7 +56,6 @@ class SessionSwitchHardeningTest {
 
     private var uiState by mutableStateOf(ChatUiState(sessionId = "s1"))
     private var preparedPages by mutableStateOf<Map<String, PreparedChatContent>>(emptyMap())
-    private val contentCache = LruMap<String, CachedContent>(8)
     private val savedScrollMap = mutableMapOf<String, SavedScroll>()
     private val savedScrollStore = object : SavedScrollStore {
         override operator fun get(sessionId: String): SavedScroll? = savedScrollMap[sessionId]
@@ -96,7 +93,6 @@ class SessionSwitchHardeningTest {
                 Box(Modifier.fillMaxSize()) {
                     ChatSessionSwitcher(
                         uiState = uiState,
-                        contentCache = contentCache,
                         preparedPages = preparedPages,
                         displayConfig = MessageDisplayConfig(userAvatar = false, markdownEnabled = false, latexEnabled = false),
                         savedScroll = savedScrollStore,
@@ -120,8 +116,6 @@ class SessionSwitchHardeningTest {
     fun hotSessionSwitchIsImmediatelyVisibleAcrossEveryFrameWithoutAlphaFlash() {
         val m1 = ChatMessage("m1", ChatRole.Assistant, listOf(ChatMessagePart.Text("Session One Body")), createdAt = 1L)
         val m2 = ChatMessage("m2", ChatRole.Assistant, listOf(ChatMessagePart.Text("Session Two Body")), createdAt = 2L)
-        contentCache["s1"] = CachedContent(listOf(m1), emptyMap())
-        contentCache["s2"] = CachedContent(listOf(m2), emptyMap())
         preparedPages = mapOf("s1" to pageOf(listOf(m1)), "s2" to pageOf(listOf(m2)))
         uiState = ChatUiState(sessionId = "s1", messages = listOf(m1))
         mountSwitcher()
@@ -155,7 +149,6 @@ class SessionSwitchHardeningTest {
         val s2Messages = listOf(
             ChatMessage("s2-m0", ChatRole.Assistant, listOf(ChatMessagePart.Text("Fresh Cold Session B")), createdAt = 100L),
         )
-        contentCache["s1"] = CachedContent(s1Messages, emptyMap())
         preparedPages = mapOf("s1" to pageOf(s1Messages))
         uiState = ChatUiState(sessionId = "s1", messages = s1Messages)
         mountSwitcher(onUnfoldSummary = { unfoldClicks++ })
@@ -187,7 +180,6 @@ class SessionSwitchHardeningTest {
 
         // 4. 冷会话 s2 就绪：s2 正常显现且 s1 的已保存滚动位保持最初切走瞬间的准确值
         compose.runOnUiThread {
-            contentCache["s2"] = CachedContent(s2Messages, emptyMap())
             preparedPages = preparedPages + ("s2" to pageOf(s2Messages))
             uiState = ChatUiState(sessionId = "s2", messages = s2Messages, sessionLoading = false)
         }
@@ -201,8 +193,6 @@ class SessionSwitchHardeningTest {
         val summary = ChatMessagePart.Summary("SUMMARY_SECRET_TEXT", "f1", "t1", 10L)
         val s1Msgs = listOf(ChatMessage("sum-1", ChatRole.Assistant, listOf(summary), createdAt = 10L))
         val s2Msgs = listOf(ChatMessage("other-1", ChatRole.Assistant, listOf(ChatMessagePart.Text("Other Session")), createdAt = 20L))
-        contentCache["s1"] = CachedContent(s1Msgs, emptyMap())
-        contentCache["s2"] = CachedContent(s2Msgs, emptyMap())
         preparedPages = mapOf("s1" to pageOf(s1Msgs), "s2" to pageOf(s2Msgs))
         uiState = ChatUiState(sessionId = "s1", messages = s1Msgs)
         mountSwitcher()
@@ -227,8 +217,6 @@ class SessionSwitchHardeningTest {
         val s2Msgs = List(40) { i ->
             ChatMessage("s2-m$i", ChatRole.Assistant, listOf(ChatMessagePart.Text("Session2 Item $i\n" + "乙".repeat(25))), createdAt = i + 100L)
         }
-        contentCache["s1"] = CachedContent(s1Msgs, emptyMap())
-        contentCache["s2"] = CachedContent(s2Msgs, emptyMap())
         preparedPages = mapOf("s1" to pageOf(s1Msgs), "s2" to pageOf(s2Msgs))
         savedScrollMap["s2"] = SavedScroll(anchorId = "s2-m20", offset = 0)
         uiState = ChatUiState(sessionId = "s1", messages = s1Msgs)

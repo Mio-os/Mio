@@ -78,7 +78,7 @@ class UnifiedReturnPositionLayoutTest {
                 MessageListScrollEffects(
                     scroll = scroll, sid = sid, savedScroll = store, probeSlot = 0,
                     bottomPaddingPx = 0f, sentMessageId = null, hasNewer = false,
-                    positions = remember { BodyReadPositions() }, messages = messages, rows = rows,
+                    messages = messages, rows = rows,
                 )
                 LazyColumn(Modifier.width(360.dp).height(320.dp), state = list) {
                     items(rows.size, key = { rows[it].key(messages) }) {
@@ -138,7 +138,7 @@ class UnifiedReturnPositionLayoutTest {
                 MessageListScrollEffects(
                     scroll = scroll, sid = sid, savedScroll = store, probeSlot = 0,
                     bottomPaddingPx = 0f, sentMessageId = null, hasNewer = false,
-                    positions = remember { BodyReadPositions() }, messages = messages, rows = rows,
+                    messages = messages, rows = rows,
                 )
                 LazyColumn(Modifier.width(360.dp).height(320.dp), state = list) {
                     items(rows.size, key = { rows[it].key(messages) }) {

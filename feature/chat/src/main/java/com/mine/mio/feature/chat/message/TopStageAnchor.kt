@@ -101,11 +101,14 @@ internal class TopStageAnchor {
     // 布局期同帧按当前末行身份解析精确最小高：
     // - 末行是锚点本人（首发首帧 / 点击重试旧回复被切走的一瞬）：当帧直接给整屏 neededHeight，不沿用旧回复的矮高度 ⇒ 锚点一像素不下掉；
     // - 末行是锚点下方的新回复（重试首包到达入列的一瞬）：当帧直接扣除已缓存的 otherHeight，零过冲零回弹。
-    internal fun minHeightForLastRow(lastRowMessageId: String?): Int {
+    internal fun minHeightForLastRow(
+        lastRowMessageId: String?,
+        isAnchorRow: Boolean = (lastRowMessageId != null && lastRowMessageId == messageId),
+    ): Int {
         if (!isActive) return 0
         if (lastRowMessageId == null) return lastRowMinHeightPx
         val neededHeight = (cachedStageHeightPx + anchorOffsetPx).coerceAtLeast(0)
-        if (lastRowMessageId == messageId) {
+        if (isAnchorRow) {
             lastRowIsAnchor = true
             return if (neededHeight > 0) neededHeight else lastRowMinHeightPx
         }
@@ -156,11 +159,13 @@ internal class TopStageAnchor {
     }
 
     // 当前是否仍处于舞台未满屏保护期（用于阻止流式首块 placeAtTail 或键盘瞬态过冲提前抢跳）。
+    // 注意：当 lastRowMinHeightPx == 0 时，前置积木行已自行撑满甚至超出整屏舞台，此时任何正向 overhang 均为真实溢出。
     fun holdsTailInStage(layout: LazyListLayoutInfo, baseBottomPaddingPx: Float): Boolean {
         if (programmaticScrolling) return true
         if (!pinned) return false
-        if (lastRowNaturalHeightPx >= 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx) return true
         val overhang = layout.lastItemOverhangPx(baseBottomPaddingPx) ?: return true
+        if (!overhang.isFinite()) return false
+        if (lastRowMinHeightPx > 0 && lastRowNaturalHeightPx >= 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx) return true
         return overhang <= 0.5f
     }
 
@@ -208,6 +213,8 @@ internal class TopStageAnchor {
             val otherHeight: Int? = when {
                 anchorItem != null && lastItem != null -> (lastItem.offset - anchorItem.offset).coerceAtLeast(0)
                 anchorItem != null && lastRowIndex == anchorRowIndex + 1 -> anchorItem.size.coerceAtLeast(0)
+                anchorItem != null && lastRowIndex > items.last().index ->
+                    (layout.viewportEndOffset - anchorItem.offset).coerceAtLeast(neededHeight)
                 else -> cachedOtherHeightPx
             }
             if (otherHeight != null) {
@@ -220,16 +227,18 @@ internal class TopStageAnchor {
 
         // 键盘弹出导致 minHeight 本帧刚收缩，等末行用新 minHeight 重测一帧后再判溢出，避免把空白当成溢出。
         if (lastRowMinHeightPx < prevMinHeight &&
+            lastRowMinHeightPx > 0 &&
             lastRowNaturalHeightPx >= 0 && lastRowNaturalHeightPx <= lastRowMinHeightPx
         ) {
             return null
         }
 
         val overhang = layout.lastItemOverhangPx(baseBottomPaddingPx)
-        val genuinelyOverflowed = anchorItem == null || (
-            overhang != null && overhang > 0.5f &&
-                (lastRowNaturalHeightPx < 0 || lastRowNaturalHeightPx > lastRowMinHeightPx)
-            )
+        val genuinelyOverflowed = anchorItem == null ||
+            (overhang != null && !overhang.isFinite()) || (
+                overhang != null && overhang > 0.5f &&
+                    (lastRowMinHeightPx <= 0 || lastRowNaturalHeightPx < 0 || lastRowNaturalHeightPx > lastRowMinHeightPx)
+                )
         // 回复已撑破一屏（或锚点已滚出视口上方）：释放自动保顶交棒给 FollowState，但保留 lastRowMinHeightPx 防折回塌底。
         if (genuinelyOverflowed) {
             pinned = false
@@ -245,12 +254,17 @@ internal class TopStageAnchor {
 }
 
 // 挂在最后一条消息外层：仅在置顶舞台激活时挂 layout 级最小高度约束，非置顶态零额外布局节点开销。
-internal fun Modifier.topStageMinHeight(anchor: TopStageAnchor?, messageId: String? = null): Modifier {
+internal fun Modifier.topStageMinHeight(
+    anchor: TopStageAnchor?,
+    messageId: String? = null,
+    isAnchorRow: Boolean? = null,
+): Modifier {
     if (anchor == null || !anchor.isActive) return this
     return layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         anchor.lastRowNaturalHeightPx = placeable.height
-        val minHeight = anchor.minHeightForLastRow(messageId)
+        val resolvedAnchor = isAnchorRow ?: (messageId != null && messageId == anchor.messageId)
+        val minHeight = anchor.minHeightForLastRow(messageId, resolvedAnchor)
         val height = maxOf(placeable.height, minHeight).coerceIn(constraints.minHeight, constraints.maxHeight)
         layout(placeable.width, height) { placeable.place(0, 0) }
     }

@@ -240,7 +240,6 @@ private fun CanvasTableLayout(
     val resolver = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
     val cacheable = LocalCacheableContent.current
-    val availableWidthHintPx = LocalAvailableContentWidthPx.current
     val uriHandler = LocalUriHandler.current
     val cullObserver = LocalTableCullObserver.current
     val coroutineScope = rememberCoroutineScope()
@@ -250,15 +249,7 @@ private fun CanvasTableLayout(
         TableCanvasHolder(if (model.hasInlineMath) mutableFloatStateOf(Float.NaN) else null)
     }
     val readyRevision = remember(blockId) { mutableIntStateOf(0) }
-    val initialOverlay = if (model.hasInlineMath && availableWidthHintPx > 0) {
-        remember(blockId, model, paragraph, availableWidthHintPx, density, resolver, direction, cacheable) {
-            val env = buildTableEnvironment(paragraph, availableWidthHintPx, density, resolver, direction)
-            TablePreparation.get(model, env, promoteToMain = cacheable)
-        }
-    } else {
-        null
-    }
-    val mathOverlayGeometry = remember(blockId) { mutableStateOf(initialOverlay) }
+    val mathOverlayGeometry = remember(blockId) { mutableStateOf<TableGeometry?>(null) }
     val prepController = remember(blockId) { TableAsyncPrepController() }
     DisposableEffect(prepController) { onDispose { prepController.cancel() } }
 
@@ -327,7 +318,7 @@ private fun CanvasTableLayout(
     ) { measurables, constraints ->
         // 仅订阅异步准备完成版本号（组合体不读，零滚动/完成期多余重组）。
         readyRevision.intValue
-        val viewportWidthPx = constraints.minWidth.takeIf { it > 0 } ?: availableWidthHintPx
+        val viewportWidthPx = constraints.minWidth.takeIf { it > 0 } ?: 0
         if (viewportWidthPx <= 0) {
             val estHeight = constraints.constrainHeight(estimateTableModelHeightPx(model, 0, this))
             val estWidth = constraints.constrainWidth(0)

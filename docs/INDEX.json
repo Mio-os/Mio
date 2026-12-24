@@ -431,7 +431,7 @@
         "client/datastore/src/main/java/com/mine/mio/core/model/SurfacePackRecipe.kt",
         "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceOpticalMath.kt",
         "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceModifier.kt",
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt",
+        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/GlassSurface.kt",
         "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt"
       ]
     },

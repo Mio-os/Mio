@@ -1,9 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
-import com.mine.mio.core.contentui.render.LocalContentViewport
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.respectMessageSurface
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +12,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,10 +25,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.GlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.ViewportClampedGlassSurface
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.task.CompressionBudget
@@ -57,11 +54,8 @@ internal fun rememberSummaryExpanded(
     fallback: () -> Boolean,
 ): Boolean {
     val expansionState = LocalSummaryExpansionState.current
-    // SnapshotStateMap 共享单一 StateRecord：通过 derivedStateOf 截断无关 key 写入，避免切换一张摘要卡引发同屏全部摘要卡重组。
-    val expanded by remember(expansionState, summaryKey) {
-        derivedStateOf { expansionState?.isExpanded(summaryKey) ?: fallback() }
-    }
-    return expanded
+    // 每个 summaryKey 拥有独立 MutableState<Boolean>：单卡切换零兄弟卡状态重算与重组。
+    return expansionState?.stateFor(summaryKey)?.value ?: fallback()
 }
 
 // 上下文压缩摘要卡：默认收起只露标题行、点开看全文；支持通过专用 unfoldSummary 恢复原文（严禁走普通 delete）。
@@ -84,21 +78,17 @@ internal fun SummaryBlock(
     val haze = config.hazeState
     val summaryShape = LocalMioStyleKit.current.shapes.shapeFor(SummaryCardCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Summary, haze).respectMessageSurface()
-    val viewport = LocalContentViewport.current
-    val viewportBounds = remember(viewport) { viewport?.let { vp -> { vp.boundsInWindow() } } }
-    // 摘要卡展开后可渲染任意高度多段 Markdown 正文，必须沿用 ViewportClampedGlassSurface 保持视口切片与前景 RenderNode 隔离。
-    ViewportClampedGlassSurface(
+    GlassSurface(
         style = style,
         shape = summaryShape,
         hazeState = haze,
-        viewportBounds = viewportBounds,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        isolateBackdropLayer = true,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = SummaryHorizontalPadding, vertical = SummaryVerticalPadding)
-                .animateContentSize(),
+                .padding(horizontal = SummaryHorizontalPadding, vertical = SummaryVerticalPadding),
         ) {
             InlineNonBodyContent {
                 SummaryHeaderRow(
@@ -171,8 +161,9 @@ private fun SummaryHeaderRow(
                     .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
             )
         }
+        val estimatedTokens = remember(part.content) { CompressionBudget.estimateTokens(part.content) }
         Text(
-            text = stringResource(R.string.chat_summary_tokens, CompressionBudget.estimateTokens(part.content)),
+            text = stringResource(R.string.chat_summary_tokens, estimatedTokens),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.textColors.secondary,
         )

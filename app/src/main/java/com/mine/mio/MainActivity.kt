@@ -3,10 +3,12 @@ package com.mine.mio
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +42,8 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.feature.chat.ChatSessionNavigator
+import com.mine.mio.feature.chat.bench.CHAT_BENCH_EXTRA_MODE
+import com.mine.mio.feature.chat.bench.ChatBenchHost
 import com.mine.mio.feature.logcat.CrashFallbackScreen
 import com.mine.mio.feature.logcat.CrashReportStore
 import com.mine.mio.feature.pets.inapp.InAppPetHost
@@ -61,6 +65,7 @@ class MainActivity : ComponentActivity() {
     private val coldStartReadyState = mutableStateOf(false)
     private val fullyDrawnReported = AtomicBoolean(false)
     private var frameMetricsProbe: WindowFrameMetricsProbe? = null
+    private var appliedRefreshDisplayId: Int = Display.INVALID_DISPLAY
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // 启动屏交接（必须先于 super.onCreate）：保持启动屏直到首内容帧就绪（硬上限 600ms 防阻塞），
@@ -84,7 +89,8 @@ class MainActivity : ComponentActivity() {
         val crashStore: CrashReportStore = koin.get(CrashReportStore::class)
         // 上次会话崩溃收场 → 本次启动进崩溃兜底页；清标记 recreate 后回正常导航
         val showCrashFallback = crashStore.hasCrashMarker()
-        if (showCrashFallback) {
+        val benchMode = resolveBenchMode(intent)
+        if (showCrashFallback || benchMode != null) {
             coldStartReady.set(true)
             coldStartReadyState.value = true
         }
@@ -161,7 +167,9 @@ class MainActivity : ComponentActivity() {
                     // 提示条全局单宿主（详见 AppSnackbarRoot）；形态浮层宿主已下沉至页面级 NavEntry（NavForegroundDecorator）
                     AppSnackbarRoot {
                         SelectionRepairEffect()   // 选中助手悬空自愈（库被清/助手重建后配置各面全空）
-                        if (showCrashFallback) {
+                        if (benchMode != null) {
+                            ChatBenchHost(mode = benchMode)
+                        } else if (showCrashFallback) {
                             CrashFallbackScreen(
                                 onEnterApp = {
                                     crashStore.clearCrashMarker()
@@ -213,9 +221,9 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * 仅在不支持 Android 15+ ARR（API < 35，或 API 36+ `hasArrSupport() == false`）的设备/ROM 上
-     * 请求当前物理分辨率下的最高刷新率模式，防止 ColorOS/HyperOS/OriginOS 存量机型被锁死 60Hz/90Hz；
-     * 支持 ARR 的设备交由系统与 Compose `preferredFrameRate` 动态调频省电。
+     * 仅在明确确认硬件不支持 ARR（API < 36，或 API 36+ `hasArrSupport() == false`）的面板上，
+     * 请求窗口偏好高刷率 `preferredRefreshRate`（遵守 Android 官方 Frame Rate Guide，避免强锁
+     * `preferredDisplayModeId` 引起模式切换掉帧与 LTPO 功耗回退），并按 displayId 去重减少 Binder IPC。
      */
     private fun applyPreferredHighRefreshDisplayModeIfNeeded() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
@@ -225,27 +233,38 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             windowManager.defaultDisplay
         } ?: return
-        val platformArrActive = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA -> activeDisplay.hasArrSupport()
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM -> true
-            else -> false
-        }
+        val platformArrActive =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && activeDisplay.hasArrSupport()
         if (platformArrActive) return
+        val displayId = activeDisplay.displayId
+        if (appliedRefreshDisplayId == displayId && window.attributes.preferredRefreshRate > HIGH_REFRESH_THRESHOLD_HZ) {
+            return
+        }
         val currentMode = activeDisplay.mode ?: return
-        val bestMode = activeDisplay.supportedModes
+        val bestRate = activeDisplay.supportedModes
+            .asSequence()
             .filter {
                 it.physicalWidth == currentMode.physicalWidth &&
                     it.physicalHeight == currentMode.physicalHeight
             }
-            .maxByOrNull { it.refreshRate }
+            .maxOfOrNull { it.refreshRate }
             ?: return
-        if (bestMode.refreshRate > HIGH_REFRESH_THRESHOLD_HZ &&
-            window.attributes.preferredDisplayModeId != bestMode.modeId
+        appliedRefreshDisplayId = displayId
+        if (bestRate > HIGH_REFRESH_THRESHOLD_HZ &&
+            window.attributes.preferredRefreshRate != bestRate
         ) {
             window.attributes = window.attributes.apply {
-                preferredDisplayModeId = bestMode.modeId
+                preferredRefreshRate = bestRate
             }
         }
+    }
+
+    private fun resolveBenchMode(intent: Intent?): String? {
+        val eligible = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && applicationInfo.isProfileable) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && applicationInfo.isProfileableByShell)
+        if (!eligible) return null
+        return intent?.getStringExtra(CHAT_BENCH_EXTRA_MODE)?.takeIf { it.isNotBlank() }
     }
 
     override fun onUserLeaveHint() {

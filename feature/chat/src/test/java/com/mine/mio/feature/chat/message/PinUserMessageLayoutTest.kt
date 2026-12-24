@@ -91,7 +91,6 @@ class PinUserMessageLayoutTest {
             }
             val touch = remember { ListTouchFlag() }
             val scroll = remember(listState, follow) { MessageScrollController(listState, follow, touch) }
-            val positions = remember { BodyReadPositions() }
             h.list = listState
             h.scroll = scroll
             val messages = h.messages
@@ -108,7 +107,6 @@ class PinUserMessageLayoutTest {
                     bottomPaddingPx = with(density) { h.baseBottomDp.toPx() },
                     sentMessageId = h.sentMessageId,
                     hasNewer = false,
-                    positions = positions,
                     messages = messages,
                     rows = rows,
                     autoScroll = h.autoScroll,

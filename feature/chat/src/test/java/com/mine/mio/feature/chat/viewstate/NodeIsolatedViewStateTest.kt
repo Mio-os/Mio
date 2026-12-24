@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.viewstate
 
-import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,15 +74,5 @@ class NodeIsolatedViewStateTest {
         } finally {
             scope.cancel()
         }
-    }
-
-    @Test
-    fun scaffoldCachesClearResetsMapsAndInvokesOnClear() {
-        var cleared = false
-        val caches = ChatScaffoldCaches(maxEntries = 4, onClear = { cleared = true })
-        caches.clear()
-        assertEquals(0, caches.contentCache.size)
-        assertEquals(0, caches.historyCache.size)
-        assertEquals(true, cleared)
     }
 }

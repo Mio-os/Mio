@@ -23,7 +23,6 @@ import com.mine.mio.feature.chat.A2uiActionBus
 import com.mine.mio.feature.chat.ChatRuntimeDeps
 import com.mine.mio.feature.chat.ChatUiState
 import com.mine.mio.feature.chat.LocalChatRuntimeDeps
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.parts.A2uiCardHost
@@ -87,7 +86,6 @@ class A2uiAndReplyImageColdStartLayoutTest {
         )
 
         val finalMarkdown = FinalMarkdownCache(FinalMarkdownDiskStore(files.newFolder("markdown")))
-        val cache = LruMap<String, CachedContent>(2)
         var state by mutableStateOf(ChatUiState(sessionId = "cold-a2ui", coldSessionRestore = true, sessionLoading = true))
         val loadingText = appContext.getString(R.string.chat_a2ui_loading)
 
@@ -106,7 +104,6 @@ class A2uiAndReplyImageColdStartLayoutTest {
             LaunchedEffect(state) {
                 val sid = state.sessionId
                 val cached = CachedContent(state.messages, state.versions, state.liveReplyId)
-                cache[sid.orEmpty()] = cached
                 pipeline.submit(
                     PresentationRequest(
                         sessionId = sid,
@@ -129,7 +126,6 @@ class A2uiAndReplyImageColdStartLayoutTest {
                 ) {
                     ChatSessionSwitcher(
                         uiState = state,
-                        contentCache = cache,
                         preparedPages = pages,
                         displayConfig = MessageDisplayConfig(markdownEnabled = true, avatarSurge = false),
                         savedScroll = null,

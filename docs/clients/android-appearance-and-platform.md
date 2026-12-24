@@ -8,7 +8,7 @@
 
 ## 一、设计系统与 3 模玻璃 GPU 管线（`client/designsystem` + `client/mediaview`）
 
-相关源码：[StaticBlurredBackdrop.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StaticBlurredBackdrop.kt) · [ViewportClampedGlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/ViewportClampedGlassSurface.kt) · [MotionPhotoReader.kt](../../client/mediaview/src/main/java/com/mine/mio/core/mediaview/MotionPhotoReader.kt)
+相关源码：[StaticBlurredBackdrop.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StaticBlurredBackdrop.kt) · [GlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/GlassSurface.kt) · [MotionPhotoReader.kt](../../client/mediaview/src/main/java/com/mine/mio/core/mediaview/MotionPhotoReader.kt)
 
 ### 1.1 三层正交外观架构与 4 通道光学底座
 
@@ -16,8 +16,8 @@
   - `MioStyleKit`：内置 `Classic`、`Floating`、`Neumorphism`、`LiquidGlass` 4 套预设，定义 14 个 `SurfaceSlot` 拓扑（含 `Pill`）、`GroupCardVariant` 三态分组、`CornerCurve` 超椭圆曲率，以及 `shapes` / `spacing` / `icons` / `controls` / `borders` 五组 `@Immutable` 几何槽位，经 `LocalMioStyleKit` / `MaterialTheme.mio*` 派发并由 `./gradlew dimensGate` 静态校验（详见 [stylekit-dimension-slots.md](stylekit-dimension-slots.md) 与 [optical-surface-and-stylekits.md](optical-surface-and-stylekits.md)）；
   - `SurfacePackRecipe`：内置 5 种表面基底配方（含 `Monolith` 一体压模与 `LiquidGlass` 无色光学水晶）；
   - 色彩与图标：内置 `Claude`、`Holst`、`Indigo`、`Inkstone`、`PineInk` 5 套主题色预设及 96 个自定义 `ImageVector`（`AppIcons`）。
-- **4 通道统一渲染与静态玻璃下沉**：`SurfaceModifier.kt` 基于 Compose BOM `2026.11.01` 原生 `dropShadow`、`innerShadow` 与 135° `Brush.linearGradient` 斜面描边封装共享原语，`@Composable Modifier.surface` 直接消费 `LocalStaticBlurredBackdrop`（静态背景零实时 `hazeBlur`），并与 `ViewportClampedGlassSurface` 共同执行基于 `SurfaceStyle.opticalProfile()` 的双 `RenderNode` 内容层隔离。
-- **动态高刷解锁与背景限帧**：`MainActivity` 在窗口附着/恢复时自动枚举与当前物理分辨率匹配的最高刷新率 `Display.Mode` 并写入 `preferredDisplayModeId`；`MessageListBody` 显式投票同分辨率峰值帧率 `preferredFrameRate(peakFrameRate)`；`MeshGradientBackground` 响应 `LocalReducedMotion` 与 `LocalNavForeground`（非前台或减动效时冻结，活跃态采用组合期预构建单位 `RadialGradientShader` + 矩阵平移缩放并声明低帧率偏好）。
+- **4 通道统一渲染与静态玻璃下沉**：`SurfaceModifier.kt` 基于 Compose BOM `2026.11.01` 原生 `dropShadow`、`innerShadow`（含 `openTop`/`openBottom` 开口拼缝裁剪）与 135° `Brush.linearGradient` 斜面描边封装共享原语；`@Composable Modifier.surface` 与 [GlassSurface.kt](../../client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/GlassSurface.kt) 统一消费 `LocalStaticBlurredBackdrop`（静态背景零实时 `hazeBlur`）。
+- **动态高刷解锁、ARR 帧率投票与内存分级**：`MainActivity` 仅在 Android 16+ 且硬件确认 `hasArrSupport()` 时交由 ARR 接管，非 ARR 面板改用标准 `preferredRefreshRate`（按 `displayId` 去重）避免破坏刷新率自适应；`MessageListBody` 将 `preferredFrameRate` 挂在真实占满视口的主容器上按 `generating` 切换 `High`/`Default`；`MioApp.onTrimMemory` 对齐 Android 14+ 契约在 `TRIM_MEMORY_BACKGROUND (40+)` 同步触发 Rust 激进内存裁剪与重型渲染池清理；`MeshGradientBackground` 响应 `LocalReducedMotion` 与 `LocalNavForeground`。
 - **导航前景门控与防双弹栈**：`NavForegroundDecorator` 为每个路由注入 `LocalNavForeground` 并提供 `MutableList<NavKey>.popIfTop(key)`，全量路由返回回调、顶栏返回钮、`AppPopover`、全屏弹窗（`MioAlertDialog` / `MioModalBottomSheet` / `FocuslessScrimDialog` / `CodeViewerScreen` / 媒体预览）与 `BrowserPane` 均受 `LocalNavForeground` 门控；`feature/*` 中禁止使用裸 `DropdownMenu`，远端节点在 `HostDirectoryBrowserPanel` 中不触发本地 Android 权限页。
 
 ### 1.2 3 模玻璃 GPU 渲染分级
@@ -25,7 +25,7 @@
 按当前背景材质将玻璃表面分流至 3 条渲染路径，避免长列表滚动掉帧：
 
 - **`PassthroughTint`（约 0.01ms GPU）**：纯色或静态 Mesh 渐变背景直接叠加半透明着色，不做离屏模糊。
-- **`PreBlurredImage`（约 0.05ms GPU）**：静态壁纸在离屏按 1/4 分辨率执行 3 趟可分离盒式模糊，一次性烘焙为缓存位图，绘制期仅做单次 `blit` 裁切采样；`ViewportClampedGlassSurface` 配合 `256px / 128px / 64px` 尺寸量化与滞回避免滚动重分配纹理。
+- **`PreBlurredImage`（约 0.05ms GPU）**：静态壁纸在离屏按 1/4 分辨率执行 3 趟可分离盒式模糊，一次性烘焙为缓存位图，绘制期通过亚像素浮点平移 `clipRect + translate + drawImage(FilterQuality.Low)` 连续采样（彻底消除 4px 跳变）；`GlassSurface` 为 32dp 头像/流程胶囊提供单 `Box` 零多余图层路径，为聊天气泡提供独立背景 `graphicsLayer` 隔离避免 120Hz 滚动重录正文 DisplayList。
 - **`Dynamic`**：仅当背景为正在播放的实况照片（`MotionPhotoBackground` + `MotionPhotoTextureView`，由 `MotionPhotoReader` 解析 XMP 尾部视频轨）时启用实时 Haze 动态模糊。
 - **嵌套玻璃降级**：通过 `LocalInsideGlassSurface` CompositionLocal 检测嵌套层级，已处于玻璃气泡内部的子卡片自动降级为 `0.48f` 半透明实色，避免双重模糊叠加与额外显存开销。
 

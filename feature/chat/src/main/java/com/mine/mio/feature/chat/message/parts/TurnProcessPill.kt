@@ -40,7 +40,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.CompactGlassSurface
+import com.mine.mio.core.designsystem.theme.style.GlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -150,10 +150,11 @@ internal fun TurnProcessPill(
             ),
         contentAlignment = Alignment.CenterEnd,
     ) {
-        CompactGlassSurface(
+        GlassSurface(
             style = pillStyle,
             shape = CircleShape,
             hazeState = resolvedHaze,
+            isolateBackdropLayer = false,
         ) {
             Row(
                 modifier = Modifier

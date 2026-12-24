@@ -91,8 +91,10 @@ internal class ChatGenerationHost(
         hasUnpreparedContent = a2uiPreheater?.let { it::needsPreheat },
         preheatContent = a2uiPreheater?.let { it::preheat },
     )
-    internal val scaffoldCaches = com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches(
-        onClear = presentationPipeline::clear,
+    internal val historyCache = LruMap<String, com.mine.mio.core.domain.session.HistoryPage>(
+        maxEntries = 12,
+        maxWeightBytes = 4L * 1024 * 1024,
+        weigh = { _, value -> com.mine.mio.feature.chat.pipeline.estimateHistoryPageBytes(value) },
     )
     private val _uiState = MutableStateFlow(
         ChatUiState(
@@ -135,7 +137,10 @@ internal class ChatGenerationHost(
         store, selection, assistantRepo, sessionRepo, messageRepo, greetings, savedScrolls, skinSnapshots,
         finalMarkdown, scope, sendCommands,
         sessionDrafts = draftStore,
-        scaffoldCaches = scaffoldCaches,
+        onClearPresentationCaches = {
+            historyCache.clear()
+            presentationPipeline.clear()
+        },
     )
 
     internal val regenerator = ChatRegenerator(
@@ -174,7 +179,9 @@ internal class ChatGenerationHost(
     private val memoryTrimmer: (Int) -> Unit = { level ->
         val activeKey = _uiState.value.sessionId.orEmpty()
         presentationPipeline.onTrimMemory(level, activeKey)
-        scaffoldCaches.onTrimMemory(level, activeKey)
+        if (level >= com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_BACKGROUND) {
+            historyCache.clear()
+        }
         sessions.onTrimMemory(level)
     }
 

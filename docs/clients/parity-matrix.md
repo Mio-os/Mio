@@ -36,10 +36,10 @@
 
 | 能力域 | Android 实现 | Desktop / Web 实现 | 状态分类 |
 |---|---|---|---|
-| **主聊天列表方向与列表项契约** | 正向列表 + 单消息单列表项（按 Turn 聚合单头像与事件分流）+ 用户气泡底边贴顶阶段锚定（`TopStageAnchor`）+ `ViewportClampedGlassSurface` 视口钳制 | 同向正向列表（移植 Android `FollowState` 28px/12px 滞回 + `TopStageAnchor` + `use-stick-to-bottom` + `turnGrouping.ts` 历史前缀零重读） | 已对齐 |
+| **主聊天列表方向与列表项契约** | 正向列表 + 极简拍平 TG 积木行（独立回合头、严格按过程块拆分的堆叠积木气泡、历史长文无缝 `openTop`/`openBottom` 切片、独立底栏）+ `TopStageAnchor` + 统一 `GlassSurface` | 同向正向列表（移植 Android `FollowState` 28px/12px 滞回 + `TopStageAnchor` + `use-stick-to-bottom` + `turnGrouping.ts` 历史前缀零重读） | 平台差异（移动端拍平切片 vs 桌面端整消息） |
 | **思考/工具/钩子与多气泡回合呈现** | 回合顶栏右侧胶囊 `TurnProcessPill` + 两档底抽屉 `ProcessExecutionSheet`（50%→95%，折入 `GOAL`/`SAME_RUN` 回执）+ 同回合多段正文气泡 `CardGroup` 圆角融合 + 底部 `DeliverableBar` + `Summary` 免气泡壳 | 气泡内无框透明折叠时间线 `ProcessFoldRow.tsx` + 独立圆角 `MessageBubble.tsx` + `EventTriggerCard.tsx`（无底抽屉，无多气泡 `CardGroup` 融合） | 平台差异（大屏内联展开 vs 移动端省空间底抽屉） |
 | **工具 10 态与流式入参** | 全部 10 态 + 实时字节计数 + 流中即展开 | 全部 10 态 + 实时字节计数 + 流中即展开 | 已对齐 |
-| **Markdown / 代码 / 数学渲染** | `client/contentui` AST 4 路径编译器 + `.mdpack` v5 二进制缓存 + `SettledProse` / `VirtualizedMarkdownColumn` | `isPlainProseText` 快路径 + `streamdown ^2.8.2` + `mioSlimShikiPlugin`（48 语言 / 2 主题）+ KaTeX | 平台差异（原生 Compose vs Web DOM） |
+| **Markdown / 代码 / 数学渲染** | `client/contentui` AST 4 路径编译器 + `.mdpack` v5 二进制缓存 + `SettledProse` 原生 `LazyColumn` 段级拍平 | `isPlainProseText` 快路径 + `streamdown ^2.8.2` + `mioSlimShikiPlugin`（48 语言 / 2 主题）+ KaTeX | 平台差异（原生 Compose vs Web DOM） |
 | **流式出字平滑** | `AdaptiveDeltaDepot`（16ms/50ms EMA 速率追赶 + 滚动暂停无损缓冲） | React 批处理 + `PartPatch` 差量应用 | 平台差异 |
 | **A2UI 交互卡片** | 原生 Jetpack `androidx.a2ui.compose` v0.9 + `A2uiCardHostRegistry(32)` + ordinal 身份 | `@a2ui/react` 同时支持 v0.9 与 v1.0 + 解析前限流（256 KiB / 深度 32 / 4096 节点） | 半对齐（Android 暂仅支持 v0.9） |
 | **MCP Apps 沙盒** | `McpAppDialog` 双虚拟源隔离 WebView（`HOST_DOMAIN` + `GUEST_DOMAIN`） | `McpAppCard` `<iframe sandbox="allow-scripts" srcDoc>`（禁用 `allow-same-origin`） | 已对齐 |

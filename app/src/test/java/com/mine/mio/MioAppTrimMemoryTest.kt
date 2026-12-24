@@ -30,7 +30,8 @@ class MioAppTrimMemoryTest {
         assertFalse(crit.releaseIdleAiBrowser)
         assertEquals(true, crit.rustAggressive)
 
-        // 关键修复 3：切到其他软件 / 上滑多任务（UI_HIDDEN 20 / BACKGROUND 40）仅清图片缓存 + Rust 轻度缩容，绝不误杀浏览器
+        // 关键修复 3：短时切出（UI_HIDDEN 20）清图片缓存 + Rust 轻度缩容；
+        // 进入后台 LRU（BACKGROUND 40，Android 14+ 最高常规档位）升级为 Rust 激进缩容，且均不误杀用户浏览器。
         val hidden = MioApp.decideTrimMemoryAction(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
         assertTrue(hidden.clearUiCaches)
         assertFalse(hidden.releaseIdleAiBrowser)
@@ -39,7 +40,7 @@ class MioAppTrimMemoryTest {
         val bg = MioApp.decideTrimMemoryAction(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
         assertTrue(bg.clearUiCaches)
         assertFalse(bg.releaseIdleAiBrowser)
-        assertEquals(false, bg.rustAggressive)
+        assertEquals(true, bg.rustAggressive)
 
         // 关键修复 4：中度后台回收（60）仍不误杀浏览器，仅在极端 OOM 临界（COMPLETE 80）才尝试回收无交互 AI 遗留页
         val bgMod = MioApp.decideTrimMemoryAction(ComponentCallbacks2.TRIM_MEMORY_MODERATE)

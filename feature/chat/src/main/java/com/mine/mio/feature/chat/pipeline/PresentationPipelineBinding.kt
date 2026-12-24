@@ -57,15 +57,28 @@ private fun ChatUiState.toPresentationSlice(): PresentationUiSlice = Presentatio
     newerCount = newerCount,
 )
 
+private data class PresentationShellSlice(
+    val latexEnabled: Boolean,
+    val markdownEnabled: Boolean,
+    val displaySkin: DisplaySkinHandle,
+    val skinReady: Boolean,
+)
+
+private fun ChatScreenShellState.toPresentationShellSlice(): PresentationShellSlice = PresentationShellSlice(
+    latexEnabled = displayConfigBase.latexEnabled,
+    markdownEnabled = displayConfigBase.markdownEnabled,
+    displaySkin = displaySkin,
+    skinReady = skinReady,
+)
+
 /**
- * 纯 Kotlin 协程驱动桥：订阅 `uiState（剥离草稿/附件）+ shellState` 主动刷新 `contentCache`、`FinalMarkdownCache.show/hide`
- * 与 `ChatPresentationPipeline.submit(...)`；彻底告别 `@Composable` 组合期同步拿锁 `submit()` 引发的二次重组。
+ * 纯 Kotlin 协程驱动桥：订阅 `uiState（剥离草稿/附件）+ shellState（仅投影渲染相关 4 字段）`，
+ * 直接驱动 `FinalMarkdownCache.show/hide` 与 `ChatPresentationPipeline.submit(...)`（零重复中间 LRU 副本）。
  */
 internal fun bindPresentationPipeline(
     scope: CoroutineScope,
     pipeline: ChatPresentationPipeline,
     finalMarkdown: FinalMarkdownCache,
-    scaffoldCaches: ChatScaffoldCaches,
     savedScrolls: SavedScrollStore,
     uiState: StateFlow<ChatUiState>,
     shellState: StateFlow<ChatScreenShellState>,
@@ -87,29 +100,16 @@ internal fun bindPresentationPipeline(
         if (nextSid != null && nextInputs != null) finalMarkdown.show(nextSid, nextInputs)
     }
 
-    fun submitSnapshot(ui: PresentationUiSlice, shell: ChatScreenShellState) {
+    fun submitSnapshot(ui: PresentationUiSlice, shell: PresentationShellSlice) {
         val sid = ui.sessionId
-        val key = sid.orEmpty()
-        val prev = scaffoldCaches.contentCache[key]
-        val content = if (
-            prev != null &&
-            prev.messages === ui.messages &&
-            prev.versions === ui.versions &&
-            prev.liveReplyId == ui.liveReplyId
-        ) {
-            prev
-        } else {
-            CachedContent(ui.messages, ui.versions, ui.liveReplyId).also {
-                scaffoldCaches.putContent(key, it)
-            }
-        }
+        val content = CachedContent(ui.messages, ui.versions, ui.liveReplyId)
         val inputs = MarkdownDisplayInputs(
-            latex = shell.displayConfigBase.latexEnabled,
+            latex = shell.latexEnabled,
             skin = shell.displaySkin,
             macro = macroEvaluator,
-            markdown = shell.displayConfigBase.markdownEnabled,
+            markdown = shell.markdownEnabled,
         )
-        syncShown(sid, inputs, shell.displayConfigBase.markdownEnabled)
+        syncShown(sid, inputs, shell.markdownEnabled)
         pipeline.submit(
             PresentationRequest(
                 sessionId = sid,
@@ -126,13 +126,14 @@ internal fun bindPresentationPipeline(
     }
 
     // 首帧同步预填，确保冷启动与切页重入第 0 帧即命中 preparedPages，零空白闪烁。
-    submitSnapshot(uiState.value.toPresentationSlice(), shellState.value)
+    submitSnapshot(uiState.value.toPresentationSlice(), shellState.value.toPresentationShellSlice())
 
     scope.launch(dispatcher) {
         try {
             val relevantUi = uiState.map(ChatUiState::toPresentationSlice).distinctUntilChanged()
+            val relevantShell = shellState.map(ChatScreenShellState::toPresentationShellSlice).distinctUntilChanged()
             // 同步监听 pipeline.clearRevision：Rust 回环就绪/切节点清场后即便 uiState 与 shellState 结构相等，也必重投当前页防骨架永驻。
-            combine(relevantUi, shellState, pipeline.clearRevision) { ui, shell, _ -> ui to shell }
+            combine(relevantUi, relevantShell, pipeline.clearRevision) { ui, shell, _ -> ui to shell }
                 .collect { (ui, shell) -> submitSnapshot(ui, shell) }
         } finally {
             val prevSid = shownSessionId

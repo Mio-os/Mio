@@ -30,7 +30,6 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.ReceiptPlacement
 import com.mine.mio.core.model.TokenUsage
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
@@ -240,7 +239,6 @@ class ChatTurnPresentationAndFusedBubbleTest {
                                 sessionId = "s_turn",
                                 generating = false,
                                 preparedPagesFlow = pages,
-                                contentCache = remember { LruMap(4) },
                                 displayConfig = config,
                                 onDismiss = { openSheetId = null },
                             )
@@ -380,9 +378,6 @@ class ChatTurnPresentationAndFusedBubbleTest {
         val pages = MutableStateFlow(
             mapOf("s_pure" to PreparedChatContent(pureToolMsgs, emptyMap(), emptyMap(), hasOlder = false, newerCount = 0)),
         )
-        val staleCache = LruMap<String, com.mine.mio.feature.chat.pipeline.CachedContent>(4).apply {
-            put("s_pure", com.mine.mio.feature.chat.pipeline.CachedContent(pureToolMsgs, emptyMap()))
-        }
         var sheetDismissed = false
         var activeSheetId by mutableStateOf<String?>("a_only_tool")
         var deletedId by mutableStateOf<String?>(null)
@@ -403,7 +398,6 @@ class ChatTurnPresentationAndFusedBubbleTest {
                             sessionId = "s_pure",
                             generating = false,
                             preparedPagesFlow = pages,
-                            contentCache = staleCache,
                             displayConfig = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false),
                             onDismiss = {
                                 sheetDismissed = true

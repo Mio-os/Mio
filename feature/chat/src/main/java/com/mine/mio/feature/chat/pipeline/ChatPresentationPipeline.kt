@@ -40,6 +40,7 @@ internal class ChatPresentationPipeline(
 ) {
     private val lock = Any()
     private val slots = LinkedHashMap<String, SessionSlot>(maxSessions + 1, 0.75f, true)
+    private var nextPublishRevision: Long = 1L
     private val _pages = MutableStateFlow<Map<String, PreparedChatContent>>(emptyMap())
     val pages: StateFlow<Map<String, PreparedChatContent>> = _pages.asStateFlow()
     private val _clearRevision = MutableStateFlow(0L)
@@ -58,16 +59,16 @@ internal class ChatPresentationPipeline(
     internal var weightRecomputeCountForTest: Int = 0
         private set
 
-    fun submit(request: PresentationRequest): PreparedChatContent? {
+    fun submit(request: PresentationRequest): PreparedChatContent? = tracePipelineSection("MioChatPipeline") {
         val key = request.sessionId.orEmpty()
         synchronized(lock) {
             val existing = slots[key]
             if (existing != null &&
-                existing.lastRequest == request &&
+                samePresentationRequest(existing.lastRequest, request) &&
                 existing.published != null &&
                 !existing.settledFallback
             ) {
-                return existing.published
+                return@tracePipelineSection existing.published
             }
             val created = existing == null
             val slot = existing ?: SessionSlot(key).also { slots[key] = it }
@@ -89,15 +90,16 @@ internal class ChatPresentationPipeline(
                 slot.settledJob = null
                 val visibleIds = source.mapTo(HashSet(source.size)) { it.id }
                 slot.pruneToVisibleIds(visibleIds)
-                val published = slot.buildPublishedLocked(direct, null, request.inputs)
-                slot.published = published.first
+                val published = stampRevisionLocked(slot.buildPublishedLocked(direct, null, request.inputs).first)
+                slot.published = published
                 refreshSlotWeightLocked(slot)
                 trimSlotsLocked(keepKey = key)
                 publishPagesLocked()
-                return published.first
+                return@tracePipelineSection published
             } else {
                 val live = source.lastOrNull()?.takeIf { it.id == request.content.liveReplyId && request.newerCount == 0 }
-                val settled = if (live == null) source else source.dropLast(1)
+                // 使用 subList 视图替代 dropLast(1)，避免每次流式吐字在主线程拷贝分配 ArrayList(N-1)。
+                val settled = if (live == null) source else source.subList(0, source.size - 1)
                 if (!request.loading) {
                     if (slot.settled == null) {
                         restoreFromMemory(
@@ -108,25 +110,27 @@ internal class ChatPresentationPipeline(
                         )?.let { slot.settled = it }
                     }
                     val sig = SettledSignature(settled, request.content.versions, request.inputs, request.hasOlder, request.newerCount, live != null)
-                    if (sig != slot.lastSettledSignature) {
+                    if (!sameSettledSignature(slot.lastSettledSignature, sig)) {
+                        val settledSnapshot = if (live == null) source else ArrayList(settled)
+                        val committedSig = sig.copy(settled = settledSnapshot)
                         val gen = ++slot.settledGeneration
-                        slot.lastSettledSignature = sig
+                        slot.lastSettledSignature = committedSig
                         slot.settledFallback = false
                         slot.settledJob?.cancel()
                         slot.settledJob = scope.launch {
-                            runSettledWorker(slot, request, settled, live != null, useMarkdownCache, hasSkin, sig, gen)
+                            runSettledWorker(slot, request, settledSnapshot, live != null, useMarkdownCache, hasSkin, committedSig, gen)
                         }
                     }
                 }
                 val page = slot.settled ?: run {
                     if (evicted) publishPagesLocked()
-                    return null
+                    return@tracePipelineSection null
                 }
                 val rawShown = page.withPresentedTail(
                     request.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null,
                 )
                 slot.updateLivePresentedIdsLocked(page, rawShown, request.content, live?.id)
-                return publishOrDeferTailLocked(slot, request, rawShown, live?.id, forcePublish = evicted)
+                return@tracePipelineSection publishOrDeferTailLocked(slot, request, rawShown, live?.id, forcePublish = evicted)
             }
         }
     }
@@ -293,7 +297,7 @@ internal class ChatPresentationPipeline(
             )
             slot.updateLivePresentedIdsLocked(fallback, rawShown, req.content, live?.id)
             val (shown, _) = slot.buildPublishedLocked(rawShown, live?.id, req.inputs)
-            slot.published = shown
+            slot.published = stampRevisionLocked(shown)
             refreshSlotWeightLocked(slot)
             publishPagesLocked()
         }
@@ -313,7 +317,7 @@ internal class ChatPresentationPipeline(
         val deferLivePublish = needsTailWork && liveId != null && previous != null &&
             canDeferLiveTailPublish(previous, shown, liveId)
         if (!deferLivePublish) {
-            slot.published = shown
+            slot.published = stampRevisionLocked(shown)
             refreshSlotWeightLocked(slot)
             publishPagesLocked()
         } else if (forcePublish) {
@@ -349,7 +353,9 @@ internal class ChatPresentationPipeline(
             val rawShown = page.withPresentedTail(
                 req.content, live?.id, slot.livePresentedIds, waitForSentImages = media != null,
             )
-            slot.published = rawShown
+            slot.published = stampRevisionLocked(rawShown)
+            refreshSlotWeightLocked(slot)
+            trimSlotsLocked(keepKey = slot.key)
             publishPagesLocked()
         }
     }
@@ -365,7 +371,9 @@ internal class ChatPresentationPipeline(
             if (pending.isEmpty()) {
                 val (shown, _) = slot.buildPublishedLocked(rawShown, live?.id, req.inputs)
                 if (slot.published != shown) {
-                    slot.published = shown
+                    slot.published = stampRevisionLocked(shown)
+                    refreshSlotWeightLocked(slot)
+                    trimSlotsLocked(keepKey = slot.key)
                     publishPagesLocked()
                 }
             }
@@ -439,13 +447,16 @@ internal class ChatPresentationPipeline(
             val visibleIds = rawShown.messages.mapTo(HashSet(rawShown.messages.size)) { it.id }
             slot.pruneToVisibleIds(visibleIds)
             val (shown, needsMore) = slot.buildPublishedLocked(rawShown, live?.id, req.inputs)
-            slot.published = shown
+            slot.published = stampRevisionLocked(shown)
             refreshSlotWeightLocked(slot)
             trimSlotsLocked(keepKey = slot.key)
             publishPagesLocked()
             if (needsMore) slot.tailChannel.trySend(req)
         }
     }
+
+    private fun stampRevisionLocked(content: PreparedChatContent): PreparedChatContent =
+        content.copy(revision = nextPublishRevision++)
 
     private fun publishPagesLocked() {
         val snapshot = LinkedHashMap<String, PreparedChatContent>(slots.size)
@@ -495,4 +506,58 @@ internal class ChatPresentationPipeline(
         const val DEFAULT_MAX_SESSIONS = 12
         const val DEFAULT_MAX_WEIGHT_BYTES = 16L * 1024 * 1024
     }
+}
+
+private inline fun <T> tracePipelineSection(name: String, block: () -> T): T {
+    val active = try {
+        android.os.Trace.isEnabled()
+    } catch (_: Throwable) {
+        false
+    }
+    if (active) android.os.Trace.beginSection(name)
+    return try {
+        block()
+    } finally {
+        if (active) android.os.Trace.endSection()
+    }
+}
+
+private fun samePresentationRequest(prev: PresentationRequest?, next: PresentationRequest): Boolean {
+    if (prev == null) return false
+    if (prev === next) return true
+    if (prev.sessionId != next.sessionId ||
+        prev.generating != next.generating ||
+        prev.cold != next.cold ||
+        prev.loading != next.loading ||
+        prev.hasOlder != next.hasOlder ||
+        prev.newerCount != next.newerCount ||
+        prev.saved != next.saved ||
+        prev.inputs != next.inputs
+    ) return false
+    val pc = prev.content
+    val nc = next.content
+    if (pc.liveReplyId != nc.liveReplyId) return false
+    if (pc.messages === nc.messages && pc.versions === nc.versions) return true
+    return pc == nc
+}
+
+private fun sameSettledSignature(prev: SettledSignature?, next: SettledSignature): Boolean {
+    if (prev == null) return false
+    if (prev === next) return true
+    if (prev.hasOlder != next.hasOlder ||
+        prev.newerCount != next.newerCount ||
+        prev.hasLive != next.hasLive ||
+        prev.inputs != next.inputs ||
+        prev.settled.size != next.settled.size
+    ) return false
+    if (prev.versions !== next.versions && prev.versions != next.versions) return false
+    val pm = prev.settled
+    val nm = next.settled
+    if (pm === nm) return true
+    for (i in pm.indices) {
+        val a = pm[i]
+        val b = nm[i]
+        if (a !== b && a != b) return false
+    }
+    return true
 }

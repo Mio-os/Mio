@@ -34,7 +34,6 @@ class PresentationPipelineBindingTest {
         try {
             val cache = FinalMarkdownCache(FinalMarkdownDiskStore(tempDir))
             val pipeline = ChatPresentationPipeline(scope = backgroundScope, cache = cache)
-            val scaffoldCaches = ChatScaffoldCaches(onClear = pipeline::clear)
             val savedScrolls = object : SavedScrollStore {
                 override fun get(sessionId: String): SavedScroll? = null
                 override fun set(sessionId: String, value: SavedScroll) = Unit
@@ -47,7 +46,6 @@ class PresentationPipelineBindingTest {
                 scope = backgroundScope,
                 pipeline = pipeline,
                 finalMarkdown = cache,
-                scaffoldCaches = scaffoldCaches,
                 savedScrolls = savedScrolls,
                 uiState = uiState,
                 shellState = shellState,
@@ -60,9 +58,9 @@ class PresentationPipelineBindingTest {
             shellState.value = sampleShellState(tempDir, skinReady = true)
             assertNotNull(pipeline.pages.value[""], "skinReady=true 后应已产出空新聊天成品页")
 
-            // 第二步：onBackendSwitched 触发 resetForBackendSwitch -> scaffoldCaches.clear()，
+            // 第二步：onBackendSwitched 触发 resetForBackendSwitch -> pipeline.clear()，
             // 清场前后 uiState 与 shellState 结构完全相等（均保持新聊天空态，StateFlow 不会重发）
-            scaffoldCaches.clear()
+            pipeline.clear()
             assertNotNull(
                 pipeline.pages.value[""],
                 "清场后即便 uiState/shellState 未变化也必须由 clearRevision 重投当前页，绝不卡死骨架屏",

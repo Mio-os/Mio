@@ -36,7 +36,6 @@ import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.feature.chat.ChatTimelineStore
 import com.mine.mio.feature.chat.ChatUiState
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.viewstate.SavedScroll
@@ -170,7 +169,6 @@ class CloudCompletionTableFlickerReproTest {
             val pipeline = remember(scope, finalMarkdown) {
                 com.mine.mio.feature.chat.pipeline.ChatPresentationPipeline(scope = scope, cache = finalMarkdown)
             }
-            val contentCache = remember { LruMap<String, com.mine.mio.feature.chat.pipeline.CachedContent>(4) }
             val pages by pipeline.pages.collectAsState()
             val config = remember(topStagePin) {
                 MessageDisplayConfig(
@@ -189,7 +187,6 @@ class CloudCompletionTableFlickerReproTest {
             androidx.compose.runtime.LaunchedEffect(state) {
                 val sid = state.sessionId
                 val cached = com.mine.mio.feature.chat.pipeline.CachedContent(state.messages, state.versions, state.liveReplyId)
-                contentCache[sid.orEmpty()] = cached
                 pipeline.submit(
                     com.mine.mio.feature.chat.pipeline.PresentationRequest(
                         sessionId = sid,
@@ -211,7 +208,6 @@ class CloudCompletionTableFlickerReproTest {
                     Box(Modifier.fillMaxSize()) {
                         ChatSessionSwitcher(
                             uiState = state,
-                            contentCache = contentCache,
                             preparedPages = pages,
                             displayConfig = config,
                             savedScroll = scroll,

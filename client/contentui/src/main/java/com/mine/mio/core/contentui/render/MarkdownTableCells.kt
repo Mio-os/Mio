@@ -101,7 +101,6 @@ internal fun SelectableTableLayout(
     val resolver = LocalFontFamilyResolver.current
     val direction = LocalLayoutDirection.current
     val cacheable = LocalCacheableContent.current
-    val availableWidthHintPx = LocalAvailableContentWidthPx.current
     val measurer = ParagraphLayoutCache.getOrCreateMeasurer(density, direction, resolver)
     val lastGeometry = remember { arrayOfNulls<TableGeometry>(1) }
 
@@ -123,7 +122,7 @@ internal fun SelectableTableLayout(
         },
     )
     if (prepared == null) {
-        val estHeightDp = with(density) { estimateTableModelHeightPx(model, availableWidthHintPx, density).toDp() }
+        val estHeightDp = with(density) { estimateTableModelHeightPx(model, 0, density).toDp() }
         Spacer(modifier.height(estHeightDp))
         return
     }
@@ -145,7 +144,7 @@ internal fun SelectableTableLayout(
             }
         },
     ) { measurables, constraints ->
-        val viewportWidthPx = constraints.minWidth.takeIf { it > 0 } ?: availableWidthHintPx
+        val viewportWidthPx = constraints.minWidth.takeIf { it > 0 } ?: 0
         if (viewportWidthPx <= 0) {
             val estHeight = constraints.constrainHeight(estimateTableModelHeightPx(activeModel, 0, this))
             val estWidth = constraints.constrainWidth(0)

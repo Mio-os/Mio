@@ -1,9 +1,14 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ModelInfo
 import dev.chrisbanes.haze.HazeState
+
+// 当前渲染正文所属消息与 part 下标（供摘要展开键与工具结果归属读取）。
+internal data class ReadPart(val message: String, val part: Int)
+internal val LocalReadPart = compositionLocalOf<ReadPart?> { null }
 
 // 消息头「按条取模型」的查表件：键 = message.modelId（库主键）。
 // ⚠ 故意不重写 equals（判等 = 同一实例）：本件随模型表整体重建，若走 Map 深比较，

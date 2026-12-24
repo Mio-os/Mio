@@ -48,15 +48,6 @@ class ContentViewport {
 }
 val LocalContentViewport = compositionLocalOf<ContentViewport?> { null }
 
-/** Available inner content width in pixels provided by virtualized hosts when known. */
-internal val LocalAvailableContentWidthPx = compositionLocalOf { 0 }
-
-/**
- * Optional callback provided by the outer scroll container to keep on-screen text pixel-locked
- * when a virtualized child above the visible viewport corrects its estimated height.
- */
-val LocalAboveViewportScrollAdjust = compositionLocalOf<((Int) -> Unit)?> { null }
-
 internal fun visibleTableRows(tops: IntArray, top: Float, bottom: Float): IntRange =
     visibleTableAxisRange(tops, top, bottom)
 

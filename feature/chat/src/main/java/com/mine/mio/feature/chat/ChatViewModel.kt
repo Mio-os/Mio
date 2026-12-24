@@ -48,7 +48,6 @@ class ChatViewModel internal constructor(
             scope = viewModelScope,
             pipeline = host.presentationPipeline,
             finalMarkdown = host.finalMarkdown,
-            scaffoldCaches = host.scaffoldCaches,
             savedScrolls = host.sessionScrolls,
             uiState = uiState,
             shellState = shellState,
@@ -96,8 +95,8 @@ class ChatViewModel internal constructor(
     // 会话维度滚动位置记忆（寄存于宿主）：跨 Home 真换页的 pane dispose 存活，返回时按会话恢复；还落盘（只记最后所在会话）。
     val sessionScrolls: SavedScrollStore get() = host.sessionScrolls
 
-    // 跨导航压栈保活的主体转场热快照缓存（随节点切换自动清场）。
-    internal val scaffoldCaches get() = host.scaffoldCaches
+    // 跨导航压栈保活的轨迹/统计页缓存（随节点切换自动清场）。
+    internal val historyCache get() = host.historyCache
 
     // 纯 Kotlin 内容加工管道成品流（由 ViewModel 协程主动驱动，UI 只读消费，切页/退桌面不断电）。
     internal val preparedPages: StateFlow<Map<String, com.mine.mio.feature.chat.pipeline.PreparedChatContent>>

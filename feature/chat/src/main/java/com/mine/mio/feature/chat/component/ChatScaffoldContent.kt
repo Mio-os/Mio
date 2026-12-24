@@ -40,9 +40,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.ChatChromeState
+import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.composer.ComposerGlass
@@ -52,7 +54,6 @@ import com.mine.mio.feature.chat.composer.LocalComposerGlass
 import com.mine.mio.feature.chat.composer.SessionView
 import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.history.SessionHistoryPane
-import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
@@ -103,9 +104,9 @@ internal fun ChatScaffoldContent(
     browserPane: (@Composable (Modifier) -> Unit)? = null,
     effectiveConfig: SessionConfig? = null,
     configOwner: SessionConfigOwner? = null,
-    scaffoldCaches: ChatScaffoldCaches = remember { ChatScaffoldCaches() },
+    historyCache: LruMap<String, HistoryPage> = remember { LruMap(12) },
 ) {
-    // 转场快照：由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈与视图切换保活，节点切换时自动清场
+    // 轨迹/统计页缓存由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈保活，节点切换自动清场
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
     // 执行过程底抽屉宿主状态（整页唯一 ModalBottomSheet 实例）：
     // 懒创建新聊天原地转正（null -> realSessionId）保持抽屉打开，仅跨真实会话切换时自动清零。
@@ -120,8 +121,6 @@ internal fun ChatScaffoldContent(
         lastSheetSessionId = chrome.sessionId
     }
     val openProcessSheet = remember { { id: String -> activeProcessSheetMessageId = id } }
-    val contentCache = scaffoldCaches.contentCache
-    val historyCache = scaffoldCaches.historyCache
 
     // 切离对话视图时收起键盘与过程抽屉，避免输入法或浮层压在轨迹/统计列表上
     val keyboard = LocalSoftwareKeyboardController.current
@@ -192,7 +191,7 @@ internal fun ChatScaffoldContent(
                         label = "session-view-switch",
                     ) { targetView ->
                         if (targetView == SessionView.Chat) ChatSessionSwitcher(
-                            chrome = chrome, contentCache = contentCache, preparedPagesFlow = preparedPagesFlow,
+                            chrome = chrome, preparedPagesFlow = preparedPagesFlow,
                             displayConfig = displayConfig, savedScroll = savedScroll,
                             onRegenerate = onRegenerate, onSwipeVersion = onSwipeVersion,
                             onDeleteMessage = onDeleteMessage, onEditMessage = onEditMessage,
@@ -272,7 +271,6 @@ internal fun ChatScaffoldContent(
                     generating = chrome.generating,
                     sessionLoading = chrome.sessionLoading,
                     preparedPagesFlow = preparedPagesFlow,
-                    contentCache = contentCache,
                     displayConfig = displayConfig,
                     onDismiss = { activeProcessSheetMessageId = null },
                 )

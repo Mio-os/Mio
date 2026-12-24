@@ -24,8 +24,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.mine.mio.core.designsystem.theme.GlassTintAlpha
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -278,38 +276,22 @@ internal fun DrawScope.drawStaticGlassBackdrop(
         return
     }
 
-    val dstTop = floor(visTopLocal).toInt().coerceIn(0, size.height.roundToInt())
-    val dstBottom = ceil(visBottomLocal).toInt().coerceIn(dstTop, size.height.roundToInt())
-    val dstW = size.width.roundToInt()
-    val dstH = dstBottom - dstTop
-    if (dstW <= 0 || dstH <= 0) {
-        drawRect(tintColor)
-        return
-    }
-
-    val scaleX = bmp.width.toFloat() / bgSize.width.toFloat()
-    val scaleY = bmp.height.toFloat() / bgSize.height.toFloat()
-    val relLeft = (bubbleOriginX - bgOrigin.x).coerceIn(0f, bgSize.width.toFloat())
-    val relRight = (bubbleOriginX + size.width - bgOrigin.x).coerceIn(relLeft, bgSize.width.toFloat())
-    val relTop = (bubbleOriginY + dstTop - bgOrigin.y).coerceIn(0f, bgSize.height.toFloat())
-    val relBottom = (bubbleOriginY + dstBottom - bgOrigin.y).coerceIn(relTop, bgSize.height.toFloat())
-
-    val srcL = floor(relLeft * scaleX).toInt().coerceIn(0, bmp.width - 1)
-    val srcT = floor(relTop * scaleY).toInt().coerceIn(0, bmp.height - 1)
-    val srcR = ceil(relRight * scaleX).toInt().coerceIn(srcL + 1, bmp.width)
-    val srcB = ceil(relBottom * scaleY).toInt().coerceIn(srcT + 1, bmp.height)
-
+    val offsetX = bgOrigin.x - bubbleOriginX
+    val offsetY = bgOrigin.y - bubbleOriginY
+    // 亚像素浮点平移 + GPU 双线性过滤：彻底告别 1/4 分辨率整数 IntOffset 裁剪导致的 4px 阶跃跳动，零 Shader 分配。
+    drawContext.canvas.save()
+    drawContext.canvas.clipRect(0f, visTopLocal, size.width, visBottomLocal)
+    drawContext.canvas.translate(offsetX, offsetY)
     drawImage(
         image = bmp,
-        srcOffset = IntOffset(srcL, srcT),
-        srcSize = IntSize(srcR - srcL, srcB - srcT),
-        dstOffset = IntOffset(0, dstTop),
-        dstSize = IntSize(dstW, dstH),
+        dstOffset = IntOffset.Zero,
+        dstSize = bgSize,
         filterQuality = FilterQuality.Low,
     )
+    drawContext.canvas.restore()
     drawRect(
         color = tintColor,
-        topLeft = Offset(0f, dstTop.toFloat()),
-        size = androidx.compose.ui.geometry.Size(size.width, dstH.toFloat()),
+        topLeft = Offset(0f, visTopLocal),
+        size = androidx.compose.ui.geometry.Size(size.width, visBottomLocal - visTopLocal),
     )
 }

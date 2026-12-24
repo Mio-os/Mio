@@ -50,7 +50,6 @@ import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
@@ -529,7 +528,6 @@ class AndroidMuseExecutionSheetTest {
                                 sessionId = "s-chrome",
                                 generating = generating,
                                 preparedPagesFlow = pages,
-                                contentCache = remember { LruMap(4) },
                                 displayConfig = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false),
                                 onDismiss = { openSheetId = null },
                             )

@@ -21,14 +21,12 @@ import com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_BACKGROUND
 import com.mine.mio.feature.chat.pipeline.CHAT_TRIM_MEMORY_UI_HIDDEN
 import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.ChatPresentationPipeline
-import com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches
 import com.mine.mio.feature.chat.pipeline.DisplaySkinSnapshotStore
 import com.mine.mio.feature.chat.pipeline.FinalMarkdownCache
 import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.pipeline.PresentationRequest
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
-import com.mine.mio.feature.chat.pipeline.estimateCachedContentBytes
 import com.mine.mio.feature.chat.pipeline.estimatePreparedChatContentDeltaBytes
 import com.mine.mio.feature.chat.viewstate.SavedScrollRegistry
 import java.io.File
@@ -83,7 +81,7 @@ class ChatCacheBudgetAndSwrTest {
     }
 
     @Test
-    fun `ChatPresentationPipeline 与 ChatScaffoldCaches 遵循字节预算与 onTrimMemory`() = runBlocking {
+    fun `ChatPresentationPipeline 遵循字节预算、增量 delta 计权与 onTrimMemory`() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
             // 每条 4000 chars 约占 ~10KB（定稿含 3x 预处理估算约 25KB），预算 60KB 最多留 2 个重槽
@@ -140,29 +138,6 @@ class ChatCacheBudgetAndSwrTest {
             assertEquals(slotsBeforeUiHidden, pipeline.slotCountForTest())
             pipeline.onTrimMemory(CHAT_TRIM_MEMORY_BACKGROUND, activeSessionKey = "s4")
             assertEquals(setOf("s4"), pipeline.pages.value.keys)
-
-            val caches = ChatScaffoldCaches(
-                maxEntries = 12,
-                maxContentBytes = 24_000L,
-                maxHistoryBytes = 4_096L,
-            )
-            repeat(5) { idx ->
-                caches.putContent("c$idx", CachedContent(listOf(heavyMessage("cm-$idx", 4_000)), emptyMap()))
-            }
-            assertTrue(caches.contentCache.size <= 3, "Scaffold contentCache must respect byte budget")
-            // 增量 putContent 权重与全量估算严格一致
-            val baseMsg = heavyMessage("cm-4", 4_000)
-            val tailMsg = heavyMessage("cm-4-tail", 1_000)
-            val updatedContent = CachedContent(listOf(baseMsg, tailMsg), emptyMap())
-            caches.putContent("c4", updatedContent)
-            assertEquals(estimateCachedContentBytes(updatedContent), caches.contentCache.weightOf("c4"))
-
-            // UI_HIDDEN 保留文本缓存不误杀，BACKGROUND 才收敛至活跃会话
-            val sizeBeforeUiHidden = caches.contentCache.size
-            caches.onTrimMemory(CHAT_TRIM_MEMORY_UI_HIDDEN, activeSessionKey = "c4")
-            assertEquals(sizeBeforeUiHidden, caches.contentCache.size)
-            caches.onTrimMemory(CHAT_TRIM_MEMORY_BACKGROUND, activeSessionKey = "c4")
-            assertEquals(setOf("c4"), caches.contentCache.keys)
 
             // published 相对 settled 仅统计增量尾条，绝不双倍虚报共享历史消息
             val sharedHistory = List(20) { idx -> heavyMessage("h-$idx", 500) }

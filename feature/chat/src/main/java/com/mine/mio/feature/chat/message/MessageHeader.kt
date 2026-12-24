@@ -21,7 +21,7 @@ import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.EntityIconBackground
 import com.mine.mio.core.designsystem.component.EntityIconStyle
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
-import com.mine.mio.core.designsystem.theme.style.CompactGlassSurface
+import com.mine.mio.core.designsystem.theme.style.GlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -141,7 +141,7 @@ private fun HeaderTextColumn(
     }
 }
 
-// 头像通用表面容器：使用单 Box 轻量 CompactGlassSurface 消费 SurfaceSlot.Pill，
+// 头像通用表面容器：使用单 Box 轻量 GlassSurface 消费 SurfaceSlot.Pill，
 // 零双子节点 Layout 与额外 RenderNode，同时完整吃透背景毛玻璃 / 液态玻璃 / 细颗粒 / 新拟态。
 @Composable
 private fun HeaderAvatarSurface(
@@ -165,11 +165,12 @@ private fun HeaderAvatarSurface(
     } else {
         baseStyle
     }
-    CompactGlassSurface(
+    GlassSurface(
         style = surfaceStyle,
         shape = shape,
         hazeState = resolvedHaze,
         contentColor = MaterialTheme.colorScheme.onSurface,
+        isolateBackdropLayer = false,
         modifier = modifier,
         content = content,
     )

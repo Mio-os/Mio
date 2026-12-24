@@ -20,10 +20,8 @@ import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.ChatUiState
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
-import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.DisplayRegexPartCache
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
@@ -46,7 +44,6 @@ class DraftSessionAdoptionOverlapTest {
     private lateinit var context: Context
     private var uiState by mutableStateOf(ChatUiState(sessionId = null))
     private var preparedPages by mutableStateOf<Map<String, PreparedChatContent>>(emptyMap())
-    private val contentCache = LruMap<String, CachedContent>(8)
 
     @Before fun setup() {
         MarkdownParseCache.clearForTest()
@@ -77,7 +74,6 @@ class DraftSessionAdoptionOverlapTest {
                 Box(Modifier.fillMaxSize()) {
                     ChatSessionSwitcher(
                         uiState = uiState,
-                        contentCache = contentCache,
                         preparedPages = preparedPages,
                         displayConfig = MessageDisplayConfig(userAvatar = false, markdownEnabled = false, latexEnabled = false),
                         savedScroll = null,
@@ -116,7 +112,6 @@ class DraftSessionAdoptionOverlapTest {
         // 1. 点击发送瞬间：beginSend(null) 乐观上屏 + generating=true + sentMessageId="u-first-1"
         val sentList = listOf(firstMsg)
         compose.runOnUiThread {
-            contentCache[""] = CachedContent(sentList, emptyMap())
             preparedPages = mapOf("" to pageOf(sentList))
             uiState = ChatUiState(
                 sessionId = null,
@@ -135,7 +130,6 @@ class DraftSessionAdoptionOverlapTest {
         // 2. 服务端回包 adoptSession(realSessionId = "s-adopted-1")：
         // 紧盯转正首帧及后续连续 6 帧，严禁出现双层气泡叠影或旧槽 active=false 泄露出的重试/双复制图标。
         compose.runOnUiThread {
-            contentCache["s-adopted-1"] = CachedContent(sentList, emptyMap())
             preparedPages = mapOf(
                 "" to pageOf(sentList),
                 "s-adopted-1" to pageOf(sentList),
@@ -158,8 +152,6 @@ class DraftSessionAdoptionOverlapTest {
         val msg1 = ChatMessage("u-s1", ChatRole.User, listOf(ChatMessagePart.Text("会话一进行中")), createdAt = 1_000L)
         val msg2 = ChatMessage("u-s2", ChatRole.User, listOf(ChatMessagePart.Text("会话二进行中")), createdAt = 2_000L)
 
-        contentCache["s1"] = CachedContent(listOf(msg1), emptyMap())
-        contentCache["s2"] = CachedContent(listOf(msg2), emptyMap())
         preparedPages = mapOf(
             "s1" to pageOf(listOf(msg1)),
             "s2" to pageOf(listOf(msg2)),
@@ -196,7 +188,6 @@ class DraftSessionAdoptionOverlapTest {
 
         // 1. 抽屉切换到已有历史会话 s-old（sentMessageId 保持 null，非首发转正）
         compose.runOnUiThread {
-            contentCache["s-old"] = CachedContent(listOf(oldMsg), emptyMap())
             preparedPages = mapOf(
                 "" to pageOf(emptyList()),
                 "s-old" to pageOf(listOf(oldMsg)),

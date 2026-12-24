@@ -7,14 +7,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -23,7 +28,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -90,9 +97,9 @@ fun Modifier.surface(
         is SurfaceFill.Solid -> Modifier.background(f.color, shape)
     }
     return this
-        .applyOuterShadows(style, shape)
+        .applyOuterShadows(style, shape, openTop, openBottom)
         .then(fill)
-        .applyInnerShadows(style, shape)
+        .applyInnerShadows(style, shape, openTop, openBottom)
         .applyRimStroke(style, shape, openTop, openBottom)
 }
 
@@ -105,13 +112,35 @@ fun Modifier.surfaceOuterShadows(
 fun SurfaceStyle.withoutOuterShadows(): SurfaceStyle =
     if (outerShadows.isEmpty() && elevation == 0.dp) this else copy(elevation = 0.dp, outerShadows = emptyList())
 
-/** 通道 1：外阴影原语（Compose 原生硬件加速 `dropShadow`，无多层外影时回落标准 `shadow`）。 */
+private val SeamShadowClipExtend = 64.dp
+private val SeamInnerShadowExtend = 32.dp
+
+/** 通道 1：外阴影原语（Compose 原生硬件加速 `dropShadow`，无多层外影时回落标准 `shadow`；开口拼缝边自动裁剪防阴影串缝）。 */
 internal fun Modifier.applyOuterShadows(
     style: SurfaceStyle,
     shape: Shape,
+    openTop: Boolean = false,
+    openBottom: Boolean = false,
 ): Modifier {
+    val hasShadow = style.outerShadows.isNotEmpty() || style.elevation > 0.dp
+    if (!hasShadow) return this
+    val base = if (openTop || openBottom) {
+        this.drawWithContent {
+            val pad = SeamShadowClipExtend.toPx()
+            clipRect(
+                left = -pad,
+                top = if (openTop) 0f else -pad,
+                right = size.width + pad,
+                bottom = if (openBottom) size.height else size.height + pad,
+            ) {
+                this@drawWithContent.drawContent()
+            }
+        }
+    } else {
+        this
+    }
     if (style.outerShadows.isNotEmpty()) {
-        var mod = this
+        var mod = base
         for (layer in style.outerShadows) {
             mod = mod.dropShadow(
                 shape = shape,
@@ -125,19 +154,26 @@ internal fun Modifier.applyOuterShadows(
         }
         return mod
     }
-    return if (style.elevation > 0.dp) this.shadow(style.elevation, shape) else this
+    return base.shadow(style.elevation, shape)
 }
 
-/** 通道 3：内阴影原语（Compose 原生硬件加速 `innerShadow`，支持纯新拟态凹槽与液态玻璃顶/底微高光）。 */
+/** 通道 3：内阴影原语（Compose 原生硬件加速 `innerShadow`，开口拼缝边沿开口方向延展轮廓以消除中缝横影）。 */
 internal fun Modifier.applyInnerShadows(
     style: SurfaceStyle,
     shape: Shape,
+    openTop: Boolean = false,
+    openBottom: Boolean = false,
 ): Modifier {
     if (style.innerShadows.isEmpty()) return this
+    val shadowShape = if (openTop || openBottom) {
+        OpenEdgeExtendedShape(shape, openTop, openBottom)
+    } else {
+        shape
+    }
     var mod = this
     for (layer in style.innerShadows) {
         mod = mod.innerShadow(
-            shape = shape,
+            shape = shadowShape,
             shadow = Shadow(
                 radius = layer.radius,
                 color = layer.color,
@@ -147,6 +183,45 @@ internal fun Modifier.applyInnerShadows(
         )
     }
     return mod
+}
+
+private class OpenEdgeExtendedShape(
+    private val delegate: Shape,
+    private val openTop: Boolean,
+    private val openBottom: Boolean,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val extend = with(density) { SeamInnerShadowExtend.toPx() }
+        val above = if (openTop) extend else 0f
+        val below = if (openBottom) extend else 0f
+        val extendedSize = Size(size.width, size.height + above + below)
+        return when (val raw = delegate.createOutline(extendedSize, layoutDirection, density)) {
+            is Outline.Rectangle -> Outline.Rectangle(
+                Rect(raw.rect.left, raw.rect.top - above, raw.rect.right, raw.rect.bottom - above),
+            )
+            is Outline.Rounded -> {
+                val r = raw.roundRect
+                Outline.Rounded(
+                    RoundRect(
+                        left = r.left,
+                        top = r.top - above,
+                        right = r.right,
+                        bottom = r.bottom - above,
+                        topLeftCornerRadius = r.topLeftCornerRadius,
+                        topRightCornerRadius = r.topRightCornerRadius,
+                        bottomRightCornerRadius = r.bottomRightCornerRadius,
+                        bottomLeftCornerRadius = r.bottomLeftCornerRadius,
+                    ),
+                )
+            }
+            is Outline.Generic -> {
+                val shifted = Path().apply {
+                    addPath(raw.path, Offset(0f, -above))
+                }
+                Outline.Generic(shifted)
+            }
+        }
+    }
 }
 
 /** 通道 4：方向性微描边原语（优先消费 `rimStroke` 支持 135° 斜面高光边，无则回退传统 `stroke`）。 */

@@ -52,6 +52,7 @@ internal fun MessageBubbleContent(
     allowEdit: Boolean = true,
     sessionBusy: Boolean = false,
     isGreeting: Boolean = false,
+    rowKey: String = message.id,
     content: @Composable () -> Unit,
 ) {
     val state = LocalMessageInteraction.current
@@ -60,7 +61,6 @@ internal fun MessageBubbleContent(
         return
     }
 
-    val rowKey = message.id
     val owner by remember(state, rowKey) {
         derivedStateOf { (state.active as? MessageInteraction.Menu)?.takeIf { it.rowKey == rowKey } }
     }

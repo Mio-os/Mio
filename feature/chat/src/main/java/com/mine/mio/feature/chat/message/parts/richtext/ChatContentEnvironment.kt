@@ -16,10 +16,7 @@ import com.mine.mio.core.contentui.render.LocalContentInteraction
 import com.mine.mio.core.contentui.render.MarkdownCodeSource
 import com.mine.mio.core.contentui.render.MarkdownImageBlock
 import com.mine.mio.feature.chat.message.LocalListAnchor
-import com.mine.mio.feature.chat.message.LocalReadOrdinal
 import com.mine.mio.feature.chat.message.ReadingOnEntry
-import com.mine.mio.feature.chat.message.rememberReadExpansion
-import com.mine.mio.feature.chat.message.restoredExpansion
 import dev.chrisbanes.haze.HazeState
 
 /** Only chat policies live here. Parsing, controls and geometry remain in the shared layer. */
@@ -48,13 +45,8 @@ private object ChatComponents : ContentComponents {
 
 private object ChatInteraction : ContentInteraction {
     @Composable
-    override fun expansion(defaultOpen: Boolean): MutableState<Boolean> {
-        val ordinal = LocalReadOrdinal.current
-        val initial = ordinal?.let { restoredExpansion(it) } ?: defaultOpen
-        val expanded = rememberSaveable { mutableStateOf(initial) }
-        if (ordinal != null) rememberReadExpansion(ordinal, expanded.value)
-        return expanded
-    }
+    override fun expansion(defaultOpen: Boolean): MutableState<Boolean> =
+        rememberSaveable { mutableStateOf(defaultOpen) }
 
     @Composable
     override fun onExpand(): () -> Unit {

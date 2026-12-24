@@ -148,7 +148,7 @@ class StreamFollowSettlingLayoutTest {
                 MessageListScrollEffects(
                     scroll = scroll, sid = "collapse-no-jump", savedScroll = null, probeSlot = 0,
                     bottomPaddingPx = 0f, sentMessageId = null, hasNewer = false,
-                    positions = remember { BodyReadPositions() }, messages = messages, rows = rows,
+                    messages = messages, rows = rows,
                 )
                 CompositionLocalProvider(LocalListAnchor provides anchor) {
                     toggle = { next ->
@@ -250,10 +250,9 @@ private class SettlingFixture {
         follow = remember { FollowState(detachBand, with(density) { AttachBandDp.toPx() }) }
         val touch = remember { ListTouchFlag() }
         scroll = remember { MessageScrollController(list, follow, touch) }
-        val positions = remember { BodyReadPositions() }
         MessageListScrollEffects(scroll, "settling", null, 0, 0f,
             sentMessageId = null, hasNewer = false,
-            positions = positions, messages = messages, rows = rows)
+            messages = messages, rows = rows)
         CompositionLocalProvider(LocalBodyStreaming provides generating) {
             LazyColumn(Modifier.width(360.dp).height(500.dp).testTag("settling-list")
                 .trackListTouch(touch).nestedScroll(scroll.userScrollConnection), state = list, overscrollEffect = null) {

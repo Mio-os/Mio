@@ -192,7 +192,7 @@ fun ChatScreen(
                     displayConfig = displayConfig,
                     preparedPagesFlow = viewModel.preparedPages,
                     savedScroll = viewModel.sessionScrolls,
-                    scaffoldCaches = viewModel.scaffoldCaches,
+                    historyCache = viewModel.historyCache,
                     onMenuClick = onMenuClick,
                     onNewChatClick = onNewChatClick ?: viewModel::onNewChat,
                     onRegenerate = viewModel::onRegenerate,

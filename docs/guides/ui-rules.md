@@ -13,7 +13,7 @@
 3. **完整呈现可用能力**：界面如实反映当前节点上报的能力与运行状态，不因主观预设用户容易混淆而隐藏可用入口或叠加冗余拦截弹层。
 4. **主聊天时间线约束**：
    - **正向列表**：消息与展开块统一向下生长，严禁设置 `reverseLayout = true`。
-   - **单消息单列表项 + 回合级聚合**：单条 `ChatMessage` 对应外层列表一个 item，不拆成多行破坏滚动锚点。同一回合内的连续助手切片共用单个头像：Android 将思考、工具、钩子与回执收进回合头右侧 `TurnProcessPill` + `ProcessExecutionSheet` 底抽屉，正文气泡按 `CardGroup` 圆角组合，交付物置底 `DeliverableBar`；Desktop 在气泡内展示无框透明折叠行 `ProcessFoldRow`。
+   - **回合级聚合与极简拍平积木行**：同一回合内的连续助手输出共用单个头像。Android 将主列表拍平为原生 `LazyColumn` 原子行（[ChatTimelineRows.kt](../../feature/chat/src/main/java/com/mine/mio/feature/chat/message/ChatTimelineRows.kt)）：独立回合顶栏行（32dp 单层头像 + 名称/时间 + 右侧 `TurnProcessPill` 入口与 `ProcessExecutionSheet` 底抽屉，思考/工具/钩子/回执绝不进正文）、严格按过程分隔拆分的 TG 积木气泡行（严禁将多轮正文合并成单一大泡；中间块四角 `4dp`）、历史长正文按 `MarkdownRenderSegment` 无缝 `openTop`/`openBottom` 拍平切片行（零气泡内二次虚拟化）及独立回合底栏行（`DeliverableBar` + 快捷操作 + 统计）；Desktop 保持单消息行与无框透明折叠行 `ProcessFoldRow`。
    - **滚动读位优先**：优先级为 `不跳不抖 > 保持当前阅读位置 > 贴底跟随 > 精确对齐`。用户上滑阅读或手动展开折叠块后保持读位，不强制瞬跳回底。
 5. **组件复用与统一选中态**：
    - 只被 1 个业务模块使用的子组件留在模块内；≥ 2 个模块共用时上提至公共设计系统（Android `:client:designsystem` / Desktop `src/designsystem/` 与 `src/shared/`）。

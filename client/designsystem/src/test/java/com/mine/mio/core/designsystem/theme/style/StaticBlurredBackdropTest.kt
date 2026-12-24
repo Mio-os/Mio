@@ -2,36 +2,30 @@ package com.mine.mio.core.designsystem.theme.style
 
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -86,37 +80,32 @@ class StaticBlurredBackdropTest {
     }
 
     @Test
-    fun viewportClampedGlassUsesStaticBackdropWithoutDynamicHazeOrConstraintsOverflow() {
+    fun glassSurfaceUsesStaticPassthroughTintAndMarksInsideGlass() {
         val backdrop = StaticBlurredBackdropState().apply {
             updateBounds(Offset.Zero, IntSize(1080, 2400))
             setPassthroughTint()
         }
         var insideGlass = false
-        var viewportCalls = 0
         val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         compose.setContent {
             MioTheme {
                 val haze = rememberHazeState()
                 val glassStyle = engine.surface(SurfaceSlot.AssistantBubble, haze)
                 CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
-                    ViewportClampedGlassSurface(
+                    GlassSurface(
                         style = glassStyle,
                         shape = RoundedCornerShape(16.dp),
                         hazeState = haze,
-                        viewportBounds = {
-                            viewportCalls++
-                            Rect(0f, 0f, 1080f, 2400f)
-                        },
+                        isolateBackdropLayer = true,
                     ) {
                         insideGlass = LocalInsideGlassSurface.current
-                        Box(Modifier.fillMaxWidth().height(12_000.dp))
+                        Box(Modifier.fillMaxWidth().height(120.dp))
                     }
                 }
             }
         }
         compose.waitForIdle()
         assertTrue("Static pre-blurred glass must still mark LocalInsideGlassSurface=true", insideGlass)
-        assertEquals("PassthroughTint must never invoke viewportBounds", 0, viewportCalls)
     }
 
     @Test
@@ -142,11 +131,11 @@ class StaticBlurredBackdropTest {
                     LocalStaticBackdropDrawObserver provides { backdropDrawCount++ },
                 ) {
                     Box(Modifier.graphicsLayer { translationY = scrollY.toFloat() }) {
-                        ViewportClampedGlassSurface(
+                        GlassSurface(
                             style = glassStyle,
                             shape = RoundedCornerShape(16.dp),
                             hazeState = haze,
-                            viewportBounds = { Rect(0f, 0f, 1080f, 2400f) },
+                            isolateBackdropLayer = true,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .graphicsLayer()
@@ -190,85 +179,7 @@ class StaticBlurredBackdropTest {
     }
 
     @Test
-    fun preBlurredGiantBubbleScrolledPast20kRendersNonTransparentBandWithAndWithoutBitmap() {
-        val baked = Bitmap.createBitmap(64, 128, Bitmap.Config.ARGB_8888).apply {
-            eraseColor(AndroidColor.rgb(40, 160, 220))
-        }.asImageBitmap()
-        val backdrop = StaticBlurredBackdropState().apply {
-            updateBounds(Offset.Zero, IntSize(300, 400))
-            setPreBlurredImage(baked)
-        }
-        var scrollY by mutableIntStateOf(0)
-        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
-        compose.setContent {
-            MioTheme {
-                val haze = rememberHazeState()
-                val glassStyle = engine.surface(SurfaceSlot.AssistantBubble, haze)
-                CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
-                    Box(Modifier.size(300.dp, 400.dp).background(Color.Black).testTag("giant-viewport")) {
-                        // Unbounded height matches LazyColumn's Constraints.Infinity vertical measure for tall bubbles.
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .wrapContentHeight(align = Alignment.Top, unbounded = true)
-                                .offset { IntOffset(0, scrollY) },
-                        ) {
-                            ViewportClampedGlassSurface(
-                                style = glassStyle,
-                                shape = RoundedCornerShape(16.dp),
-                                hazeState = haze,
-                                viewportBounds = { Rect(0f, 0f, 300f, 400f) },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                // 24,000px giant bubble (> 16,384px SafeMaxBlurConstraintHeightPx).
-                                Layout(content = { Text("PreBlurred Giant Top") }) { measurables, constraints ->
-                                    val p = measurables.first().measure(constraints)
-                                    layout(constraints.maxWidth.coerceAtLeast(p.width), 24_000) {
-                                        p.placeRelative(0, 0)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        compose.waitForIdle()
-
-        // First scroll completely off-screen (> 256px below viewport, forcing 0..0 slice) so the backdrop
-        // collapses to 0x0; it must remain placed so scrolling back in restores the glass slice cleanly.
-        compose.runOnIdle { scrollY = 1_000 }
-        compose.waitForIdle()
-        val offscreen = compose.onNodeWithTag("giant-viewport").captureToImage().asAndroidBitmap()
-        assertEquals(
-            "Off-screen giant bubble must draw nothing over the black viewport",
-            AndroidColor.BLACK,
-            offscreen.getPixel(offscreen.width / 2, offscreen.height / 2),
-        )
-
-        // Scroll back in past y = 20,000px (well beyond 16,384px single-layer cap) and verify visible pixels recover.
-        compose.runOnIdle { scrollY = -20_500 }
-        compose.waitForIdle()
-        val withBmp = compose.onNodeWithTag("giant-viewport").captureToImage().asAndroidBitmap()
-        val centerWithBmp = withBmp.getPixel(withBmp.width / 2, withBmp.height / 2)
-        assertTrue(
-            "Giant PreBlurredImage bubble re-entering past 20k px after off-screen must draw visible wallpaper+tint over black (pixel=0x${Integer.toHexString(centerWithBmp)})",
-            centerWithBmp != AndroidColor.BLACK && AndroidColor.blue(centerWithBmp) > 40,
-        )
-
-        // Also verify bmp == null fallback still covers the visible slice past 20k px (no black hole).
-        compose.runOnIdle { backdrop.setPreBlurredImage(null) }
-        compose.waitForIdle()
-        val withoutBmp = compose.onNodeWithTag("giant-viewport").captureToImage().asAndroidBitmap()
-        val centerWithoutBmp = withoutBmp.getPixel(withoutBmp.width / 2, withoutBmp.height / 2)
-        assertTrue(
-            "Giant PreBlurredImage bubble with bmp==null fallback past 20k px must draw tint over black (pixel=0x${Integer.toHexString(centerWithoutBmp)})",
-            centerWithoutBmp != AndroidColor.BLACK,
-        )
-    }
-
-    @Test
-    fun compactGlassSurfaceRendersPreBlurredPixelsWithoutViewportClampingOverhead() {
+    fun flatGlassSurfaceRendersPreBlurredPixelsWithoutExtraLayerOverhead() {
         val baked = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
             eraseColor(AndroidColor.rgb(20, 90, 240))
         }.asImageBitmap()
@@ -283,10 +194,11 @@ class StaticBlurredBackdropTest {
                 val haze = rememberHazeState()
                 val style = engine.surface(SurfaceSlot.Pill, haze)
                 CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
-                    CompactGlassSurface(
+                    GlassSurface(
                         style = style,
                         shape = RoundedCornerShape(16.dp),
                         hazeState = haze,
+                        isolateBackdropLayer = false,
                         modifier = Modifier.size(64.dp, 32.dp).testTag("compact-glass"),
                     ) {
                         insideGlass = LocalInsideGlassSurface.current
@@ -296,12 +208,64 @@ class StaticBlurredBackdropTest {
             }
         }
         compose.waitForIdle()
-        assertTrue("CompactGlassSurface must set LocalInsideGlassSurface=true", insideGlass)
+        assertTrue("GlassSurface must set LocalInsideGlassSurface=true", insideGlass)
         val bmp = compose.onNodeWithTag("compact-glass").captureToImage().asAndroidBitmap()
         val center = bmp.getPixel(bmp.width / 2, bmp.height / 2)
         assertTrue(
-            "CompactGlassSurface must bleed blue pre-blurred wallpaper (pixel=0x${Integer.toHexString(center)})",
+            "Flat GlassSurface must bleed blue pre-blurred wallpaper (pixel=0x${Integer.toHexString(center)})",
             AndroidColor.blue(center) > AndroidColor.red(center) + 30,
+        )
+    }
+
+    @Test
+    fun seamlessOpenEdgeGlassSlicesAlignContinuousBackdropWithoutHorizontalSeam() {
+        val baked = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(AndroidColor.rgb(30, 110, 230))
+        }.asImageBitmap()
+        val backdrop = StaticBlurredBackdropState().apply {
+            updateBounds(Offset.Zero, IntSize(400, 400))
+            setPreBlurredImage(baked)
+        }
+        val engine = SurfaceEngine(SurfacePackRecipes.Glass.copy(opacity = 0.45f))
+        compose.setContent {
+            MioTheme {
+                val haze = rememberHazeState()
+                val style = engine.surface(SurfaceSlot.AssistantBubble, haze)
+                CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
+                    Column(Modifier.size(200.dp, 120.dp).testTag("seamless-stack")) {
+                        GlassSurface(
+                            style = style,
+                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 20.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                            hazeState = haze,
+                            openTop = false,
+                            openBottom = true,
+                            isolateBackdropLayer = true,
+                            modifier = Modifier.fillMaxWidth().height(60.dp),
+                        ) {}
+                        GlassSurface(
+                            style = style,
+                            shape = RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 20.dp, bottomStart = 20.dp),
+                            hazeState = haze,
+                            openTop = true,
+                            openBottom = false,
+                            isolateBackdropLayer = true,
+                            modifier = Modifier.fillMaxWidth().height(60.dp),
+                        ) {}
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        val bmp = compose.onNodeWithTag("seamless-stack").captureToImage().asAndroidBitmap()
+        val seamY = bmp.height / 2
+        val midX = bmp.width / 2
+        val above = bmp.getPixel(midX, seamY - 4)
+        val atSeam = bmp.getPixel(midX, seamY)
+        val below = bmp.getPixel(midX, seamY + 4)
+        assertTrue(
+            "Seam pixel must match adjacent interior pixels without border/shadow line (above=0x${Integer.toHexString(above)}, seam=0x${Integer.toHexString(atSeam)}, below=0x${Integer.toHexString(below)})",
+            kotlin.math.abs(AndroidColor.blue(atSeam) - AndroidColor.blue(above)) <= 4 &&
+                kotlin.math.abs(AndroidColor.blue(atSeam) - AndroidColor.blue(below)) <= 4,
         )
     }
 }

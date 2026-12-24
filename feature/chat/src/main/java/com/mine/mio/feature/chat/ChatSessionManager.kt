@@ -44,7 +44,7 @@ internal class ChatSessionManager(
     private val sendCommands: com.mine.mio.core.domain.session.SessionSendCommands,
     internal val sessionDrafts: com.mine.mio.feature.chat.viewstate.SessionDraftStore =
         com.mine.mio.feature.chat.viewstate.SessionDraftStore(),
-    private val scaffoldCaches: com.mine.mio.feature.chat.pipeline.ChatScaffoldCaches? = null,
+    private val onClearPresentationCaches: () -> Unit = {},
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val hotCacheTtlMs: Long = HOT_CACHE_TTL_MS,
 ) {
@@ -411,7 +411,7 @@ internal class ChatSessionManager(
         syncedAtMs.clear()
         sessionDrafts.switchNode(nextNodeId)
         savedScrolls.switchNode(nextNodeId)
-        scaffoldCaches?.clear()
+        onClearPresentationCaches()
         skinSnapshots.resetForNodeSwitch()
         deletedSessions.clear()
         store.clearAll()

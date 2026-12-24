@@ -66,7 +66,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.component.InertSheetDragHandle
 import androidx.compose.animation.animateContentSize
@@ -80,7 +79,6 @@ import com.mine.mio.feature.chat.message.triggerIconOf
 import com.mine.mio.feature.chat.message.triggerTitleResOf
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.scrollOrYield
-import com.mine.mio.feature.chat.pipeline.CachedContent
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.flow.StateFlow
 import com.mine.mio.core.designsystem.theme.mioShapes
@@ -120,7 +118,6 @@ internal fun ProcessExecutionSheetHost(
     sessionId: String?,
     generating: Boolean,
     preparedPagesFlow: StateFlow<Map<String, PreparedChatContent>>,
-    contentCache: LruMap<String, CachedContent>,
     displayConfig: MessageDisplayConfig,
     onDismiss: () -> Unit,
     sessionLoading: Boolean = false,
@@ -136,13 +133,7 @@ internal fun ProcessExecutionSheetHost(
         fallbackPage != null -> fallbackPage
         else -> primaryPage
     }
-    val cached = contentCache[slotKey]
-    // 仅在权威 page 尚未就绪（page == null）时回退 LRU 缓存；一旦 page 已就绪且目标已被删除，严禁读过期缓存保活僵尸抽屉。
-    val activeMessages = if (page != null) {
-        page.messages.takeIf { it.any { m -> m.id == messageId } }
-    } else {
-        cached?.messages?.takeIf { it.any { m -> m.id == messageId } }
-    }
+    val activeMessages = page?.messages?.takeIf { it.any { m -> m.id == messageId } }
     if (activeMessages == null) {
         // 冷恢复 / 预热槽位尚未落位期间等待页面到齐，仅在非加载态且页面已就绪仍查无该消息时自动关闭。
         if (!sessionLoading && page != null) {
@@ -150,8 +141,8 @@ internal fun ProcessExecutionSheetHost(
         }
         return
     }
-    val preparedBodies = if (page?.messages === activeMessages) page.bodies else emptyMap()
-    val newerCount = if (page?.messages === activeMessages) page.newerCount else 0
+    val preparedBodies = page.bodies
+    val newerCount = page.newerCount
     val turnSheet = remember(activeMessages, preparedBodies, messageId, generating, newerCount, displayConfig) {
         resolveTurnSheetState(
             messages = activeMessages,
@@ -163,7 +154,7 @@ internal fun ProcessExecutionSheetHost(
         )
     }
     if (turnSheet == null) {
-        if (!sessionLoading && page != null) {
+        if (!sessionLoading) {
             LaunchedEffect(messageId) { onDismiss() }
         }
         return

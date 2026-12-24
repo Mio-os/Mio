@@ -25,7 +25,6 @@ import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.LruMap
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetListTag
@@ -200,7 +199,6 @@ class ProcessExecutionSheetLifecycleTest {
                         generating = true,
                         sessionLoading = sessionLoading,
                         preparedPagesFlow = pages,
-                        contentCache = remember { LruMap(4) },
                         displayConfig = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false),
                         onDismiss = {
                             dismissCount++

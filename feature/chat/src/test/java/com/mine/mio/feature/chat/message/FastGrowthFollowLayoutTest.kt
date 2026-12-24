@@ -61,12 +61,11 @@ class FastGrowthFollowLayoutTest {
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
                 val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
-                val positions = remember { BodyReadPositions() }
                 scope = rememberCoroutineScope()
                 MessageListScrollEffects(
                     scroll = scroll, sid = "s1",
                     savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
-                    sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
+                    sentMessageId = null, hasNewer = false, messages = messages, rows = rows,
                 )
                 LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection), state = listState, overscrollEffect = null) {
                     items(messages.size, key = { messages[it].id }) { index ->
@@ -121,12 +120,11 @@ class FastGrowthFollowLayoutTest {
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
                 val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
-                val positions = remember { BodyReadPositions() }
                 scope = rememberCoroutineScope()
                 MessageListScrollEffects(
                     scroll = scroll, sid = "s2",
                     savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
-                    sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
+                    sentMessageId = null, hasNewer = false, messages = messages, rows = rows,
                 )
                 LazyColumn(Modifier.width(360.dp).height(500.dp).trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection), state = listState, overscrollEffect = null) {
                     items(messages.size, key = { messages[it].id }) { index ->
@@ -178,11 +176,10 @@ class FastGrowthFollowLayoutTest {
                 followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
                 val touchFlag = remember { ListTouchFlag() }
                 val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
-                val positions = remember { BodyReadPositions() }
                 MessageListScrollEffects(
                     scroll = scroll, sid = "s3",
                     savedScroll = null, probeSlot = 0, bottomPaddingPx = 0f,
-                    sentMessageId = null, hasNewer = false, positions = positions, messages = messages, rows = rows,
+                    sentMessageId = null, hasNewer = false, messages = messages, rows = rows,
                 )
                 LazyColumn(Modifier.width(360.dp).height(400.dp).testTag("list")
                     .trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection), state = listState, overscrollEffect = null) {

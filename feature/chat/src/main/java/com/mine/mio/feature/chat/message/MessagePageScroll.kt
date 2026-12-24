@@ -49,7 +49,7 @@ internal class PageScrollIntent {
 @Composable
 internal fun rememberPageScroll(
     state: LazyListState,
-    rows: List<MessageReadRow>,
+    rows: List<ChatRowAnchor>,
     hasOlder: Boolean,
     hasNewer: Boolean,
     onLoadPage: (Boolean) -> Unit,
@@ -89,11 +89,11 @@ internal fun rememberPageScroll(
                 val viewport = layout.viewportEndOffset - layout.viewportStartOffset
                 val shown = latestRows
                 if (shown.isEmpty()) return Offset.Zero
-                val firstMessage = shown.getOrNull(first.index)?.index ?: return Offset.Zero
-                val lastMessage = shown.getOrNull(last.index)?.index ?: return Offset.Zero
+                val firstMessage = shown.getOrNull(first.index)?.messageIndex ?: return Offset.Zero
+                val lastMessage = shown.getOrNull(last.index)?.messageIndex ?: return Offset.Zero
                 val nearStart = firstMessage in 1..PagePrefetchMessages ||
                     first.index == 0 && layout.viewportStartOffset - first.offset <= viewport
-                val untilEnd = shown.last().index - lastMessage
+                val untilEnd = shown.last().messageIndex - lastMessage
                 val nearEnd = untilEnd in 1..PagePrefetchMessages ||
                     last.index == shown.lastIndex && last.offset + last.size - layout.viewportEndOffset <= viewport
                 val sessionEdge = if (earlier) older && nearStart else newer && nearEnd
