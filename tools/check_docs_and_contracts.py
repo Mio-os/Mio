@@ -22,24 +22,10 @@ from schema_contract_gate import verify_core_dto_fields, verify_sqlite_column_go
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 ALLOWED_DOCS_TOP = {
-    "README.md",
-    "INDEX.json",
-    "tools",
-    "api",
-    "plugins",
-    "core",
-    "clients",
     "specs",
     "adr",
     "guides",
-    "plans",
 }
-MODULAR_SECTIONS = ("tools", "api", "plugins", "core", "clients")
-FLAT_SECTIONS = ("specs", "guides")
-CANONICAL_SECTIONS = MODULAR_SECTIONS + FLAT_SECTIONS
-HEADER_RE = re.compile(
-    r"^>\s*\*\*状态\*\*：CANONICAL\s*·\s*\*\*最后核对\*\*：\d{4}-\d{2}-\d{2}\s*·\s*\*\*覆盖范围\*\*：.+$"
-)
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 
 
@@ -71,87 +57,29 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     docs_dir = root / "docs"
 
     if (root / "design").exists():
-        errors.append("docGate: 旧目录 `design/` 不允许复辟，请全部收口到根目录 `docs/`")
+        errors.append("docGate: 旧目录 `design/` 不允许复辟")
 
     claude_md = root / "CLAUDE.md"
     if not claude_md.is_file():
         errors.append("docGate: 缺少根 `CLAUDE.md`")
     else:
         line_count = len(claude_md.read_text(encoding="utf-8").splitlines())
-        if line_count > 150:
-            errors.append(f"docGate: `CLAUDE.md` 超过 150 行上限（当前 {line_count} 行）")
+        if line_count > 100:
+            errors.append(f"docGate: `CLAUDE.md` 超过 100 行上限（当前 {line_count} 行）")
 
     if not docs_dir.is_dir():
         errors.append("docGate: 缺少根目录 `docs/`")
         return errors
 
-    for entry in docs_dir.iterdir():
+    for entry in sorted(docs_dir.iterdir()):
         if entry.name not in ALLOWED_DOCS_TOP:
-            errors.append(f"docGate: `docs/` 顶层出现未登记条目 `{entry.name}`")
+            errors.append(
+                f"docGate: `docs/` 仅允许保留 specs/adr/guides，发现多余条目 `{entry.name}`"
+            )
 
-    index_file = docs_dir / "INDEX.json"
-    readme_file = docs_dir / "README.md"
-    if not index_file.is_file() or not readme_file.is_file():
-        errors.append("docGate: 缺少 `docs/INDEX.json` 或 `docs/README.md`")
-        return errors
-
-    index_data = json.loads(index_file.read_text(encoding="utf-8"))
-    indexed_paths: set[str] = set()
-    for item in index_data.get("canonicalDocs", []):
-        rel = item["path"]
-        indexed_paths.add(rel)
-        if not (root / rel).is_file():
-            errors.append(f"docGate: `docs/INDEX.json` 登记了不存在的文档 `{rel}`")
-        for prefix in item.get("codePrefixes", []):
-            if not (root / prefix).exists():
-                errors.append(
-                    f"docGate: `docs/INDEX.json` 中 `{rel}` 的代码锚点不存在：`{prefix}`"
-                )
-
-    readme_links = {
-        (readme_file.parent / t).resolve() for t in extract_links(readme_file)
-    }
-
-    canonical_files: set[str] = set()
-    for sec in CANONICAL_SECTIONS:
-        sec_dir = docs_dir / sec
-        if not sec_dir.is_dir():
-            errors.append(f"docGate: 缺少权威目录 `docs/{sec}/`")
-            continue
-
-        sec_readme = sec_dir / "README.md"
-        sec_readme_links: set[Path] = set()
-        if sec in MODULAR_SECTIONS:
-            if not sec_readme.is_file():
-                errors.append(f"docGate: 模块目录 `docs/{sec}/` 缺少总览目录 `README.md`")
-            else:
-                sec_readme_links = {
-                    (sec_readme.parent / t).resolve() for t in extract_links(sec_readme)
-                }
-                if sec_readme.resolve() not in readme_links:
-                    errors.append(
-                        f"docGate: 模块总览 `docs/{sec}/README.md` 未在 `docs/README.md` 中索引"
-                    )
-
-        for md in sorted(sec_dir.rglob("*.md")):
-            rel = md.relative_to(root).as_posix()
-            canonical_files.add(rel)
-            top_lines = md.read_text(encoding="utf-8").splitlines()[:6]
-            if not any(HEADER_RE.match(line.strip()) for line in top_lines):
-                errors.append(f"docGate: `{rel}` 缺少标准权威头部元数据")
-            if rel not in indexed_paths:
-                errors.append(f"docGate: `{rel}` 未登记到 `docs/INDEX.json`")
-            if sec in MODULAR_SECTIONS:
-                if md != sec_readme and sec_readme.is_file() and md.resolve() not in sec_readme_links:
-                    errors.append(
-                        f"docGate: `{rel}` 未在其所属模块总览 `docs/{sec}/README.md` 中索引"
-                    )
-            else:
-                if md.resolve() not in readme_links:
-                    errors.append(f"docGate: `{rel}` 未在 `docs/README.md` 中索引")
-
-    for extra in sorted(indexed_paths - canonical_files):
-        errors.append(f"docGate: `docs/INDEX.json` 包含非权威目录路径 `{extra}`")
+    for required in ("specs/contracts.json", "specs/provider_catalog.json", "specs/sqlite_columns_golden.json", "guides/ops-and-build.md"):
+        if not (docs_dir / required).is_file():
+            errors.append(f"docGate: 缺少必需文件 `docs/{required}`")
 
     adr_dir = docs_dir / "adr"
     adr_readme = adr_dir / "README.md"
@@ -163,10 +91,10 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
             if adr.resolve() not in adr_links:
                 errors.append(f"docGate: ADR `{adr.name}` 未在 `docs/adr/README.md` 索引")
 
-    # Validate .agents/skills/*/SKILL.md frontmatter & collect skill markdown files
+    # Validate .agents/skills/*/SKILL.md frontmatter if present
     skill_md_files = _validate_workspace_skills(root, errors)
 
-    # Verify zero broken relative links across root docs, sub-directory AGENTS.md, skills & docs/**/*.md
+    # Verify zero broken relative links across root docs, optional sub-AGENTS.md, skills & docs/**/*.md
     skip_dirs = {"node_modules", "target", "build", ".git", ".gradle", "out"}
     sub_agents_files: list[Path] = []
     for sub_name in ("core-rs", "desktop", "feature", "client", "core", "platform", "app", "website"):
@@ -179,9 +107,9 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     root_candidates = [
         root / "README.md",
         root / "AGENTS.md",
+        root / "AGENTS_ZH.md",
         root / "CLAUDE.md",
         root / "ARCHITECTURE.md",
-        root / "CHANGELOG.md",
         root / "website/README.md",
     ]
     seen_rel: set[str] = set()
@@ -584,7 +512,7 @@ def main() -> int:
         if errs:
             all_errors.extend(errs)
         else:
-            print("docGate ✓ 权威目录结构、元数据头、索引覆盖与零断链校验通过")
+            print("docGate ✓ 精简目录白名单（specs/adr/guides）、根规则行数与零断链校验通过")
 
     if run_all or args.contracts:
         errs = run_contract_gate()

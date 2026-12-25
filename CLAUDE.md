@@ -24,5 +24,6 @@ Mio is a local-first AI agent app: one headless Rust backend (`core-rs/`) servin
 ## References
 
 - Build, packaging, signing, `adb` install, contract codegen & `MIO_*` env vars: [docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)
-- System architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
-- Canonical module docs: [docs/README.md](docs/README.md) (`docs/plans/` holds temporary drafts only)
+- System architecture & module boundaries: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Machine-verified contracts: [docs/specs/contracts.json](docs/specs/contracts.json) · [docs/specs/provider_catalog.json](docs/specs/provider_catalog.json) · [docs/specs/sqlite_columns_golden.json](docs/specs/sqlite_columns_golden.json)
+- Architecture decision records: [docs/adr/README.md](docs/adr/README.md)

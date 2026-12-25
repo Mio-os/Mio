@@ -275,7 +275,7 @@ def main() -> int:
     print(
         f"styleSocketGate：发现 {len(offenders)} 处破坏 CPU 风格插槽边界——"
         "业务模块必须统一消费 client/designsystem 的 Mio* / Editor* / LocalSurfaceEngine 插槽与能力引脚，"
-        "详见 docs/clients/optical-surface-and-stylekits.md",
+        "参见 client/designsystem/theme/style/SurfaceModifier.kt 与 MioControls.kt",
         file=sys.stderr,
     )
     return 1

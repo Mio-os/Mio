@@ -23,6 +23,6 @@
 
 ## 后果与强约束
 
-- 权威现态文档分域沉淀于 [docs/core/](../core/README.md)、[docs/api/](../api/README.md)、[docs/tools/](../tools/README.md) 与 [docs/clients/android-host-and-jni.md](../clients/android-host-and-jni.md)。
+- 模块拓扑见 [ARCHITECTURE.md](../../ARCHITECTURE.md)，各子系统以源码（`core-rs/crates/*`、`core/remote`、`desktop/src`）为唯一真源。
 - 线协议、能力表、SSE 失效域与 3 库 239 列结构由 [docs/specs/contracts.json](../specs/contracts.json)、[docs/specs/sqlite_columns_golden.json](../specs/sqlite_columns_golden.json) 与 `contractGate` 机械锁死。
 - `core/*` 残留的历史遗留代码（如 `core:tools`/`core:plugin` 未接线部分）仅作为后续清理对象，严禁再向其中新增后端业务逻辑。

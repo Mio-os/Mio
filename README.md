@@ -88,17 +88,11 @@ pnpm.cmd test
 
 ## 文档索引
 
-- **研发工作流与任务路由**：[AGENTS.md](AGENTS.md)
-- **系统架构总览**：[ARCHITECTURE.md](ARCHITECTURE.md)
-- **权威现态文档目录**：[docs/README.md](docs/README.md)
-  - 工具系统：[docs/tools/README.md](docs/tools/README.md)
-  - HTTP/SSE 接口：[docs/api/README.md](docs/api/README.md)
-  - 插件、钩子、技能与 MCP：[docs/plugins/README.md](docs/plugins/README.md)
-  - Rust 核心子系统：[docs/core/README.md](docs/core/README.md)
-  - Android / Desktop / Web 客户端：[docs/clients/README.md](docs/clients/README.md)
-  - 机器契约与运行限值：[docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md) · [docs/specs/contracts.json](docs/specs/contracts.json)
-  - 构建、打包与运维手册：[docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)
-  - 架构决策录与更新日志：[docs/adr/README.md](docs/adr/README.md) · [CHANGELOG.md](CHANGELOG.md)
+- **开发命令与硬边界**：[AGENTS.md](AGENTS.md)（中文对照：[AGENTS_ZH.md](AGENTS_ZH.md)）
+- **系统架构与模块边界**：[ARCHITECTURE.md](ARCHITECTURE.md)
+- **构建、打包与运维手册**：[docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)
+- **机器强校验契约**：[docs/specs/contracts.json](docs/specs/contracts.json) · [docs/specs/provider_catalog.json](docs/specs/provider_catalog.json) · [docs/specs/sqlite_columns_golden.json](docs/specs/sqlite_columns_golden.json)
+- **架构决策记录（ADR）**：[docs/adr/README.md](docs/adr/README.md)
 
 ---
 

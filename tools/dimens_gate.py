@@ -408,7 +408,7 @@ def main() -> int:
     print(
         f"dimensGate：发现 {len(offenders)} 处生产函数体内裸写 .dp/.sp——"
         "全局共享量改用 MaterialTheme.mioSpacing/mioShapes/mioIcons/mioControls/mioBorders 或 Dimens，"
-        "单组件专属几何提为文件顶层命名 private val，详见 docs/clients/stylekit-dimension-slots.md",
+        "单组件专属几何提为文件顶层命名 private val（参见 Dimens.kt / MioStyleKit.kt）",
         file=sys.stderr,
     )
     return 1
