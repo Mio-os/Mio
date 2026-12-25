@@ -55,6 +55,9 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H19. Kotlin production code must NOT call `isXIncludeAware` or `setXIncludeAware(...)` on Android XML
        parsers (Android Harmony `DocumentBuilderFactoryImpl` / `SAXParserFactoryImpl` throws
        `UnsupportedOperationException` at runtime even though Desktop JVM tests pass).
+  H20. Android chat timeline (`feature/chat/`) production code must NOT set `reverseLayout = true`
+       (main chat is permanently locked to forward list + `MessageScrollController` / `StickToBottomSpring`
+       per ADR-0004 and `feature/chat/AGENTS.md`).
 """
 
 from __future__ import annotations
@@ -813,6 +816,23 @@ def _check_kotlin_android_xinclude(rel: str, text: str, errors: list[str]) -> No
         )
 
 
+KT_CHAT_REVERSE_LAYOUT_RE = re.compile(r"\breverseLayout\s*=\s*true\b")
+
+
+def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
+    if not rel.startswith("feature/chat/"):
+        return
+    lines = text.splitlines()
+    for m in KT_CHAT_REVERSE_LAYOUT_RE.finditer(text):
+        ln = text[: m.start()].count("\n") + 1
+        line = lines[ln - 1]
+        if line.lstrip().startswith("//") or line.lstrip().startswith("*"):
+            continue
+        errors.append(
+            f"hygieneGate[H20]: {rel}:{ln} 主聊天已永久锁死正向列表 (ADR-0004 / feature/chat/AGENTS.md)，严禁设置 `reverseLayout = true` 或推翻既有滚动状态机"
+        )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
     for p in _iter_prod_kotlin(root):
@@ -828,6 +848,7 @@ def run_hygiene_gate(root: Path) -> list[str]:
         _check_webview_override_blocking_dns(rel, text, errors)
         _check_kotlin_delete_recursively(rel, text, errors)
         _check_kotlin_android_xinclude(rel, text, errors)
+        _check_chat_reverse_layout(rel, text, errors)
     _check_rust_stderr_null(root, errors)
     _check_rust_temp_dir_and_zero_clamp(root, errors)
     _check_rust_reqwest_client_new(root, errors)

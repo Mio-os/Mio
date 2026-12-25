@@ -1,6 +1,6 @@
 # feature/AGENTS.md — Android Compose 业务页面规约
 
-本目录包含 Android 客户端各独立业务功能模块（`:feature:*`）。UI 视觉与布局由用户自行设计，未经明确要求严禁擅自改动既有控件尺寸、间距、配色与排版（禁止调用外部第三方 UI 设计技能越俎代庖）；组件复用与状态约束见本文与 [ui-rules.md](../docs/guides/ui-rules.md)。
+本目录包含 Android 客户端各独立业务功能模块（`:feature:*`）。**若修改主聊天（`feature/chat/**`），必须先读 [feature/chat/AGENTS.md](chat/AGENTS.md)**（正向列表与既有追底状态机已永久锁死，严禁提议 `reverseLayout` 或重写滚动状态机）。UI 视觉与布局由用户自行设计，未经明确要求严禁擅自改动既有控件尺寸、间距、配色与排版；组件复用与状态约束见本文与 [ui-rules.md](../docs/guides/ui-rules.md)。
 
 ## 常用命令
 

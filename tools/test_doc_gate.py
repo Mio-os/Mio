@@ -15,6 +15,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import check_docs_and_contracts as cdc
+import hygiene_gate as hg
 
 
 class WorkspaceSkillsAndAgentsDocGateTests(unittest.TestCase):
@@ -69,6 +70,24 @@ class WorkspaceSkillsAndAgentsDocGateTests(unittest.TestCase):
 
     def test_live_repo_doc_gate_passes(self) -> None:
         self.assertEqual(cdc.run_doc_gate(REPO_ROOT), [])
+
+    def test_h20_blocks_chat_reverse_layout_true(self) -> None:
+        errs: list[str] = []
+        hg._check_chat_reverse_layout(
+            "feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt",
+            "LazyColumn(state = state, reverseLayout = true) {}\n",
+            errs,
+        )
+        self.assertEqual(len(errs), 1)
+        self.assertIn("hygieneGate[H20]", errs[0])
+
+        ok_errs: list[str] = []
+        hg._check_chat_reverse_layout(
+            "feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt",
+            "// 严禁 reverseLayout = true\nLazyColumn(state = state, reverseLayout = false) {}\n",
+            ok_errs,
+        )
+        self.assertEqual(ok_errs, [])
 
 
 if __name__ == "__main__":

@@ -58,6 +58,6 @@ python tools/test_gates.py
    - 全量检查根文档、所有子目录 `AGENTS.md`、`.agents/skills/**/*.md` 与 `docs/**/*.md` 中的相对链接 **0 断链**。
 2. **`contractGate`（[check_docs_and_contracts.py](../../tools/check_docs_and_contracts.py) + [schema_contract_gate.py](../../tools/schema_contract_gate.py)）**：
    - 以 `contracts.json` 与 `sqlite_columns_golden.json` 为基准，跨 Rust、Kotlin 与 Desktop TypeScript 校验能力枚举、失效域、错误码、工具状态、运行限值、核心 DTO 字段与 SQLite 表列结构一致。
-3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，H1–H19）**：
-   - 静态扫描 Kotlin 吞错（H1/H2）、Android ViewModel 未兜底 `combine`（H4）、弹窗 `surfaceContainerLowest`（H7）、WebView 主线程 DNS（H16）、符号链接删除（H17）、Harmony XML `XInclude` 崩溃（H19），以及 Rust 丢弃子进程 `stderr`（H3）、裸 `temp_dir()` / 零值 `.clamp(1, ..)`（H5/H6）、裸 `reqwest::Client::new()`（H8）、无界通道（H12）、大小写敏感协议/路径比对（H18）等常见问题。
+3. **`hygieneGate`（[hygiene_gate.py](../../tools/hygiene_gate.py)，H1–H20）**：
+   - 静态扫描 Kotlin 吞错（H1/H2）、Android ViewModel 未兜底 `combine`（H4）、弹窗 `surfaceContainerLowest`（H7）、WebView 主线程 DNS（H16）、符号链接删除（H17）、Harmony XML `XInclude` 崩溃（H19）、主聊天正向列表 `reverseLayout = true` 禁令（H20），以及 Rust 丢弃子进程 `stderr`（H3）、裸 `temp_dir()` / 零值 `.clamp(1, ..)`（H5/H6）、裸 `reqwest::Client::new()`（H8）、无界通道（H12）、大小写敏感协议/路径比对（H18）等常见问题。
 4. **客户端专属门禁**：Desktop [check-gates.mjs](../../desktop/scripts/check-gates.mjs)（23 项分层、原语、颜色与尺寸检查）及 Android `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate`。
