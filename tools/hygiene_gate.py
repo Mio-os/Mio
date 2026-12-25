@@ -56,8 +56,8 @@ Prevents recurring small detail regressions across Rust & Kotlin:
        parsers (Android Harmony `DocumentBuilderFactoryImpl` / `SAXParserFactoryImpl` throws
        `UnsupportedOperationException` at runtime even though Desktop JVM tests pass).
   H20. Android chat timeline (`feature/chat/`) production code must NOT set `reverseLayout = true`
-       (main chat is permanently locked to forward list + `MessageScrollController` / `StickToBottomSpring`
-       per ADR-0004 and `feature/chat/AGENTS.md`).
+       (main chat is locked to forward list + `MessageScrollController` / `StickToBottomSpring`
+       per ADR-0004).
 """
 
 from __future__ import annotations
@@ -829,7 +829,7 @@ def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
         if line.lstrip().startswith("//") or line.lstrip().startswith("*"):
             continue
         errors.append(
-            f"hygieneGate[H20]: {rel}:{ln} 主聊天已永久锁死正向列表 (ADR-0004 / feature/chat/AGENTS.md)，严禁设置 `reverseLayout = true` 或推翻既有滚动状态机"
+            f"hygieneGate[H20]: {rel}:{ln} 主聊天锁定正向列表 (ADR-0004)，禁止设置 `reverseLayout = true`"
         )
 
 

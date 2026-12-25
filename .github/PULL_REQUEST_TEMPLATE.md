@@ -8,7 +8,7 @@
 - [ ] `app/` · `core/` · `client/` · `feature/` · `platform/`（Android 客户端）
 - [ ] `desktop/`（Desktop / Web 客户端）
 - [ ] `website/`（产品官网与 R2/D1 分发站）
-- [ ] `docs/` · `tools/` · `.agents/` · `.github/`（文档、技能、契约与门禁）
+- [ ] `docs/` · `tools/` · `.github/`（文档、契约与门禁）
 
 ## 验证与门禁检查
 
@@ -20,7 +20,6 @@
 
 ## 提交前核对
 
-- [ ] 涉及新功能或跨模块重构时，已完成全量编译与多轮审查直至单轮零问题发现
 - [ ] 涉及协议、能力表、DTO、SQLite Schema 或核心状态机时，已同步更新 `docs/` 与机器契约
 - [ ] 未包含 `keystore/`、`website/.env.local`、`.env*`、`local.properties` 等敏感文件
-- [ ] 涉及缺陷修复时，已补充回归测试并按规则更新门禁、技能或 `docs/guides/pitfalls.md`
+- [ ] 涉及缺陷修复时，已补充回归测试（可静态检测的同类问题同步补充门禁）

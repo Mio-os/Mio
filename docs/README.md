@@ -15,7 +15,7 @@
 | **Rust 核心引擎（`docs/core/`）** | [docs/core/README.md](core/README.md) | Agent 主循环、多协议 LLM 客户端、提示词与上下文压缩、OS 沙箱、权限与三层鉴权、子代理/自动化、知识库/记忆、存储与可观测 |
 | **客户端外壳（`docs/clients/`）** | [docs/clients/README.md](clients/README.md) | Android（Compose + JNI 桥）与 Desktop/Web（Tauri 2 + React）的对齐矩阵、聊天渲染、原生宿主、Store 隔离与三层外观系统 |
 | **机器契约与限值（`docs/specs/`）** | [api-and-protocol.md](specs/api-and-protocol.md) | 跨端同步真值 [contracts.json](specs/contracts.json)、提供商词典 [provider_catalog.json](specs/provider_catalog.json)、数据库黄金列 [sqlite_columns_golden.json](specs/sqlite_columns_golden.json) 与运行限值 |
-| **工程开发指南（`docs/guides/`）** | [engineering-standards.md](guides/engineering-standards.md) | 开发标准、UI 规范、架构与存储边界、常见踩坑速查、构建发版运维与文档编写规范 |
+| **构建与运维手册（`docs/guides/`）** | [ops-and-build.md](guides/ops-and-build.md) | 各端构建/测试/门禁命令、协议与表结构同步、原生打包签名、真机安装与 `MIO_*` 运行时环境变量 |
 | **架构决策录（`docs/adr/`）** | [docs/adr/README.md](adr/README.md) | 历次关键架构取舍记录（ADR-0001–0008） |
 
 ---
@@ -75,13 +75,8 @@
 - [提供商词典（`provider_catalog.json`）与方言合并规则](specs/provider-catalog-and-dialects.md)
 - 机器真值文件：[contracts.json](specs/contracts.json) · [provider_catalog.json](specs/provider_catalog.json) · [sqlite_columns_golden.json](specs/sqlite_columns_golden.json)
 
-### 2.7 工程开发指南（`docs/guides/`）
-- [开发与测试质量标准](guides/engineering-standards.md)
-- [UI 开发规范（跨端通用 + Android Compose）](guides/ui-rules.md)
-- [架构分层边界与存储判据](guides/architecture-rules.md)
-- [常见踩坑与防回归速查手册](guides/pitfalls.md)
+### 2.7 构建与运维手册（`docs/guides/`）
 - [构建、打包与运维手册](guides/ops-and-build.md)
-- [文档结构与写作规范](guides/docs-governance.md)
 
 ### 2.8 架构决策录与草稿区
 - [ADR 索引（0001–0008）](adr/README.md)

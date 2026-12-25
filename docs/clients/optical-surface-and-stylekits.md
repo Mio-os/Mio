@@ -110,9 +110,9 @@ Channel 1: Outer Shadows  ->  Channel 2: Fill / Blur / Grain  ->  Channel 3: Inn
 
 ---
 
-## 5. 自动化回归测试与经验归档索引
+## 5. 自动化回归测试索引
 
-实现过程中沉淀的 Compose 内阴影层序、0dp 渐变退化、Tailwind v4 `divide-y` 冲突与正交混搭级联顺序等运行期陷阱均已归档至 [pitfalls.md](../guides/pitfalls.md)。对应自动化回归测试索引如下：
+对应自动化回归测试索引如下：
 
 | 平台 | 测试文件 | 覆盖范围 |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 > **状态**：CANONICAL · **最后核对**：2026-12-24 · **覆盖范围**：`docs/specs/contracts.json` 机器契约索引与 `docs/api/` 接口文档导流
 
-本页说明跨端机器契约 [contracts.json](contracts.json) 与 [sqlite_columns_golden.json](sqlite_columns_golden.json) 的覆盖边界。改动以下任何枚举、字段或表结构前，请按 [.agents/skills/mio-contract/SKILL.md](../../.agents/skills/mio-contract/SKILL.md) 执行同步。
+本页说明跨端机器契约 [contracts.json](contracts.json) 与 [sqlite_columns_golden.json](sqlite_columns_golden.json) 的覆盖边界。改动以下任何枚举、字段或表结构时的同步命令见 [ops-and-build.md](../guides/ops-and-build.md)。
 
 接口路由、SSE 事件与后端调用链分模块记录在 **[docs/api/README.md](../api/README.md)**：
 

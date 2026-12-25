@@ -73,5 +73,5 @@ flowchart LR
 - [docs/core/README.md](docs/core/README.md) — Rust 核心子系统（Agent 循环、LLM 协议、上下文压缩、沙箱、鉴权、存储与遥测）
 - [docs/clients/README.md](docs/clients/README.md) — Android / Desktop / Web 客户端架构、聊天渲染与主题系统
 - [docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md) — 跨端机器契约 `contracts.json`、提供商词典与运行限值
-- [docs/guides/engineering-standards.md](docs/guides/engineering-standards.md) — 研发流程标准、UI 规范、架构边界、踩坑速查与构建运维
+- [docs/guides/ops-and-build.md](docs/guides/ops-and-build.md) — 各端构建、验证、打包签名、真机安装与 `MIO_*` 运行时环境变量
 - [docs/adr/README.md](docs/adr/README.md) — 架构决策记录（ADR-0001..0008）

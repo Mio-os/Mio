@@ -471,58 +471,13 @@
       ]
     },
     {
-      "path": "docs/guides/architecture-rules.md",
-      "domain": "模块分层边界、存储判据与多节点隔离规则",
-      "codePrefixes": [
-        "settings.gradle.kts",
-        "core-rs/Cargo.toml",
-        "build.gradle.kts"
-      ]
-    },
-    {
-      "path": "docs/guides/ui-rules.md",
-      "domain": "跨端 UI 通用准则与 Android Compose 细则",
-      "codePrefixes": [
-        "client/designsystem",
-        "desktop/src/designsystem"
-      ]
-    },
-    {
       "path": "docs/guides/ops-and-build.md",
-      "domain": "构建产物、签名打包、真机安装与环境变量速查",
+      "domain": "构建、测试、契约同步、签名打包、真机安装与环境变量速查",
       "codePrefixes": [
         "core-rs/scripts",
         "desktop/scripts",
-        "app/build.gradle.kts"
-      ]
-    },
-    {
-      "path": "docs/guides/docs-governance.md",
-      "domain": "文档结构、写作风格与静态门禁清单",
-      "codePrefixes": [
-        "tools",
-        "docs/INDEX.json"
-      ]
-    },
-    {
-      "path": "docs/guides/engineering-standards.md",
-      "domain": "开发质量标准、测试分层与本地 Git 钩子",
-      "codePrefixes": [
-        "tools",
-        "docs/specs/contracts.json",
-        "core/remote",
-        "desktop/scripts"
-      ]
-    },
-    {
-      "path": "docs/guides/pitfalls.md",
-      "domain": "跨模块常见隐性踩坑与防回归速查",
-      "codePrefixes": [
-        "tools",
-        "core-rs/crates/mio-llm",
-        "core-rs/crates/mio-tools",
-        "core-rs/crates/mio-kernel",
-        "core/remote"
+        "app/build.gradle.kts",
+        "tools"
       ]
     }
   ]

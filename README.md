@@ -28,7 +28,6 @@
 | `desktop/` | Tauri 2 + React 19 + TypeScript 桌面与 Web 客户端 |
 | `website/` | 产品官网与 Cloudflare Workers / R2 / D1 安装包分发服务（详见 [website/README.md](website/README.md)） |
 | `examples/plugins/` | Agent Plugins 1.0.0 官方示例插件（并行评审、QQ 机器人、Telegram 机器人） |
-| `.agents/skills/` | 仓库工程技能库（功能研发流程、客户端 UI、跨端契约、工具开发、缺陷闭环、构建发布） |
 | `docs/`、`tools/` | 权威架构与接口文档、机器契约（`docs/specs/contracts.json`）及自动化门禁脚本 |
 
 ---
@@ -98,7 +97,7 @@ pnpm.cmd test
   - Rust 核心子系统：[docs/core/README.md](docs/core/README.md)
   - Android / Desktop / Web 客户端：[docs/clients/README.md](docs/clients/README.md)
   - 机器契约与运行限值：[docs/specs/api-and-protocol.md](docs/specs/api-and-protocol.md) · [docs/specs/contracts.json](docs/specs/contracts.json)
-  - 工程规范与运维指南：[开发与测试标准](docs/guides/engineering-standards.md) · [UI 开发规范](docs/guides/ui-rules.md) · [常见踩坑速查](docs/guides/pitfalls.md) · [构建与运维](docs/guides/ops-and-build.md)
+  - 构建、打包与运维手册：[docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)
   - 架构决策录与更新日志：[docs/adr/README.md](docs/adr/README.md) · [CHANGELOG.md](CHANGELOG.md)
 
 ---
