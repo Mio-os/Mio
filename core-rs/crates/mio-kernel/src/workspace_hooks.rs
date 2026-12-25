@@ -242,11 +242,14 @@ impl WorkspaceHooksManager {
             .trusted
             .lock()
             .map_err(|_| "workspace hooks lock poisoned".to_string())?;
-        if !guard.contains_key(workspace_id) {
+        let skill_prefix = format!("skill:{}:", workspace_id.trim());
+        let mut next = guard.clone();
+        let before = next.len();
+        next.remove(workspace_id);
+        next.retain(|k, _| !k.starts_with(&skill_prefix));
+        if next.len() == before {
             return Ok(false);
         }
-        let mut next = guard.clone();
-        next.remove(workspace_id);
         self.save(&next)?;
         *guard = next;
         Ok(true)
@@ -289,6 +292,53 @@ impl WorkspaceHooksManager {
         self.save(&next)?;
         *guard = next;
         Ok(hash)
+    }
+
+    /// 校验工作区技能文件围栏与可选 SHA-256（防 TOCTOU），通过后写入零信任白名单。
+    pub fn trust_project_skill_file(
+        &self,
+        workspace_id: &str,
+        workspace_root: &Path,
+        rel_path: &str,
+        expected_sha256: Option<&str>,
+    ) -> Result<(String, String), String> {
+        const MAX_PROJECT_SKILL_BYTES: usize = 2 * 1024 * 1024;
+        let norm = rel_path.replace('\\', "/");
+        let norm = norm.trim().trim_start_matches('/');
+        if !norm.starts_with(".agents/skills/") && !norm.starts_with("skills/") {
+            return Err("仅允许信任工作区 `.agents/skills/` 或 `skills/` 目录下的技能文件。".to_string());
+        }
+        let target = mio_tools::resolve_safe_path(workspace_root, norm)?;
+        let (canon_root, canon_target) = (
+            fs::canonicalize(workspace_root).map_err(|e| format!("无法解析工作区根目录：{e}"))?,
+            fs::canonicalize(&target).map_err(|e| format!("未找到项目技能文件：{e}"))?,
+        );
+        if !mio_model::path_starts_with_os(&canon_target, &canon_root) || !canon_target.is_file() {
+            return Err("安全拦截：技能文件位于工作区之外或非常规文件。".to_string());
+        }
+        let file = fs::File::open(&canon_target).map_err(|e| format!("读取技能文件失败：{e}"))?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(file, (MAX_PROJECT_SKILL_BYTES as u64) + 1),
+            &mut bytes,
+        )
+        .map_err(|e| format!("读取技能文件失败：{e}"))?;
+        if bytes.len() > MAX_PROJECT_SKILL_BYTES {
+            return Err("技能文件体积超过 2 MiB 上限，已拒绝信任。".to_string());
+        }
+        let current_sha = sha256_hex(&bytes);
+        if let Some(exp) = expected_sha256.filter(|s| !s.trim().is_empty()) {
+            if exp.trim() != current_sha {
+                return Err("项目技能文件内容已变更，SHA-256 指纹不匹配，请重新审查后再信任。".to_string());
+            }
+        }
+        let loc = canon_target
+            .strip_prefix(&canon_root)
+            .ok()
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_else(|| norm.to_string());
+        let hash = self.trust_project_skill(workspace_id, &loc, &bytes)?;
+        Ok((loc, hash))
     }
 }
 
@@ -656,5 +706,52 @@ mod tests {
         let parsed: Value = serde_json::from_str(&encoded).expect("must be valid JSON");
         assert_eq!(parsed["truncated"], true);
         assert_eq!(parsed["sessionId"], "s1");
+    }
+
+    #[test]
+    fn trust_project_skill_file_and_revoke_cascade() {
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_skill_{}", uuid::Uuid::new_v4()));
+        let ws1 = dir.join("ws1");
+        let ws2 = dir.join("ws2");
+        fs::create_dir_all(ws1.join(".agents/skills/demo")).unwrap();
+        fs::create_dir_all(ws2.join("skills/other")).unwrap();
+        let body = b"---\nname: demo\ndescription: test\n---\n# Demo\n";
+        fs::write(ws1.join(".agents/skills/demo/SKILL.md"), body).unwrap();
+        fs::write(ws2.join("skills/other/SKILL.md"), body).unwrap();
+        fs::write(ws1.join("README.md"), b"not a skill").unwrap();
+
+        let mgr = WorkspaceHooksManager::open(&dir);
+        // 反例：技能目录之外的文件禁止信任
+        assert!(mgr.trust_project_skill_file("ws1", &ws1, "README.md", None).is_err());
+        // 反例：SHA-256 不匹配拒绝信任（防 TOCTOU）
+        assert!(mgr
+            .trust_project_skill_file("ws1", &ws1, ".agents/skills/demo/SKILL.md", Some("deadbeef"))
+            .is_err());
+
+        // 正例：信任 ws1 与 ws2 项目技能
+        let (loc1, sha1) = mgr
+            .trust_project_skill_file("ws1", &ws1, ".agents/skills/demo/SKILL.md", None)
+            .unwrap();
+        assert_eq!(loc1, ".agents/skills/demo/SKILL.md");
+        assert!(mgr.is_project_skill_trusted("ws1", &loc1, body).0);
+        // 传入精确 expected_sha256 可幂等通过
+        assert_eq!(
+            mgr.trust_project_skill_file("ws1", &ws1, &loc1, Some(&sha1))
+                .unwrap()
+                .1,
+            sha1
+        );
+        let (loc2, _) = mgr
+            .trust_project_skill_file("ws2", &ws2, "skills/other/SKILL.md", None)
+            .unwrap();
+        assert!(mgr.is_project_skill_trusted("ws2", &loc2, body).0);
+
+        // revoke(ws1) 必须级联清空 skill:ws1:*，且不影响 ws2
+        assert!(mgr.revoke("ws1").unwrap());
+        assert!(!mgr.is_project_skill_trusted("ws1", &loc1, body).0);
+        assert!(mgr.is_project_skill_trusted("ws2", &loc2, body).0);
+        assert!(!mgr.revoke("ws1").unwrap());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

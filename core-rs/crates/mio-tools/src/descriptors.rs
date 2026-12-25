@@ -195,7 +195,7 @@ pub const TOOL_DESCRIPTORS: &[ToolDescriptor] = &[
     td("session_search", g::SESSION, "检索历史消息与事件", D, T_DEF, false, NO_SCOPES),
     td("read_tool_output", g::SESSION, "分段回查超长工具输出", D, T_DEF, false, NO_SCOPES),
     td("context_manage", g::CONTEXT_VIEW, "操控无损上下文视图", D, T_DEF, false, NO_SCOPES),
-    td("context_export_file", g::CONTEXT_VIEW, "零重吐导出消息到文件", D, T_DEF, false, NO_SCOPES),
+    td("context_export_file", g::CONTEXT_VIEW, "零重吐导出消息到文件", D, T_DEF, true, WORKENV_SCOPES),
     td("job_list", g::JOB, "列出后台作业", D, T_DEF, false, NO_SCOPES),
     td("job_output", g::JOB, "读取后台作业输出", D, T_DEF, false, NO_SCOPES),
     td("job_cancel", g::JOB, "取消后台作业", D, T_DEF, false, NO_SCOPES),
@@ -284,15 +284,28 @@ pub fn tool_timeout_class(tool_name: &str) -> ToolTimeoutClass {
         .unwrap_or(ToolTimeoutClass::Default)
 }
 
+const BACKGROUND_CAPABLE_TOOLS: &[&str] = &[
+    "workenv_shell",
+    "agent_run",
+    "generate_video",
+    "generate_image_advanced",
+];
+
+const EXTRA_EXCLUSIVE_TOOLS: &[&str] = &[
+    "read_tool_output",
+    "code_exec",
+    "workenv_process",
+    "job_cancel",
+    "agent_send",
+    "agent_interrupt",
+];
+
 /// 声明式推导工具的前台/后台运行占用档位（单一真相源，替代散落 `if` 分支）。
 pub fn tool_occupancy(tool_name: &str) -> ToolOccupancy {
     let Some(desc) = descriptor_for_tool(tool_name) else {
         return ToolOccupancy::ForegroundExclusive;
     };
-    if matches!(
-        desc.name,
-        "workenv_shell" | "agent_run" | "generate_video" | "comfy_generate" | "generate_image_advanced"
-    ) {
+    if BACKGROUND_CAPABLE_TOOLS.contains(&desc.name) {
         return ToolOccupancy::BackgroundCapable;
     }
     if desc.mutates_workspace || !desc.invalidate_scopes.is_empty() {
@@ -302,9 +315,7 @@ pub fn tool_occupancy(tool_name: &str) -> ToolOccupancy {
         g::BROWSER | g::DEVICE | g::INTERACTION | g::APPCONFIG | g::SEARCH | g::SKILL | g::CONTEXT_VIEW | g::GOAL | g::SCHEDULE | g::TODO => {
             ToolOccupancy::ForegroundExclusive
         }
-        _ if matches!(desc.name, "read_tool_output" | "code_exec" | "workenv_process" | "job_cancel" | "agent_send" | "agent_cancel") => {
-            ToolOccupancy::ForegroundExclusive
-        }
+        _ if EXTRA_EXCLUSIVE_TOOLS.contains(&desc.name) => ToolOccupancy::ForegroundExclusive,
         _ => ToolOccupancy::ForegroundParallel,
     }
 }
@@ -426,21 +437,35 @@ mod tests {
         }
         assert!(is_workspace_mutating_tool("workenv_write_file"));
         assert!(is_workspace_mutating_tool("workenv_shell"));
+        assert!(is_workspace_mutating_tool("context_export_file"));
         assert!(!is_workspace_mutating_tool("workenv_read_file"));
         assert_eq!(tool_invalidate_scopes("memory_write"), &[invalidate_scopes::MEMORY]);
         assert_eq!(
             tool_invalidate_scopes("workenv_edit_file"),
             &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE]
         );
+        assert_eq!(
+            tool_invalidate_scopes("context_export_file"),
+            &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE]
+        );
         assert_eq!(tool_invalidate_scopes("generate_image"), &[invalidate_scopes::MEDIA]);
         assert!(tool_invalidate_scopes("workenv_read_file").is_empty());
-        // 占用档位与互斥资源槽单源契约校验
+        // 占用档位与互斥资源槽单源契约校验（确保硬编码名单零幽灵工具名）
+        for name in BACKGROUND_CAPABLE_TOOLS.iter().chain(EXTRA_EXCLUSIVE_TOOLS.iter()) {
+            assert!(
+                descriptor_for_tool(name).is_some(),
+                "tool_occupancy hardcoded tool `{name}` missing from TOOL_DESCRIPTORS"
+            );
+        }
         assert_eq!(tool_occupancy("workenv_read_file"), ToolOccupancy::ForegroundParallel);
         assert_eq!(tool_occupancy("workenv_write_file"), ToolOccupancy::ForegroundExclusive);
+        assert_eq!(tool_occupancy("agent_interrupt"), ToolOccupancy::ForegroundExclusive);
         assert_eq!(tool_occupancy("workenv_shell"), ToolOccupancy::BackgroundCapable);
         assert_eq!(tool_occupancy("agent_run"), ToolOccupancy::BackgroundCapable);
         assert_eq!(tool_occupancy("generate_video"), ToolOccupancy::BackgroundCapable);
+        assert_eq!(tool_occupancy("generate_image_advanced"), ToolOccupancy::BackgroundCapable);
         assert_eq!(tool_resource_lock("workenv_write_file"), ToolResourceLock::WorkspaceWrite);
+        assert_eq!(tool_resource_lock("context_export_file"), ToolResourceLock::WorkspaceWrite);
         assert_eq!(tool_resource_lock("browser_open"), ToolResourceLock::Browser);
         assert_eq!(tool_resource_lock("device_tap"), ToolResourceLock::Device);
         assert_eq!(tool_resource_lock("workenv_read_file"), ToolResourceLock::None);

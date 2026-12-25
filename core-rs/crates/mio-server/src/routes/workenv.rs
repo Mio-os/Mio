@@ -52,6 +52,10 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
             "/workspaces/{id}/hooks/trust",
             post(trust_workspace_hooks).delete(revoke_workspace_hooks),
         )
+        .route(
+            "/workspaces/{id}/skills/trust",
+            post(trust_workspace_project_skill),
+        )
 }
 
 // ── MCP Servers ───────────────────────────────────────────────────────────────
@@ -612,9 +616,46 @@ async fn revoke_workspace_hooks(
                 state
                     .event_bus
                     .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+                state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
             }
             Json(BoolResponseDto { ok }).into_response()
         }
         Err(e) => internal_error(e),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TrustProjectSkillReq {
+    path: String,
+    #[serde(default)]
+    sha256: Option<String>,
+}
+
+async fn trust_workspace_project_skill(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(req): Json<TrustProjectSkillReq>,
+) -> Response {
+    let Some(ws) = state.kernel.workspaces().get(&id) else {
+        return not_found(format!("Workspace '{id}' not found"));
+    };
+    let root = std::path::PathBuf::from(&ws.path);
+    let hooks = state.kernel.workspace_hooks().clone();
+    let target = id.clone();
+    match tokio::task::spawn_blocking(move || {
+        hooks.trust_project_skill_file(&target, &root, &req.path, req.sha256.as_deref())
+    })
+    .await
+    {
+        Ok(Ok((path, sha256))) => {
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+            state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
+            Json(serde_json::json!({ "ok": true, "path": path, "sha256": sha256 })).into_response()
+        }
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
     }
 }

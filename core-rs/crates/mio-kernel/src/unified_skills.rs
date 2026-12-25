@@ -246,9 +246,15 @@ impl Tool for UnifiedSkillTool {
                 if let Ok(path) = resolve_safe_path(&base, rel_file) {
                     if path.is_file() {
                         if let Some(text) = read_bounded_skill_text(&path, MAX_SKILL_FULL_BYTES, false) {
+                            let canon_root = std::fs::canonicalize(&ctx.workspace_root).ok();
                             let loc = path
                                 .strip_prefix(&ctx.workspace_root)
                                 .ok()
+                                .or_else(|| {
+                                    canon_root
+                                        .as_deref()
+                                        .and_then(|r| path.strip_prefix(r).ok())
+                                })
                                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                                 .unwrap_or_else(|| format!("{rel}/{rel_file}"));
                             let ws_key = ctx

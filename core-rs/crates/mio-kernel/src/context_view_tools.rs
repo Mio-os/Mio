@@ -171,12 +171,31 @@ impl ContextViewStore {
         let mut i = 0usize;
         while i < messages.len() {
             if let Some(&(end_idx, summary)) = span_starts.get(&i) {
-                let mut folded = messages[i].clone();
-                folded.role = ChatRole::Assistant;
-                folded.parts = vec![ChatMessagePart::Text {
-                    content: format!("[已折叠 {} 条历史消息摘要] {summary}", end_idx - i + 1),
-                }];
-                out.push(folded);
+                // 钉选消息优先级高于折叠段：保留折叠区间内的 pinned 消息原样输出，仅折叠相邻非 pinned 片段
+                let mut run_start: Option<usize> = None;
+                for j in i..=end_idx {
+                    if view.pinned_ids.contains(&messages[j].id) {
+                        if let Some(rs) = run_start.take() {
+                            let mut folded = messages[rs].clone();
+                            folded.role = ChatRole::Assistant;
+                            folded.parts = vec![ChatMessagePart::Text {
+                                content: format!("[已折叠 {} 条历史消息摘要] {summary}", j - rs),
+                            }];
+                            out.push(folded);
+                        }
+                        out.push(messages[j].clone());
+                    } else if run_start.is_none() {
+                        run_start = Some(j);
+                    }
+                }
+                if let Some(rs) = run_start.take() {
+                    let mut folded = messages[rs].clone();
+                    folded.role = ChatRole::Assistant;
+                    folded.parts = vec![ChatMessagePart::Text {
+                        content: format!("[已折叠 {} 条历史消息摘要] {summary}", end_idx - rs + 1),
+                    }];
+                    out.push(folded);
+                }
                 i = end_idx + 1;
                 continue;
             }
@@ -396,6 +415,16 @@ impl Tool for ContextManageTool {
             }
             "restore" => {
                 let ids = str_list("message_ids");
+                let msgs = if ids.is_empty() {
+                    Vec::new()
+                } else {
+                    load_window(&self.db, &sid).await
+                };
+                let idx_by_id: HashMap<&str, usize> = msgs
+                    .iter()
+                    .enumerate()
+                    .map(|(i, m)| (m.id.as_str(), i))
+                    .collect();
                 let next = self.views.update(&sid, |cur| {
                     if ids.is_empty() {
                         cur.hidden_ids.clear();
@@ -406,6 +435,14 @@ impl Tool for ContextManageTool {
                             cur.pinned_ids.remove(id);
                         }
                         cur.collapsed_spans.retain(|sp| {
+                            if let (Some(&s), Some(&e)) = (
+                                idx_by_id.get(sp.from_message_id.as_str()),
+                                idx_by_id.get(sp.to_message_id.as_str()),
+                            ) {
+                                if s <= e {
+                                    return !msgs[s..=e].iter().any(|m| ids.contains(&m.id));
+                                }
+                            }
                             !ids.contains(&sp.from_message_id) && !ids.contains(&sp.to_message_id)
                         });
                     }
@@ -635,5 +672,120 @@ mod tests {
         drop(g1);
         assert!(store.try_acquire_compress_guard("s1").is_some());
         drop(g2);
+    }
+
+    fn make_msg(id: &str, text: &str) -> ChatMessage {
+        ChatMessage {
+            id: id.into(),
+            role: ChatRole::User,
+            parts: vec![ChatMessagePart::Text {
+                content: text.into(),
+            }],
+            slot_id: Some(id.into()),
+            slot_order: 0,
+            version_index: 0,
+            is_selected: true,
+            model_id: None,
+            source: "user".into(),
+            created_at: 0,
+            finished_at: None,
+            usage: None,
+            last_usage: None,
+            stats: None,
+            receipt_placement: None,
+        }
+    }
+
+    #[test]
+    fn project_preserves_pinned_messages_inside_collapsed_span() {
+        let store = ContextViewStore::new();
+        let msgs = vec![
+            make_msg("m1", "one"),
+            make_msg("m2", "important pinned"),
+            make_msg("m3", "three"),
+            make_msg("m4", "four"),
+        ];
+        store.update("s-ctx", |cur| {
+            cur.pinned_ids.insert("m2".into());
+            cur.collapsed_spans.push(ContextCollapseSpan {
+                from_message_id: "m1".into(),
+                to_message_id: "m4".into(),
+                summary: "old chatter".into(),
+            });
+        });
+
+        let projected = store.project("s-ctx", &msgs);
+        assert_eq!(projected.len(), 3);
+        assert!(plain_text_of(&projected[0]).contains("[已折叠 1 条历史消息摘要] old chatter"));
+        assert_eq!(projected[1].id, "m2");
+        assert_eq!(plain_text_of(&projected[1]), "important pinned");
+        assert!(plain_text_of(&projected[2]).contains("[已折叠 2 条历史消息摘要] old chatter"));
+    }
+
+    #[tokio::test]
+    async fn restore_expands_collapsed_span_by_interior_message_id() {
+        let db = MioDb::open_in_memory().unwrap();
+        let sid = "s-restore";
+        db.upsert_session(&mio_model::ChatSession {
+            id: sid.into(),
+            title: "restore test".into(),
+            assistant_id: String::new(),
+            model_id: None,
+            created_at: 0,
+            updated_at: 0,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: mio_model::SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+        for (id, body) in [("m1", "first"), ("m2", "middle"), ("m3", "last")] {
+            db.append_user(
+                sid,
+                id,
+                &[ChatMessagePart::Text {
+                    content: body.into(),
+                }],
+                "user",
+            )
+            .unwrap();
+        }
+
+        let views = ContextViewStore::new();
+        let tool = ContextManageTool {
+            db,
+            views: views.clone(),
+        };
+        let ctx = ToolCallContext {
+            session_id: sid.into(),
+            call_id: "c1".into(),
+            workspace_root: std::path::PathBuf::from("."),
+            workspace_id: None,
+            workenv_id: None,
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            cancel: tokio_util::sync::CancellationToken::new(),
+            knowledge_base_id: None,
+            privileged_files: None,
+        };
+
+        let mut col = Map::new();
+        col.insert("action".into(), json!("collapse"));
+        col.insert("from_message_id".into(), json!("m1"));
+        col.insert("to_message_id".into(), json!("m3"));
+        col.insert("summary".into(), json!("bundled"));
+        assert!(!tool.invoke(&col, &ctx).await.is_error);
+        assert_eq!(views.get(sid).collapsed_spans.len(), 1);
+
+        // 传入区间中间消息 m2 必须能展开整段折叠
+        let mut rest = Map::new();
+        rest.insert("action".into(), json!("restore"));
+        rest.insert("message_ids".into(), json!(["m2"]));
+        let res = tool.invoke(&rest, &ctx).await;
+        assert!(!res.is_error, "restore failed: {}", res.text);
+        assert!(views.get(sid).collapsed_spans.is_empty());
     }
 }

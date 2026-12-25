@@ -445,6 +445,7 @@ impl Tool for ScheduleUpdateTool {
         {
             return ToolResult::err(format!("未找到属于当前会话的定时唤醒 {id}。"));
         }
+        let was_recurring = task.recurring;
         let has_timing = ["after_seconds", "at", "daily", "weekly", "cron"]
             .iter()
             .any(|k| args.get(*k).is_some_and(|v| !v.is_null()));
@@ -486,8 +487,31 @@ impl Tool for ScheduleUpdateTool {
         if task.prompt.trim().is_empty() && task.preset_id.trim().is_empty() {
             return ToolResult::err("prompt 与 preset_id 不能同时为空。");
         }
+        if let Some(val) = args.get("cancel_on_job_id") {
+            if val.is_null() {
+                task.cancel_on_job_id = None;
+            } else if let Some(s) = val.as_str() {
+                let trimmed = s.trim();
+                if trimmed.is_empty() {
+                    task.cancel_on_job_id = None;
+                } else if task.recurring {
+                    return ToolResult::err(
+                        "cancel_on_job_id 仅适用于一次性定时任务（after_seconds / at）。",
+                    );
+                } else {
+                    task.cancel_on_job_id = Some(trimmed.to_string());
+                }
+            } else {
+                return ToolResult::err("cancel_on_job_id 必须是字符串或 null。");
+            }
+        } else if task.recurring {
+            task.cancel_on_job_id = None;
+        }
         if let Some(en) = args.get("enabled").and_then(Value::as_bool) {
             task.enabled = en;
+        } else if !was_recurring && task.recurring {
+            // 一次性任务转为周期任务且未显式指定 enabled 时默认停用（与 schedule_create 策略一致）
+            task.enabled = false;
         }
         if let Some(v) = args.get("max_runs").filter(|v| !v.is_null()) {
             let Some(mr) = parse_positive_i32(v) else {
@@ -626,8 +650,43 @@ mod tests {
 
         // 反例 4：schedule_update 传入溢出 max_runs 必须拒绝
         let mut bad_upd_mr = Map::new();
-        bad_upd_mr.insert("id".into(), json!(task_id));
+        bad_upd_mr.insert("id".into(), json!(task_id.clone()));
         bad_upd_mr.insert("max_runs".into(), json!(5_000_000_000i64));
         assert!(update.invoke(&bad_upd_mr, &ctx).await.is_error);
+
+        // 正例 5：schedule_update 可设置与清空 cancel_on_job_id
+        let mut set_job = Map::new();
+        set_job.insert("id".into(), json!(task_id.clone()));
+        set_job.insert("cancel_on_job_id".into(), json!("job-42"));
+        assert!(!update.invoke(&set_job, &ctx).await.is_error);
+        assert_eq!(
+            store.get(&task_id).unwrap().cancel_on_job_id.as_deref(),
+            Some("job-42")
+        );
+
+        let mut clear_job = Map::new();
+        clear_job.insert("id".into(), json!(task_id.clone()));
+        clear_job.insert("cancel_on_job_id".into(), Value::Null);
+        assert!(!update.invoke(&clear_job, &ctx).await.is_error);
+        assert!(store.get(&task_id).unwrap().cancel_on_job_id.is_none());
+
+        // 重新绑定 cancel_on_job_id 后将一次性任务改为周期任务：自动停用并清理 cancel_on_job_id
+        assert!(!update.invoke(&set_job, &ctx).await.is_error);
+        assert!(store.get(&task_id).unwrap().enabled);
+        let mut to_recurring = Map::new();
+        to_recurring.insert("id".into(), json!(task_id.clone()));
+        to_recurring.insert("daily".into(), json!("09:30"));
+        let rec_res = update.invoke(&to_recurring, &ctx).await;
+        assert!(!rec_res.is_error, "to_recurring failed: {}", rec_res.text);
+        let after = store.get(&task_id).unwrap();
+        assert!(after.recurring);
+        assert!(!after.enabled, "converting one-shot to recurring must default enabled=false");
+        assert!(after.cancel_on_job_id.is_none());
+
+        // 反例 6：周期任务不可绑定非空 cancel_on_job_id
+        let mut bad_rec_job = Map::new();
+        bad_rec_job.insert("id".into(), json!(task_id));
+        bad_rec_job.insert("cancel_on_job_id".into(), json!("job-99"));
+        assert!(update.invoke(&bad_rec_job, &ctx).await.is_error);
     }
 }

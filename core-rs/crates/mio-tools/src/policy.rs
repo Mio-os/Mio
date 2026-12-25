@@ -126,7 +126,11 @@ impl ToolAccessPolicy {
             return false;
         }
         tool_name.eq_ignore_ascii_case("read_tool_output")
-            || self.is_authorized(ToolSourceKind::Local, "tool_search", "search_tools")
+            || self.is_authorized(
+                ToolSourceKind::Local,
+                crate::registry::tool_groups::SEARCH,
+                "search_tools",
+            )
             || matches!(source, ToolSourceKind::Plugin | ToolSourceKind::Mcp)
     }
 
@@ -400,6 +404,16 @@ mod tests {
             vec!["config_delete".into()],
         );
         assert!(with_search.is_allowed_with_revealed(
+            ToolSourceKind::Local,
+            "appconfig",
+            "config_delete"
+        ));
+        // 按组名 "search" 授权 search_tools 时，已揭示的本地工具同样必须放行
+        let with_search_group = ToolAccessPolicy::for_session(
+            vec!["search".into()],
+            vec!["config_delete".into()],
+        );
+        assert!(with_search_group.is_allowed_with_revealed(
             ToolSourceKind::Local,
             "appconfig",
             "config_delete"

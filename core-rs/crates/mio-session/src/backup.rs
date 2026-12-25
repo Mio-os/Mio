@@ -46,6 +46,7 @@ const BACKUP_DIRS: &[&str] = &[
     "context-views",
     "subagents",
     "todo",
+    "todos",
     "workenv",
     "workenvs",
     "attachments",
@@ -1397,6 +1398,32 @@ mod tests {
             BackupEngine::export_to_file_with_db_dir(&base, &base, "test", &cancel, &zip_upper)
                 .unwrap();
         assert!(manifest_upper.databases.iter().any(|d| d.name == "Custom.DB"));
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn backup_includes_todos_directory_on_estimate_and_export() {
+        let base = std::env::temp_dir().join(format!("mio-backup-todos-{}", now_epoch_ms()));
+        fs::create_dir_all(base.join("todos")).unwrap();
+        fs::write(
+            base.join("todos").join("s1.json"),
+            b"[{\"content\":\"fix\",\"status\":\"done\"}]",
+        )
+        .unwrap();
+
+        let est = BackupEngine::estimate_with_db_dir(&base, &base);
+        let todos_sec = est.sections.iter().find(|s| s.name == "todos").unwrap();
+        assert_eq!(todos_sec.file_count, 1);
+
+        let zip_path = base.join("todos.zip");
+        let cancel = AtomicBool::new(false);
+        BackupEngine::export_to_file_with_db_dir(&base, &base, "test", &cancel, &zip_path).unwrap();
+        let mut archive = zip::ZipArchive::new(File::open(&zip_path).unwrap()).unwrap();
+        let entry_names: Vec<String> = (0..archive.len())
+            .map(|i| archive.by_index(i).unwrap().name().unwrap().into_owned())
+            .collect();
+        assert!(entry_names.iter().any(|n| n == "files/todos/s1.json"));
 
         let _ = fs::remove_dir_all(&base);
     }
