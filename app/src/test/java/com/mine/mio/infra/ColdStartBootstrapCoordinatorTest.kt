@@ -192,6 +192,12 @@ class ColdStartBootstrapCoordinatorTest {
             parentFile?.mkdirs()
             writeText("cached-image-bytes")
         }
+        val markdownImageAspectsTsv = File(cacheDir, "markdown_image_aspects.tsv").apply {
+            writeText("https://example.com/a.png\t1.5\n")
+        }
+        val markdownImageAspectsTmp = File(cacheDir, "markdown_image_aspects.tsv.tmp").apply {
+            writeText("https://example.com/b.png\t1.33\n")
+        }
         val imageAspectJson = File(cacheDir, "image_aspect.json").apply {
             writeText("""{"k":1.5}""")
         }
@@ -203,6 +209,8 @@ class ColdStartBootstrapCoordinatorTest {
             writeText("tier1-durable-sqlite")
         }
         assertTrue(imageCacheEntry.isFile)
+        assertTrue(markdownImageAspectsTsv.isFile)
+        assertTrue(markdownImageAspectsTmp.isFile)
         assertTrue(imageAspectJson.isFile)
         assertTrue(sentinel.isFile)
         assertTrue(tier1Db.isFile)
@@ -218,6 +226,8 @@ class ColdStartBootstrapCoordinatorTest {
         assertEquals(0, clearMarkerCalls)
         assertFalse(firstCrashDecision.autoHealedCrashLoop)
         assertTrue(imageCacheEntry.isFile)
+        assertTrue(markdownImageAspectsTsv.isFile)
+        assertTrue(markdownImageAspectsTmp.isFile)
         assertTrue(imageAspectJson.isFile)
         assertTrue(sentinel.isFile)
         assertTrue(tier1Db.isFile)
@@ -240,6 +250,8 @@ class ColdStartBootstrapCoordinatorTest {
 
         // Only Tier-2 cache entries deleted; unrelated cache and Tier-1 filesDir preserved
         assertFalse(File(cacheDir, "image_cache").exists())
+        assertFalse(markdownImageAspectsTsv.exists())
+        assertFalse(markdownImageAspectsTmp.exists())
         assertFalse(imageAspectJson.exists())
         assertFalse(sentinel.exists())
         assertTrue(unrelatedCache.isFile)
@@ -293,6 +305,9 @@ class ColdStartBootstrapCoordinatorTest {
             parentFile?.mkdirs()
             writeText("keep-me")
         }
+        val markdownImageAspectsTsv = File(cacheDir, "markdown_image_aspects.tsv").apply {
+            writeText("https://example.com/a.png\t1.5\n")
+        }
         val imageAspectJson = File(cacheDir, "image_aspect.json").apply {
             writeText("{}")
         }
@@ -314,6 +329,7 @@ class ColdStartBootstrapCoordinatorTest {
         assertEquals(0, store.consecutiveEarlyCrashes())
         assertEquals(0, clearMarkerCalls)
         assertTrue(imageCacheEntry.isFile)
+        assertTrue(markdownImageAspectsTsv.isFile)
         assertTrue(imageAspectJson.isFile)
         assertTrue(File(cacheDir, TIER2_CACHE_SENTINEL_NAME).isFile)
     }

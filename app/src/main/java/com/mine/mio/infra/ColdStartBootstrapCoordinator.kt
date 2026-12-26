@@ -41,7 +41,7 @@ data class ColdBootstrapDecision(
  * Android 冷启动引导与连续早期崩溃自愈协调器。
  *
  * 铁律：
- * - 自愈仅清理 `cacheDir` 下的 Tier-2 可重建缓存（`image_cache`、`image_aspect*`、`mio_tier2_cache.sentinel`）；
+ * - 自愈仅清理 `cacheDir` 下的 Tier-2 可重建缓存（`image_cache`、`markdown_image_aspects*` / `image_aspect*`、`mio_tier2_cache.sentinel`）；
  * - 绝不触碰 `filesDir`、SQLite、DataStore、加密节点库、WorkEnv 容器与 `SharedPreferences` 等 Tier-1 用户数据；
  * - 连续两次**已确认**早期崩溃才触发一次静默自愈并清除崩溃标记；第三次崩溃放行 `CrashFallbackScreen`。
  */
@@ -136,9 +136,11 @@ class ColdStartBootstrapCoordinator(
         deleteTier2Entry(imageCacheDir, "image_cache")
 
         val aspectEntries = runCatching {
-            cacheDir.listFiles { entry -> entry.name.startsWith(IMAGE_ASPECT_PREFIX) }.orEmpty()
+            cacheDir.listFiles { entry ->
+                IMAGE_ASPECT_PREFIXES.any { prefix -> entry.name.startsWith(prefix) }
+            }.orEmpty()
         }.onFailure { error ->
-            MineLog.w(TAG, "枚举 cacheDir 中的 image_aspect* 缓存失败", error)
+            MineLog.w(TAG, "枚举 cacheDir 中的 markdown_image_aspects* / image_aspect* 缓存失败", error)
         }.getOrDefault(emptyArray())
         for (entry in aspectEntries) {
             deleteTier2Entry(entry, entry.name)
@@ -165,7 +167,7 @@ class ColdStartBootstrapCoordinator(
         private const val MAX_EXIT_REASONS_QUERY = 10
         private const val REASON_CRASH_LOOP_PRUNED = "crash_loop_pruned"
         private const val IMAGE_CACHE_DIR_NAME = "image_cache"
-        private const val IMAGE_ASPECT_PREFIX = "image_aspect"
+        private val IMAGE_ASPECT_PREFIXES = listOf("markdown_image_aspects", "image_aspect")
 
         const val BOOTSTRAP_SCHEMA_VERSION = com.mine.mio.infra.BOOTSTRAP_SCHEMA_VERSION
         const val TIER2_CACHE_SENTINEL_NAME = com.mine.mio.infra.TIER2_CACHE_SENTINEL_NAME

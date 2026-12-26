@@ -278,10 +278,15 @@ class MioApp : Application() {
             appScope.launch(Dispatchers.IO) {
                 try {
                     withTimeoutOrNull(ColdStartBootstrapCoordinator.COLD_SPLASH_MAX_MS) {
+                        val cachedModels = runCatching {
+                            router.current.chat.models.modelsSnapshot()
+                        }.onFailure { error ->
+                            MineLog.w("MioApp", "读取缓存模型列表用于品牌图标预热失败", error)
+                        }.getOrDefault(emptyList())
                         BrandIconPreheater.preheatToMemoryCache(
                             context = this@MioApp,
                             imageLoader = SingletonImageLoader.get(this@MioApp),
-                            models = emptyList(),
+                            models = cachedModels,
                             darkTheme = darkTheme,
                             iconSizePx = iconSizePx,
                         )
@@ -296,8 +301,6 @@ class MioApp : Application() {
                 }
             }
         } else {
-            coldPrepReady.set(true)
-            coldPrepGate.complete(Unit)
             launchAfterFirstFrame {
                 val cachedModels = runCatching {
                     router.current.chat.models.modelsSnapshot()

@@ -1,7 +1,9 @@
 package com.mine.mio.infra
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -10,11 +12,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
 private val WarmupWidth = 96.dp
@@ -63,12 +67,24 @@ internal fun GpuShaderWarmupOverlay(
         modifier = Modifier
             .size(width = WarmupWidth, height = WarmupHeight)
             .graphicsLayer { alpha = WarmupAlpha }
-            .surface(
-                style = style,
-                shape = shape,
-                hazeState = hazeState,
-            ),
+            .clearAndSetSemantics {},
     ) {
-        Text(text = WarmupGlyphSample)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .hazeSource(hazeState)
+                .background(MaterialTheme.colorScheme.background),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .surface(
+                    style = style,
+                    shape = shape,
+                    hazeState = hazeState,
+                ),
+        ) {
+            Text(text = WarmupGlyphSample)
+        }
     }
 }
