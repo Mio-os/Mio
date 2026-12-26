@@ -74,9 +74,10 @@ internal class MarkdownBlockPreparation(previous: MarkdownBlockPreparation? = nu
                 else -> Unit
             }
         }
+        val childSignatures = if (children.isEmpty()) null else children.map { it.block.signature }
         return PreparedNode(
             StableMarkdownBlock(
-                signature = blockContentSignature(block), block = block,
+                signature = blockContentSignature(block, childSignatures), block = block,
                 codeSource = if (block is DocumentBlock.CodeFence) codes.single() else null,
                 tableModel = (block as? DocumentBlock.Table)?.let { buildTableModel(it, previousTables?.get(it.blockId)) },
             ).also { it.inlineSignatures = signatures }, codes, children, ownDraft,

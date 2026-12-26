@@ -30,7 +30,7 @@ impl DbChatPorts {
     ) -> Result<AgentStepResult, AgentLoopError> {
         let (before_text_len, before_tool_count) = {
             let g = self.applier.lock().expect("applier lock poisoned");
-            (g.text().len(), g.tool_calls().len())
+            (g.text_len(), g.tool_calls().len())
         };
         let initial = self
             .run_llm_request_once(step, messages, cancel.clone(), allow_tools, false)
@@ -45,7 +45,7 @@ impl DbChatPorts {
         // 0. 服务端状态链窄错误 1-shot 无状态全量回退（仅限锚点失效 400/404 且未吐出任何可见增量）
         let saw_visible_delta = {
             let g = self.applier.lock().expect("applier lock poisoned");
-            g.text().len() > before_text_len || g.tool_calls().len() > before_tool_count
+            g.text_len() > before_text_len || g.tool_calls().len() > before_tool_count
         };
         if !saw_visible_delta && super::dialect_prep::is_server_state_eviction_error(&err_str) {
             tracing::warn!(
@@ -321,7 +321,7 @@ impl DbChatPorts {
 
         let (prev_tool_count, prev_text_len) = {
             let guard = self.applier.lock().expect("applier lock poisoned");
-            (guard.tool_calls().len(), guard.text().len())
+            (guard.tool_calls().len(), guard.text_len())
         };
 
         let (tx, mut rx) = mpsc::channel(128);
@@ -598,8 +598,8 @@ impl DbChatPorts {
             let full_text = guard.text();
             let step_text = full_text
                 .get(prev_text_len..)
-                .map(str::to_string)
-                .unwrap_or(full_text);
+                .unwrap_or(full_text)
+                .to_string();
             let step_calls = guard
                 .tool_calls()
                 .get(prev_tool_count..)

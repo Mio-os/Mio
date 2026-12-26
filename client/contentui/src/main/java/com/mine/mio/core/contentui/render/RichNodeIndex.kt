@@ -5,175 +5,279 @@ import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import com.mine.mio.core.contentui.document.TextAlignKind
 
-// 语义节点内容签名：跨解析产物稳定，流式增量解析不会击穿前序未变块的组合/段落缓存。
-// 忽略 blockId / revision / 源码偏移 / 派生公式序号等易变元信息，按真实可见结构与 LaTeX 源码判等。
+// 语义节点内容签名：零大串拷贝的 128 位结构化摘要（32 位十六进制），跨解析产物稳定且支持容器按子摘要 O(children) 组合，
+// 消除大代码块/大列表/大表格在流式每帧重复序列化全文字符串导致的 O(N^2) 分配与 GC 抖动。
 fun inlineContentSignature(inlines: List<InlineNode>): String {
     if (inlines.isEmpty()) return ""
-    return buildString { appendInlinesSignature(this, inlines) }
+    val hasher = ContentSignatureHasher()
+    hashInlines(hasher, inlines)
+    return hasher.finish()
 }
 
-fun blockContentSignature(block: DocumentBlock): String =
-    buildString { appendBlockSignature(this, block) }
+fun blockContentSignature(block: DocumentBlock): String = blockContentSignature(block, childSignatures = null)
 
-private fun appendBlockSignature(out: StringBuilder, block: DocumentBlock) {
+internal fun blockContentSignature(
+    block: DocumentBlock,
+    childSignatures: List<String>?,
+): String {
+    val hasher = ContentSignatureHasher()
+    hashBlock(hasher, block, childSignatures)
+    return hasher.finish()
+}
+
+private fun hashBlock(
+    out: ContentSignatureHasher,
+    block: DocumentBlock,
+    childSignatures: List<String>?,
+) {
     when (block) {
         is DocumentBlock.Paragraph -> {
-            out.append("P(")
-            appendAlignAndStyle(out, block.textAlign, block.style)
-            appendInlinesSignature(out, block.inlines)
-            out.append(')')
+            out.tag(1)
+            hashAlignAndStyle(out, block.textAlign, block.style)
+            hashInlines(out, block.inlines)
         }
         is DocumentBlock.Heading -> {
-            out.append('H').append(block.level).append('(')
-            appendAlignAndStyle(out, block.textAlign, block.style)
-            appendInlinesSignature(out, block.inlines)
-            out.append(')')
+            out.tag(2)
+            out.intVal(block.level)
+            hashAlignAndStyle(out, block.textAlign, block.style)
+            hashInlines(out, block.inlines)
         }
         is DocumentBlock.CodeFence -> {
-            out.append("C(")
-            out.appendField(block.language)
-            out.append(if (block.closed) '1' else '0')
-            out.appendField(block.rawCode)
-            out.append(')')
+            out.tag(3)
+            out.field(block.language)
+            out.boolVal(block.closed)
+            out.field(block.rawCode)
         }
         is DocumentBlock.ListBlock -> {
-            out.append(if (block.ordered) "OL" else "UL")
-            out.append(block.startNumber).append(if (block.tight) 'T' else 'L').append('[')
+            out.tag(4)
+            out.boolVal(block.ordered)
+            out.intVal(block.startNumber)
+            out.boolVal(block.tight)
+            out.intVal(block.items.size)
+            var childIdx = 0
             for (item in block.items) {
-                out.append("LI(").append(item.ordinal ?: -1).append(':')
-                for (child in item.blocks) appendBlockSignature(out, child)
-                out.append(')')
+                out.tag(41)
+                out.intVal(item.ordinal ?: -1)
+                out.intVal(item.blocks.size)
+                for (child in item.blocks) {
+                    val sig = childSignatures?.getOrNull(childIdx++) ?: blockContentSignature(child, null)
+                    out.field(sig)
+                }
             }
-            out.append(']')
         }
         is DocumentBlock.Blockquote -> {
-            out.append("BQ[")
-            for (child in block.children) appendBlockSignature(out, child)
-            out.append(']')
+            out.tag(5)
+            out.intVal(block.children.size)
+            for (i in block.children.indices) {
+                val sig = childSignatures?.getOrNull(i) ?: blockContentSignature(block.children[i], null)
+                out.field(sig)
+            }
         }
         is DocumentBlock.Table -> {
-            out.append("TB[")
-            for (align in block.alignments) out.append(align?.ordinal ?: -1).append(',')
+            out.tag(6)
+            out.intVal(block.alignments.size)
+            for (align in block.alignments) out.intVal(align?.ordinal ?: -1)
+            out.intVal(block.rows.size)
             for (row in block.rows) {
-                out.append(if (row.isHeader) "HR(" else "TR(")
+                out.tag(if (row.isHeader) 61 else 62)
+                out.intVal(row.cells.size)
                 for (cell in row.cells) {
-                    out.append(cell.align?.ordinal ?: -1).append(':')
-                    appendInlinesSignature(out, cell.inlines)
-                    out.append('|')
+                    out.intVal(cell.align?.ordinal ?: -1)
+                    hashInlines(out, cell.inlines)
                 }
-                out.append(')')
             }
-            out.append(']')
         }
-        is DocumentBlock.ThematicBreak -> out.append("HR;")
+        is DocumentBlock.ThematicBreak -> out.tag(7)
         is DocumentBlock.MathBlock -> {
-            out.append("MB(")
-            out.appendField(block.latex)
-            out.append(')')
+            out.tag(8)
+            out.field(block.latex)
         }
         is DocumentBlock.ImageBlock -> {
-            out.append("IMG(")
-            out.appendField(block.src)
-            out.appendField(block.alt)
-            out.append(')')
+            out.tag(9)
+            out.field(block.src)
+            out.field(block.alt)
         }
         is DocumentBlock.SvgBlock -> {
-            out.append("SVG(")
-            out.appendField(block.svgXml)
-            out.append(')')
+            out.tag(10)
+            out.field(block.svgXml)
         }
         is DocumentBlock.Details -> {
-            out.append("DT(").append(if (block.openByDefault) '1' else '0').append(':')
-            appendInlinesSignature(out, block.summary)
-            out.append('|')
-            for (child in block.children) appendBlockSignature(out, child)
-            out.append(')')
+            out.tag(11)
+            out.boolVal(block.openByDefault)
+            hashInlines(out, block.summary)
+            out.intVal(block.children.size)
+            for (i in block.children.indices) {
+                val sig = childSignatures?.getOrNull(i) ?: blockContentSignature(block.children[i], null)
+                out.field(sig)
+            }
         }
         is DocumentBlock.StyledContainer -> {
-            out.append("SC(")
-            out.appendField(block.tagName)
-            appendAlignAndStyle(out, block.textAlign, block.style)
-            for (child in block.children) appendBlockSignature(out, child)
-            out.append(')')
+            out.tag(12)
+            out.field(block.tagName)
+            hashAlignAndStyle(out, block.textAlign, block.style)
+            out.intVal(block.children.size)
+            for (i in block.children.indices) {
+                val sig = childSignatures?.getOrNull(i) ?: blockContentSignature(block.children[i], null)
+                out.field(sig)
+            }
         }
     }
 }
 
-private fun appendInlinesSignature(out: StringBuilder, inlines: List<InlineNode>) {
+private fun hashInlines(out: ContentSignatureHasher, inlines: List<InlineNode>) {
+    out.intVal(inlines.size)
     for (node in inlines) {
         when (node) {
             is InlineNode.Text -> {
-                out.append('T')
-                out.appendField(node.value)
-                out.append(';')
+                out.tag(101)
+                out.field(node.value)
             }
-            is InlineNode.LineBreak -> out.append(if (node.hard) "BR1;" else "BR0;")
+            is InlineNode.LineBreak -> {
+                out.tag(102)
+                out.boolVal(node.hard)
+            }
             is InlineNode.Strong -> {
-                out.append("B(")
-                appendInlinesSignature(out, node.children)
-                out.append(')')
+                out.tag(103)
+                hashInlines(out, node.children)
             }
             is InlineNode.Emphasis -> {
-                out.append("I(")
-                appendInlinesSignature(out, node.children)
-                out.append(')')
+                out.tag(104)
+                hashInlines(out, node.children)
             }
             is InlineNode.Strikethrough -> {
-                out.append("S(")
-                appendInlinesSignature(out, node.children)
-                out.append(')')
+                out.tag(105)
+                hashInlines(out, node.children)
             }
             is InlineNode.CodeSpan -> {
-                out.append("CS")
-                out.appendField(node.code)
-                out.append(';')
+                out.tag(106)
+                out.field(node.code)
             }
             is InlineNode.Link -> {
-                out.append("A(")
-                out.appendField(node.href)
-                appendInlinesSignature(out, node.children)
-                out.append(')')
+                out.tag(107)
+                out.field(node.href)
+                hashInlines(out, node.children)
             }
             is InlineNode.InlineMath -> {
-                out.append("MI")
-                out.appendField(node.latex)
-                out.append(';')
+                out.tag(108)
+                out.field(node.latex)
             }
             is InlineNode.InlineImage -> {
-                out.append("II(")
-                out.appendField(node.src)
-                out.appendField(node.alt)
-                out.append(')')
+                out.tag(109)
+                out.field(node.src)
+                out.field(node.alt)
             }
             is InlineNode.StyledSpan -> {
-                out.append("SP(")
-                appendStyleSpec(out, node.style)
-                appendInlinesSignature(out, node.children)
-                out.append(')')
+                out.tag(110)
+                hashStyleSpec(out, node.style)
+                hashInlines(out, node.children)
             }
         }
     }
 }
 
-private fun appendAlignAndStyle(out: StringBuilder, align: TextAlignKind?, style: InlineStyleSpec?) {
-    if (align != null) out.append("al=").append(align.ordinal).append(';')
-    if (style != null && !style.isEmpty) appendStyleSpec(out, style)
+private fun hashAlignAndStyle(out: ContentSignatureHasher, align: TextAlignKind?, style: InlineStyleSpec?) {
+    out.intVal(align?.ordinal ?: -1)
+    if (style != null && !style.isEmpty) {
+        out.boolVal(true)
+        hashStyleSpec(out, style)
+    } else {
+        out.boolVal(false)
+    }
 }
 
-private fun appendStyleSpec(out: StringBuilder, style: InlineStyleSpec) {
-    out.append(style.colorArgb).append(',')
-        .append(style.backgroundArgb).append(',')
-        .append(style.fontWeightBold).append(',')
-        .append(style.fontStyleItalic).append(',')
-        .append(style.underline).append(',')
-        .append(style.lineThrough).append(',')
-        .append(style.fontSizeEm).append(',')
-        .append(style.baselineShift?.ordinal).append(',')
-        .append(style.fontFamilyMonospace).append(',')
-        .append(style.markHighlight).append(';')
+private fun hashStyleSpec(out: ContentSignatureHasher, style: InlineStyleSpec) {
+    out.nullableLong(style.colorArgb)
+    out.nullableLong(style.backgroundArgb)
+    out.nullableBool(style.fontWeightBold)
+    out.nullableBool(style.fontStyleItalic)
+    out.boolVal(style.underline)
+    out.boolVal(style.lineThrough)
+    out.nullableInt(style.fontSizeEm?.toRawBits())
+    out.nullableInt(style.baselineShift?.ordinal)
+    out.boolVal(style.fontFamilyMonospace)
+    out.boolVal(style.markHighlight)
 }
 
-// 字面值按 UTF-16 长度写入；值中的标签、分隔符都只属于该字段。
-private fun StringBuilder.appendField(value: String) {
-    append(value.length).append(':').append(value)
+// 双通道 128 位零分配内容指纹（独立 64 位种子 + 长度帧定界），产 32 字符固定小写十六进制串。
+private class ContentSignatureHasher {
+    private var h1: Long = -0x340d631b7bdddcdbL
+    private var h2: Long = 0x517cc1b727220a95L
+
+    private fun mix(v: Long) {
+        var x = v xor (v ushr 33)
+        x *= -0xae502812aa7333L
+        h1 = (h1 xor x) * 0x100000001b3L
+        h1 = (h1 shl 27) or (h1 ushr 37)
+        h2 = (h2 xor (v * -0x61c8864680b583ebL)) * 0x9e3779b185ebca87UL.toLong()
+        h2 = (h2 shl 31) or (h2 ushr 33)
+    }
+
+    fun tag(t: Int) = mix(0x7000_0000_0000_0000L or t.toLong())
+    fun intVal(v: Int) = mix(v.toLong())
+    fun boolVal(v: Boolean) = mix(if (v) 0x101L else 0x100L)
+    fun nullableInt(v: Int?) {
+        if (v == null) mix(0x200L) else { mix(0x201L); mix(v.toLong()) }
+    }
+    fun nullableLong(v: Long?) {
+        if (v == null) mix(0x300L) else { mix(0x301L); mix(v) }
+    }
+    fun nullableBool(v: Boolean?) {
+        when (v) {
+            null -> mix(0x400L)
+            false -> mix(0x401L)
+            true -> mix(0x402L)
+        }
+    }
+
+    fun field(value: String) {
+        val len = value.length
+        mix(len.toLong())
+        var i = 0
+        while (i + 3 < len) {
+            val packed = (value[i].code.toLong() and 0xFFFFL) or
+                ((value[i + 1].code.toLong() and 0xFFFFL) shl 16) or
+                ((value[i + 2].code.toLong() and 0xFFFFL) shl 32) or
+                ((value[i + 3].code.toLong() and 0xFFFFL) shl 48)
+            mix(packed)
+            i += 4
+        }
+        if (i < len) {
+            var tail = 0L
+            var shift = 0
+            while (i < len) {
+                tail = tail or ((value[i].code.toLong() and 0xFFFFL) shl shift)
+                shift += 16
+                i++
+            }
+            mix(tail xor (shift.toLong() shl 56))
+        }
+    }
+
+    fun finish(): String {
+        mix(h1 xor h2)
+        val a = avalanche(h1)
+        val b = avalanche(h2 xor a)
+        val chars = CharArray(32)
+        writeHex64(chars, 0, a)
+        writeHex64(chars, 16, b)
+        return String(chars)
+    }
+
+    private fun avalanche(x: Long): Long {
+        var z = x
+        z = (z xor (z ushr 30)) * -0x40a7b892e31b1a47L
+        z = (z xor (z ushr 27)) * -0x6b2fb644ecceee15L
+        return z xor (z ushr 31)
+    }
+
+    private fun writeHex64(out: CharArray, offset: Int, value: Long) {
+        for (i in 0 until 16) {
+            val nibble = ((value ushr ((15 - i) * 4)) and 0xFL).toInt()
+            out[offset + i] = HexDigits[nibble]
+        }
+    }
+
+    private companion object {
+        val HexDigits = charArrayOf('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f')
+    }
 }

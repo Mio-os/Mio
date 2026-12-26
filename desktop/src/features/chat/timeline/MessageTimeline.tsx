@@ -116,7 +116,8 @@ export function MessageTimeline({
     adoptedKeys: new Map(),
   });
 
-  const allItems = useMemo<TimelineRenderItem[]>(() => {
+  // 历史消息列表与实时尾回复解耦：流式每 token 仅更新 liveReply，绝不对全量历史 messages 重复执行 4 遍 O(M) 扫描。
+  const persistedItems = useMemo<TimelineRenderItem[]>(() => {
     const scope = keyScopeRef.current;
     const isCrossSessionSwitch =
       (scope.sessionId !== null && scope.sessionId !== sessionId) ||
@@ -150,39 +151,42 @@ export function MessageTimeline({
       .filter((m) => m.role === "User" && m.id.startsWith("optimistic-"))
       .map((m) => m.id);
 
-    const out: TimelineRenderItem[] = messages.map((m) => ({
+    return messages.map((m) => ({
       key: scope.adoptedKeys.get(m.id) ?? m.id,
       message: m,
       streaming: false,
     }));
-    if (liveReply) {
-      const existingIdx = out.findIndex(
-        (i) =>
-          i.message.id === liveReply.replyId ||
-          (Boolean(liveReply.replacingMessageId) && i.message.id === liveReply.replacingMessageId),
-      );
-      const liveMsg: ChatMessage = {
-        id: liveReply.replyId,
-        role: "Assistant",
-        parts: liveReply.parts,
-        slotOrder: 0,
-        versionIndex: 0,
-        isSelected: true,
-        source: "user",
-        modelId: selectedModelId || undefined,
-        createdAt: liveReply.startedAt,
-      };
-      if (existingIdx >= 0) {
-        out[existingIdx] = { key: liveReply.replyId, message: liveMsg, streaming: true };
-        if (liveReply.replacingMessageId) {
-          out.splice(existingIdx + 1);
-        }
-      } else {
-        out.push({ key: liveReply.replyId, message: liveMsg, streaming: true });
+  }, [sessionId, messages]);
+
+  const allItems = useMemo<TimelineRenderItem[]>(() => {
+    if (!liveReply) return persistedItems;
+    const liveMsg: ChatMessage = {
+      id: liveReply.replyId,
+      role: "Assistant",
+      parts: liveReply.parts,
+      slotOrder: 0,
+      versionIndex: 0,
+      isSelected: true,
+      source: "user",
+      modelId: selectedModelId || undefined,
+      createdAt: liveReply.startedAt,
+    };
+    const replacingId = liveReply.replacingMessageId;
+    let existingIdx = -1;
+    for (let i = persistedItems.length - 1; i >= 0; i--) {
+      const id = persistedItems[i].message.id;
+      if (id === liveReply.replyId || (replacingId && id === replacingId)) {
+        existingIdx = i;
+        break;
       }
     }
-    return out;
-  }, [sessionId, messages, liveReply, selectedModelId]);
+    if (existingIdx >= 0) {
+      const out = replacingId ? persistedItems.slice(0, existingIdx + 1) : persistedItems.slice();
+      out[existingIdx] = { key: liveReply.replyId, message: liveMsg, streaming: true };
+      return out;
+    }
+    return [...persistedItems, { key: liveReply.replyId, message: liveMsg, streaming: true }];
+  }, [persistedItems, liveReply, selectedModelId]);
 
   const scroll = useTimelineScroll({
     sessionId,

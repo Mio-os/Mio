@@ -253,6 +253,25 @@ function buildReplacement(
   );
 }
 
+const sortedScriptsCache = new WeakMap<readonly RegexScript[], readonly RegexScript[]>();
+interface CachedPartTransform {
+  scripts: readonly RegexScript[];
+  depth: number;
+  placement: RegexPlacement;
+  quarantineSize: number;
+  result: ChatMessagePart;
+}
+const partTransformCache = new WeakMap<ChatMessagePart, CachedPartTransform>();
+
+function getOrderedDisplayRegexScripts(scripts: readonly RegexScript[]): readonly RegexScript[] {
+  let ordered = sortedScriptsCache.get(scripts);
+  if (!ordered) {
+    ordered = sortDisplayRegexScripts(scripts);
+    sortedScriptsCache.set(scripts, ordered);
+  }
+  return ordered;
+}
+
 /**
  * 纯显示端正则串行求值：
  * - 按 `(sortOrder, id)` 确定性串行执行（规则 1 的输出直接作为规则 2 的输入）；
@@ -266,7 +285,7 @@ export function applyDisplayRegex(
   depth: number,
 ): string {
   if (!text || scripts.length === 0) return text;
-  const ordered = sortDisplayRegexScripts(scripts);
+  const ordered = getOrderedDisplayRegexScripts(scripts);
   let current = text;
 
   for (const script of ordered) {
@@ -320,7 +339,7 @@ export function applyDisplayRegex(
 
 /**
  * 渲染前临时变换一条消息的 parts（`Text` 按角色走 `USER_INPUT`/`AI_OUTPUT`，`Thinking` 走 `REASONING`，其余原样）：
- * 绝不修改入参对象，无脚本或无变化时直接返回原数组引用。
+ * 绝不修改入参对象，无脚本或无变化时直接返回原数组引用；已定稿不变的 part 通过 WeakMap O(1) 复用。
  */
 export function transformDisplayMessageParts(
   role: ChatMessage["role"],
@@ -331,26 +350,35 @@ export function transformDisplayMessageParts(
   if (scripts.length === 0 || parts.length === 0) {
     return parts as ChatMessagePart[];
   }
+  const ordered = getOrderedDisplayRegexScripts(scripts);
   const textPlacement: RegexPlacement = role === "User" ? "USER_INPUT" : "AI_OUTPUT";
+  const qSize = quarantinedScripts.size;
   let changed = false;
   const nextParts = parts.map((part) => {
-    if (part.type === "text") {
-      const nextContent = applyDisplayRegex(part.content, scripts, textPlacement, depth);
-      if (nextContent !== part.content) {
-        changed = true;
-        return { ...part, content: nextContent };
-      }
-      return part;
+    if (part.type !== "text" && part.type !== "thinking") return part;
+    const placement: RegexPlacement = part.type === "text" ? textPlacement : "REASONING";
+    const cached = partTransformCache.get(part);
+    if (
+      cached &&
+      cached.scripts === scripts &&
+      cached.depth === depth &&
+      cached.placement === placement &&
+      cached.quarantineSize === qSize
+    ) {
+      if (cached.result !== part) changed = true;
+      return cached.result;
     }
-    if (part.type === "thinking") {
-      const nextContent = applyDisplayRegex(part.content, scripts, "REASONING", depth);
-      if (nextContent !== part.content) {
-        changed = true;
-        return { ...part, content: nextContent };
-      }
-      return part;
-    }
-    return part;
+    const nextContent = applyDisplayRegex(part.content, ordered, placement, depth);
+    const result = nextContent !== part.content ? { ...part, content: nextContent } : part;
+    if (result !== part) changed = true;
+    partTransformCache.set(part, {
+      scripts,
+      depth,
+      placement,
+      quarantineSize: quarantinedScripts.size,
+      result,
+    });
+    return result;
   });
   return changed ? nextParts : (parts as ChatMessagePart[]);
 }

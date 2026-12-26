@@ -28,6 +28,7 @@ private data class PreparedSlice(
     val suffixKey: String?,
     val slice: AssistantBubbleSlice,
     val contentType: String,
+    val useBaseKey: Boolean = false,
 )
 
 // 将单批内容按需拍平为 1..K 个原生 LazyColumn 切片（短批保持 1 行，长 Markdown 拍平为无缝段行）。
@@ -35,28 +36,16 @@ private fun buildSlicesForBatch(
     entry: TurnBatchEntry,
     config: MessageDisplayConfig,
     keepWholeBatch: Boolean,
+    streamedPeelCounts: MutableMap<String, Int>?,
 ): List<PreparedSlice> {
     val batch = entry.batch
-    if (!config.markdownEnabled || keepWholeBatch) {
-        val totalChars = batch.items.sumOf { item ->
-            ((item as? AssistantBodyItem.Content)?.block?.part as? ChatMessagePart.Text)?.content?.length ?: 0
-        }
-        val hasRich = batch.items.any { item ->
-            item is AssistantBodyItem.MediaTool ||
-                (item as? AssistantBodyItem.Content)?.block?.part !is ChatMessagePart.Text
-        } || batch.replyImage != null
-        val cType = if (entry.isMessageActive || hasRich || totalChars >= AssistantRichTextCharsThreshold) {
-            "assistant_bubble_rich"
-        } else {
-            "assistant_bubble_short"
-        }
-        return listOf(
-            PreparedSlice(
-                suffixKey = null,
-                slice = AssistantBubbleSlice.WholeBatch(batch.items, batch.replyImage),
-                contentType = cType,
-            ),
-        )
+    if (!config.markdownEnabled) {
+        return wholeBatchSlice(entry)
+    }
+
+    if (keepWholeBatch) {
+        buildStreamingPeeledSlices(entry, config, streamedPeelCounts)?.let { return it }
+        return wholeBatchSlice(entry)
     }
 
     var shouldSplit = false
@@ -84,25 +73,7 @@ private fun buildSlicesForBatch(
     }
 
     if (!shouldSplit) {
-        val totalChars = batch.items.sumOf { item ->
-            ((item as? AssistantBodyItem.Content)?.block?.part as? ChatMessagePart.Text)?.content?.length ?: 0
-        }
-        val hasRich = batch.items.any { item ->
-            item is AssistantBodyItem.MediaTool ||
-                (item as? AssistantBodyItem.Content)?.block?.part !is ChatMessagePart.Text
-        } || batch.replyImage != null
-        val cType = if (entry.isMessageActive || hasRich || totalChars >= AssistantRichTextCharsThreshold) {
-            "assistant_bubble_rich"
-        } else {
-            "assistant_bubble_short"
-        }
-        return listOf(
-            PreparedSlice(
-                suffixKey = null,
-                slice = AssistantBubbleSlice.WholeBatch(batch.items, batch.replyImage),
-                contentType = cType,
-            ),
-        )
+        return wholeBatchSlice(entry)
     }
 
     val out = mutableListOf<PreparedSlice>()
@@ -181,6 +152,97 @@ private fun buildSlicesForBatch(
         }
     }
     flushAux(batch.replyImage)
+    if (out.isNotEmpty()) {
+        out[0] = out[0].copy(useBaseKey = true)
+    }
+    return out
+}
+
+private fun wholeBatchSlice(entry: TurnBatchEntry): List<PreparedSlice> {
+    val batch = entry.batch
+    val totalChars = batch.items.sumOf { item ->
+        ((item as? AssistantBodyItem.Content)?.block?.part as? ChatMessagePart.Text)?.content?.length ?: 0
+    }
+    val hasRich = batch.items.any { item ->
+        item is AssistantBodyItem.MediaTool ||
+            (item as? AssistantBodyItem.Content)?.block?.part !is ChatMessagePart.Text
+    } || batch.replyImage != null
+    val cType = if (entry.isMessageActive || hasRich || totalChars >= AssistantRichTextCharsThreshold) {
+        "assistant_bubble_rich"
+    } else {
+        "assistant_bubble_short"
+    }
+    return listOf(
+        PreparedSlice(
+            suffixKey = null,
+            slice = AssistantBubbleSlice.WholeBatch(batch.items, batch.replyImage),
+            contentType = cType,
+            useBaseKey = true,
+        ),
+    )
+}
+
+// 流式超长文本批次零闪烁前缀剥离：
+// - 短/中回复（<= StreamingSliceMinBlocks）保持 WholeBatch，与旧版零差异；
+// - 超过阈值后将旧冻结块按稳定 block.stableKey 剥离到上方独立 LazyColumn 行，活跃尾块组始终保住 baseKey（O(1) 布局）。
+private fun buildStreamingPeeledSlices(
+    entry: TurnBatchEntry,
+    config: MessageDisplayConfig,
+    streamedPeelCounts: MutableMap<String, Int>?,
+): List<PreparedSlice>? {
+    val batch = entry.batch
+    if (batch.items.size != 1 || batch.replyImage != null) return null
+    val contentBlock = (batch.items[0] as? AssistantBodyItem.Content)?.block ?: return null
+    val textPart = contentBlock.part as? ChatMessagePart.Text ?: return null
+    val artifact = resolveTextArtifact(entry.prepared, contentBlock.partIndex, textPart.content, config, entry.isMessageActive)
+        ?: return null
+    val blocks = artifact.stableBlocks
+    if (blocks.size <= 1) return null
+
+    val peelKey = "${entry.message.id}#b:${batch.batchKey}"
+    val prevPeel = streamedPeelCounts?.get(peelKey) ?: 0
+    val peelCount = if (entry.isMessageActive) {
+        val minFrozenToStart = StreamingSliceMinBlocks - StreamingTailKeepFrozenBlocks
+        val ready = prevPeel > 0 || (blocks.size > StreamingSliceMinBlocks && artifact.frozenBlockCount >= minFrozenToStart)
+        if (!ready) return null
+        val target = (artifact.frozenBlockCount - StreamingTailKeepFrozenBlocks).coerceAtLeast(0)
+        maxOf(prevPeel, target).coerceAtMost(blocks.size - 1)
+    } else {
+        if (prevPeel <= 0) return null
+        prevPeel.coerceAtMost(blocks.size - 1)
+    }
+    if (peelCount <= 0) return null
+    streamedPeelCounts?.put(peelKey, peelCount)
+
+    val out = ArrayList<PreparedSlice>(peelCount + 1)
+    for (i in 0 until peelCount) {
+        val block = blocks[i]
+        out.add(
+            PreparedSlice(
+                suffixKey = "p${contentBlock.partIndex}:${block.stableKey}",
+                slice = AssistantBubbleSlice.MarkdownSegment(
+                    partIndex = contentBlock.partIndex,
+                    artifact = artifact,
+                    segment = MarkdownRenderSegment.Single(i, block),
+                ),
+                contentType = "assistant_slice_block",
+                useBaseKey = false,
+            ),
+        )
+    }
+    out.add(
+        PreparedSlice(
+            suffixKey = null,
+            slice = AssistantBubbleSlice.MarkdownBlocks(
+                partIndex = contentBlock.partIndex,
+                artifact = artifact,
+                startIndex = peelCount,
+                blocks = blocks.subList(peelCount, blocks.size).toList(),
+            ),
+            contentType = "assistant_slice_tail",
+            useBaseKey = true,
+        ),
+    )
     return out
 }
 
@@ -198,6 +260,7 @@ internal fun computeChatTimelineRows(
     readOnly: Boolean = false,
     indexOffset: Int = 0,
     keepWholeBatchMessageIds: Set<String> = emptySet(),
+    streamedPeelCounts: MutableMap<String, Int>? = null,
 ): List<ChatTimelineRow> = traceBuildRows("MioBuildRows") {
     if (messages.isEmpty()) return@traceBuildRows emptyList()
     val turns = if (turnPresentations.size == messages.size) {
@@ -371,12 +434,13 @@ internal fun computeChatTimelineRows(
                 entry = entry,
                 config = config,
                 keepWholeBatch = entry.isMessageActive || entry.message.id in keepWholeBatchMessageIds,
+                streamedPeelCounts = streamedPeelCounts,
             )
             val baseKey = "${entry.message.id}#b:${entry.batch.batchKey}"
             slices.forEachIndexed { sliceIdx, preparedSlice ->
                 val isFirstSlice = sliceIdx == 0
                 val isLastSlice = sliceIdx == slices.lastIndex
-                val rowKey = if (isFirstSlice) baseKey else "$baseKey#s:${preparedSlice.suffixKey}"
+                val rowKey = if (preparedSlice.useBaseKey) baseKey else "$baseKey#s:${preparedSlice.suffixKey}"
                 out.add(
                     ChatTimelineRow.AssistantBubble(
                         stableKey = rowKey,

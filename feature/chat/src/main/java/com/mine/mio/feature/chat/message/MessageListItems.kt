@@ -73,7 +73,7 @@ internal fun LazyListScope.messageItems(
         val spacing = if (rowGap > ItemZeroGap) Modifier.padding(bottom = rowGap) else Modifier
         val rowModifier = if (isLast && config.pinUserMessage) {
             val pinnedId = topStage?.messageId
-            val isAnchorRow = pinnedId != null &&
+            val isAnchorRow = pinnedId != null && row.messageId == pinnedId &&
                 rows.indexOfFirst { it.messageId == pinnedId } == rowIndex
             spacing.topStageMinHeight(topStage, row.messageId, isAnchorRow = isAnchorRow)
         } else {

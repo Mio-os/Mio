@@ -1,5 +1,6 @@
 package com.mine.mio.core.contentui.document
 
+import com.mine.mio.core.model.MonotonicTextStamps
 import org.intellij.markdown.parser.LinkMap
 
 /** Specialized append states complement the canonical parser. Ambiguous syntax returns to that parser. */
@@ -9,8 +10,13 @@ internal class ActiveTailPreparation {
     private var seededStamp: SourceStamp? = null
     private var kind: Seed? = null
     private sealed interface Seed {
-        class Code(val marker: String, val contentStart: Int) : Seed
-        class Table(val header: String, var frozenEnd: Int, var rows: List<TableRowModel>) : Seed
+        class Code(
+            val marker: String,
+            val contentStart: Int,
+            val chainId: Long = MonotonicTextStamps.nextChainId(),
+            var version: Long = 0L,
+        ) : Seed
+        class Table(val header: String, var frozenEnd: Int, val rows: ArrayList<TableRowModel>) : Seed
         data object Plain : Seed
         data object FlatList : Seed
         class Html(val preparation: HtmlTailPreparation) : Seed
@@ -27,7 +33,7 @@ internal class ActiveTailPreparation {
         val state = kind ?: return null
         val added = source.substring(previous.s1Source.length)
         val mapped = previous.sourceMap.s1ToS2
-        if (state !is Seed.Html && mapped.edits.any { it.from.end > old.s1Span.start }) return null
+        if (state !is Seed.Html && mapped.edits.lastOrNull()?.let { it.from.end > old.s1Span.start } == true) return null
         val delta = mapped.toLength - mapped.fromLength
         val result = when (state) {
             is Seed.Code -> appendCode(old as DocumentBlock.CodeFence, state, previous.s1Source, source, stamp, delta)
@@ -50,7 +56,9 @@ internal class ActiveTailPreparation {
                 val marker = header.takeWhile { it == '`' || it == '~' }
                 if (block.closed || marker.length < 3 || headerEnd < 0 || '\r' in raw ||
                     block.codeS2Span.isEmpty || raw[0] !in "`~") null
-                else Seed.Code(marker, block.s1Span.start + headerEnd + 1)
+                else Seed.Code(marker, block.s1Span.start + headerEnd + 1).also {
+                    MonotonicTextStamps.record(block.code, it.chainId, it.version)
+                }
             }
             is DocumentBlock.Paragraph -> if (block.inlines.size == 1 && block.inlines[0] is InlineNode.Text &&
                 (block.inlines[0] as InlineNode.Text).value == raw && raw.all(::plainChar) && !autolinkPrefix(raw) &&
@@ -59,7 +67,7 @@ internal class ActiveTailPreparation {
                 val first = raw.indexOf('\n')
                 val second = if (first >= 0) raw.indexOf('\n', first + 1) else -1
                 if (second < 0 || '\r' in raw || forbidden(raw)) null
-                else Seed.Table(raw.substring(0, second + 1), block.s1Span.start + second + 1, block.rows.take(1))
+                else Seed.Table(raw.substring(0, second + 1), block.s1Span.start + second + 1, ArrayList(block.rows.take(1)))
             }
             is DocumentBlock.ListBlock -> if (block.tight && !forbidden(raw) && '\r' !in raw &&
                 block.items.all { flatItem(it) } &&
@@ -80,6 +88,7 @@ internal class ActiveTailPreparation {
             }) return null
         val raw = source.substring(state.contentStart)
         val code = raw.trimEnd('\n')
+        MonotonicTextStamps.record(code, state.chainId, ++state.version)
         return Result(old.copy(code = code, rawCode = raw, s1Span = SourceSpan(old.s1Span.start, source.length),
             codeS2Span = SourceSpan(state.contentStart + delta, source.length - raw.takeLastWhile { it == '\n' }.length + delta),
             blockDependencyRevision = stamp.revision), source.length - previous.length)
@@ -104,11 +113,14 @@ internal class ActiveTailPreparation {
             cell.copy(inlines = shiftInlinesSpans(cell.inlines, from + delta - seed.header.length))
         }) }
         val body = shifted(parsed.rows)
-        val rows = seed.rows + body
+        val rows = ArrayList<TableRowModel>(seed.rows.size + body.size).apply {
+            addAll(seed.rows)
+            addAll(body)
+        }
         val closedEnd = fragment.lastIndexOf('\n') + 1
         if (closedEnd > 0) {
             val closed = parse(seed.header + fragment.substring(0, closedEnd), previous, stamp, links) as? DocumentBlock.Table ?: return null
-            seed.rows = seed.rows + shifted(closed.rows)
+            seed.rows.addAll(shifted(closed.rows))
             seed.frozenEnd = from + closedEnd
         }
         val blockEnd = from + (parsed.s1Span.end - seed.header.length).coerceAtLeast(0)
@@ -127,14 +139,17 @@ internal class ActiveTailPreparation {
         if (parsed.ordered != old.ordered || parsed.items.any { !flatItem(it) }) return null
         val shifted = shiftBlocksSpans(listOf(parsed), from, from + delta).single() as DocumentBlock.ListBlock
         val count = old.items.size - 1
-        val items = shifted.items.mapIndexed { index, item ->
-            val id = "${old.blockId}:li${count + index}"
-            item.copy(blockId = id, ordinal = if (old.ordered) old.startNumber + count + index else null,
-                blocks = item.blocks.mapIndexed { childIndex, child ->
-                    (child as DocumentBlock.Paragraph).copy(blockId = "$id:b$childIndex")
-                })
+        val items = ArrayList<ListItemModel>(count + shifted.items.size).apply {
+            if (count > 0) addAll(old.items.subList(0, count))
+            shifted.items.forEachIndexed { index, item ->
+                val id = "${old.blockId}:li${count + index}"
+                add(item.copy(blockId = id, ordinal = if (old.ordered) old.startNumber + count + index else null,
+                    blocks = item.blocks.mapIndexed { childIndex, child ->
+                        (child as DocumentBlock.Paragraph).copy(blockId = "$id:b$childIndex")
+                    }))
+            }
         }
-        return Result(old.copy(items = old.items.dropLast(1) + items,
+        return Result(old.copy(items = items,
             s1Span = SourceSpan(old.s1Span.start, shifted.s1Span.end), blockDependencyRevision = stamp.revision), fragment.length)
     }
 

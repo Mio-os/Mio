@@ -387,6 +387,7 @@ impl ChatTurnRunner {
             current_reply_id: current_reply_id.clone(),
             assembled_chain,
             emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         };
 
         let info = AgentSessionInfo {
@@ -419,7 +420,7 @@ impl ChatTurnRunner {
                 };
                 let candidate_text = shared_applier
                     .lock()
-                    .map(|a| a.text())
+                    .map(|a| a.text().to_string())
                     .unwrap_or_default();
                 if !doom_tripped {
                     let after_verdict = self

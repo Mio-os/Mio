@@ -238,7 +238,7 @@ internal fun MessageListScrollEffects(
         peekMaxPx = peekMaxPx,
     )
 
-    val sendInRows = sentMessageId != null && rows.any { it.resolveMessageId(messages) == sentMessageId }
+    val sendInRows = sentMessageId != null && rows.asReversed().any { it.resolveMessageId(messages) == sentMessageId }
     LaunchedEffect(listState, sentMessageId, effectiveForeground, sendInRows) {
         if (sentMessageId == null || !effectiveForeground || !sendInRows || sentMessageId == handledSend) return@LaunchedEffect
         handledSend = sentMessageId

@@ -78,6 +78,7 @@ pub(super) struct DbChatPorts {
     pub current_reply_id: Arc<Mutex<String>>,
     pub assembled_chain: Arc<Mutex<Vec<mio_model::ChatMessage>>>,
     pub emitted_artifact_refs: Arc<Mutex<std::collections::HashSet<String>>>,
+    pub scanned_parts_watermark: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl DbChatPorts {
@@ -411,6 +412,8 @@ impl AgentPorts for DbChatPorts {
             let mut guard = self.applier.lock().expect("applier lock poisoned");
             let _ = guard.take_segment_parts();
         }
+        self.scanned_parts_watermark
+            .store(0, std::sync::atomic::Ordering::Release);
         if let Ok(mut rid_guard) = self.current_reply_id.lock() {
             *rid_guard = next_reply_id.clone();
         }
@@ -775,6 +778,7 @@ mod tests {
             current_reply_id: Arc::new(Mutex::new("rep-seg-1".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
             emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         };
 
         let dummy_res = AgentRunResult {

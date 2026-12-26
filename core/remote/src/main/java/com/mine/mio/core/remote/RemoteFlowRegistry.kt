@@ -2,7 +2,6 @@ package com.mine.mio.core.remote
 
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.server.api.InvalidateScopes
-import com.mine.mio.core.server.api.ServerEvent
 import java.util.LinkedHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -13,7 +12,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -56,7 +54,7 @@ internal class RemoteCachedFlow<T>(
     private val activeCollectors = AtomicInteger(0)
     private val jobsLock = Any()
     private var refreshJob: Job? = null
-    private var sseJob: Job? = null
+    private var invalidationHandle: AutoCloseable? = null
 
     init {
         hydrateFromDiskIfNeeded()
@@ -125,13 +123,8 @@ internal class RemoteCachedFlow<T>(
                     refresh()
                 }
             }
-            sseJob = stream.scope.launch {
-                stream.events
-                    .filter { env ->
-                        val ev = env.event
-                        ev is ServerEvent.Invalidate && (ev.scope in scopeKeys || ev.scope == InvalidateScopes.ALL)
-                    }
-                    .collect { refreshSignal.trySend(Unit) }
+            invalidationHandle = stream.registerInvalidationListener(scopeKeys) {
+                refreshSignal.trySend(Unit)
             }
         }
     }
@@ -169,9 +162,9 @@ internal class RemoteCachedFlow<T>(
     fun cancel() {
         synchronized(jobsLock) {
             refreshJob?.cancel()
-            sseJob?.cancel()
             refreshJob = null
-            sseJob = null
+            invalidationHandle?.close()
+            invalidationHandle = null
         }
         watching.set(false)
     }

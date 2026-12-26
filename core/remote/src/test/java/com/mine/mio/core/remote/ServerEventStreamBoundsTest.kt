@@ -1,5 +1,7 @@
 package com.mine.mio.core.remote
 
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.PartPatch
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerNodeProfile
@@ -95,6 +97,69 @@ class ServerEventStreamBoundsTest {
         } finally {
             stream.close()
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun remoteCachedFlowUsesInvalidationListenerAndIgnoresStreamingDeltas() = runBlocking {
+        val profile = ServerNodeProfile(id = "local", name = "Local", baseUrl = "http://127.0.0.1:1", token = "t")
+        val stream = ServerEventStream(RemoteHttpClient(profile), autoStart = false)
+        try {
+            val modelsLoads = AtomicInteger(0)
+            val toolsLoads = AtomicInteger(0)
+            val modelsFlow = remoteObservedFlow(stream, InvalidateScopes.MODELS) { modelsLoads.incrementAndGet() }
+            val toolsFlow = remoteObservedFlow(stream, InvalidateScopes.TOOLS) { toolsLoads.incrementAndGet() }
+
+            modelsFlow.prewarm()
+            toolsFlow.prewarm()
+            withTimeout(2_000L) {
+                while (modelsLoads.get() < 1 || toolsLoads.get() < 1) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            assertEquals(0, stream.subscriberCountForTest(), "RemoteCachedFlow must not register raw SSE subscribers")
+            assertEquals(2, stream.invalidationListenerCountForTest())
+
+            val beforeModels = modelsLoads.get()
+            val beforeTools = toolsLoads.get()
+            for (i in 1..100) {
+                stream.dispatch(
+                    ServerEventEnvelope(
+                        seq = i.toLong(),
+                        timestampMs = i.toLong(),
+                        event = ServerEvent.DisplayPartsDelta(
+                            sessionId = "s1",
+                            replyId = "r1",
+                            baseRev = (i - 1).toLong(),
+                            rev = i.toLong(),
+                            ops = listOf(PartPatch.AppendText(0, "a")),
+                        ),
+                    ),
+                )
+            }
+            kotlinx.coroutines.delay(50)
+            assertEquals(beforeModels, modelsLoads.get())
+            assertEquals(beforeTools, toolsLoads.get())
+
+            stream.dispatch(
+                ServerEventEnvelope(
+                    seq = 101L,
+                    timestampMs = 101L,
+                    event = ServerEvent.Invalidate(InvalidateScopes.MODELS),
+                ),
+            )
+            withTimeout(2_000L) {
+                while (modelsLoads.get() <= beforeModels) {
+                    kotlinx.coroutines.delay(10)
+                }
+            }
+            assertEquals(beforeTools, toolsLoads.get(), "Unrelated scope must not refresh")
+
+            modelsFlow.cancel()
+            toolsFlow.cancel()
+            assertEquals(0, stream.invalidationListenerCountForTest())
+        } finally {
+            stream.close()
         }
     }
 }

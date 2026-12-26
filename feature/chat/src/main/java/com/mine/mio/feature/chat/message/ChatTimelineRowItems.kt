@@ -146,14 +146,17 @@ internal fun TurnHeaderRowItem(
     ) {
         if (!row.isUser && row.pureProcessTurn) {
             val context = LocalContext.current
-            val ownCopy = remember(message.parts) { message.parts.copyableText() }
+            val menuEnabled = !row.turnActive
+            val ownCopy = remember(message.parts, menuEnabled) {
+                if (menuEnabled) message.parts.copyableText() else ""
+            }
             val copyCb = remember(context, ownCopy) { { copyTextToClipboard(context, ownCopy) } }
             val retryCb = remember(actions.onRegenerate, row.turnHeadMessageId) { { actions.onRegenerate(row.turnHeadMessageId) } }
             val listenCb = remember(onListen, ownCopy) { onListen?.let { play -> { play(ownCopy) } } }
             MessageBubbleContent(
                 message = message,
                 displayedParts = prepared.parts,
-                enabled = !row.turnActive,
+                enabled = menuEnabled,
                 sessionBusy = sessionBusy,
                 isGreeting = row.isGreeting,
                 readOnly = readOnly,
@@ -202,7 +205,10 @@ internal fun AssistantBubbleRowItem(
     val revealMod = if (revealAlpha != null) Modifier.graphicsLayer { alpha = revealAlpha.value } else Modifier
 
     val context = LocalContext.current
-    val ownCopy = remember(message.parts) { message.parts.copyableText() }
+    val menuEnabled = !bodyStreaming && !row.turnActive
+    val ownCopy = remember(message.parts, menuEnabled) {
+        if (menuEnabled) message.parts.copyableText() else ""
+    }
     val copyCb = remember(context, ownCopy) { { copyTextToClipboard(context, ownCopy) } }
     val retryCb = remember(actions.onRegenerate, row.turnHeadMessageId) { { actions.onRegenerate(row.turnHeadMessageId) } }
     val listenCb = remember(onListen, ownCopy) { onListen?.let { play -> { play(ownCopy) } } }
@@ -242,7 +248,7 @@ internal fun AssistantBubbleRowItem(
             MessageBubbleContent(
                 message = message,
                 displayedParts = renderParts,
-                enabled = !bodyStreaming && !row.turnActive,
+                enabled = menuEnabled,
                 sessionBusy = sessionBusy,
                 isGreeting = row.isGreeting,
                 readOnly = readOnly,

@@ -17,6 +17,7 @@ import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.PartDelta
 import com.mine.mio.core.model.Goal
 import com.mine.mio.core.model.PreferenceSettings
 import java.lang.reflect.Proxy
@@ -257,11 +258,15 @@ class AgentLiveUpdateCoordinatorTest {
 
     private class RecordingSink : AgentLiveUpdateSink {
         var allowed: Boolean = true
+        var canNotifyCalls: Int = 0
         val postedLive = mutableListOf<Pair<LiveNotificationModel, Boolean>>()
         val postedDone = mutableListOf<Triple<String, LiveSessionMeta, String>>()
         var cancelLiveCount: Int = 0
 
-        override fun canNotify(): Boolean = allowed
+        override fun canNotify(): Boolean {
+            canNotifyCalls++
+            return allowed
+        }
         override fun postLive(model: LiveNotificationModel, shouldAlert: Boolean) {
             postedLive += model to shouldAlert
         }
@@ -275,6 +280,41 @@ class AgentLiveUpdateCoordinatorTest {
         }
 
         override fun cancelCompleted(sessionId: String) = Unit
+    }
+
+    @Test
+    fun `前台高频流式 PartDeltas 不重复调用 canNotify 且切后台仍能完整渲染`() = runTest {
+        val harness = TestHarness(this)
+        harness.isForeground.value = true
+        harness.coordinator.ensureStarted()
+        runCurrent()
+
+        harness.presentation.eventsFlow.emit(AgentDisplayEvent.Started("s1", "r1"))
+        runCurrent()
+        val callsAfterStart = harness.sink.canNotifyCalls
+        assertEquals(1, callsAfterStart)
+
+        harness.presentation.eventsFlow.emit(
+            AgentDisplayEvent.PartDeltas("s1", "r1", listOf(PartDelta.AppendPart(ChatMessagePart.Text("字")))),
+        )
+        for (i in 1 until 50) {
+            harness.presentation.eventsFlow.emit(
+                AgentDisplayEvent.PartDeltas("s1", "r1", listOf(PartDelta.AppendText(0, "字"))),
+            )
+        }
+        runCurrent()
+        assertEquals(
+            callsAfterStart,
+            harness.sink.canNotifyCalls,
+            "Foreground PartDeltas with attached host must not invoke canNotify Binder IPC per token",
+        )
+        assertEquals(0, harness.sink.postedLive.size)
+
+        // 切到后台时，累计的 50 字立刻渲染到流体云
+        harness.isForeground.value = false
+        runCurrent()
+        assertTrue(harness.sink.postedLive.isNotEmpty())
+        assertTrue(harness.sink.postedLive.last().first.bodyText.contains("字".repeat(10)))
     }
 }
 

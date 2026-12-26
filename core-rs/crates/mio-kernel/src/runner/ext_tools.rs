@@ -114,7 +114,25 @@ impl DbChatPorts {
             .applier
             .lock()
             .map(|a| {
-                super::target::extract_unseen_output_artifacts(a.parts(), &self.emitted_artifact_refs)
+                let parts = a.parts();
+                let start = self
+                    .scanned_parts_watermark
+                    .load(std::sync::atomic::Ordering::Acquire)
+                    .min(parts.len());
+                let res = super::target::extract_unseen_output_artifacts(
+                    &parts[start..],
+                    &self.emitted_artifact_refs,
+                );
+                let mut next_watermark = start;
+                while next_watermark < parts.len() {
+                    match &parts[next_watermark] {
+                        mio_model::ChatMessagePart::Tool { running: true, .. } => break,
+                        _ => next_watermark += 1,
+                    }
+                }
+                self.scanned_parts_watermark
+                    .store(next_watermark, std::sync::atomic::Ordering::Release);
+                res
             })
             .unwrap_or_else(|_| serde_json::json!([]));
         let has_artifacts = artifacts.as_array().is_some_and(|a| !a.is_empty());
@@ -773,6 +791,7 @@ mod mcp_kill_switch_tests {
             current_reply_id: Arc::new(Mutex::new("rep-sched-ext".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
             emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
         };
 
         // 反例 1：无在线客户端的定时任务在 GUARDED 模式下调用 MCP 工具必须快速失败（<500ms），绝不死等

@@ -3,12 +3,26 @@ package com.mine.mio.core.contentui.render
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.html.looksLikeHtmlDocument
 import com.mine.mio.core.highlight.HighlightedCodeLines
+import com.mine.mio.core.model.MonotonicTextStamps
 
 internal const val CodePreviewMaxChars = 8_000
 
+private fun isMonotonicCodeAppend(previous: MarkdownCodeSource?, language: String, code: String): Boolean {
+    if (previous == null || language != previous.language || code.length < previous.code.length) return false
+    if (code === previous.code) return true
+    val prevStamp = MonotonicTextStamps.lookup(previous.code)
+    if (prevStamp != null) {
+        val curStamp = MonotonicTextStamps.lookup(code)
+        if (curStamp != null && curStamp.chainId == prevStamp.chainId && curStamp.version >= prevStamp.version) {
+            return true
+        }
+    }
+    return code.startsWith(previous.code)
+}
+
 class MarkdownCodeSource(val language: String, val code: String, val rawCode: String = code,
     previous: MarkdownCodeSource? = null) {
-    private val append: Boolean = previous != null && language == previous.language && code.startsWith(previous.code)
+    private val append: Boolean = isMonotonicCodeAppend(previous, language, code)
     val totalLines: Int = if (append) {
         var count = previous!!.totalLines
         for (index in previous.code.length until code.length) if (code[index] == '\n') count++

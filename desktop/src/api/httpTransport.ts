@@ -13,6 +13,28 @@ const DEV_PROXY_PREFIX = "/__mio_proxy";
 const MAX_SSE_BUFFER_CHARS = 8 * 1024 * 1024;
 /** 对齐 Android OkHttp sseClient 45s 空闲读超时（服务端 15s 心跳，超 45s 无字节视为半开死连接触发重连）。 */
 const DEFAULT_SSE_IDLE_TIMEOUT_MS = 45_000;
+const SSE_FRAME_SEP_RE = /\r?\n\r?\n/g;
+
+function drainSseFrames(
+  buffer: string,
+  scanFrom: number,
+  aborted: () => boolean,
+  onFrame: (frame: string) => void,
+): { remainder: string; nextScanFrom: number } {
+  SSE_FRAME_SEP_RE.lastIndex = Math.max(0, scanFrom - 3);
+  let frameStart = 0;
+  let match: RegExpExecArray | null;
+  while ((match = SSE_FRAME_SEP_RE.exec(buffer)) !== null) {
+    if (aborted()) break;
+    onFrame(buffer.slice(frameStart, match.index));
+    frameStart = match.index + match[0].length;
+  }
+  if (frameStart > 0) {
+    const remainder = buffer.slice(frameStart);
+    return { remainder, nextScanFrom: remainder.length };
+  }
+  return { remainder: buffer, nextScanFrom: buffer.length };
+}
 
 type UnauthorizedListener = () => void;
 let unauthorizedListener: UnauthorizedListener | null = null;
@@ -254,6 +276,7 @@ export class HttpTransport {
           reader = resp.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
+          let scanFrom = 0;
 
           while (!controller.signal.aborted) {
             const { done, value } = await readChunkWithIdleTimeout(
@@ -269,12 +292,14 @@ export class HttpTransport {
             if (buffer.length > MAX_SSE_BUFFER_CHARS) {
               throw new Error("SSE 事件流帧体积超过安全上限");
             }
-            const frames = buffer.split(/\r?\n\r?\n/);
-            buffer = frames.pop() ?? "";
-            for (const frame of frames) {
-              if (controller.signal.aborted) break;
-              dispatchSseFrame(frame, resumeState, onEvent);
-            }
+            const drained = drainSseFrames(
+              buffer,
+              scanFrom,
+              () => controller.signal.aborted,
+              (frame) => dispatchSseFrame(frame, resumeState, onEvent),
+            );
+            buffer = drained.remainder;
+            scanFrom = drained.nextScanFrom;
           }
           if (!controller.signal.aborted && buffer.trim().length > 0) {
             dispatchSseFrame(buffer, resumeState, onEvent);
@@ -332,6 +357,7 @@ export class HttpTransport {
           reader = resp.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "";
+          let scanFrom = 0;
 
           while (!controller.signal.aborted) {
             const { done, value } = await readChunkWithIdleTimeout(
@@ -347,12 +373,14 @@ export class HttpTransport {
             if (buffer.length > MAX_SSE_BUFFER_CHARS) {
               throw new Error("SSE 事件流帧体积超过安全上限");
             }
-            const frames = buffer.split(/\r?\n\r?\n/);
-            buffer = frames.pop() ?? "";
-            for (const frame of frames) {
-              if (controller.signal.aborted) break;
-              dispatchNamedSseFrame(frame, onFrame);
-            }
+            const drained = drainSseFrames(
+              buffer,
+              scanFrom,
+              () => controller.signal.aborted,
+              (frame) => dispatchNamedSseFrame(frame, onFrame),
+            );
+            buffer = drained.remainder;
+            scanFrom = drained.nextScanFrom;
           }
           if (!controller.signal.aborted && buffer.trim().length > 0) {
             dispatchNamedSseFrame(buffer, onFrame);

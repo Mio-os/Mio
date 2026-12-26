@@ -225,9 +225,11 @@ internal fun SessionSlot.resolveLiveArtifactsLocked(
         val text = part.markdownSource()?.takeIf(String::isNotBlank) ?: return@forEachIndexed
         val existing = docKeys?.getOrNull(index)?.let { rec?.artifacts?.get(it) }
         val existingSource = existing?.sourceText
-        if (existing != null && existingSource == text) {
+        if (existing != null && existingSource != null &&
+            (existingSource === text || (existingSource.length == text.length && existingSource == text))
+        ) {
             out[index] = existing
-        } else if (existing != null && existingSource != null && text.startsWith(existingSource)) {
+        } else if (existing != null && existingSource != null && isMonotonicAppendText(existingSource, text)) {
             out[index] = existing
             if (isLive) needsCompile = true
         } else {
@@ -235,6 +237,19 @@ internal fun SessionSlot.resolveLiveArtifactsLocked(
         }
     }
     return out to needsCompile
+}
+
+private fun isMonotonicAppendText(previous: String, next: String): Boolean {
+    if (next.length < previous.length) return false
+    if (next === previous) return true
+    val prevStamp = MonotonicTextStamps.lookup(previous)
+    if (prevStamp != null) {
+        val nextStamp = MonotonicTextStamps.lookup(next)
+        if (nextStamp != null && nextStamp.chainId == prevStamp.chainId && nextStamp.version >= prevStamp.version) {
+            return true
+        }
+    }
+    return next.startsWith(previous)
 }
 
 internal fun SessionSlot.nextStreamEpochLocked(

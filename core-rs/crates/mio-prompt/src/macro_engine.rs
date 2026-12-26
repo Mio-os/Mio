@@ -145,7 +145,13 @@ impl MacroEngine {
         if *budget == 0 {
             return String::new();
         }
-        if depth > 16 || !input.contains("{{") {
+        if depth > 16 || !input.contains("{{") || !input.contains("}}") {
+            let mut clipped = String::with_capacity(input.len().min(*budget));
+            push_str_budgeted(&mut clipped, input, budget);
+            return clipped;
+        }
+        let matching_closes = compute_matching_closes(input);
+        if matching_closes.is_empty() {
             let mut clipped = String::with_capacity(input.len().min(*budget));
             push_str_budgeted(&mut clipped, input, budget);
             return clipped;
@@ -156,14 +162,14 @@ impl MacroEngine {
 
         while i < bytes.len() && *budget > 0 {
             if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'{' {
-                if let Some(close_pos) = find_matching_close(input, i) {
+                if let Some(&close_pos) = matching_closes.get(&i) {
                     let inner = &input[i + 2..close_pos];
                     let trimmed = inner.trim();
 
                     // 支持块级 {{if cond}}...{{else}}...{{/if}}
                     if let Some(cond_raw) = strip_if_header(trimmed) {
                         if let Some((block_end, then_branch, else_branch)) =
-                            parse_if_block(input, close_pos + 2)
+                            parse_if_block(input, close_pos + 2, &matching_closes)
                         {
                             let mut cond_budget = *budget;
                             let cond_val = self.eval_str(cond_raw, depth + 1, &mut cond_budget);
@@ -416,18 +422,18 @@ impl MacroEngine {
     }
 }
 
-fn find_matching_close(s: &str, start: usize) -> Option<usize> {
+// 单趟 O(N) 栈匹配全部 `{{ ... }}` 闭合坐标（与原单/双花括号语义等价，彻底杜绝未闭合 `{{` 导致 O(N^2) 回扫）。
+fn compute_matching_closes(s: &str) -> HashMap<usize, usize> {
     let bytes = s.as_bytes();
-    let mut stack: Vec<bool> = Vec::new(); // true = `{{`, false = 单花括号 `{`
-    let mut double_depth = 0usize;
-    let mut i = start;
+    let mut stack: Vec<Option<usize>> = Vec::new(); // Some(open_pos) = `{{`, None = 单花括号 `{`
+    let mut matches: HashMap<usize, usize> = HashMap::new();
+    let mut i = 0usize;
     while i < bytes.len() {
         if i + 1 < bytes.len() && bytes[i] == b'{' && bytes[i + 1] == b'{' {
-            stack.push(true);
-            double_depth += 1;
+            stack.push(Some(i));
             i += 2;
         } else if bytes[i] == b'{' {
-            stack.push(false);
+            stack.push(None);
             i += 1;
         } else if bytes[i] == b'}' {
             let mut run = 0usize;
@@ -437,21 +443,18 @@ fn find_matching_close(s: &str, start: usize) -> Option<usize> {
             let mut rem = run;
             while rem > 0 {
                 match stack.last().copied() {
-                    Some(true) if rem >= 2 => {
+                    Some(Some(open_pos)) if rem >= 2 => {
                         stack.pop();
-                        double_depth -= 1;
-                        if double_depth == 0 {
-                            return Some(i);
-                        }
+                        matches.insert(open_pos, i);
                         i += 2;
                         rem -= 2;
                     }
-                    Some(false) if rem == 1 || rem >= 3 => {
+                    Some(None) if rem == 1 || rem >= 3 => {
                         stack.pop();
                         i += 1;
                         rem -= 1;
                     }
-                    Some(false) if rem >= 2 => {
+                    Some(None) if rem >= 2 => {
                         stack.pop();
                     }
                     _ => {
@@ -464,7 +467,7 @@ fn find_matching_close(s: &str, start: usize) -> Option<usize> {
             i += 1;
         }
     }
-    None
+    matches
 }
 
 fn strip_if_header(trimmed: &str) -> Option<&str> {
@@ -485,7 +488,11 @@ fn strip_if_header(trimmed: &str) -> Option<&str> {
     }
 }
 
-fn parse_if_block(input: &str, after_open: usize) -> Option<(usize, &str, Option<&str>)> {
+fn parse_if_block<'a>(
+    input: &'a str,
+    after_open: usize,
+    matching_closes: &HashMap<usize, usize>,
+) -> Option<(usize, &'a str, Option<&'a str>)> {
     let bytes = input.as_bytes();
     let mut i = after_open;
     let mut nesting = 1usize;
@@ -496,7 +503,7 @@ fn parse_if_block(input: &str, after_open: usize) -> Option<(usize, &str, Option
             i += 1;
             continue;
         }
-        let Some(close) = find_matching_close(input, i) else {
+        let Some(&close) = matching_closes.get(&i) else {
             i += 1;
             continue;
         };
@@ -635,11 +642,16 @@ fn split_inline_if_lazy(trimmed: &str) -> Option<(&str, &str, Option<&str>)> {
     }
     let rest = trimmed[2..].trim_start().strip_prefix("::")?;
     let rbytes = rest.as_bytes();
+    let nested_closes = if rest.contains("{{") && rest.contains("}}") {
+        Some(compute_matching_closes(rest))
+    } else {
+        None
+    };
     let mut splits: Vec<usize> = Vec::new();
     let mut i = 0usize;
     while i + 1 < rbytes.len() {
         if rbytes[i] == b'{' && rbytes[i + 1] == b'{' {
-            if let Some(close) = find_matching_close(rest, i) {
+            if let Some(&close) = nested_closes.as_ref().and_then(|m| m.get(&i)) {
                 i = close + 2;
                 continue;
             }

@@ -32,9 +32,29 @@ const ERROR_LIKE_STATUSES: ReadonlySet<ToolCallStatus> = new Set([
   "DENIED",
 ]);
 
+// 零分配 UTF-8 字节长度计算（避免每帧 new TextEncoder().encode 分配整份 Uint8Array）
 function utf8ByteLength(text: string): number {
   if (!text) return 0;
-  return new TextEncoder().encode(text).length;
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x7f) {
+      bytes += 1;
+    } else if (code <= 0x7ff) {
+      bytes += 2;
+    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
+      const next = text.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        bytes += 4;
+        i += 1;
+      } else {
+        bytes += 3;
+      }
+    } else {
+      bytes += 3;
+    }
+  }
+  return bytes;
 }
 
 function formatByteSize(bytes: number): string {
@@ -100,7 +120,12 @@ function resolveSegmentActivity(parts: ProcessPart[], streaming: boolean): Segme
     if (p.type === "tool") {
       const st = resolveToolCallStatus(p, streaming);
       if (streaming && FOREGROUND_ACTIVE_STATUSES.has(st)) {
-        return { kind: "tooling", name: p.name, status: st, argsBytes: utf8ByteLength(p.arguments) };
+        return {
+          kind: "tooling",
+          name: p.name,
+          status: st,
+          argsBytes: st === "STREAMING_ARGS" ? utf8ByteLength(p.arguments) : 0,
+        };
       }
       if (st === "BACKGROUNDED") backgroundTools += 1;
       toolCount += 1;
@@ -272,7 +297,8 @@ function TimelineStepRow({
 
   const toolStatus: ToolCallStatus | null =
     part.type === "tool" ? resolveToolCallStatus(part, streaming) : null;
-  const toolArgsBytes = part.type === "tool" ? utf8ByteLength(part.arguments) : 0;
+  const toolArgsBytes =
+    part.type === "tool" && toolStatus === "STREAMING_ARGS" ? utf8ByteLength(part.arguments) : 0;
   const rawIncomplete =
     (part.type === "thinking" && !part.finishedAt) ||
     (part.type === "hook" && part.running);

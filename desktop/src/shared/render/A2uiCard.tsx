@@ -72,7 +72,7 @@ function validateA2uiStructure(root: unknown): string | null {
   return null;
 }
 
-export function parseA2uiEnvelopes(raw: string): ParsedA2uiEnvelopes {
+export function parseA2uiEnvelopes(raw: string, streaming = false): ParsedA2uiEnvelopes {
   const trimmed = raw.trim();
   const closed = trimmed.endsWith(CLOSE_TAG);
   let inner = trimmed;
@@ -82,13 +82,20 @@ export function parseA2uiEnvelopes(raw: string): ParsedA2uiEnvelopes {
   if (!inner) {
     return { closed, envelopes: [] };
   }
-  if (inner.length > A2UI_MAX_PAYLOAD_BYTES || measureUtf8Bytes(inner) > A2UI_MAX_PAYLOAD_BYTES) {
+  if (
+    inner.length > A2UI_MAX_PAYLOAD_BYTES ||
+    ((!streaming || closed || inner.length * 3 > A2UI_MAX_PAYLOAD_BYTES) &&
+      measureUtf8Bytes(inner) > A2UI_MAX_PAYLOAD_BYTES)
+  ) {
     return {
       closed,
       envelopes: [],
       guardBlocked: true,
       error: "A2UI 载荷体积超过安全上限（256 KB），已拒绝解析",
     };
+  }
+  if (streaming && !closed) {
+    return { closed: false, envelopes: [] };
   }
   try {
     const parsed: unknown = JSON.parse(inner);
@@ -126,7 +133,7 @@ export const A2uiCard = memo(function A2uiCard({
   onEnterReading,
 }: A2uiCardProps) {
   const [showRaw, setShowRaw] = useState(false);
-  const parsed = useMemo(() => parseA2uiEnvelopes(raw), [raw]);
+  const parsed = useMemo(() => parseA2uiEnvelopes(raw, streaming), [raw, streaming]);
   const [surfaces, setSurfaces] = useState<SurfaceModel<ReactCatalogComponent>[]>([]);
   const [renderError, setRenderError] = useState<string | null>(null);
 

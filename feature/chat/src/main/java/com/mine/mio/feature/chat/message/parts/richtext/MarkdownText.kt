@@ -83,20 +83,31 @@ fun MarkdownText(
                 }
                 val blocks = artifact.stableBlocks
                 val batchSettledProse = !bodyStreaming && canBatchSettledMarkdown()
-                val segments = remember(blocks, htmlEnabled, batchSettledProse) {
-                    if (batchSettledProse) {
-                        batchSettledMarkdownBlocks(blocks, htmlEnabled)
-                    } else {
-                        blocks.mapIndexed { index, block -> MarkdownRenderSegment.Single(index, block) }
-                    }
+                val segments = if (batchSettledProse) {
+                    remember(blocks, htmlEnabled) { batchSettledMarkdownBlocks(blocks, htmlEnabled) }
+                } else {
+                    null
                 }
                 Column(
                     modifier = modifier,
                     verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap),
                 ) {
-                    for (segment in segments) {
-                        key(segment.stableSegmentKey()) {
-                            RenderMarkdownSegment(segment, artifact, bodyStreaming, hazeState, htmlEnabled)
+                    val count = segments?.size ?: blocks.size
+                    for (i in 0 until count) {
+                        val segment = segments?.get(i)
+                        val keyStr = segment?.stableSegmentKey() ?: blocks[i].stableKey
+                        key(keyStr) {
+                            if (segment is MarkdownRenderSegment.ProseRun) {
+                                RenderProseRunSegment(segment, hazeState, htmlEnabled)
+                            } else {
+                                val block = (segment as? MarkdownRenderSegment.Single)?.block ?: blocks[i]
+                                val blockIndex = (segment as? MarkdownRenderSegment.Single)?.index ?: i
+                                CompositionLocalProvider(
+                                    LocalCacheableContent provides (!bodyStreaming || blockIndex < artifact.frozenBlockCount),
+                                ) {
+                                    StableMarkdownBlockContent(block, hazeState, htmlEnabled)
+                                }
+                            }
                         }
                     }
                 }
@@ -161,6 +172,31 @@ internal fun MarkdownBlocksSliceContent(
 }
 
 @Composable
+private fun RenderProseRunSegment(
+    segment: MarkdownRenderSegment.ProseRun,
+    hazeState: HazeState?,
+    htmlEnabled: Boolean,
+) {
+    if (isInlineSelectionActive()) {
+        Column(verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
+            for (block in segment.blocks) {
+                key(block.stableKey) {
+                    StableMarkdownBlockContent(block, hazeState, htmlEnabled)
+                }
+            }
+        }
+    } else {
+        CompositionLocalProvider(LocalCacheableContent provides true) {
+            SettledProseRunContent(
+                segment = segment,
+                blockGap = MarkdownBlockGap,
+                htmlEnabled = htmlEnabled,
+            )
+        }
+    }
+}
+
+@Composable
 private fun RenderMarkdownSegment(
     segment: MarkdownRenderSegment,
     artifact: MarkdownArtifact,
@@ -169,25 +205,7 @@ private fun RenderMarkdownSegment(
     htmlEnabled: Boolean,
 ) {
     when (segment) {
-        is MarkdownRenderSegment.ProseRun -> {
-            if (isInlineSelectionActive()) {
-                Column(verticalArrangement = Arrangement.spacedBy(MarkdownBlockGap)) {
-                    for (block in segment.blocks) {
-                        key(block.stableKey) {
-                            StableMarkdownBlockContent(block, hazeState, htmlEnabled)
-                        }
-                    }
-                }
-            } else {
-                CompositionLocalProvider(LocalCacheableContent provides true) {
-                    SettledProseRunContent(
-                        segment = segment,
-                        blockGap = MarkdownBlockGap,
-                        htmlEnabled = htmlEnabled,
-                    )
-                }
-            }
-        }
+        is MarkdownRenderSegment.ProseRun -> RenderProseRunSegment(segment, hazeState, htmlEnabled)
         is MarkdownRenderSegment.Single -> {
             val block = segment.block
             val index = segment.index

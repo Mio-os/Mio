@@ -15,6 +15,9 @@ internal class ChatTimelineRowsCache {
     // 流式收尾原位升格（generating true→false）时维持同一 WholeBatch 行拓扑，避免在途表格/代码块销毁重建闪屏；
     // 切换或重新进入会话后会随 ChatTimelineRowsCache 重建自动清空，历史长文全量按段拍平。
     private val streamedInPlaceIds = HashSet<String>()
+    // 记录本会话期内曾触发流式前缀剥离的批次剥离块数：
+    // 流式收尾原位升格（generating true→false）时保持相同剥离切点与尾块 baseKey，零重建、零闪屏。
+    private val streamedPeelCounts = HashMap<String, Int>()
 
     fun resolve(
         messages: List<ChatMessage>,
@@ -49,6 +52,7 @@ internal class ChatTimelineRowsCache {
                 config = config,
                 readOnly = readOnly,
                 keepWholeBatchMessageIds = streamedInPlaceIds,
+                streamedPeelCounts = streamedPeelCounts,
             )
         }
         val configKey = listOf(
@@ -92,6 +96,7 @@ internal class ChatTimelineRowsCache {
                 readOnly = readOnly,
                 indexOffset = 0,
                 keepWholeBatchMessageIds = streamedInPlaceIds,
+                streamedPeelCounts = streamedPeelCounts,
             )
             cachedPrefixMessages = prefixMsgs
             cachedPrefixPrepared = prefixPrep
@@ -112,6 +117,7 @@ internal class ChatTimelineRowsCache {
             readOnly = readOnly,
             indexOffset = tailStart,
             keepWholeBatchMessageIds = streamedInPlaceIds,
+            streamedPeelCounts = streamedPeelCounts,
         )
         if (tailRows.isEmpty()) return cachedPrefixRows
         val out = ArrayList<ChatTimelineRow>(cachedPrefixRows.size + tailRows.size)

@@ -125,7 +125,10 @@ export const MessageBubble = memo(function MessageBubble({
   const isUser = message.role === "User";
   const isOptimistic = message.id.startsWith("optimistic-");
   const isSummaryMsg = message.parts.some((p) => p.type === "summary");
-  const copyableText = useMemo(() => extractCopyableText(message.parts), [message.parts]);
+  const copyableText = useMemo(
+    () => (streaming ? "" : extractCopyableText(message.parts)),
+    [streaming, message.parts],
+  );
   const displayParts = useMemo(
     () =>
       displayRegexScripts && displayRegexScripts.length > 0

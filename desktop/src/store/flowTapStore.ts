@@ -50,6 +50,7 @@ let activeUnsub: (() => void) | null = null;
 let flareTimer: number | null = null;
 let rafId: number | null = null;
 let pendingSignals: FlowSignal[] = [];
+let pendingHead = 0;
 let flowEpoch = 0;
 const streamSamplesByFlow = new Map<string, StreamSpeedSample[]>();
 const MAX_STREAM_SAMPLE_FLOWS = 64;
@@ -65,6 +66,7 @@ function clearTimers() {
     rafId = null;
   }
   pendingSignals = [];
+  pendingHead = 0;
   streamSamplesByFlow.clear();
 }
 
@@ -143,16 +145,27 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
 
   function flushPendingSignals() {
     rafId = null;
-    if (pendingSignals.length === 0) return;
-    const batch = pendingSignals;
+    if (pendingHead >= pendingSignals.length) {
+      pendingSignals = [];
+      pendingHead = 0;
+      return;
+    }
+    const batch = pendingHead === 0 ? pendingSignals : pendingSignals.slice(pendingHead);
     pendingSignals = [];
+    pendingHead = 0;
     const now = Date.now();
     let hasTerminal = false;
 
     set((state) => {
       const nextActive = { ...state.activeByFlowId };
       let nextEdges = state.edgeHistory;
-      let nextRecent = state.recentFlows;
+      let nextRecent = state.recentFlows.slice();
+      const streamRecentIdx = new Map<string, number>();
+      for (let i = 0; i < nextRecent.length; i++) {
+        if (nextRecent[i].phase === "stream") {
+          streamRecentIdx.set(nextRecent[i].flowId, i);
+        }
+      }
       let nextModules = state.modules;
       let nextBreakdown = state.contextBreakdown;
       let toolCallCount = state.metrics.toolCallCount;
@@ -160,6 +173,7 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
       let runStartedAt = state.metrics.runStartedAt;
       let lastRunElapsedMs = state.metrics.lastRunElapsedMs;
       let serverTimeMs = state.serverTimeMs;
+      let activeCount = Object.keys(nextActive).length;
 
       for (const sig of batch) {
         const terminal = isTerminalFlowPhase(sig.phase);
@@ -168,15 +182,19 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
         serverTimeMs = Math.max(serverTimeMs, ts);
 
         if (terminal) {
-          delete nextActive[sig.flowId];
+          if (sig.flowId in nextActive) {
+            delete nextActive[sig.flowId];
+            activeCount -= 1;
+          }
           if (isToolExecutionSignal(sig)) toolCallCount += 1;
-          if (runStartedAt !== null && Object.keys(nextActive).length === 0) {
+          if (runStartedAt !== null && activeCount === 0) {
             lastRunElapsedMs = Math.max(0, ts - runStartedAt);
           } else if (sig.from === "prompt" && sig.to === "llm" && sig.durationMs && sig.durationMs > 0) {
             lastRunElapsedMs = sig.durationMs;
           }
         } else {
-          if (Object.keys(nextActive).length === 0) runStartedAt = ts;
+          if (activeCount === 0) runStartedAt = ts;
+          if (!(sig.flowId in nextActive)) activeCount += 1;
           nextActive[sig.flowId] = sig;
         }
 
@@ -189,18 +207,28 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
         nextBreakdown = applyContextBreakdown(nextBreakdown, sig);
 
         if (sig.phase === "stream") {
-          const idx = nextRecent.findIndex((r) => r.flowId === sig.flowId && r.phase === "stream");
-          if (idx >= 0) {
-            nextRecent = [...nextRecent];
+          const idx = streamRecentIdx.get(sig.flowId);
+          if (idx !== undefined && idx < nextRecent.length) {
             nextRecent[idx] = sig;
           } else {
-            nextRecent = [sig, ...nextRecent].slice(0, MAX_RECENT_FLOWS);
+            nextRecent.unshift(sig);
+            if (nextRecent.length > MAX_RECENT_FLOWS) nextRecent.length = MAX_RECENT_FLOWS;
+            streamRecentIdx.clear();
+            for (let i = 0; i < nextRecent.length; i++) {
+              if (nextRecent[i].phase === "stream") streamRecentIdx.set(nextRecent[i].flowId, i);
+            }
           }
         } else {
-          nextRecent = [
-            sig,
-            ...nextRecent.filter((r) => !(r.flowId === sig.flowId && r.phase === "stream")),
-          ].slice(0, MAX_RECENT_FLOWS);
+          const oldStreamIdx = streamRecentIdx.get(sig.flowId);
+          if (oldStreamIdx !== undefined && oldStreamIdx < nextRecent.length) {
+            nextRecent.splice(oldStreamIdx, 1);
+          }
+          nextRecent.unshift(sig);
+          if (nextRecent.length > MAX_RECENT_FLOWS) nextRecent.length = MAX_RECENT_FLOWS;
+          streamRecentIdx.clear();
+          for (let i = 0; i < nextRecent.length; i++) {
+            if (nextRecent[i].phase === "stream") streamRecentIdx.set(nextRecent[i].flowId, i);
+          }
         }
       }
 
@@ -230,11 +258,15 @@ export const useFlowTapStore = create<FlowTapState>((set, get) => {
   }
 
   function enqueueSignal(sig: FlowSignal) {
-    if (pendingSignals.length >= MAX_PENDING_FLOW_SIGNALS) {
-      // 后台标签页 rAF 挂起期间防止无界堆爆：优先保留尾部最新信号与终态信号
-      pendingSignals = pendingSignals.slice(pendingSignals.length - MAX_PENDING_FLOW_SIGNALS + 1);
-    }
     pendingSignals.push(sig);
+    // O(1) 队头推进替代每次 slice(1) 复制 2047 项；仅当废弃前缀达到上限时一次性压缩。
+    if (pendingSignals.length - pendingHead > MAX_PENDING_FLOW_SIGNALS) {
+      pendingHead = pendingSignals.length - MAX_PENDING_FLOW_SIGNALS;
+      if (pendingHead >= MAX_PENDING_FLOW_SIGNALS) {
+        pendingSignals = pendingSignals.slice(pendingHead);
+        pendingHead = 0;
+      }
+    }
     if (typeof window === "undefined") {
       flushPendingSignals();
       return;

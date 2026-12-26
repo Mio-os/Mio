@@ -211,24 +211,12 @@ class AgentLiveUpdateCoordinator internal constructor(
             is AgentDisplayEvent.Parts -> mutex.withLock {
                 val track = ensureTrackLocked(event.sessionId)
                 track.partBuffer.reset(event.parts)
-                if (enabled && !dismissedByUser && sink.canNotify()) {
-                    requestAttachInteractionLocked(track)
-                    if (!isForeground.value) {
-                        track.seenInBackground = true
-                        scheduleRenderLocked(forceImmediate = false)
-                    }
-                }
+                handleStreamingTrackUpdateLocked(track)
             }
             is AgentDisplayEvent.PartDeltas -> mutex.withLock {
                 val track = ensureTrackLocked(event.sessionId)
                 track.partBuffer.apply(event.deltas)
-                if (enabled && !dismissedByUser && sink.canNotify()) {
-                    requestAttachInteractionLocked(track)
-                    if (!isForeground.value) {
-                        track.seenInBackground = true
-                        scheduleRenderLocked(forceImmediate = false)
-                    }
-                }
+                handleStreamingTrackUpdateLocked(track)
             }
             is AgentDisplayEvent.Ended,
             is AgentDisplayEvent.Failed,
@@ -266,6 +254,20 @@ class AgentLiveUpdateCoordinator internal constructor(
         }
         completedPayload?.let { (sessionId, meta, preview) ->
             sink.postCompleted(sessionId, meta, preview)
+        }
+    }
+
+    private fun handleStreamingTrackUpdateLocked(track: SessionTrack) {
+        if (!enabled || dismissedByUser) return
+        val foreground = isForeground.value
+        val needsAttach = track.interactionClient == null && track.attachJob?.isActive != true
+        // 前台且审批宿主已挂载时直接短路，避免每帧吐字触发 NotificationManager.areNotificationsEnabled() 同步 Binder IPC。
+        if (foreground && !needsAttach) return
+        if (!sink.canNotify()) return
+        requestAttachInteractionLocked(track)
+        if (!foreground) {
+            track.seenInBackground = true
+            scheduleRenderLocked(forceImmediate = false)
         }
     }
 

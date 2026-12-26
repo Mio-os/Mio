@@ -77,11 +77,17 @@ class ServerEventStream(
         }
     }
 
+    private class InvalidationListener(
+        val scopes: Set<String>,
+        val onInvalidate: () -> Unit,
+    )
+
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val closed = AtomicBoolean(false)
     private val activeCall = AtomicReference<Call?>(null)
     private val subscribers = CopyOnWriteArrayList<Subscriber>()
+    private val invalidationListeners = CopyOnWriteArrayList<InvalidationListener>()
     private val lastSeq = AtomicLong(0L)
 
     val events: Flow<ServerEventEnvelope> = flow {
@@ -121,6 +127,26 @@ class ServerEventStream(
 
     internal fun currentLastSeq(): Long = lastSeq.get()
 
+    internal fun subscriberCountForTest(): Int = subscribers.size
+
+    internal fun invalidationListenerCountForTest(): Int = invalidationListeners.size
+
+    // 仅关心 Invalidate(scope) 的远端缓存流走轻量直通监听：
+    // 高频流式 DisplayPartsDelta 永不入队、永不加锁、永不唤醒几十条休眠协程。
+    internal fun registerInvalidationListener(
+        scopes: Set<String>,
+        onInvalidate: () -> Unit,
+    ): AutoCloseable {
+        if (closed.get()) return AutoCloseable {}
+        val listener = InvalidationListener(scopes, onInvalidate)
+        invalidationListeners.add(listener)
+        if (closed.get()) {
+            invalidationListeners.remove(listener)
+            return AutoCloseable {}
+        }
+        return AutoCloseable { invalidationListeners.remove(listener) }
+    }
+
     internal fun dispatch(envelope: ServerEventEnvelope) {
         if (closed.get()) return
         val ev = envelope.event
@@ -128,6 +154,14 @@ class ServerEventStream(
             lastSeq.set(envelope.seq.coerceAtLeast(0L))
         } else if (envelope.seq > 0L) {
             advanceLastSeqMonotonic(envelope.seq)
+        }
+        if (ev is ServerEvent.Invalidate) {
+            val scope = ev.scope
+            for (listener in invalidationListeners) {
+                if (scope == InvalidateScopes.ALL || scope in listener.scopes) {
+                    listener.onInvalidate()
+                }
+            }
         }
         for (sub in subscribers) {
             sub.enqueue(envelope)
@@ -249,6 +283,7 @@ class ServerEventStream(
         activeCall.getAndSet(null)?.cancel()
         val active = subscribers.toList()
         subscribers.clear()
+        invalidationListeners.clear()
         active.forEach { it.close() }
         scope.cancel()
     }

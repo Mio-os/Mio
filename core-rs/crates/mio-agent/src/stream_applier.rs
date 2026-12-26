@@ -13,12 +13,12 @@ pub const LIVE_STATS_THROTTLE_MS: i64 = 150;
 #[derive(Debug)]
 pub struct RoundStreamApplier {
     pub(crate) parts: Vec<ChatMessagePart>,
-    texts: Vec<String>,
+    text: String,
     thinking: String,
     pub(crate) tool_calls: Vec<ToolCall>,
     native_blocks: Vec<NativeBlock>,
     block_order: Vec<BlockKind>,
-    step_texts_start: usize,
+    step_text_start: usize,
     step_thinking_start: usize,
     step_native_blocks_start: usize,
     step_block_order: Vec<BlockKind>,
@@ -58,12 +58,12 @@ impl RoundStreamApplier {
         let now = now_ms();
         Self {
             parts: initial_parts,
-            texts: Vec::new(),
+            text: String::new(),
             thinking: String::new(),
             tool_calls: Vec::new(),
             native_blocks: Vec::new(),
             block_order: Vec::new(),
-            step_texts_start: 0,
+            step_text_start: 0,
             step_thinking_start: 0,
             step_native_blocks_start: 0,
             step_block_order: Vec::new(),
@@ -218,7 +218,7 @@ impl RoundStreamApplier {
     /// 开始新一轮 LLM 请求步：记录步边界偏移、累计请求次数并重置步级状态。
     pub fn begin_step(&mut self) {
         self.request_count += 1;
-        self.step_texts_start = self.texts.len();
+        self.step_text_start = self.text.len();
         self.step_thinking_start = self.thinking.len();
         self.step_native_blocks_start = self.native_blocks.len();
         self.step_block_order.clear();
@@ -258,10 +258,10 @@ impl RoundStreamApplier {
         include_thinking: bool,
     ) -> PromptMessage {
         let step_text: String = self
-            .texts
-            .get(self.step_texts_start..)
-            .map(|s| s.concat())
-            .unwrap_or_default();
+            .text
+            .get(self.step_text_start..)
+            .unwrap_or_default()
+            .to_string();
         let texts = if step_text.is_empty() {
             Vec::new()
         } else {
@@ -302,12 +302,12 @@ impl RoundStreamApplier {
     /// 分段落库后重置可视化 parts 与全部累计文本/工具/思维缓冲，为插话后的新回复段做准备。
     pub fn take_segment_parts(&mut self) -> Vec<ChatMessagePart> {
         self.close_open_thinking(now_ms());
-        self.texts.clear();
+        self.text.clear();
         self.thinking.clear();
         self.tool_calls.clear();
         self.native_blocks.clear();
         self.block_order.clear();
-        self.step_texts_start = 0;
+        self.step_text_start = 0;
         self.step_thinking_start = 0;
         self.step_native_blocks_start = 0;
         self.flushed_native_blocks_len = 0;
@@ -338,8 +338,12 @@ impl RoundStreamApplier {
         &self.parts
     }
 
-    pub fn text(&self) -> String {
-        self.texts.concat()
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+
+    pub fn text_len(&self) -> usize {
+        self.text.len()
     }
 
     pub fn thinking(&self) -> &str {
@@ -433,7 +437,7 @@ impl RoundStreamApplier {
             ChatStreamEvent::TextDelta(delta) => {
                 self.note_first_token(now);
                 self.approx_output_chars += delta.chars().count();
-                self.texts.push(delta.clone());
+                self.text.push_str(&delta);
                 if let Some(close_patch) = self.close_open_thinking(now) {
                     out.patches.push(close_patch);
                 }
@@ -628,7 +632,7 @@ mod tests {
         applier.thinking = "深度思考推理内容".to_string();
         // 字节索引 1 位于三字节中文字符“深”内部，绝不能触发 char-boundary panic
         applier.step_thinking_start = 1;
-        applier.step_texts_start = 99;
+        applier.step_text_start = 99;
         applier.step_native_blocks_start = 99;
 
         let msg = applier.build_step_assistant_message(Vec::new(), true);

@@ -163,6 +163,19 @@ function escapeAttrValue(val: string): string {
 }
 
 export function findMessageRow(container: HTMLElement, messageId: string): HTMLElement | null {
+  // 优先逆序直扫直接子行（不钻入气泡内 Shiki/KaTeX/Markdown 庞大 DOM 子树），避免 ResizeObserver 每帧 O(DOM节点数) 遍历。
+  const children = container.children;
+  for (let i = children.length - 1; i >= 0; i--) {
+    const child = children[i] as HTMLElement;
+    if (child.dataset?.messageId === messageId) return child;
+  }
+  if (children.length === 1) {
+    const inner = children[0].children;
+    for (let i = inner.length - 1; i >= 0; i--) {
+      const row = inner[i] as HTMLElement;
+      if (row.dataset?.messageId === messageId) return row;
+    }
+  }
   return container.querySelector<HTMLElement>(`[data-message-id="${escapeAttrValue(messageId)}"]`);
 }
 
