@@ -140,8 +140,9 @@ Mio Desktop Windows x64 绿色便携版
 
 1. 直接双击 Mio.exe 启动，程序会在后台自动拉起同目录的 mio-server-rs.exe（内置 Rust 内核，约 70ms 就绪）并自动连接。
 2. 因同目录存在 portable.flag，本机内核数据库、会话记录、记忆与知识库均保存在当前目录的 data\mio-core\ 下。
-3. 需要彻底重置测试数据时，关闭 Mio.exe 后删除 data\ 文件夹即可。
-4. 如需连接云端或其它设备节点，进入「设置 → 服务器节点」随时切换。
+3. 原地升级时，关闭 Mio.exe 后仅覆盖替换 Mio.exe 与 mio-server-rs.exe（及 build-stamp.json），原有 data\ 用户数据会完整保留。
+4. 需要彻底重置测试数据时，关闭 Mio.exe 后删除 data\ 文件夹即可。
+5. 如需连接云端或其它设备节点，进入「设置 → 服务器节点」随时切换。
 "@
 
 $gitRev = (& git -C $repoRoot rev-parse --short HEAD 2>$null)
@@ -167,13 +168,13 @@ try {
   Write-Warning "检测到 Mio.exe 或 mio-server-rs.exe 正在运行，已跳过原地覆盖以避免中断当前窗口；请关闭旧窗口后重新执行 build-portable.ps1 -SkipBuild（1 秒原地无损更新）。"
 }
 
-# 6. 从干净临时目录打包可分发 ZIP（绝不夹带本机 data\ 个人数据）
+# 6. 从干净临时目录打包可分发 ZIP（绝不夹带本机 data\ 个人数据，也不包含空 data\ 目录）
 if (-not $SkipZip) {
   $stageDir = Join-Path $outRoot "_stage_zip"
   if (Test-Path -LiteralPath $stageDir) {
     Remove-Item -LiteralPath $stageDir -Recurse -Force
   }
-  New-Item -ItemType Directory -Path (Join-Path $stageDir "data") -Force | Out-Null
+  New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
   Copy-Item -LiteralPath $resolvedAppExe -Destination (Join-Path $stageDir "Mio.exe") -Force
   Copy-Item -LiteralPath $resolvedServer -Destination (Join-Path $stageDir "mio-server-rs.exe") -Force
   Set-Content -LiteralPath (Join-Path $stageDir "portable.flag") -Value "portable=1" -Encoding UTF8

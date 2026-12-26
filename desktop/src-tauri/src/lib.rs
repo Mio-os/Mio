@@ -1,6 +1,8 @@
+mod bootstrap;
 mod sidecar;
 mod window_bounds;
 
+use bootstrap::{read_build_hash, BootstrapContext, BootstrapManager};
 use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, SidecarStatus};
 use window_bounds::{PhysicalRect, WindowBoundsManager};
 use std::fs::OpenOptions;
@@ -159,6 +161,50 @@ fn require_known_window_label(label: &str) -> Result<(), String> {
         return Err("forbidden window".to_string());
     }
     Ok(())
+}
+
+/// 查询本次冷/热启动的原生引导上下文（仅允许主窗口调用）。
+#[tauri::command]
+fn bootstrap_get_context(
+    window: tauri::Window,
+    manager: State<'_, BootstrapManager>,
+) -> Result<BootstrapContext, String> {
+    require_main_window_label(window.label())?;
+    manager.context()
+}
+
+/// 前端完成冷启动引导后持久化版本/资源指纹与 Tier-2 sentinel（仅允许主窗口调用）。
+#[tauri::command]
+fn bootstrap_mark_complete(
+    window: tauri::Window,
+    manager: State<'_, BootstrapManager>,
+    asset_fingerprint: String,
+    runtime_fingerprint: String,
+    schema_version: u32,
+) -> Result<(), String> {
+    require_main_window_label(window.label())?;
+    manager.mark_complete(asset_fingerprint, runtime_fingerprint, schema_version)
+}
+
+/// 前端健康挂载后清除 `boot_in_progress` 并归零早崩计数（仅允许主窗口调用）。
+#[tauri::command]
+fn bootstrap_mark_healthy(
+    window: tauri::Window,
+    manager: State<'_, BootstrapManager>,
+) -> Result<(), String> {
+    require_main_window_label(window.label())?;
+    manager.mark_healthy()
+}
+
+/// 切换是否允许启动时并行预拉起本机 Rust Sidecar（仅允许主窗口调用）。
+#[tauri::command]
+fn bootstrap_set_auto_sidecar(
+    window: tauri::Window,
+    manager: State<'_, BootstrapManager>,
+    enabled: bool,
+) -> Result<(), String> {
+    require_main_window_label(window.label())?;
+    manager.set_auto_start_local_sidecar(enabled)
 }
 
 /// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`），仅允许主窗口调用，在后台阻塞线程池执行以免卡死 IPC 线程。
@@ -334,11 +380,72 @@ pub fn run() {
     }));
 
     let builder_result = tauri::Builder::default()
+        .manage(BootstrapManager::default())
         .manage(SidecarManager::default())
         .manage(AppExitFlag::default())
         .manage(WindowBoundsManager::default())
         .setup(|app| {
             append_diag_line("mio-startup.log", "[3] setup() entered");
+            let portable_root = current_portable_root();
+            let portable_mode = portable_root.is_some();
+            let state_root = if let Some(ref root) = portable_root {
+                root.clone()
+            } else {
+                app.path()
+                    .app_data_dir()
+                    .map_err(|e| format!("无法获取应用数据目录: {e}"))?
+            };
+            let portable_wv2_dir = portable_webview_data_dir();
+            let webview_udf = if let Some(ref dir) = portable_wv2_dir {
+                dir.clone()
+            } else {
+                app.path()
+                    .app_local_data_dir()
+                    .or_else(|_| app.path().app_data_dir())
+                    .map_err(|e| format!("无法获取 WebView2 数据目录: {e}"))?
+            };
+            let app_version = app.package_info().version.to_string();
+            let exe_dir = std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(PathBuf::from));
+            let build_hash = read_build_hash(exe_dir.as_deref(), &app_version);
+
+            let bootstrap_ctx = app.state::<BootstrapManager>().prepare_on_boot(
+                &state_root,
+                &webview_udf,
+                &app_version,
+                &build_hash,
+                portable_mode,
+            );
+            append_diag_line(
+                "mio-startup.log",
+                &format!(
+                    "[3.5] bootstrap prepared: version={} build={} portable={} cold_reason={:?} pruned={} auto_sidecar={}",
+                    bootstrap_ctx.app_version,
+                    bootstrap_ctx.build_hash,
+                    bootstrap_ctx.portable_mode,
+                    bootstrap_ctx.native_cold_reason,
+                    bootstrap_ctx.pruned_on_boot,
+                    bootstrap_ctx.auto_start_local_sidecar,
+                ),
+            );
+
+            if bootstrap_ctx.auto_start_local_sidecar
+                && sidecar::find_sidecar_binary(app.handle()).is_some()
+            {
+                let app_cloned = app.handle().clone();
+                std::thread::spawn(move || {
+                    if app_cloned.state::<AppExitFlag>().0.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    let _ = app_cloned.state::<SidecarManager>().start(&app_cloned);
+                });
+                append_diag_line(
+                    "mio-startup.log",
+                    "[3.6] parallel sidecar pre-spawn dispatched",
+                );
+            }
+
             let win_cfg = app
                 .config()
                 .app
@@ -348,7 +455,7 @@ pub fn run() {
                 .ok_or_else(|| "tauri.conf.json 缺少主窗口配置".to_string())?;
 
             let mut win_builder = WebviewWindowBuilder::from_config(app.handle(), &win_cfg)?;
-            if let Some(wv2_dir) = portable_webview_data_dir() {
+            if let Some(wv2_dir) = portable_wv2_dir {
                 append_diag_line(
                     "mio-startup.log",
                     &format!("[4] portable webview2 dir = {}", wv2_dir.display()),
@@ -392,6 +499,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             desktop_runtime_info,
             window_toggle_maximize,
+            bootstrap_get_context,
+            bootstrap_mark_complete,
+            bootstrap_mark_healthy,
+            bootstrap_set_auto_sidecar,
             sidecar_start,
             sidecar_stop,
             sidecar_status,
@@ -417,6 +528,7 @@ pub fn run() {
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit) {
             app_handle.state::<AppExitFlag>().0.store(true, Ordering::SeqCst);
+            app_handle.state::<BootstrapManager>().mark_clean_exit();
             app_handle.state::<SidecarManager>().shutdown();
         }
     });
