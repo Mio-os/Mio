@@ -16,6 +16,7 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
 import com.mine.mio.core.designsystem.diagnostics.UiProbeController
+import com.mine.mio.core.designsystem.theme.style.DesignSystemMemoryGate
 import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
@@ -218,6 +219,7 @@ class MioApp : Application() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         RichContentMemoryGate.onTrimMemory(level)
+        DesignSystemMemoryGate.onTrimMemory(level)
         if (!isMainProcess()) return
         val decision = decideTrimMemoryAction(level)
         if (decision.clearUiCaches) {

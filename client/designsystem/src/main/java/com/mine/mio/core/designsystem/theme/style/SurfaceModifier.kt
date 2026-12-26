@@ -115,7 +115,7 @@ fun SurfaceStyle.withoutOuterShadows(): SurfaceStyle =
 private val SeamShadowClipExtend = 64.dp
 private val SeamInnerShadowExtend = 32.dp
 
-/** 通道 1：外阴影原语（圆角/矩形形状走尺寸无关 9-patch 预烘焙纹理，气泡流式增高全程零模糊重绘与零纹理上传；异形轮廓回落 Compose `dropShadow`）。 */
+/** 通道 1：外阴影原语（非胶囊圆角/矩形且模糊半径 ≥ 2dp 走尺寸无关 9-patch 预烘焙纹理；异形/胶囊/亚 2dp 微光回落 Compose `dropShadow`）。 */
 internal fun Modifier.applyOuterShadows(
     style: SurfaceStyle,
     shape: Shape,
@@ -124,7 +124,7 @@ internal fun Modifier.applyOuterShadows(
 ): Modifier {
     val hasShadow = style.outerShadows.isNotEmpty() || style.elevation > 0.dp
     if (!hasShadow) return this
-    if (style.outerShadows.isNotEmpty() && shape.supportsNinePatchShadow()) {
+    if (style.outerShadows.supportsNinePatchShadow() && shape.supportsNinePatchShadow()) {
         return this.ninePatchOuterShadows(
             layers = style.outerShadows,
             shape = shape,
@@ -166,7 +166,7 @@ internal fun Modifier.applyOuterShadows(
     return base.shadow(style.elevation, shape)
 }
 
-/** 通道 3：内阴影原语（圆角/矩形形状走尺寸无关 9-patch 反转模糊纹理，思考块/代码块流式增高零纹理重绘；异形轮廓回落 Compose `innerShadow`）。 */
+/** 通道 3：内阴影原语（非胶囊圆角/矩形且模糊半径 ≥ 2dp 走尺寸无关 9-patch 反转模糊纹理；异形/胶囊/亚 2dp 微光回落 Compose `innerShadow`）。 */
 internal fun Modifier.applyInnerShadows(
     style: SurfaceStyle,
     shape: Shape,
@@ -174,7 +174,7 @@ internal fun Modifier.applyInnerShadows(
     openBottom: Boolean = false,
 ): Modifier {
     if (style.innerShadows.isEmpty()) return this
-    if (shape.supportsNinePatchShadow()) {
+    if (style.innerShadows.supportsNinePatchShadow() && shape.supportsNinePatchShadow()) {
         return this.ninePatchInnerShadows(
             layers = style.innerShadows,
             shape = shape,

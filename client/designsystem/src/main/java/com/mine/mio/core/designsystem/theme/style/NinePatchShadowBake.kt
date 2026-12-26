@@ -74,7 +74,7 @@ private const val FullBakeScale = 1f
 private const val MinBakeScale = 0.25f
 private const val StretchZonePx = 4
 private const val MaxBakedPatchDimPx = 512
-private const val MinBlurRadiusPx = 0.25f
+internal const val MinBlurRadiusPx = 0.25f
 
 internal object NinePatchShadowCache {
     private val lock = Any()
@@ -126,12 +126,16 @@ internal object NinePatchShadowCache {
         }
     }
 
-    fun clearForTest() {
+    fun clear() {
         synchronized(lock) {
             lru.clear()
             totalCachedBytes = 0L
-            bakeCounter.set(0)
         }
+    }
+
+    fun clearForTest() {
+        clear()
+        bakeCounter.set(0)
     }
 
     fun sizeForTest(): Int = synchronized(lock) { lru.size }

@@ -97,8 +97,8 @@ android {
             }
             isMinifyEnabled = true
             isShrinkResources = true
-            // 开启 profileable（shell=true，零运行开销）：支持真机 release 包用 Perfetto / simpleperf 逐帧采样定位函数级热点。
-            isProfileable = true
+            // 默认关闭 release profileable；真机 Perfetto / simpleperf 采样时通过 `-Pmio.profileable=true` 显式开启。
+            isProfileable = providers.gradleProperty("mio.profileable").map(String::toBoolean).getOrElse(false)
             ndk {
                 abiFilters += "arm64-v8a"
             }

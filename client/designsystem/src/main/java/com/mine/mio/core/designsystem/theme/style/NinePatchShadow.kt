@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -19,16 +21,48 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val SeamExtraMarginPx = 4f
+private const val HalfSizeEpsilonPx = 0.01f
+private val CornerProbeSmall = Size(100f, 100f)
+private val CornerProbeLarge = Size(200f, 200f)
+private val CornerProbeDensity = Density(1f)
 
-internal fun Shape.supportsNinePatchShadow(): Boolean =
-    this === RectangleShape || this is RoundedCornerShape
+internal val NinePatchMinBlurRadius = 2.dp
+
+internal fun Shape.supportsNinePatchShadow(): Boolean {
+    if (this === RectangleShape) return true
+    if (this === CircleShape || this !is RoundedCornerShape) return false
+    return !topStart.isHalfPercentOrMore() &&
+        !topEnd.isHalfPercentOrMore() &&
+        !bottomEnd.isHalfPercentOrMore() &&
+        !bottomStart.isHalfPercentOrMore()
+}
+
+private fun CornerSize.isHalfPercentOrMore(): Boolean {
+    val small = toPx(CornerProbeSmall, CornerProbeDensity)
+    val large = toPx(CornerProbeLarge, CornerProbeDensity)
+    return large > small + HalfSizeEpsilonPx &&
+        large >= CornerProbeLarge.width * 0.5f - HalfSizeEpsilonPx
+}
+
+internal fun List<SurfaceShadowLayer>.supportsNinePatchShadow(): Boolean {
+    if (isEmpty()) return false
+    for (i in indices) {
+        val layer = this[i]
+        if (layer.color.alpha > 0f && layer.radius < NinePatchMinBlurRadius) {
+            return false
+        }
+    }
+    return true
+}
 
 internal fun Modifier.ninePatchOuterShadows(
     layers: List<SurfaceShadowLayer>,
@@ -72,14 +106,8 @@ private data class NinePatchShadowElement(
     val openBottom: Boolean,
     val seamExtend: Dp,
 ) : ModifierNodeElement<NinePatchShadowNode>() {
-    override fun create(): NinePatchShadowNode = NinePatchShadowNode(
-        kind = kind,
-        layers = layers,
-        shape = shape,
-        openTop = openTop,
-        openBottom = openBottom,
-        seamExtend = seamExtend,
-    )
+    override fun create(): NinePatchShadowNode =
+        NinePatchShadowNode(kind, layers, shape, openTop, openBottom, seamExtend)
 
     override fun update(node: NinePatchShadowNode) {
         val changed = node.kind != kind ||
@@ -111,7 +139,8 @@ private class NinePatchShadowNode(
 ) : Modifier.Node(), DrawModifierNode {
     private var tintFilters: Array<ColorFilter> = buildTintFilters(layers)
     private val cornerRadii = FloatArray(4)
-    private val clipPath = Path()
+    private var clipPath: Path? = null
+    private var fallbackDrawer: NinePatchShadowFallback? = null
     private var clipPathWidth = Float.NaN
     private var clipPathHeight = Float.NaN
     private var clipTl = Float.NaN
@@ -193,6 +222,10 @@ private class NinePatchShadowNode(
             val sTr = if (openTop) 0f else adjustSpreadCorner(tr, spreadPx)
             val sBr = if (openBottom) 0f else adjustSpreadCorner(br, spreadPx)
             val sBl = if (openBottom) 0f else adjustSpreadCorner(bl, spreadPx)
+            if (isCompactForNinePatch(boxW, boxH, radiusPx, sTl, sTr, sBr, sBl)) {
+                fallback().drawCompactOuter(this, boxLeft, boxTop, boxW, boxH, radiusPx, sTl, sTr, sBr, sBl, layer.color)
+                continue
+            }
             val baked = NinePatchShadowCache.getOrBake(
                 kind = ShadowPatchKind.Outer,
                 radiusPx = radiusPx,
@@ -218,8 +251,8 @@ private class NinePatchShadowNode(
         val tr = cornerRadii[1]
         val br = cornerRadii[2]
         val bl = cornerRadii[3]
-        ensureClipPath(size.width, size.height, tl, tr, br, bl)
-        clipPath(clipPath) {
+        val innerClip = ensureClipPath(size.width, size.height, tl, tr, br, bl)
+        clipPath(innerClip) {
             for (i in layers.indices) {
                 val layer = layers[i]
                 if (layer.color.alpha <= 0f) continue
@@ -245,6 +278,10 @@ private class NinePatchShadowNode(
                 val sTr = if (openTop) 0f else (tr - spreadPx).coerceAtLeast(0f)
                 val sBr = if (openBottom) 0f else (br - spreadPx).coerceAtLeast(0f)
                 val sBl = if (openBottom) 0f else (bl - spreadPx).coerceAtLeast(0f)
+                if (isCompactForNinePatch(boxW, boxH, radiusPx, sTl, sTr, sBr, sBl)) {
+                    fallback().drawCompactInner(this, boxLeft, boxTop, boxW, boxH, radiusPx, sTl, sTr, sBr, sBl, layer.color)
+                    continue
+                }
                 val baked = NinePatchShadowCache.getOrBake(
                     kind = ShadowPatchKind.Inner,
                     radiusPx = radiusPx,
@@ -315,35 +352,30 @@ private class NinePatchShadowNode(
         return maxExtent
     }
 
-    private fun ensureClipPath(w: Float, h: Float, tl: Float, tr: Float, br: Float, bl: Float) {
-        if (clipPathWidth == w &&
-            clipPathHeight == h &&
-            clipTl == tl &&
-            clipTr == tr &&
-            clipBr == br &&
-            clipBl == bl
+    private fun fallback(): NinePatchShadowFallback =
+        fallbackDrawer ?: NinePatchShadowFallback().also { fallbackDrawer = it }
+
+    private fun ensureClipPath(w: Float, h: Float, tl: Float, tr: Float, br: Float, bl: Float): Path {
+        val existing = clipPath
+        if (existing != null && clipPathWidth == w && clipPathHeight == h &&
+            clipTl == tl && clipTr == tr && clipBr == br && clipBl == bl
         ) {
-            return
+            return existing
         }
-        clipPath.reset()
-        clipPath.addRoundRect(
+        val path = existing ?: Path().also { clipPath = it }
+        path.reset()
+        path.addRoundRect(
             RoundRect(
-                left = 0f,
-                top = 0f,
-                right = w,
-                bottom = h,
+                left = 0f, top = 0f, right = w, bottom = h,
                 topLeftCornerRadius = CornerRadius(tl, tl),
                 topRightCornerRadius = CornerRadius(tr, tr),
                 bottomRightCornerRadius = CornerRadius(br, br),
                 bottomLeftCornerRadius = CornerRadius(bl, bl),
             ),
         )
-        clipPathWidth = w
-        clipPathHeight = h
-        clipTl = tl
-        clipTr = tr
-        clipBr = br
-        clipBl = bl
+        clipPathWidth = w; clipPathHeight = h
+        clipTl = tl; clipTr = tr; clipBr = br; clipBl = bl
+        return path
     }
 }
 

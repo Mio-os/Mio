@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import android.content.ComponentCallbacks2
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -7,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -66,11 +69,154 @@ class NinePatchShadowTest {
     }
 
     @Test
-    fun supportsNinePatchShadowMatchesRoundedAndRectangleAndFallsBackForSquircle() {
+    fun supportsNinePatchShadowMatchesRoundedAndRectangleAndFallsBackForSquircleAndPill() {
         assertTrue(RectangleShape.supportsNinePatchShadow())
-        assertTrue(CircleShape.supportsNinePatchShadow())
+        assertFalse(CircleShape.supportsNinePatchShadow())
+        assertFalse(RoundedCornerShape(50).supportsNinePatchShadow())
+        assertTrue(RoundedCornerShape(25).supportsNinePatchShadow())
         assertTrue(RoundedCornerShape(18.dp, 18.dp, 18.dp, 11.dp).supportsNinePatchShadow())
         assertFalse(ContinuousRoundedCornerShape(16.dp).supportsNinePatchShadow())
+    }
+
+    @Test
+    fun shadowLayersRequireMinimumBlurRadiusForNinePatchAndIgnoreInvisibleLayers() {
+        val liquidGlassInner = listOf(
+            SurfaceShadowLayer(offsetY = 0.75.dp, radius = 1.dp, color = Color.White),
+            SurfaceShadowLayer(offsetY = (-0.5).dp, radius = 0.75.dp, color = Color.White),
+        )
+        assertFalse(liquidGlassInner.supportsNinePatchShadow())
+        assertFalse(emptyList<SurfaceShadowLayer>().supportsNinePatchShadow())
+
+        val qualifying = listOf(
+            SurfaceShadowLayer(radius = NinePatchMinBlurRadius, color = Color.Black.copy(alpha = 0.2f)),
+            SurfaceShadowLayer(radius = 18.dp, color = Color.Black.copy(alpha = 0.1f)),
+        )
+        assertTrue(qualifying.supportsNinePatchShadow())
+
+        val withTransparentSubThreshold = listOf(
+            SurfaceShadowLayer(radius = 9.dp, color = Color.Black.copy(alpha = 0.2f)),
+            SurfaceShadowLayer(radius = 0.5.dp, color = Color.White.copy(alpha = 0f)),
+        )
+        assertTrue(withTransparentSubThreshold.supportsNinePatchShadow())
+    }
+
+    @Test
+    fun compactInsetAndOuterSurfacesBypassNinePatchBakeAndRenderVisibleShadows() {
+        val monolithInsetStyle = SurfaceStyle(
+            fill = SurfaceFill.Solid(Color(0xFFE0E0E0)),
+            innerShadows = listOf(
+                SurfaceShadowLayer(offsetX = 4.dp, offsetY = 4.dp, radius = 9.dp, color = Color.Black.copy(alpha = 0.35f)),
+                SurfaceShadowLayer(offsetX = (-4).dp, offsetY = (-4).dp, radius = 9.dp, color = Color.White.copy(alpha = 0.7f)),
+            ),
+        )
+        val compactOuterStyle = SurfaceStyle(
+            fill = SurfaceFill.Solid(Color.White),
+            outerShadows = listOf(
+                SurfaceShadowLayer(offsetX = 0.dp, offsetY = 4.dp, radius = 9.dp, color = Color.Black.copy(alpha = 0.35f)),
+            ),
+        )
+        var showOuter by mutableStateOf(false)
+
+        compose.setContent {
+            Box(
+                modifier = Modifier
+                    .size(width = 220.dp, height = 96.dp)
+                    .background(Color.White),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (!showOuter) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("compact-inset")
+                            .size(width = 160.dp, height = 40.dp)
+                            .surface(
+                                style = monolithInsetStyle,
+                                shape = RoundedCornerShape(16.dp),
+                                hazeState = null,
+                            ),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .testTag("compact-outer")
+                            .size(width = 160.dp, height = 36.dp)
+                            .surface(
+                                style = compactOuterStyle,
+                                shape = RoundedCornerShape(12.dp),
+                                hazeState = null,
+                            ),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("compact-inset").assertIsDisplayed()
+        val insetBmp = compose.onNodeWithTag("compact-inset").captureToImage().asAndroidBitmap()
+        assertEquals(
+            "Compact 40dp MonolithInsetShadows must bypass 9-patch bake",
+            0,
+            ninePatchShadowBakeCountForTest(),
+        )
+        var hasDarkerInsetPixel = false
+        var hasBrighterInsetPixel = false
+        for (y in 4 until insetBmp.height - 4) {
+            for (x in 16 until insetBmp.width - 16) {
+                val r = (insetBmp.getPixel(x, y) ushr 16) and 0xFF
+                if (r < 215) hasDarkerInsetPixel = true
+                if (r > 230) hasBrighterInsetPixel = true
+            }
+        }
+        assertTrue("Compact inner shadow must render visible dark shadow pixels", hasDarkerInsetPixel)
+        assertTrue("Compact inner shadow must render visible light highlight pixels", hasBrighterInsetPixel)
+
+        compose.runOnIdle { showOuter = true }
+        compose.waitForIdle()
+        compose.onNodeWithTag("compact-outer").assertIsDisplayed()
+        val outerRootBmp = compose.onRoot().captureToImage().asAndroidBitmap()
+        assertEquals(
+            "Compact 36dp outer surface must bypass 9-patch bake",
+            0,
+            ninePatchShadowBakeCountForTest(),
+        )
+        var hasVisibleOuterShadowPixel = false
+        for (y in 0 until outerRootBmp.height) {
+            for (x in 0 until outerRootBmp.width) {
+                val r = (outerRootBmp.getPixel(x, y) ushr 16) and 0xFF
+                if (r < 245) {
+                    hasVisibleOuterShadowPixel = true
+                    break
+                }
+            }
+            if (hasVisibleOuterShadowPixel) break
+        }
+        assertTrue("Compact outer shadow must render visible shadow pixels", hasVisibleOuterShadowPixel)
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun designSystemMemoryGateClearsCacheOnUiHiddenAndCriticalButPreservesOnModerate() {
+        getOrBakeNinePatchShadowForTest(ShadowPatchKind.Outer, 20f, 16f, 16f, 16f, 16f)
+        assertEquals(1, ninePatchShadowCacheSizeForTest())
+        assertTrue(ninePatchShadowCachedBytesForTest() > 0L)
+
+        // Low/unrelated foreground pressure (5) preserves cached textures
+        DesignSystemMemoryGate.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
+        assertEquals(1, ninePatchShadowCacheSizeForTest())
+        assertTrue(ninePatchShadowCachedBytesForTest() > 0L)
+
+        // UI_HIDDEN (20) empties cache
+        DesignSystemMemoryGate.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals(0, ninePatchShadowCacheSizeForTest())
+        assertEquals(0L, ninePatchShadowCachedBytesForTest())
+
+        // Re-populate and verify RUNNING_CRITICAL (15) also empties cache
+        getOrBakeNinePatchShadowForTest(ShadowPatchKind.Inner, 18f, 12f, 12f, 12f, 12f)
+        assertEquals(1, ninePatchShadowCacheSizeForTest())
+        assertTrue(ninePatchShadowCachedBytesForTest() > 0L)
+
+        DesignSystemMemoryGate.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertEquals(0, ninePatchShadowCacheSizeForTest())
+        assertEquals(0L, ninePatchShadowCachedBytesForTest())
     }
 
     @Test
@@ -133,13 +279,22 @@ class NinePatchShadowTest {
         compose.onNodeWithTag("streaming-bubble").assertIsDisplayed()
         compose.onRoot().captureToImage()
         assertEquals(
-            "Light and dark outer shadow layers with identical geometry must share ONE baked texture",
+            "Initial compact 80dp bubble (< 92.5dp inner extent for 18dp corner + 15dp blur) uses vector fallback without baking",
+            0,
+            ninePatchShadowBakeCountForTest(),
+        )
+
+        // Grow bubble height beyond compact threshold and repeatedly through real NinePatchShadowNode.draw() passes
+        compose.runOnIdle { bubbleHeight = 160.dp }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals(
+            "Light and dark outer shadow layers with identical geometry must share ONE baked texture once non-compact",
             1,
             ninePatchShadowBakeCountForTest(),
         )
 
-        // Grow bubble height repeatedly through real NinePatchShadowNode.draw() passes
-        for (h in listOf(160.dp, 320.dp, 640.dp, 1200.dp)) {
+        for (h in listOf(320.dp, 640.dp, 1200.dp)) {
             compose.runOnIdle { bubbleHeight = h }
             compose.waitForIdle()
             compose.onRoot().captureToImage()
