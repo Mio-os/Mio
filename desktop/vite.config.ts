@@ -5,6 +5,7 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { mioBrandSpritePlugin } from "./scripts/brandSpritePlugin.mjs";
 import {
   filterShikiInfoArray,
   SHIKI_ALLOWED_LANGS,
@@ -131,7 +132,7 @@ export default defineConfig({
   define: {
     __MIO_APP_VERSION__: JSON.stringify(DESKTOP_PKG_VERSION),
   },
-  plugins: [react(), tailwindcss(), mioDevProxyPlugin(), mioSlimShikiPlugin()],
+  plugins: [react(), tailwindcss(), mioBrandSpritePlugin(), mioDevProxyPlugin(), mioSlimShikiPlugin()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

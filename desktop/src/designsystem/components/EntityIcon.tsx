@@ -1,5 +1,6 @@
 import { resolveProviderIconUrl } from "../assets/assetRegistry";
 import { ImageWithFallback } from "./ImageWithFallback";
+import { BRAND_SPRITE_IDS, brandSymbolId } from "../icons/BrandSpriteHost";
 import {
   ModelBrandIcon,
   modelFallbackLetter,
@@ -53,6 +54,7 @@ export function EntityIcon({
   const isModel = Boolean(modelWireId || brandType === "model");
   const providerAsset =
     !isImageUrl && brandType === "provider" ? resolveProviderBrandAsset(name) : null;
+  const providerSymbolId = providerAsset ? brandSymbolId("provider", providerAsset.file) : null;
   const modelAsset =
     !isImageUrl && !providerAsset && isModel ? resolveModelBrandAsset(modelWireId, name) : null;
 
@@ -98,6 +100,16 @@ export function EntityIcon({
           className="h-full w-full object-cover"
           fallback={initialNode}
         />
+      ) : providerAsset && providerSymbolId && BRAND_SPRITE_IDS.has(providerSymbolId) ? (
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          className={`h-[62%] w-[62%] shrink-0 select-none ${
+            providerAsset.monochrome ? "mio-monochrome-icon" : ""
+          }`}
+        >
+          <use href={`#${providerSymbolId}`} />
+        </svg>
       ) : providerAsset ? (
         <ImageWithFallback
           src={resolveProviderIconUrl(providerAsset.file)}

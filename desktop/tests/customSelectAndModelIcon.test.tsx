@@ -162,7 +162,7 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     const claudeBtn = screen.getByRole("button", { name: "切换模型（Claude Sonnet 4）" });
     expect(claudeBtn).toHaveAttribute("data-model-trigger-mode", "bare-brand");
     expect(claudeBtn.className).not.toContain("bg-[var(--mio-surface-elevated)]");
-    expect(claudeBtn.querySelector("img")).not.toBeNull();
+    expect(claudeBtn.querySelector("svg use[href='#mio-brand-model-claude-color']")).not.toBeNull();
 
     // 2. ComposerBar 无图标回落文字：外层单圆 + 内层 bareFallback 纯字母，绝不双圆叠加
     rerender(

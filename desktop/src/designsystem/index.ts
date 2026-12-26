@@ -277,6 +277,12 @@ export {
 export { AppIcons, type AppIconName } from "./icons/AppIcons";
 export { AppIcon, type AppIconProps, type AppIconSize } from "./icons/AppIcon";
 export {
+  BrandSpriteHost,
+  brandSymbolId,
+  BRAND_SPRITE_FINGERPRINT,
+  BRAND_SPRITE_IDS,
+} from "./icons/BrandSpriteHost";
+export {
   ModelBrandIcon,
   modelFallbackLetter,
   resolveModelBrandAsset,

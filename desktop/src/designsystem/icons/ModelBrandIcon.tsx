@@ -1,5 +1,6 @@
 import { resolveModelIconUrl } from "../assets/assetRegistry";
 import { ImageWithFallback } from "../components/ImageWithFallback";
+import { BRAND_SPRITE_IDS, brandSymbolId } from "./BrandSpriteHost";
 
 interface ModelAssetInfo {
   light: string;
@@ -121,23 +122,58 @@ export function ModelBrandIcon({
   }
 
   if (asset.dark) {
+    const lightId = brandSymbolId("model", asset.light);
+    const darkId = brandSymbolId("model", asset.dark);
     return (
       <>
-        <ImageWithFallback
-          src={resolveModelIconUrl(asset.light)}
-          alt=""
-          draggable={false}
-          className={`mio-light-only select-none object-contain ${className}`}
-          fallback={renderFallback("mio-light-only")}
-        />
-        <ImageWithFallback
-          src={resolveModelIconUrl(asset.dark)}
-          alt=""
-          draggable={false}
-          className={`mio-dark-only select-none object-contain ${className}`}
-          fallback={renderFallback("mio-dark-only")}
-        />
+        {BRAND_SPRITE_IDS.has(lightId) ? (
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            className={`mio-light-only shrink-0 select-none ${className}`}
+          >
+            <use href={`#${lightId}`} />
+          </svg>
+        ) : (
+          <ImageWithFallback
+            src={resolveModelIconUrl(asset.light)}
+            alt=""
+            draggable={false}
+            className={`mio-light-only select-none object-contain ${className}`}
+            fallback={renderFallback("mio-light-only")}
+          />
+        )}
+        {BRAND_SPRITE_IDS.has(darkId) ? (
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            className={`mio-dark-only shrink-0 select-none ${className}`}
+          >
+            <use href={`#${darkId}`} />
+          </svg>
+        ) : (
+          <ImageWithFallback
+            src={resolveModelIconUrl(asset.dark)}
+            alt=""
+            draggable={false}
+            className={`mio-dark-only select-none object-contain ${className}`}
+            fallback={renderFallback("mio-dark-only")}
+          />
+        )}
       </>
+    );
+  }
+
+  const symbolId = brandSymbolId("model", asset.light);
+  if (BRAND_SPRITE_IDS.has(symbolId)) {
+    return (
+      <svg
+        aria-hidden="true"
+        focusable="false"
+        className={`shrink-0 select-none ${asset.monochrome ? "mio-monochrome-icon" : ""} ${className}`}
+      >
+        <use href={`#${symbolId}`} />
+      </svg>
     );
   }
 

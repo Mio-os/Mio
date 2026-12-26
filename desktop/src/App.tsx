@@ -1,4 +1,4 @@
-import { ErrorBoundary } from "@/designsystem";
+import { BrandSpriteHost, ErrorBoundary } from "@/designsystem";
 import { PetOverlayWindowApp } from "@/features/pets/PetOverlayWindowApp";
 import { AppShell } from "@/shell/AppShell";
 import { AuthLockGate } from "@/shell/AuthLockGate";
@@ -14,9 +14,12 @@ export function App() {
       {isPetOverlayWindow() ? (
         <PetOverlayWindowApp />
       ) : (
-        <AuthLockGate>
-          <AppShell />
-        </AuthLockGate>
+        <>
+          <BrandSpriteHost />
+          <AuthLockGate>
+            <AppShell />
+          </AuthLockGate>
+        </>
       )}
     </ErrorBoundary>
   );
