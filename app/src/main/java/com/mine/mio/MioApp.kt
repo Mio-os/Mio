@@ -3,6 +3,7 @@ package com.mine.mio
 import android.app.Application
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.StrictMode
 import android.util.Log
@@ -21,17 +22,27 @@ import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.remote.BackendRouter
 import com.mine.mio.di.appModule
 import com.mine.mio.di.backendRouterModule
 import com.mine.mio.di.clientStorageModule
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentMemoryGate
+import com.mine.mio.feature.logcat.CrashReportStore
 import com.mine.mio.feature.logcat.LogcatRecorder
+import com.mine.mio.infra.BootstrapEnvFingerprint
+import com.mine.mio.infra.BrandIconPreheater
+import com.mine.mio.infra.ColdBootstrapDecision
+import com.mine.mio.infra.ColdStartBootstrapCoordinator
+import com.mine.mio.infra.ColdStartBootstrapStore
 import com.mine.mio.infra.CrashGuard
 import com.mine.mio.server.LocalNodeServerConfigStore
 import com.mine.mio.server.LocalNodeServerControllerImpl
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +62,43 @@ class MioApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val firstFrameDrawn = CompletableDeferred<Unit>()
     private val logSinkQueue = Channel<String>(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    @Volatile
+    var bootstrapDecision: ColdBootstrapDecision = ColdBootstrapDecision(
+        needsColdBootstrap = false,
+        reason = null,
+        autoHealedCrashLoop = false,
+        splashMaxBudgetMs = ColdStartBootstrapCoordinator.WARM_SPLASH_MAX_MS,
+    )
+        private set
+
+    @Volatile
+    var bootstrapEnv: BootstrapEnvFingerprint = BootstrapEnvFingerprint(
+        schemaVersion = ColdStartBootstrapCoordinator.BOOTSTRAP_SCHEMA_VERSION,
+        versionCode = 0L,
+        lastUpdateTime = 0L,
+        assetFingerprint = "",
+        buildFingerprint = "",
+    )
+        private set
+
+    val coldPrepReady: AtomicBoolean = AtomicBoolean(true)
+    @Volatile
+    private var coldPrepGate: CompletableDeferred<Unit> = CompletableDeferred<Unit>().apply { complete(Unit) }
+    private val coldBootstrapCommitted = AtomicBoolean(false)
+
+    fun isColdNonDrawPrepReady(): Boolean = coldPrepReady.get()
+
+    suspend fun awaitColdNonDrawPrep() {
+        coldPrepGate.await()
+    }
+
+    fun needsGpuShaderWarmup(): Boolean =
+        bootstrapDecision.needsColdBootstrap && !coldBootstrapCommitted.get()
+
+    fun markColdBootstrapCommitted() {
+        coldBootstrapCommitted.set(true)
+    }
 
     fun notifyFirstFrameDrawn() {
         firstFrameDrawn.complete(Unit)
@@ -131,6 +179,27 @@ class MioApp : Application() {
         // Rust 单核架构：同进程直嵌 Rust 内核（libmio_ffi.so）+ Android 原生插头，
         // 首帧前同步预挂回环（或远端 SWR）句柄，随后在后台启动并连接本机 Rust HTTP/SSE 服务。
         val koin = GlobalContext.get()
+        // 冷启动引导决策与 Tier-2 缓存自愈（必须严格早于 SingletonImageLoader.setSafe，防止先建缓存后删）
+        val bootstrapCoordinator = koin.get<ColdStartBootstrapCoordinator>()
+        val bootstrapStore = koin.get<ColdStartBootstrapStore>()
+        val currentEnv = ColdStartBootstrapCoordinator.currentEnvFingerprint(this)
+        val confirmedCrash = ColdStartBootstrapCoordinator.detectConfirmedEarlyCrash(this, bootstrapStore)
+        val decision = bootstrapCoordinator.prepareBeforeUi(
+            cacheDir = cacheDir,
+            currentEnv = currentEnv,
+            confirmedEarlyCrash = confirmedCrash,
+            clearCrashMarker = CrashReportStore(this)::clearCrashMarker,
+        )
+        bootstrapDecision = decision
+        bootstrapEnv = currentEnv
+        if (decision.needsColdBootstrap) {
+            coldPrepGate = CompletableDeferred()
+            coldPrepReady.set(false)
+        } else {
+            coldPrepReady.set(true)
+            coldPrepGate.complete(Unit)
+        }
+
         val router = koin.get<BackendRouter>()
         val cfg = koin.get<LocalNodeServerConfigStore>().readOrInit()
         val savedActiveNodeId = router.nodeStore.activeNodeId.value
@@ -194,6 +263,61 @@ class MioApp : Application() {
                         .build()
                 }
                 .build()
+        }
+
+        val settingsRepository = koin.get<SettingsRepository>()
+        val iconSizePx = (BRAND_ICON_PREHEAT_DP * resources.displayMetrics.density).roundToInt()
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val darkTheme = when (settingsRepository.themeSettingsSnapshot().colorMode) {
+            ColorMode.Dark -> true
+            ColorMode.Light -> false
+            ColorMode.System -> systemDark
+        }
+        if (decision.needsColdBootstrap) {
+            appScope.launch(Dispatchers.IO) {
+                try {
+                    withTimeoutOrNull(ColdStartBootstrapCoordinator.COLD_SPLASH_MAX_MS) {
+                        BrandIconPreheater.preheatToMemoryCache(
+                            context = this@MioApp,
+                            imageLoader = SingletonImageLoader.get(this@MioApp),
+                            models = emptyList(),
+                            darkTheme = darkTheme,
+                            iconSizePx = iconSizePx,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("MioApp", "冷启动品牌图标预热失败", e)
+                } finally {
+                    coldPrepReady.set(true)
+                    coldPrepGate.complete(Unit)
+                }
+            }
+        } else {
+            coldPrepReady.set(true)
+            coldPrepGate.complete(Unit)
+            launchAfterFirstFrame {
+                val cachedModels = runCatching {
+                    router.current.chat.models.modelsSnapshot()
+                }.onFailure { error ->
+                    MineLog.w("MioApp", "读取缓存模型列表用于品牌图标预热失败", error)
+                }.getOrDefault(emptyList())
+                try {
+                    BrandIconPreheater.preheatToMemoryCache(
+                        context = this@MioApp,
+                        imageLoader = SingletonImageLoader.get(this@MioApp),
+                        models = cachedModels,
+                        darkTheme = darkTheme,
+                        iconSizePx = iconSizePx,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    MineLog.w("MioApp", "热启动品牌图标预热失败", e)
+                }
+            }
         }
 
         appScope.launch {
@@ -277,6 +401,7 @@ class MioApp : Application() {
 
     internal companion object {
         private const val DEFERRED_STARTUP_FALLBACK_MS = 2_000L
+        private const val BRAND_ICON_PREHEAT_DP = 24f
 
         @Suppress("DEPRECATION")
         internal fun decideTrimMemoryAction(level: Int): TrimMemoryDecision {

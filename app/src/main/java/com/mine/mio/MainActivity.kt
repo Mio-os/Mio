@@ -19,6 +19,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -31,7 +32,10 @@ import com.mine.mio.core.domain.tool.McpOAuthCoordinator
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.mine.mio.core.browser.BrowserSession
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -48,6 +52,9 @@ import com.mine.mio.feature.logcat.CrashFallbackScreen
 import com.mine.mio.feature.logcat.CrashReportStore
 import com.mine.mio.feature.pets.inapp.InAppPetHost
 import com.mine.mio.feature.pets.runtime.PetForegroundTracker
+import com.mine.mio.infra.ColdStartBootstrapCoordinator
+import com.mine.mio.infra.GpuShaderWarmupOverlay
+import com.mine.mio.infra.resolveSplashKeepOnScreen
 import com.mine.mio.navigation.AppNavHost
 import com.mine.mio.navigation.AppSnackbarRoot
 import com.mine.mio.navigation.SelectionRepairEffect
@@ -64,16 +71,26 @@ class MainActivity : ComponentActivity() {
     private val coldStartReady = AtomicBoolean(false)
     private val coldStartReadyState = mutableStateOf(false)
     private val fullyDrawnReported = AtomicBoolean(false)
+    private val fullyDrawnReportedState = mutableStateOf(false)
     private var frameMetricsProbe: WindowFrameMetricsProbe? = null
     private var appliedRefreshDisplayId: Int = Display.INVALID_DISPLAY
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // 启动屏交接（必须先于 super.onCreate）：保持启动屏直到首内容帧就绪（硬上限 600ms 防阻塞），
-        // 避免冷启动前 1–2 帧露出空白聊天底再闪出内容；就绪后零渐隐直接切入内容帧。
-        val splashDeadline = SystemClock.uptimeMillis() + COLD_START_SPLASH_MAX_MS
+        // 启动屏交接（必须先于 super.onCreate）：保持启动屏直到首内容帧与冷启动预热均就绪
+        // （热启硬上限 600ms / 冷启硬上限 1200ms 防阻塞），就绪后零渐隐直接切入内容帧。
+        val mioApp = application as? MioApp
+        val bootstrapDecision = mioApp?.bootstrapDecision
+        val splashBudgetMs = bootstrapDecision?.splashMaxBudgetMs
+            ?: ColdStartBootstrapCoordinator.WARM_SPLASH_MAX_MS
+        val splashDeadline = SystemClock.uptimeMillis() + splashBudgetMs
         val splashScreen = installSplashScreen()
         splashScreen.setKeepOnScreenCondition {
-            !coldStartReady.get() && SystemClock.uptimeMillis() < splashDeadline
+            resolveSplashKeepOnScreen(
+                coldStartReady = coldStartReady.get(),
+                nonDrawPrepReady = mioApp?.isColdNonDrawPrepReady() ?: true,
+                nowMs = SystemClock.uptimeMillis(),
+                deadlineMs = splashDeadline,
+            )
         }
         splashScreen.setOnExitAnimationListener { splashViewProvider ->
             splashViewProvider.remove()
@@ -153,15 +170,30 @@ class MainActivity : ComponentActivity() {
                     LocalColdStartReady provides markColdStartReady,
                     LocalUriHandler provides safeUriHandler,
                 ) {
-                    // TTFD 官方对齐：等冷启首内容帧就绪（或 600ms 兜底）并提交后再报 reportFullyDrawn，同时释放后台杂活闸门
+                    var gpuWarmupPending by remember {
+                        mutableStateOf(
+                            (mioApp?.needsGpuShaderWarmup() ?: (bootstrapDecision?.needsColdBootstrap == true)) &&
+                                !showCrashFallback &&
+                                benchMode == null,
+                        )
+                    }
+                    // TTFD 官方对齐：等冷启首内容帧与冷启动预热就绪（或预算上限兜底）并提交后再报 reportFullyDrawn，同时释放后台杂活闸门
                     LaunchedEffect(coldStartReadyState.value) {
                         if (!coldStartReadyState.value) {
-                            kotlinx.coroutines.delay(COLD_START_SPLASH_MAX_MS)
+                            val remainingMs = (splashDeadline - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+                            kotlinx.coroutines.delay(remainingMs)
+                        }
+                        val remainingPrepMs = (splashDeadline - SystemClock.uptimeMillis()).coerceAtLeast(0L)
+                        if (remainingPrepMs > 0L) {
+                            withTimeoutOrNull(remainingPrepMs) {
+                                mioApp?.awaitColdNonDrawPrep()
+                            }
                         }
                         withFrameNanos { }
                         if (fullyDrawnReported.compareAndSet(false, true)) {
+                            fullyDrawnReportedState.value = true
                             reportFullyDrawn()
-                            (application as? MioApp)?.notifyFirstFrameDrawn()
+                            mioApp?.notifyFirstFrameDrawn()
                         }
                     }
                     // 提示条全局单宿主（详见 AppSnackbarRoot）；形态浮层宿主已下沉至页面级 NavEntry（NavForegroundDecorator）
@@ -177,12 +209,32 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                         } else {
+                            LaunchedEffect(Unit) {
+                                kotlinx.coroutines.delay(ColdStartBootstrapCoordinator.STABILITY_WINDOW_MS)
+                                withContext(Dispatchers.IO) {
+                                    koin.get<ColdStartBootstrapCoordinator>().markStableSession()
+                                }
+                            }
                             InAppPetHost {
                                 AppNavHost(
                                     deepLinkSessionId = deepLinkSessionId.value,
                                     onDeepLinkConsumed = { deepLinkSessionId.value = null },
                                 )
                             }
+                            val gpuWarmupActive = gpuWarmupPending && fullyDrawnReportedState.value
+                            GpuShaderWarmupOverlay(
+                                active = gpuWarmupActive,
+                                onCompleted = {
+                                    gpuWarmupPending = false
+                                    lifecycleScope.launch(Dispatchers.IO) {
+                                        val env = mioApp?.bootstrapEnv
+                                            ?: ColdStartBootstrapCoordinator.currentEnvFingerprint(applicationContext)
+                                        koin.get<ColdStartBootstrapCoordinator>()
+                                            .commitBootstrapComplete(cacheDir, env)
+                                        mioApp?.markColdBootstrapCommitted()
+                                    }
+                                },
+                            )
                         }
                     }
                 }
@@ -314,7 +366,6 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        private const val COLD_START_SPLASH_MAX_MS = 600L
         private const val HIGH_REFRESH_THRESHOLD_HZ = 60.5f
     }
 }
