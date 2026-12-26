@@ -74,6 +74,23 @@ pub(crate) fn materialize_and_insert_session(
     prep: PreparedSessionBirth,
     now_ms: i64,
 ) -> Result<ChatSession, DbError> {
+    if let Some(ref draft) = prep.draft_patch {
+        if let Err(msg) = db.validate_config_preset_ref(draft)? {
+            return Err(DbError::Rejected(format!("{VALIDATION_ERROR_PREFIX}{msg}")));
+        }
+    } else if let Some(ov) = prep.legacy_workspace.as_ref().and_then(Value::as_object) {
+        if let Some(pid) = ov
+            .get("presetId")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Err(msg) = db.ensure_preset_exists(pid)? {
+                return Err(DbError::Rejected(format!("{VALIDATION_ERROR_PREFIX}{msg}")));
+            }
+        }
+    }
+
     let lookup_ws = if prep.workspace_id.is_empty() {
         "default"
     } else {
@@ -428,6 +445,81 @@ mod tests {
         assert_eq!(
             db.get_session_permission(&s_def.id).unwrap(),
             SessionPermission::Guarded
+        );
+    }
+
+    #[test]
+    fn session_birth_rejects_nonexistent_preset_id_without_persisting_session() {
+        let db = MioDb::open_in_memory().unwrap();
+        let before = db.list_sessions(None, None).unwrap().len();
+
+        // draftConfig 指定不存在的 presetId 必须被拒收并带 VALIDATION_ERROR_PREFIX
+        let bad_draft = NewChatDto {
+            draft_config: Some(json!({ "presetId": "nonexistent" })),
+            ..NewChatDto::default()
+        };
+        let err = materialize_and_insert_session(
+            &db,
+            prepare_session_birth(&bad_draft).unwrap(),
+            8000,
+        )
+        .unwrap_err();
+        let err_str = err.to_string();
+        assert!(
+            strip_validation_error(&err_str).is_some(),
+            "expected validation error prefix, got: {err_str}"
+        );
+
+        // legacy workspace 指定非空且不存在的 presetId 同样必须拒收
+        let bad_legacy = NewChatDto {
+            workspace: Some(json!({ "presetId": "nonexistent_legacy" })),
+            ..NewChatDto::default()
+        };
+        let err_legacy = materialize_and_insert_session(
+            &db,
+            prepare_session_birth(&bad_legacy).unwrap(),
+            8001,
+        )
+        .unwrap_err();
+        assert!(
+            strip_validation_error(&err_legacy.to_string()).is_some(),
+            "expected validation error prefix, got: {err_legacy}"
+        );
+        assert_eq!(
+            db.list_sessions(None, None).unwrap().len(),
+            before,
+            "rejected session birth must not persist any session"
+        );
+
+        // draftConfig 中 presetId=null 以及 legacy 空串仍正常继承默认预设
+        let null_draft = NewChatDto {
+            draft_config: Some(json!({ "presetId": null })),
+            ..NewChatDto::default()
+        };
+        let s_null = materialize_and_insert_session(
+            &db,
+            prepare_session_birth(&null_draft).unwrap(),
+            8002,
+        )
+        .unwrap();
+        assert_eq!(
+            s_null.config.as_ref().unwrap()["presetId"],
+            json!(mio_model::BUILTIN_PRESET_ID)
+        );
+
+        let empty_legacy = NewChatDto {
+            workspace: Some(json!({ "presetId": "" })),
+            ..NewChatDto::default()
+        };
+        let s_legacy = materialize_and_insert_session(
+            &db,
+            prepare_session_birth(&empty_legacy).unwrap(),
+            8003,
+        )
+        .unwrap();
+        assert_eq!(
+            s_legacy.config.as_ref().unwrap()["presetId"],
+            json!(mio_model::BUILTIN_PRESET_ID)
         );
     }
 }

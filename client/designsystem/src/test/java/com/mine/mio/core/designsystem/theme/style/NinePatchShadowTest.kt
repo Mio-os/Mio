@@ -461,9 +461,194 @@ class NinePatchShadowTest {
         assertTrue(clamped[0] + clamped[1] <= 30.01f)
     }
 
+    @Test
+    fun api26And27HardwareCanvasUsesSoftwareBitmapFallbackWithSoftBlurredEdges() {
+        assertFalse(supportsDirectBlurMaskFilter(isHardwareAccelerated = true, sdkInt = 26))
+        assertFalse(supportsDirectBlurMaskFilter(isHardwareAccelerated = true, sdkInt = 27))
+        assertTrue(supportsDirectBlurMaskFilter(isHardwareAccelerated = false, sdkInt = 26))
+        assertTrue(supportsDirectBlurMaskFilter(isHardwareAccelerated = false, sdkInt = 27))
+        assertTrue(supportsDirectBlurMaskFilter(isHardwareAccelerated = true, sdkInt = 28))
+        assertTrue(supportsDirectBlurMaskFilter(isHardwareAccelerated = true, sdkInt = 34))
+
+        val fallback = NinePatchShadowFallback()
+
+        // Outer compact shadow rendered via software bitmap has transparent exterior, soft blurred rim, and opaque core
+        val outerRendered = fallback.renderCompactOuterBitmap(
+            boxLeft = 10f,
+            boxTop = 10f,
+            boxW = 120f,
+            boxH = 44f,
+            radiusPx = 12f,
+            tlPx = 14f,
+            trPx = 14f,
+            brPx = 14f,
+            blPx = 14f,
+            color = Color.Black,
+        )!!
+        val outerBmp = outerRendered.bitmap
+        val outerCornerAlpha = (outerBmp.getPixel(0, 0) ushr 24) and 0xFF
+        val outerCenterAlpha = (outerBmp.getPixel(outerBmp.width / 2, outerBmp.height / 2) ushr 24) and 0xFF
+        var outerHasSoftEdge = false
+        for (y in 0 until outerBmp.height) {
+            val a = (outerBmp.getPixel(outerBmp.width / 2, y) ushr 24) and 0xFF
+            if (a in 20..220) {
+                outerHasSoftEdge = true
+                break
+            }
+        }
+        assertTrue("Software outer shadow corner must be transparent, got $outerCornerAlpha", outerCornerAlpha <= 2)
+        assertTrue("Software outer shadow core must be opaque, got $outerCenterAlpha", outerCenterAlpha >= 245)
+        assertTrue("Software outer shadow must have soft blurred alpha transition pixels", outerHasSoftEdge)
+
+        // Inner compact shadow rendered via software bitmap has soft blurred falloff from edge to transparent interior
+        val innerRendered = fallback.renderCompactInnerBitmap(
+            surfaceW = 160f,
+            surfaceH = 48f,
+            boxLeft = 4f,
+            boxTop = 4f,
+            boxW = 160f,
+            boxH = 48f,
+            radiusPx = 9f,
+            tlPx = 14f,
+            trPx = 14f,
+            brPx = 14f,
+            blPx = 14f,
+            color = Color.Black,
+        )!!
+        val innerBmp = innerRendered.bitmap
+        val innerTopEdgeAlpha = (innerBmp.getPixel(innerBmp.width / 2, 0) ushr 24) and 0xFF
+        val innerInteriorAlpha = (innerBmp.getPixel(innerBmp.width / 2, innerBmp.height - 6) ushr 24) and 0xFF
+        var innerHasSoftEdge = false
+        for (y in 0 until innerBmp.height) {
+            val a = (innerBmp.getPixel(innerBmp.width / 2, y) ushr 24) and 0xFF
+            if (a in 20..220) {
+                innerHasSoftEdge = true
+                break
+            }
+        }
+        assertTrue("Software inner shadow shifted top edge must have visible alpha, got $innerTopEdgeAlpha", innerTopEdgeAlpha >= 100)
+        assertTrue("Software inner shadow far interior must be nearly transparent, got $innerInteriorAlpha", innerInteriorAlpha <= 15)
+        assertTrue("Software inner shadow must have soft blurred alpha transition pixels", innerHasSoftEdge)
+
+        // Wide compact banner stays bounded <= 512px and still blurs smoothly
+        val wideBanner = fallback.renderCompactOuterBitmap(
+            boxLeft = 0f,
+            boxTop = 0f,
+            boxW = 1200f,
+            boxH = 60f,
+            radiusPx = 16f,
+            tlPx = 16f,
+            trPx = 16f,
+            brPx = 16f,
+            blPx = 16f,
+            color = Color.Black,
+        )!!
+        assertTrue("Wide compact software bitmap width must stay <= 512, got ${wideBanner.bitmap.width}", wideBanner.bitmap.width <= 512)
+        assertTrue("Wide compact software bitmap height must stay <= 512, got ${wideBanner.bitmap.height}", wideBanner.bitmap.height <= 512)
+
+        // End-to-end blit path through drawCompactOuter / drawCompactInner with useSoftwareBitmap = true
+        val targetImg = ImageBitmap(200, 100)
+        val targetCanvas = Canvas(targetImg)
+        val drawScope = CanvasDrawScope()
+        drawScope.draw(Density(1f), LayoutDirection.Ltr, targetCanvas, Size(200f, 100f)) {
+            fallback.drawCompactOuter(
+                scope = this,
+                boxLeft = 40f,
+                boxTop = 28f,
+                boxW = 120f,
+                boxH = 44f,
+                radiusPx = 10f,
+                tlPx = 12f,
+                trPx = 12f,
+                brPx = 12f,
+                blPx = 12f,
+                color = Color.Black,
+                useSoftwareBitmap = true,
+            )
+        }
+        val blitted = targetImg.asAndroidBitmap()
+        var blittedSoft = false
+        for (y in 0 until blitted.height) {
+            val a = (blitted.getPixel(100, y) ushr 24) and 0xFF
+            if (a in 20..220) {
+                blittedSoft = true
+                break
+            }
+        }
+        assertTrue("Blitted software compact outer shadow must contain soft blurred alpha pixels", blittedSoft)
+    }
+
+    @Test
+    fun compactThresholdMatchesBakedGeometryExactlyAndNeverHitsCenterStitchBranch() {
+        // Former 4-16px mismatch case: 3x density, 16.dp (=48px) corner, 15.dp (=45px) blur, height=260px.
+        // Unscaled padFull gave 257.5px, while downscaled+ceiled baked geometry needs 264px.
+        val cornerPx = 16f * 3f
+        val blurPx = 15f * 3f
+        val geom = computeBakedPatchGeometry(blurPx, cornerPx, cornerPx, cornerPx, cornerPx)
+        assertEquals(264f, geom.minNonCompactHeightPx, 0.001f)
+        assertTrue(
+            "Height 260px inside former mismatch band must be classified as compact",
+            isCompactForNinePatch(600f, 260f, blurPx, cornerPx, cornerPx, cornerPx, cornerPx),
+        )
+        assertFalse(
+            "Exact threshold 264px must enter 9-patch path",
+            isCompactForNinePatch(600f, 264f, blurPx, cornerPx, cornerPx, cornerPx, cornerPx),
+        )
+
+        // Sweep across diverse radii, corners, and fractional inputs: every non-compact box must satisfy
+        // drawNinePatchShadow's non-stitch condition (no cropped corner patches).
+        val cases = listOf(
+            Triple(45f, 48f, 48f),
+            Triple(12.3f, 16.7f, 11.4f),
+            Triple(27.2f, 36.6f, 24.4f),
+            Triple(72.6f, 96.4f, 64.8f),
+            Triple(9.4f, 12.2f, 12.2f),
+        )
+        val filter = ColorFilter.tint(Color.Black.copy(alpha = 0.25f))
+        val scope = CanvasDrawScope()
+        for ((r, cTop, cBot) in cases) {
+            val g = computeBakedPatchGeometry(r, cTop, cTop, cBot, cBot)
+            val minW = g.minNonCompactWidthPx
+            val minH = g.minNonCompactHeightPx
+
+            // 1px below threshold on either axis MUST be compact
+            assertTrue(isCompactForNinePatch(minW - 1f, minH + 20f, r, cTop, cTop, cBot, cBot))
+            assertTrue(isCompactForNinePatch(minW + 20f, minH - 1f, r, cTop, cTop, cBot, cBot))
+
+            // At threshold MUST be non-compact and match baked.leftInnerFull + rightInnerFull / top + bottom
+            assertFalse(isCompactForNinePatch(minW, minH, r, cTop, cTop, cBot, cBot))
+            val baked = getOrBakeNinePatchShadowForTest(ShadowPatchKind.Outer, r, cTop, cTop, cBot, cBot)
+            val invScale = 1f / baked.scale
+            val bakedMinW = baked.leftInnerScaled * invScale + baked.rightInnerScaled * invScale
+            val bakedMinH = baked.topInnerScaled * invScale + baked.bottomInnerScaled * invScale
+            assertTrue("minW=$minW must be >= bakedMinW=$bakedMinW", minW >= bakedMinW)
+            assertTrue("minH=$minH must be >= bakedMinH=$bakedMinH", minH >= bakedMinH)
+
+            // Verify drawNinePatchShadow emits full uncropped top-left corner srcSize (no stitch cropping)
+            val rec = RecordingImageCanvas()
+            val testW = minW + 4f
+            val testH = minH + 4f
+            scope.draw(Density(3f), LayoutDirection.Ltr, rec, Size(testW + 200f, testH + 200f)) {
+                drawNinePatchShadow(baked, 0f, 0f, testW, testH, filter, skipCenter = false)
+            }
+            assertEquals("Non-compact box must emit all 9 patch cells", 9, rec.drawImageRectCalls)
+            assertEquals(
+                "Top-left corner srcWidth must never be cropped by stitch branch",
+                baked.padScaled + baked.leftInnerScaled,
+                rec.firstSrcSize?.width,
+            )
+            assertEquals(
+                "Top-left corner srcHeight must never be cropped by stitch branch",
+                baked.padScaled + baked.topInnerScaled,
+                rec.firstSrcSize?.height,
+            )
+        }
+    }
+
     private class RecordingImageCanvas : Canvas {
         var drawImageRectCalls = 0
         var allPositiveSizes = true
+        var firstSrcSize: IntSize? = null
         override fun save() = Unit
         override fun restore() = Unit
         override fun saveLayer(bounds: Rect, paint: Paint) = Unit
@@ -490,6 +675,7 @@ class NinePatchShadowTest {
             dstSize: IntSize,
             paint: Paint,
         ) {
+            if (firstSrcSize == null) firstSrcSize = srcSize
             drawImageRectCalls++
             if (srcSize.width <= 0 || srcSize.height <= 0 || dstSize.width <= 0 || dstSize.height <= 0) {
                 allPositiveSizes = false

@@ -162,6 +162,81 @@ internal fun getOrBakeNinePatchShadowForTest(
     blPx: Float,
 ): BakedNinePatchShadow = NinePatchShadowCache.getOrBake(kind, radiusPx, tlPx, trPx, brPx, blPx)
 
+internal data class BakedPatchGeometry(
+    val scale: Float,
+    val scaledRadius: Float,
+    val padScaled: Int,
+    val sTl: Float,
+    val sTr: Float,
+    val sBr: Float,
+    val sBl: Float,
+    val leftInnerScaled: Int,
+    val rightInnerScaled: Int,
+    val topInnerScaled: Int,
+    val bottomInnerScaled: Int,
+) {
+    val minNonCompactWidthPx: Float
+        get() {
+            val invScale = 1f / scale
+            return leftInnerScaled * invScale + rightInnerScaled * invScale
+        }
+
+    val minNonCompactHeightPx: Float
+        get() {
+            val invScale = 1f / scale
+            return topInnerScaled * invScale + bottomInnerScaled * invScale
+        }
+}
+
+internal fun computeBakedPatchGeometry(
+    radiusPx: Float,
+    tlPx: Float,
+    trPx: Float,
+    brPx: Float,
+    blPx: Float,
+): BakedPatchGeometry {
+    val qRadius = (radiusPx * 2f).roundToInt().coerceAtLeast(0) * 0.5f
+    val qTl = tlPx.roundToInt().coerceAtLeast(0).toFloat()
+    val qTr = trPx.roundToInt().coerceAtLeast(0).toFloat()
+    val qBr = brPx.roundToInt().coerceAtLeast(0).toFloat()
+    val qBl = blPx.roundToInt().coerceAtLeast(0).toFloat()
+
+    var scale = if (qRadius >= BlurDownscaleThresholdPx) HalfBakeScale else FullBakeScale
+    val rawPad = qRadius * BlurPadMultiplier + BlurPadExtraPx
+    val estW = 4f * rawPad + max(qTl, qBl) + max(qTr, qBr) + StretchZonePx / scale
+    val estH = 4f * rawPad + max(qTl, qTr) + max(qBl, qBr) + StretchZonePx / scale
+    val maxEst = max(estW, estH)
+    if (maxEst * scale > MaxBakedPatchDimPx) {
+        scale = (MaxBakedPatchDimPx / maxEst).coerceAtLeast(MinBakeScale)
+    }
+
+    val scaledRadius = qRadius * scale
+    val padScaled = ceil(scaledRadius * BlurPadMultiplier + BlurPadExtraPx).toInt().coerceAtLeast(1)
+    val sTl = qTl * scale
+    val sTr = qTr * scale
+    val sBr = qBr * scale
+    val sBl = qBl * scale
+
+    val leftInnerScaled = ceil(max(sTl, sBl)).toInt() + padScaled
+    val rightInnerScaled = ceil(max(sTr, sBr)).toInt() + padScaled
+    val topInnerScaled = ceil(max(sTl, sTr)).toInt() + padScaled
+    val bottomInnerScaled = ceil(max(sBl, sBr)).toInt() + padScaled
+
+    return BakedPatchGeometry(
+        scale = scale,
+        scaledRadius = scaledRadius,
+        padScaled = padScaled,
+        sTl = sTl,
+        sTr = sTr,
+        sBr = sBr,
+        sBl = sBl,
+        leftInnerScaled = leftInnerScaled,
+        rightInnerScaled = rightInnerScaled,
+        topInnerScaled = topInnerScaled,
+        bottomInnerScaled = bottomInnerScaled,
+    )
+}
+
 internal fun bakeNinePatchShadow(
     kind: ShadowPatchKind,
     radiusPx: Float,
@@ -170,26 +245,12 @@ internal fun bakeNinePatchShadow(
     brPx: Float,
     blPx: Float,
 ): BakedNinePatchShadow {
-    var scale = if (radiusPx >= BlurDownscaleThresholdPx) HalfBakeScale else FullBakeScale
-    val rawPad = radiusPx * BlurPadMultiplier + BlurPadExtraPx
-    val estW = 4f * rawPad + max(tlPx, blPx) + max(trPx, brPx) + StretchZonePx / scale
-    val estH = 4f * rawPad + max(tlPx, trPx) + max(blPx, brPx) + StretchZonePx / scale
-    val maxEst = max(estW, estH)
-    if (maxEst * scale > MaxBakedPatchDimPx) {
-        scale = (MaxBakedPatchDimPx / maxEst).coerceAtLeast(MinBakeScale)
-    }
-
-    val scaledRadius = radiusPx * scale
-    val padScaled = ceil(scaledRadius * BlurPadMultiplier + BlurPadExtraPx).toInt().coerceAtLeast(1)
-    val sTl = tlPx * scale
-    val sTr = trPx * scale
-    val sBr = brPx * scale
-    val sBl = blPx * scale
-
-    val leftInnerScaled = ceil(max(sTl, sBl)).toInt() + padScaled
-    val rightInnerScaled = ceil(max(sTr, sBr)).toInt() + padScaled
-    val topInnerScaled = ceil(max(sTl, sTr)).toInt() + padScaled
-    val bottomInnerScaled = ceil(max(sBl, sBr)).toInt() + padScaled
+    val geom = computeBakedPatchGeometry(radiusPx, tlPx, trPx, brPx, blPx)
+    val padScaled = geom.padScaled
+    val leftInnerScaled = geom.leftInnerScaled
+    val rightInnerScaled = geom.rightInnerScaled
+    val topInnerScaled = geom.topInnerScaled
+    val bottomInnerScaled = geom.bottomInnerScaled
 
     val boxW = (leftInnerScaled + StretchZonePx + rightInnerScaled).toFloat()
     val boxH = (topInnerScaled + StretchZonePx + bottomInnerScaled).toFloat()
@@ -201,7 +262,7 @@ internal fun bakeNinePatchShadow(
     val boxLeft = padScaled.toFloat()
     val boxTop = padScaled.toFloat()
     val rectPath = AndroidPath().apply {
-        val radii = floatArrayOf(sTl, sTl, sTr, sTr, sBr, sBr, sBl, sBl)
+        val radii = floatArrayOf(geom.sTl, geom.sTl, geom.sTr, geom.sTr, geom.sBr, geom.sBr, geom.sBl, geom.sBl)
         addRoundRect(
             RectF(boxLeft, boxTop, boxLeft + boxW, boxTop + boxH),
             radii,
@@ -211,8 +272,8 @@ internal fun bakeNinePatchShadow(
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.WHITE
         style = AndroidPaint.Style.FILL
-        if (scaledRadius > MinBlurRadiusPx) {
-            maskFilter = BlurMaskFilter(scaledRadius, BlurMaskFilter.Blur.NORMAL)
+        if (geom.scaledRadius > MinBlurRadiusPx) {
+            maskFilter = BlurMaskFilter(geom.scaledRadius, BlurMaskFilter.Blur.NORMAL)
         }
     }
     canvas.drawPath(rectPath, paint)
@@ -227,7 +288,7 @@ internal fun bakeNinePatchShadow(
     }
     return BakedNinePatchShadow(
         image = bitmap.asImageBitmap(),
-        scale = scale,
+        scale = geom.scale,
         padScaled = padScaled,
         leftInnerScaled = leftInnerScaled,
         rightInnerScaled = rightInnerScaled,

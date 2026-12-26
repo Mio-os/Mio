@@ -186,5 +186,68 @@ async fn mandatory_preset_validation_null_inherit_and_delete_rewrite_e2e() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(sess_after["config"]["presetId"], BUILTIN_PRESET_ID);
 
+    // 5. POST /api/v1/sessions/new & lazy POST /api/v1/sessions/send reject nonexistent presetId with HTTP 400
+    //    and do not persist any dangling session.
+    let (st, before_list) = srv.get("/api/v1/sessions").await;
+    assert_eq!(st, StatusCode::OK);
+    let count_before = before_list.as_array().unwrap().len();
+
+    let (st, _) = srv
+        .post(
+            "/api/v1/sessions/new",
+            json!({ "draftConfig": { "presetId": "nonexistent" } }),
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "POST /sessions/new must reject nonexistent draftConfig.presetId"
+    );
+
+    let (st, _) = srv
+        .post(
+            "/api/v1/sessions/new",
+            json!({ "workspace": { "presetId": "nonexistent" } }),
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "POST /sessions/new must reject nonexistent legacy workspace.presetId"
+    );
+
+    let (st, _) = srv
+        .post(
+            "/api/v1/sessions/send",
+            json!({
+                "newChat": { "draftConfig": { "presetId": "nonexistent" } },
+                "parts": [{ "type": "text", "content": "hi" }]
+            }),
+        )
+        .await;
+    assert_eq!(
+        st,
+        StatusCode::BAD_REQUEST,
+        "lazy POST /sessions/send must reject nonexistent draftConfig.presetId"
+    );
+
+    let (st, after_list) = srv.get("/api/v1/sessions").await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        after_list.as_array().unwrap().len(),
+        count_before,
+        "rejected session births must not persist any sessions"
+    );
+
+    // Existing custom presetId succeeds on POST /api/v1/sessions/new
+    let (st, created_custom) = srv
+        .post(
+            "/api/v1/sessions/new",
+            json!({ "draftConfig": { "presetId": "p-global" } }),
+        )
+        .await;
+    assert_eq!(st, StatusCode::CREATED);
+    assert_eq!(created_custom["config"]["presetId"], "p-global");
+
     let _ = std::fs::remove_dir_all(&ws2_dir);
 }
