@@ -1,6 +1,8 @@
 package com.mine.mio.infra
 
+import android.annotation.SuppressLint
 import android.app.Application
+import android.content.Context
 import android.os.Process
 import com.mine.mio.feature.logcat.CrashReportStore
 import kotlin.system.exitProcess
@@ -18,6 +20,9 @@ object CrashGuard {
             } catch (_: Throwable) {
                 // 静默吞掉：垂死进程无从二次报错
             }
+            runCatching {
+                markUncaughtEarlyCrash(app)
+            }
             if (previousHandler != null) {
                 previousHandler.uncaughtException(thread, error)
             } else {
@@ -25,5 +30,14 @@ object CrashGuard {
                 exitProcess(10)
             }
         }
+    }
+
+    // 垂死进程写未捕获崩溃标志必须同步落盘，轻量且零 Koin 依赖
+    @SuppressLint("ApplySharedPref")
+    private fun markUncaughtEarlyCrash(app: Application) {
+        app.getSharedPreferences(BOOTSTRAP_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_UNCAUGHT_EARLY_CRASH, true)
+            .commit()
     }
 }

@@ -32,6 +32,9 @@ import com.mine.mio.feature.userprofile.di.userProfileModule
 import com.mine.mio.feature.videogen.VideoProfilesViewModel
 import com.mine.mio.feature.voice.di.voiceModule
 import com.mine.mio.feature.workenv.di.workenvFeatureModule
+import com.mine.mio.infra.ColdStartBootstrapCoordinator
+import com.mine.mio.infra.ColdStartBootstrapStore
+import com.mine.mio.infra.SharedPreferencesBootstrapStore
 import com.mine.mio.notify.AgentLiveUpdateCoordinator
 import com.mine.mio.notify.AgentLiveUpdateRenderer
 import com.mine.mio.platform.rustcore.AndroidRustHostBridge
@@ -46,6 +49,9 @@ import org.koin.dsl.module
 
 val appModule = module {
     single<HostPlatform> { HostPlatform.ANDROID }
+    // 冷启动引导印记与连续崩溃自愈看门狗（显式 Lambda 装配，避免反射注入默认参陷阱）
+    single<ColdStartBootstrapStore> { SharedPreferencesBootstrapStore(androidContext()) }
+    single { ColdStartBootstrapCoordinator(get()) }
     viewModel {
         val api = get<MioApi>()
         CreationLibraryViewModel(
