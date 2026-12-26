@@ -403,6 +403,14 @@ pub fn mask_sensitive_url(raw: &str) -> String {
     let Ok(mut url) = reqwest::Url::parse(raw) else {
         return redact_unparsed_url(raw);
     };
+    let had_userinfo = !url.username().is_empty() || url.password().is_some();
+    if had_userinfo
+        && (url.path().contains('@')
+            || url.query().is_some_and(|q| q.contains('@'))
+            || url.fragment().is_some_and(|f| f.contains('@')))
+    {
+        return "<redacted-url>".to_string();
+    }
     if url.set_username("").is_err() || url.set_password(None).is_err() {
         return "<redacted-url>".to_string();
     }
@@ -427,6 +435,7 @@ pub fn mask_sensitive_url(raw: &str) -> String {
 
 fn redact_unparsed_url(raw: &str) -> String {
     let base = raw.split(['?', '#']).next().unwrap_or("");
+    let suffix = &raw[base.len()..];
     if let Some(scheme_end) = base.find("://") {
         let scheme = &base[..scheme_end];
         let rest = &base[scheme_end + 3..];
@@ -435,13 +444,20 @@ fn redact_unparsed_url(raw: &str) -> String {
             None => (rest, ""),
         };
         if let Some((_, host_port)) = authority.rsplit_once('@') {
-            if host_port.is_empty() {
+            if host_port.is_empty()
+                || scheme.contains('@')
+                || path.contains('@')
+                || suffix.contains('@')
+            {
                 return "<redacted-url>".to_string();
             }
             return format!("{scheme}://{host_port}{path}");
         }
+        if raw.contains('@') {
+            return "<redacted-url>".to_string();
+        }
         base.to_string()
-    } else if base.contains('@') {
+    } else if raw.contains('@') {
         "<redacted-url>".to_string()
     } else {
         base.to_string()
@@ -814,6 +830,27 @@ mod tests {
         assert_eq!(
             mask_sensitive_url("alice:secret@proxy.local:99999/api?key=1"),
             "<redacted-url>"
+        );
+
+        for tricky in [
+            "http://alice:p/ss@proxy.local/api",
+            "http://alice:p\\ss@proxy.local/api",
+            "http://alice:p?ss@proxy.local/api",
+            "http://alice:p#ss@proxy.local/api",
+            "http://alice:p@s/s@proxy.local/api",
+            "http://alice:p@s?s@proxy.local/api",
+            "http://alice:p@s#s@proxy.local/api",
+            "alice:p?ss@proxy.local/api",
+        ] {
+            let out = mask_sensitive_url(tricky);
+            assert_eq!(out, "<redacted-url>", "must fail closed for {tricky:?}, got {out:?}");
+            assert!(!out.contains("alice"), "username leaked for {tricky:?}: {out}");
+        }
+
+        // 无 userinfo 的合法 URL 路径中的 `@` 不受影响
+        assert_eq!(
+            mask_sensitive_url("https://api.example.com/@handle/feed?q=hello"),
+            "https://api.example.com/@handle/feed?q=hello"
         );
     }
 }
