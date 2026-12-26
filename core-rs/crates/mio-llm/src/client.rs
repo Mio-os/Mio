@@ -72,9 +72,10 @@ impl LlmClient {
         let http = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(30))
             .pool_idle_timeout(Duration::from_secs(90))
+            .tcp_keepalive(Duration::from_secs(30))
             .redirect(redirect_policy)
             .build()
-            .map_err(|e| LlmError::Network(e.to_string()))?;
+            .map_err(|e| LlmError::Network(crate::traced_http::format_reqwest_error(&e)))?;
         Ok(Self {
             http,
             first_byte_timeout: DEFAULT_FIRST_BYTE_TIMEOUT,
@@ -499,7 +500,15 @@ impl LlmClient {
                 break;
             };
 
-            let sse = item.map_err(|err| LlmError::Network(err.to_string()))?;
+            let sse = item.map_err(|err| {
+                let detail = match &err {
+                    eventsource_stream::EventStreamError::Transport(re) => {
+                        crate::traced_http::format_reqwest_error(re)
+                    }
+                    other => crate::traced_http::format_std_error(other),
+                };
+                LlmError::Network(detail)
+            })?;
             saw_first_event = true;
 
             if let Some(wt) = wire_trace {
@@ -594,15 +603,17 @@ impl LlmClient {
     }
 }
 
-pub fn classify_reqwest_error(err: reqwest::Error) -> LlmError {
+pub fn classify_reqwest_error(err: impl Into<crate::traced_http::TracedHttpError>) -> LlmError {
+    let err = err.into();
+    let detail = crate::traced_http::format_reqwest_error(err.as_reqwest());
     if err.is_builder() {
-        LlmError::InvalidUrl(err.to_string())
+        LlmError::InvalidUrl(detail)
     } else if err.is_timeout() {
-        LlmError::Timeout(err.to_string())
+        LlmError::Timeout(detail)
     } else if err.is_connect() {
-        LlmError::Connect(err.to_string())
+        LlmError::Connect(detail)
     } else {
-        LlmError::Network(err.to_string())
+        LlmError::Network(detail)
     }
 }
 

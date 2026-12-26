@@ -33,7 +33,7 @@ fn no_redirect_client() -> Result<&'static reqwest::Client, LlmError> {
             .pool_idle_timeout(Duration::from_secs(90))
             .redirect(reqwest::redirect::Policy::none())
             .build()
-            .map_err(|e| e.to_string())
+            .map_err(|e| crate::traced_http::format_reqwest_error(&e))
     });
     match res {
         Ok(c) => Ok(c),

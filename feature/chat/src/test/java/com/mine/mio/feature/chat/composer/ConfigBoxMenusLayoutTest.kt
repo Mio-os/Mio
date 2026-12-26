@@ -92,4 +92,30 @@ class ConfigBoxMenusLayoutTest {
         compose.onNodeWithText("自主模式").assertExists()
         compose.onNodeWithText("完全访问").assertExists()
     }
+
+    @Test
+    fun `未绑定任何预设或助手时绑定行显示未绑定且不伪造默认预设`() {
+        compose.setContent {
+            MioTheme {
+                Box(Modifier) {
+                    ConfigBoxMenus(
+                        open = true,
+                        onDismiss = {},
+                        thinking = ThinkingConfig(),
+                        config = SessionConfig(),
+                        onThinkingLevelSelect = {},
+                        onToolsClick = {},
+                        onMemoryClick = {},
+                        onBindingClick = {},
+                        onCompressClick = {},
+                        onCompressNow = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("未绑定").assertExists()
+        compose.onNodeWithText("默认预设").assertDoesNotExist()
+        compose.onNodeWithText("预设 · 默认预设").assertDoesNotExist()
+    }
 }

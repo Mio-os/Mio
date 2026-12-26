@@ -52,10 +52,9 @@ internal fun ChatGenerationHost.onSessionSelect(id: String) {
 internal fun ChatGenerationHost.onNewChat() {
     val activeWs = selection.currentWorkspaceId.value.trim().ifBlank { "default" }
     selection.clearDraft(activeWs)
-    selection.syncAssistantForSession("")
-    if (selection.selectedSessionId.value != null) {
-        selection.clearSession()
-    } else {
+    val wasNull = selection.selectedSessionId.value == null
+    selection.clearSession()
+    if (wasNull) {
         // selectedSessionId 已为 null 时 StateFlow 同值不发射，主动触发建新会话
         launchInternal { sessions.switchSession(null, mainChat = true) }
     }

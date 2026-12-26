@@ -20,6 +20,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -33,6 +34,7 @@ import com.mine.mio.feature.chat.bench.CHAT_BENCH_MODE_SCROLL
 import com.mine.mio.feature.chat.bench.ChatBenchHost
 import com.mine.mio.feature.chat.bench.buildBenchSessionMessages
 import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
+import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.feature.chat.viewstate.SavedScroll
 import com.mine.mio.feature.chat.viewstate.SavedScrollStore
@@ -236,5 +238,52 @@ class FlatChatTimelineArchitectureTest {
         compose.onNodeWithTag(ChatMessageListTestTag).performTouchInput { swipeUp() }
         compose.waitForIdle()
         compose.onNodeWithTag(ChatMessageListTestTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun streamingPrefixPeelPreservesTailContentTypeAndSkipsRevealFlash() {
+        val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false)
+        val cache = ChatTimelineRowsCache()
+        val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
+        val shortText = (1..4).joinToString("\n\n") { "第 $it 段短流式正文。" }
+        val longText = (1..22).joinToString("\n\n") { "第 $it 段长流式正文内容，用于跨过流式前缀剥离阈值并冻结早期段落。" }
+
+        val shortMsg = ChatMessage("a-peel", ChatRole.Assistant, listOf(ChatMessagePart.Text(shortText)))
+        val shortMsgs = listOf(
+            ChatMessage("u-peel", ChatRole.User, listOf(ChatMessagePart.Text("写长文"))),
+            shortMsg,
+        )
+        val shortArtifact = parseToArtifactCached(shortText, latex = false, cacheResult = false)
+        val shortPrep = mapOf("a-peel" to PreparedMessage(shortMsg, shortMsg.parts, mapOf(0 to shortArtifact), 0, inputs))
+        val shortTurns = computeTurnPresentations(shortMsgs, preparedMessages = shortPrep, generating = true, config = config)
+        val shortBubbles = cache.resolve(shortMsgs, shortTurns, shortPrep, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+            .filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertEquals(1, shortBubbles.size)
+        assertTrue(shouldRevealAssistantBubbleRow(shortBubbles[0]))
+        val baseKey = shortBubbles[0].stableKey
+        val prePeelContentType = shortBubbles[0].contentType
+
+        val longMsg = ChatMessage("a-peel", ChatRole.Assistant, listOf(ChatMessagePart.Text(longText)))
+        val longMsgs = listOf(shortMsgs[0], longMsg)
+        val longArtifact = parseToArtifactCached(longText, latex = false, cacheResult = false)
+        val longPrep = mapOf("a-peel" to PreparedMessage(longMsg, longMsg.parts, mapOf(0 to longArtifact), 0, inputs))
+        val longTurns = computeTurnPresentations(longMsgs, preparedMessages = longPrep, generating = true, config = config)
+        val peeledBubbles = cache.resolve(longMsgs, longTurns, longPrep, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+            .filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertTrue("Streaming long reply must peel frozen prefix rows, got ${peeledBubbles.size}", peeledBubbles.size >= 2)
+        assertEquals("Active tail row must keep baseKey", baseKey, peeledBubbles.last().stableKey)
+        assertEquals("Active tail row must keep WholeBatch contentType to avoid slot recreation", prePeelContentType, peeledBubbles.last().contentType)
+        for (row in peeledBubbles) {
+            assertFalse("Peeled streaming slice ${row.stableKey} must NOT replay alpha=0 reveal fade-in", shouldRevealAssistantBubbleRow(row))
+        }
+
+        // Settling in-place keeps the exact same peeled topology and tail key/contentType
+        val settledArtifact = parseToArtifactCached(longText, latex = false, cacheResult = false)
+        val settledPrep = mapOf("a-peel" to PreparedMessage(longMsg, longMsg.parts, mapOf(0 to settledArtifact), 0, inputs))
+        val settledTurns = computeTurnPresentations(longMsgs, preparedMessages = settledPrep, generating = false, config = config)
+        val settledBubbles = cache.resolve(longMsgs, settledTurns, settledPrep, generating = false, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+            .filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertEquals(peeledBubbles.map { it.stableKey }, settledBubbles.map { it.stableKey })
+        assertEquals(prePeelContentType, settledBubbles.last().contentType)
     }
 }

@@ -13,7 +13,6 @@ const DEV_PROXY_PREFIX = "/__mio_proxy";
 const MAX_SSE_BUFFER_CHARS = 8 * 1024 * 1024;
 /** 对齐 Android OkHttp sseClient 45s 空闲读超时（服务端 15s 心跳，超 45s 无字节视为半开死连接触发重连）。 */
 const DEFAULT_SSE_IDLE_TIMEOUT_MS = 45_000;
-const SSE_FRAME_SEP_RE = /\r?\n\r?\n/g;
 
 function drainSseFrames(
   buffer: string,
@@ -21,10 +20,12 @@ function drainSseFrames(
   aborted: () => boolean,
   onFrame: (frame: string) => void,
 ): { remainder: string; nextScanFrom: number } {
-  SSE_FRAME_SEP_RE.lastIndex = Math.max(0, scanFrom - 3);
+  // 每次调用使用独立局部 /g 正则实例，杜绝模块级可变 lastIndex 在同步 onFrame 重入时互相污染。
+  const frameSepRe = /\r?\n\r?\n/g;
+  frameSepRe.lastIndex = Math.max(0, scanFrom - 3);
   let frameStart = 0;
   let match: RegExpExecArray | null;
-  while ((match = SSE_FRAME_SEP_RE.exec(buffer)) !== null) {
+  while ((match = frameSepRe.exec(buffer)) !== null) {
     if (aborted()) break;
     onFrame(buffer.slice(frameStart, match.index));
     frameStart = match.index + match[0].length;

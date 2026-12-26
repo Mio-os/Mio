@@ -8,6 +8,7 @@ async-trait.workspace = true
 base64.workspace = true
 futures-util.workspace = true
 mio-db.workspace = true
+mio-llm.workspace = true
 mio-model.workspace = true
 mio-tools.workspace = true
 reqwest.workspace = true

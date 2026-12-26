@@ -319,6 +319,17 @@ class ChatSelectionTest {
     }
 
     @Test
+    fun `clearSession 同步清空旧会话助手指针绝不泄漏到新建会话`() {
+        val cs = selection(StartupSnapshot(assistantId = "a1", sessionId = "s-old", restoreLastSession = true))
+        assertEquals("a1", cs.currentAssistantId.value)
+        assertEquals("s-old", cs.selectedSessionId.value)
+
+        cs.clearSession()
+        assertEquals(null, cs.selectedSessionId.value)
+        assertEquals("", cs.currentAssistantId.value)
+    }
+
+    @Test
     fun `新建会话软配置权限按节点与工作区隔离且清草稿同步复位`() {
         val cs = selection()
         assertEquals(com.mine.mio.core.model.SessionPermission.GUARDED, cs.draftPermission("ws-1"))

@@ -178,6 +178,10 @@ internal fun TurnHeaderRowItem(
     }
 }
 
+// 仅全新出现的整批流式气泡执行淡入；流式前缀剥离出的已冻结切片与活跃尾块此前已在屏上可见，严禁从 alpha=0 重演淡入导致闪烁。
+internal fun shouldRevealAssistantBubbleRow(row: ChatTimelineRow.AssistantBubble): Boolean =
+    row.isMessageActive && row.slice is AssistantBubbleSlice.WholeBatch && !row.openTop && !row.openBottom
+
 // 2. 助手积木气泡行（TG 堆叠气泡 + 长文切片无缝拼接，零二次虚拟化）。
 @Composable
 internal fun AssistantBubbleRowItem(
@@ -194,7 +198,8 @@ internal fun AssistantBubbleRowItem(
 ) {
     val phase = if (row.isMessageActive) MessagePhase.Streaming else MessagePhase.Settled
     val bodyStreaming = phase.isActive
-    var revealDone by remember(row.stableKey) { mutableStateOf(!bodyStreaming) }
+    val shouldReveal = shouldRevealAssistantBubbleRow(row)
+    var revealDone by remember(row.stableKey) { mutableStateOf(!shouldReveal) }
     val revealAlpha = if (!revealDone) remember(row.stableKey) { Animatable(0f) } else null
     if (revealAlpha != null) {
         LaunchedEffect(revealAlpha) {

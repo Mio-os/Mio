@@ -189,6 +189,38 @@ mod tests {
     }
 
     #[test]
+    fn prompt_builder_without_preset_passes_pure_chat_history_without_fallback_or_card_injection() {
+        let card = PipelineCard {
+            name: "Mio".into(),
+            description: "Should not be injected without preset.".into(),
+            personality: "Calm".into(),
+            scenario: "Lab".into(),
+            first_mes: "Hello from card".into(),
+            mes_example: String::new(),
+        };
+        let history = vec![ChatHistoryLine {
+            role: "user".into(),
+            content: "Hi".into(),
+            ..ChatHistoryLine::default()
+        }];
+        let cfg = PipelineConfig {
+            user_name: "Alice".into(),
+            ..PipelineConfig::default()
+        };
+
+        let res = PromptBuilder::build(&card, None, &history, &cfg);
+        assert!(res.trace.is_empty());
+        assert_eq!(res.messages.len(), 1);
+        assert_eq!(res.messages[0].role, "user");
+        assert_eq!(res.messages[0].content, "Hi");
+        assert_eq!(res.messages[0].slot, "chatHistory·user");
+
+        // 历史为空且无预设时也不偷塞角色卡开场白或默认预设
+        let empty_res = PromptBuilder::build(&card, None, &[], &cfg);
+        assert!(empty_res.messages.is_empty());
+    }
+
+    #[test]
     fn fancy_regex_engine_supports_lookahead_captures_and_trim_strings() {
         let script = RegexScript {
             id: "r1".into(),

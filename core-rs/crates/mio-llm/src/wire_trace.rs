@@ -22,19 +22,6 @@ const SENSITIVE_HEADERS: &[&str] = &[
     "cookie",
 ];
 
-const SENSITIVE_QUERY_KEYS: &[&str] = &[
-    "key",
-    "api_key",
-    "apikey",
-    "token",
-    "access_token",
-    "refresh_token",
-    "secret",
-    "x-amz-signature",
-    "x-amz-security-token",
-    "x-amz-credential",
-];
-
 /// 单次 LLM / 出站 HTTP 请求的真实线协议快照（URL、脱敏请求头、真实请求体、响应状态码/头/体）。
 #[derive(Debug, Clone, Default)]
 pub struct HttpWireTrace {
@@ -363,37 +350,78 @@ pub fn format_http_error(code: u16, body: &str) -> String {
     format_http_error_for_domain(HttpErrorDomain::LlmProvider, code, body)
 }
 
-/// 脱敏 URL 中的敏感查询参数（如 Google `?key=`、R2 `?X-Amz-Signature=`），保留非敏感参数原样。
+const EXACT_SENSITIVE_QUERY_KEYS: &[&str] = &[
+    "key",
+    "apikey",
+    "api_key",
+    "api-key",
+    "x-api-key",
+    "x-goog-api-key",
+    "token",
+    "access_token",
+    "refresh_token",
+    "id_token",
+    "auth_token",
+    "private_token",
+    "session_token",
+    "auth",
+    "secret",
+    "client_secret",
+    "password",
+    "passwd",
+    "pwd",
+    "sig",
+    "signature",
+    "x-amz-signature",
+    "x-amz-security-token",
+    "x-amz-credential",
+];
+
+fn is_sensitive_query_key(decoded_key: &str) -> bool {
+    let key = decoded_key.trim().to_ascii_lowercase();
+    if key.is_empty() {
+        return false;
+    }
+    if EXACT_SENSITIVE_QUERY_KEYS.contains(&key.as_str()) {
+        return true;
+    }
+    key.ends_with("_key")
+        || key.ends_with("-key")
+        || key.ends_with("apikey")
+        || key.contains("secret")
+        || key.contains("token")
+        || key.contains("password")
+        || key.contains("passwd")
+        || key.contains("signature")
+        || key.contains("credential")
+}
+
+/// 供抓包面板展示的 URL 脱敏：基于 `reqwest::Url::parse` 结构化清除 `userinfo` 与 `fragment`，
+/// 并对（含 percent-encoding 的）敏感查询参数打码，保留非敏感参数便于开发者排障。
 pub fn mask_sensitive_url(raw: &str) -> String {
-    let Some((before_q, rest)) = raw.split_once('?') else {
-        return raw.to_string();
+    let Ok(mut url) = reqwest::Url::parse(raw) else {
+        return raw.split(['?', '#']).next().unwrap_or(raw).to_string();
     };
-    let (query, frag) = match rest.split_once('#') {
-        Some((q, f)) => (q, Some(f)),
-        None => (rest, None),
-    };
-    let mut changed = false;
-    let masked_parts: Vec<String> = query
-        .split('&')
-        .map(|part| {
-            if let Some((k, v)) = part.split_once('=') {
-                if SENSITIVE_QUERY_KEYS.contains(&k.to_ascii_lowercase().as_str()) {
-                    changed = true;
-                    return format!("{k}={}", mask_token(v));
-                }
+    if url.set_username("").is_err() || url.set_password(None).is_err() {
+        return "<redacted-url>".to_string();
+    }
+    let pairs: Vec<String> = url
+        .query_pairs()
+        .map(|(k, v)| {
+            if is_sensitive_query_key(&k) {
+                format!("{k}={}", mask_token(&v))
+            } else {
+                format!("{k}={v}")
             }
-            part.to_string()
         })
         .collect();
-    if !changed {
-        return raw.to_string();
+    url.set_query(None);
+    url.set_fragment(None);
+    if pairs.is_empty() {
+        url.into()
+    } else {
+        format!("{}?{}", url.as_str(), pairs.join("&"))
     }
-    let mut out = format!("{before_q}?{}", masked_parts.join("&"));
-    if let Some(f) = frag {
-        out.push('#');
-        out.push_str(f);
-    }
-    out
 }
 
 /// 判断 Content-Type 是否适合直接作为文本抓包展示（对齐 JVM `NetworkDebugInterceptor.isTextualContentType`）。
@@ -447,13 +475,7 @@ fn mask_secret(value: &str) -> String {
 }
 
 fn mask_token(token: &str) -> String {
-    let chars: Vec<char> = token.chars().collect();
-    if chars.len() <= 8 {
-        "••••".to_string()
-    } else {
-        let tail: String = chars[chars.len() - 4..].iter().collect();
-        format!("••••{tail}")
-    }
+    mio_model::mask_secret_token(token)
 }
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -726,5 +748,23 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn mask_sensitive_url_scrubs_userinfo_fragment_and_encoded_secret_params() {
+        assert_eq!(
+            mask_sensitive_url("http://alice:SuperSecretPass@proxy.local:8080/api"),
+            "http://proxy.local:8080/api"
+        );
+        let masked = mask_sensitive_url(
+            "https://api.example.com/v1?api%5Fkey=sk-1234567890abcd&%6bey=short&client_secret=cs_abcdefghij&max-keys=100&q=hello#access_token=frag_secret",
+        );
+        assert!(!masked.contains("sk-1234567890abcd"), "encoded api_key leaked: {masked}");
+        assert!(!masked.contains("=short"), "encoded key leaked: {masked}");
+        assert!(!masked.contains("cs_abcdefghij"), "client_secret leaked: {masked}");
+        assert!(!masked.contains("frag_secret"), "fragment leaked: {masked}");
+        assert!(masked.contains("api_key=••••abcd"), "expected tail-4 mask: {masked}");
+        assert!(masked.contains("max-keys=100"), "non-sensitive max-keys must stay: {masked}");
+        assert!(masked.contains("q=hello"), "non-sensitive query must stay: {masked}");
     }
 }

@@ -56,7 +56,7 @@ internal class SessionConfigViewModel(
     fun observeAssistantId(owner: SessionConfigOwner): Flow<String> {
         val sid = owner.sessionId
         return if (sid.isNullOrBlank()) {
-            configs.observe(owner).map { it?.defaultAssistantId ?: owner.assistantId }
+            configs.observe(owner).map { it?.defaultAssistantId.orEmpty() }
         } else {
             sessionRepo.observeById(sid).map { it?.assistantId ?: owner.assistantId }
         }

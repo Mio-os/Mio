@@ -637,7 +637,12 @@ impl BrowserBackend for CdpBrowserBackend {
             .get(format!("{base}/json/activate/{id}"))
             .send()
             .await
-            .map_err(|e| format!("激活标签页 {id} 失败：{e}"))?;
+            .map_err(|e| {
+                format!(
+                    "激活标签页 {id} 失败：{}",
+                    mio_llm::format_reqwest_error(&e)
+                )
+            })?;
         if !resp.status().is_success() {
             return Err(format!("激活标签页 {id} 失败：HTTP {}", resp.status()));
         }
@@ -716,7 +721,12 @@ impl BrowserBackend for CdpBrowserBackend {
             .get(format!("{base}/json/close/{target_id}"))
             .send()
             .await
-            .map_err(|e| format!("关闭标签页 {target_id} 失败：{e}"))?;
+            .map_err(|e| {
+                format!(
+                    "关闭标签页 {target_id} 失败：{}",
+                    mio_llm::format_reqwest_error(&e)
+                )
+            })?;
         if !resp.status().is_success() {
             return Err(format!("关闭标签页 {target_id} 失败：HTTP {}", resp.status()));
         }

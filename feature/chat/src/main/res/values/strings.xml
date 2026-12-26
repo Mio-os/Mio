@@ -84,9 +84,10 @@
     <string name="chat_config_section_params">参数</string>
     <string name="chat_config_dialog_done">完成</string>
     <string name="chat_config_dialog_cancel">取消</string>
-    <!-- 绑定 tile 值 = 注入模式优先（B5；路线唯一权威 → st-boundary.md §1 第 5 条） -->
-    <string name="chat_config_binding_preset_bound">预设 · 助手绑定</string>
-    <string name="chat_config_binding_builtin">预设 · 默认预设</string>
+    <!-- 绑定行值：严格反映真实绑定，零暗箱默认预设兜底 -->
+    <string name="chat_config_binding_none">未绑定</string>
+    <string name="chat_config_binding_preset_set">已绑定预设</string>
+    <string name="chat_config_binding_bound">已绑定</string>
     <string name="chat_config_tools_count">%1$d 个工具</string>
     <string name="chat_config_tools_none">未启用工具</string>
 

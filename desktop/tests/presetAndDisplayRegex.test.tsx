@@ -13,6 +13,9 @@ import { GlobalConfigSection } from "@/features/settings/GlobalConfigSection";
 import {
   applyDisplayRegex,
   computeReorderedRegexScripts,
+  DISPLAY_REGEX_SLOW_THRESHOLD_MS,
+  isDisplayRegexQuarantined,
+  resetDisplayRegexQuarantine,
   selectActiveDisplayRegexScripts,
   transformDisplayMessageParts,
   UNGROUPED_REGEX_GROUP_ID,
@@ -599,5 +602,60 @@ describe("BUG-0034 Chat 渲染端集成：仅换肤展示，绝不篡改原始�
     const input = "a".repeat(1000);
     const out = applyDisplayRegex(input, [bomb], "AI_OUTPUT", 0);
     expect(out).toBe(input);
+  });
+
+  it("quarantineVersion 单调递增：熔断后 reset 或换规则熔断绝不命中旧 WeakMap 脏缓存", () => {
+    resetDisplayRegexQuarantine();
+    const slowA = makeScript({
+      id: "rx-slow-a",
+      findRegex: "/FOO/g",
+      replaceString: "BAR",
+      placement: ["AI_OUTPUT"],
+      sortOrder: 0,
+    });
+    const slowB = makeScript({
+      id: "rx-slow-b",
+      findRegex: "/BAZ/g",
+      replaceString: "QUX",
+      placement: ["AI_OUTPUT"],
+      sortOrder: 1,
+    });
+    const scripts = [slowA, slowB];
+    const part = { type: "text" as const, content: "FOO BAZ" };
+    const parts = [part];
+
+    let fakeNow = 0;
+    const nowSpy = vi.spyOn(performance, "now");
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      // 第 1 次：slowA 超过慢阈值被熔断（size=1, version=1），slowB 正常执行 -> "FOO QUX"
+      nowSpy
+        .mockImplementationOnce(() => { fakeNow = 0; return fakeNow; })
+        .mockImplementationOnce(() => { fakeNow = DISPLAY_REGEX_SLOW_THRESHOLD_MS + 10; return fakeNow; })
+        .mockImplementationOnce(() => { fakeNow = 100; return fakeNow; })
+        .mockImplementationOnce(() => { fakeNow = 101; return fakeNow; });
+
+      const first = transformDisplayMessageParts("Assistant", parts, 0, scripts);
+      expect(isDisplayRegexQuarantined(slowA)).toBe(true);
+      expect(first[0]).toMatchObject({ type: "text", content: "FOO QUX" });
+
+      // 复位熔断后，改为熔断 slowB（此时 quarantinedScripts.size 仍为 1，但集合内容已变化）
+      resetDisplayRegexQuarantine();
+      nowSpy
+        .mockImplementationOnce(() => { fakeNow = 200; return fakeNow; })
+        .mockImplementationOnce(() => { fakeNow = 200 + DISPLAY_REGEX_SLOW_THRESHOLD_MS + 10; return fakeNow; });
+      applyDisplayRegex("BAZ", [slowB], "AI_OUTPUT", 0);
+      expect(isDisplayRegexQuarantined(slowA)).toBe(false);
+      expect(isDisplayRegexQuarantined(slowB)).toBe(true);
+
+      // 使用同一 part 与 scripts 引用再次变换：必须穿透缓存重新求值，得到 "BAR BAZ" 而非脏缓存 "FOO QUX"
+      nowSpy.mockImplementation(() => 300);
+      const second = transformDisplayMessageParts("Assistant", parts, 0, scripts);
+      expect(second[0]).toMatchObject({ type: "text", content: "BAR BAZ" });
+    } finally {
+      nowSpy.mockRestore();
+      warnSpy.mockRestore();
+      resetDisplayRegexQuarantine();
+    }
   });
 });

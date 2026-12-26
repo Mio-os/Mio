@@ -34,7 +34,9 @@ pub use retry::{
 };
 pub use sse::{assemble_sse_events, SseEvent, SseFrame, SseLineAssembler};
 pub use ssrf::{validate_outbound_url_async, validate_outbound_url_sync};
-pub use traced_http::{TracedHttpClient, TracedRequestBuilder, TracedResponse};
+pub use traced_http::{
+    format_reqwest_error, TracedHttpClient, TracedHttpError, TracedRequestBuilder, TracedResponse,
+};
 pub use types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, LlmError, NativeBlock, PromptImage,
     PromptMessage, PromptVideo, ReportedTokens, ServerStateResume, TokenUsage, ToolCall,

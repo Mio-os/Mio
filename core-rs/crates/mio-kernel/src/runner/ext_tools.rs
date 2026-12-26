@@ -123,13 +123,7 @@ impl DbChatPorts {
                     &parts[start..],
                     &self.emitted_artifact_refs,
                 );
-                let mut next_watermark = start;
-                while next_watermark < parts.len() {
-                    match &parts[next_watermark] {
-                        mio_model::ChatMessagePart::Tool { running: true, .. } => break,
-                        _ => next_watermark += 1,
-                    }
-                }
+                let next_watermark = super::target::next_artifact_scan_watermark(parts, start);
                 self.scanned_parts_watermark
                     .store(next_watermark, std::sync::atomic::Ordering::Release);
                 res

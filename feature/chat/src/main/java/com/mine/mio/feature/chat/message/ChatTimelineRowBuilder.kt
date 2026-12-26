@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.message
 
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownRenderSegment
-import com.mine.mio.core.contentui.render.SettledProseChunkSize
 import com.mine.mio.core.contentui.render.batchSettledMarkdownBlocks
 import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.contentui.render.stableSegmentKey
@@ -52,23 +51,18 @@ private fun buildSlicesForBatch(
     for (item in batch.items) {
         val block = (item as? AssistantBodyItem.Content)?.block ?: continue
         val textPart = block.part as? ChatMessagePart.Text ?: continue
-        val artifact = resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, entry.isMessageActive) ?: continue
+        val artifact = resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false) ?: continue
         val blocks = artifact.stableBlocks
-        if (!entry.isMessageActive) {
-            if (blocks.size > FlatSliceMinBlocks) {
+        if (blocks.size > FlatSliceMinBlocks) {
+            shouldSplit = true
+            break
+        }
+        if (blocks.size > FlatSliceMinSegments) {
+            val segs = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
+            if (segs.size > FlatSliceMinSegments) {
                 shouldSplit = true
                 break
             }
-            if (blocks.size > FlatSliceMinSegments) {
-                val segs = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
-                if (segs.size > FlatSliceMinSegments) {
-                    shouldSplit = true
-                    break
-                }
-            }
-        } else if (blocks.size > StreamingSliceMinBlocks && artifact.frozenBlockCount >= SettledProseChunkSize) {
-            shouldSplit = true
-            break
         }
     }
 
@@ -96,7 +90,7 @@ private fun buildSlicesForBatch(
         val block = (item as? AssistantBodyItem.Content)?.block
         val textPart = block?.part as? ChatMessagePart.Text
         val artifact = if (block != null && textPart != null) {
-            resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, entry.isMessageActive)
+            resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
         } else {
             null
         }
@@ -106,49 +100,19 @@ private fun buildSlicesForBatch(
         }
         flushAux()
         val blocks = artifact.stableBlocks
-        if (!entry.isMessageActive) {
-            val segments = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
-            for (seg in segments) {
-                val segType = when (seg) {
-                    is MarkdownRenderSegment.ProseRun -> "assistant_slice_prose"
-                    is MarkdownRenderSegment.Single -> "assistant_slice_block"
-                }
-                out.add(
-                    PreparedSlice(
-                        suffixKey = "p${block.partIndex}:${seg.stableSegmentKey()}",
-                        slice = AssistantBubbleSlice.MarkdownSegment(block.partIndex, artifact, seg),
-                        contentType = segType,
-                    ),
-                )
+        val segments = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
+        for (seg in segments) {
+            val segType = when (seg) {
+                is MarkdownRenderSegment.ProseRun -> "assistant_slice_prose"
+                is MarkdownRenderSegment.Single -> "assistant_slice_block"
             }
-        } else {
-            val frozenCount = artifact.frozenBlockCount.coerceIn(0, blocks.size)
-            if (frozenCount > 0) {
-                val frozenSegments = batchSettledMarkdownBlocks(blocks.subList(0, frozenCount), config.htmlEnabled)
-                for (seg in frozenSegments) {
-                    val segType = when (seg) {
-                        is MarkdownRenderSegment.ProseRun -> "assistant_slice_prose"
-                        is MarkdownRenderSegment.Single -> "assistant_slice_block"
-                    }
-                    out.add(
-                        PreparedSlice(
-                            suffixKey = "p${block.partIndex}:${seg.stableSegmentKey()}",
-                            slice = AssistantBubbleSlice.MarkdownSegment(block.partIndex, artifact, seg),
-                            contentType = segType,
-                        ),
-                    )
-                }
-            }
-            if (frozenCount < blocks.size) {
-                val tailBlocks = blocks.subList(frozenCount, blocks.size).toList()
-                out.add(
-                    PreparedSlice(
-                        suffixKey = "p${block.partIndex}:tail:$frozenCount",
-                        slice = AssistantBubbleSlice.MarkdownBlocks(block.partIndex, artifact, frozenCount, tailBlocks),
-                        contentType = "assistant_slice_tail",
-                    ),
-                )
-            }
+            out.add(
+                PreparedSlice(
+                    suffixKey = "p${block.partIndex}:${seg.stableSegmentKey()}",
+                    slice = AssistantBubbleSlice.MarkdownSegment(block.partIndex, artifact, seg),
+                    contentType = segType,
+                ),
+            )
         }
     }
     flushAux(batch.replyImage)
@@ -239,7 +203,8 @@ private fun buildStreamingPeeledSlices(
                 startIndex = peelCount,
                 blocks = blocks.subList(peelCount, blocks.size).toList(),
             ),
-            contentType = "assistant_slice_tail",
+            // 保持与 WholeBatch 一致的 contentType，避免第 16→17 块首次触发剥离时 baseKey 槽位因 contentType 变更被销毁重建。
+            contentType = "assistant_bubble_rich",
             useBaseKey = true,
         ),
     )

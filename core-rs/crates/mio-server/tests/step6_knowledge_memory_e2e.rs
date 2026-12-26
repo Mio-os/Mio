@@ -221,7 +221,7 @@ async fn end_to_end_rag_memory_macros_and_jsonl_prompt_snapshot() {
                 .uri("/api/v1/config")
                 .header(AUTHORIZATION, "Bearer tok-s6")
                 .header(CONTENT_TYPE, "application/json")
-                .body(Body::from(r#"{"localTools":["search_knowledge"]}"#))
+                .body(Body::from(r#"{"presetId":"preset-s6","localTools":["search_knowledge"]}"#))
                 .unwrap(),
         )
         .await

@@ -27,45 +27,46 @@ pub(super) struct ContextProbeInput<'a> {
 
 /// 发射左侧各上下文数据源汇聚至中央 `prompt` 总线的端口脉冲。
 pub(super) fn emit_context_source_probes(flow: &FlowTelemetryHub, input: &ContextProbeInput<'_>) {
-    // 1. 预设与角色卡（storage:preset -> prompt:bus.preset）
-    let mut preset_bytes: i64 = (input.card.name.len()
-        + input.card.description.len()
-        + input.card.personality.len()
-        + input.card.scenario.len()
-        + input.card.first_mes.len()
-        + input.card.mes_example.len()) as i64;
-    let mut preset_entries: i64 = 0;
-    let mut preset_name = "默认预设";
+    // 1. 预设与角色卡（仅显式绑定预设时发射 storage:preset -> prompt:bus.preset，未绑定不伪造默认预设）
     if let Some(p) = input.preset {
-        if !p.name.trim().is_empty() {
-            preset_name = p.name.trim();
-        }
+        let mut preset_bytes: i64 = (input.card.name.len()
+            + input.card.description.len()
+            + input.card.personality.len()
+            + input.card.scenario.len()
+            + input.card.first_mes.len()
+            + input.card.mes_example.len()) as i64;
+        let mut preset_entries: i64 = 0;
+        let preset_name = if p.name.trim().is_empty() {
+            p.id.as_str()
+        } else {
+            p.name.trim()
+        };
         for entry in &p.entries {
             if entry.mounted && entry.enabled && !entry.marker {
                 preset_entries += 1;
                 preset_bytes += entry.content.len() as i64;
             }
         }
-    }
-    if preset_bytes > 0 || preset_entries > 0 {
-        flow.emit_meta(
-            flow_modules::STORAGE,
-            flow_modules::PROMPT,
-            format!("挂载预设 · {preset_name}"),
-            flow_phase::OK,
-            FlowMeta {
-                session_id: Some(input.session_id),
-                parent_session_id: input.parent_session_id,
-                run_id: Some(input.run_id),
-                from_port: Some(flow_ports::STORAGE_PRESET),
-                to_port: Some(flow_ports::BUS_PRESET),
-                sub_target: Some("context.preset"),
-                bytes: Some(preset_bytes),
-                count: Some(preset_entries.max(1)),
-                duration_ms: Some(0),
-                detail: Some(preset_name),
-            },
-        );
+        if preset_bytes > 0 || preset_entries > 0 {
+            flow.emit_meta(
+                flow_modules::STORAGE,
+                flow_modules::PROMPT,
+                format!("挂载预设 · {preset_name}"),
+                flow_phase::OK,
+                FlowMeta {
+                    session_id: Some(input.session_id),
+                    parent_session_id: input.parent_session_id,
+                    run_id: Some(input.run_id),
+                    from_port: Some(flow_ports::STORAGE_PRESET),
+                    to_port: Some(flow_ports::BUS_PRESET),
+                    sub_target: Some("context.preset"),
+                    bytes: Some(preset_bytes),
+                    count: Some(preset_entries.max(1)),
+                    duration_ms: Some(0),
+                    detail: Some(preset_name),
+                },
+            );
+        }
     }
 
     // 2. 会话历史链（storage:history -> prompt:bus.history）

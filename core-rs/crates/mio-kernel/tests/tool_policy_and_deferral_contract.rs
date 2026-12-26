@@ -309,12 +309,13 @@ async fn batch1_auto_deferral_exposes_small_sets_directly_and_defers_large_sets_
     .await;
 
     let kernel = AgentKernel::with_data_dir(MioDb::open_in_memory().unwrap(), dir.clone());
+    mio_kernel::bootstrap::seed_builtin_defaults(kernel.db());
     seed_model(&kernel, &base_url);
 
     // 1. 正例边界：<= 15 个已授权工具（skill 2 + memory 4 + todo 2 = 8 <= 15）-> 全部直接暴露，零延迟
     let small_chat: NewChatDto = serde_json::from_value(json!({
         "modelId": "m-pol",
-        "workspace": { "localTools": ["skill", "memory", "todo"] }
+        "workspace": { "localTools": ["skill", "memory", "todo"], "presetId": mio_model::BUILTIN_PRESET_ID }
     }))
     .unwrap();
     let (sid_small, _) = kernel
@@ -329,7 +330,7 @@ async fn batch1_auto_deferral_exposes_small_sets_directly_and_defers_large_sets_
     //    调用 skill://builtin/memory 后，Step 2 严格尾追 memory_*，保护前 9 件 KV 前缀顺序不变！
     let large_chat: NewChatDto = serde_json::from_value(json!({
         "modelId": "m-pol",
-        "workspace": { "localTools": ["skill", "workenv", "memory", "appconfig"] }
+        "workspace": { "localTools": ["skill", "workenv", "memory", "appconfig"], "presetId": mio_model::BUILTIN_PRESET_ID }
     }))
     .unwrap();
     let (sid_large, _) = kernel

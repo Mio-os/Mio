@@ -407,13 +407,13 @@ impl AgentPorts for DbChatPorts {
             })
             .await
             .map_err(|e| AgentLoopError::Failed(format!("插话前分段落库失败：{e}")))?;
-        // 仅在落库成功后才清空当前分段缓冲，杜绝落库失败/取消时丢失插话前半段内容
+        // 仅在落库成功后才清空当前分段缓冲并同锁归零成品扫描水位，杜绝落库失败丢内容或并发扫到旧水位
         {
             let mut guard = self.applier.lock().expect("applier lock poisoned");
             let _ = guard.take_segment_parts();
+            self.scanned_parts_watermark
+                .store(0, std::sync::atomic::Ordering::Release);
         }
-        self.scanned_parts_watermark
-            .store(0, std::sync::atomic::Ordering::Release);
         if let Ok(mut rid_guard) = self.current_reply_id.lock() {
             *rid_guard = next_reply_id.clone();
         }
@@ -630,19 +630,18 @@ impl AgentPorts for DbChatPorts {
 
 fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPreset>) -> bool {
     const NEEDLE: &str = "{{knowledge_retrieval}}";
+    let Some(p) = preset else {
+        return false;
+    };
     if card.description.contains(NEEDLE)
         || card.personality.contains(NEEDLE)
         || card.scenario.contains(NEEDLE)
     {
         return true;
     }
-    if let Some(p) = preset {
-        return p
-            .entries
-            .iter()
-            .any(|e| e.mounted && e.enabled && !e.marker && e.content.contains(NEEDLE));
-    }
-    false
+    p.entries
+        .iter()
+        .any(|e| e.mounted && e.enabled && !e.marker && e.content.contains(NEEDLE))
 }
 
 fn compose_prefix_revision(context_view_rev: u64, tool_reveal_rev: u64) -> u64 {

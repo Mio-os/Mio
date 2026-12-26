@@ -306,6 +306,7 @@ private class NinePatchShadowNode(
         var maxExtent = 0f
         for (layer in layers) {
             val extent = layer.radius.toPx() * BlurPadMultiplier +
+                BlurPadExtraPx +
                 abs(layer.spread.toPx()) +
                 max(abs(layer.offsetX.toPx()), abs(layer.offsetY.toPx())) +
                 SeamExtraMarginPx

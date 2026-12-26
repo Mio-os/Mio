@@ -425,10 +425,13 @@ pub async fn stream_tts_pcm_protocol(
         }
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
+    let resp = req.send().await.map_err(|e| {
+        format!(
+            "{}：语音连接失败或响应提前断开（{}）",
+            protocol.label(),
+            crate::traced_http::format_reqwest_error(&e)
+        )
+    })?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = read_capped_error_body(resp).await;
@@ -467,13 +470,18 @@ async fn pump_raw_pcm_stream<S, B, E>(
 where
     S: futures_util::Stream<Item = Result<B, E>> + Unpin,
     B: AsRef<[u8]>,
-    E: std::fmt::Display,
+    E: std::error::Error + 'static,
 {
     let mut carry_byte: Option<u8> = None;
     let mut any = false;
     let mut total_bytes: usize = 0;
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| format!("OpenAI 兼容流式音频中断：{e}"))?;
+        let chunk = item.map_err(|e| {
+            format!(
+                "OpenAI 兼容流式音频中断：{}",
+                crate::traced_http::format_std_error(&e)
+            )
+        })?;
         let slice = chunk.as_ref();
         if slice.is_empty() {
             continue;
@@ -595,7 +603,12 @@ async fn read_reqwest_response_bounded(
     while let Some(chunk) = resp
         .chunk()
         .await
-        .map_err(|e| format!("{label}：读取音频流失败（{e}）"))?
+        .map_err(|e| {
+            format!(
+                "{label}：读取音频流失败（{}）",
+                crate::traced_http::format_reqwest_error(&e)
+            )
+        })?
     {
         if out.len().saturating_add(chunk.len()) > max_bytes {
             return Err(limit_msg());
@@ -714,7 +727,7 @@ mod tests {
     #[tokio::test]
     async fn raw_pcm_stream_aligns_odd_chunk_boundaries_and_rejects_dangling_byte() {
         let mut stream = futures_util::stream::iter(vec![
-            Ok::<Vec<u8>, &str>(vec![1, 2, 3]),
+            Ok::<Vec<u8>, std::io::Error>(vec![1, 2, 3]),
             Ok(vec![4, 5, 6]),
         ]);
         let (tx, mut rx) = mpsc::channel(8);
@@ -728,7 +741,8 @@ mod tests {
         }
         assert_eq!(chunks, vec![vec![1, 2], vec![3, 4, 5, 6]]);
 
-        let mut odd_stream = futures_util::stream::iter(vec![Ok::<Vec<u8>, &str>(vec![1, 2, 3])]);
+        let mut odd_stream =
+            futures_util::stream::iter(vec![Ok::<Vec<u8>, std::io::Error>(vec![1, 2, 3])]);
         let (tx2, _rx2) = mpsc::channel(8);
         let err = pump_raw_pcm_stream(&mut odd_stream, &tx2)
             .await

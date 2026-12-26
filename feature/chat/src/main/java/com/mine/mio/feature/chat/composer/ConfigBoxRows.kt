@@ -85,11 +85,33 @@ internal fun ConfigBoxIcon(icon: ImageVector, modifier: Modifier = Modifier) {
 internal fun thinkingValue(thinking: ThinkingConfig): String =
     thinking.selectedLabel().ifEmpty { stringResource(R.string.chat_config_thinking_off) }
 
-// 绑定行值：显绑定来源短值（空绑定 = 内置默认预设）。
+// 绑定行值：仅展示真实生效的显式绑定，零默认预设兜底伪装。
 @Composable
-internal fun bindingModeValue(config: SessionConfig?): String {
-    return if (config?.presetId?.isNotBlank() == true) stringResource(R.string.chat_config_binding_preset_bound)
-    else stringResource(R.string.chat_config_binding_builtin)
+internal fun bindingModeValue(
+    config: SessionConfig?,
+    assistantName: String? = null,
+    presetName: String? = null,
+): String {
+    val cleanAssistant = assistantName?.trim().orEmpty()
+    val cleanPreset = presetName?.trim().orEmpty()
+    val hasPresetId = config?.presetId?.isNotBlank() == true
+    val parts = buildList {
+        if (cleanAssistant.isNotEmpty()) add(cleanAssistant)
+        if (cleanPreset.isNotEmpty()) add(cleanPreset)
+        else if (hasPresetId) add(stringResource(R.string.chat_config_binding_preset_set))
+    }
+    if (parts.isNotEmpty()) return parts.joinToString(" · ")
+    val hasOtherBinding = config != null && (
+        config.regexGroupIds.isNotEmpty() ||
+            config.knowledgeBaseId.isNotBlank() ||
+            config.workenvId.isNotBlank() ||
+            config.imageModelId.isNotBlank() ||
+            config.advancedImageProfileId.isNotBlank() ||
+            config.videoProfileId.isNotBlank() ||
+            config.compressModelId.isNotBlank()
+        )
+    return if (hasOtherBinding) stringResource(R.string.chat_config_binding_bound)
+    else stringResource(R.string.chat_config_binding_none)
 }
 
 // 工具行值：常驻本地工具组数（勾选才进上下文），MCP 不计数（原 ConfigTiles 同口径）。

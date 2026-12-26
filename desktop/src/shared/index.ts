@@ -91,6 +91,9 @@ export {
 export { copyTextToClipboard } from "./utils/clipboard";
 export {
   UNGROUPED_REGEX_GROUP_ID,
+  DISPLAY_REGEX_SLOW_THRESHOLD_MS,
+  isDisplayRegexQuarantined,
+  resetDisplayRegexQuarantine,
   sortDisplayRegexScripts,
   selectActiveDisplayRegexScripts,
   parseDisplayRegex,

@@ -4,7 +4,7 @@ use crate::effective_config::EffectiveSessionConfig;
 use mio_db::MioDb;
 use mio_model::{
     ChatMessage, ChatMessagePart, ChatRole, ModelInfo, ModelType, Provider, SandboxMode,
-    TavernPreset, BUILTIN_PRESET_ID,
+    TavernPreset,
 };
 use mio_prompt::PipelineCard;
 use std::path::Path;
@@ -103,10 +103,9 @@ pub(super) async fn resolve_turn_target(
             PipelineCard::default()
         };
 
-        let preset_id = effective_config
+        let preset = effective_config
             .str_field("presetId")
-            .unwrap_or_else(|| BUILTIN_PRESET_ID.to_string());
-        let preset = d.get_preset(&preset_id).ok().flatten();
+            .and_then(|pid| d.get_preset(&pid).ok().flatten());
         let workspace_id = effective_config.workspace_id();
         let workenv_id = effective_config.workenv_id();
         let knowledge_base_id = effective_config.knowledge_base_id();
@@ -333,6 +332,23 @@ pub(super) fn extract_unseen_output_artifacts(
         .cloned()
         .collect();
     serde_json::Value::Array(fresh)
+}
+
+/// 计算下一次 `extract_output_artifacts` 可安全跳过的稳定前缀水位线。
+/// 与 `extract_output_artifacts` 共处同一文件以保持单一真相源耦合：
+/// - `extract_output_artifacts` 仅从 `Image`、`Deliverable` 与 `Tool` 中提取成品；
+/// - `Tool { running: true, .. }` 仍在执行，内容尚未定稿，必须停在其下标之前等待终态；
+/// - 其余块（`Text`、`Thinking` 等）当前不参与成品提取，可安全越过；若未来扩展
+///   `extract_output_artifacts` 读取流式原地追加的文本块，必须同步在此处对末尾活跃块停止推进水位。
+pub(super) fn next_artifact_scan_watermark(parts: &[ChatMessagePart], start: usize) -> usize {
+    let mut next = start.min(parts.len());
+    while next < parts.len() {
+        match &parts[next] {
+            ChatMessagePart::Tool { running: true, .. } => break,
+            _ => next += 1,
+        }
+    }
+    next
 }
 
 /// L2 批量观察遮蔽（KV-Cache 友好）：平时严格 Append-Only 绝不改历史；
@@ -783,7 +799,20 @@ mod tests {
 
         let base = resolve_turn_target(&db, "s-wake", None).await.unwrap();
         assert_eq!(base.model.id, "m-session");
+        assert!(
+            base.preset.is_none(),
+            "未绑定 presetId 时不得暗中回落内置默认预设"
+        );
         assert_eq!(base.local_tools, vec!["base_tool".to_string()]);
+
+        // 即使库中存在 builtin_default，会话未绑定 presetId 时依然必须返回 None
+        db.upsert_preset(&mio_prompt::create_default_builtin_preset())
+            .unwrap();
+        let base_with_builtin_in_db = resolve_turn_target(&db, "s-wake", None).await.unwrap();
+        assert!(
+            base_with_builtin_in_db.preset.is_none(),
+            "存在内置预设资产也不得自动绑定给未配置预设的会话"
+        );
 
         let ov = json!({
             "chatModelId": "m-auto",
@@ -929,5 +958,46 @@ mod tests {
         // 第二次调用同一 parts 切片必须去重返回空数组
         let second = extract_unseen_output_artifacts(&parts, &emitted);
         assert!(second.as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn next_artifact_scan_watermark_stops_before_running_tool_and_advances_after_completion() {
+        let mut parts = vec![
+            ChatMessagePart::Text {
+                content: "generating...".into(),
+            },
+            ChatMessagePart::Tool {
+                name: "generate_image".into(),
+                content: String::new(),
+                arguments: "{}".into(),
+                running: true,
+                tool_call_id: Some("c1".into()),
+                thought_signature: None,
+                status: Some(mio_model::ToolCallStatus::Running),
+                job_id: None,
+            },
+            ChatMessagePart::Image {
+                url: "mio-image://v1/media_0123456789abcdef.png".into(),
+            },
+        ];
+        // 运行中工具下标为 1：水位必须停在 1，不得跳过仍在执行的工具
+        let wm1 = next_artifact_scan_watermark(&parts, 0);
+        assert_eq!(wm1, 1);
+
+        // 工具完成后水位推进至全部长度，并成功扫出工具产出的新成品
+        if let ChatMessagePart::Tool {
+            ref mut running,
+            ref mut content,
+            ..
+        } = parts[1]
+        {
+            *running = false;
+            *content = r#"{"results":["media_abcdef0123456789.png"]}"#.into();
+        }
+        let emitted = std::sync::Mutex::new(std::collections::HashSet::new());
+        let extracted = extract_unseen_output_artifacts(&parts[wm1..], &emitted);
+        assert_eq!(extracted.as_array().unwrap().len(), 2);
+        let wm2 = next_artifact_scan_watermark(&parts, wm1);
+        assert_eq!(wm2, parts.len());
     }
 }

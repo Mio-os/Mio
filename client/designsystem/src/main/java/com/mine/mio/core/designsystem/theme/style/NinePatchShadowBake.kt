@@ -29,7 +29,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 // 尺寸无关 9-patch 高斯阴影烘焙与缓存引擎：
-// 按「内外类型 × 模糊半径 × 四角圆角」烘焙极小白色 Alpha 9-patch 纹理（~100KB），
+// 按「内外类型 × 模糊半径 × 四角圆角」烘焙白色 Alpha ARGB_8888 9-patch 纹理（单张上限 512×512 = 1MB，
+// 全局 LRU 同时受条目数上限 48 与总字节预算 8MB 约束），
 // 绘制期按目标尺寸拆 9 块 GPU blit 并以 ColorFilter.tint 着色（明影/暗影共用同一纹理），
 // 流式气泡从 100px 涨到 10000px 全程零重新烘焙、零纹理上传。
 
@@ -57,10 +58,15 @@ internal data class BakedNinePatchShadow(
     val bottomInnerScaled: Int,
     val bmpW: Int,
     val bmpH: Int,
-)
+) {
+    val byteCount: Long get() = bmpW.toLong() * bmpH.toLong() * BytesPerArgb8888Pixel
+}
 
+private const val BytesPerArgb8888Pixel = 4L
 internal const val MaxCachedNinePatchShadows = 48
-internal const val BlurPadMultiplier = 1.55f
+internal const val MaxCachedNinePatchShadowBytes = 8L * 1024L * 1024L
+// Android Skia BlurMaskFilter(r, NORMAL) 的 3σ 支撑半径为 3*(r/√3 + 0.5) ≈ 1.732r + 1.5，取 1.75f + 2px 避免外缘光晕裁切。
+internal const val BlurPadMultiplier = 1.75f
 internal const val BlurPadExtraPx = 2f
 private const val BlurDownscaleThresholdPx = 12f
 private const val HalfBakeScale = 0.5f
@@ -73,11 +79,8 @@ private const val MinBlurRadiusPx = 0.25f
 internal object NinePatchShadowCache {
     private val lock = Any()
     private val bakeCounter = AtomicInteger(0)
-    private val lru = object : LinkedHashMap<ShadowPatchKey, BakedNinePatchShadow>(32, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<ShadowPatchKey, BakedNinePatchShadow>?,
-        ): Boolean = size > MaxCachedNinePatchShadows
-    }
+    private var totalCachedBytes: Long = 0L
+    private val lru = LinkedHashMap<ShadowPatchKey, BakedNinePatchShadow>(32, 0.75f, true)
 
     fun getOrBake(
         kind: ShadowPatchKind,
@@ -107,7 +110,18 @@ internal object NinePatchShadowCache {
         synchronized(lock) {
             lru[key]?.let { return it }
             lru[key] = baked
+            totalCachedBytes += baked.byteCount
             bakeCounter.incrementAndGet()
+            val iter = lru.entries.iterator()
+            while (
+                lru.size > 1 &&
+                iter.hasNext() &&
+                (lru.size > MaxCachedNinePatchShadows || totalCachedBytes > MaxCachedNinePatchShadowBytes)
+            ) {
+                val eldest = iter.next()
+                totalCachedBytes -= eldest.value.byteCount
+                iter.remove()
+            }
             return baked
         }
     }
@@ -115,11 +129,14 @@ internal object NinePatchShadowCache {
     fun clearForTest() {
         synchronized(lock) {
             lru.clear()
+            totalCachedBytes = 0L
             bakeCounter.set(0)
         }
     }
 
     fun sizeForTest(): Int = synchronized(lock) { lru.size }
+
+    fun cachedBytesForTest(): Long = synchronized(lock) { totalCachedBytes }
 
     fun bakeCountForTest(): Int = bakeCounter.get()
 }
@@ -127,6 +144,8 @@ internal object NinePatchShadowCache {
 internal fun clearNinePatchShadowCacheForTest() = NinePatchShadowCache.clearForTest()
 
 internal fun ninePatchShadowCacheSizeForTest(): Int = NinePatchShadowCache.sizeForTest()
+
+internal fun ninePatchShadowCachedBytesForTest(): Long = NinePatchShadowCache.cachedBytesForTest()
 
 internal fun ninePatchShadowBakeCountForTest(): Int = NinePatchShadowCache.bakeCountForTest()
 

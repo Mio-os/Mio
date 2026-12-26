@@ -1,7 +1,13 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -18,6 +24,12 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Vertices
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -28,6 +40,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +51,9 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NinePatchShadowTest {
+
+    @get:Rule
+    val compose = createComposeRule()
 
     @Before
     fun setUp() {
@@ -58,10 +74,10 @@ class NinePatchShadowTest {
     }
 
     @Test
-    fun outerAndInnerBakedBitmapsProduceExpectedGaussianAlphaProfiles() {
+    fun outerAndInnerBakedBitmapsProduceExpectedGaussianAlphaProfilesWithoutHaloClipping() {
         val outer = bakeNinePatchShadow(
             kind = ShadowPatchKind.Outer,
-            radiusPx = 24f,
+            radiusPx = 40f,
             tlPx = 36f,
             trPx = 36f,
             brPx = 36f,
@@ -69,8 +85,10 @@ class NinePatchShadowTest {
         )
         val outerBmp = outer.image.asAndroidBitmap()
         val outerCornerAlpha = (outerBmp.getPixel(0, 0) ushr 24) and 0xFF
+        val outerTopEdgeAlpha = (outerBmp.getPixel(outer.bmpW / 2, 0) ushr 24) and 0xFF
         val outerCenterAlpha = (outerBmp.getPixel(outer.bmpW / 2, outer.bmpH / 2) ushr 24) and 0xFF
-        assertTrue("Outer shadow far corner must be nearly transparent, got $outerCornerAlpha", outerCornerAlpha <= 5)
+        assertTrue("Outer shadow far corner must be transparent, got $outerCornerAlpha", outerCornerAlpha <= 2)
+        assertTrue("Outer shadow top edge must not clip 3-sigma halo, got $outerTopEdgeAlpha", outerTopEdgeAlpha <= 2)
         assertTrue("Outer shadow center must be nearly opaque, got $outerCenterAlpha", outerCenterAlpha >= 245)
 
         val inner = bakeNinePatchShadow(
@@ -89,39 +107,118 @@ class NinePatchShadowTest {
     }
 
     @Test
-    fun growingStreamingBubbleAcross100HeightsBakesSingleTextureSharedByLightAndDarkLayers() {
-        val density = Density(3f)
+    fun growingStreamingBubbleNodeAcrossHeightsBakesSingleTextureSharedByLightAndDarkLayers() {
         val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 11.dp)
-        val lightFilter = ColorFilter.tint(Color.White.copy(alpha = 0.7f))
-        val darkFilter = ColorFilter.tint(Color.Black.copy(alpha = 0.25f))
-        val radii = FloatArray(4)
+        val dualLayers = listOf(
+            SurfaceShadowLayer(offsetX = (-7).dp, offsetY = (-7).dp, radius = 15.dp, color = Color.White.copy(alpha = 0.7f)),
+            SurfaceShadowLayer(offsetX = 7.dp, offsetY = 7.dp, radius = 15.dp, color = Color.Black.copy(alpha = 0.25f)),
+        )
+        var bubbleHeight by mutableStateOf(80.dp)
 
-        val canvas = RecordingImageCanvas()
-        val scope = CanvasDrawScope()
-
-        // Simulate 100 streaming frames where bubble height grows from 160px to 4120px
-        for (step in 0 until 100) {
-            val heightPx = 160f + step * 40f
-            val size = Size(900f, heightPx)
-            resolveClampedCornerRadii(shape, size, LayoutDirection.Ltr, density, radii)
-            val radiusPx = with(density) { 15.dp.toPx() }
-            scope.draw(density, LayoutDirection.Ltr, canvas, size) {
-                // Light shadow (-7dp, -7dp) and dark shadow (+7dp, +7dp) share ONE cached texture!
-                val bakedLight = bakeOrCacheViaDraw(ShadowPatchKind.Outer, radiusPx, radii)
-                drawNinePatchShadow(bakedLight, -21f, -21f, size.width, size.height, lightFilter, skipCenter = false)
-                val bakedDark = bakeOrCacheViaDraw(ShadowPatchKind.Outer, radiusPx, radii)
-                drawNinePatchShadow(bakedDark, 21f, 21f, size.width, size.height, darkFilter, skipCenter = false)
-            }
+        compose.setContent {
+            Box(
+                modifier = Modifier
+                    .testTag("streaming-bubble")
+                    .size(width = 300.dp, height = bubbleHeight)
+                    .ninePatchOuterShadows(
+                        layers = dualLayers,
+                        shape = shape,
+                        openTop = false,
+                        openBottom = false,
+                        seamClipExtend = 64.dp,
+                    ),
+            )
         }
-
+        compose.waitForIdle()
+        compose.onNodeWithTag("streaming-bubble").assertIsDisplayed()
+        compose.onRoot().captureToImage()
         assertEquals(
-            "Growing a bubble across 100 heights with both light and dark shadows must bake exactly ONE 9-patch texture",
+            "Light and dark outer shadow layers with identical geometry must share ONE baked texture",
+            1,
+            ninePatchShadowBakeCountForTest(),
+        )
+
+        // Grow bubble height repeatedly through real NinePatchShadowNode.draw() passes
+        for (h in listOf(160.dp, 320.dp, 640.dp, 1200.dp)) {
+            compose.runOnIdle { bubbleHeight = h }
+            compose.waitForIdle()
+            compose.onRoot().captureToImage()
+        }
+        assertEquals(
+            "Growing bubble height through real Compose layout/draw must not rebake texture",
             1,
             ninePatchShadowBakeCountForTest(),
         )
         assertEquals(1, ninePatchShadowCacheSizeForTest())
-        assertTrue("Draws must emit valid positive image rect blits", canvas.drawImageRectCalls > 0)
-        assertTrue("All blits must have positive src and dst sizes", canvas.allPositiveSizes)
+    }
+
+    @Test
+    fun ninePatchShadowNodeDrawsOpenSeamsInnerSpreadAndUpdatesParamsCleanly() {
+        var openTop by mutableStateOf(true)
+        var openBottom by mutableStateOf(false)
+        var outerLayers by mutableStateOf(
+            listOf(
+                SurfaceShadowLayer(offsetX = 0.dp, offsetY = 4.dp, radius = 12.dp, spread = 2.dp, color = Color.Black.copy(alpha = 0.2f)),
+            ),
+        )
+        var innerLayers by mutableStateOf(
+            listOf(
+                SurfaceShadowLayer(offsetX = 2.dp, offsetY = 2.dp, radius = 8.dp, spread = 1.dp, color = Color.Black.copy(alpha = 0.18f)),
+                SurfaceShadowLayer(offsetX = (-2).dp, offsetY = (-2).dp, radius = 8.dp, color = Color.White.copy(alpha = 0.5f)),
+            ),
+        )
+        var shape by mutableStateOf<androidx.compose.ui.graphics.Shape>(
+            RoundedCornerShape(topStart = 0.dp, topEnd = 0.dp, bottomEnd = 16.dp, bottomStart = 16.dp),
+        )
+
+        compose.setContent {
+            val style = SurfaceStyle(
+                fill = SurfaceFill.Solid(Color(0xFFEEEEEE)),
+                outerShadows = outerLayers,
+                innerShadows = innerLayers,
+            )
+            Box(
+                modifier = Modifier
+                    .testTag("seam-card")
+                    .size(width = 240.dp, height = 120.dp)
+                    .surface(
+                        style = style,
+                        shape = shape,
+                        hazeState = null,
+                        openTop = openTop,
+                        openBottom = openBottom,
+                    ),
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("seam-card").assertIsDisplayed()
+        compose.onRoot().captureToImage()
+        assertEquals(
+            "Initial outer + 2 inner layers (distinct spread=1dp vs 0dp radii) must bake 3 textures",
+            3,
+            ninePatchShadowBakeCountForTest(),
+        )
+
+        // Exercise NinePatchShadowElement.update() / NinePatchShadowNode.updateParams() across seam, shape, and layer updates
+        compose.runOnIdle {
+            openTop = false
+            openBottom = true
+            shape = RectangleShape
+            outerLayers = listOf(
+                SurfaceShadowLayer(offsetX = 0.dp, offsetY = 6.dp, radius = 16.dp, color = Color.Black.copy(alpha = 0.3f)),
+            )
+            innerLayers = listOf(
+                SurfaceShadowLayer(offsetX = 4.dp, offsetY = 4.dp, radius = 10.dp, spread = 140.dp, color = Color.Black.copy(alpha = 0.25f)),
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag("seam-card").assertIsDisplayed()
+        compose.onRoot().captureToImage()
+        assertEquals(
+            "Updated outer radius/shape must bake 1 new outer entry while huge-spread inner uses solid fill fallback",
+            4,
+            ninePatchShadowBakeCountForTest(),
+        )
     }
 
     @Test
@@ -155,18 +252,33 @@ class NinePatchShadowTest {
     }
 
     @Test
-    fun cacheRemainsStrictlyBoundedByLruCap() {
-        val radii = FloatArray(4)
+    fun cacheRemainsStrictlyBoundedByEntryCountAndByteBudget() {
         for (i in 1..(MaxCachedNinePatchShadows + 20)) {
-            radii[0] = i.toFloat()
-            radii[1] = i.toFloat()
-            radii[2] = i.toFloat()
-            radii[3] = i.toFloat()
-            bakeOrCacheViaDraw(ShadowPatchKind.Outer, 20f, radii)
+            val r = i.toFloat()
+            getOrBakeNinePatchShadowForTest(ShadowPatchKind.Outer, 20f, r, r, r, r)
         }
         assertTrue(
             "Shadow 9-patch LRU cache must stay <= $MaxCachedNinePatchShadows, got ${ninePatchShadowCacheSizeForTest()}",
             ninePatchShadowCacheSizeForTest() <= MaxCachedNinePatchShadows,
+        )
+        assertTrue(
+            "Shadow 9-patch LRU cache bytes must stay <= $MaxCachedNinePatchShadowBytes, got ${ninePatchShadowCachedBytesForTest()}",
+            ninePatchShadowCachedBytesForTest() <= MaxCachedNinePatchShadowBytes,
+        )
+
+        // Force near-max-size bitmaps (512x512x4 = 1MB each) to verify byte budget evicts well before 48 entries
+        clearNinePatchShadowCacheForTest()
+        for (i in 1..20) {
+            val corner = 180f + i * 2f
+            getOrBakeNinePatchShadowForTest(ShadowPatchKind.Outer, 80f, corner, corner, corner, corner)
+        }
+        assertTrue(
+            "Large textures must be evicted to stay <= $MaxCachedNinePatchShadowBytes bytes, got ${ninePatchShadowCachedBytesForTest()}",
+            ninePatchShadowCachedBytesForTest() <= MaxCachedNinePatchShadowBytes,
+        )
+        assertTrue(
+            "Byte budget must evict large textures before hitting count cap",
+            ninePatchShadowCacheSizeForTest() < 20,
         )
     }
 
@@ -192,33 +304,6 @@ class NinePatchShadowTest {
         resolveClampedCornerRadii(RoundedCornerShape(100.dp), Size(30f, 20f), LayoutDirection.Ltr, density, clamped)
         assertTrue(clamped[0] + clamped[3] <= 20.01f)
         assertTrue(clamped[0] + clamped[1] <= 30.01f)
-    }
-
-    private fun bakeOrCacheViaDraw(
-        kind: ShadowPatchKind,
-        radiusPx: Float,
-        radii: FloatArray,
-    ): BakedNinePatchShadow {
-        // Trigger the exact production cache entry path via a 1-call helper
-        val modifier = if (kind == ShadowPatchKind.Outer) {
-            androidx.compose.ui.Modifier.ninePatchOuterShadows(
-                layers = emptyList(),
-                shape = RectangleShape,
-                openTop = false,
-                openBottom = false,
-                seamClipExtend = 0.dp,
-            )
-        } else {
-            androidx.compose.ui.Modifier.ninePatchInnerShadows(
-                layers = emptyList(),
-                shape = RectangleShape,
-                openTop = false,
-                openBottom = false,
-                seamInnerExtend = 0.dp,
-            )
-        }
-        assertTrue(modifier !== androidx.compose.ui.Modifier)
-        return getOrBakeNinePatchShadowForTest(kind, radiusPx, radii[0], radii[1], radii[2], radii[3])
     }
 
     private class RecordingImageCanvas : Canvas {

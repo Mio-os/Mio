@@ -529,7 +529,7 @@ async fn verify_cdp_http_ready(
                 last_err = format!("HTTP {}", resp.status().as_u16());
             }
             Err(e) => {
-                last_err = e.to_string();
+                last_err = mio_llm::format_reqwest_error(&e);
             }
         }
         tokio::time::sleep(Duration::from_millis(100)).await;

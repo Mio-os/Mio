@@ -293,7 +293,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             value={effectiveCfg.presetId ?? ""}
             onChange={(e) => void applyConfig({ presetId: e.target.value })}
           >
-            <option value="">跟随系统默认预设</option>
+            <option value="">未绑定</option>
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name || p.id}

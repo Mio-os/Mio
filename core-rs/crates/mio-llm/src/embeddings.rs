@@ -331,7 +331,10 @@ async fn send_json_post(
         Ok(r) => r,
         Err(e) => {
             let err = if e.is_timeout() {
-                LlmError::Timeout("远端模型接口请求超时".into())
+                LlmError::Timeout(format!(
+                    "远端模型接口请求超时：{}",
+                    crate::traced_http::format_reqwest_error(&e)
+                ))
             } else {
                 classify_reqwest_error(e)
             };

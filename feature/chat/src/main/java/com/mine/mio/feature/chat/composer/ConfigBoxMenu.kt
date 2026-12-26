@@ -22,7 +22,6 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.R
@@ -79,13 +78,29 @@ internal fun ChatSessionConfigAction(
     button: @Composable (onClick: () -> Unit) -> Unit,
 ) {
     val selection: ChatSelection = koinInject()
-    val workspaceRepo: WorkspaceRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().assets.workspaces
-    val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
+    val api: com.mine.mio.core.domain.api.MioApi = koinInject()
+    val workspaces by api.assets.workspaces.workspaces.collectAsStateWithLifecycle(emptyList())
+    val presets by api.assets.presets.presets.collectAsStateWithLifecycle(emptyList())
     val activeWsId by selection.currentWorkspaceId.collectAsStateWithLifecycle()
     val targetWsId = effectiveConfig?.workspaceId?.takeIf { it.isNotBlank() } ?: activeWsId
     val workspaceMemoryLabel = workspaces.firstOrNull { it.id == targetWsId }?.name
         ?.takeIf { it.isNotBlank() }
         ?: stringResource(R.string.chat_config_memory_value)
+    val boundAssistantName = if (bindings.sessionId.isNotBlank()) {
+        bindings.currentAssistant?.name
+    } else {
+        effectiveConfig?.defaultAssistantId?.takeIf { it.isNotBlank() }?.let { aid ->
+            bindings.assistants.firstOrNull { it.id == aid }?.name
+        }
+    }
+    val boundPresetName = effectiveConfig?.presetId?.takeIf { it.isNotBlank() }?.let { pid ->
+        presets.firstOrNull { it.id == pid }?.name
+    }
+    val bindingLabel = bindingModeValue(
+        config = effectiveConfig,
+        assistantName = boundAssistantName,
+        presetName = boundPresetName,
+    )
 
     ConfigBoxMenus(
         open = controller.popover.expanded,
@@ -93,6 +108,7 @@ internal fun ChatSessionConfigAction(
         thinking = bindings.thinking,
         config = effectiveConfig,
         memoryValueLabel = workspaceMemoryLabel,
+        bindingValueLabel = bindingLabel,
         onThinkingLevelSelect = bindings.onThinkingLevelSelect,
         permissions = bindings.permissions,
         onToolsClick = { bindings.onOpenSessionConfig(SessionConfigTarget.Tools, effectiveConfig) },
@@ -118,6 +134,7 @@ internal fun ConfigBoxMenus(
     thinking: ThinkingConfig,
     config: SessionConfig?,
     memoryValueLabel: String = stringResource(R.string.chat_config_memory_value),
+    bindingValueLabel: String = bindingModeValue(config),
     onThinkingLevelSelect: (Int) -> Unit,
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
@@ -165,6 +182,7 @@ internal fun ConfigBoxMenus(
                 thinking = thinking,
                 config = config,
                 memoryValueLabel = memoryValueLabel,
+                bindingValueLabel = bindingValueLabel,
                 onThinkingClick = { setPage(ConfigBoxPage.Thinking) },
                 onToolsClick = { close(); onToolsClick() },
                 permissions = permissions,
@@ -198,6 +216,7 @@ private fun ConfigBoxMainRows(
     thinking: ThinkingConfig,
     config: SessionConfig?,
     memoryValueLabel: String,
+    bindingValueLabel: String,
     onThinkingClick: () -> Unit,
     onToolsClick: () -> Unit,
     onMemoryClick: () -> Unit,
@@ -245,7 +264,7 @@ private fun ConfigBoxMainRows(
     ConfigBoxRow(
         leadingIcon = { ConfigBoxIcon(AppIcons.Assistant_TavernBinding) },
         title = stringResource(R.string.chat_config_binding),
-        value = bindingModeValue(config),
+        value = bindingValueLabel,
         onClick = onBindingClick,
     )
     ConfigBoxCompressRow(config, onCompressClick, onCompressNow)

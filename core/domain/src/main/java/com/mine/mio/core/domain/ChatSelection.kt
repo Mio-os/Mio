@@ -220,8 +220,15 @@ class ChatSelection(
         writer.enqueue(SelectionWriter.Persist.AssistantAndSession(normalizedAssistant, sessionId))
     }
 
-    // 清空当前会话选中（删除会话/新建聊天后调用），回到懒播种空态
-    fun clearSession() = setSession(null)
+    // 清空当前会话选中（删除会话/新建聊天后调用），同时复位助手指针，避免旧会话角色卡残留泄漏到新会话。
+    fun clearSession() {
+        selectionTouched = true
+        primedAssistantId = null
+        primedSessionId = null
+        _selectedSessionId.value = null
+        _currentAssistantId.value = ""
+        writer.enqueue(SelectionWriter.Persist.AssistantAndSession("", ""))
+    }
 
     // 会话选中唯一写入口（selectSession/clearSession/restoreSession 共用）：内存指针 + 寄存表 + 持久指针一次写齐
     private fun setSession(id: String?, persist: Boolean = true) {

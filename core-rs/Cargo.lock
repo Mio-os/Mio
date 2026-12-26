@@ -1435,6 +1435,7 @@ dependencies = [
  "futures-util",
  "landlock",
  "mio-db",
+ "mio-llm",
  "mio-model",
  "mio-platform-windows",
  "mio-tools",

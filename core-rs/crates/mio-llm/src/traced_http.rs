@@ -16,8 +16,116 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue, CONTENT_TYPE};
 use reqwest::{IntoUrl, Method, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::error::Error as StdError;
 use std::fmt;
+use std::ops::Deref;
 use std::time::{Duration, Instant};
+
+/// 原地清除 `reqwest::Url` 中的凭据、查询参数与 fragment，仅保留 `scheme://host[:port]/path`。
+/// 若该 URL 无法清除 userinfo（例如 cannot-be-a-base），返回 `false` 供调用方兜底剥离整个 URL。
+pub fn scrub_url(url: &mut reqwest::Url) -> bool {
+    let ok_user = url.set_username("").is_ok();
+    let ok_pass = url.set_password(None).is_ok();
+    url.set_query(None);
+    url.set_fragment(None);
+    ok_user && ok_pass
+}
+
+/// 在入口边界原地清洗 `reqwest::Error` 携带的 URL；若无法清空 userinfo 则直接调用 `without_url()` 剥离。
+pub fn sanitize_reqwest_error(mut err: reqwest::Error) -> reqwest::Error {
+    let failed = err.url_mut().is_some_and(|url| !scrub_url(url));
+    if failed {
+        err.without_url()
+    } else {
+        err
+    }
+}
+
+fn format_single_reqwest(err: &reqwest::Error) -> String {
+    let raw = err.to_string();
+    let Some(url) = err.url() else {
+        return raw;
+    };
+    let mut clean = url.clone();
+    let replacement = if scrub_url(&mut clean) {
+        clean.as_str()
+    } else {
+        "<redacted-url>"
+    };
+    raw.replace(url.as_str(), replacement)
+}
+
+/// 展开任意 `std::error::Error` 的完整底层根因链，对链上每一层（含嵌套）`reqwest::Error` 均做结构化 URL 脱敏。
+pub fn format_std_error(err: &(dyn StdError + 'static)) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    let mut cur: Option<&(dyn StdError + 'static)> = Some(err);
+    let mut depth = 0usize;
+    while let Some(cause) = cur {
+        if depth >= mio_model::MAX_ERROR_CHAIN_DEPTH {
+            break;
+        }
+        let segment = match cause.downcast_ref::<reqwest::Error>() {
+            Some(re) => format_single_reqwest(re),
+            None => cause.to_string(),
+        };
+        mio_model::push_error_chain_part(&mut parts, &segment);
+        cur = cause.source();
+        depth += 1;
+    }
+    mio_model::join_error_chain_parts(&parts)
+}
+
+/// 展开 `reqwest::Error` 的完整底层根因链（含 OS/DNS/TCP/TLS/hyper 原始错误），同时结构化清除 URL 凭据/查询串/fragment。
+pub fn format_reqwest_error(err: &reqwest::Error) -> String {
+    format_std_error(err)
+}
+
+/// 带完整底层根因链的出站 HTTP 错误包装：
+/// - 构造入口即通过 `sanitize_reqwest_error` 原地清除顶层 URL 凭据/查询串/fragment；
+/// - `Display` / `Debug` 均输出已结构化脱敏的完整根因链，因此 `StdError::source()` 保持 `None`，
+///   既避免全仓 `{e}` 边界丢根因，也防止上层二次拼接重复文本或经 `Debug`/`source()` 泄漏嵌套密文；
+/// - 需检查底层 `reqwest::Error` 分类标志时请用 `Deref`（`.is_timeout()` / `.is_connect()`）或 `.as_reqwest()` / `.into_inner()`。
+pub struct TracedHttpError(reqwest::Error);
+
+impl TracedHttpError {
+    pub fn as_reqwest(&self) -> &reqwest::Error {
+        &self.0
+    }
+
+    pub fn into_inner(self) -> reqwest::Error {
+        self.0
+    }
+}
+
+impl From<reqwest::Error> for TracedHttpError {
+    fn from(err: reqwest::Error) -> Self {
+        Self(sanitize_reqwest_error(err))
+    }
+}
+
+impl Deref for TracedHttpError {
+    type Target = reqwest::Error;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl fmt::Display for TracedHttpError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&format_reqwest_error(&self.0))
+    }
+}
+
+impl fmt::Debug for TracedHttpError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("TracedHttpError")
+            .field(&format_reqwest_error(&self.0))
+            .finish()
+    }
+}
+
+impl StdError for TracedHttpError {}
 
 /// 轻量出站 HTTP 客户端包装：共享底层 `reqwest::Client` 连接池，并自动上报 `WireLogObserver`。
 #[derive(Clone)]
@@ -208,8 +316,8 @@ impl TracedRequestBuilder {
         self
     }
 
-    pub async fn send(self) -> Result<TracedResponse, reqwest::Error> {
-        let req = self.builder.build()?;
+    pub async fn send(self) -> Result<TracedResponse, TracedHttpError> {
+        let req = self.builder.build().map_err(TracedHttpError::from)?;
         let mut trace = HttpWireTrace::default();
         if self.observer.is_some() {
             let body_bytes = req.body().and_then(|b| b.as_bytes());
@@ -235,11 +343,12 @@ impl TracedRequestBuilder {
                 })
             }
             Err(err) => {
+                let wrapped = TracedHttpError::from(err);
                 if let Some(obs) = &self.observer {
-                    let msg = err.to_string();
+                    let msg = wrapped.to_string();
                     obs(trace, started.elapsed().as_millis() as i64, Some(&msg));
                 }
-                Err(err)
+                Err(wrapped)
             }
         }
     }
@@ -351,7 +460,7 @@ impl TracedResponse {
         serde_json::from_slice::<T>(&buf).map_err(|e| e.to_string())
     }
 
-    pub async fn text(mut self) -> Result<String, reqwest::Error> {
+    pub async fn text(mut self) -> Result<String, TracedHttpError> {
         let resp = self.inner.take().expect("TracedResponse already consumed");
         match resp.text().await {
             Ok(text) => {
@@ -362,9 +471,12 @@ impl TracedResponse {
                 Ok(text)
             }
             Err(err) => {
-                let msg = err.to_string();
-                self.emit_once(Some(&msg));
-                Err(err)
+                let wrapped = TracedHttpError::from(err);
+                if self.observer.is_some() {
+                    let msg = wrapped.to_string();
+                    self.emit_once(Some(&msg));
+                }
+                Err(wrapped)
             }
         }
     }
@@ -380,15 +492,17 @@ impl TracedResponse {
                 t
             }
             Err(err) => {
-                let msg = err.to_string();
-                self.emit_once(Some(&msg));
+                let msg = format_reqwest_error(&err);
+                if self.observer.is_some() {
+                    self.emit_once(Some(&msg));
+                }
                 return Err(msg);
             }
         };
         serde_json::from_str::<T>(&text).map_err(|e| e.to_string())
     }
 
-    pub async fn bytes(mut self) -> Result<Vec<u8>, reqwest::Error> {
+    pub async fn bytes(mut self) -> Result<Vec<u8>, TracedHttpError> {
         let resp = self.inner.take().expect("TracedResponse already consumed");
         let content_type = resp
             .headers()
@@ -410,14 +524,17 @@ impl TracedResponse {
                 Ok(bytes)
             }
             Err(err) => {
-                let msg = err.to_string();
-                self.emit_once(Some(&msg));
-                Err(err)
+                let wrapped = TracedHttpError::from(err);
+                if self.observer.is_some() {
+                    let msg = wrapped.to_string();
+                    self.emit_once(Some(&msg));
+                }
+                Err(wrapped)
             }
         }
     }
 
-    pub async fn chunk(&mut self) -> Result<Option<Vec<u8>>, reqwest::Error> {
+    pub async fn chunk(&mut self) -> Result<Option<Vec<u8>>, TracedHttpError> {
         let Some(resp) = self.inner.as_mut() else {
             return Ok(None);
         };
@@ -444,9 +561,12 @@ impl TracedResponse {
                 Ok(None)
             }
             Err(err) => {
-                let msg = err.to_string();
-                self.emit_once(Some(&msg));
-                Err(err)
+                let wrapped = TracedHttpError::from(err);
+                if self.observer.is_some() {
+                    let msg = wrapped.to_string();
+                    self.emit_once(Some(&msg));
+                }
+                Err(wrapped)
             }
         }
     }
@@ -711,5 +831,135 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ok["ok"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn traced_http_error_exposes_bottom_source_chain_redacts_all_secrets_and_avoids_double_expansion() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = closed.local_addr().unwrap();
+        drop(closed);
+
+        let captured: Arc<Mutex<Vec<Option<String>>>> = Arc::new(Mutex::new(Vec::new()));
+        let cap_clone = Arc::clone(&captured);
+        let observer: WireLogObserver = Arc::new(move |_trace, _dur, err| {
+            cap_clone
+                .lock()
+                .unwrap()
+                .push(err.map(ToOwned::to_owned));
+        });
+        let http = TracedHttpClient::new(
+            reqwest::Client::builder().no_proxy().build().unwrap(),
+            Some(observer),
+        );
+        let Err(err) = http
+            .get(format!(
+                "http://alice:UserPass999@{addr}/v1/test?api%5Fkey=SUPER_SECRET_KEY_123&client_secret=CS_SECRET_999&q=private_query#access_token=FRAG_SECRET"
+            ))
+            .send()
+            .await
+        else {
+            panic!("expected connect error on closed localhost port");
+        };
+        let msg = err.to_string();
+        let dbg = format!("{err:?}");
+        assert!(
+            msg.contains("error sending request for url"),
+            "missing outer wrapper: {msg}"
+        );
+        assert!(
+            msg.contains(&format!("http://{addr}/v1/test")),
+            "must preserve clean scheme://host:port/path: {msg}"
+        );
+        assert!(
+            msg.matches(": ").count() >= 2,
+            "must include underlying source() chain, not only outer wrapper: {msg}"
+        );
+        for secret in [
+            "alice",
+            "UserPass999",
+            "SUPER_SECRET_KEY_123",
+            "CS_SECRET_999",
+            "private_query",
+            "FRAG_SECRET",
+        ] {
+            assert!(!msg.contains(secret), "Display leaked {secret}: {msg}");
+            assert!(!dbg.contains(secret), "Debug leaked {secret}: {dbg}");
+        }
+        // 入口构造即已原地清洗底层 reqwest::Error 的 URL
+        let inner_url = err.as_reqwest().url().expect("url should remain after scrub");
+        assert!(inner_url.username().is_empty());
+        assert!(inner_url.password().is_none());
+        assert!(inner_url.query().is_none());
+        assert!(inner_url.fragment().is_none());
+        // TracedHttpError::source() 返回 None，再传进 format_error_chain 绝不双重拼接
+        assert_eq!(mio_model::format_error_chain(&err), msg);
+        assert!(err.source().is_none());
+
+        // 嵌套在其他 StdError::source() 中的内层 reqwest::Error 同样会被 format_std_error 脱敏
+        #[derive(Debug)]
+        struct OuterWrapper(reqwest::Error);
+        impl fmt::Display for OuterWrapper {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("outer wrapper")
+            }
+        }
+        impl StdError for OuterWrapper {
+            fn source(&self) -> Option<&(dyn StdError + 'static)> {
+                Some(&self.0)
+            }
+        }
+        let raw_nested = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .get(format!("http://bob:NestedPass@{addr}/nested?key=NESTED_SECRET_456"))
+            .send()
+            .await
+            .expect_err("closed port must fail");
+        let nested_msg = format_std_error(&OuterWrapper(raw_nested));
+        assert!(nested_msg.contains("outer wrapper"), "{nested_msg}");
+        assert!(nested_msg.contains(&format!("http://{addr}/nested")), "{nested_msg}");
+        assert!(!nested_msg.contains("NestedPass"), "nested userinfo leaked: {nested_msg}");
+        assert!(!nested_msg.contains("NESTED_SECRET_456"), "nested query leaked: {nested_msg}");
+
+        // 响应体读断路径（text() / bytes()）同样展开底层 EOF 根因并上报 observer
+        let trunc_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let trunc_addr = trunc_listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            for _ in 0..2 {
+                if let Ok((mut sock, _)) = trunc_listener.accept().await {
+                    let mut buf = [0u8; 1024];
+                    let _ = sock.read(&mut buf).await;
+                    let _ = sock
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\npartial")
+                        .await;
+                    drop(sock);
+                }
+            }
+        });
+        let resp1 = http
+            .get(format!("http://{trunc_addr}/trunc?token=TOK_SECRET_ABCDE"))
+            .send()
+            .await
+            .unwrap();
+        let body_err = resp1.text().await.unwrap_err();
+        let body_msg = body_err.to_string();
+        assert!(body_msg.contains(": "), "body error must include source chain: {body_msg}");
+        assert!(!body_msg.contains("TOK_SECRET_ABCDE"), "body error must redact token: {body_msg}");
+
+        let resp2 = http
+            .get(format!("http://{trunc_addr}/trunc2?key=KEY_SECRET_VWXYZ"))
+            .send()
+            .await
+            .unwrap();
+        let bytes_err = resp2.bytes().await.unwrap_err();
+        assert!(!bytes_err.to_string().contains("KEY_SECRET_VWXYZ"));
+
+        let logged = captured.lock().unwrap();
+        assert_eq!(logged.len(), 3);
+        assert_eq!(logged[0].as_deref(), Some(msg.as_str()));
+        assert_eq!(logged[1].as_deref(), Some(body_msg.as_str()));
     }
 }

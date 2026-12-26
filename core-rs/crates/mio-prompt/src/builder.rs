@@ -2,7 +2,7 @@ use crate::history::{
     history_from_timeline, history_from_timeline_for_target, HistoryReplayContext,
 };
 use crate::macro_engine::{MacroChatMessage, MacroContext, MacroEngine};
-use crate::preset::{ChatHistoryLine, DefaultPresetFactory, PresetExpander, PresetTrace};
+use crate::preset::{ChatHistoryLine, PresetExpander, PresetTrace};
 use mio_llm::{BlockKind, NativeBlock, PromptImage, PromptMessage, PromptVideo, ToolCall};
 use mio_model::{Assistant, ChatMessage, TavernPreset};
 use regex::Regex;
@@ -162,9 +162,12 @@ impl PromptBuilder {
         engine.ctx.scenario = scen;
         engine.ctx.mes_examples_raw = mes_ex;
 
-        // 2. 构造聊天历史（历史为空且角色卡有开场白时注入首条 assistant）
+        // 2. 判定显式预设（绑定才展开，未绑定则严格走纯聊天历史，绝不暗中回落内置默认预设）
+        let active_preset = if config.preset_enabled { preset } else { None };
+
+        // 3. 构造聊天历史（仅在绑定预设且历史为空时注入角色开场白）
         let mut hist: Vec<ChatHistoryLine> = history.to_vec();
-        if hist.is_empty() && !first_mes.trim().is_empty() {
+        if active_preset.is_some() && hist.is_empty() && !first_mes.trim().is_empty() {
             hist.push(ChatHistoryLine {
                 role: "assistant".to_string(),
                 content: first_mes,
@@ -187,14 +190,6 @@ impl PromptBuilder {
                 .collect(),
         );
 
-        // 3. 显式预设展开（传 None 时回落默认预设骨架）
-        let fallback_preset = DefaultPresetFactory::create_minimal();
-        let active_preset = if config.preset_enabled {
-            Some(preset.unwrap_or(&fallback_preset))
-        } else {
-            None
-        };
-
         let (mut msgs, trace) = if let Some(active) = active_preset {
             let mut mounted: Vec<_> = active
                 .entries
@@ -204,7 +199,7 @@ impl PromptBuilder {
                 .collect();
             mounted.sort_by_key(|e| e.entry_index);
             let expanded = PresetExpander::expand(&mounted, &hist, config.preset_only_enabled);
-            let mapped = expanded
+            let mapped: Vec<PipelineMessage> = expanded
                 .msgs
                 .into_iter()
                 .map(|m| PipelineMessage {
@@ -223,15 +218,9 @@ impl PromptBuilder {
                 .collect();
             (mapped, expanded.trace)
         } else {
-            let mut out = Vec::with_capacity(1 + hist.len());
-            out.push(PipelineMessage {
-                role: "system".to_string(),
-                content: desc,
-                slot: "charDescription".to_string(),
-                ..PipelineMessage::default()
-            });
-            for h in hist {
-                out.push(PipelineMessage {
+            let out = hist
+                .into_iter()
+                .map(|h| PipelineMessage {
                     slot: format!("chatHistory·{}", h.role),
                     role: h.role,
                     content: h.content,
@@ -243,8 +232,8 @@ impl PromptBuilder {
                     tool_name: h.tool_name,
                     native_blocks: h.native_blocks,
                     block_order: h.block_order,
-                });
-            }
+                })
+                .collect();
             (out, Vec::new())
         };
 

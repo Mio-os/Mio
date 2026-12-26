@@ -274,7 +274,7 @@ export const MessageBubble = memo(function MessageBubble({
               streaming && avatarSurge ? "mio-avatar-surge" : ""
             }`}
           >
-            {assistantHeaderMode === "model" ? (
+            {assistantHeaderMode === "model" || !assistantName ? (
               <EntityIcon
                 name={modelLabel || "Mio"}
                 brandType="model"
@@ -284,12 +284,12 @@ export const MessageBubble = memo(function MessageBubble({
                 bareBrand
               />
             ) : (
-              <EntityIcon name={assistantName || "默认助手"} size={24} shape="circle" accent />
+              <EntityIcon name={assistantName} size={24} shape="circle" accent />
             )}
           </span>
           <span className="font-medium text-[var(--mio-text)]">
-            {assistantHeaderMode === "assistant"
-              ? assistantName || "默认助手"
+            {assistantHeaderMode === "assistant" && assistantName
+              ? assistantName
               : modelLabel || "Mio"}
           </span>
           {timeLabel && <span className="font-mono text-mio-xs opacity-70">{timeLabel}</span>}

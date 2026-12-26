@@ -534,7 +534,7 @@ impl PluginHttpClient {
             let r = builder
                 .send()
                 .await
-                .map_err(|e| format!("HTTP 请求失败：{e}"))?;
+                .map_err(|e| format!("HTTP 请求失败：{}", format_plugin_reqwest_error(e)))?;
             if r.status().is_redirection() {
                 if hop == MAX_REDIRECTS {
                     return Err("HTTP 重定向次数过多（>5 次）".to_string());
@@ -609,7 +609,7 @@ impl PluginHttpClient {
         while let Some(chunk) = resp
             .chunk()
             .await
-            .map_err(|e| format!("读取 HTTP 响应体失败：{e}"))?
+            .map_err(|e| format!("读取 HTTP 响应体失败：{}", format_plugin_reqwest_error(e)))?
         {
             if want_base64 && raw_bytes.len() + chunk.len() > max_bytes {
                 return Err(format!(
@@ -640,6 +640,21 @@ impl PluginHttpClient {
             body,
         })
     }
+}
+
+/// 原地清除 `reqwest::Error` 中的 URL 凭据/查询串/fragment 后展开完整根因链，避免引入 LLM 领域依赖。
+fn format_plugin_reqwest_error(mut err: reqwest::Error) -> String {
+    let failed = err.url_mut().is_some_and(|url| {
+        let ok_u = url.set_username("").is_ok();
+        let ok_p = url.set_password(None).is_ok();
+        url.set_query(None);
+        url.set_fragment(None);
+        !(ok_u && ok_p)
+    });
+    if failed {
+        err = err.without_url();
+    }
+    mio_model::format_error_chain(&err)
 }
 
 pub fn safe_plugin_entry(plugin_dir: &Path, entry_rel: &str) -> Result<PathBuf, String> {
@@ -896,5 +911,28 @@ mod tests {
         let many_err = build_bounded_multipart_form(&many)
             .expect_err("over 64 multipart parts must fail closed");
         assert!(many_err.contains("过多"), "got: {many_err}");
+    }
+
+    #[tokio::test]
+    async fn plugin_http_error_chain_redacts_url_credentials_and_exposes_root_cause() {
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = closed.local_addr().unwrap();
+        drop(closed);
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let raw_err = client
+            .get(format!(
+                "http://bot:SecretPass123@{addr}/hook?api_key=sk-plugin-secret-9999&token=tok_secret_8888&ok=1#frag=secret"
+            ))
+            .send()
+            .await
+            .expect_err("closed port must fail");
+        let msg = format!("HTTP 请求失败：{}", format_plugin_reqwest_error(raw_err));
+        assert!(msg.matches(": ").count() >= 2, "must expand source chain: {msg}");
+        assert!(msg.contains(&format!("http://{addr}/hook")), "must preserve clean path: {msg}");
+        assert!(!msg.contains("SecretPass123"), "userinfo password leaked: {msg}");
+        assert!(!msg.contains("sk-plugin-secret-9999"), "api_key leaked: {msg}");
+        assert!(!msg.contains("tok_secret_8888"), "token leaked: {msg}");
+        assert!(!msg.contains("frag=secret"), "fragment leaked: {msg}");
     }
 }

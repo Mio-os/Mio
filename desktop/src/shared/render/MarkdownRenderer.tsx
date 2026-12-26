@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, useMemo } from "react";
 import { Streamdown } from "streamdown";
 import { code } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
@@ -24,24 +24,28 @@ function normalizeLineEndings(content: string): string {
   return content.includes("\r") ? content.replace(/\r\n?/g, "\n") : content;
 }
 
+function checkPlainProseNormalized(content: string): string | null {
+  if (!content) return null;
+  // 先扫行内触发符：绝大多数 Markdown 正文在前几个字符即命中，免做整串 CRLF 替换拷贝。
+  if (PLAIN_PROSE_INLINE_TRIGGERS_RE.test(content)) return null;
+  const normalized = normalizeLineEndings(content);
+  if (!normalized.trim()) return null;
+  if (PLAIN_PROSE_LINK_OR_ENTITY_RE.test(normalized)) return null;
+  if (PLAIN_PROSE_BLOCK_LINE_RE.test(normalized)) return null;
+  if (PLAIN_PROSE_HARD_BREAK_RE.test(normalized)) return null;
+  return normalized;
+}
+
 /**
  * 判断正文是否为纯自然段文本（零 Markdown / LaTeX / HTML / 自动链接 / 硬换行语法触发）：
  * 命中时可直接按空行切分为轻量 `<p>` 节点渲染，彻底绕过 Streamdown、Shiki 与 KaTeX 解析开销。
  */
 export function isPlainProseText(content: string): boolean {
-  if (!content) return false;
-  // 先扫行内触发符：绝大多数 Markdown 正文在前几个字符即命中，免做整串 CRLF 替换拷贝。
-  if (PLAIN_PROSE_INLINE_TRIGGERS_RE.test(content)) return false;
-  const normalized = normalizeLineEndings(content);
-  if (!normalized.trim()) return false;
-  if (PLAIN_PROSE_LINK_OR_ENTITY_RE.test(normalized)) return false;
-  if (PLAIN_PROSE_BLOCK_LINE_RE.test(normalized)) return false;
-  if (PLAIN_PROSE_HARD_BREAK_RE.test(normalized)) return false;
-  return true;
+  return checkPlainProseNormalized(content) !== null;
 }
 
-function splitPlainProseParagraphs(content: string): string[] {
-  return normalizeLineEndings(content)
+function splitPlainProseParagraphs(normalized: string): string[] {
+  return normalized
     .split(/\n[ \t]*\n+/)
     .map((p) => p.replace(/^\n+|\n+$/g, ""))
     .filter((p) => p.trim().length > 0);
@@ -61,21 +65,10 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
 }: MarkdownRendererProps) {
   const renderMarkdown = usePreferencesStore((s) => s.renderMarkdown);
   const renderLatex = usePreferencesStore((s) => s.renderLatex);
-  // 记录首次命中的行内 Markdown 触发符坐标：流式纯追加期间 O(1) 确认仍为非纯散文，避免每 token 重扫全文。
-  const inlineTriggerIdxRef = useRef(-1);
   const plainParagraphs = useMemo(() => {
     if (!renderMarkdown) return null;
-    const prevIdx = inlineTriggerIdxRef.current;
-    if (prevIdx >= 0 && prevIdx < content.length && PLAIN_PROSE_INLINE_TRIGGERS_RE.test(content[prevIdx])) {
-      return null;
-    }
-    const triggerMatch = PLAIN_PROSE_INLINE_TRIGGERS_RE.exec(content);
-    if (triggerMatch) {
-      inlineTriggerIdxRef.current = triggerMatch.index;
-      return null;
-    }
-    inlineTriggerIdxRef.current = -1;
-    return isPlainProseText(content) ? splitPlainProseParagraphs(content) : null;
+    const normalized = checkPlainProseNormalized(content);
+    return normalized !== null ? splitPlainProseParagraphs(normalized) : null;
   }, [renderMarkdown, content]);
 
   if (!renderMarkdown) {

@@ -18,6 +18,7 @@ const DISPLAY_REGEX_CONSECUTIVE_SLOW_LIMIT = 3;
 const compiledCache = new Map<string, RegExp | null>();
 const quarantinedScripts = new Set<string>();
 const slowRunStreaks = new Map<string, number>();
+let quarantineVersion = 0;
 
 function makeQuarantineKey(script: Pick<RegexScript, "id" | "findRegex">): string {
   return `${script.id}\0${script.findRegex}`;
@@ -28,7 +29,10 @@ export function isDisplayRegexQuarantined(script: Pick<RegexScript, "id" | "find
 }
 
 export function resetDisplayRegexQuarantine(): void {
-  quarantinedScripts.clear();
+  if (quarantinedScripts.size > 0) {
+    quarantinedScripts.clear();
+    quarantineVersion += 1;
+  }
   slowRunStreaks.clear();
 }
 
@@ -37,11 +41,14 @@ function quarantineScript(
   key: string,
   reason: string,
 ): void {
-  if (quarantinedScripts.size >= MAX_QUARANTINED_SCRIPTS) {
-    const oldest = quarantinedScripts.values().next().value;
-    if (oldest !== undefined) quarantinedScripts.delete(oldest);
+  if (!quarantinedScripts.has(key)) {
+    if (quarantinedScripts.size >= MAX_QUARANTINED_SCRIPTS) {
+      const oldest = quarantinedScripts.values().next().value;
+      if (oldest !== undefined) quarantinedScripts.delete(oldest);
+    }
+    quarantinedScripts.add(key);
+    quarantineVersion += 1;
   }
-  quarantinedScripts.add(key);
   slowRunStreaks.delete(key);
   console.warn(
     `[displayRegex] 规则「${script.name || script.id}」(${script.id})${reason}，已在本会话内熔断隔离`,
@@ -258,7 +265,7 @@ interface CachedPartTransform {
   scripts: readonly RegexScript[];
   depth: number;
   placement: RegexPlacement;
-  quarantineSize: number;
+  quarantineVersion: number;
   result: ChatMessagePart;
 }
 const partTransformCache = new WeakMap<ChatMessagePart, CachedPartTransform>();
@@ -272,20 +279,13 @@ function getOrderedDisplayRegexScripts(scripts: readonly RegexScript[]): readonl
   return ordered;
 }
 
-/**
- * 纯显示端正则串行求值：
- * - 按 `(sortOrder, id)` 确定性串行执行（规则 1 的输出直接作为规则 2 的输入）；
- * - 任何非法或运行期异常规则均安全跳过，超过耗时预算的慢规则自动按会话熔断隔离，绝不卡死主线程；
- * - 仅用于 UI 渲染期换肤，严禁回写持久化消息或发往模型的上下文。
- */
-export function applyDisplayRegex(
+function applyOrderedDisplayRegex(
   text: string,
-  scripts: readonly RegexScript[],
+  ordered: readonly RegexScript[],
   placement: RegexPlacement,
   depth: number,
 ): string {
-  if (!text || scripts.length === 0) return text;
-  const ordered = getOrderedDisplayRegexScripts(scripts);
+  if (!text || ordered.length === 0) return text;
   let current = text;
 
   for (const script of ordered) {
@@ -338,6 +338,22 @@ export function applyDisplayRegex(
 }
 
 /**
+ * 纯显示端正则串行求值：
+ * - 按 `(sortOrder, id)` 确定性串行执行（规则 1 的输出直接作为规则 2 的输入）；
+ * - 任何非法或运行期异常规则均安全跳过，超过耗时预算的慢规则自动按会话熔断隔离，绝不卡死主线程；
+ * - 仅用于 UI 渲染期换肤，严禁回写持久化消息或发往模型的上下文。
+ */
+export function applyDisplayRegex(
+  text: string,
+  scripts: readonly RegexScript[],
+  placement: RegexPlacement,
+  depth: number,
+): string {
+  if (!text || scripts.length === 0) return text;
+  return applyOrderedDisplayRegex(text, getOrderedDisplayRegexScripts(scripts), placement, depth);
+}
+
+/**
  * 渲染前临时变换一条消息的 parts（`Text` 按角色走 `USER_INPUT`/`AI_OUTPUT`，`Thinking` 走 `REASONING`，其余原样）：
  * 绝不修改入参对象，无脚本或无变化时直接返回原数组引用；已定稿不变的 part 通过 WeakMap O(1) 复用。
  */
@@ -352,7 +368,6 @@ export function transformDisplayMessageParts(
   }
   const ordered = getOrderedDisplayRegexScripts(scripts);
   const textPlacement: RegexPlacement = role === "User" ? "USER_INPUT" : "AI_OUTPUT";
-  const qSize = quarantinedScripts.size;
   let changed = false;
   const nextParts = parts.map((part) => {
     if (part.type !== "text" && part.type !== "thinking") return part;
@@ -363,19 +378,19 @@ export function transformDisplayMessageParts(
       cached.scripts === scripts &&
       cached.depth === depth &&
       cached.placement === placement &&
-      cached.quarantineSize === qSize
+      cached.quarantineVersion === quarantineVersion
     ) {
       if (cached.result !== part) changed = true;
       return cached.result;
     }
-    const nextContent = applyDisplayRegex(part.content, ordered, placement, depth);
+    const nextContent = applyOrderedDisplayRegex(part.content, ordered, placement, depth);
     const result = nextContent !== part.content ? { ...part, content: nextContent } : part;
     if (result !== part) changed = true;
     partTransformCache.set(part, {
       scripts,
       depth,
       placement,
-      quarantineSize: quarantinedScripts.size,
+      quarantineVersion,
       result,
     });
     return result;

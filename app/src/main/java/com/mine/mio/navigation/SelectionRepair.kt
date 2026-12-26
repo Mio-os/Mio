@@ -34,14 +34,8 @@ internal fun SelectionRepairEffect() {
         val id = selection.currentAssistantId.value
         if (id.isBlank() || assistants.isEmpty()) return@LaunchedEffect
         if (assistants.none { it.id == id }) {
-            if (selection.selectedSessionId.value != null) {
-                MineLog.w("SelectionRepair", "已挂载助手 id='$id' 不在当前节点库中 ⇒ 卸载角色卡保留当前会话")
-                selection.syncAssistantForSession("")
-            } else {
-                val target = assistants.first().id
-                MineLog.w("SelectionRepair", "选中助手 id='$id' 不在库（${assistants.size} 个）⇒ 重指 '$target'")
-                selection.selectAssistant(target)
-            }
+            MineLog.w("SelectionRepair", "已挂载助手 id='$id' 不在当前节点库中 ⇒ 卸载角色卡")
+            selection.syncAssistantForSession("")
         }
     }
 }

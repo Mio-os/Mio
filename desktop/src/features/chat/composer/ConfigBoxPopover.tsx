@@ -129,7 +129,7 @@ export function ConfigBoxPopover({
           <OptionRow
             leading={<AppIcons.Layers className="h-mio-icon-md w-mio-icon-md" />}
             title="绑定"
-            trailing={valueText(bindingSummary || "默认预设")}
+            trailing={valueText(bindingSummary || "未绑定")}
             onClick={() => openTab("binding")}
           />
           <MenuDivider />

@@ -23,7 +23,12 @@ where
     let mut has_audio = false;
     let mut total_pcm_bytes: usize = 0;
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| format!("小米 MiMo：语音连接失败或响应提前断开（{e}）"))?;
+        let chunk = item.map_err(|e| {
+            format!(
+                "小米 MiMo：语音连接失败或响应提前断开（{}）",
+                crate::traced_http::format_reqwest_error(&e)
+            )
+        })?;
         let slice = chunk.as_ref();
         if byte_buf.len().saturating_add(slice.len()) > MAX_SSE_BUFFER_BYTES {
             return Err("MiMo 流式语音单帧超过 16 MiB 安全上限".to_string());
@@ -138,7 +143,12 @@ where
     let mut total_pcm_bytes: usize = 0;
 
     while let Some(item) = stream.next().await {
-        let chunk = item.map_err(|e| format!("Gemini TTS：语音连接失败或响应提前断开（{e}）"))?;
+        let chunk = item.map_err(|e| {
+            format!(
+                "Gemini TTS：语音连接失败或响应提前断开（{}）",
+                crate::traced_http::format_reqwest_error(&e)
+            )
+        })?;
         let slice = chunk.as_ref();
         if byte_buf.len().saturating_add(slice.len()) > MAX_SSE_BUFFER_BYTES {
             return Err("Gemini TTS 流式单帧超过 16 MiB 安全上限".to_string());

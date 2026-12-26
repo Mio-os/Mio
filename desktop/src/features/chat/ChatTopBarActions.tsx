@@ -220,9 +220,26 @@ export function ChatTopBarRightActions({
   const enabledLocalToolCount = (effectiveCfg.localTools ?? []).filter(
     isCanonicalLocalToolGroup,
   ).length;
-  const boundAssistant = activeSession?.assistantId
-    ? chat.assistants.find((a) => a.id === activeSession.assistantId)?.name
+  const activeAssistantId = activeSession
+    ? activeSession.assistantId || ""
+    : effectiveCfg.defaultAssistantId || "";
+  const boundAssistant = activeAssistantId
+    ? chat.assistants.find((a) => a.id === activeAssistantId)?.name?.trim()
     : undefined;
+  const hasPreset = Boolean(effectiveCfg.presetId?.trim());
+  const hasOtherBinding = Boolean(
+    (effectiveCfg.regexGroupIds?.length ?? 0) > 0 ||
+      effectiveCfg.knowledgeBaseId?.trim() ||
+      effectiveCfg.workenvId?.trim() ||
+      effectiveCfg.imageModelId?.trim() ||
+      effectiveCfg.advancedImageProfileId?.trim() ||
+      effectiveCfg.videoProfileId?.trim() ||
+      effectiveCfg.compressModelId?.trim(),
+  );
+  const bindingSummary =
+    [boundAssistant || null, hasPreset ? "已绑定预设" : null]
+      .filter(Boolean)
+      .join(" · ") || (hasOtherBinding ? "已绑定" : "未绑定");
 
   async function handleCompressNow() {
     if (compressing) return;
@@ -286,7 +303,7 @@ export function ChatTopBarRightActions({
           onConfirmPermission={() => void chat.confirmPermission(client)}
           onCancelPermission={() => void chat.cancelPermission(client)}
           workspaceName={activeWorkspace?.name ?? ""}
-          bindingSummary={boundAssistant}
+          bindingSummary={bindingSummary}
           compressing={compressing}
           onOpenSessionTab={setSessionConfigTab}
           onCompressNow={() => void handleCompressNow()}

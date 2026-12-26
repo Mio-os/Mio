@@ -325,7 +325,7 @@ export function GlobalConfigSection() {
             value={cfg.presetId ?? ""}
             onValueChange={(v) => updateField("presetId", v)}
             options={[
-              { value: "", label: "系统默认" },
+              { value: "", label: "未绑定" },
               ...presets.map((p) => ({ value: p.id, label: p.name })),
             ]}
           />

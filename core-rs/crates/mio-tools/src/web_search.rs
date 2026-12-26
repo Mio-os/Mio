@@ -1,5 +1,5 @@
 use crate::descriptors::TOOL_DESCRIPTORS;
-use mio_llm::{TracedHttpClient, WireLogObserver};
+use mio_llm::{TracedHttpClient, TracedHttpError, TracedResponse, WireLogObserver};
 use mio_model::{
     is_valid_web_search_tool_name, WebSearchConnection, WebSearchEngine, WebSearchHit,
     WebSearchQueryResult, WebSearchService, WebSearchSettings,
@@ -8,6 +8,8 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+const WEB_SEARCH_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// 校验联网搜索引擎实例地址：SEARXNG 必填合法 HTTP/HTTPS URL，其余引擎留空走官方默认端点、非空严格按 HTTP/HTTPS 校验。
 pub fn validate_web_search_instance_url(
@@ -58,7 +60,7 @@ pub fn is_web_search_service_available(svc: &WebSearchService) -> bool {
         && is_web_search_connection_configured(&svc.connection)
 }
 
-fn format_search_request_error(engine_name: &str, err: &reqwest::Error) -> String {
+fn format_search_request_error(engine_name: &str, err: &TracedHttpError) -> String {
     if err.is_builder() {
         format!("{engine_name} 搜索请求配置无效，请检查实例地址或 API Key 格式")
     } else {
@@ -98,10 +100,15 @@ impl WebSearchStore {
         on_save: Option<WebSearchPersistFn>,
         list: Vec<WebSearchService>,
     ) -> Self {
+        // 低频纯 HTTP/1.1 搜索客户端：关闭空闲连接复用，避免移动端切网/VPN 切换或上游网关回收空闲连接后
+        // 复用到半开死连接（同时覆盖 GET 与 POST 引擎）。
+        // 注意：reqwest 在 build() 时一次性快照系统 HTTP 代理，运行中动态切换系统代理需外层重建 Client；
+        // 若未来启用 reqwest/http2 特性，须改用短 pool_idle_timeout + 切网重建，勿直接沿用本配置。
         let http = TracedHttpClient::from_client(
             reqwest::Client::builder()
                 .connect_timeout(Duration::from_secs(12))
-                .timeout(Duration::from_secs(25))
+                .timeout(WEB_SEARCH_TIMEOUT)
+                .pool_max_idle_per_host(0)
                 .build()
                 .expect("failed to build web search HTTP client"),
         );
@@ -116,6 +123,23 @@ impl WebSearchStore {
     pub fn with_wire_observer(mut self, observer: Option<WireLogObserver>) -> Self {
         self.http = self.http.with_observer(observer);
         self
+    }
+
+    async fn send_get(
+        &self,
+        engine_name: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        query: &[(&str, &str)],
+    ) -> Result<TracedResponse, String> {
+        let mut req = self.http.get(url).header("Accept", "application/json");
+        for &(k, v) in headers {
+            req = req.header(k, v);
+        }
+        req.query(query)
+            .send()
+            .await
+            .map_err(|e| format_search_request_error(engine_name, &e))
     }
 
     fn save_locked(&self, list: &[WebSearchService]) -> Result<(), String> {
@@ -350,15 +374,15 @@ impl WebSearchStore {
         } else {
             conn.instance_url.trim()
         };
+        let limit_str = limit.to_string();
         let resp = self
-            .http
-            .get(base)
-            .header("Accept", "application/json")
-            .header("X-Subscription-Token", conn.api_key.trim())
-            .query(&[("q", query), ("count", &limit.to_string())])
-            .send()
-            .await
-            .map_err(|e| format_search_request_error("Brave", &e))?;
+            .send_get(
+                "Brave",
+                base,
+                &[("X-Subscription-Token", conn.api_key.trim())],
+                &[("q", query), ("count", limit_str.as_str())],
+            )
+            .await?;
         if !resp.status().is_success() {
             return Err(format!("Brave 返回异常状态：{}", resp.status()));
         }
@@ -462,12 +486,8 @@ impl WebSearchStore {
             format!("{trimmed}/search")
         };
         let resp = self
-            .http
-            .get(&url)
-            .query(&[("q", query), ("format", "json")])
-            .send()
-            .await
-            .map_err(|e| format_search_request_error("SearXNG", &e))?;
+            .send_get("SearXNG", &url, &[], &[("q", query), ("format", "json")])
+            .await?;
         if !resp.status().is_success() {
             return Err(format!("SearXNG 返回异常状态：{}", resp.status()));
         }
@@ -721,5 +741,102 @@ mod tests {
 
         assert!(store.remove("s1").is_err());
         assert_eq!(store.settings().services.len(), 1);
+    }
+
+    fn test_store_no_proxy() -> WebSearchStore {
+        WebSearchStore {
+            file_path: None,
+            on_save: None,
+            http: TracedHttpClient::from_client(
+                reqwest::Client::builder()
+                    .no_proxy()
+                    .connect_timeout(Duration::from_secs(5))
+                    .timeout(Duration::from_secs(10))
+                    .pool_max_idle_per_host(0)
+                    .build()
+                    .unwrap(),
+            ),
+            services: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    #[tokio::test]
+    async fn web_search_uses_fresh_connections_sends_json_accept_and_expands_root_cause_errors() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let store = test_store_no_proxy();
+
+        // 1. 连续两次 SearXNG 请求：服务端声明 keep-alive，但 pool_max_idle_per_host(0) 保证每次建立全新 TCP 连接并携带 Accept: application/json
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let accepts = Arc::new(AtomicUsize::new(0));
+        let accepts_srv = Arc::clone(&accepts);
+        let captured_headers = Arc::new(Mutex::new(String::new()));
+        let cap_hdrs = Arc::clone(&captured_headers);
+        let server = tokio::spawn(async move {
+            for _ in 0..2 {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    accepts_srv.fetch_add(1, Ordering::SeqCst);
+                    let mut buf = [0u8; 2048];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    *cap_hdrs.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+                    let body = r#"{"results":[{"title":"Search OK","url":"https://example.com/ok","content":"fresh"}]}"#;
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+        let searx_conn = WebSearchConnection {
+            engine: WebSearchEngine::Searxng,
+            api_key: String::new(),
+            instance_url: format!("http://{addr}"),
+            zhipu_engine: "search_pro".to_string(),
+        };
+        for _ in 0..2 {
+            let res = store.search_with_connection(&searx_conn, "mio", 3).await;
+            assert!(res.error.is_none(), "expected search ok, got {:?}", res.error);
+            assert_eq!(res.results.len(), 1);
+            assert_eq!(res.results[0].title, "Search OK");
+        }
+        let _ = server.await;
+        assert_eq!(
+            accepts.load(Ordering::SeqCst),
+            2,
+            "pool_max_idle_per_host(0) must establish a fresh TCP connection per request"
+        );
+        let headers = captured_headers.lock().unwrap().to_ascii_lowercase();
+        assert!(
+            headers.contains("accept: application/json"),
+            "missing Accept: application/json header: {headers}"
+        );
+
+        // 2. 彻底不可达的本地关闭端口：报错必须展开底层 OS/TCP 根因，且不泄漏用户查询串
+        let closed_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed_addr = closed_listener.local_addr().unwrap();
+        drop(closed_listener);
+        let dead_conn = WebSearchConnection {
+            engine: WebSearchEngine::Searxng,
+            api_key: String::new(),
+            instance_url: format!("http://{closed_addr}"),
+            zhipu_engine: "search_pro".to_string(),
+        };
+        let fail = store
+            .search_with_connection(&dead_conn, "private_user_query_token", 3)
+            .await;
+        let err = fail.error.expect("closed port must fail");
+        assert!(
+            err.contains("error sending request for url") && err.matches(": ").count() >= 2,
+            "error must expose full bottom-layer source chain, got: {err}"
+        );
+        assert!(
+            !err.contains("private_user_query_token"),
+            "error must scrub query parameters, got: {err}"
+        );
     }
 }
