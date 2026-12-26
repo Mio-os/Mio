@@ -1,5 +1,6 @@
 package com.mine.mio.infra
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
@@ -17,7 +18,14 @@ const val WARM_SPLASH_MAX_MS = 600L
 const val COLD_SPLASH_MAX_MS = 1200L
 const val STABILITY_WINDOW_MS = 10_000L
 const val BOOTSTRAP_PREFS_NAME = "mio_bootstrap_stamp"
+internal const val KEY_BOOT_IN_PROGRESS = "boot_in_progress"
 internal const val KEY_UNCAUGHT_EARLY_CRASH = "uncaught_early_crash"
+
+internal data class ProcessExitSample(
+    val processName: String,
+    val reason: Int,
+    val timestampMs: Long,
+)
 
 /**
  * UI 启动前的一次冷启动/崩溃自愈决策结果。
@@ -154,6 +162,7 @@ class ColdStartBootstrapCoordinator(
         private const val TAG = "ColdStartBootstrap"
         private const val CRASH_LOOP_SELF_HEAL_THRESHOLD = 2
         private const val CRASH_LOOP_FALLBACK_THRESHOLD = 3
+        private const val MAX_EXIT_REASONS_QUERY = 10
         private const val REASON_CRASH_LOOP_PRUNED = "crash_loop_pruned"
         private const val IMAGE_CACHE_DIR_NAME = "image_cache"
         private const val IMAGE_ASPECT_PREFIX = "image_aspect"
@@ -169,25 +178,53 @@ class ColdStartBootstrapCoordinator(
             app: Application,
             store: ColdStartBootstrapStore,
         ): Boolean {
-            val uncaughtCrash = store.consumeUncaughtCrashFlag()
-            val bootWasInProgress = store.isBootInProgress()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val exitInfo = runCatching {
+            val supportsExitReasons = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            val historicalExits = if (supportsExitReasons) {
+                runCatching {
                     val am = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                    am?.getHistoricalProcessExitReasons(app.packageName, 0, 1)?.firstOrNull()
+                    am?.getHistoricalProcessExitReasons(app.packageName, 0, MAX_EXIT_REASONS_QUERY)
+                        ?.map { info ->
+                            ProcessExitSample(
+                                processName = info.processName,
+                                reason = info.reason,
+                                timestampMs = info.timestamp,
+                            )
+                        }
+                        .orEmpty()
                 }.onFailure { error ->
                     MineLog.w(TAG, "读取历史进程退出原因失败", error)
-                }.getOrNull()
-                if (exitInfo != null) {
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            return evaluateConfirmedEarlyCrash(
+                store = store,
+                mainProcessName = app.packageName,
+                supportsExitReasons = supportsExitReasons,
+                historicalExits = historicalExits,
+            )
+        }
+
+        internal fun evaluateConfirmedEarlyCrash(
+            store: ColdStartBootstrapStore,
+            mainProcessName: String,
+            supportsExitReasons: Boolean,
+            historicalExits: List<ProcessExitSample>,
+        ): Boolean {
+            val uncaughtCrash = store.consumeUncaughtCrashFlag()
+            val bootWasInProgress = store.isBootInProgress()
+            if (supportsExitReasons) {
+                val mainExit = historicalExits.firstOrNull { it.processName == mainProcessName }
+                if (mainExit != null) {
                     val lastRecordedTs = store.lastExitTimestampMs()
-                    val isNewerExit = exitInfo.timestamp > lastRecordedTs
+                    val isNewerExit = mainExit.timestampMs > lastRecordedTs
                     if (isNewerExit) {
-                        store.setLastExitTimestampMs(exitInfo.timestamp)
+                        store.setLastExitTimestampMs(mainExit.timestampMs)
                     }
                     if (uncaughtCrash) {
                         return true
                     }
-                    return bootWasInProgress && isNewerExit && isConfirmedCrashExitReason(exitInfo.reason)
+                    return bootWasInProgress && isNewerExit && isConfirmedCrashExitReason(mainExit.reason)
                 }
                 return uncaughtCrash
             }
@@ -225,11 +262,10 @@ class ColdStartBootstrapCoordinator(
             )
         }
 
-        private fun isConfirmedCrashExitReason(reason: Int): Boolean {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-            return reason == ApplicationExitInfo.REASON_CRASH ||
+        @SuppressLint("InlinedApi")
+        internal fun isConfirmedCrashExitReason(reason: Int): Boolean =
+            reason == ApplicationExitInfo.REASON_CRASH ||
                 reason == ApplicationExitInfo.REASON_CRASH_NATIVE ||
                 reason == ApplicationExitInfo.REASON_ANR
-        }
     }
 }

@@ -1,5 +1,6 @@
 package com.mine.mio.infra
 
+import android.app.ApplicationExitInfo
 import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -16,7 +17,7 @@ class ColdStartBootstrapCoordinatorTest {
         private var bootInProgressFlag: Boolean = false
         private var earlyCrashes: Int = 0
         private var autoHealedBurstFlag: Boolean = false
-        private var uncaughtEarlyCrash: Boolean = false
+        var uncaughtEarlyCrash: Boolean = false
         private var lastExitTs: Long = 0L
 
         override fun readStamp(): BootstrapEnvFingerprint? = stamp
@@ -357,5 +358,137 @@ class ColdStartBootstrapCoordinatorTest {
         assertTrue(crash2.needsColdBootstrap)
         assertEquals("crash_loop_pruned", crash2.reason)
         assertEquals(1, clearMarkerCalls)
+    }
+
+    @Test
+    fun `late uncaught crash after markStableSession and stability window is excluded while early and pre-boot crashes are marked`() {
+        // After markStableSession() (bootInProgress = false) and past 10s stability window -> late crash excluded
+        assertFalse(
+            CrashGuard.shouldMarkUncaughtEarlyCrash(
+                bootInProgress = false,
+                elapsedSinceInstallMs = STABILITY_WINDOW_MS,
+            ),
+        )
+        assertFalse(
+            CrashGuard.shouldMarkUncaughtEarlyCrash(
+                bootInProgress = false,
+                elapsedSinceInstallMs = 3_600_000L,
+            ),
+        )
+
+        // Crash before prepareBeforeUi() sets bootInProgress=true, still within 10s window -> marked
+        assertTrue(
+            CrashGuard.shouldMarkUncaughtEarlyCrash(
+                bootInProgress = false,
+                elapsedSinceInstallMs = 250L,
+            ),
+        )
+
+        // Crash while bootInProgress is still true (e.g. staying on CrashFallbackScreen) -> marked even after 10s
+        assertTrue(
+            CrashGuard.shouldMarkUncaughtEarlyCrash(
+                bootInProgress = true,
+                elapsedSinceInstallMs = 30_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun `exit reason evaluation ignores assist subprocess exits and counts main-process crash reasons`() {
+        val mainProcess = "com.mine.mio"
+        val assistProcess = "com.mine.mio:assist"
+
+        // 1) :assist crash alone must NOT count against main process or advance lastExitTimestampMs
+        val assistOnlyStore = FakeBootstrapStore().apply { setBootInProgress(true) }
+        val assistOnlyCrash = ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+            store = assistOnlyStore,
+            mainProcessName = mainProcess,
+            supportsExitReasons = true,
+            historicalExits = listOf(
+                ProcessExitSample(assistProcess, ApplicationExitInfo.REASON_CRASH, 2_000L),
+            ),
+        )
+        assertFalse(assistOnlyCrash)
+        assertEquals(0L, assistOnlyStore.lastExitTimestampMs())
+
+        // 2) Clean :assist exit after a main-process crash must NOT mask the main-process crash
+        for (reason in listOf(
+            ApplicationExitInfo.REASON_CRASH,
+            ApplicationExitInfo.REASON_CRASH_NATIVE,
+            ApplicationExitInfo.REASON_ANR,
+        )) {
+            val store = FakeBootstrapStore().apply { setBootInProgress(true) }
+            val confirmed = ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+                store = store,
+                mainProcessName = mainProcess,
+                supportsExitReasons = true,
+                historicalExits = listOf(
+                    ProcessExitSample(assistProcess, ApplicationExitInfo.REASON_EXIT_SELF, 5_000L),
+                    ProcessExitSample(mainProcess, reason, 4_000L),
+                ),
+            )
+            assertTrue(confirmed, "Expected confirmed crash for main-process exit reason=$reason")
+            assertEquals(4_000L, store.lastExitTimestampMs())
+
+            // 3) Duplicate exit timestamp must be deduped on subsequent check
+            val duplicate = ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+                store = store,
+                mainProcessName = mainProcess,
+                supportsExitReasons = true,
+                historicalExits = listOf(
+                    ProcessExitSample(mainProcess, reason, 4_000L),
+                ),
+            )
+            assertFalse(duplicate, "Duplicate exit timestamp must not be double-counted")
+        }
+    }
+
+    @Test
+    fun `exit reason evaluation ignores REASON_USER_REQUESTED and falls back to bootInProgress on API 26-29`() {
+        val mainProcess = "com.mine.mio"
+
+        // API 30+: user-requested exit during boot is NOT a confirmed crash
+        val api30Store = FakeBootstrapStore().apply { setBootInProgress(true) }
+        val userRequested = ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+            store = api30Store,
+            mainProcessName = mainProcess,
+            supportsExitReasons = true,
+            historicalExits = listOf(
+                ProcessExitSample(mainProcess, ApplicationExitInfo.REASON_USER_REQUESTED, 9_000L),
+            ),
+        )
+        assertFalse(userRequested)
+        assertEquals(9_000L, api30Store.lastExitTimestampMs())
+
+        // API 26-29 (supportsExitReasons = false): falls back to bootInProgress / uncaught flag
+        val legacyBootingStore = FakeBootstrapStore().apply { setBootInProgress(true) }
+        assertTrue(
+            ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+                store = legacyBootingStore,
+                mainProcessName = mainProcess,
+                supportsExitReasons = false,
+                historicalExits = emptyList(),
+            ),
+        )
+        val legacyStableStore = FakeBootstrapStore().apply { setBootInProgress(false) }
+        assertFalse(
+            ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+                store = legacyStableStore,
+                mainProcessName = mainProcess,
+                supportsExitReasons = false,
+                historicalExits = emptyList(),
+            ),
+        )
+        legacyStableStore.uncaughtEarlyCrash = true
+        assertTrue(
+            ColdStartBootstrapCoordinator.evaluateConfirmedEarlyCrash(
+                store = legacyStableStore,
+                mainProcessName = mainProcess,
+                supportsExitReasons = false,
+                historicalExits = emptyList(),
+            ),
+        )
+        // Flag is consumed on first read
+        assertFalse(legacyStableStore.consumeUncaughtCrashFlag())
     }
 }

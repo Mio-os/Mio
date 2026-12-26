@@ -128,7 +128,6 @@ class SharedPreferencesBootstrapStore(context: Context) : ColdStartBootstrapStor
         const val KEY_LAST_UPDATE_TIME = "last_update_time"
         const val KEY_ASSET_FINGERPRINT = "asset_fingerprint"
         const val KEY_BUILD_FINGERPRINT = "build_fingerprint"
-        const val KEY_BOOT_IN_PROGRESS = "boot_in_progress"
         const val KEY_CONSECUTIVE_EARLY_CRASHES = "consecutive_early_crashes"
         const val KEY_AUTO_HEALED_BURST = "auto_healed_burst"
         const val KEY_LAST_EXIT_TIMESTAMP_MS = "last_exit_timestamp_ms"
