@@ -16,6 +16,7 @@ import re
 import sys
 from pathlib import Path
 
+from codegen.generate_brand_icons import check_brand_icons_synced
 from hygiene_gate import run_hygiene_gate
 from schema_contract_gate import verify_core_dto_fields, verify_sqlite_column_golden
 
@@ -341,6 +342,9 @@ def run_contract_gate() -> list[str]:
     # 7. Core DTO field-level parity (99 fields) & SQLite column-level golden parity (239 columns)
     verify_core_dto_fields(ROOT, spec.get("coreDtoFields", {}), errors)
     verify_sqlite_column_golden(ROOT, errors)
+
+    # 8. Android static brand icon catalog drift check
+    errors.extend(check_brand_icons_synced(ROOT))
 
     return errors
 

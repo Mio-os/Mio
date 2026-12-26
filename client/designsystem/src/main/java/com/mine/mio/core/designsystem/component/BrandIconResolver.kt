@@ -1,7 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
 import android.content.Context
-import java.util.concurrent.ConcurrentHashMap
 
 // 品牌图标类别：决定 assets/icons 子目录与匹配规则
 //（Provider/Tool = 精确 slug + 人工别名；Model = 名字归一化后查别名表，一图标一规则）
@@ -26,32 +25,14 @@ internal data class AssetVariants(
         if (darkTheme) dark ?: base else light ?: base
 }
 
-private class VariantBuilder {
-    var base: String? = null
-    var light: String? = null
-    var dark: String? = null
-
-    fun put(theme: AssetTheme, fileName: String) {
-        when (theme) {
-            AssetTheme.Base -> base = fileName
-            AssetTheme.Light -> light = fileName
-            AssetTheme.Dark -> dark = fileName
-        }
-    }
-
-    fun build() = AssetVariants(base, light, dark)
-}
-
 internal data class ParsedAssetName(val key: String, val theme: AssetTheme)
 
-// 品牌名 → 资产文件解析：按类别缓存三个子目录的文件清单，各类别各走各的匹配链，
+// 品牌名 → 资产文件解析：查编译期生成的静态目录，各类别各走各的匹配链（零磁盘 IO），
 // 命中返回 BrandAsset，未命中返回 null（上层兜底字母）
 object BrandIconResolver {
-    @Volatile
-    private var cached: Map<BrandIconType, Map<String, AssetVariants>>? = null
-
-    // 剪影判定缓存：assets 路径 → 是否剪影稿（每文件只读一次文本）
-    private val silhouetteCache = ConcurrentHashMap<String, Boolean>()
+    // 供外部模块（如 `:app`）做资产变更检测的 16 位十六进制指纹
+    val assetFingerprint: String
+        get() = GeneratedBrandIconCatalog.ASSET_FINGERPRINT
 
     // 提供商/工具别名（模型不走这张表，见 MODEL_ICON_ALIASES）：只做确定性映射，不做子串；键/值都是 normalize 后的 slug
     internal val aliases = mapOf(
@@ -91,10 +72,15 @@ object BrandIconResolver {
         "nvidiabuild" to "nvidia",
     )
 
-    fun resolve(context: Context, type: BrandIconType, name: String, darkTheme: Boolean = false): BrandAsset? {
-        val fileName = resolveFileName(context, type, name, darkTheme) ?: return null
-        return BrandAsset(fileName, silhouetteOf(context, type, fileName))
+    // 零 AssetManager IO 静态解析：不依赖 Context，直接查构建期生成的目录与剪影标记
+    fun resolveStatic(type: BrandIconType, name: String, darkTheme: Boolean = false): BrandAsset? {
+        val fileName = resolveFileName(type, name, darkTheme) ?: return null
+        val silhouette = GeneratedBrandIconCatalog.silhouetteByPath["icons/${type.dir}/$fileName"] ?: false
+        return BrandAsset(fileName, silhouette)
     }
+
+    fun resolve(context: Context, type: BrandIconType, name: String, darkTheme: Boolean = false): BrandAsset? =
+        resolveStatic(type, name, darkTheme)
 
     // 兜底首字母：模型取剔除 `/` 前缀后真实名的首字符
     fun fallbackLetter(type: BrandIconType, name: String): String {
@@ -103,8 +89,8 @@ object BrandIconResolver {
     }
 
     // 命中即返回目录内文件名（不判剪影），未命中 null
-    private fun resolveFileName(context: Context, type: BrandIconType, name: String, darkTheme: Boolean): String? {
-        val map = cacheFor(context)[type].orEmpty()
+    private fun resolveFileName(type: BrandIconType, name: String, darkTheme: Boolean): String? {
+        val map = GeneratedBrandIconCatalog.variantsByType[type].orEmpty()
         val key = normalize(name)
         if (key.isEmpty()) return null
         fun fileFor(assetKey: String?): String? =
@@ -137,17 +123,6 @@ object BrandIconResolver {
         if (key in availableKeys) return key
         aliases[key]?.takeIf { it in availableKeys }?.let { return it }
         return null
-    }
-
-    // 剪影判定（读文件文本一次，进程内缓存）；读不到/异常按「非剪影」兜底
-    private fun silhouetteOf(context: Context, type: BrandIconType, fileName: String): Boolean {
-        val path = "icons/${type.dir}/$fileName"
-        silhouetteCache[path]?.let { return it }
-        val value = runCatching {
-            context.assets.open(path).bufferedReader().use { isSilhouetteSvg(it.readText()) }
-        }.getOrDefault(false)
-        silhouetteCache[path] = value
-        return value
     }
 
     // 模型名归一化（模型图标的唯一匹配入口）：
@@ -187,25 +162,6 @@ object BrandIconResolver {
         // 小米 MiMo：基名 mimo 天然命中；兼容 xiaomimimo 写法
         "mimo" to setOf("xiaomimimo"),
     )
-
-    private fun cacheFor(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =
-        cached ?: load(context).also { cached = it }
-
-    private fun load(context: Context): Map<BrandIconType, Map<String, AssetVariants>> =
-        BrandIconType.entries.associateWith { type -> scanDir(context, "icons/${type.dir}") }
-
-    // 扫描单个子目录：`slug[-color][-on-light|-on-dark|-light|-dark].svg` 归并为 key → 主题变体；
-    // 无主题后缀 = base，主题后缀只给对应背景用
-    private fun scanDir(context: Context, dir: String): Map<String, AssetVariants> {
-        val files = runCatching { context.assets.list(dir)?.toList() }.getOrNull().orEmpty()
-        val map = HashMap<String, VariantBuilder>()
-        for (file in files) {
-            if (!file.endsWith(".svg")) continue
-            val parsed = parseAssetName(file) ?: continue
-            map.getOrPut(parsed.key) { VariantBuilder() }.put(parsed.theme, file)
-        }
-        return map.mapValues { (_, builder) -> builder.build() }
-    }
 
     internal fun parseAssetName(file: String): ParsedAssetName? {
         var stem = file.removeSuffix(".svg")
