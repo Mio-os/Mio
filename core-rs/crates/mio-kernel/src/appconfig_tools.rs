@@ -486,7 +486,7 @@ impl Tool for ConfigPatchTool {
             .filter(|s| !s.is_empty())
             .map(ToOwned::to_owned);
         let reset = args.get("reset").and_then(Value::as_bool).unwrap_or(false);
-        let patch_obj = match args.get("fields") {
+        let mut patch_obj = match args.get("fields") {
             None | Some(Value::Null) => Map::new(),
             Some(Value::Object(obj)) => obj.clone(),
             Some(_) => return ToolResult::err("更新配置失败：参数 fields 必须是 JSON 对象。"),
@@ -494,6 +494,11 @@ impl Tool for ConfigPatchTool {
         let fallback_sid = ctx.session_id.clone();
         if let Err(msg) = validate_domain_fields(&domain, ConfigWriteOp::Patch, &patch_obj) {
             return ToolResult::err(msg);
+        }
+        if matches!(domain.as_str(), "global_config" | "session_config") {
+            if let Some(Value::String(s)) = patch_obj.get_mut("presetId") {
+                *s = s.trim().to_string();
+            }
         }
         if domain == "session_config" {
             if let Some(ref target_sid) = id {
@@ -518,6 +523,9 @@ impl Tool for ConfigPatchTool {
             .db
             .run_blocking(move |d| match domain.as_str() {
                 "global_config" => {
+                    if let Err(msg) = d.validate_config_preset_ref(&patch_obj)? {
+                        return Ok(Err(msg));
+                    }
                     let mut cur = d.get_global_config()?;
                     merge_config_patch(&mut cur, &patch_obj);
                     d.put_global_config(&cur)?;
@@ -528,6 +536,9 @@ impl Tool for ConfigPatchTool {
                     let sid = id.unwrap_or(fallback_sid);
                     if sid.trim().is_empty() {
                         return Ok(Err("session_config 需要有效的会话 id。".into()));
+                    }
+                    if let Err(msg) = d.validate_config_preset_ref(&patch_obj)? {
+                        return Ok(Err(msg));
                     }
                     let mut cur = if reset {
                         json!({})
@@ -721,6 +732,8 @@ impl Tool for ConfigDeleteTool {
                             return Ok(Err(format!("未找到 preset '{key}'，未执行删除（请先通过 config_get 确认 ID）。")));
                         }
                         d.delete_preset(&key)?;
+                        emit_invalidate(&events, invalidate_scopes::CONFIG, None);
+                        emit_invalidate(&events, invalidate_scopes::SESSIONS, None);
                         invalidate_scopes::PRESETS
                     }
                     "regex" => {
@@ -994,6 +1007,86 @@ mod tests {
             )
             .await;
         assert!(err.is_error, "empty session_id must fail: {}", err.text);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn config_patch_rejects_blank_or_missing_preset_and_delete_emits_config_and_sessions_invalidations() {
+        let dir = std::env::temp_dir().join(format!("mio-appconfig-preset-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("mkdir");
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).expect("db");
+        let (tx, mut rx) = broadcast::channel(32);
+        let ctx = test_ctx();
+
+        let patch = ConfigPatchTool {
+            db: db.clone(),
+            events_tx: tx.clone(),
+        };
+        for domain in ["global_config", "session_config"] {
+            for bad in ["", "   ", "missing-preset-999"] {
+                let res = patch
+                    .invoke(
+                        json!({
+                            "domain": domain,
+                            "fields": { "presetId": bad }
+                        })
+                        .as_object()
+                        .unwrap(),
+                        &ctx,
+                    )
+                    .await;
+                assert!(
+                    res.is_error,
+                    "{domain} patch must reject presetId={bad:?}, got: {}",
+                    res.text
+                );
+            }
+        }
+
+        // Valid preset succeeds
+        db.upsert_preset(&TavernPreset {
+            id: "p-tool".into(),
+            name: "Tool Preset".into(),
+            squash_system_messages: false,
+            entries: Vec::new(),
+        })
+        .unwrap();
+        let ok = patch
+            .invoke(
+                json!({
+                    "domain": "global_config",
+                    "fields": { "presetId": "p-tool" }
+                })
+                .as_object()
+                .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(!ok.is_error, "valid preset patch failed: {}", ok.text);
+
+        // Drain prior events, then delete preset via ConfigDeleteTool
+        while rx.try_recv().is_ok() {}
+        let del = ConfigDeleteTool { db, events_tx: tx };
+        let del_res = del
+            .invoke(
+                json!({ "domain": "preset", "id": "p-tool" })
+                    .as_object()
+                    .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(!del_res.is_error, "preset delete failed: {}", del_res.text);
+
+        let mut scopes = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, .. } = ev {
+                scopes.push(scope);
+            }
+        }
+        assert!(scopes.contains(&invalidate_scopes::PRESETS.to_string()), "scopes: {scopes:?}");
+        assert!(scopes.contains(&invalidate_scopes::CONFIG.to_string()), "scopes: {scopes:?}");
+        assert!(scopes.contains(&invalidate_scopes::SESSIONS.to_string()), "scopes: {scopes:?}");
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

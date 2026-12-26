@@ -378,15 +378,21 @@ async fn put_global_config(
     State(state): State<Arc<AppState>>,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
-    let sanitized = match mio_model::sanitize_session_config_update(&body) {
-        Ok(map) => serde_json::Value::Object(map),
+    let sanitized_map = match mio_model::sanitize_session_config_update(&body) {
+        Ok(map) => map,
         Err(msg) => return bad_request(msg),
     };
+    let sanitized = serde_json::Value::Object(sanitized_map.clone());
     let saved = sanitized.clone();
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.put_global_config(&sanitized))
+        .run_blocking(move |db| {
+            if let Err(msg) = db.validate_config_preset_ref(&sanitized_map)? {
+                return Err(mio_db::DbError::Rejected(msg));
+            }
+            db.put_global_config(&sanitized)
+        })
         .await
     {
         Ok(()) => {

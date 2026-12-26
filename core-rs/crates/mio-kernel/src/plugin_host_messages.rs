@@ -149,14 +149,23 @@ async fn handle_session_message_bridges(
                 .get(1)
                 .and_then(|s| serde_json::from_str(s).ok())
                 .ok_or_else(|| "mio.sessions.updateConfig 缺少 JSON 对象".to_string())?;
+            let cleaned = mio_model::sanitize_session_config_update(&patch)?;
             let merged = db
-                .run_blocking(move |d| match d.put_session_config_materialized(&id, &patch)? {
-                    Ok(saved) => Ok(saved),
-                    Err(mio_db::SessionConfigOpError::NotFound) => {
-                        Err(mio_db::DbError::Rejected(format!("会话 {id} 不存在")))
+                .run_blocking(move |d| {
+                    if d.get_session(&id)?.is_none() {
+                        return Err(mio_db::DbError::Rejected(format!("会话 {id} 不存在")));
                     }
-                    Err(mio_db::SessionConfigOpError::Invalid(msg)) => {
-                        Err(mio_db::DbError::Rejected(msg))
+                    if let Err(msg) = d.validate_config_preset_ref(&cleaned)? {
+                        return Err(mio_db::DbError::Rejected(msg));
+                    }
+                    match d.put_session_config_materialized(&id, &Value::Object(cleaned))? {
+                        Ok(saved) => Ok(saved),
+                        Err(mio_db::SessionConfigOpError::NotFound) => {
+                            Err(mio_db::DbError::Rejected(format!("会话 {id} 不存在")))
+                        }
+                        Err(mio_db::SessionConfigOpError::Invalid(msg)) => {
+                            Err(mio_db::DbError::Rejected(msg))
+                        }
                     }
                 })
                 .await
@@ -448,7 +457,22 @@ async fn handle_assistant_preset_bridges(
             let id = req_arg(args, 0, "id")?;
             let id_log = id.clone();
             let ok = match db.run_blocking(move |d| d.delete_preset(&id)).await {
-                Ok(()) => true,
+                Ok(()) => {
+                    for (scope, target) in [
+                        (mio_model::invalidate_scopes::PRESETS, Some(id_log.clone())),
+                        (mio_model::invalidate_scopes::CONFIG, None),
+                        (mio_model::invalidate_scopes::SESSIONS, None),
+                    ] {
+                        let _ = kernel.events_tx.send(mio_model::ServerEvent::Invalidate {
+                            scope: scope.to_string(),
+                            id: target,
+                            reply_id: None,
+                            message: None,
+                            versions: None,
+                        });
+                    }
+                    true
+                }
                 Err(err) => {
                     tracing::warn!(preset_id = %id_log, error = %err, "插件删除预设失败");
                     false
@@ -482,6 +506,9 @@ async fn handle_settings_meta_bridges(
             let cleaned = mio_model::sanitize_session_config_update(&patch)?;
             let merged = db
                 .run_blocking(move |d| {
+                    if let Err(msg) = d.validate_config_preset_ref(&cleaned)? {
+                        return Err(mio_db::DbError::Rejected(msg));
+                    }
                     let mut cur = d.get_global_config()?;
                     if let Some(base) = cur.as_object_mut() {
                         for (k, v) in cleaned {
@@ -683,6 +710,28 @@ mod tests {
         .expect("valid Class A patch must succeed")
         .unwrap();
         assert!(ok.contains("\"compressRatio\":6"));
+
+        // 反例：settings.update 与 sessions.updateConfig 均拒绝空白或不存在的 presetId
+        let sess = kernel.create_session(&NewChatDto::default()).await.unwrap();
+        for bad in ["", "   ", "no-such-preset"] {
+            let bad_global = handle_db_bridges(
+                &kernel,
+                &perms,
+                "__mio_settings_update",
+                &[json!({ "presetId": bad }).to_string()],
+            )
+            .await;
+            assert!(bad_global.is_err(), "settings.update must reject presetId={bad:?}");
+
+            let bad_sess = handle_db_bridges(
+                &kernel,
+                &perms,
+                "__mio_sessions_update_config",
+                &[sess.id.clone(), json!({ "presetId": bad }).to_string()],
+            )
+            .await;
+            assert!(bad_sess.is_err(), "sessions.updateConfig must reject presetId={bad:?}");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

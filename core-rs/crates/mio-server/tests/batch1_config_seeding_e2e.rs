@@ -147,6 +147,7 @@ async fn batch1_seeding_global_config_thinking_modalities_and_tool_filter_e2e() 
     // 2. 验证全局默认配置 1:1 对齐 JVM SessionConfig
     let (st, gcfg) = api_json(&app, Method::GET, "/api/v1/config", None).await;
     assert_eq!(st, StatusCode::OK);
+    assert_eq!(gcfg["presetId"], BUILTIN_PRESET_ID);
     assert_eq!(gcfg["compressPrecompactPercent"], 50);
     assert_eq!(gcfg["compressTriggerPercent"], 75);
     assert_eq!(gcfg["compressKeepPercent"], 30);

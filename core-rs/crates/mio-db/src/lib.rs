@@ -563,6 +563,24 @@ impl MioDb {
     pub fn delete_preset(&self, id: &str) -> Result<(), DbError> {
         self.with_conn(|c| presets::delete_preset(c, id))
     }
+    pub fn ensure_preset_exists(&self, preset_id: &str) -> Result<Result<(), String>, DbError> {
+        self.with_conn(|c| presets::ensure_preset_exists(c, preset_id))
+    }
+    pub fn validate_config_preset_ref(
+        &self,
+        map: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<Result<(), String>, DbError> {
+        let Some(val) = map.get("presetId") else {
+            return Ok(Ok(()));
+        };
+        if val.is_null() {
+            return Ok(Ok(()));
+        }
+        let Some(pid) = val.as_str() else {
+            return Ok(Err("字段 'presetId' 必须是字符串".to_string()));
+        };
+        self.ensure_preset_exists(pid)
+    }
     pub fn list_regex_groups(&self) -> Result<Vec<RegexGroup>, DbError> {
         self.with_conn(presets::list_regex_groups)
     }

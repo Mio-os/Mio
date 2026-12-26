@@ -492,7 +492,7 @@ pub fn put_agent_config(
 pub fn get_global_config(conn: &Connection) -> Result<serde_json::Value, DbError> {
     let mut defaults = serde_json::json!({
         "localTools": [],
-        "presetId": "",
+        "presetId": mio_model::BUILTIN_PRESET_ID,
         "regexEnabled": true,
         "regexGroupIds": [],
         "compressModelId": "",

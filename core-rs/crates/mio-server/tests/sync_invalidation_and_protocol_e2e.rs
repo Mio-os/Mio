@@ -48,7 +48,7 @@ async fn agent_config_null_stripping_message_session_ids_and_protocol_alignment_
 
     let (st, global_cfg) = srv.get("/api/v1/config").await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(global_cfg["presetId"], "");
+    assert_eq!(global_cfg["presetId"], mio_model::BUILTIN_PRESET_ID);
     assert_eq!(global_cfg["knowledgeBaseId"], "");
     assert_eq!(global_cfg["workenvId"], "");
     assert_eq!(global_cfg["chatModelId"], "m-1");

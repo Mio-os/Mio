@@ -315,12 +315,19 @@ fn validate_global_or_session_field_types(fields: &Map<String, Value>) -> Result
             | "advancedImageProfileId"
             | "videoProfileId"
             | "defaultAssistantId"
-            | "presetId"
             | "knowledgeBaseId"
             | "memoryExtractModelId"
             | "memoryExtractPresetId" => {
                 if !v.is_string() {
                     return Err(format!("字段 '{k}' 必须是字符串或 null。"));
+                }
+            }
+            "presetId" => {
+                let Some(s) = v.as_str() else {
+                    return Err("字段 'presetId' 必须是字符串或 null。".to_string());
+                };
+                if s.trim().is_empty() {
+                    return Err("字段 'presetId' 不能为空。".to_string());
                 }
             }
             "memoryAutoExtract" | "regexEnabled" | "workspaceContext" | "autoCheckpoints" => {

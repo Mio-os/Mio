@@ -97,6 +97,12 @@ async fn delete_preset(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::PRESETS, Some(id));
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::CONFIG, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SESSIONS, None);
             Json(BoolResponseDto { ok: true }).into_response()
         }
         Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),

@@ -4,7 +4,7 @@
 //! - **Class A（会话执行配方）**：本文件列出的 27 个配置键，允许出现在全局默认、工作区默认、新会话草稿与持久化会话快照中；
 //! - **Class B（凭据/服务商地址/全局禁用总开关/实时文件与安全底线）**：严禁进入工作区默认或新会话草稿，由运行期按 ID 实时查询。
 
-use crate::MEMORY_PRESET_ID;
+use crate::{BUILTIN_PRESET_ID, MEMORY_PRESET_ID};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -53,7 +53,7 @@ pub const CLASS_A_SESSION_CONFIG_KEYS: &[&str] = &[
 pub fn builtin_session_config_defaults() -> Value {
     json!({
         "localTools": [],
-        "presetId": "",
+        "presetId": BUILTIN_PRESET_ID,
         "regexEnabled": true,
         "regexGroupIds": [],
         "compressModelId": "",
@@ -207,6 +207,16 @@ fn validate_class_a_value(key: &str, val: &Value) -> Result<Value, String> {
                 other => Err(format!("字段 'sandboxNetwork' 非法取值: '{other}'")),
             }
         }
+        "presetId" => {
+            let Some(s) = val.as_str() else {
+                return Err("字段 'presetId' 必须是字符串".to_string());
+            };
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Err("字段 'presetId' 不能为空".to_string());
+            }
+            Ok(Value::String(trimmed.to_string()))
+        }
         _ => {
             let Some(s) = val.as_str() else {
                 return Err(format!("字段 '{key}' 必须是字符串"));
@@ -219,14 +229,45 @@ fn validate_class_a_value(key: &str, val: &Value) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::BUILTIN_PRESET_ID;
+
+    #[test]
+    fn builtin_defaults_bind_builtin_default_preset_and_reject_blank_preset_id() {
+        let defaults = builtin_session_config_defaults();
+        assert_eq!(defaults["presetId"], json!(BUILTIN_PRESET_ID));
+
+        for bad in ["", "   ", "\t\n"] {
+            let err_patch = sanitize_session_config_patch(&json!({ "presetId": bad }), false)
+                .expect_err("blank presetId must be rejected by patch sanitizer");
+            assert!(err_patch.contains("presetId"), "unexpected error: {err_patch}");
+
+            let err_update = sanitize_session_config_update(&json!({ "presetId": bad }))
+                .expect_err("blank presetId must be rejected by update sanitizer");
+            assert!(err_update.contains("presetId"), "unexpected error: {err_update}");
+        }
+
+        // null 保留（工作区清除覆写语义），省略 presetId 放行，非空自动 trim
+        let null_ok = sanitize_session_config_patch(&json!({ "presetId": null }), false)
+            .expect("null presetId should pass for workspace override clear");
+        assert_eq!(null_ok["presetId"], Value::Null);
+
+        let omitted_ok = sanitize_session_config_patch(&json!({ "regexEnabled": false }), false)
+            .expect("omitted presetId should pass");
+        assert!(!omitted_ok.contains_key("presetId"));
+
+        let trimmed_ok = sanitize_session_config_patch(&json!({ "presetId": "  p-custom  " }), false)
+            .expect("trimmed non-empty presetId should pass");
+        assert_eq!(trimmed_ok["presetId"], json!("p-custom"));
+    }
 
     #[test]
     fn sanitize_accepts_explicit_empty_values_and_null_and_rejects_dirty_inputs() {
-        // 1. 合法显式空数组、空串、false 与 null 均原样保留
+        // 1. 合法显式空数组、可空业务字段空串、false 与 null 均原样保留
         let ok = sanitize_session_config_patch(
             &json!({
                 "localTools": [],
-                "presetId": "",
+                "workenvId": "",
+                "presetId": BUILTIN_PRESET_ID,
                 "regexEnabled": false,
                 "sandboxMode": "strict",
                 "compressRatio": 4,
@@ -236,7 +277,8 @@ mod tests {
         )
         .expect("valid patch should pass");
         assert_eq!(ok["localTools"], json!([]));
-        assert_eq!(ok["presetId"], json!(""));
+        assert_eq!(ok["workenvId"], json!(""));
+        assert_eq!(ok["presetId"], json!(BUILTIN_PRESET_ID));
         assert_eq!(ok["regexEnabled"], json!(false));
         assert_eq!(ok["sandboxMode"], json!("strict"));
         assert_eq!(ok["knowledgeBaseId"], Value::Null);

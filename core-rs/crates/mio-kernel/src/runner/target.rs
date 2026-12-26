@@ -103,9 +103,10 @@ pub(super) async fn resolve_turn_target(
             PipelineCard::default()
         };
 
-        let preset = effective_config
+        let preset_id = effective_config
             .str_field("presetId")
-            .and_then(|pid| d.get_preset(&pid).ok().flatten());
+            .unwrap_or_else(|| mio_model::BUILTIN_PRESET_ID.to_string());
+        let preset = d.get_preset(&preset_id).ok().flatten();
         let workspace_id = effective_config.workspace_id();
         let workenv_id = effective_config.workenv_id();
         let knowledge_base_id = effective_config.knowledge_base_id();
@@ -801,17 +802,19 @@ mod tests {
         assert_eq!(base.model.id, "m-session");
         assert!(
             base.preset.is_none(),
-            "未绑定 presetId 时不得暗中回落内置默认预设"
+            "builtin_default 未播种前查询应安全返回 None"
         );
         assert_eq!(base.local_tools, vec!["base_tool".to_string()]);
 
-        // 即使库中存在 builtin_default，会话未绑定 presetId 时依然必须返回 None
+        // 播种 builtin_default 后，未显式指定 presetId 的默认会话必须解析到 builtin_default（助手仍保持可选）
         db.upsert_preset(&mio_prompt::create_default_builtin_preset())
             .unwrap();
         let base_with_builtin_in_db = resolve_turn_target(&db, "s-wake", None).await.unwrap();
-        assert!(
-            base_with_builtin_in_db.preset.is_none(),
-            "存在内置预设资产也不得自动绑定给未配置预设的会话"
+        assert_eq!(base_with_builtin_in_db.assistant_id, "");
+        assert_eq!(
+            base_with_builtin_in_db.preset.as_ref().map(|p| p.id.as_str()),
+            Some(mio_model::BUILTIN_PRESET_ID),
+            "默认会话在 builtin_default 存在时必须解析到 builtin_default"
         );
 
         let ov = json!({

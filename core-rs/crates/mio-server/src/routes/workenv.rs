@@ -516,11 +516,20 @@ async fn put_workspace_config(
     if state.kernel.workspaces().get(&id).is_none() {
         return not_found(format!("Workspace '{id}' not found"));
     }
+    let sanitized = match mio_model::sanitize_session_config_patch(&body, false) {
+        Ok(map) => map,
+        Err(msg) => return bad_request(msg),
+    };
     let key = id.clone();
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.put_workspace_config(&key, &body))
+        .run_blocking(move |db| {
+            if let Err(msg) = db.validate_config_preset_ref(&sanitized)? {
+                return Ok(Err(msg));
+            }
+            db.put_workspace_config(&key, &serde_json::Value::Object(sanitized))
+        })
         .await
     {
         Ok(Ok(saved)) => {

@@ -200,7 +200,7 @@ async fn full_api_core_assets_and_sessions_on_fresh_db() {
         .put(
             "/api/v1/config",
             json!({
-                "presetId": "default",
+                "presetId": mio_model::BUILTIN_PRESET_ID,
                 "defaultAssistantId": "a-custom",
                 "compressPrecompactPercent": 55
             }),
@@ -400,7 +400,7 @@ async fn full_api_core_assets_and_sessions_on_fresh_db() {
     let (st, _) = srv
         .put(
             "/api/v1/sessions/sess-1/config",
-            json!({ "presetId": "default", "temperature": 0.4 }),
+            json!({ "presetId": mio_model::BUILTIN_PRESET_ID, "temperature": 0.4 }),
         )
         .await;
     assert_eq!(st, StatusCode::OK);

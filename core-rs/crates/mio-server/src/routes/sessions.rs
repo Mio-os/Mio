@@ -108,7 +108,14 @@ async fn put_session(
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.upsert_session(&body))
+        .run_blocking(move |db| {
+            if let Some(serde_json::Value::Object(ref map)) = body.config {
+                if let Err(msg) = db.validate_config_preset_ref(map)? {
+                    return Err(mio_db::DbError::Rejected(msg));
+                }
+            }
+            db.upsert_session(&body)
+        })
         .await
     {
         Ok(()) => {
@@ -117,6 +124,7 @@ async fn put_session(
                 .invalidate(invalidate_scopes::SESSIONS, Some(id));
             Json(saved).into_response()
         }
+        Err(mio_db::DbError::Rejected(msg)) => bad_request(msg),
         Err(err) => internal_error(err.to_string()),
     }
 }
@@ -240,11 +248,23 @@ async fn put_session_config(
     Path(id): Path<String>,
     Json(body): Json<serde_json::Value>,
 ) -> Response {
+    let sanitized = match mio_model::sanitize_session_config_update(&body) {
+        Ok(map) => map,
+        Err(msg) => return bad_request(msg),
+    };
     let target = id.clone();
     match state
         .kernel
         .db()
-        .run_blocking(move |db| db.put_session_config_materialized(&target, &body))
+        .run_blocking(move |db| {
+            if db.get_session(&target)?.is_none() {
+                return Ok(Err(mio_db::SessionConfigOpError::NotFound));
+            }
+            if let Err(msg) = db.validate_config_preset_ref(&sanitized)? {
+                return Ok(Err(mio_db::SessionConfigOpError::Invalid(msg)));
+            }
+            db.put_session_config_materialized(&target, &serde_json::Value::Object(sanitized))
+        })
         .await
     {
         Ok(Ok(saved)) => {

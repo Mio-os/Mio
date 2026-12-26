@@ -119,11 +119,75 @@ pub fn upsert_preset_at(
     Ok(())
 }
 
+pub fn ensure_preset_exists(conn: &Connection, preset_id: &str) -> Result<Result<(), String>, DbError> {
+    let trimmed = preset_id.trim();
+    if trimmed.is_empty() {
+        return Ok(Err("字段 'presetId' 不能为空".to_string()));
+    }
+    let exists: bool = conn
+        .query_row(
+            "SELECT 1 FROM presets WHERE id = ?1 LIMIT 1",
+            params![trimmed],
+            |_| Ok(true),
+        )
+        .optional()?
+        .unwrap_or(false);
+    if !exists {
+        return Ok(Err(format!("预设 '{trimmed}' 不存在")));
+    }
+    Ok(Ok(()))
+}
+
+fn rewrite_deleted_preset_in_json(raw: &str, deleted_id: &str) -> Option<String> {
+    if !raw.contains(deleted_id) {
+        return None;
+    }
+    let mut val: serde_json::Value = serde_json::from_str(raw).ok()?;
+    let obj = val.as_object_mut()?;
+    let matches = obj
+        .get("presetId")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|s| s.trim() == deleted_id);
+    if !matches {
+        return None;
+    }
+    obj.insert(
+        "presetId".to_string(),
+        serde_json::Value::String(mio_model::BUILTIN_PRESET_ID.to_string()),
+    );
+    serde_json::to_string(&val).ok()
+}
+
 pub fn delete_preset(conn: &Connection, id: &str) -> Result<(), DbError> {
     if mio_model::is_builtin_preset_id(id) {
         return Err(DbError::Rejected(format!("内置预设（{id}）不可删除。")));
     }
-    conn.execute("DELETE FROM presets WHERE id = ?1", params![id])?;
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM presets WHERE id = ?1", params![id])?;
+    let rows: Vec<(String, String, String, Option<String>)> = {
+        let mut stmt = tx.prepare(
+            "SELECT scope, owner_id, overrides_json, baseline_json FROM agent_config",
+        )?;
+        let mapped = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
+        mapped.collect::<Result<Vec<_>, _>>()?
+    };
+    let now = now_ms();
+    for (scope, owner_id, overrides_json, baseline_json) in rows {
+        let next_ov = rewrite_deleted_preset_in_json(&overrides_json, id);
+        let next_base = baseline_json
+            .as_deref()
+            .and_then(|b| rewrite_deleted_preset_in_json(b, id));
+        if next_ov.is_some() || next_base.is_some() {
+            let final_ov = next_ov.unwrap_or(overrides_json);
+            let final_base = next_base.or(baseline_json);
+            tx.execute(
+                "UPDATE agent_config SET overrides_json = ?1, baseline_json = ?2, updated_at = ?3
+                 WHERE scope = ?4 AND owner_id = ?5",
+                params![final_ov, final_base, now, scope, owner_id],
+            )?;
+        }
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -439,5 +503,104 @@ mod tests {
             loaded.entries.iter().map(|e| e.entry_index).collect();
         assert_eq!(indices.len(), 5);
         assert!(loaded.entries.iter().any(|e| e.identifier == "d" && e.entry_index == 5));
+    }
+
+    #[test]
+    fn delete_preset_rewrites_bound_agent_config_overrides_and_baseline_to_builtin_default() {
+        let db = MioDb::open_in_memory().unwrap();
+        let custom = TavernPreset {
+            id: "p-custom".into(),
+            name: "Custom Preset".into(),
+            squash_system_messages: false,
+            entries: vec![sample_entry(0, "main")],
+        };
+        let keep = TavernPreset {
+            id: "p-keep".into(),
+            name: "Keep Preset".into(),
+            squash_system_messages: false,
+            entries: vec![sample_entry(0, "main")],
+        };
+        db.upsert_preset(&custom).unwrap();
+        db.upsert_preset(&keep).unwrap();
+
+        // Bind p-custom in GLOBAL (overrides_json), WORKSPACE (overrides_json),
+        // and SESSION (both overrides_json AND baseline_json), plus non-matching control rows.
+        db.put_global_config(&serde_json::json!({
+            "presetId": "p-custom",
+            "regexEnabled": false
+        }))
+        .unwrap();
+        db.put_workspace_config("ws-bound", &serde_json::json!({ "presetId": "p-custom" }))
+            .unwrap()
+            .unwrap();
+        db.put_workspace_config("ws-keep", &serde_json::json!({ "presetId": "p-keep" }))
+            .unwrap()
+            .unwrap();
+        db.with_conn(|c| {
+            c.execute(
+                "INSERT INTO agent_config (scope, owner_id, overrides_json, baseline_json, baseline_source_json, updated_at)
+                 VALUES ('SESSION', 's-bound', ?1, ?2, NULL, 100)",
+                params![
+                    serde_json::json!({ "presetId": "p-custom", "chatModelId": "m-1" }).to_string(),
+                    serde_json::json!({ "presetId": "p-custom", "sandboxMode": "strict" }).to_string(),
+                ],
+            )?;
+            c.execute(
+                "INSERT INTO agent_config (scope, owner_id, overrides_json, baseline_json, baseline_source_json, updated_at)
+                 VALUES ('SESSION', 's-prefix', ?1, NULL, NULL, 100)",
+                params![
+                    serde_json::json!({ "presetId": "p-custom-extra" }).to_string(),
+                ],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+
+        db.delete_preset("p-custom").expect("delete custom preset");
+        assert!(db.get_preset("p-custom").unwrap().is_none());
+
+        let global_after = db.get_global_config().unwrap();
+        assert_eq!(global_after["presetId"], mio_model::BUILTIN_PRESET_ID);
+        assert_eq!(global_after["regexEnabled"], false);
+
+        let ws_bound = db.get_workspace_config("ws-bound").unwrap();
+        assert_eq!(ws_bound.overrides["presetId"], mio_model::BUILTIN_PRESET_ID);
+        assert_eq!(ws_bound.effective["presetId"], mio_model::BUILTIN_PRESET_ID);
+
+        let ws_keep = db.get_workspace_config("ws-keep").unwrap();
+        assert_eq!(ws_keep.overrides["presetId"], "p-keep");
+
+        db.with_conn(|c| {
+            let (ov_raw, base_raw): (String, Option<String>) = c.query_row(
+                "SELECT overrides_json, baseline_json FROM agent_config WHERE scope='SESSION' AND owner_id='s-bound'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let ov: serde_json::Value = serde_json::from_str(&ov_raw).unwrap();
+            let base: serde_json::Value = serde_json::from_str(base_raw.as_deref().unwrap()).unwrap();
+            assert_eq!(ov["presetId"], mio_model::BUILTIN_PRESET_ID);
+            assert_eq!(ov["chatModelId"], "m-1");
+            assert_eq!(base["presetId"], mio_model::BUILTIN_PRESET_ID);
+            assert_eq!(base["sandboxMode"], "strict");
+
+            // Substring prefix match must NOT be rewritten
+            let prefix_raw: String = c.query_row(
+                "SELECT overrides_json FROM agent_config WHERE scope='SESSION' AND owner_id='s-prefix'",
+                [],
+                |r| r.get(0),
+            )?;
+            let prefix_val: serde_json::Value = serde_json::from_str(&prefix_raw).unwrap();
+            assert_eq!(prefix_val["presetId"], "p-custom-extra");
+
+            // GLOBAL baseline_json must remain NULL
+            let global_base: Option<String> = c.query_row(
+                "SELECT baseline_json FROM agent_config WHERE scope='GLOBAL' AND owner_id=''",
+                [],
+                |r| r.get(0),
+            )?;
+            assert!(global_base.is_none());
+            Ok(())
+        })
+        .unwrap();
     }
 }

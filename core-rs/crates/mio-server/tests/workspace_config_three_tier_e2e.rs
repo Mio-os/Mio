@@ -151,6 +151,15 @@ async fn workspace_three_tier_config_isolation_snapshot_and_dirty_input_guards()
     assert_eq!(s_ws2["modelId"], json!("model-qwen"));
 
     // 3. 显式设置 WS2 默认配置 → WS2 未来新会话生效，WS1 与已存在的 S3/S_WS2 均不受影响（Copy-on-Create）
+    let (st, _) = req_json(
+        &env.app,
+        "PUT",
+        "/presets/ws2-preset",
+        Some(json!({ "id": "ws2-preset", "name": "WS2 Preset", "entries": [] })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+
     let (st, ws2_cfg) = req_json(
         &env.app,
         "PUT",
