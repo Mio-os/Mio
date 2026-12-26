@@ -422,7 +422,7 @@ impl MacroEngine {
     }
 }
 
-// 单趟 O(N) 栈匹配全部 `{{ ... }}` 闭合坐标（与原单/双花括号语义等价，彻底杜绝未闭合 `{{` 导致 O(N^2) 回扫）。
+// 单趟 O(N) 栈匹配最内层平衡的 `{{ ... }}` 闭合坐标：外层多余的未闭合 `{{` 保留为字面量，仅合法的最内层 `{{...}}` 展开，彻底杜绝未闭合 `{{` 导致 O(N^2) 回扫。
 fn compute_matching_closes(s: &str) -> HashMap<usize, usize> {
     let bytes = s.as_bytes();
     let mut stack: Vec<Option<usize>> = Vec::new(); // Some(open_pos) = `{{`, None = 单花括号 `{`
@@ -708,5 +708,33 @@ mod tests {
         let out = engine.apply(&script);
         assert_eq!(engine.ctx.local_vars.len(), crate::macro_vars::MAX_VAR_ENTRIES);
         assert_eq!(out, "updated");
+    }
+
+    #[test]
+    fn innermost_balanced_macro_expands_inside_excess_open_braces() {
+        let ctx = MacroContext {
+            char_name: "Mio".to_string(),
+            ..MacroContext::default()
+        };
+        let mut engine = MacroEngine::new(ctx);
+        assert_eq!(engine.apply("{{{{char}}}"), "{{Mio}");
+    }
+
+    #[test]
+    fn ten_thousand_unclosed_double_braces_completes_in_linear_time() {
+        let ctx = MacroContext {
+            char_name: "Mio".to_string(),
+            ..MacroContext::default()
+        };
+        let mut engine = MacroEngine::new(ctx);
+        let input = format!("{}{}", "{{".repeat(10_000), "{{char}}");
+        let start = std::time::Instant::now();
+        let out = engine.apply(&input);
+        let elapsed = start.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "expected linear time (< 500ms), took {elapsed:?}"
+        );
+        assert!(out.ends_with("Mio"));
     }
 }
