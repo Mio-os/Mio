@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
@@ -44,7 +45,7 @@ internal fun InjectPickerDialogHost(
         options = options,
         selectedId = when (kind) {
             InjectPickerKind.Assistant -> selectedAssistantId
-            InjectPickerKind.Preset -> config?.presetId
+            InjectPickerKind.Preset -> config?.presetId?.ifBlank { BUILTIN_PRESET_ID } ?: BUILTIN_PRESET_ID
             InjectPickerKind.Regex -> null
         },
         selectedIds = when (kind) {

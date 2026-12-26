@@ -5,6 +5,7 @@ import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.domain.session.SessionConfigOwner
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.StartupSnapshot
@@ -150,7 +151,7 @@ class ThreeTierSessionConfigTest {
         val access = SessionConfigAccess(sessions, configs, selection)
 
         val ws2Owner = SessionConfigOwner(sessionId = null, workspaceId = "ws-2")
-        assertEquals("", access.observe(ws2Owner).first()?.presetId)
+        assertEquals(BUILTIN_PRESET_ID, access.observe(ws2Owner).first()?.presetId)
 
         // 空白草稿已打开但未改 presetId；此时外部更新了 WS2 默认 presetId → 草稿实时跟随最新默认
         configs.updateWorkspaceConfig("ws-2", buildJsonObject { put("presetId", JsonPrimitive("ws2-fresh")) })

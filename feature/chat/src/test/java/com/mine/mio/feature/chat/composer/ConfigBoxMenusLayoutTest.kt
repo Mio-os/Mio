@@ -94,7 +94,7 @@ class ConfigBoxMenusLayoutTest {
     }
 
     @Test
-    fun `未绑定任何预设或助手时绑定行显示未绑定且不伪造默认预设`() {
+    fun `默认配置下绑定行显示默认预设而非未绑定 且自定义预设与可选助手清晰展示`() {
         compose.setContent {
             MioTheme {
                 Box(Modifier) {
@@ -114,8 +114,37 @@ class ConfigBoxMenusLayoutTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("未绑定").assertExists()
-        compose.onNodeWithText("默认预设").assertDoesNotExist()
-        compose.onNodeWithText("预设 · 默认预设").assertDoesNotExist()
+        compose.onNodeWithText("默认预设").assertExists()
+        compose.onNodeWithText("未绑定").assertDoesNotExist()
+    }
+
+    @Test
+    fun `绑定自定义预设与可选助手时绑定行展示真实预设名`() {
+        compose.setContent {
+            MioTheme {
+                Box(Modifier) {
+                    ConfigBoxMenus(
+                        open = true,
+                        onDismiss = {},
+                        thinking = ThinkingConfig(),
+                        config = SessionConfig(presetId = "p-code"),
+                        bindingValueLabel = bindingModeValue(
+                            config = SessionConfig(presetId = "p-code"),
+                            assistantName = "阿澄",
+                            presetName = "编程预设",
+                        ),
+                        onThinkingLevelSelect = {},
+                        onToolsClick = {},
+                        onMemoryClick = {},
+                        onBindingClick = {},
+                        onCompressClick = {},
+                        onCompressNow = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("阿澄 · 编程预设").assertExists()
+        compose.onNodeWithText("未绑定").assertDoesNotExist()
     }
 }

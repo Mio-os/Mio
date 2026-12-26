@@ -84,7 +84,7 @@
     <string name="chat_config_section_params">参数</string>
     <string name="chat_config_dialog_done">完成</string>
     <string name="chat_config_dialog_cancel">取消</string>
-    <!-- 绑定行值：严格反映真实绑定，零暗箱默认预设兜底 -->
+    <!-- 绑定行值：预设必填（兜底默认预设），助手可选 -->
     <string name="chat_config_binding_none">未绑定</string>
     <string name="chat_config_binding_preset_set">已绑定预设</string>
     <string name="chat_config_binding_bound">已绑定</string>
@@ -92,6 +92,7 @@
     <string name="chat_config_tools_none">未启用工具</string>
 
     <!-- 提示词注入模式 sheet（#47 快照制：本会话两选 + 本会话预设 + 出厂值入口） -->
+    <string name="chat_prompt_mode_preset_default">默认预设</string>
     <string name="chat_prompt_mode_preset_untitled">未命名预设</string>
 
     <!-- 配置区·上下文压缩（与全局配置同款四项：预压缩比例 / 触顶压缩比例 / 保留比例 / 压缩比） -->

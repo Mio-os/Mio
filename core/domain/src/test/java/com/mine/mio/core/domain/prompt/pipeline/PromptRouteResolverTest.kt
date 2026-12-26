@@ -1,6 +1,7 @@
 package com.mine.mio.core.domain.prompt.pipeline
 
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
 import kotlinx.coroutines.runBlocking
@@ -29,9 +30,9 @@ class PromptRouteResolverTest {
     }
 
     @Test
-    fun `null 无兜底回退默认空配置`() {
+    fun `null 无兜底回退默认配置并绑定内置默认预设`() {
         val fallback = PromptRouteResolver.effectiveConfig(null)
-        assertEquals("", fallback.presetId)
+        assertEquals(BUILTIN_PRESET_ID, fallback.presetId)
     }
 
     // ---- resolvePreset：两层 ----

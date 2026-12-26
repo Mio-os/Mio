@@ -3,6 +3,7 @@ package com.mine.mio.core.domain.session
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.SessionRepository
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.applySparsePatch
 import com.mine.mio.core.model.diffAgainst
@@ -158,7 +159,8 @@ class SessionConfigAccess(
         sessions.resetConfigToGlobal(sessionId)
     }
 
-    suspend fun selectPreset(owner: SessionConfigOwner, id: String) = update(owner) { it.copy(presetId = id) }
+    suspend fun selectPreset(owner: SessionConfigOwner, id: String) =
+        update(owner) { it.copy(presetId = id.trim().ifBlank { BUILTIN_PRESET_ID }) }
     suspend fun toggleRegex(owner: SessionConfigOwner, id: String) = update(owner) {
         it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true), regexEnabled = true)
     }

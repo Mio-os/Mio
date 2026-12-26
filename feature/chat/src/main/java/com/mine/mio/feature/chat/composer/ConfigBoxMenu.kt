@@ -22,6 +22,7 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.domain.ChatSelection
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.ThinkingConfig
 import com.mine.mio.feature.chat.R
@@ -93,9 +94,14 @@ internal fun ChatSessionConfigAction(
             bindings.assistants.firstOrNull { it.id == aid }?.name
         }
     }
-    val boundPresetName = effectiveConfig?.presetId?.takeIf { it.isNotBlank() }?.let { pid ->
-        presets.firstOrNull { it.id == pid }?.name
-    }
+    val effectivePresetId = effectiveConfig?.presetId?.ifBlank { BUILTIN_PRESET_ID } ?: BUILTIN_PRESET_ID
+    val boundPresetName = presets.firstOrNull { it.id == effectivePresetId }?.name
+        ?.takeIf { it.isNotBlank() }
+        ?: if (effectivePresetId == BUILTIN_PRESET_ID) {
+            stringResource(R.string.chat_prompt_mode_preset_default)
+        } else {
+            effectivePresetId
+        }
     val bindingLabel = bindingModeValue(
         config = effectiveConfig,
         assistantName = boundAssistantName,

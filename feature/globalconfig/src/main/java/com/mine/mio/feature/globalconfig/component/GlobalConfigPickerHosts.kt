@@ -33,7 +33,7 @@ internal fun GlobalConfigPickerHosts(
         GlobalConfigPicker.Preset -> BindingPicker(
             titleRes = R.string.global_config_pick_preset,
             options = state.presets.map { OptionPickerItem(it.id, it.name.ifBlank { untitled }) },
-            selectedId = config.presetId,
+            selectedId = state.effectivePresetId,
             onSelect = actions.writePreset,
             onDismiss = onDismiss,
         )

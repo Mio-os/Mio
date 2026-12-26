@@ -8,7 +8,7 @@ data class SessionConfig(
     // 本地工具勾组 / MCP server 勾选
     val localTools: List<String> = emptyList(),
     // ---- 预设与显示正则绑定 ----
-    val presetId: String = "",
+    val presetId: String = BUILTIN_PRESET_ID,
     val regexEnabled: Boolean = true,
     val regexGroupIds: List<String> = emptyList(),
     // ---- 压缩配置（快照后互不相扰） ----

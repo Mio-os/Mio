@@ -73,6 +73,7 @@ fun SessionConfig.applySparsePatch(patch: JsonObject?): SessionConfig {
     for ((k, v) in patch) {
         if (k !in ClassASessionConfigKeys || v is JsonNull) continue
         if (k == "workspaceId" && (v as? JsonPrimitive)?.content?.isBlank() == true) continue
+        if (k == "presetId" && (v as? JsonPrimitive)?.takeIf { it.isString }?.content?.isBlank() == true) continue
         merged[k] = normalizeClassAValue(k, v)
     }
     return patchJson.decodeFromJsonElement(JsonObject(merged))
@@ -188,6 +189,13 @@ private fun normalizeClassAValue(key: String, value: JsonElement): JsonElement =
             "deny" -> JsonPrimitive("deny")
             else -> throw IllegalArgumentException("字段 'sandboxNetwork' 非法取值: '${prim.content}'")
         }
+    }
+    "presetId" -> {
+        val prim = (value as? JsonPrimitive)?.takeIf { it.isString }
+            ?: throw IllegalArgumentException("字段 'presetId' 必须是字符串")
+        val trimmed = prim.content.trim()
+        if (trimmed.isEmpty()) throw IllegalArgumentException("字段 'presetId' 不能为空")
+        JsonPrimitive(trimmed)
     }
     else -> {
         val prim = (value as? JsonPrimitive)?.takeIf { it.isString }

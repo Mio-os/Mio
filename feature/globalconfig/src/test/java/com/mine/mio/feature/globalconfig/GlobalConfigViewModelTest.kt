@@ -179,15 +179,22 @@ class GlobalConfigViewModelTest {
     }
 
     @Test
-    fun `清空全局预设显示未绑定 即使库中有默认预设`() {
+    fun `重置全局预设写回 builtin_default 且始终显示默认预设而非未绑定`() {
         val builtin = TavernPreset(com.mine.mio.core.model.BUILTIN_PRESET_ID, "默认预设")
-        val original = SessionConfig(presetId = builtin.id, workenvId = "workspace")
+        val custom = TavernPreset("p-custom", "自定义预设")
+        val original = SessionConfig(presetId = custom.id, workenvId = "workspace")
         config.stored.value = original
-        val state = GlobalConfigUiState(original, presets = listOf(builtin))
-        assertEquals(builtin.name, state.presetName)
-        viewModel.onPresetSelect("")
-        assertEquals(original.copy(presetId = ""), config.stored.value)
-        assertEquals(null, state.copy(config = config.stored.value).presetName)
+        val state = GlobalConfigUiState(original, presets = listOf(builtin, custom))
+        assertEquals(custom.name, state.presetName)
+
+        viewModel.onPresetSelect(com.mine.mio.core.model.BUILTIN_PRESET_ID)
+        assertEquals(original.copy(presetId = com.mine.mio.core.model.BUILTIN_PRESET_ID), config.stored.value)
+        assertEquals("默认预设", state.copy(config = config.stored.value).presetName)
+
+        // 即使预设列表尚未加载或配置中遗留空串，也必须兜底为 builtin_default 与「默认预设」而非 null / 未绑定
+        val fallbackState = GlobalConfigUiState(SessionConfig(presetId = ""), presets = emptyList())
+        assertEquals(com.mine.mio.core.model.BUILTIN_PRESET_ID, fallbackState.effectivePresetId)
+        assertEquals("默认预设", fallbackState.presetName)
     }
 
     @Test

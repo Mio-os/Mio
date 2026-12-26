@@ -19,6 +19,7 @@ import com.mine.mio.core.designsystem.component.configurationBindingItem
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.TavernPreset
@@ -39,14 +40,14 @@ internal fun InjectDetailBody(
 ) {
     var picker by remember { mutableStateOf<InjectPickerKind?>(null) }
     val untitled = stringResource(R.string.chat_prompt_mode_preset_untitled)
+    val defaultPresetName = stringResource(R.string.chat_prompt_mode_preset_default)
 
     val assistantLabel = selectedAssistantId.takeIf(String::isNotBlank)?.let { id ->
         assistants.firstOrNull { it.id == id }?.name?.ifBlank { untitled }
     }
-    val presetId = config?.presetId.orEmpty()
-    val presetLabel = presetId.takeIf(String::isNotBlank)?.let { id ->
-        presets.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
-    }
+    val effectivePresetId = config?.presetId?.ifBlank { BUILTIN_PRESET_ID } ?: BUILTIN_PRESET_ID
+    val presetLabel = presets.firstOrNull { it.id == effectivePresetId }?.name?.ifBlank { untitled }
+        ?: if (effectivePresetId == BUILTIN_PRESET_ID) defaultPresetName else effectivePresetId
     val regexIds = config?.regexGroupIds.orEmpty()
     val regexLabel = regexIds.joinToString("、") { id ->
         regexScripts.firstOrNull { it.id == id }?.name?.ifBlank { untitled } ?: id
@@ -63,7 +64,7 @@ internal fun InjectDetailBody(
             binding = ConfigurationBinding.Preset,
             value = presetLabel,
             onClick = { picker = InjectPickerKind.Preset },
-            onClear = if (presetId.isNotBlank()) ({ onSelectPreset("") }) else null,
+            onClear = if (effectivePresetId != BUILTIN_PRESET_ID) ({ onSelectPreset(BUILTIN_PRESET_ID) }) else null,
         )
         configurationBindingItem(
             binding = ConfigurationBinding.Regex,

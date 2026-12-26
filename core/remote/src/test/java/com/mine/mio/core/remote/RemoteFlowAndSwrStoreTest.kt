@@ -226,7 +226,7 @@ class RemoteFlowAndSwrStoreTest {
             com.mine.mio.core.model.SessionConfig.serializer(),
             raw,
         )
-        assertEquals("", decoded.presetId)
+        assertEquals(com.mine.mio.core.model.BUILTIN_PRESET_ID, decoded.presetId)
         assertEquals("", decoded.knowledgeBaseId)
         assertEquals("", decoded.workenvId)
         assertEquals("m1", decoded.chatModelId)

@@ -1,6 +1,7 @@
 package com.mine.mio.feature.globalconfig
 
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
@@ -40,7 +41,11 @@ data class GlobalConfigUiState(
 
     val assistantName: String? get() = assistants.firstOrNull { it.id == config.defaultAssistantId }?.name
 
-    val presetName: String? get() = presets.firstOrNull { it.id == config.presetId }?.name
+    val effectivePresetId: String get() = config.presetId.ifBlank { BUILTIN_PRESET_ID }
+
+    val presetName: String
+        get() = presets.firstOrNull { it.id == effectivePresetId }?.name?.ifBlank { null }
+            ?: if (effectivePresetId == BUILTIN_PRESET_ID) "默认预设" else effectivePresetId
 
     val regexName: String?
         get() = config.regexGroupIds.map { id -> regexScripts.firstOrNull { it.id == id }?.name ?: id }

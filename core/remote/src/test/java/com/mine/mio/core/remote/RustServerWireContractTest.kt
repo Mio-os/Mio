@@ -303,7 +303,7 @@ class RustServerWireContractTest {
             resp.body.string()
         }
         val strictlyDecoded = strictNoCoerceJson.decodeFromString(SessionConfig.serializer(), rawBody)
-        assertEquals("", strictlyDecoded.presetId)
+        assertEquals(com.mine.mio.core.model.BUILTIN_PRESET_ID, strictlyDecoded.presetId)
         assertEquals("", strictlyDecoded.knowledgeBaseId)
         assertEquals("", strictlyDecoded.workenvId)
         assertEquals(50, strictlyDecoded.compressPrecompactPercent)

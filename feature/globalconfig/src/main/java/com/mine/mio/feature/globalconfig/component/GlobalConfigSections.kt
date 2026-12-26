@@ -20,6 +20,7 @@ import com.mine.mio.core.designsystem.component.rememberConfigurationModelBindin
 import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.formatSandboxBackendLabel
 import com.mine.mio.feature.globalconfig.GlobalConfigUiState
@@ -150,13 +151,14 @@ internal fun GlobalBindingTab(state: GlobalConfigUiState, actions: GlobalConfigA
     val compress = rememberConfigurationModelBinding(ConfigurationBinding.CompressModel, config.compressModelId,
         remember(state.models) { state.chatModels }, actions.writeCompressModel)
 
+    val effectivePresetId = state.effectivePresetId
     BindingSectionCard(BindingSection.Prompt) {
         configurationBindingItem(ConfigurationBinding.Assistant, state.assistantName,
             onClick = { actions.openPicker(GlobalConfigPicker.Assistant) },
             onClear = if (config.defaultAssistantId.isNotBlank()) ({ actions.writeDefaultAssistant("") }) else null)
         configurationBindingItem(ConfigurationBinding.Preset, state.presetName,
             onClick = { actions.openPicker(GlobalConfigPicker.Preset) },
-            onClear = if (config.presetId.isNotBlank()) ({ actions.writePreset("") }) else null)
+            onClear = if (effectivePresetId != BUILTIN_PRESET_ID) ({ actions.writePreset(BUILTIN_PRESET_ID) }) else null)
         configurationBindingItem(ConfigurationBinding.Regex, state.regexName,
             onClick = { actions.openPicker(GlobalConfigPicker.Regex) },
             onClear = actions.clearRegex.takeIf { config.regexGroupIds.isNotEmpty() })

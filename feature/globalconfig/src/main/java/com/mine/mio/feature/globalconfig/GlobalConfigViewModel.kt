@@ -11,6 +11,7 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
+import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.toggleGroupBinding
@@ -144,7 +145,8 @@ class GlobalConfigViewModel(
 
     fun onDefaultAssistantSelect(assistantId: String) = write { it.copy(defaultAssistantId = assistantId) }
 
-    fun onPresetSelect(presetId: String) = write { it.copy(presetId = presetId) }
+    fun onPresetSelect(presetId: String) =
+        write { it.copy(presetId = presetId.trim().ifBlank { BUILTIN_PRESET_ID }) }
 
     fun onRegexSelect(id: String) = write {
         it.copy(regexGroupIds = it.regexGroupIds.toggleGroupBinding(id, keepLast = true))
