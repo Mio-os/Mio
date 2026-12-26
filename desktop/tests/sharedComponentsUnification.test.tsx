@@ -6,10 +6,12 @@ import type { ModelInfo } from "@/api/types";
 import {
   ChoiceChip,
   CornerCountBadge,
+  EntityIcon,
   IconButton,
   ListRow,
   LoadableContent,
   OptionRow,
+  OptionSectionHeader,
   ReadOnlyFieldRow,
   SectionLabel,
   Select,
@@ -145,9 +147,18 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
       />,
     );
 
+    expect(screen.queryByText("切换模型")).toBeNull();
+    const listbox = screen.getByRole("listbox", { name: "切换模型" });
+    expect(listbox).toBeInTheDocument();
+    expect(listbox.className).not.toMatch(/\bp-1\b/);
+    expect(listbox.querySelectorAll("[data-entity-icon-mode='flat-provider']")).toHaveLength(2);
+
     const selectedOpt = screen.getByRole("option", { name: /qwen\/qwen4-35b-a3b/ });
     expect(selectedOpt).toHaveAttribute("data-selected", "true");
     expect(selectedOpt.className).not.toContain("bg-[var(--mio-accent-soft)]");
+    for (const opt of screen.getAllByRole("option")) {
+      expect(opt.className).toContain("pl-9");
+    }
     expect(screen.getAllByText("n")).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("option", { name: /Claude Sonnet 4/ }));
@@ -315,5 +326,95 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
 
     const activeIcon = screen.getByRole("button", { name: "激活图标" });
     expect(activeIcon.className).not.toContain("mio-accent-soft");
+  });
+
+  it("EntityIcon 小尺寸提供商图标自动平铺无边框无阴影", () => {
+    const { container } = render(
+      <div>
+        <EntityIcon name="n" brandType="provider" size={16} />
+        <EntityIcon name="Anthropic" brandType="provider" size={16} />
+      </div>,
+    );
+
+    const nodes = container.querySelectorAll("[data-entity-icon-mode='flat-provider']");
+    expect(nodes).toHaveLength(2);
+    const fallbackEl = nodes[0] as HTMLElement;
+    expect(fallbackEl.style.boxShadow).toBe("");
+    expect(fallbackEl.className).not.toContain("border");
+    expect(fallbackEl.className).toContain("bg-[var(--mio-surface-elevated)]");
+    expect(fallbackEl.className).toContain("text-[var(--mio-text)]");
+
+    const assetEl = nodes[1] as HTMLElement;
+    expect(assetEl.style.boxShadow).toBe("");
+    expect(assetEl.className).not.toContain("border");
+  });
+
+  it("OptionRow 缩进与 OptionSectionHeader 间距对齐纯两级无导轨规范", () => {
+    render(
+      <div>
+        <OptionSectionHeader label="首组" first />
+        <OptionRow title="缩进行" indented />
+        <OptionRow title="顶级行" />
+        <OptionSectionHeader label="次组" />
+      </div>,
+    );
+
+    const firstHeader = screen.getByText("首组").parentElement!;
+    const secondHeader = screen.getByText("次组").parentElement!;
+    expect(firstHeader.className).toContain("px-3");
+    expect(firstHeader.className).toContain("pb-1");
+    expect(firstHeader.className).toContain("pt-1.5");
+    expect(secondHeader.className).toContain("px-3");
+    expect(secondHeader.className).toContain("pb-1");
+    expect(secondHeader.className).toContain("pt-3");
+
+    const indentedRow = screen.getByRole("button", { name: "缩进行" });
+    expect(indentedRow.className).toContain("pl-9");
+    expect(indentedRow.className).toContain("pr-3");
+    const plainRow = screen.getByRole("button", { name: "顶级行" });
+    expect(plainRow.className).toContain("px-3");
+  });
+
+  it("Select 分组选项使用 mio-select-option-indented，未分组项不缩进且组间无 border-t", () => {
+    render(
+      <Select
+        aria-label="分组下拉"
+        value="g1"
+        options={[
+          { value: "u1", label: "未分组项" },
+          { value: "g1", label: "分组甲项", group: "分组甲" },
+          { value: "g2", label: "分组乙项", group: "分组乙" },
+        ]}
+        onValueChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("combobox", { name: "分组下拉" }));
+    const ungrouped = screen.getByRole("option", { name: "未分组项" });
+    const groupedA = screen.getByRole("option", { name: "分组甲项" });
+    const groupedB = screen.getByRole("option", { name: "分组乙项" });
+    expect(ungrouped.className).not.toContain("mio-select-option-indented");
+    expect(groupedA.className).toContain("mio-select-option-indented");
+    expect(groupedB.className).toContain("mio-select-option-indented");
+
+    const listbox = screen.getByRole("listbox", { name: "分组下拉" });
+    expect(listbox.innerHTML).not.toContain("border-t");
+    const headerA = screen.getByText("分组甲").parentElement!;
+    expect(headerA.className).toContain("px-3");
+    expect(headerA.className).toContain("pb-1");
+    expect(headerA.className).toContain("pt-1");
+  });
+
+  it("controls.css 定义 .mio-select-option-indented 变量缩进与粗指针最小触控高", () => {
+    const controlsCss = fs.readFileSync(
+      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      "utf8",
+    );
+    expect(controlsCss).toMatch(
+      /\.mio-select-option-indented\s*\{[^}]*--_select-indent:\s*36px;[^}]*padding-left:\s*var\(--_select-indent\);/,
+    );
+    expect(controlsCss).toMatch(
+      /@media\s*\(pointer:\s*coarse\)\s*\{[\s\S]*?\.mio-option-row\s*,\s*\.mio-select-option\s*\{[^}]*min-height:\s*var\(--mio-touch-min\);/,
+    );
   });
 });

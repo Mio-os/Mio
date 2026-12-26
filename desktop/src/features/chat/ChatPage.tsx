@@ -16,6 +16,8 @@ import { usePageCacheStore } from "@/store/pageCacheStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
+import { TurnProcessHost, type InspectorTier } from "./process/TurnProcessHost";
+import { useChatProcessInspector } from "./process/useChatProcessInspector";
 import { readCachedUserProfile } from "./sidebar/UserProfileModal";
 import { MessageTimeline } from "./timeline/MessageTimeline";
 import { useDisplayRegexScripts } from "./useDisplayRegexScripts";
@@ -27,12 +29,19 @@ import { WorkspaceHooksBanner } from "./WorkspaceHooksBanner";
 interface ChatPageProps {
   connected: boolean;
   visible?: boolean;
+  viewportWidth?: number;
+  inspectorTier?: InspectorTier;
 }
 
 /**
  * 工作主舞台（底层画布由外壳 Layer 0 统一剪裁承载；已访问子视图采用轻量热保活，隐藏时零轮询/零动画开销）。
  */
-export function ChatPage({ connected, visible = true }: ChatPageProps) {
+export function ChatPage({
+  connected,
+  visible = true,
+  viewportWidth = 1280,
+  inspectorTier = "docked",
+}: ChatPageProps) {
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const chat = useChatStore(
@@ -74,6 +83,7 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const [sendSignal, setSendSignal] = useState(0);
   const chatStageRef = useRef<HTMLDivElement>(null);
   const timelineScrollRef = useRef<HTMLDivElement>(null);
+  const jumpToProseRef = useRef<((proseAnchorKey: string) => void) | null>(null);
   const [visitedViews, setVisitedViews] = useState<ReadonlySet<SessionViewMode>>(
     () => new Set<SessionViewMode>(["chat", viewMode]),
   );
@@ -105,6 +115,12 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   }, []);
   const handleDeleteMessage = useCallback((id: string) => {
     void useChatStore.getState().deleteMessage(clientRef.current, id);
+  }, []);
+  const handleDeleteTurn = useCallback((ids: string[]) => {
+    void useChatStore.getState().deleteTurnMessages(clientRef.current, ids);
+  }, []);
+  const handleJumpToProse = useCallback((proseAnchorKey: string) => {
+    jumpToProseRef.current?.(proseAnchorKey);
   }, []);
   const handleSelectVersion = useCallback((vid: string) => {
     void useChatStore.getState().selectVersion(clientRef.current, vid);
@@ -298,6 +314,12 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
   const observerActive = viewMode === "observer";
   const traceActive = viewMode === "trace";
   const statsActive = viewMode === "stats";
+  const inspector = useChatProcessInspector({
+    activeNodeId,
+    activeSessionId: chat.activeSessionId,
+    visible,
+    chatViewActive,
+  });
   const showSubagentBanner = Boolean(activeSubagentBanner && chatViewActive);
   const hasTopFlowBanner = Boolean(chat.bannerError || showSubagentBanner);
 
@@ -379,71 +401,96 @@ export function ChatPage({ connected, visible = true }: ChatPageProps) {
         )}
 
         <div
-          ref={chatStageRef}
           aria-hidden={!chatViewActive}
-          className={chatViewActive ? "mio-view-fade relative min-h-0 flex-1 overflow-hidden" : "hidden"}
+          className={
+            chatViewActive
+              ? "mio-view-fade relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
+              : "hidden"
+          }
         >
-        <MessageTimeline
-          sessionId={chat.activeSessionId}
-          messages={chat.messages}
-          models={chat.models}
-          selectedModelId={chat.selectedModelId}
-          assistantName={boundAssistantName}
-          userName={userProfile.name}
-          userAvatarUrl={userAvatarUrl}
-          displayRegexScripts={displayRegexScripts}
-          versions={chat.versions}
-          liveReply={chat.liveReply}
-          liveStats={chat.liveStats}
-          liveView={chat.liveView}
-          sessionBusy={isGeneratingCurrent}
-          loading={chat.loadingTimeline}
-          autoFollow={autoScroll}
-          sendSignal={sendSignal}
-          bottomInset={composerHeight + 36}
-          visible={visible && chatViewActive}
-          scrollElementRef={timelineScrollRef}
-          onRegenerate={connected && client ? handleRegenerateMessage : undefined}
-          onEditMessage={handleEditMessage}
-          onResetAfter={handleResetAfterMessage}
-          onUnfoldSummary={handleUnfoldSummary}
-          onDelete={handleDeleteMessage}
-          onSelectVersion={handleSelectVersion}
-          onA2uiAction={handleA2uiAction}
-        />
+          <div ref={chatStageRef} className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+            <MessageTimeline
+              sessionId={chat.activeSessionId}
+              messages={chat.messages}
+              models={chat.models}
+              selectedModelId={chat.selectedModelId}
+              assistantName={boundAssistantName}
+              userName={userProfile.name}
+              userAvatarUrl={userAvatarUrl}
+              displayRegexScripts={displayRegexScripts}
+              versions={chat.versions}
+              liveReply={chat.liveReply}
+              liveStats={chat.liveStats}
+              liveView={chat.liveView}
+              sessionBusy={isGeneratingCurrent}
+              loading={chat.loadingTimeline}
+              autoFollow={autoScroll}
+              sendSignal={sendSignal}
+              bottomInset={composerHeight + 36}
+              visible={visible && chatViewActive}
+              scrollElementRef={timelineScrollRef}
+              inspectedTurnHeadId={inspector.inspectorOpen ? inspector.inspectedTurnHeadId : null}
+              onOpenProcess={inspector.handleOpenProcess}
+              onProcessTurnsChange={inspector.handleProcessTurnsChange}
+              onDeleteTurn={handleDeleteTurn}
+              jumpToProseRef={jumpToProseRef}
+              onRegenerate={connected && client ? handleRegenerateMessage : undefined}
+              onEditMessage={handleEditMessage}
+              onResetAfter={handleResetAfterMessage}
+              onUnfoldSummary={handleUnfoldSummary}
+              onDelete={handleDeleteMessage}
+              onSelectVersion={handleSelectVersion}
+              onA2uiAction={handleA2uiAction}
+            />
 
-        <ChatColumnResizeHandles
-          stageRef={chatStageRef}
-          scrollElementRef={timelineScrollRef}
-        />
+            <ChatColumnResizeHandles
+              stageRef={chatStageRef}
+              scrollElementRef={timelineScrollRef}
+            />
 
-        <ComposerBar
-          activeSessionId={chat.activeSessionId}
-          visible={visible && chatViewActive}
-          subagentTitleMap={subagentTitleMap}
-          models={chat.models}
-          selectedModelId={chat.selectedModelId}
-          generating={isGeneratingCurrent}
-          hasLiveParts={Boolean(chat.liveReply && chat.liveReply.parts.length > 0)}
-          liveView={chat.liveView}
-          disabled={!connected}
-          approvals={chat.pendingApprovals}
-          questions={chat.pendingQuestions}
-          activeGoal={chat.activeGoal}
-          todos={chat.todos}
-          pendingQueue={chat.pendingQueue}
-          onHeightChange={setComposerHeight}
-          onSelectModel={handleSelectModel}
-          onSend={handleSendMessage}
-          onEnqueue={handleEnqueueMessage}
-          onStopAndSendPending={handleStopAndSendPending}
-          onPromotePending={handlePromotePending}
-          onDeletePending={handleDeletePending}
-          onStop={handleStopCurrent}
-          onResolveApproval={handleResolveApproval}
-          onAnswerQuestion={handleAnswerQuestion}
-        />
-      </div>
+            <ComposerBar
+              activeSessionId={chat.activeSessionId}
+              visible={visible && chatViewActive}
+              subagentTitleMap={subagentTitleMap}
+              models={chat.models}
+              selectedModelId={chat.selectedModelId}
+              generating={isGeneratingCurrent}
+              hasLiveParts={Boolean(chat.liveReply && chat.liveReply.parts.length > 0)}
+              liveView={chat.liveView}
+              disabled={!connected}
+              approvals={chat.pendingApprovals}
+              questions={chat.pendingQuestions}
+              activeGoal={chat.activeGoal}
+              todos={chat.todos}
+              pendingQueue={chat.pendingQueue}
+              onHeightChange={setComposerHeight}
+              onSelectModel={handleSelectModel}
+              onSend={handleSendMessage}
+              onEnqueue={handleEnqueueMessage}
+              onStopAndSendPending={handleStopAndSendPending}
+              onPromotePending={handlePromotePending}
+              onDeletePending={handleDeletePending}
+              onStop={handleStopCurrent}
+              onResolveApproval={handleResolveApproval}
+              onAnswerQuestion={handleAnswerQuestion}
+            />
+          </div>
+
+          <TurnProcessHost
+            open={inspector.inspectorOpen}
+            visible={visible && chatViewActive}
+            tier={inspectorTier}
+            viewportWidth={viewportWidth}
+            turn={inspector.activeTurn}
+            turnIndex={inspector.activeTurnIndex}
+            turnCount={inspector.turnCount}
+            followLive={inspector.followLive}
+            onToggleFollowLive={inspector.handleToggleFollowLive}
+            onSelectRelativeTurn={inspector.handleSelectRelativeTurn}
+            onJumpToProse={handleJumpToProse}
+            onClose={inspector.handleClose}
+          />
+        </div>
 
       {(observerActive || visitedViews.has("observer")) && (
         <div

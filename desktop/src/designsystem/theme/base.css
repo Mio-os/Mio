@@ -209,3 +209,69 @@ svg.mio-monochrome-icon {
     display: none;
   }
 }
+
+/* 回合顶栏「流程」胶囊、运行脉冲与正文锚点跳转高亮（私有 --_* 变量收口尺寸，遵守无障碍动效降级） */
+.mio-turn-process-pill {
+  --_pill-max-w: 152px;
+  max-width: var(--_pill-max-w);
+  min-height: var(--mio-control-h-sm);
+}
+
+@media (min-width: 640px) {
+  .mio-turn-process-pill {
+    --_pill-max-w: 240px;
+  }
+}
+
+@keyframes mio-turn-pill-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.mio-turn-pill-pulse {
+  animation: mio-turn-pill-pulse 1.6s ease-in-out infinite;
+}
+
+.mio-turn-pill-dot {
+  display: none;
+  --_dot-size: 6px;
+  width: var(--_dot-size);
+  height: var(--_dot-size);
+  border-radius: var(--mio-radius-pill);
+  background: var(--mio-accent);
+  flex-shrink: 0;
+}
+
+@keyframes mio-prose-anchor-flash {
+  0% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mio-accent) 72%, transparent);
+    background-color: color-mix(in srgb, var(--mio-accent) 12%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0px transparent;
+  }
+}
+
+.mio-prose-anchor-flash {
+  animation: mio-prose-anchor-flash 1.1s var(--mio-ease-out, ease-out) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mio-turn-pill-pulse {
+    display: none;
+    animation: none;
+  }
+  .mio-turn-pill-dot {
+    display: inline-block;
+  }
+  .mio-prose-anchor-flash {
+    animation: none;
+    outline: var(--mio-border-strong) solid color-mix(in srgb, var(--mio-accent) 60%, transparent);
+    outline-offset: var(--mio-space-2xs);
+  }
+}

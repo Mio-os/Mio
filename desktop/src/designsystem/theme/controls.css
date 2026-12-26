@@ -163,6 +163,10 @@ input[type="number"].mio-field,
     background-color 110ms ease,
     color 110ms ease;
 }
+.mio-select-option-indented {
+  --_select-indent: 36px;
+  padding-left: var(--_select-indent);
+}
 .mio-select-option:disabled {
   opacity: 0.45;
   cursor: default;
@@ -480,6 +484,48 @@ input[type="number"].mio-field,
     position: absolute;
     inset: calc(-1 * var(--mio-space-xs));
   }
+  .mio-option-row,
+  .mio-select-option {
+    min-height: var(--mio-touch-min);
+  }
+}
+
+/* 执行过程三态宿主：平板浮动右抽屉与移动底板（L3 组件私有几何 `--_drawer-*` / `--_sheet-*`） */
+.mio-process-drawer {
+  --_drawer-w: min(360px, calc(100% - 20px));
+  width: var(--_drawer-w);
+}
+@keyframes mio-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.mio-process-sheet {
+  --_sheet-h-half: 62dvh;
+  --_sheet-h-full: 92dvh;
+  --_sheet-radius: 24px;
+  height: var(--_sheet-h-half);
+  border-top-left-radius: var(--_sheet-radius);
+  border-top-right-radius: var(--_sheet-radius);
+  animation: mio-sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  transition:
+    height 260ms cubic-bezier(0.32, 0.72, 0, 1),
+    transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.mio-process-sheet[data-sheet-snap="full"] {
+  height: var(--_sheet-h-full);
+}
+.mio-process-sheet[data-dragging="true"] {
+  transition: none;
+}
+.mio-process-step-mobile {
+  --_step-min-h: 48px;
+  min-height: var(--_step-min-h);
 }
 }
 
@@ -503,6 +549,7 @@ input[type="number"].mio-field,
   .mio-view-fade,
   .mio-drawer-in,
   .mio-drawer-in-left,
+  .mio-process-sheet,
   .mio-tactile-switch-thumb,
   .mio-avatar-surge {
     animation-duration: 0.01ms !important;

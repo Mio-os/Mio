@@ -1,5 +1,5 @@
 import { AppIcons, Surface } from "@/designsystem";
-import { useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
@@ -7,7 +7,11 @@ import { useEffectiveBackground, usePreferencesStore } from "@/store/preferences
 import { ListAnchorProvider } from "./ListAnchorContext";
 import { EventTriggerCard } from "./EventTriggerCard";
 import { MessageBubble } from "./MessageBubble";
-import { computeDesktopTurnStep, scanDesktopTurnMeta, type DesktopTurnRowMeta } from "./turnGrouping";
+import { isCriticalLiveViewStatus, resolveTurnStreamingTailStatus } from "./messageBubbleHelpers";
+import {
+  DesktopTurnPresentationCache,
+  type ProcessTurnSummary,
+} from "./turnGrouping";
 import { useTimelineScroll, type TimelineRenderItem } from "./useTimelineScroll";
 
 interface MessageTimelineProps {
@@ -30,6 +34,11 @@ interface MessageTimelineProps {
   bottomInset?: number;
   visible?: boolean;
   scrollElementRef?: MutableRefObject<HTMLDivElement | null>;
+  inspectedTurnHeadId?: string | null;
+  onOpenProcess?: (turnHeadMessageId: string) => void;
+  onProcessTurnsChange?: (turns: ProcessTurnSummary[]) => void;
+  onDeleteTurn?: (messageIds: string[]) => void;
+  jumpToProseRef?: MutableRefObject<((proseAnchorKey: string) => void) | null>;
   onRegenerate?: (messageId: string) => void;
   onEditMessage: (messageId: string, text: string) => Promise<boolean>;
   onResetAfter: (messageId: string) => void;
@@ -41,7 +50,7 @@ interface MessageTimelineProps {
 
 /**
  * 桌面端主聊天单轨时间线视图壳：
- * - 正向列表 + 单消息单列表项（按 Turn 聚合单头像、分流 EventTriggerCard，历史切片 Turn 元信息零重读）；
+ * - 正向列表 + 单消息单列表项（按 Turn 聚合单头像、流程胶囊与纯正文批次气泡，历史前缀零重读）；
  * - 滚动物理引擎与防跳约束收口至 `useTimelineScroll`（Vercel `use-stick-to-bottom` + 安卓 `FollowState`/`TopStageAnchor`/`SavedScroll`）。
  */
 export function MessageTimeline({
@@ -64,6 +73,11 @@ export function MessageTimeline({
   bottomInset = 152,
   visible = true,
   scrollElementRef,
+  inspectedTurnHeadId = null,
+  onOpenProcess,
+  onProcessTurnsChange,
+  onDeleteTurn,
+  jumpToProseRef,
   onRegenerate,
   onEditMessage,
   onResetAfter,
@@ -200,45 +214,126 @@ export function MessageTimeline({
     scrollElementRef,
   });
 
-  // 仅对落库可见历史切片扫描 Turn 元信息（流式增量只追加/更新末尾 liveReply 时零重读历史消息 parts，保活 React.memo）
-  const liveReplyId = liveReply?.replyId ?? null;
-  const replacingMessageId = liveReply?.replacingMessageId ?? null;
-  const persistedTurnScan = useMemo(() => {
-    const startIdx = Math.min(scroll.hiddenOlderCount, messages.length);
-    let endIdx = messages.length;
-    if (liveReplyId) {
-      const existingIdx = messages.findIndex(
-        (m) => m.id === liveReplyId || (Boolean(replacingMessageId) && m.id === replacingMessageId),
-      );
-      if (existingIdx >= 0 && existingIdx >= startIdx) {
-        endIdx = existingIdx;
-      }
-    }
-    const persistedSlice: Array<{ message: ChatMessage; streaming: boolean }> = [];
-    for (let i = startIdx; i < endIdx; i++) {
-      persistedSlice.push({ message: messages[i], streaming: false });
-    }
-    return scanDesktopTurnMeta(persistedSlice, assistantHeaderMode, selectedModelId);
-  }, [messages, scroll.hiddenOlderCount, liveReplyId, replacingMessageId, assistantHeaderMode, selectedModelId]);
-
-  const turnMeta = useMemo<DesktopTurnRowMeta[]>(() => {
-    if (persistedTurnScan.meta.length === scroll.visibleItems.length) {
-      return persistedTurnScan.meta;
-    }
-    const out = persistedTurnScan.meta.slice();
-    let state = persistedTurnScan.endState;
-    for (let i = persistedTurnScan.meta.length; i < scroll.visibleItems.length; i++) {
-      const step = computeDesktopTurnStep(
-        scroll.visibleItems[i].message,
+  // 60Hz 流式前缀缓存：仅在最后一个硬边界后的活跃回合内重算呈现计划，历史前缀 .parts 零重读
+  const turnPresentationCacheRef = useRef<DesktopTurnPresentationCache | null>(null);
+  if (!turnPresentationCacheRef.current) {
+    turnPresentationCacheRef.current = new DesktopTurnPresentationCache();
+  }
+  const turnPresentationResult = useMemo(
+    () =>
+      turnPresentationCacheRef.current!.resolve(
+        scroll.visibleItems,
         assistantHeaderMode,
         selectedModelId,
-        state,
-      );
-      out.push(step.row);
-      state = step.nextState;
+        sessionBusy,
+      ),
+    [scroll.visibleItems, assistantHeaderMode, selectedModelId, sessionBusy],
+  );
+
+  const lastProcessEmitRef = useRef<{ cb: ((turns: ProcessTurnSummary[]) => void) | null; sig: string }>({
+    cb: null,
+    sig: "",
+  });
+  const processTurns = turnPresentationResult.processTurns;
+  useEffect(() => {
+    if (!onProcessTurnsChange) return;
+    const sig = processTurns
+      .map((t) => {
+        const act = t.timeline.activity;
+        const actKey =
+          act.kind === "tooling"
+            ? `${act.kind}:${act.name}:${act.status}:${act.argsBytes}`
+            : act.kind === "hooking"
+              ? `${act.kind}:${act.title}`
+              : act.kind;
+        const entriesKey = t.timeline.entries
+          .map((e) => {
+            if (e.kind === "step") {
+              const p = e.part;
+              if (p.type === "thinking") return `${e.key}:${p.content.length}:${p.finishedAt ?? 0}`;
+              if (p.type === "tool") {
+                return `${e.key}:${p.status ?? ""}:${p.running ? 1 : 0}:${p.jobId ?? ""}:${p.arguments.length}:${p.content.length}:${e.pairedImages.length}`;
+              }
+              return `${e.key}:${p.running ? 1 : 0}:${p.status ?? ""}:${p.detail?.length ?? 0}`;
+            }
+            if (e.kind === "prose_marker") return `${e.key}:${e.preview}`;
+            return `${e.key}:${e.body.length}`;
+          })
+          .join(",");
+        return `${t.turnHeadMessageId}:${t.isLiveStreaming ? 1 : 0}:${t.timeline.hasRunningStep ? 1 : 0}:${t.timeline.hasFailedStep ? 1 : 0}:${Math.round(t.timeline.thinkingSeconds * 10)}:${actKey}:${entriesKey}`;
+      })
+      .join("|");
+    if (lastProcessEmitRef.current.cb === onProcessTurnsChange && lastProcessEmitRef.current.sig === sig) {
+      return;
     }
-    return out;
-  }, [persistedTurnScan, scroll.visibleItems, assistantHeaderMode, selectedModelId]);
+    lastProcessEmitRef.current = { cb: onProcessTurnsChange, sig };
+    onProcessTurnsChange(processTurns);
+  }, [onProcessTurnsChange, processTurns]);
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const flashTimerRef = useRef<number | null>(null);
+  const flashedNodeRef = useRef<HTMLElement | null>(null);
+  const setScrollNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      scrollContainerRef.current = node;
+      scroll.setScrollNode(node);
+    },
+    [scroll.setScrollNode],
+  );
+
+  useEffect(() => {
+    if (!jumpToProseRef) return;
+    jumpToProseRef.current = (proseAnchorKey: string) => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+      const nodes = container.querySelectorAll<HTMLElement>("[data-prose-anchor]");
+      let target: HTMLElement | null = null;
+      for (const el of nodes) {
+        if (el.getAttribute("data-prose-anchor") === proseAnchorKey) {
+          target = el;
+          break;
+        }
+      }
+      if (!target) return;
+      scroll.anchorActions.enterReading();
+      const reduceMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({
+          behavior: reduceMotion ? "auto" : "smooth",
+          block: "center",
+        });
+      }
+      if (flashedNodeRef.current) {
+        flashedNodeRef.current.classList.remove("mio-prose-anchor-flash");
+      }
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+      }
+      target.classList.remove("mio-prose-anchor-flash");
+      void target.offsetWidth;
+      target.classList.add("mio-prose-anchor-flash");
+      flashedNodeRef.current = target;
+      flashTimerRef.current = window.setTimeout(() => {
+        target.classList.remove("mio-prose-anchor-flash");
+        if (flashedNodeRef.current === target) flashedNodeRef.current = null;
+        flashTimerRef.current = null;
+      }, 1100);
+    };
+    return () => {
+      jumpToProseRef.current = null;
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+        flashTimerRef.current = null;
+      }
+      if (flashedNodeRef.current) {
+        flashedNodeRef.current.classList.remove("mio-prose-anchor-flash");
+        flashedNodeRef.current = null;
+      }
+    };
+  }, [jumpToProseRef, scroll.anchorActions]);
 
   if (loading) {
     return (
@@ -250,6 +345,29 @@ export function MessageTimeline({
 
   if (allItems.length === 0) {
     return <div className="h-full w-full" />;
+  }
+
+  const lastProcessTurn = processTurns[processTurns.length - 1];
+  const tailTurnHasRunningStep = Boolean(
+    lastProcessTurn?.isLiveStreaming && lastProcessTurn.timeline.hasRunningStep,
+  );
+  const liveReplyRendered = Boolean(
+    liveReply &&
+      turnPresentationResult.rows.some((r, i) => scroll.visibleItems[i]?.streaming && r.renderRow),
+  );
+  const showBottomLiveStatus =
+    sessionBusy &&
+    (!liveReply || !liveReplyRendered) &&
+    (!tailTurnHasRunningStep || isCriticalLiveViewStatus(liveView));
+  const bottomLiveStatus = showBottomLiveStatus
+    ? resolveTurnStreamingTailStatus(false, false, liveView)
+    : null;
+  let lastRenderedIdx = -1;
+  for (let i = turnPresentationResult.rows.length - 1; i >= 0; i--) {
+    if (turnPresentationResult.rows[i]?.renderRow !== false) {
+      lastRenderedIdx = i;
+      break;
+    }
   }
 
   const showNavPill = showMessageNav && scroll.userMessageIds.length > 0;
@@ -270,7 +388,7 @@ export function MessageTimeline({
           />
         )}
         <div
-          ref={scroll.setScrollNode}
+          ref={setScrollNode}
           onScroll={scroll.handleScroll}
           onWheel={scroll.handleWheel}
           onTouchStart={scroll.handleTouchStart}
@@ -299,28 +417,33 @@ export function MessageTimeline({
             )}
 
             {scroll.visibleItems.map((item, idx) => {
-              const rowMeta = turnMeta[idx];
+              const row = turnPresentationResult.rows[idx];
+              if (row && !row.renderRow) return null;
               const modelInfo = item.message.modelId
                 ? modelMap.get(item.message.modelId)
                 : undefined;
-              const isLast = idx === scroll.visibleItems.length - 1;
+              const isLastRendered = idx === lastRenderedIdx;
               const messageDepth = hasDepthDependentRegex ? scroll.visibleItems.length - 1 - idx : 0;
               const isGreeting = !hasUserMessage && item.message.role === "Assistant";
-              const hasDownstreamMessages = !isLast;
+              const hasDownstreamMessages = row
+                ? row.turnEndIndex < scroll.visibleItems.length - 1
+                : idx < scroll.visibleItems.length - 1;
               return (
                 <div
                   key={item.key}
                   data-message-id={item.message.id}
                   className="mio-message-row"
                   style={
-                    isLast && scroll.resolvedStageMinH > 0
+                    isLastRendered && scroll.resolvedStageMinH > 0
                       ? { minHeight: `${scroll.resolvedStageMinH}px` }
                       : undefined
                   }
                 >
                   <div>
-                    {rowMeta?.isEventTrigger ? (
-                      <EventTriggerCard message={item.message} showDateTime={showDateTime} />
+                    {row?.isEventTrigger ? (
+                      row.suppressStandaloneEventCard ? null : (
+                        <EventTriggerCard message={item.message} showDateTime={showDateTime} />
+                      )
                     ) : (
                       <MessageBubble
                         message={item.message}
@@ -336,11 +459,19 @@ export function MessageTimeline({
                         liveView={item.streaming ? liveView : undefined}
                         versions={isGreeting ? versions[item.message.id] : undefined}
                         isGreeting={isGreeting}
-                        showAssistantHeader={rowMeta?.showAssistantHeader}
-                        isTurnContinuation={rowMeta?.isTurnContinuation}
+                        showAssistantHeader={row?.showAssistantHeader}
+                        isTurnContinuation={row?.isTurnContinuation}
                         hasDownstreamMessages={hasDownstreamMessages}
                         streaming={item.streaming}
                         sessionBusy={sessionBusy}
+                        turnPresentation={row}
+                        inspected={Boolean(
+                          inspectedTurnHeadId &&
+                            row?.turnHeadMessageId === inspectedTurnHeadId &&
+                            row.turnTimeline.hasProcess,
+                        )}
+                        onOpenProcess={onOpenProcess}
+                        onDeleteTurn={onDeleteTurn}
                         onRegenerate={onRegenerate}
                         onEditMessage={onEditMessage}
                         onResetAfter={onResetAfter}
@@ -355,16 +486,18 @@ export function MessageTimeline({
               );
             })}
 
-            {sessionBusy && !liveReply && (
-              <div className="flex select-none items-center gap-2 px-1 py-2.5 text-mio-sm font-medium text-[var(--mio-accent)]">
-                <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin" />
-                <span className="truncate">
-                  {liveView?.retry
-                    ? `正在重试 ${liveView.retry.attempt}/${liveView.retry.maxAttempts}${liveView.retry.reason ? ` · ${liveView.retry.reason}` : ""}`
-                    : (liveView?.phase ?? "").toUpperCase() === "COMPACTING"
-                      ? "正在压缩上下文…"
-                      : "等待模型响应…"}
-                </span>
+            {bottomLiveStatus && (
+              <div
+                className={`flex select-none items-center gap-2 px-1 py-2.5 text-mio-sm font-medium ${
+                  bottomLiveStatus.tone === "danger"
+                    ? "text-[var(--mio-danger)]"
+                    : bottomLiveStatus.tone === "muted"
+                      ? "text-[var(--mio-text-muted)]"
+                      : "text-[var(--mio-accent)]"
+                }`}
+              >
+                <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--mio-accent)]" />
+                <span className="truncate">{bottomLiveStatus.label}</span>
               </div>
             )}
           </div>

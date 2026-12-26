@@ -1,13 +1,20 @@
 import { memo, useMemo, useState } from "react";
-import type { ChatMessagePart, ToolCallStatus } from "@/api/types";
+import type { ToolCallStatus } from "@/api/types";
 import { AppIcons, ContentReveal, Surface } from "@/designsystem";
+import {
+  ERROR_LIKE_TOOL_STATUSES,
+  FOREGROUND_ACTIVE_TOOL_STATUSES,
+  formatToolRowBadge,
+} from "../process/TurnProcessStepRow";
 import { useListAnchor } from "./ListAnchorContext";
+import {
+  formatByteSize,
+  resolveToolCallStatus,
+  utf8ByteLength,
+  type ProcessPart,
+} from "./turnProcessModel";
 
-export type ProcessPart = Extract<
-  ChatMessagePart,
-  { type: "thinking" | "tool" | "hook" }
->;
-type ToolPart = Extract<ChatMessagePart, { type: "tool" }>;
+export { resolveToolCallStatus, type ProcessPart };
 
 interface ProcessFoldRowProps {
   parts: ProcessPart[];
@@ -19,91 +26,6 @@ type SegmentActivity =
   | { kind: "tooling"; name: string; status: ToolCallStatus; argsBytes: number }
   | { kind: "hooking"; title: string }
   | { kind: "done"; seconds: number; thinkingCount: number; tools: number; hooks: number; backgroundTools: number };
-
-const FOREGROUND_ACTIVE_STATUSES: ReadonlySet<ToolCallStatus> = new Set([
-  "STREAMING_ARGS",
-  "AWAITING_APPROVAL",
-  "RUNNING",
-]);
-
-const ERROR_LIKE_STATUSES: ReadonlySet<ToolCallStatus> = new Set([
-  "FAILED",
-  "TIMED_OUT",
-  "DENIED",
-]);
-
-// 零分配 UTF-8 字节长度计算（避免每帧 new TextEncoder().encode 分配整份 Uint8Array）
-function utf8ByteLength(text: string): number {
-  if (!text) return 0;
-  let bytes = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code <= 0x7f) {
-      bytes += 1;
-    } else if (code <= 0x7ff) {
-      bytes += 2;
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        i += 1;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-  }
-  return bytes;
-}
-
-function formatByteSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  return `${(bytes / 1024).toFixed(1)} KB`;
-}
-
-/** 统一推导工具生命周期状态（兼容老数据，且后台托管态 `BACKGROUNDED` 跨回合结束不误判为中断）。 */
-export function resolveToolCallStatus(part: ToolPart, streaming: boolean): ToolCallStatus {
-  if (part.status) {
-    if (!streaming && FOREGROUND_ACTIVE_STATUSES.has(part.status)) {
-      return part.status === "STREAMING_ARGS" ? "INTERRUPTED" : "CANCELLED";
-    }
-    return part.status;
-  }
-  if (part.running) {
-    return streaming ? "RUNNING" : "INTERRUPTED";
-  }
-  return "SUCCEEDED";
-}
-
-function formatToolRowBadge(
-  status: ToolCallStatus,
-  argsBytes: number,
-  detailOpen: boolean,
-): string {
-  switch (status) {
-    case "STREAMING_ARGS":
-      return argsBytes > 0 ? `准备参数 · ${formatByteSize(argsBytes)}` : "正在准备参数…";
-    case "AWAITING_APPROVAL":
-      return "等待审批";
-    case "RUNNING":
-      return "执行中";
-    case "BACKGROUNDED":
-      return "后台运行中";
-    case "FAILED":
-      return "失败";
-    case "TIMED_OUT":
-      return "超时";
-    case "DENIED":
-      return "已拒绝";
-    case "CANCELLED":
-      return "已取消";
-    case "INTERRUPTED":
-      return "已中断";
-    case "SUCCEEDED":
-      return detailOpen ? "收起" : "展开";
-  }
-}
 
 /** 1:1 对齐安卓 `AssistantProcessModel.kt#segmentActivityOf`：末个前台活跃工具/钩子优先，其次未完思考，否则按思考时长与工具/钩子数定格。 */
 function resolveSegmentActivity(parts: ProcessPart[], streaming: boolean): SegmentActivity {
@@ -119,7 +41,7 @@ function resolveSegmentActivity(parts: ProcessPart[], streaming: boolean): Segme
     const p = parts[i];
     if (p.type === "tool") {
       const st = resolveToolCallStatus(p, streaming);
-      if (streaming && FOREGROUND_ACTIVE_STATUSES.has(st)) {
+      if (streaming && FOREGROUND_ACTIVE_TOOL_STATUSES.has(st)) {
         return {
           kind: "tooling",
           name: p.name,
@@ -211,10 +133,7 @@ function areProcessFoldRowPropsEqual(
 }
 
 /**
- * 1:1 对齐安卓 `ProcessFoldRow.kt` + `ThinkingStepRow.kt` 过程折叠时间线：
- * - 外层折叠行与展开的思考文本完全透明直铺在助手气泡底面上，零多层嵌套底色盒与硬边框；
- * - 展开后相邻步骤在左侧图标槽中心以极细竖线两两连接，止于图标外框加呼吸间隙、绝不穿过图标；
- * - 点击展开前通知滚动底座暂停跟底，让内容平滑向下生长、标题行纹丝不动。
+ * 遗留内联过程折叠时间线（保留供滚动引擎与性能基线测试验证；状态与字节计算单源委托 `./turnProcessModel`）。
  */
 export const ProcessFoldRow = memo(function ProcessFoldRow({
   parts,
@@ -252,11 +171,11 @@ export const ProcessFoldRow = memo(function ProcessFoldRow({
       >
         <span className={`flex items-center gap-2 truncate ${isRunning ? "animate-pulse" : ""}`}>
           {isRunning ? (
-            <AppIcons.Loading className="h-[15px] w-[15px] shrink-0 animate-spin text-[var(--mio-accent)]" />
+            <AppIcons.Loading className="h-3.5 w-3.5 shrink-0 animate-spin text-[var(--mio-accent)]" />
           ) : activity.kind === "done" && activity.thinkingCount === 0 && activity.tools > 0 ? (
-            <AppIcons.Tool className="h-[15px] w-[15px] shrink-0 text-[var(--mio-text-muted)]" />
+            <AppIcons.Tool className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
           ) : (
-            <AppIcons.Thinking className="h-[15px] w-[15px] shrink-0 text-[var(--mio-text-muted)]" />
+            <AppIcons.Thinking className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
           )}
           <span className="truncate font-medium">{summaryLabel}</span>
         </span>
@@ -304,8 +223,8 @@ function TimelineStepRow({
     (part.type === "hook" && part.running);
   const isToolActive =
     toolStatus !== null &&
-    (FOREGROUND_ACTIVE_STATUSES.has(toolStatus) || toolStatus === "BACKGROUNDED");
-  const isToolError = toolStatus !== null && ERROR_LIKE_STATUSES.has(toolStatus);
+    (FOREGROUND_ACTIVE_TOOL_STATUSES.has(toolStatus) || toolStatus === "BACKGROUNDED");
+  const isToolError = toolStatus !== null && ERROR_LIKE_TOOL_STATUSES.has(toolStatus);
   const isToolInterrupted = toolStatus === "INTERRUPTED" || toolStatus === "CANCELLED";
 
   const isRunning = part.type === "tool" ? isToolActive : streaming && rawIncomplete;
@@ -374,7 +293,7 @@ function TimelineStepRow({
           )}
         </div>
         {hasNext && (
-          <div className="my-1 w-[1.5px] flex-1 rounded-full bg-[var(--mio-border)]/75" />
+          <div className="my-1 w-0.5 flex-1 rounded-full bg-[var(--mio-border)]/75" />
         )}
       </div>
 

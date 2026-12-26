@@ -149,6 +149,7 @@ export interface ChatState {
   unfoldSummary: (client: MioBackendClient | null, summaryId: string) => Promise<void>;
   regenerateMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
   deleteMessage: (client: MioBackendClient | null, messageId: string) => Promise<void>;
+  deleteTurnMessages: (client: MioBackendClient | null, messageIds: string[]) => Promise<void>;
   selectVersion: (client: MioBackendClient | null, versionId: string) => Promise<void>;
   resolveApproval: (
     client: MioBackendClient | null,

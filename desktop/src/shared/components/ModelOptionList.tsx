@@ -82,7 +82,7 @@ export function buildModelSelectOptions(
       group: hasProviderMeta ? providerName : undefined,
       groupKey,
       groupIcon: hasProviderMeta ? (
-        <EntityIcon name={providerName} brandType="provider" size={14} />
+        <EntityIcon name={providerName} brandType="provider" size={16} flat />
       ) : undefined,
       icon: <ModelBrandIcon wireId={m.wireId} name={m.name} className="h-mio-icon-md w-mio-icon-md" />,
       keywords: `${m.providerName ?? ""} ${m.wireId} ${m.name ?? ""}`,
@@ -108,6 +108,8 @@ export interface ModelOptionListProps {
   onSelect: (modelId: string) => void;
   /** 顶部可选小标题（如「切换模型」） */
   title?: string;
+  /** 无可见标题时为 `role="listbox"` 提供的无障碍名称 */
+  ariaLabel?: string;
   /** 是否允许顶部搜索框；不传时超过 8 个模型自动开启 */
   searchable?: boolean;
   /** 是否在模型名下展示 wireId 副标题（默认仅当 name 与 wireId 不同时展示） */
@@ -127,6 +129,7 @@ export function ModelOptionList({
   selectedModelId,
   onSelect,
   title,
+  ariaLabel,
   searchable,
   showWireId = false,
   maxHeightClass = "max-h-[300px]",
@@ -151,7 +154,7 @@ export function ModelOptionList({
   );
 
   return (
-    <div className={`flex flex-col ${className}`.trim()}>
+    <div className={`flex w-full min-w-0 flex-col ${className}`.trim()}>
       {title && (
         <div className="px-2.5 pb-1 pt-0.5 text-mio-xs font-medium text-[var(--mio-text-muted)]">
           {title}
@@ -159,7 +162,7 @@ export function ModelOptionList({
       )}
 
       {showSearch && (
-        <div className="mb-1 flex items-center gap-2 border-b border-[var(--mio-hairline)] px-2.5 pb-1.5 pt-0.5">
+        <div className="mb-1 flex min-w-0 items-center gap-2 border-b border-[var(--mio-hairline)] px-2.5 pb-1.5 pt-0.5">
           <AppIcons.Search className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
           <input
             type="text"
@@ -167,7 +170,7 @@ export function ModelOptionList({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索模型或提供商…"
             aria-label="搜索模型或提供商"
-            className="w-full border-0 bg-transparent text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
+            className="min-w-0 flex-1 w-full border-0 bg-transparent text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
           />
           {query && (
             <button
@@ -184,17 +187,17 @@ export function ModelOptionList({
 
       <div
         role="listbox"
-        aria-label={title ?? "模型列表"}
-        className={`mio-scroll-hidden flex ${maxHeightClass} flex-col gap-0.5 overflow-y-auto p-1`}
+        aria-label={ariaLabel ?? title ?? "模型列表"}
+        className={`mio-scroll-hidden flex w-full min-w-0 ${maxHeightClass} flex-col gap-0.5 overflow-y-auto py-0.5`}
       >
         {filtered.length === 0 ? (
           <EmptyState className="px-2 py-3" />
         ) : hasProviderHeaders ? (
           sections.map((sec, secIdx) => (
-            <div key={sec.key} className="flex flex-col gap-0.5">
+            <div key={sec.key} className="flex min-w-0 flex-col gap-0.5">
               <OptionSectionHeader
                 first={secIdx === 0}
-                icon={<EntityIcon name={sec.providerName} brandType="provider" size={16} />}
+                icon={<EntityIcon name={sec.providerName} brandType="provider" size={16} flat />}
                 label={sec.providerName}
               />
               {sec.models.map((m) => {

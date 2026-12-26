@@ -13,8 +13,9 @@ import { pushEscapeHandler } from "./escapeStack";
 interface PopoverProps {
   open: boolean;
   onClose: () => void;
-  align?: "left" | "right";
+  align?: "left" | "right" | "center";
   side?: "top" | "bottom";
+  mobileCentered?: boolean;
   widthClass?: string;
   anchorRef?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -88,7 +89,7 @@ function computeTargetRect(
   anchor: BoxRect,
   contentW: number,
   contentH: number,
-  align: "left" | "right",
+  align: "left" | "right" | "center",
   side: "top" | "bottom",
 ): BoxRect {
   const vp = readVisualViewportBounds();
@@ -100,7 +101,12 @@ function computeTargetRect(
   const effW = Math.min(contentW, Math.max(120, maxRight - minLeft));
   const effH = Math.min(contentH, Math.max(120, maxBottom - minTop));
 
-  const rawLeft = align === "left" ? anchor.left : anchor.right - effW;
+  const rawLeft =
+    align === "center"
+      ? vp.left + (vp.width - effW) / 2
+      : align === "left"
+        ? anchor.left
+        : anchor.right - effW;
   const left = clamp(rawLeft, minLeft, Math.max(minLeft, maxRight - effW));
 
   const belowTop = anchor.bottom + ANCHOR_GAP_PX;
@@ -137,6 +143,7 @@ export function Popover({
   onClose,
   align = "right",
   side = "bottom",
+  mobileCentered = false,
   widthClass = "w-[var(--mio-popover-w-md)]",
   anchorRef,
   children,
@@ -173,11 +180,16 @@ export function Popover({
 
     const aRect = anchorEl.getBoundingClientRect();
     const vp = readVisualViewportBounds();
-    const maxW = Math.max(120, Math.floor(vp.width - VIEWPORT_EDGE_GAP_PX * 2));
+    const isMobileCentered = mobileCentered && vp.width < 768;
+    const rawMaxW = Math.max(120, Math.floor(vp.width - VIEWPORT_EDGE_GAP_PX * 2));
+    const maxW = isMobileCentered ? Math.min(320, rawMaxW) : rawMaxW;
     const maxH = Math.max(120, Math.floor(vp.height - VIEWPORT_EDGE_GAP_PX * 2));
+    content.style.width = isMobileCentered ? `${maxW}px` : "";
     content.style.maxWidth = `${maxW}px`;
     content.style.maxHeight = `${maxH}px`;
-    const contentW = Math.max(1, Math.min(content.offsetWidth, maxW));
+    const contentW = isMobileCentered
+      ? Math.max(1, maxW)
+      : Math.max(1, Math.min(content.offsetWidth, maxW));
     const contentH = Math.max(1, Math.min(content.offsetHeight, maxH));
     if (aRect.width <= 0 || aRect.height <= 0) return null;
 
@@ -189,7 +201,8 @@ export function Popover({
       width: aRect.width,
       height: aRect.height,
     };
-    const target = computeTargetRect(anchor, contentW, contentH, align, side);
+    const effectiveAlign = isMobileCentered ? "center" : align;
+    const target = computeTargetRect(anchor, contentW, contentH, effectiveAlign, side);
     const rawRadius =
       typeof document !== "undefined"
         ? parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mio-radius-xl"))
@@ -318,7 +331,7 @@ export function Popover({
         rafRef.current = null;
       }
     };
-  }, [open, mounted, align, side]);
+  }, [open, mounted, align, side, mobileCentered]);
 
   // 内容区高度动态变化（如配置盒切二级页）与窗口缩放时重测一次并更新定位
   useEffect(() => {
@@ -355,7 +368,7 @@ export function Popover({
       vv?.removeEventListener("resize", scheduleUpdate);
       vv?.removeEventListener("scroll", scheduleUpdate);
     };
-  }, [mounted, align, side]);
+  }, [mounted, align, side, mobileCentered]);
 
   // 点外部自动收起：同时监听 pointerdown（触屏/iOS Safari 必触发）与 mousedown（兼容桌面与测试），单次按压去重防双触
   useEffect(() => {

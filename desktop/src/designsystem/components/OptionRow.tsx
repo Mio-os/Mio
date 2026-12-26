@@ -62,7 +62,7 @@ export function OptionRow({
   onMouseEnter,
   className = "",
 }: OptionRowProps) {
-  const indentCls = indented ? "pl-5 pr-2.5" : "px-2.5";
+  const indentCls = indented ? "pl-9 pr-3" : "px-3";
 
   return (
     <button
@@ -151,8 +151,8 @@ export function OptionSectionHeader({
 }: OptionSectionHeaderProps) {
   return (
     <div
-      className={`flex items-center gap-2 px-2.5 pb-1 ${
-        first ? "pt-1" : "pt-2.5"
+      className={`flex items-center gap-2 px-3 pb-1 ${
+        first ? "pt-1.5" : "pt-3"
       } text-mio-xs font-semibold tracking-wide text-[var(--mio-text-muted)] ${className}`.trim()}
     >
       {icon && <span className="inline-flex shrink-0 items-center justify-center">{icon}</span>}

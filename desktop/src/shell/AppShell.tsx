@@ -494,7 +494,12 @@ export function AppShell() {
               document.body,
             )}
 
-          <ChatPage connected={connected} visible={isChat} />
+          <ChatPage
+            connected={connected}
+            visible={isChat}
+            viewportWidth={fluid.viewportWidth}
+            inspectorTier={fluid.inspectorTier}
+          />
         </div>
 
         {/* 2. 主页（首次访问首帧即同步挂载，后续热保活） */}

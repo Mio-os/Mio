@@ -24,10 +24,11 @@ export function ComposerModelPopover({
       onClose={onClose}
       align="left"
       side="top"
+      mobileCentered
       widthClass="w-[var(--mio-popover-w-md)]"
     >
       <ModelOptionList
-        title="切换模型"
+        ariaLabel="切换模型"
         models={modelList}
         selectedModelId={activeModel?.id ?? ""}
         onSelect={(modelId) => {

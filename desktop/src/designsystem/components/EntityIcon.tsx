@@ -21,6 +21,8 @@ interface EntityIconProps {
   accent?: boolean;
   /** 为 true 且命中彩色品牌 SVG 时去除外层圆形底座与阴影，避免品牌色与底座叠加；无图标回落时只渲染单层浅色圆形首字。 */
   bareBrand?: boolean;
+  /** 为 true（或 brandType === "provider" 且 size <= 18）时采用平铺无边框无阴影模式。 */
+  flat?: boolean;
   className?: string;
 }
 
@@ -45,6 +47,7 @@ export function EntityIcon({
   shape = "circle",
   accent = false,
   bareBrand = false,
+  flat = false,
   className = "",
 }: EntityIconProps) {
   const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[var(--mio-radius-md)]";
@@ -52,6 +55,7 @@ export function EntityIcon({
   const imgSrc = image?.trim() || "";
   const isImageUrl = /^(https?:\/\/|data:image\/|blob:|\/)/i.test(imgSrc);
   const isModel = Boolean(modelWireId || brandType === "model");
+  const isFlat = flat || (brandType === "provider" && size <= 18);
   const providerAsset =
     !isImageUrl && brandType === "provider" ? resolveProviderBrandAsset(name) : null;
   const providerSymbolId = providerAsset ? brandSymbolId("provider", providerAsset.file) : null;
@@ -61,6 +65,39 @@ export function EntityIcon({
   const initialNode = (
     <span>{isModel ? modelFallbackLetter(modelWireId, name) : fallbackInitial(name)}</span>
   );
+
+  // 平铺提供商图标模式：命中品牌 SVG 时直出裸图标，无边框与阴影底座
+  if (isFlat && !isImageUrl && providerAsset) {
+    return (
+      <span
+        data-entity-icon-mode="flat-provider"
+        style={{ width: size, height: size }}
+        className={`inline-flex shrink-0 select-none items-center justify-center ${className}`.trim()}
+      >
+        {providerSymbolId && BRAND_SPRITE_IDS.has(providerSymbolId) ? (
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            className={`h-full w-full shrink-0 select-none ${
+              providerAsset.monochrome ? "mio-monochrome-icon" : ""
+            }`}
+          >
+            <use href={`#${providerSymbolId}`} />
+          </svg>
+        ) : (
+          <ImageWithFallback
+            src={resolveProviderIconUrl(providerAsset.file)}
+            alt={name}
+            draggable={false}
+            className={`h-full w-full select-none object-contain ${
+              providerAsset.monochrome ? "mio-monochrome-icon" : ""
+            }`}
+            fallback={initialNode}
+          />
+        )}
+      </span>
+    );
+  }
 
   // 裸品牌图标模式（如主聊天消息头模型图标）：命中品牌 SVG 时直出干净图标，不加外框底座
   if (bareBrand && modelAsset) {
@@ -75,21 +112,25 @@ export function EntityIcon({
     );
   }
 
+  const iconMode = isFlat && !isImageUrl ? "flat-provider" : bareBrand ? "single-fallback" : "framed";
+
   return (
     <span
-      data-entity-icon-mode={bareBrand ? "single-fallback" : "framed"}
+      data-entity-icon-mode={iconMode}
       style={{
         width: size,
         height: size,
         fontSize,
-        boxShadow: bareBrand ? undefined : "var(--mio-shadow-icon)",
+        boxShadow: bareBrand || (isFlat && !isImageUrl) ? undefined : "var(--mio-shadow-icon)",
       }}
       className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold leading-none ${radiusClass} ${
         accent
           ? "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
-          : bareBrand
-            ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
-            : "border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] text-[var(--mio-text)]"
+          : isFlat && !isImageUrl
+            ? "bg-[var(--mio-surface-elevated)] text-[var(--mio-text)]"
+            : bareBrand
+              ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
+              : "border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] text-[var(--mio-text)]"
       } ${className}`}
     >
       {isImageUrl ? (

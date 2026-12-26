@@ -453,10 +453,10 @@ export function Select({
                   groupedSections.map((section, secIdx) => (
                     <div
                       key={section.key || `ungrouped-${secIdx}`}
-                      className={secIdx > 0 ? "mt-1 border-t border-[var(--mio-hairline)] pt-1" : ""}
+                      className={secIdx > 0 ? "mt-2" : ""}
                     >
                       {section.group && (
-                        <div className="flex items-center gap-1.5 px-2.5 pb-1 pt-1 text-mio-2xs font-semibold tracking-wide text-[var(--mio-text-muted)]/85">
+                        <div className="flex items-center gap-2 px-3 pb-1 pt-1 text-mio-2xs font-semibold tracking-wide text-[var(--mio-text-muted)]/85">
                           {section.groupIcon && (
                             <span className="inline-flex shrink-0 items-center justify-center">
                               {section.groupIcon}
@@ -487,8 +487,10 @@ export function Select({
                               if (!opt.disabled) commitValue(opt.value);
                             }}
                             className={`mio-select-option ${
-                              isSelected ? "mio-select-option-selected" : ""
-                            } ${isActive ? "mio-select-option-active" : ""}`.trim()}
+                              section.group ? "mio-select-option-indented" : ""
+                            } ${isSelected ? "mio-select-option-selected" : ""} ${
+                              isActive ? "mio-select-option-active" : ""
+                            }`.trim()}
                           >
                             {opt.icon && (
                               <span className="inline-flex shrink-0 items-center justify-center">

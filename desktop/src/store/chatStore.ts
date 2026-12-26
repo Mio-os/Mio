@@ -22,6 +22,7 @@ import {
 import {
   resolveBannerRetryMessageId,
   runDeleteMessage,
+  runDeleteTurnMessages,
   runRegenerateMessage,
   runSelectVersion,
 } from "./chatTimelineActions";
@@ -226,6 +227,8 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     regenerateMessage: (client, messageId) => runRegenerateMessage(set, get, client, messageId),
     deleteMessage: (client, messageId) => runDeleteMessage(set, get, client, messageId),
+    deleteTurnMessages: (client, messageIds) =>
+      runDeleteTurnMessages(set, get, client, messageIds),
 
     selectVersion: (client, versionId) => runSelectVersion(set, get, client, versionId),
 

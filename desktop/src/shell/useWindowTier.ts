@@ -11,6 +11,15 @@ type WindowControlsSide = ShellCapabilities["windowControlsSide"];
  */
 export const SIDEBAR_UNLOCK_MIN_WIDTH = 900;
 export const MOBILE_BREAKPOINT_PX = 768;
+export const INSPECTOR_DOCK_MIN_WIDTH = 1120;
+
+export type WindowInspectorTier = "docked" | "floating" | "sheet";
+
+export function resolveInspectorTier(viewportWidth: number): WindowInspectorTier {
+  if (viewportWidth < MOBILE_BREAKPOINT_PX) return "sheet";
+  if (viewportWidth < INSPECTOR_DOCK_MIN_WIDTH) return "floating";
+  return "docked";
+}
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -40,6 +49,8 @@ export interface WindowFluidMetrics {
   viewportWidth: number;
   /** 是否命中移动窄屏壳（< 768px） */
   isMobile: boolean;
+  /** 执行过程检查器响应层级（< 768 sheet / 768..1119 floating / >= 1120 docked） */
+  inspectorTier: WindowInspectorTier;
   /** 全局流体进度 0 (560px) -> 1 (1260px) */
   fluidT: number;
   /** 中间 5 枚导航胶囊文字的连续展开进度 0 (1060px) -> 1 (1320px)，确保 25% 双耳下零碰撞 */
@@ -74,6 +85,7 @@ export function computeWindowFluid(
 ): WindowFluidMetrics {
   const viewportWidth = Math.max(0, Math.round(width));
   const isMobile = viewportWidth < MOBILE_BREAKPOINT_PX;
+  const inspectorTier = resolveInspectorTier(viewportWidth);
   const w = Math.max(480, width);
   const fluidT = progress(w, 560, 1260);
   const labelT = progress(w, 1060, 1320);
@@ -108,6 +120,7 @@ export function computeWindowFluid(
     width: w,
     viewportWidth,
     isMobile,
+    inspectorTier,
     fluidT,
     labelT,
     labelOpacity,
@@ -143,6 +156,7 @@ export function useWindowFluid(
         setMetrics((prev) => {
           const next = computeWindowFluid(nextWidth, windowControlsSide);
           return prev.viewportWidth === next.viewportWidth &&
+            prev.inspectorTier === next.inspectorTier &&
             prev.leftEarWidth === next.leftEarWidth &&
             prev.rightEarWidth === next.rightEarWidth
             ? prev

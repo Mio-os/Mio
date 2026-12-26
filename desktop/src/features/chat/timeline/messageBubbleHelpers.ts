@@ -50,10 +50,9 @@ export function formatDateTime(ts?: number): string | null {
   return `${mm}/${dd} ${hh}:${mi}`;
 }
 
-export function resolveStreamingTailStatus(
-  segments: RenderSegment[],
+function resolveLiveViewStatus(
   liveView?: LiveViewInfo | null,
-): { tone: "accent" | "muted" | "danger"; label: string } {
+): { tone: "accent" | "muted" | "danger"; label: string } | null {
   if (liveView?.retry) {
     const { attempt, maxAttempts, reason } = liveView.retry;
     const head = maxAttempts > 0 ? `正在重试 ${attempt}/${maxAttempts}` : "正在重试";
@@ -69,6 +68,37 @@ export function resolveStreamingTailStatus(
   if (liveView?.awaitingConfirmation) {
     return { tone: "accent", label: "等待审批确认…" };
   }
+  return null;
+}
+
+export function isCriticalLiveViewStatus(liveView?: LiveViewInfo | null): boolean {
+  return resolveLiveViewStatus(liveView) !== null;
+}
+
+export function resolveTurnStreamingTailStatus(
+  hasVisibleBody: boolean,
+  hasRunningStep: boolean,
+  liveView?: LiveViewInfo | null,
+): { tone: "accent" | "muted" | "danger"; label: string } {
+  const liveStatus = resolveLiveViewStatus(liveView);
+  if (liveStatus) return liveStatus;
+  if (hasRunningStep) {
+    return { tone: "muted", label: "正在处理…" };
+  }
+  const phase = (liveView?.phase ?? "").toUpperCase();
+  if (!hasVisibleBody || phase === "WAITING") {
+    return { tone: "accent", label: "等待模型响应…" };
+  }
+  return { tone: "muted", label: "正在输出…" };
+}
+
+export function resolveStreamingTailStatus(
+  segments: RenderSegment[],
+  liveView?: LiveViewInfo | null,
+): { tone: "accent" | "muted" | "danger"; label: string } {
+  const liveStatus = resolveLiveViewStatus(liveView);
+  if (liveStatus) return liveStatus;
+  const phase = (liveView?.phase ?? "").toUpperCase();
   const hasRunningStep = segments.some(
     (seg) =>
       seg.kind === "process" &&

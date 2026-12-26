@@ -154,6 +154,61 @@ export async function runDeleteMessage(
   }
 }
 
+export async function runDeleteTurnMessages(
+  set: SetState,
+  get: GetState,
+  client: MioBackendClient | null,
+  messageIds: string[],
+): Promise<void> {
+  const sid = get().activeSessionId;
+  if (!client || !sid) return;
+  const seen = new Set<string>();
+  const targetIds: string[] = [];
+  for (const rawId of messageIds) {
+    if (!rawId || rawId.startsWith("optimistic-") || seen.has(rawId)) continue;
+    seen.add(rawId);
+    targetIds.push(rawId);
+  }
+  if (targetIds.length === 0) return;
+
+  const startNodeEpoch = getConfigNodeEpoch();
+  const isCurrent = () => getConfigNodeEpoch() === startNodeEpoch && get().activeSessionId === sid;
+  let deleteError: string | null = null;
+  for (let i = targetIds.length - 1; i >= 0; i--) {
+    try {
+      await client.deleteMessage(sid, targetIds[i]);
+      if (!isCurrent()) return;
+    } catch (err) {
+      if (!isCurrent()) return;
+      deleteError = err instanceof Error ? err.message : String(err);
+      break;
+    }
+  }
+
+  if (!isCurrent()) return;
+  if (deleteError !== null) {
+    set({ bannerError: deleteError, bannerErrorRetry: null });
+  }
+  try {
+    const fetchSeq = bumpTimelineFetchSeq();
+    const tl = await client.getTimeline(sid);
+    if (!isCurrent() || getTimelineFetchSeq() !== fetchSeq) return;
+    set({
+      messages: tl.messages,
+      versions: tl.versions,
+      bannerErrorRetry: null,
+      ...(deleteError !== null ? { bannerError: deleteError } : {}),
+    });
+    markFullTimelineApplied(fetchSeq);
+  } catch (syncErr) {
+    if (!isCurrent()) return;
+    set({
+      bannerError: deleteError ?? (syncErr instanceof Error ? syncErr.message : String(syncErr)),
+      bannerErrorRetry: null,
+    });
+  }
+}
+
 export async function runSelectVersion(
   set: SetState,
   get: GetState,
