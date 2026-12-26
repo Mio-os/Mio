@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +64,24 @@ private val ModelRowVerticalPadding = 7.dp
 private val ModelRowIconGap = 12.dp
 private val ModelSelectedCheckSize = 16.dp
 private val ModelMenuEmptyVerticalPadding = 16.dp
+private const val LazyListThreshold = 20
+
+private sealed interface ModelMenuItem {
+    val key: String
+
+    data class Header(
+        val providerId: String,
+        val providerName: String,
+        val isFirst: Boolean,
+    ) : ModelMenuItem {
+        override val key: String get() = "header:$providerId"
+    }
+
+    data class Row(
+        val model: ModelInfo,
+        override val key: String,
+    ) : ModelMenuItem
+}
 
 // 水平坐标取弹窗系统实际测量的窗口和菜单宽度。纵向仍先试锚点下方，再试上方。
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,8 +110,33 @@ fun ModelSelectMenu(
     // 表面与触发盒同族：采样源（玻璃开 = 毛玻璃，关 = 颗粒 + 发丝描边；小面积浮层跨窗采样）
     hazeState: HazeState? = null,
 ) {
-    // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序
-    val grouped = remember(models) { models.groupBy { it.providerId } }
+    // 分组键 = providerId（重名提供商不合并）；组内顺序沿用入参顺序，扁平化供紧凑 Column 与大列表 LazyColumn 共用
+    val menuItems = remember(models) {
+        buildList {
+            val seenKeys = HashSet<String>(models.size)
+            var rowIndex = 0
+            models.groupBy { it.providerId }.entries.forEachIndexed { groupIndex, entry ->
+                val groupModels = entry.value
+                add(
+                    ModelMenuItem.Header(
+                        providerId = entry.key,
+                        providerName = groupModels.first().providerName,
+                        isFirst = groupIndex == 0,
+                    ),
+                )
+                groupModels.forEach { model ->
+                    val baseKey = if (model.id.isNotBlank()) {
+                        "model:${model.id}"
+                    } else {
+                        "model:${model.providerId}:${model.wireId}"
+                    }
+                    val uniqueKey = if (seenKeys.add(baseKey)) baseKey else "$baseKey#$rowIndex"
+                    rowIndex++
+                    add(ModelMenuItem.Row(model = model, key = uniqueKey))
+                }
+            }
+        }
+    }
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
 
     val positionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(
@@ -121,42 +166,94 @@ fun ModelSelectMenu(
         ),
     ) {
         val menuShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ModelMenuCorner)
-        Column(
-            modifier = Modifier
-                .width(menuWidth)
-                .heightIn(max = ModelMenuMaxHeight)
-                .surface(
-                    surfaceStyle,
-                    menuShape,
-                    hazeState,
-                )
-                .clip(menuShape)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            if (grouped.isEmpty()) {
-                EmptyStateHint(
-                    text = stringResource(R.string.common_empty),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = ModelMenuEmptyVerticalPadding),
-                    scrollable = false,
-                )
-            } else {
-                grouped.entries.forEachIndexed { index, entry ->
-                    ProviderSectionHeader(
-                        providerName = entry.value.first().providerName,
-                        isFirst = index == 0,
+        if (menuItems.size > LazyListThreshold) {
+            // DropdownMenuPopup 内层 Column 挂 IntrinsicSize.Max，会对子节点询问 maxIntrinsicWidth/Height；
+            // > 20 项时列表高度必然超过 ModelMenuMaxHeight，使用固定 size(menuWidth, ModelMenuMaxHeight)
+            // 可让外层 SizeNode 直接短路固有尺寸查询，避免下探到 LazyColumn(SubcomposeLayout) 抛异常。
+            LazyColumn(
+                modifier = Modifier
+                    .size(width = menuWidth, height = ModelMenuMaxHeight)
+                    .surface(
+                        surfaceStyle,
+                        menuShape,
+                        hazeState,
                     )
-                    entry.value.forEach { model ->
-                        ModelMenuRow(
-                            model = model,
-                            selected = model.id == currentModelId,
-                            onClick = { onSelect(model.id) },
-                            onLongClick = if (model.id == currentModelId) onDeselect else null,
+                    .clip(menuShape),
+            ) {
+                items(
+                    items = menuItems,
+                    key = { it.key },
+                    contentType = { item ->
+                        when (item) {
+                            is ModelMenuItem.Header -> "header"
+                            is ModelMenuItem.Row -> "row"
+                        }
+                    },
+                ) { item ->
+                    ModelMenuItemContent(
+                        item = item,
+                        currentModelId = currentModelId,
+                        onSelect = onSelect,
+                        onDeselect = onDeselect,
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .width(menuWidth)
+                    .heightIn(max = ModelMenuMaxHeight)
+                    .surface(
+                        surfaceStyle,
+                        menuShape,
+                        hazeState,
+                    )
+                    .clip(menuShape)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (menuItems.isEmpty()) {
+                    EmptyStateHint(
+                        text = stringResource(R.string.common_empty),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = ModelMenuEmptyVerticalPadding),
+                        scrollable = false,
+                    )
+                } else {
+                    menuItems.forEach { item ->
+                        ModelMenuItemContent(
+                            item = item,
+                            currentModelId = currentModelId,
+                            onSelect = onSelect,
+                            onDeselect = onDeselect,
                         )
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ModelMenuItemContent(
+    item: ModelMenuItem,
+    currentModelId: String,
+    onSelect: (String) -> Unit,
+    onDeselect: (() -> Unit)?,
+) {
+    when (item) {
+        is ModelMenuItem.Header -> ProviderSectionHeader(
+            providerName = item.providerName,
+            isFirst = item.isFirst,
+        )
+        is ModelMenuItem.Row -> {
+            val model = item.model
+            ModelMenuRow(
+                model = model,
+                selected = model.id == currentModelId,
+                onClick = { onSelect(model.id) },
+                onLongClick = if (model.id == currentModelId) onDeselect else null,
+            )
         }
     }
 }

@@ -217,4 +217,40 @@ class ModelSelectMenuLayoutTest {
             popupWidths.all { it <= 208 },
         )
     }
+
+    @Test
+    fun `超过 20 项的大模型列表切入 LazyColumn 仍可正常布局并响应点选`() {
+        var selectedId = ""
+        val models = (1..60).map { idx ->
+            val providerIdx = (idx - 1) / 10 + 1
+            ModelInfo(
+                id = "m-$idx",
+                wireId = if (idx % 2 == 0) "gpt-4o" else "claude-sonnet-4",
+                name = "Model #$idx",
+                providerId = "p-$providerIdx",
+                providerName = "Provider $providerIdx",
+            )
+        }
+        compose.setContent {
+            MioTheme {
+                ModelSelectMenu(
+                    models = models,
+                    currentModelId = "m-1",
+                    onSelect = { selectedId = it },
+                    onDismissRequest = {},
+                    expanded = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+        val roots = compose.onAllNodes(isRoot()).fetchSemanticsNodes()
+        assertTrue(
+            "大列表菜单窗未布局出尺寸：${roots.map { it.size }}",
+            roots.any { it.size.width > 0 && it.size.height > 0 },
+        )
+        compose.onNodeWithText("Provider 1").assertExists()
+        compose.onNodeWithText("Model #2").performClick()
+        compose.waitForIdle()
+        assertEquals("m-2", selectedId)
+    }
 }
