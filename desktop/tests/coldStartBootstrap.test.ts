@@ -8,6 +8,7 @@ import {
   STORAGE_BOOTSTRAP_STAMP_KEY,
 } from "@/store/coldStartBootstrap";
 import { safeStorageGet, safeStorageSet } from "@/store/safeStorage";
+import { usePageCacheStore } from "@/store/pageCacheStore";
 import { LOCAL_SIDECAR_NODE_ID, useNodeStore } from "@/store/nodeStore";
 
 const tauriInvokeMock = vi.fn();
@@ -260,5 +261,63 @@ describe("coldStartBootstrap & real GPU warmup", () => {
     expect(outcome).toEqual({ timedOut: true });
     expect(cancelSpy).toHaveBeenCalledWith(99);
     expect(document.body.querySelector('[data-mio-gpu-warmup="true"]')).toBeNull();
+  });
+
+  it("prunes stale SWR keys synchronously before async IPC settles and before immediate switchNode() reads them", async () => {
+    enableTauriRuntime();
+    let resolveContext!: (val: unknown) => void;
+    tauriInvokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "bootstrap_get_context") {
+        return new Promise((resolve) => {
+          resolveContext = resolve;
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    const nodesPayload = JSON.stringify([
+      { id: "n1", name: "Node 1", baseUrl: "http://127.0.0.1:8765", token: "tok" },
+    ]);
+    safeStorageSet("mio.desktop.swr.usage.v1:n1", JSON.stringify({ totalTokens: 999 }));
+    safeStorageSet("mio.desktop.nodes.v1", nodesPayload);
+    safeStorageSet(
+      STORAGE_BOOTSTRAP_STAMP_KEY,
+      JSON.stringify({
+        schemaVersion: 0,
+        appVersion: "0.1.0",
+        assetFingerprint: BRAND_SPRITE_FINGERPRINT,
+        runtimeFingerprint: navigator.userAgent,
+      }),
+    );
+
+    usePageCacheStore.getState().switchNode("");
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+
+    // Invoke fire-and-forget just like AppShell does, WITHOUT awaiting yet
+    const bootPromise = runColdStartBootstrap({ runWarmup });
+
+    // Stale SWR key must ALREADY be purged synchronously before native IPC resolves
+    expect(safeStorageGet("mio.desktop.swr.usage.v1:n1")).toBeNull();
+    expect(safeStorageGet("mio.desktop.nodes.v1")).toBe(nodesPayload);
+
+    // Immediately-following switchNode() must NOT hydrate stale pre-migration usage snapshot
+    usePageCacheStore.getState().switchNode("n1");
+    expect(usePageCacheStore.getState().usageStats).toBeNull();
+
+    // Let pending Tauri IPC finish cleanly
+    await vi.waitFor(() => expect(typeof resolveContext).toBe("function"));
+    resolveContext({
+      appVersion: "0.1.0",
+      buildHash: "build-sync-test",
+      nativeColdReason: null,
+      portableMode: true,
+      prunedOnBoot: false,
+      autoStartLocalSidecar: true,
+    });
+
+    const res = await bootPromise;
+    expect(res.ran).toBe(true);
+    expect(runWarmup).toHaveBeenCalledTimes(1);
+    usePageCacheStore.getState().switchNode("");
   });
 });

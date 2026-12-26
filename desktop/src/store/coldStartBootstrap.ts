@@ -110,8 +110,14 @@ export async function runColdStartBootstrap(
     return { ran: false, reason: "pet_overlay", timedOut: false };
   }
 
-  const nativeCtx = await getNativeBootstrapContext();
+  // 必须在任何 await（含原生 IPC）之前同步完成本地印记读取与 schema 变更 SWR 清理，
+  // 防止紧随其后的 `usePageCacheStore.getState().switchNode()` 先读入旧版快照。
   const { stamp: stored, corrupt } = readLocalBootstrapStamp();
+  if (stored && stored.schemaVersion !== BOOTSTRAP_SCHEMA_VERSION) {
+    purgeAllSwrSnapshots();
+  }
+
+  const nativeCtx = await getNativeBootstrapContext();
 
   const frontendVersion = getFrontendAppVersion();
   const nativeVersion = nativeCtx?.appVersion?.trim();
@@ -124,10 +130,6 @@ export async function runColdStartBootstrap(
     : versionPart;
   const currentAssetFingerprint = BRAND_SPRITE_FINGERPRINT;
   const currentRuntimeFingerprint = getRuntimeFingerprint();
-
-  if (stored && stored.schemaVersion !== BOOTSTRAP_SCHEMA_VERSION) {
-    purgeAllSwrSnapshots();
-  }
 
   let coldReason: string | null = null;
   if (nativeCtx?.nativeColdReason) {
