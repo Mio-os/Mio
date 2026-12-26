@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { syncAutoStartLocalSidecar } from "@/api/bootstrapBridge";
 import { getShellCapabilities } from "@/api/capabilities";
 import {
   LOCAL_SIDECAR_NODE_ID,
@@ -249,6 +250,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         : [profile, ...prev];
       persistNodes(next);
       safeStorageSet(STORAGE_ACTIVE_KEY, WEB_ORIGIN_NODE_ID);
+      void syncAutoStartLocalSidecar(false);
       set({ nodes: next, activeNodeId: WEB_ORIGIN_NODE_ID });
       return WEB_ORIGIN_NODE_ID;
     },
@@ -299,6 +301,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
 
     selectNode(id) {
       safeStorageSet(STORAGE_ACTIVE_KEY, id);
+      void syncAutoStartLocalSidecar(id === LOCAL_SIDECAR_NODE_ID);
       const cur = get();
       if (id === cur.activeNodeId) return;
       const hadLiveState =
@@ -370,6 +373,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
       if (profile.id !== get().activeNodeId) {
         safeStorageSet(STORAGE_ACTIVE_KEY, profile.id);
       }
+      void syncAutoStartLocalSidecar(profile.id === LOCAL_SIDECAR_NODE_ID);
       set({
         activeNodeId: profile.id,
         client: null,
@@ -400,6 +404,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
       purgeAssistantAvatarCache();
       purgeUserAvatarCache();
       safeStorageSet(STORAGE_ACTIVE_KEY, LOCAL_SIDECAR_NODE_ID);
+      void syncAutoStartLocalSidecar(true);
       set({
         activeNodeId: LOCAL_SIDECAR_NODE_ID,
         client: null,

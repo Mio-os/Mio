@@ -1,14 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { initKeyboardNavFocusGuard, scheduleGpuCompositorWarmup } from "@/designsystem";
+import { initKeyboardNavFocusGuard } from "@/designsystem";
 import "@/designsystem/theme/index.css";
 import { useThemeStore } from "@/store/themeStore";
 import { App } from "./App";
 
-// 首帧同步主题变量、系统明暗监听、键盘焦点护栏与 GPU 毛玻璃着色器空闲预热
+// 首帧同步主题变量、系统明暗监听与键盘焦点护栏（冷启动 GPU 预热由 AppShell 在三份主题/偏好/布局文档同步后接管）
 useThemeStore.getState().syncDocument();
 initKeyboardNavFocusGuard();
-scheduleGpuCompositorWarmup();
 window
   .matchMedia("(prefers-color-scheme: dark)")
   .addEventListener("change", () => useThemeStore.getState().syncDocument());

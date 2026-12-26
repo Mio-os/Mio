@@ -1,0 +1,264 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BRAND_SPRITE_FINGERPRINT, runGpuCompositorWarmup } from "@/designsystem";
+import {
+  BOOTSTRAP_SCHEMA_VERSION,
+  runColdStartBootstrap,
+  STABILITY_WINDOW_MS,
+  startStabilityWatchdog,
+  STORAGE_BOOTSTRAP_STAMP_KEY,
+} from "@/store/coldStartBootstrap";
+import { safeStorageGet, safeStorageSet } from "@/store/safeStorage";
+import { LOCAL_SIDECAR_NODE_ID, useNodeStore } from "@/store/nodeStore";
+
+const tauriInvokeMock = vi.fn();
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => tauriInvokeMock(...args),
+}));
+
+function clearTauriRuntime() {
+  delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+}
+
+function enableTauriRuntime() {
+  (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {};
+}
+
+describe("coldStartBootstrap & real GPU warmup", () => {
+  const initialUrl = window.location.href;
+
+  beforeEach(() => {
+    localStorage.clear();
+    clearTauriRuntime();
+    tauriInvokeMock.mockReset();
+    window.history.replaceState({}, "", "/");
+    document.querySelectorAll('[data-mio-gpu-warmup="true"]').forEach((el) => el.remove());
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    clearTauriRuntime();
+    window.history.replaceState({}, "", initialUrl);
+    document.querySelectorAll('[data-mio-gpu-warmup="true"]').forEach((el) => el.remove());
+  });
+
+  it("runs warmup on first launch, persists stamp, and skips in 0ms on second warm launch", async () => {
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+
+    const first = await runColdStartBootstrap({ runWarmup });
+    expect(first.ran).toBe(true);
+    expect(first.timedOut).toBe(false);
+    expect(runWarmup).toHaveBeenCalledTimes(1);
+
+    const rawStamp = safeStorageGet(STORAGE_BOOTSTRAP_STAMP_KEY);
+    expect(rawStamp).not.toBeNull();
+    const stamp = JSON.parse(rawStamp!) as {
+      schemaVersion: number;
+      appVersion: string;
+      assetFingerprint: string;
+      runtimeFingerprint: string;
+    };
+    expect(stamp.schemaVersion).toBe(BOOTSTRAP_SCHEMA_VERSION);
+    expect(stamp.schemaVersion).toBe(1);
+    expect(stamp.assetFingerprint).toBe(BRAND_SPRITE_FINGERPRINT);
+    expect(stamp.runtimeFingerprint).toBe(navigator.userAgent);
+
+    const second = await runColdStartBootstrap({ runWarmup });
+    expect(second.ran).toBe(false);
+    expect(second.timedOut).toBe(false);
+    expect(runWarmup).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-runs warmup and prunes stale SWR keys when schemaVersion changes while preserving Tier-1 node storage", async () => {
+    const nodesPayload = JSON.stringify([
+      { id: "n1", name: "My Node", baseUrl: "http://127.0.0.1:8765", token: "tok" },
+    ]);
+    safeStorageSet("mio.desktop.swr.usage.v1:n1", JSON.stringify({ totalTokens: 42 }));
+    safeStorageSet("mio.desktop.swr.extra.v1:n2", JSON.stringify({ ok: true }));
+    safeStorageSet("mio.desktop.nodes.v1", nodesPayload);
+    safeStorageSet(
+      STORAGE_BOOTSTRAP_STAMP_KEY,
+      JSON.stringify({
+        schemaVersion: 0,
+        appVersion: "0.1.0",
+        assetFingerprint: BRAND_SPRITE_FINGERPRINT,
+        runtimeFingerprint: navigator.userAgent,
+      }),
+    );
+
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+    const res = await runColdStartBootstrap({ runWarmup });
+
+    expect(res.ran).toBe(true);
+    expect(runWarmup).toHaveBeenCalledTimes(1);
+    expect(safeStorageGet("mio.desktop.swr.usage.v1:n1")).toBeNull();
+    expect(safeStorageGet("mio.desktop.swr.extra.v1:n2")).toBeNull();
+    expect(safeStorageGet("mio.desktop.nodes.v1")).toBe(nodesPayload);
+
+    const updated = JSON.parse(safeStorageGet(STORAGE_BOOTSTRAP_STAMP_KEY)!) as {
+      schemaVersion: number;
+    };
+    expect(updated.schemaVersion).toBe(BOOTSTRAP_SCHEMA_VERSION);
+  });
+
+  it("hard-timeout caps stalled warmup at 600ms without hanging", async () => {
+    vi.useFakeTimers();
+    const stalledWarmup = vi.fn(() => new Promise<void>(() => {}));
+
+    const promise = runColdStartBootstrap({ runWarmup: stalledWarmup });
+    await vi.advanceTimersByTimeAsync(600);
+    const result = await promise;
+
+    expect(stalledWarmup).toHaveBeenCalledTimes(1);
+    expect(result.ran).toBe(true);
+    expect(result.timedOut).toBe(true);
+    expect(safeStorageGet(STORAGE_BOOTSTRAP_STAMP_KEY)).not.toBeNull();
+  });
+
+  it("skips completely for pet_overlay window and falls back safely in Browser Web mode (no Tauri IPC)", async () => {
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+
+    const overlayResult = await runColdStartBootstrap({ isPetOverlay: true, runWarmup });
+    expect(overlayResult).toEqual({
+      ran: false,
+      reason: "pet_overlay",
+      timedOut: false,
+    });
+    expect(runWarmup).not.toHaveBeenCalled();
+    expect(localStorage.length).toBe(0);
+    expect(tauriInvokeMock).not.toHaveBeenCalled();
+
+    // Also skips when URL query has ?window=pet_overlay
+    window.history.replaceState({}, "", "/?window=pet_overlay");
+    const queryOverlayResult = await runColdStartBootstrap({ runWarmup });
+    expect(queryOverlayResult.ran).toBe(false);
+    expect(queryOverlayResult.reason).toBe("pet_overlay");
+    expect(localStorage.length).toBe(0);
+
+    // Browser Web mode (no __TAURI_INTERNALS__) runs cleanly with zero Tauri IPC
+    window.history.replaceState({}, "", "/");
+    const webResult = await runColdStartBootstrap({ runWarmup });
+    expect(webResult.ran).toBe(true);
+    expect(runWarmup).toHaveBeenCalledTimes(1);
+    expect(tauriInvokeMock).not.toHaveBeenCalled();
+  });
+
+  it("runGpuCompositorWarmup mounts realistic 280x220 compositor host without z-index:-1 or contain:strict and cleans up after 3 rAFs", async () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    let nextRafId = 1;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return nextRafId++;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+    const warmupPromise = runGpuCompositorWarmup({ timeoutMs: 600 });
+
+    const host = document.body.querySelector<HTMLDivElement>('[data-mio-gpu-warmup="true"]');
+    expect(host).not.toBeNull();
+    expect(host!.getAttribute("aria-hidden")).toBe("true");
+    expect(host!.style.width).toBe("280px");
+    expect(host!.style.height).toBe("220px");
+    expect(host!.style.opacity).toBe("0.005");
+    expect(host!.style.zIndex).not.toBe("-1");
+    expect(host!.style.cssText.toLowerCase()).not.toContain("z-index:-1");
+    expect(host!.style.cssText.toLowerCase()).not.toContain("z-index: -1");
+    expect(host!.style.cssText.toLowerCase()).not.toContain("contain:strict");
+    expect(host!.style.cssText.toLowerCase()).not.toContain("contain: strict");
+
+    const floatSlot = host!.querySelector<HTMLElement>(".mio-slot-float.rounded-mio-xl");
+    expect(floatSlot).not.toBeNull();
+    expect(host!.querySelector(".mio-slot-panel.rounded-mio-xl")).not.toBeNull();
+    expect(host!.querySelector(".mio-slot-pill.rounded-full")).not.toBeNull();
+    expect(host!.querySelector(".mio-modal-backdrop")).not.toBeNull();
+    expect(host!.textContent).toContain("AaBb0123模型提供商");
+    expect(floatSlot!.style.transform).toContain("scale(0.92)");
+    expect(floatSlot!.style.borderRadius).toBe("16px");
+
+    // Frame 1
+    expect(rafQueue).toHaveLength(1);
+    rafQueue.shift()!(16);
+    expect(document.body.contains(host)).toBe(true);
+
+    // Frame 2 mutates float slot transform and borderRadius
+    expect(rafQueue).toHaveLength(1);
+    rafQueue.shift()!(32);
+    expect(floatSlot!.style.transform).toContain("scale(1)");
+    expect(floatSlot!.style.borderRadius).toBe("20px");
+    expect(document.body.contains(host)).toBe(true);
+
+    // Frame 3 cleans up host and resolves { timedOut: false }
+    expect(rafQueue).toHaveLength(1);
+    rafQueue.shift()!(48);
+
+    const outcome = await warmupPromise;
+    expect(outcome).toEqual({ timedOut: false });
+    expect(document.body.querySelector('[data-mio-gpu-warmup="true"]')).toBeNull();
+  });
+
+  it("integrates with Tauri bootstrap IPC, stability watchdog, and nodeStore auto-sidecar sync", async () => {
+    vi.useFakeTimers();
+    enableTauriRuntime();
+    tauriInvokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "bootstrap_get_context") {
+        return {
+          appVersion: "0.1.0",
+          buildHash: "abc123def456",
+          nativeColdReason: "first_install",
+          portableMode: true,
+          prunedOnBoot: false,
+          autoStartLocalSidecar: true,
+        };
+      }
+      return undefined;
+    });
+
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+    const res = await runColdStartBootstrap({ runWarmup });
+    expect(res.ran).toBe(true);
+    expect(res.reason).toBe("first_install");
+    expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_get_context");
+    expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_mark_complete", {
+      assetFingerprint: BRAND_SPRITE_FINGERPRINT,
+      runtimeFingerprint: navigator.userAgent,
+      schemaVersion: BOOTSTRAP_SCHEMA_VERSION,
+    });
+
+    // Stability watchdog marks healthy after 10s
+    const stopWatchdog = startStabilityWatchdog();
+    await vi.advanceTimersByTimeAsync(STABILITY_WINDOW_MS - 1);
+    expect(tauriInvokeMock).not.toHaveBeenCalledWith("bootstrap_mark_healthy");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_mark_healthy");
+    stopWatchdog();
+    vi.useRealTimers();
+
+    // nodeStore syncs autoStartLocalSidecar to native bootstrap state
+    useNodeStore.getState().selectNode(LOCAL_SIDECAR_NODE_ID);
+    await vi.waitFor(() => {
+      expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_set_auto_sidecar", { enabled: true });
+    });
+
+    useNodeStore.getState().selectNode("local-default");
+    await vi.waitFor(() => {
+      expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_set_auto_sidecar", { enabled: false });
+    });
+  });
+
+  it("runGpuCompositorWarmup cleans up DOM host and resolves timedOut:true when rAF stalls", async () => {
+    vi.useFakeTimers();
+    const cancelSpy = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 99);
+
+    const warmupPromise = runGpuCompositorWarmup({ timeoutMs: 600 });
+    expect(document.body.querySelector('[data-mio-gpu-warmup="true"]')).not.toBeNull();
+
+    await vi.advanceTimersByTimeAsync(600);
+    const outcome = await warmupPromise;
+
+    expect(outcome).toEqual({ timedOut: true });
+    expect(cancelSpy).toHaveBeenCalledWith(99);
+    expect(document.body.querySelector('[data-mio-gpu-warmup="true"]')).toBeNull();
+  });
+});

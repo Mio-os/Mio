@@ -43,3 +43,19 @@ export function safeStorageRemove(key: string): boolean {
     return false;
   }
 }
+
+export function safeStorageKeysWithPrefix(prefix: string): string[] {
+  try {
+    const matched: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (typeof key === "string" && key.startsWith(prefix)) {
+        matched.push(key);
+      }
+    }
+    return matched;
+  } catch (err) {
+    warnStorageOnce("key", prefix, err);
+    return [];
+  }
+}

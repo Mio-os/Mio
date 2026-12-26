@@ -1,96 +1,121 @@
 import { FONT_FAMILY_PRESETS } from "./typography";
 
+export interface GpuWarmupOptions {
+  timeoutMs?: number;
+}
+
+export interface GpuWarmupResult {
+  timedOut: boolean;
+}
+
+const DEFAULT_GPU_WARMUP_TIMEOUT_MS = 600;
+
 /**
  * Windows WebView2 / Chromium GPU 合成层、毛玻璃着色器与字体字形表冷启动预热器：
  *
  * 根因：应用更新或冷启动后，首次挂载带 `backdrop-filter: blur(...)` + 圆角阴影的浮层（如 `+` 菜单、
- * 模型弹层、居中弹窗、聊天气泡）或首次滚动到折页下的多字体预览按钮时，ANGLE/Skia/DirectComposition
- * 与 DirectWrite 会现场同步编译着色器、分配离屏纹理并扫描系统字体表，导致“第一次滚动/点击卡顿、第二次丝滑”。
+ * 模型弹层、居中弹窗）或首次滚动到折页下的多字体预览时，ANGLE/Skia/DirectComposition 与 DirectWrite
+ * 会同步编译着色器、分配离屏纹理并扫描系统字体表，导致首次交互卡顿。
  *
- * 解法：在首屏稳定后的空闲窗口内，于视口左上角挂入极小且人眼不可见（`opacity: 0.001`、不可交互）的
- * 语义材质与字体幽灵节点，驱动 GPU 与字体引擎完成 2 帧合成缓存后立刻销毁，零常驻内存。
+ * 解法：挂载贴近真实浮层尺寸（280x220px、`opacity: 0.005`、不使用 `z-index: -1` 或 `contain: strict`）
+ * 的幽灵合成宿主，经 3 帧 `requestAnimationFrame`（第 2 帧触发 transform / border-radius 变更）强制
+ * GPU 管线完成着色器编译与圆角阴影纹理分配后立即卸载，并施加 600ms 硬超时上限确保绝不阻塞首屏。
  */
-export function scheduleGpuCompositorWarmup(): () => void {
-  if (typeof window === "undefined" || typeof document === "undefined") {
-    return () => {};
+export function runGpuCompositorWarmup(
+  options?: GpuWarmupOptions,
+): Promise<GpuWarmupResult> {
+  if (typeof window === "undefined" || typeof document === "undefined" || !document.body) {
+    return Promise.resolve({ timedOut: false });
   }
 
-  let cancelled = false;
-  let host: HTMLDivElement | null = null;
-  let raf1 = 0;
-  let raf2 = 0;
-  let idleHandle: number | null = null;
-  let timerHandle: number | null = null;
+  const rawTimeout = options?.timeoutMs ?? DEFAULT_GPU_WARMUP_TIMEOUT_MS;
+  const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout >= 0
+    ? rawTimeout
+    : DEFAULT_GPU_WARMUP_TIMEOUT_MS;
 
-  const cleanupDom = () => {
-    if (raf1) window.cancelAnimationFrame(raf1);
-    if (raf2) window.cancelAnimationFrame(raf2);
-    raf1 = 0;
-    raf2 = 0;
-    if (host?.parentNode) {
-      host.parentNode.removeChild(host);
-    }
-    host = null;
-  };
+  return new Promise<GpuWarmupResult>((resolve) => {
+    let settled = false;
+    let rafId = 0;
+    let timerId: number | null = null;
 
-  const runWarmup = () => {
-    if (cancelled || !document.body) return;
     const container = document.createElement("div");
+    container.setAttribute("data-mio-gpu-warmup", "true");
     container.setAttribute("aria-hidden", "true");
     container.style.cssText =
-      "position:fixed;left:0;top:0;width:44px;height:44px;opacity:0.001;pointer-events:none;z-index:-1;overflow:hidden;contain:strict;";
+      "position:fixed;left:0;top:0;width:280px;height:220px;opacity:0.005;pointer-events:none;overflow:hidden;";
 
-    const slots = [
-      "mio-slot-float rounded-mio-xl",
-      "mio-modal-backdrop",
-      "mio-slot-card rounded-mio-lg",
-      "mio-slot-pill rounded-full",
-      "mio-slot-panel rounded-mio-xl",
-      "mio-slot-assistant-bubble rounded-mio-xl",
-      "mio-slot-user-bubble rounded-mio-xl",
-    ];
-    for (const cls of slots) {
-      const node = document.createElement("div");
-      node.className = cls;
-      node.style.cssText =
-        "position:absolute;inset:2px;transform:translate3d(0,0,0) scale(0.96);will-change:transform,opacity;";
-      container.appendChild(node);
-    }
-    // 同步预热外观页与正文使用的内置字体栈，避免首次向下滚动到字体卡片时 DirectWrite 冷扫表卡顿
+    const backdrop = document.createElement("div");
+    backdrop.className = "mio-modal-backdrop";
+    backdrop.style.cssText = "position:absolute;inset:0;";
+    container.appendChild(backdrop);
+
+    const panel = document.createElement("div");
+    panel.className = "mio-slot-panel rounded-mio-xl";
+    panel.style.cssText = "position:absolute;left:8px;top:8px;width:264px;height:204px;";
+    container.appendChild(panel);
+
+    const floatNode = document.createElement("div");
+    floatNode.className = "mio-slot-float rounded-mio-xl";
+    floatNode.style.cssText =
+      "position:absolute;left:16px;top:16px;width:220px;height:140px;border-radius:16px;transform:translate3d(0,0,0) scale(0.92);will-change:transform,opacity;";
+    container.appendChild(floatNode);
+
+    const pill = document.createElement("div");
+    pill.className = "mio-slot-pill rounded-full";
+    pill.style.cssText = "position:absolute;left:16px;bottom:16px;width:120px;height:32px;";
+    container.appendChild(pill);
+
     for (const preset of FONT_FAMILY_PRESETS) {
       const span = document.createElement("span");
-      span.textContent = "Aa字";
+      span.textContent = "AaBb0123模型提供商";
       span.style.cssText = `position:absolute;left:0;top:0;font-size:12px;font-family:${preset.css};`;
       container.appendChild(span);
     }
 
+    const finish = (timedOut: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      if (container.parentNode) {
+        container.parentNode.removeChild(container);
+      }
+      resolve({ timedOut });
+    };
+
     document.body.appendChild(container);
-    host = container;
-    // 强制完成一次样式解析，随后经两帧 rAF 让 DirectComposition / Skia 编译并缓存着色器
+    // 强制完成一次样式解析与初始布局提交
     void container.offsetHeight;
 
-    raf1 = window.requestAnimationFrame(() => {
-      if (cancelled) return;
-      raf2 = window.requestAnimationFrame(() => {
-        cleanupDom();
+    timerId = window.setTimeout(() => {
+      finish(true);
+    }, timeoutMs);
+
+    if (typeof window.requestAnimationFrame !== "function") {
+      finish(false);
+      return;
+    }
+
+    // Frame 1: 提交初始合成层
+    rafId = window.requestAnimationFrame(() => {
+      if (settled) return;
+      // Frame 2: 触发浮层缩放与圆角路径变更，编译动态合成/裁剪管线
+      rafId = window.requestAnimationFrame(() => {
+        if (settled) return;
+        floatNode.style.transform = "translate3d(0,0,0) scale(1)";
+        floatNode.style.borderRadius = "20px";
+        void container.offsetHeight;
+        // Frame 3: 完成稳定帧渲染后卸载幽灵宿主
+        rafId = window.requestAnimationFrame(() => {
+          finish(false);
+        });
       });
     });
-  };
-
-  if (typeof window.requestIdleCallback === "function") {
-    idleHandle = window.requestIdleCallback(runWarmup, { timeout: 900 });
-  } else {
-    timerHandle = window.setTimeout(runWarmup, 260);
-  }
-
-  return () => {
-    cancelled = true;
-    if (idleHandle !== null && typeof window.cancelIdleCallback === "function") {
-      window.cancelIdleCallback(idleHandle);
-    }
-    if (timerHandle !== null) {
-      window.clearTimeout(timerHandle);
-    }
-    cleanupDom();
-  };
+  });
 }

@@ -24,6 +24,7 @@ import { InAppPetHost } from "@/features/pets/InAppPetHost";
 import { PetsPage } from "@/features/pets/PetsPage";
 import { SettingsPage } from "./SettingsPage";
 import { filterSessionsByWorkspace, useChatStore } from "@/store/chatStore";
+import { runColdStartBootstrap, startStabilityWatchdog } from "@/store/coldStartBootstrap";
 import { SIDEBAR_MIN_W, useLayoutStore } from "@/store/layoutStore";
 import { useNavStore, type AppPage } from "@/store/navStore";
 import {
@@ -159,6 +160,7 @@ export function AppShell() {
     useThemeStore.getState().syncDocument();
     usePreferencesStore.getState().syncDocument();
     useLayoutStore.getState().syncDocument();
+    void runColdStartBootstrap();
     recordAndReadClientActivity();
     const prefs = usePreferencesStore.getState();
     if (prefs.startupPage === "home") {
@@ -224,6 +226,8 @@ export function AppShell() {
     };
   }, []);
 
+  useEffect(() => startStabilityWatchdog(), []);
+
   // 启动空闲期后台预热：桌宠内置包渐进绘制（零主线程卡顿）
   useEffect(() => {
     return scheduleIdleWork(() => {
@@ -264,7 +268,10 @@ export function AppShell() {
       } else if (e.key === "Escape" && !e.defaultPrevented) {
         if (hasActiveEscapeLayer()) return;
         if (useNavStore.getState().activePage !== "chat") return;
-        if (document.querySelector('[role="dialog"], [data-mio-modal], .mio-modal-backdrop')) return;
+        const hasVisibleModal = Array.from(
+          document.querySelectorAll('[role="dialog"], [data-mio-modal], .mio-modal-backdrop'),
+        ).some((el) => !el.closest('[data-mio-gpu-warmup="true"]'));
+        if (hasVisibleModal) return;
         const s = useChatStore.getState();
         if (s.activeSessionId && s.generatingSessions[s.activeSessionId]) {
           void s.stopCurrent(useNodeStore.getState().client);

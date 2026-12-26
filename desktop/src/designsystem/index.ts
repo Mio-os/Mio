@@ -171,7 +171,11 @@ export {
 } from "./assets/assetRegistry";
 
 export { initKeyboardNavFocusGuard } from "./theme/focusRing";
-export { scheduleGpuCompositorWarmup } from "./theme/gpuWarmup";
+export {
+  runGpuCompositorWarmup,
+  type GpuWarmupOptions,
+  type GpuWarmupResult,
+} from "./theme/gpuWarmup";
 
 export {
   Surface,

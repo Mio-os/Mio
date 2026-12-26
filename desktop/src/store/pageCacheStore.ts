@@ -1,5 +1,10 @@
 import { create } from "zustand";
-import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
+import {
+  safeStorageGet,
+  safeStorageKeysWithPrefix,
+  safeStorageRemove,
+  safeStorageSet,
+} from "./safeStorage";
 import type {
   BackgroundJobSnapshot,
   NetworkLogEntry,
@@ -10,6 +15,7 @@ import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatSession } from "@/api/types";
 import { registerNodeScopeReset } from "./nodeScopeReset";
 
+const SWR_STORAGE_PREFIX = "mio.desktop.swr.";
 const USAGE_SWR_PREFIX = "mio.desktop.swr.usage.v1:";
 const USAGE_STALE_MS = 12_000;
 const SESSION_INSIGHTS_STALE_MS = 6_000;
@@ -69,6 +75,13 @@ function writeUsageSnapshot(nodeId: string, stats: UsageStats) {
 export function purgeNodeSwrSnapshots(nodeId: string) {
   if (!nodeId) return;
   safeStorageRemove(`${USAGE_SWR_PREFIX}${nodeId}`);
+}
+
+/** 清理全部前端 SWR 衍生快照（仅触碰 `mio.desktop.swr.*` 前缀，绝不删除 Tier-1 节点/偏好/壁纸数据）。 */
+export function purgeAllSwrSnapshots(): void {
+  for (const key of safeStorageKeysWithPrefix(SWR_STORAGE_PREFIX)) {
+    safeStorageRemove(key);
+  }
 }
 
 // 进行中的请求去重表（按 nodeId + 槽位去重，切节点立即废弃旧句柄）
