@@ -392,6 +392,12 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
   active_automations: handleBackgroundRefresh,
   providers: (ctx) => refreshClientField(ctx, (c) => c.listProviders(), "providers"),
   assistants: (ctx) => refreshClientField(ctx, (c) => c.listAssistants(), "assistants"),
+  presets: (ctx) =>
+    refreshClientField(
+      ctx,
+      (c) => (typeof c.listPresets === "function" ? c.listPresets() : Promise.resolve([])),
+      "presets",
+    ),
   models: (ctx) => {
     if (!ctx.client) return;
     useCreationStore.getState().invalidateProfiles();

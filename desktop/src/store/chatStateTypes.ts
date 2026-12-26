@@ -1,3 +1,4 @@
+import type { TavernPreset } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type {
   Assistant,
@@ -40,6 +41,7 @@ export interface ChatState {
   workspaces: Workspace[];
   activeWorkspaceId: string | null;
   assistants: Assistant[];
+  presets: TavernPreset[];
   providers: Provider[];
   models: ModelInfo[];
   sessions: ChatSession[];

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { SessionPermission } from "@/api/types";
 import { AppIcons, Button, MenuDivider, MenuSubHeader, OptionRow, Popover } from "@/designsystem";
+import { DEFAULT_PRESET_LABEL } from "@/shared";
 import type { SessionConfigTab } from "./sessionConfig/SessionConfigModal";
 
 interface ConfigBoxPopoverProps {
@@ -129,7 +130,7 @@ export function ConfigBoxPopover({
           <OptionRow
             leading={<AppIcons.Layers className="h-mio-icon-md w-mio-icon-md" />}
             title="绑定"
-            trailing={valueText(bindingSummary || "未绑定")}
+            trailing={valueText(bindingSummary || DEFAULT_PRESET_LABEL)}
             onClick={() => openTab("binding")}
           />
           <MenuDivider />

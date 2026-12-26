@@ -6,6 +6,9 @@ import type * as Generated from "./generated/mioModel.generated";
  * 全部 Rust `mio-model` 线协议类型均单源引用 `./generated/mioModel.generated`，严禁手工重复抄写。
  */
 
+/** 系统内置默认提示预设 ID（全局/会话配置必填基线，严禁空串；1:1 对齐 Rust/Android `BUILTIN_PRESET_ID`）。 */
+export const BUILTIN_PRESET_ID = "builtin_default";
+
 export type {
   AutomationTask,
   AutomationTrigger,

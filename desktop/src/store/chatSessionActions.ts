@@ -77,10 +77,13 @@ export async function runHydrateFromClient(
   const guard = captureEpoch(ctx.getEpoch);
   const hSeq = bumpHydrateSeq();
   const isCurrent = () => guard.isFresh() && getHydrateSeq() === hSeq;
-  const [workspaces, assistants, sessions, providers, models, selection, globalConfig, runs] =
+  const [workspaces, assistants, presets, sessions, providers, models, selection, globalConfig, runs] =
     await Promise.all([
       client.listWorkspaces().catch(warnFallback("hydrate.listWorkspaces", [], isCurrent)),
       client.listAssistants().catch(warnFallback("hydrate.listAssistants", [], isCurrent)),
+      typeof client.listPresets === "function"
+        ? client.listPresets().catch(warnFallback("hydrate.listPresets", [], isCurrent))
+        : Promise.resolve([]),
       client.listSessions(),
       client.listProviders().catch(warnFallback("hydrate.listProviders", [], isCurrent)),
       client.listModels().catch(warnFallback("hydrate.listModels", [], isCurrent)),
@@ -122,7 +125,7 @@ export async function runHydrateFromClient(
   const effectiveModel = resolveEffectiveModelId(targetSession, globalConfig, selection.modelId, models);
   bumpAllDomains();
   ctx.set({
-    workspaces, activeWorkspaceId, assistants, sessions,
+    workspaces, activeWorkspaceId, assistants, presets, sessions,
     activeSubagents: keptSub ? prevState.activeSubagents : [],
     viewedSubagent: keptSub,
     providers, models, globalConfig,

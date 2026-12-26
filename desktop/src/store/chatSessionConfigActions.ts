@@ -1,4 +1,5 @@
 import type { StoreApi } from "zustand";
+import { BUILTIN_PRESET_ID } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type {
   CompressResponse,
@@ -205,8 +206,9 @@ export async function runUpdateSessionConfig(
     const loadedWsEffective = state.workspaceConfigs[wsKey]?.effective;
     const prevDraft = state.draftConfigByWorkspace[wsKey] ?? {};
     const nextDraft: Record<string, unknown> = { ...prevDraft };
-    for (const [k, v] of Object.entries(patch)) {
+    for (const [k, rawV] of Object.entries(patch)) {
       if (k === "workspaceId") continue;
+      const v = k === "presetId" && typeof rawV === "string" ? rawV.trim() || BUILTIN_PRESET_ID : rawV;
       if (loadedWsEffective && sameConfigValue(v, (loadedWsEffective as Record<string, unknown>)[k])) {
         delete nextDraft[k];
       } else {
@@ -238,6 +240,9 @@ export async function runUpdateSessionConfig(
       ...resolveEffectiveSessionConfig({ ...fresh, activeSessionId: sid }),
       ...patch,
     };
+    if (typeof merged.presetId === "string" && !merged.presetId.trim()) {
+      merged.presetId = BUILTIN_PRESET_ID;
+    }
     set((s) => ({
       ...patchSessionConfigInState(s, sid, merged),
       bannerError: null,
@@ -288,7 +293,9 @@ export async function runPromoteDraftToWorkspaceDefault(
   const rawDraft = state.draftConfigByWorkspace[wsKey] ?? {};
   const filtered: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rawDraft)) {
-    if (k !== "workspaceId" && v !== undefined) filtered[k] = v;
+    if (k !== "workspaceId" && v !== undefined) {
+      filtered[k] = k === "presetId" && typeof v === "string" ? v.trim() || BUILTIN_PRESET_ID : v;
+    }
   }
   if (Object.keys(filtered).length === 0) return false;
   const guard = captureEpoch(getConfigNodeEpoch);

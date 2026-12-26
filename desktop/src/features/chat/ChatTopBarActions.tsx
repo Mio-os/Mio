@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AppIcons, IconButton, showToast } from "@/designsystem";
-import { isCanonicalLocalToolGroup, useClientScope } from "@/shared";
+import { formatBindingSummary, isCanonicalLocalToolGroup, useClientScope } from "@/shared";
 import {
   findActiveSession,
   resolveEffectivePermission,
@@ -182,6 +182,7 @@ export function ChatTopBarRightActions({
       selectedModelId: s.selectedModelId,
       providers: s.providers,
       assistants: s.assistants,
+      presets: s.presets,
       sessionPermission: s.sessionPermission,
       permissionChallengeId: s.permissionChallengeId,
       compressSession: s.compressSession,
@@ -226,20 +227,11 @@ export function ChatTopBarRightActions({
   const boundAssistant = activeAssistantId
     ? chat.assistants.find((a) => a.id === activeAssistantId)?.name?.trim()
     : undefined;
-  const hasPreset = Boolean(effectiveCfg.presetId?.trim());
-  const hasOtherBinding = Boolean(
-    (effectiveCfg.regexGroupIds?.length ?? 0) > 0 ||
-      effectiveCfg.knowledgeBaseId?.trim() ||
-      effectiveCfg.workenvId?.trim() ||
-      effectiveCfg.imageModelId?.trim() ||
-      effectiveCfg.advancedImageProfileId?.trim() ||
-      effectiveCfg.videoProfileId?.trim() ||
-      effectiveCfg.compressModelId?.trim(),
-  );
-  const bindingSummary =
-    [boundAssistant || null, hasPreset ? "已绑定预设" : null]
-      .filter(Boolean)
-      .join(" · ") || (hasOtherBinding ? "已绑定" : "未绑定");
+  const bindingSummary = formatBindingSummary({
+    assistantName: boundAssistant,
+    presetId: effectiveCfg.presetId,
+    presets: chat.presets,
+  });
 
   async function handleCompressNow() {
     if (compressing) return;

@@ -11,8 +11,10 @@ import type {
 import type { Assistant, ModelInfo, SessionConfig } from "@/api/types";
 import { CardGroup, ChoiceChip, Select, SettingRow, StatusBanner, SwitchRow } from "@/designsystem";
 import {
+  buildPresetSelectOptions,
   DisconnectedCard,
   ModelSelect,
+  resolveEffectivePresetId,
   UNGROUPED_REGEX_GROUP_ID,
   useClientScope,
   type ClientRunScope,
@@ -27,6 +29,7 @@ function normalizeGlobalConfig(cfg: SessionConfig): SessionConfig {
   const trig = Math.round(cfg.compressTriggerPercent ?? 75);
   return {
     ...cfg,
+    presetId: resolveEffectivePresetId(cfg.presetId),
     compressPrecompactPercent: pre === 0 ? 0 : Math.max(30, Math.min(90, pre)),
     compressTriggerPercent: trig === 0 ? 0 : Math.max(50, Math.min(95, trig)),
     compressKeepPercent: Math.max(5, Math.min(90, Math.round(cfg.compressKeepPercent ?? 30))),
@@ -322,12 +325,9 @@ export function GlobalConfigSection() {
           <Select
             aria-label="默认提示预设"
             variant="inline"
-            value={cfg.presetId ?? ""}
-            onValueChange={(v) => updateField("presetId", v)}
-            options={[
-              { value: "", label: "未绑定" },
-              ...presets.map((p) => ({ value: p.id, label: p.name })),
-            ]}
+            value={resolveEffectivePresetId(cfg.presetId)}
+            onValueChange={(v) => updateField("presetId", resolveEffectivePresetId(v))}
+            options={buildPresetSelectOptions(presets, cfg.presetId)}
           />
         </SettingRow>
 

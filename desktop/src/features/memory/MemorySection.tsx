@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { MemoryCategory, MemoryFile, MemoryScope, TavernPreset } from "@/api/configTypes";
+import { BUILTIN_PRESET_ID, type MemoryCategory, type MemoryFile, type MemoryScope, type TavernPreset } from "@/api/configTypes";
 import type { ModelInfo, SessionConfig } from "@/api/types";
 import {
   AppIcons,
@@ -319,7 +319,13 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
     const run = clientScope.beginChannel("cfg");
     if (!run) return;
     const prevCfg = globalCfg;
-    const merged = { ...prevCfg, ...patch };
+    const merged = {
+      ...prevCfg,
+      ...patch,
+      ...(typeof prevCfg.presetId === "string" && !prevCfg.presetId.trim()
+        ? { presetId: BUILTIN_PRESET_ID }
+        : {}),
+    };
     setGlobalCfg(merged);
     setExtractSaving(true);
     setError(null);

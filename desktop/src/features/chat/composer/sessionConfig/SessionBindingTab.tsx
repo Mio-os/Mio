@@ -22,7 +22,13 @@ import {
   Select,
   TactileSwitch,
 } from "@/designsystem";
-import { ModelSelect, UNGROUPED_REGEX_GROUP_ID, useClientScope } from "@/shared";
+import {
+  buildPresetSelectOptions,
+  ModelSelect,
+  resolveEffectivePresetId,
+  UNGROUPED_REGEX_GROUP_ID,
+  useClientScope,
+} from "@/shared";
 import { findActiveSession, resolveEffectiveSessionConfig, useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -125,7 +131,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           return fallback;
         };
         const a = take(aRes, "助手", useChatStore.getState().assistants);
-        const p = take(pRes, "预设", []);
+        const p = take(pRes, "预设", useChatStore.getState().presets);
         const rg = take(rgRes, "正则分组", []);
         const rxScripts = take(rxRes, "正则脚本", [] as RegexScript[]);
         const k = take(kRes, "知识库", []);
@@ -133,7 +139,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         const imgs = take(imgRes, "生图配置", [] as AdvancedImageProfile[]);
         const vids = take(vidRes, "生视频配置", [] as VideoProfile[]);
 
-        useChatStore.setState({ assistants: a });
+        useChatStore.setState({ assistants: a, presets: p });
         setPresets(p);
         setRegexGroups(rg);
         setUngroupedRegexCount(
@@ -290,16 +296,11 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
 
         <FieldLabel label="提示预设">
           <Select
-            value={effectiveCfg.presetId ?? ""}
-            onChange={(e) => void applyConfig({ presetId: e.target.value })}
-          >
-            <option value="">未绑定</option>
-            {presets.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name || p.id}
-              </option>
-            ))}
-          </Select>
+            aria-label="提示预设"
+            value={resolveEffectivePresetId(effectiveCfg.presetId)}
+            onValueChange={(v) => void applyConfig({ presetId: resolveEffectivePresetId(v) })}
+            options={buildPresetSelectOptions(presets, effectiveCfg.presetId)}
+          />
         </FieldLabel>
 
         <div className="flex items-center justify-between pt-0.5">

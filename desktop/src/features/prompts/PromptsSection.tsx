@@ -1,5 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { RegexGroupWithCount, RegexScript, TavernPreset } from "@/api/configTypes";
+import {
+  BUILTIN_PRESET_ID,
+  type RegexGroupWithCount,
+  type RegexScript,
+  type TavernPreset,
+} from "@/api/configTypes";
 import {
   AppIcons,
   IconButton,
@@ -27,7 +32,7 @@ import { RegexGroupsCard } from "./RegexGroupsCard";
 
 /** 三套系统内置预设严禁删除（1:1 对齐双核 `BUILTIN_PRESET_IDS`）。 */
 export const BUILTIN_PRESET_IDS = new Set([
-  "builtin_default",
+  BUILTIN_PRESET_ID,
   "builtin_zcode",
   "builtin_memory",
 ]);
