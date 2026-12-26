@@ -1332,6 +1332,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "mio-http"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "mio-model",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "mio-kernel"
 version = "0.1.0"
 dependencies = [
@@ -1390,6 +1402,7 @@ dependencies = [
  "base64 0.23.1",
  "eventsource-stream",
  "futures-util",
+ "mio-http",
  "mio-model",
  "rand 0.9.5",
  "reqwest",
@@ -1435,7 +1448,7 @@ dependencies = [
  "futures-util",
  "landlock",
  "mio-db",
- "mio-llm",
+ "mio-http",
  "mio-model",
  "mio-platform-windows",
  "mio-tools",
@@ -1466,6 +1479,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "futures-util",
+ "mio-http",
  "mio-model",
  "reqwest",
  "rquickjs",

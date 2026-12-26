@@ -12,14 +12,15 @@ pub mod multimodal_video;
 pub mod retry;
 pub mod sse;
 pub(crate) mod ssrf;
-pub mod traced_http;
 pub mod types;
 pub mod url_validate;
 pub mod util;
 pub mod voice_asr;
 pub mod voice_tts;
 pub mod voice_tts_parse;
-pub mod wire_trace;
+
+pub use mio_http::traced_http;
+pub use mio_http::wire_trace;
 
 pub use client::{classify_reqwest_error, LlmClient};
 pub use embeddings::{EmbeddingInputType, RerankItem};

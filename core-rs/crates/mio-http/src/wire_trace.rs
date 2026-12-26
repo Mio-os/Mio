@@ -398,9 +398,10 @@ fn is_sensitive_query_key(decoded_key: &str) -> bool {
 
 /// 供抓包面板展示的 URL 脱敏：基于 `reqwest::Url::parse` 结构化清除 `userinfo` 与 `fragment`，
 /// 并对（含 percent-encoding 的）敏感查询参数打码，保留非敏感参数便于开发者排障。
+/// 当 URL 无法被解析（例如非法端口）时，仍兜底剥离查询串、fragment 与 authority 中的 `userinfo@`。
 pub fn mask_sensitive_url(raw: &str) -> String {
     let Ok(mut url) = reqwest::Url::parse(raw) else {
-        return raw.split(['?', '#']).next().unwrap_or(raw).to_string();
+        return redact_unparsed_url(raw);
     };
     if url.set_username("").is_err() || url.set_password(None).is_err() {
         return "<redacted-url>".to_string();
@@ -421,6 +422,29 @@ pub fn mask_sensitive_url(raw: &str) -> String {
         url.into()
     } else {
         format!("{}?{}", url.as_str(), pairs.join("&"))
+    }
+}
+
+fn redact_unparsed_url(raw: &str) -> String {
+    let base = raw.split(['?', '#']).next().unwrap_or("");
+    if let Some(scheme_end) = base.find("://") {
+        let scheme = &base[..scheme_end];
+        let rest = &base[scheme_end + 3..];
+        let (authority, path) = match rest.find(['/', '\\']) {
+            Some(idx) => (&rest[..idx], &rest[idx..]),
+            None => (rest, ""),
+        };
+        if let Some((_, host_port)) = authority.rsplit_once('@') {
+            if host_port.is_empty() {
+                return "<redacted-url>".to_string();
+            }
+            return format!("{scheme}://{host_port}{path}");
+        }
+        base.to_string()
+    } else if base.contains('@') {
+        "<redacted-url>".to_string()
+    } else {
+        base.to_string()
     }
 }
 
@@ -766,5 +790,30 @@ mod tests {
         assert!(masked.contains("api_key=••••abcd"), "expected tail-4 mask: {masked}");
         assert!(masked.contains("max-keys=100"), "non-sensitive max-keys must stay: {masked}");
         assert!(masked.contains("q=hello"), "non-sensitive query must stay: {masked}");
+    }
+
+    #[test]
+    fn mask_sensitive_url_redacts_userinfo_even_when_url_parse_fails() {
+        let masked =
+            mask_sensitive_url("http://alice:SuperSecret@proxy.local:99999/api?key=1#frag");
+        assert!(!masked.contains("SuperSecret"), "password leaked: {masked}");
+        assert!(!masked.contains("alice"), "username leaked: {masked}");
+        assert!(!masked.contains("key=1"), "query leaked: {masked}");
+        assert!(!masked.contains("frag"), "fragment leaked: {masked}");
+        assert_eq!(masked, "http://proxy.local:99999/api");
+
+        let at_in_pass =
+            mask_sensitive_url("http://alice:p@ss@proxy.local:99999/api?token=abc#frag");
+        assert!(!at_in_pass.contains("alice") && !at_in_pass.contains("p@ss"), "{at_in_pass}");
+        assert_eq!(at_in_pass, "http://proxy.local:99999/api");
+
+        assert_eq!(
+            mask_sensitive_url("http://alice:secret@/api"),
+            "<redacted-url>"
+        );
+        assert_eq!(
+            mask_sensitive_url("alice:secret@proxy.local:99999/api?key=1"),
+            "<redacted-url>"
+        );
     }
 }

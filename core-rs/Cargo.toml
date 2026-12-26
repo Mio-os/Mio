@@ -4,6 +4,7 @@ exclude = ["fuzz"]
 members = [
     # 公共无头核心 Crate（零平台分支）
     "crates/mio-model",
+    "crates/mio-http",
     "crates/mio-db",
     "crates/mio-session",
     "crates/mio-prompt",
@@ -71,6 +72,7 @@ uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 mio-model = { path = "crates/mio-model" }
+mio-http = { path = "crates/mio-http" }
 mio-db = { path = "crates/mio-db" }
 mio-session = { path = "crates/mio-session" }
 mio-llm = { path = "crates/mio-llm" }

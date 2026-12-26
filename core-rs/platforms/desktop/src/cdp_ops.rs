@@ -203,13 +203,13 @@ pub async fn fetch_page_targets(http: &reqwest::Client, base: &str) -> Result<Ve
         .map_err(|e| {
             format!(
                 "查询 CDP 标签页失败：{}",
-                mio_llm::format_reqwest_error(&e)
+                mio_http::format_reqwest_error(&e)
             )
         })?;
     let arr: Vec<Value> = resp.json().await.map_err(|e| {
         format!(
             "解析 CDP 标签页列表失败：{}",
-            mio_llm::format_reqwest_error(&e)
+            mio_http::format_reqwest_error(&e)
         )
     })?;
     Ok(arr
@@ -226,21 +226,21 @@ pub async fn open_blank_target(http: &reqwest::Client, base: &str) -> Result<Val
         .map_err(|e| {
             format!(
                 "新建标签页失败：{}",
-                mio_llm::format_reqwest_error(&e)
+                mio_http::format_reqwest_error(&e)
             )
         })?;
     if resp.status().is_success() {
         resp.json()
             .await
-            .map_err(|e| mio_llm::format_reqwest_error(&e))
+            .map_err(|e| mio_http::format_reqwest_error(&e))
     } else {
         http.get(format!("{base}/json/new?about:blank"))
             .send()
             .await
-            .map_err(|e| mio_llm::format_reqwest_error(&e))?
+            .map_err(|e| mio_http::format_reqwest_error(&e))?
             .json()
             .await
-            .map_err(|e| mio_llm::format_reqwest_error(&e))
+            .map_err(|e| mio_http::format_reqwest_error(&e))
     }
 }
 

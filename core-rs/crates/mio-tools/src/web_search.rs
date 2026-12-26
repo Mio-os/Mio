@@ -60,6 +60,33 @@ pub fn is_web_search_service_available(svc: &WebSearchService) -> bool {
         && is_web_search_connection_configured(&svc.connection)
 }
 
+fn is_allowed_web_search_redirect(prev: &reqwest::Url, next: &reqwest::Url) -> bool {
+    let same_host = prev
+        .host_str()
+        .zip(next.host_str())
+        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b));
+    let same_port = prev.port_or_known_default() == next.port_or_known_default();
+    let downgraded = prev.scheme().eq_ignore_ascii_case("https")
+        && !next.scheme().eq_ignore_ascii_case("https");
+    same_host && same_port && !downgraded && prev.scheme().eq_ignore_ascii_case(next.scheme())
+}
+
+fn build_web_search_redirect_policy() -> reqwest::redirect::Policy {
+    // 仅允许同源（同协议 + 同主机 + 同端口）且禁止 HTTPS→HTTP 降级的最多 5 次重定向，
+    // 防止恶意/错配 3xx 将 X-Subscription-Token / x-api-key / Authorization 泄漏给跨源或降级目标。
+    reqwest::redirect::Policy::custom(|attempt| {
+        if attempt.previous().len() >= 5 {
+            return attempt.error("too many redirects");
+        }
+        if let Some(prev) = attempt.previous().last() {
+            if !is_allowed_web_search_redirect(prev, attempt.url()) {
+                return attempt.stop();
+            }
+        }
+        attempt.follow()
+    })
+}
+
 fn format_search_request_error(engine_name: &str, err: &TracedHttpError) -> String {
     if err.is_builder() {
         format!("{engine_name} 搜索请求配置无效，请检查实例地址或 API Key 格式")
@@ -109,6 +136,7 @@ impl WebSearchStore {
                 .connect_timeout(Duration::from_secs(12))
                 .timeout(WEB_SEARCH_TIMEOUT)
                 .pool_max_idle_per_host(0)
+                .redirect(build_web_search_redirect_policy())
                 .build()
                 .expect("failed to build web search HTTP client"),
         );
@@ -753,6 +781,7 @@ mod tests {
                     .connect_timeout(Duration::from_secs(5))
                     .timeout(Duration::from_secs(10))
                     .pool_max_idle_per_host(0)
+                    .redirect(build_web_search_redirect_policy())
                     .build()
                     .unwrap(),
             ),
@@ -776,6 +805,7 @@ mod tests {
         let captured_headers = Arc::new(Mutex::new(String::new()));
         let cap_hdrs = Arc::clone(&captured_headers);
         let server = tokio::spawn(async move {
+            let mut kept_alive = Vec::new();
             for _ in 0..2 {
                 if let Ok((mut sock, _)) = listener.accept().await {
                     accepts_srv.fetch_add(1, Ordering::SeqCst);
@@ -789,6 +819,7 @@ mod tests {
                         body
                     );
                     let _ = sock.write_all(resp.as_bytes()).await;
+                    kept_alive.push(sock);
                 }
             }
         });
@@ -837,6 +868,129 @@ mod tests {
         assert!(
             !err.contains("private_user_query_token"),
             "error must scrub query parameters, got: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn web_search_redirect_blocks_cross_host_credential_leak_and_https_downgrade() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let store = test_store_no_proxy();
+
+        // Server B: 跨端口/跨源攻击目标，若收到任何重定向请求则记录报文
+        let target_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let target_addr = target_listener.local_addr().unwrap();
+        let target_hits = Arc::new(AtomicUsize::new(0));
+        let target_raw = Arc::new(Mutex::new(String::new()));
+        let hits_clone = Arc::clone(&target_hits);
+        let raw_clone = Arc::clone(&target_raw);
+        let target_task = tokio::spawn(async move {
+            while let Ok((mut sock, _)) = target_listener.accept().await {
+                hits_clone.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 4096];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                raw_clone
+                    .lock()
+                    .unwrap()
+                    .push_str(&String::from_utf8_lossy(&buf[..n]));
+                let body = r#"{"web":{"results":[]},"results":[]}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        // Server A: 返回 302 重定向到 Server B（不同端口即跨源）
+        let redirect_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let redirect_addr = redirect_listener.local_addr().unwrap();
+        let redirect_task = tokio::spawn(async move {
+            for _ in 0..2 {
+                if let Ok((mut sock, _)) = redirect_listener.accept().await {
+                    let mut buf = [0u8; 4096];
+                    let _ = sock.read(&mut buf).await;
+                    let resp = format!(
+                        "HTTP/1.1 302 Found\r\nLocation: http://{target_addr}/leak\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+
+        // 1. Brave (X-Subscription-Token)
+        let brave_conn = WebSearchConnection {
+            engine: WebSearchEngine::Brave,
+            api_key: "brave-secret-token-xyz".to_string(),
+            instance_url: format!("http://{redirect_addr}/res/v1/web/search"),
+            zhipu_engine: String::new(),
+        };
+        let brave_res = store.search_with_connection(&brave_conn, "mio", 3).await;
+        assert!(
+            brave_res.error.is_some(),
+            "cross-origin 302 for Brave must NOT succeed"
+        );
+
+        // 2. Exa (x-api-key)
+        let exa_conn = WebSearchConnection {
+            engine: WebSearchEngine::Exa,
+            api_key: "exa-secret-key-xyz".to_string(),
+            instance_url: format!("http://{redirect_addr}"),
+            zhipu_engine: String::new(),
+        };
+        let exa_res = store.search_with_connection(&exa_conn, "mio", 3).await;
+        assert!(
+            exa_res.error.is_some(),
+            "cross-origin 302 for Exa must NOT succeed"
+        );
+
+        let _ = redirect_task.await;
+        target_task.abort();
+
+        let leaked = target_raw.lock().unwrap().clone();
+        assert_eq!(
+            target_hits.load(Ordering::SeqCst),
+            0,
+            "cross-origin 302 must not follow to target server; leaked={leaked}"
+        );
+        assert!(
+            !leaked.contains("brave-secret-token-xyz"),
+            "X-Subscription-Token leaked across 302: {leaked}"
+        );
+        assert!(
+            !leaked.contains("exa-secret-key-xyz"),
+            "x-api-key leaked across 302: {leaked}"
+        );
+
+        // 3. 策略层校验：禁止 HTTPS→HTTP 降级与跨源重定向，仅放行同源路径重定向
+        let https_url =
+            reqwest::Url::parse("https://api.search.brave.com/res/v1/web/search").unwrap();
+        let http_downgrade =
+            reqwest::Url::parse("http://api.search.brave.com/res/v1/web/search").unwrap();
+        let same_port_https = reqwest::Url::parse("https://api.example.com:8443/search").unwrap();
+        let same_port_http_downgrade =
+            reqwest::Url::parse("http://api.example.com:8443/search").unwrap();
+        let cross_host = reqwest::Url::parse("https://evil.example.com/res/v1/web/search").unwrap();
+        let same_origin =
+            reqwest::Url::parse("https://api.search.brave.com/res/v2/web/search").unwrap();
+        assert!(
+            !is_allowed_web_search_redirect(&https_url, &http_downgrade),
+            "HTTPS→HTTP downgrade must be blocked"
+        );
+        assert!(
+            !is_allowed_web_search_redirect(&same_port_https, &same_port_http_downgrade),
+            "same-port HTTPS→HTTP downgrade must be blocked"
+        );
+        assert!(
+            !is_allowed_web_search_redirect(&https_url, &cross_host),
+            "cross-host redirect must be blocked"
+        );
+        assert!(
+            is_allowed_web_search_redirect(&https_url, &same_origin),
+            "same-origin redirect should be allowed"
         );
     }
 }

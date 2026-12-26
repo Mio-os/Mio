@@ -640,7 +640,7 @@ impl BrowserBackend for CdpBrowserBackend {
             .map_err(|e| {
                 format!(
                     "激活标签页 {id} 失败：{}",
-                    mio_llm::format_reqwest_error(&e)
+                    mio_http::format_reqwest_error(&e)
                 )
             })?;
         if !resp.status().is_success() {
@@ -724,7 +724,7 @@ impl BrowserBackend for CdpBrowserBackend {
             .map_err(|e| {
                 format!(
                     "关闭标签页 {target_id} 失败：{}",
-                    mio_llm::format_reqwest_error(&e)
+                    mio_http::format_reqwest_error(&e)
                 )
             })?;
         if !resp.status().is_success() {

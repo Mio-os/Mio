@@ -573,7 +573,13 @@ async fn send_private_post(
     let mut resp = req
         .send()
         .await
-        .map_err(|e| format!("{}：语音连接失败或响应提前断开（{e}）", protocol.label()))?;
+        .map_err(|e| {
+            format!(
+                "{}：语音连接失败或响应提前断开（{}）",
+                protocol.label(),
+                crate::format_reqwest_error(&e)
+            )
+        })?;
     if !resp.status().is_success() {
         let code = resp.status().as_u16();
         let detail = read_capped_error_body(resp).await;
@@ -748,5 +754,36 @@ mod tests {
             .await
             .expect_err("dangling odd trailing byte must fail");
         assert!(err.contains("16-bit"), "unexpected error: {err}");
+    }
+
+    #[tokio::test]
+    async fn send_private_post_expands_root_cause_and_redacts_url_credentials() {
+        use tokio::net::TcpListener;
+
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = closed.local_addr().unwrap();
+        drop(closed);
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let built = BuiltTtsRequest {
+            url: format!("http://u:SecretPass@{addr}/tts?api_key=sk-secret"),
+            headers: Vec::new(),
+            body_bytes: b"{}".to_vec(),
+        };
+        let err = send_private_post(&client, &built, VoiceProtocol::OpenAICompat)
+            .await
+            .expect_err("closed port must fail");
+        assert!(
+            err.matches(": ").count() >= 1,
+            "error must expand underlying root cause: {err}"
+        );
+        assert!(
+            !err.contains("SecretPass"),
+            "error must redact URL password: {err}"
+        );
+        assert!(
+            !err.contains("sk-secret"),
+            "error must redact URL query secret: {err}"
+        );
     }
 }
