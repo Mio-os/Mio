@@ -35,14 +35,14 @@ class SurfacePackDataStoreTest {
             }
             val ds = SettingsDataStore(raw)
 
-            // 出厂默认：沉浸悬浮（mio_floating）命中玻璃材质，未微调
+            // 出厂默认：Mio 原风（mio_floating）命中玻璃材质，未微调
             val initial = ds.effectSettings.first()
             assertEquals(EffectSettings.DEFAULT_STYLE_KIT_ID, initial.styleKitId)
             assertEquals(EffectSettings.FLOATING_STYLE_KIT_ID, initial.styleKitId)
             assertEquals(SurfacePackRecipes.Glass, initial.activeSurfacePack())
             assertFalse(initial.isActiveSurfaceCustomized())
 
-            // 在默认沉浸悬浮下将材质微调为纯色并调整描边
+            // 在默认 Mio 原风下将材质微调为纯色并调整描边
             ds.updateStyleSurface(
                 SurfacePackRecipe(
                     baseKind = SurfaceBaseKind.Solid,
@@ -62,13 +62,13 @@ class SurfacePackDataStoreTest {
             assertEquals(SurfacePackRecipes.Tonal, m3eDefault.activeSurfacePack())
             assertFalse(m3eDefault.isActiveSurfaceCustomized())
 
-            // 切回沉浸悬浮：刚才调好的纯色参数原样保留
+            // 切回 Mio 原风：刚才调好的纯色参数原样保留
             ds.setStyleKitId(EffectSettings.DEFAULT_STYLE_KIT_ID)
             val backFloating = ds.effectSettings.first()
             assertTrue(backFloating.isActiveSurfaceCustomized())
             assertEquals(SurfaceBaseKind.Solid, backFloating.activeSurfacePack().baseKind)
 
-            // 切往纯新拟态与 iOS 液态玻璃：各自命中出厂默认材质，绝不被旧风格微调污染
+            // 切往纯新拟态与液态玻璃：各自命中出厂默认材质，绝不被旧风格微调污染
             ds.setStyleKitId(EffectSettings.NEUMORPHISM_STYLE_KIT_ID)
             val neuDefault = ds.effectSettings.first()
             assertEquals(SurfacePackRecipes.Neumorphism, neuDefault.activeSurfacePack())

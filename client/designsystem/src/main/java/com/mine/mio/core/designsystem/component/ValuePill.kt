@@ -50,7 +50,7 @@ fun ValuePill(text: String, modifier: Modifier = Modifier) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

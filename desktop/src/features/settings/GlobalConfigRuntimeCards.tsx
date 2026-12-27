@@ -134,7 +134,7 @@ export function GlobalConfigRuntimeCards({
   return (
     <>
       {(section === "all" || section === "compress") && (
-        <CardGroup title="上下文压缩" bodyClassName="flex flex-col">
+        <CardGroup title="上下文压缩" divided bodyClassName="flex flex-col">
           <SettingRow
             label="压缩摘要模型"
             description="生成历史摘要时调用的模型，留空则复用当前聊天模型"
@@ -149,12 +149,14 @@ export function GlobalConfigRuntimeCards({
             />
           </SettingRow>
 
-          <ContextBudgetBar
-            keep={liveKeep}
-            precompact={livePrecompact}
-            trigger={liveTrigger}
-            ratio={liveRatio}
-          />
+          <div className="py-1">
+            <ContextBudgetBar
+              keep={liveKeep}
+              precompact={livePrecompact}
+              trigger={liveTrigger}
+              ratio={liveRatio}
+            />
+          </div>
 
           <SettingRow
             label="预压缩阈值"

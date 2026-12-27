@@ -190,6 +190,7 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
         ]) {
           for (const prop of [
             "bg",
+            "opaque-bg",
             "bg-image",
             "bg-repeat",
             "bg-size",

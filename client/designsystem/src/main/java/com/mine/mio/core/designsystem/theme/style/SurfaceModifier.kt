@@ -40,8 +40,8 @@ import kotlin.math.max
 import kotlin.math.sin
 
 // 表面渲染唯一收口：按 SurfaceStyle 装配「投影 + 填充 + 描边」，组件不得手拼三件套。
-// Glass = clip 后 hazeBlur（hazeState == null 时降级平涂）；Route A（BackgroundOnly）仅采背景（无富背景时传 null 降级颗粒+发丝描边），
-// Route B（LiveContent）由聊天页注入独立 chromeHazeState（背景 zIndex=0f + 消息列表 zIndex=1f）供悬浮顶栏/输入栏实时模糊。
+// Glass = clip 后 hazeBlur（hazeState == null 时降级平涂）；Route B（BackgroundOnly）仅采背景（无富背景时传 null 降级颗粒+发丝描边），
+// Route A（LiveContent）由聊天页注入独立 chromeHazeState（背景 zIndex=0f + 消息列表 zIndex=1f）供悬浮顶栏/输入栏实时模糊。
 // Grain = clip + 预烘焙瓷砖单次 SrcOver 平铺；Solid = background 自带形状
 internal val GrainFillBlendMode: BlendMode = BlendMode.SrcOver
 

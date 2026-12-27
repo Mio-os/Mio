@@ -35,7 +35,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
     val compose = createComposeRule()
 
     @Test
-    fun `iOS 液态玻璃用户气泡中的链接与行内代码不得与 primary 气泡底色同色隐身`() {
+    fun `液态玻璃用户气泡中的链接与行内代码不得与 primary 气泡底色同色隐身`() {
         val sample = "看链接 https://example.com 和 `inlineCode` 内容"
         val artifact = parseToArtifactCached(sample, latex = false, cacheResult = false)
         var capturedScheme: ColorScheme? = null
@@ -94,7 +94,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
     }
 
     @Test
-    fun `iOS 液态玻璃深色模式用户气泡链接与行内代码同样高对比`() {
+    fun `液态玻璃深色模式用户气泡链接与行内代码同样高对比`() {
         val sample = "暗色链接 [文档](https://example.com) 和 `cmd`"
         val artifact = parseToArtifactCached(sample, latex = false, cacheResult = false)
         var capturedScheme: ColorScheme? = null
@@ -136,7 +136,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
     }
 
     @Test
-    fun `iOS 液态玻璃用户气泡内嵌套 details 折叠卡自动重置回中性链接色，避免浅底白字`() {
+    fun `液态玻璃用户气泡内嵌套 details 折叠卡自动重置回中性链接色，避免浅底白字`() {
         val sample = "<details open><summary>标题</summary><a href=\"https://nested.example.com\">嵌套链接</a></details>"
         val artifact = parseToArtifactCached(sample, latex = false, cacheResult = false)
         var capturedScheme: ColorScheme? = null
@@ -180,7 +180,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
     }
 
     @Test
-    fun `iOS 液态玻璃关闭显示消息气泡时用户正文与链接均回退中性色`() {
+    fun `液态玻璃关闭显示消息气泡时用户正文与链接均回退中性色`() {
         val sample = "无气泡测试 https://example.com"
         val artifact = parseToArtifactCached(sample, latex = false, cacheResult = false)
         var capturedScheme: ColorScheme? = null

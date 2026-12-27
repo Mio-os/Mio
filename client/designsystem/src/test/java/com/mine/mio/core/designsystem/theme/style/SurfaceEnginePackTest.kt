@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-// 引擎合成契约：内置 3 包（Clean / Grain / Glass）与自定义材质包共用同一套单轨编译器与骨相拓扑合成器。
+// 引擎合成契约：内置 6 包（Clean / Grain / Glass / Neumorphism / LiquidGlass / Tonal）与自定义材质包共用同一套单轨编译器与骨相拓扑合成器。
 class SurfaceEnginePackTest {
 
     @Test
@@ -203,6 +203,10 @@ class SurfaceEnginePackTest {
         val floatingGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Floating)
         assertFalse(floatingGlass.navUsesGlass)
         assertFalse(floatingGlass.navUsesChromaticLens)
+
+        val liquidOnOriginal = SurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.Original)
+        assertFalse(liquidOnOriginal.navUsesGlass)
+        assertFalse(liquidOnOriginal.navUsesChromaticLens)
 
         val liquidCrystal = SurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.LiquidGlass)
         assertTrue(liquidCrystal.navUsesGlass)

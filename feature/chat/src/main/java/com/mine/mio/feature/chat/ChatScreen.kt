@@ -110,7 +110,7 @@ fun ChatScreen(
     val foreground = LocalNavForeground.current
 
     // Route A/B 模糊分离：仅读 StyleKit 能力引脚（chromeBlurTarget）与材质基底壁纸挂起位（suspendsWallpaper），
-    // Route A 无富背景时传 null 触发颗粒+发丝降级；Route B 独立 chromeHazeState（背景 zIndex=0，消息列表 zIndex=1）。
+    // Route B 无富背景时传 null 触发颗粒+发丝降级；Route A 独立 chromeHazeState（背景 zIndex=0，消息列表 zIndex=1）。
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val suspendsWallpaper = LocalSurfaceEngine.current.suspendsWallpaper
     val chromeBlurTarget = LocalMioStyleKit.current.chromeBlurTarget

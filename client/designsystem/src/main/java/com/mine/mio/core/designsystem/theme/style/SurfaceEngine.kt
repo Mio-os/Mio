@@ -87,6 +87,7 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
         SchemeColorSlot.PrimaryContainer -> scheme.primaryContainer
         SchemeColorSlot.SecondaryContainer -> scheme.secondaryContainer
         SchemeColorSlot.TertiaryContainer -> scheme.tertiaryContainer
+        SchemeColorSlot.OnTertiaryContainer -> scheme.onTertiaryContainer
         SchemeColorSlot.Error -> scheme.error
         SchemeColorSlot.OutlineVariant -> scheme.outlineVariant
     }
@@ -249,6 +250,7 @@ private data class BaseOpticalDescriptor(
     val insetContainerColor: ColorSpec? = null,
     val dialogContainerColor: ColorSpec? = null,
     val dividerColor: ColorSpec? = null,
+    val badgeContentColor: ColorSpec? = null,
     val hasEtchedGroovePalette: Boolean = false,
     val userBubbleNeutralOnSurface: Boolean = false,
     val applyElevation: (SurfaceSpec, SurfacePackRecipe, SurfaceElevation) -> SurfaceSpec = { spec, _, elevation ->
@@ -341,6 +343,7 @@ private val TonalOpticalDescriptor = BaseOpticalDescriptor(
     insetContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer),
     dialogContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
     dividerColor = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
+    badgeContentColor = ColorSpec.Scheme(SchemeColorSlot.OnTertiaryContainer),
 )
 
 private val StandardOpticalDescriptor = BaseOpticalDescriptor()
@@ -397,7 +400,7 @@ class SurfaceEngine(
     val usesChromaticNavLens: Boolean
         get() = activePack.baseKind.usesChromaticNavLens
 
-    /** 声明式导航轨透光判据：仅在支持模糊的材质基底叠加实时内容穿行骨相（Route B）时启用玻璃导航轨。 */
+    /** 声明式导航轨透光判据：仅在支持模糊的材质基底叠加实时内容穿行骨相（Route A）时启用玻璃导航轨。 */
     val navUsesGlass: Boolean
         get() = isGlass && styleKit.chromeBlurTarget == ChromeBlurTarget.LiveContent
 
@@ -479,6 +482,11 @@ class SurfaceEngine(
     fun dividerColor(fallback: Color): Color =
         descriptor.dividerColor?.let { resolveColorSpec(it) }
             ?: if (descriptor.hasEtchedGroovePalette) rememberMonolithColors().etchDark else fallback
+
+    /** 标准徽标文字前景色（Tonal 对齐 TertiaryContainer 底色使用 onTertiaryContainer，其余基底保留调用方默认色）。 */
+    @Composable
+    fun badgeContentColor(fallback: Color): Color =
+        descriptor.badgeContentColor?.let { resolveColorSpec(it) } ?: fallback
 
     /** 双线蚀刻凹槽配色对 `(darkGroove, lightHighlight)`（任意骨相与材质包混搭时均提供声明式兜底）。 */
     @Composable

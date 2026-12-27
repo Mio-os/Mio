@@ -54,7 +54,7 @@ internal fun resolveSplashKeepOnScreen(
 /**
  * 启动屏撤离后的 2 帧隐形 GPU / Haze / 字形着色器预热浮层：
  * - 以极低不透明度（`alpha = 0.01f`）且无任何交互/指针拦截的方式在真实绘制帧上同时触发：
- *   1) 独立 Haze 毛玻璃模糊管线（即使当前处于出厂默认 `Grain` 材质也真实预热 `RenderEffect`/模糊着色器）；
+ *   1) 独立 Haze 毛玻璃模糊管线（即使当前处于出厂默认 `Glass` 材质也真实预热 `RenderEffect`/模糊着色器）；
  *   2) 当前生效 `SurfaceSlot.Composer` 表面着色器与中英文字形图集；
  *   3) 第 1 帧 → 第 2 帧的动态缩放变换管线（`0.96f -> 1f`）。
  * - 严格基于 `drawWithContent` 真实绘制计数，完成 2 次真实绘制提交后再回调收尾卸载，杜绝动画前抢跑。
