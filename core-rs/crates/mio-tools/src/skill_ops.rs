@@ -97,33 +97,46 @@ fn ensure_safe_skill_dir(base_dir: &Path, skill_name: &str) -> Result<PathBuf, S
     Ok(skill_dir)
 }
 
-fn check_if_sha256(target: &Path, existed: bool, if_sha256: Option<&str>) -> Result<(), String> {
+fn check_if_sha256_digest(current: Option<&str>, if_sha256: Option<&str>) -> Result<(), String> {
     let Some(expected) = if_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(());
     };
     if expected.eq_ignore_ascii_case("new") {
-        if existed {
+        if current.is_some() {
             return Err("目标文件已存在（if_sha256=\"new\" 要求仅新建）".to_string());
         }
         return Ok(());
     }
-    if !existed {
+    let Some(digest) = current else {
         return Err(format!(
             "目标文件不存在，无法匹配 if_sha256（期望 {expected}）"
         ));
-    }
+    };
     if expected.len() < 8 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("if_sha256 必须为 \"new\" 或至少 8 位十六进制 SHA-256 前缀".to_string());
     }
-    let current = skill_file_sha256(target)
-        .ok_or_else(|| "无法计算目标文件当前 SHA-256".to_string())?;
-    if !current.starts_with(&expected.to_ascii_lowercase()) {
+    if !digest.starts_with(&expected.to_ascii_lowercase()) {
         return Err(format!(
-            "SHA-256 校验不匹配：期望 {expected}，当前为 {}（{current}）",
-            &current[..12]
+            "SHA-256 校验不匹配：期望 {expected}，当前为 {}（{digest}）",
+            &digest[..12]
         ));
     }
     Ok(())
+}
+
+fn check_if_sha256(target: &Path, existed: bool, if_sha256: Option<&str>) -> Result<(), String> {
+    let Some(expected) = if_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(());
+    };
+    if !existed {
+        return check_if_sha256_digest(None, Some(expected));
+    }
+    if expected.eq_ignore_ascii_case("new") {
+        return check_if_sha256_digest(Some(""), Some(expected));
+    }
+    let current = skill_file_sha256(target)
+        .ok_or_else(|| "无法计算目标文件当前 SHA-256".to_string())?;
+    check_if_sha256_digest(Some(&current), Some(expected))
 }
 
 fn atomic_write_skill_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -367,7 +380,8 @@ pub fn edit_skill_file_in_base(
     }
     let norm_rel = normalize_rel_to(&skill_dir, &target, rel);
     let raw_bytes = read_bytes_checked(&target)?;
-    check_if_sha256(&target, true, if_sha256)?;
+    let current_sha256 = sha256_hex(&raw_bytes);
+    check_if_sha256_digest(Some(&current_sha256), if_sha256)?;
     let current = String::from_utf8(raw_bytes)
         .map_err(|_| format!("目标文件不是有效的 UTF-8 文本：{norm_rel}"))?;
     let count = current.matches(old_str).count();
