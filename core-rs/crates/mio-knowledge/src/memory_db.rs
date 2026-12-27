@@ -5,8 +5,8 @@ pub use crate::memory_format::{
 };
 use crate::memory_format::{
     build_memory_file, get_file_locked, next_sort_order_locked, now_epoch_ms,
-    render_pinned_pool_budgeted, row_to_memory_file, MAX_PINNED_MEMORY_INJECTION_BYTES,
-    MEMORY_SCHEMA_SQL,
+    render_memory_pool_budgeted, row_to_memory_file, MAX_PINNED_MEMORY_INJECTION_BYTES,
+    MAX_UNPINNED_MEMORY_INDEX_BYTES, MEMORY_SCHEMA_SQL,
 };
 use mio_model::{
     MemoryCategory, MemoryFile, MemoryScope, MemoryScopeType, MemoryWriteResult,
@@ -695,8 +695,18 @@ impl MemoryStore {
 
     /// 拼装 4 个标准记忆宏（共享 48 KiB 常驻注入总预算，工作区优先，超限附 `memory_read` 索引）。
     pub fn build_prompt_macros(&self, workspace_id: Option<&str>) -> HashMap<String, String> {
+        self.build_prompt_macros_with_options(workspace_id, true)
+    }
+
+    /// 拼装 4 个标准记忆宏（常驻 48 KiB 与未常驻轻量索引 8 KiB 独立预算，可按工具可用性控制是否输出 `memory_read` 与 `version=` 提示）。
+    pub fn build_prompt_macros_with_options(
+        &self,
+        workspace_id: Option<&str>,
+        allow_memory_read_hint: bool,
+    ) -> HashMap<String, String> {
         let mut map = HashMap::new();
-        let mut remaining = MAX_PINNED_MEMORY_INJECTION_BYTES;
+        let mut remaining_pinned = MAX_PINNED_MEMORY_INJECTION_BYTES;
+        let mut remaining_index = MAX_UNPINNED_MEMORY_INDEX_BYTES;
         let (w_mem, w_prof) = match workspace_id.filter(|s| !s.trim().is_empty()) {
             Some(wid) => {
                 let ws_files = match self.get_files(&MemoryScope::workspace(wid)) {
@@ -711,8 +721,22 @@ impl MemoryStore {
                     }
                 };
                 (
-                    render_pinned_pool_budgeted(&ws_files, MemoryCategory::Comprehensive, &mut remaining),
-                    render_pinned_pool_budgeted(&ws_files, MemoryCategory::Profile, &mut remaining),
+                    render_memory_pool_budgeted(
+                        &ws_files,
+                        MemoryCategory::Comprehensive,
+                        "workspace",
+                        &mut remaining_pinned,
+                        &mut remaining_index,
+                        allow_memory_read_hint,
+                    ),
+                    render_memory_pool_budgeted(
+                        &ws_files,
+                        MemoryCategory::Profile,
+                        "workspace",
+                        &mut remaining_pinned,
+                        &mut remaining_index,
+                        allow_memory_read_hint,
+                    ),
                 )
             }
             None => (String::new(), String::new()),
@@ -724,8 +748,22 @@ impl MemoryStore {
                 Vec::new()
             }
         };
-        let g_mem = render_pinned_pool_budgeted(&global_files, MemoryCategory::Comprehensive, &mut remaining);
-        let g_prof = render_pinned_pool_budgeted(&global_files, MemoryCategory::Profile, &mut remaining);
+        let g_mem = render_memory_pool_budgeted(
+            &global_files,
+            MemoryCategory::Comprehensive,
+            "global",
+            &mut remaining_pinned,
+            &mut remaining_index,
+            allow_memory_read_hint,
+        );
+        let g_prof = render_memory_pool_budgeted(
+            &global_files,
+            MemoryCategory::Profile,
+            "global",
+            &mut remaining_pinned,
+            &mut remaining_index,
+            allow_memory_read_hint,
+        );
 
         map.insert("memory_global".into(), g_mem.clone());
         map.insert("memoryGlobal".into(), g_mem);
@@ -780,5 +818,131 @@ mod tests {
         let surviving = store.get_files(&ws).unwrap();
         assert_eq!(surviving.len(), 1);
         assert_eq!(surviving[0].name, "notes");
+    }
+
+    #[test]
+    fn unpinned_memories_surface_in_budgeted_index_respecting_tool_hint_and_utf8() {
+        use crate::memory_format::{
+            MAX_PINNED_MEMORY_INJECTION_BYTES, MAX_UNPINNED_MEMORY_INDEX_BYTES,
+        };
+
+        let store = MemoryStore::open_in_memory().unwrap();
+        let ws = MemoryScope::workspace("ws-idx");
+        let g = MemoryScope::global();
+
+        // 1. 常驻文件占用接近 48 KiB（留出标题开销），验证未常驻索引绝不挤占 1 字节常驻预算
+        let pinned_payload = "P".repeat(MAX_PINNED_MEMORY_INJECTION_BYTES - 16);
+        store
+            .write_file(&ws, MemoryCategory::Comprehensive, "pin", &pinned_payload, None)
+            .unwrap();
+        store
+            .set_pinned(&ws, MemoryCategory::Comprehensive, "pin", true)
+            .unwrap();
+
+        // 2. 写入工作区与全局未常驻记忆（含 frontmatter description 与无 description 超长中文正文回退）
+        let ws_unpinned = "---\ndescription: 工作区构建与发布约定\n---\n\n细节正文。";
+        store
+            .write_file(&ws, MemoryCategory::Comprehensive, "build", ws_unpinned, None)
+            .unwrap();
+        let long_cn = "\n\n第一行中文摘要非常长用于验证多字节字符安全截断".repeat(4);
+        store
+            .write_file(&g, MemoryCategory::Profile, "prefs", &long_cn, None)
+            .unwrap();
+
+        // 3. allow_memory_read_hint = true：同时通过默认入口与显式入口校验
+        let macros_default = store.build_prompt_macros(Some("ws-idx"));
+        let macros_hint = store.build_prompt_macros_with_options(Some("ws-idx"), true);
+        assert_eq!(macros_default, macros_hint);
+        assert!(
+            macros_hint["memory_workspace"].contains(&pinned_payload),
+            "48 KiB pinned content must remain completely untouched when unpinned files exist"
+        );
+        assert!(macros_hint["memory_workspace"].contains("<memory_index scope=\"workspace\" category=\"comprehensive\">"));
+        assert!(macros_hint["memory_workspace"].contains("memory_read(scope=\"workspace\", category=\"comprehensive\""));
+        assert!(macros_hint["memory_workspace"].contains("build：工作区构建与发布约定 (version="));
+        assert!(macros_hint["profile_global"].contains("<memory_index scope=\"global\" category=\"profile\">"));
+        assert!(macros_hint["profile_global"].contains("version="));
+        assert!(macros_hint["profile_global"].contains("memory_read("));
+
+        // 4. allow_memory_read_hint = false：仍展示摘要，但严禁出现 memory_read 或 version=
+        let macros_no_hint = store.build_prompt_macros_with_options(Some("ws-idx"), false);
+        assert!(macros_no_hint["memory_workspace"].contains(&pinned_payload));
+        assert!(macros_no_hint["memory_workspace"].contains("build：工作区构建与发布约定"));
+        assert!(!macros_no_hint["memory_workspace"].contains("memory_read"));
+        assert!(!macros_no_hint["memory_workspace"].contains("version="));
+        assert!(macros_no_hint["profile_global"].contains("prefs："));
+        assert!(!macros_no_hint["profile_global"].contains("memory_read"));
+        assert!(!macros_no_hint["profile_global"].contains("version="));
+
+        // 校验首行中文摘要已安全截断到 <= 80 个字符
+        let prefs_line = macros_no_hint["profile_global"]
+            .lines()
+            .find(|l| l.starts_with("- prefs："))
+            .expect("prefs summary line must exist");
+        let summary_text = prefs_line.strip_prefix("- prefs：").unwrap();
+        assert!(
+            summary_text.chars().count() <= 80,
+            "fallback summary must be <= 80 chars, got {}",
+            summary_text.chars().count()
+        );
+
+        // 5. > 8 KiB 的多字节中文未常驻条目跨池截断不 panic、总量严格 <= 8 KiB 且附溢出提示
+        let store_big = MemoryStore::open_in_memory().unwrap();
+        let cn_desc = "多字节中文摘要内容用于压测八千字节索引预算边界".repeat(3);
+        let cn_content = compose_memory_content(&cn_desc, &[], "正文");
+        for i in 0..45 {
+            store_big
+                .write_file(
+                    &ws,
+                    MemoryCategory::Comprehensive,
+                    &format!("ws_{i:02}"),
+                    &cn_content,
+                    None,
+                )
+                .unwrap();
+            store_big
+                .write_file(
+                    &g,
+                    MemoryCategory::Comprehensive,
+                    &format!("g_{i:02}"),
+                    &cn_content,
+                    None,
+                )
+                .unwrap();
+        }
+        let big_hint = store_big.build_prompt_macros_with_options(Some("ws-idx"), true);
+        let extract_index_bytes = |s: &str| -> usize {
+            match (s.find("<memory_index "), s.find("</memory_index>")) {
+                (Some(start), Some(end)) => (end + "</memory_index>".len()) - start,
+                _ => 0,
+            }
+        };
+        let total_hint_bytes = extract_index_bytes(&big_hint["memory_workspace"])
+            + extract_index_bytes(&big_hint["profile_workspace"])
+            + extract_index_bytes(&big_hint["memory_global"])
+            + extract_index_bytes(&big_hint["profile_global"]);
+        assert!(total_hint_bytes > 0 && total_hint_bytes <= MAX_UNPINNED_MEMORY_INDEX_BYTES);
+        let combined_hint = format!(
+            "{}\n{}",
+            big_hint["memory_workspace"], big_hint["memory_global"]
+        );
+        assert!(
+            combined_hint.contains("未列出") && combined_hint.contains("memory_read"),
+            "overflow with hint must tell model about omitted entries and memory_read"
+        );
+
+        let big_no_hint = store_big.build_prompt_macros_with_options(Some("ws-idx"), false);
+        let total_no_hint_bytes = extract_index_bytes(&big_no_hint["memory_workspace"])
+            + extract_index_bytes(&big_no_hint["profile_workspace"])
+            + extract_index_bytes(&big_no_hint["memory_global"])
+            + extract_index_bytes(&big_no_hint["profile_global"]);
+        assert!(total_no_hint_bytes > 0 && total_no_hint_bytes <= MAX_UNPINNED_MEMORY_INDEX_BYTES);
+        let combined_no_hint = format!(
+            "{}\n{}",
+            big_no_hint["memory_workspace"], big_no_hint["memory_global"]
+        );
+        assert!(combined_no_hint.contains("未展开"));
+        assert!(!combined_no_hint.contains("memory_read"));
+        assert!(!combined_no_hint.contains("version="));
     }
 }

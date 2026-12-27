@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_h
 
 /// 常驻（Pinned）记忆跨池注入总预算（48 KiB，对齐 `docs/specs/agent-limits.md`）。
 pub const MAX_PINNED_MEMORY_INJECTION_BYTES: usize = 48 * 1024;
+/// 未常驻（Unpinned）记忆轻量索引跨池注入总预算（8 KiB，独立于常驻 48 KiB 预算）。
+pub const MAX_UNPINNED_MEMORY_INDEX_BYTES: usize = 8 * 1024;
 
 pub(crate) fn render_pinned_pool_budgeted(
     files: &[MemoryFile],
@@ -97,6 +99,124 @@ pub(crate) fn render_pinned_pool_budgeted(
         ));
     }
     blocks.join("\n\n")
+}
+
+fn truncate_chars_utf8(s: &str, max_chars: usize) -> String {
+    match s.char_indices().nth(max_chars) {
+        Some((byte_idx, _)) => s[..byte_idx].to_string(),
+        None => s.to_string(),
+    }
+}
+
+pub(crate) fn render_memory_pool_budgeted(
+    files: &[MemoryFile],
+    category: MemoryCategory,
+    scope_label: &str,
+    remaining_pinned: &mut usize,
+    remaining_index: &mut usize,
+    allow_memory_read_hint: bool,
+) -> String {
+    let pinned_block = render_pinned_pool_budgeted(files, category, remaining_pinned);
+    let unpinned: Vec<&MemoryFile> = files
+        .iter()
+        .filter(|f| f.category == category && !f.pinned && !f.content.trim().is_empty())
+        .collect();
+    if unpinned.is_empty() {
+        return pinned_block;
+    }
+
+    let cat_str = match category {
+        MemoryCategory::Profile => "profile",
+        MemoryCategory::Comprehensive => "comprehensive",
+    };
+    let open_tag = format!("<memory_index scope=\"{scope_label}\" category=\"{cat_str}\">");
+    let close_tag = "</memory_index>";
+    let header = if allow_memory_read_hint {
+        format!(
+            "以下记忆未常驻内联，相关时请调用 memory_read(scope=\"{scope_label}\", category=\"{cat_str}\", names=[...]) 按需读取："
+        )
+    } else {
+        "以下为已记录的长期记忆摘要：".to_string()
+    };
+    let overflow_notice = |n: usize| -> String {
+        if allow_memory_read_hint {
+            format!("（另有 {n} 份未列出，可无参调用 memory_read 查看完整清单）")
+        } else {
+            format!("（另有 {n} 份记忆未展开）")
+        }
+    };
+
+    // 三个换行分别位于 open_tag、header 与正文末尾（close_tag 之前）
+    let base_overhead = open_tag.len() + 1 + header.len() + 1 + 1 + close_tag.len();
+    if base_overhead >= *remaining_index {
+        return pinned_block;
+    }
+    let avail = *remaining_index - base_overhead;
+    let total = unpinned.len();
+    let mut lines: Vec<String> = Vec::new();
+    let mut used_body = 0usize;
+    let mut omitted = 0usize;
+
+    for (idx, f) in unpinned.iter().enumerate() {
+        let summary_src = if !f.description.trim().is_empty() {
+            f.description.trim()
+        } else {
+            let body_src = if !f.body.trim().is_empty() {
+                f.body.as_str()
+            } else {
+                f.content.as_str()
+            };
+            body_src
+                .lines()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("")
+        };
+        let summary_clean = summary_src.replace(['\r', '\n'], " ");
+        let summary = truncate_chars_utf8(summary_clean.trim(), 80);
+        let line = match (summary.is_empty(), allow_memory_read_hint) {
+            (true, true) => format!("- {} (version={})", f.name, f.version),
+            (false, true) => format!("- {}：{summary} (version={})", f.name, f.version),
+            (true, false) => format!("- {}", f.name),
+            (false, false) => format!("- {}：{summary}", f.name),
+        };
+        let sep = usize::from(!lines.is_empty());
+        let line_cost = sep + line.len();
+        let rem_after = total - (idx + 1);
+        let reserve = if rem_after > 0 {
+            1 + overflow_notice(rem_after).len()
+        } else {
+            0
+        };
+        if used_body + line_cost + reserve <= avail {
+            used_body += line_cost;
+            lines.push(line);
+        } else {
+            omitted = total - idx;
+            break;
+        }
+    }
+
+    if omitted > 0 {
+        let notice = overflow_notice(omitted);
+        let sep = usize::from(!lines.is_empty());
+        if used_body + sep + notice.len() <= avail {
+            lines.push(notice);
+        }
+    }
+
+    if lines.is_empty() {
+        return pinned_block;
+    }
+
+    let index_block = format!("{open_tag}\n{header}\n{}\n{close_tag}", lines.join("\n"));
+    debug_assert!(index_block.len() <= *remaining_index);
+    *remaining_index = remaining_index.saturating_sub(index_block.len());
+    if pinned_block.is_empty() {
+        index_block
+    } else {
+        format!("{pinned_block}\n\n{index_block}")
+    }
 }
 
 pub(crate) fn build_memory_file(

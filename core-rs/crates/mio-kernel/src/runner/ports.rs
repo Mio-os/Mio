@@ -186,9 +186,15 @@ impl AgentPorts for DbChatPorts {
         let mut memory_bytes: i64 = 0;
         let mut memory_count: i64 = 0;
         let mem_ws = self.workspace_id.clone();
+        let revealed = self.tool_reveal.revealed(&self.spec.session_id);
+        let policy = mio_tools::ToolAccessPolicy::for_session(self.local_tools.clone(), revealed);
+        let allow_memory_read_hint =
+            compute_allow_memory_read_hint(&policy, &active_tools, &visibility_plan);
         match self
             .memory
-            .run_blocking(move |m| Ok(m.build_prompt_macros(mem_ws.as_deref())))
+            .run_blocking(move |m| {
+                Ok(m.build_prompt_macros_with_options(mem_ws.as_deref(), allow_memory_read_hint))
+            })
             .await
         {
             Ok(mem_macros) => {
@@ -642,6 +648,22 @@ fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPr
     p.entries
         .iter()
         .any(|e| e.mounted && e.enabled && !e.marker && e.content.contains(NEEDLE))
+}
+
+fn compute_allow_memory_read_hint(
+    policy: &mio_tools::ToolAccessPolicy,
+    active_tools: &[mio_llm::ToolDefinition],
+    visibility_plan: &mio_tools::ToolVisibilityPlan,
+) -> bool {
+    policy.is_authorized(mio_tools::ToolSourceKind::Local, "memory", "memory_read")
+        || policy.is_authorized(mio_tools::ToolSourceKind::Local, "search", "search_tools")
+        || active_tools
+            .iter()
+            .any(|t| t.name.eq_ignore_ascii_case("memory_read"))
+        || visibility_plan
+            .deferred
+            .iter()
+            .any(|d| d.name.eq_ignore_ascii_case("memory_read"))
 }
 
 fn compose_prefix_revision(context_view_rev: u64, tool_reveal_rev: u64) -> u64 {
