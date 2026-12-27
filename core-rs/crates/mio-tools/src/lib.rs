@@ -32,6 +32,7 @@ pub mod search;
 mod search_priv;
 pub mod search_tools;
 pub mod shell_tools;
+pub mod skill_ops;
 pub mod skill_tools;
 pub mod skills;
 mod todo_store;
@@ -105,8 +106,16 @@ pub use sandbox::{
 };
 pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
+pub use skill_ops::{
+    compute_skill_dir_bundle_sha256, delete_skill_in_base, edit_skill_file_in_base,
+    list_skill_auxiliary_files, skill_file_sha256, write_skill_file_in_base, SkillDeleteOutcome,
+    SkillMutationOutcome,
+};
 pub use skill_tools::{parse_allowed_tools, SkillAllowedToolLookup, SkillListTool, SkillTool};
-pub use skills::{parse_skill_frontmatter, validate_new_skill_name, SkillStore};
+pub use skills::{
+    parse_skill_frontmatter, validate_new_skill_name, validate_skill_md_content, ParsedSkillMeta,
+    SkillStore, CANONICAL_PROJECT_SKILL_SUBDIR, MAX_SKILL_DESCRIPTION_CHARS, PROJECT_SKILL_SUBDIRS,
+};
 pub use vertical_search_tools::{
     register_vertical_search_tools, register_vertical_search_tools_with_observer, CookieProvider,
 };

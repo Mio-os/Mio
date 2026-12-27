@@ -5,9 +5,30 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-const MAX_SKILL_TEXT_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const MAX_SKILL_TEXT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SKILL_FRONTMATTER_SCAN_BYTES: usize = 64 * 1024;
-const MAX_SKILL_SCAN_ENTRIES: usize = 10_000;
+pub(crate) const MAX_SKILL_SCAN_ENTRIES: usize = 10_000;
+
+/// 项目内规范技能目录（创建/写入默认目标）。
+pub const CANONICAL_PROJECT_SKILL_SUBDIR: &str = ".agents/skills";
+/// 项目内技能目录扫描顺序（单点权威来源）。
+pub const PROJECT_SKILL_SUBDIRS: &[&str] = &[".agents/skills", "skills", ".mio/skills"];
+/// `SKILL.md` frontmatter `description` 最大 Unicode 字符数。
+pub const MAX_SKILL_DESCRIPTION_CHARS: usize = 512;
+
+/// 严格校验后的 `SKILL.md` frontmatter 元数据。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedSkillMeta {
+    pub name: String,
+    pub description: String,
+    pub allowed_tools: Vec<String>,
+}
+
+pub use crate::skill_ops::{
+    compute_skill_dir_bundle_sha256, delete_skill_in_base, edit_skill_file_in_base,
+    list_skill_auxiliary_files, skill_file_sha256, write_skill_file_in_base, SkillDeleteOutcome,
+    SkillMutationOutcome,
+};
 
 fn read_text_bounded(path: &Path, max_bytes: usize) -> Option<String> {
     let file = fs::File::open(path).ok()?;
@@ -306,7 +327,7 @@ pub fn validate_new_skill_name(raw: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
-fn sanitize_skill_name(raw: &str) -> Result<String, String> {
+pub(crate) fn sanitize_skill_name(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty()
         || trimmed == "."
@@ -324,28 +345,192 @@ fn sanitize_skill_name(raw: &str) -> Result<String, String> {
     Ok(trimmed.to_string())
 }
 
-pub fn parse_skill_frontmatter(raw: &str, fallback_name: &str) -> (String, String) {
-    let mut name = fallback_name.to_string();
-    let mut description = String::new();
+/// 提取 YAML frontmatter 内容（先剥离 UTF-8 BOM 再 `trim_start`，兼容 `\n` 与 `\r\n`）。
+pub(crate) fn extract_frontmatter_block(raw: &str) -> Option<String> {
+    let stripped = raw.strip_prefix('\u{feff}').unwrap_or(raw).trim_start();
+    let mut lines = stripped.lines();
+    if lines.next()?.trim_end() != "---" {
+        return None;
+    }
+    let mut block = Vec::new();
+    for line in lines {
+        if line.trim_end() == "---" {
+            return Some(block.join("\n"));
+        }
+        block.push(line);
+    }
+    None
+}
 
-    let trimmed = raw.trim_start();
-    if let Some(rest) = trimmed.strip_prefix("---") {
-        if let Some(end) = rest.find("\n---") {
-            let block = &rest[..end];
-            for line in block.lines() {
-                if let Some((k, v)) = line.split_once(':') {
-                    let key = k.trim().to_ascii_lowercase();
-                    let val = v.trim().trim_matches('"').trim_matches('\'');
-                    if key == "name" && !val.is_empty() {
-                        name = val.to_string();
-                    } else if key == "description" && !val.is_empty() {
-                        description = val.to_string();
-                    }
-                }
+fn unquote_yaml_scalar(raw: &str) -> &str {
+    let t = raw.trim();
+    if t.len() >= 2
+        && ((t.starts_with('"') && t.ends_with('"'))
+            || (t.starts_with('\'') && t.ends_with('\'')))
+    {
+        &t[1..t.len() - 1]
+    } else {
+        t
+    }
+}
+
+fn leading_indent_len(line: &str) -> usize {
+    line.bytes().take_while(|b| *b == b' ' || *b == b'\t').count()
+}
+
+fn parse_block_scalar(lines: &[&str], start: usize, folded: bool) -> (String, usize) {
+    let mut idx = start;
+    let mut collected = Vec::new();
+    while idx < lines.len() {
+        let line = lines[idx];
+        if line.trim().is_empty() || leading_indent_len(line) > 0 {
+            collected.push(line);
+            idx += 1;
+        } else {
+            break;
+        }
+    }
+    let min_indent = collected
+        .iter()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| leading_indent_len(l))
+        .min()
+        .unwrap_or(0);
+    let dedented: Vec<&str> = collected
+        .iter()
+        .map(|l| {
+            if l.trim().is_empty() {
+                ""
+            } else {
+                &l[min_indent..]
             }
+        })
+        .collect();
+    let value = if folded {
+        fold_yaml_paragraphs(&dedented)
+    } else {
+        dedented.join("\n").trim().to_string()
+    };
+    (value, idx)
+}
+
+fn fold_yaml_paragraphs(lines: &[&str]) -> String {
+    let mut paragraphs = Vec::new();
+    let mut current = Vec::new();
+    for line in lines {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if !current.is_empty() {
+                paragraphs.push(current.join(" "));
+                current.clear();
+            }
+        } else {
+            current.push(trimmed);
+        }
+    }
+    if !current.is_empty() {
+        paragraphs.push(current.join(" "));
+    }
+    paragraphs.join("\n\n").trim().to_string()
+}
+
+fn parse_frontmatter_fields(block: &str) -> (Option<String>, Option<String>) {
+    let mut name = None;
+    let mut description = None;
+    let lines: Vec<&str> = block.lines().collect();
+    let mut i = 0usize;
+    while i < lines.len() {
+        let line = lines[i];
+        if line.trim().is_empty() || leading_indent_len(line) > 0 {
+            i += 1;
+            continue;
+        }
+        let Some((k, v)) = line.split_once(':') else {
+            i += 1;
+            continue;
+        };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        if key == "name" {
+            let clean = unquote_yaml_scalar(val).trim();
+            if !clean.is_empty() {
+                name = Some(clean.to_string());
+            }
+            i += 1;
+        } else if key == "description" {
+            if matches!(val, "|" | "|-" | "|+" | ">" | ">-" | ">+") {
+                let (scalar, next_i) = parse_block_scalar(&lines, i + 1, val.starts_with('>'));
+                if !scalar.is_empty() {
+                    description = Some(scalar);
+                }
+                i = next_i;
+            } else {
+                let clean = unquote_yaml_scalar(val).trim();
+                if !clean.is_empty() {
+                    description = Some(clean.to_string());
+                }
+                i += 1;
+            }
+        } else {
+            i += 1;
         }
     }
     (name, description)
+}
+
+pub fn parse_skill_frontmatter(raw: &str, fallback_name: &str) -> (String, String) {
+    let Some(block) = extract_frontmatter_block(raw) else {
+        return (fallback_name.to_string(), String::new());
+    };
+    let (parsed_name, parsed_desc) = parse_frontmatter_fields(&block);
+    (
+        parsed_name.unwrap_or_else(|| fallback_name.to_string()),
+        parsed_desc.unwrap_or_default(),
+    )
+}
+
+/// 严格校验 `SKILL.md` 内容并返回解析后的元数据（名称一致、描述非空且按 Unicode 字符计数 <= 512）。
+pub fn validate_skill_md_content(
+    expected_name: &str,
+    content: &str,
+) -> Result<ParsedSkillMeta, String> {
+    if content.len() > MAX_SKILL_TEXT_BYTES {
+        return Err(format!(
+            "SKILL.md 内容体积（{} 字节）超过 {} 字节上限",
+            content.len(),
+            MAX_SKILL_TEXT_BYTES
+        ));
+    }
+    let safe_name = validate_new_skill_name(expected_name)?;
+    let block = extract_frontmatter_block(content).ok_or_else(|| {
+        "SKILL.md 缺少合法的 YAML frontmatter（须以 --- 开头并以 --- 结束）".to_string()
+    })?;
+    let (parsed_name, parsed_desc) = parse_frontmatter_fields(&block);
+    let name = parsed_name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "SKILL.md frontmatter 缺少必填字段 name".to_string())?;
+    if name != safe_name {
+        return Err(format!(
+            "SKILL.md frontmatter 中的 name「{name}」与目标技能名「{safe_name}」不一致"
+        ));
+    }
+    let description = parsed_desc
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "SKILL.md frontmatter 缺少必填字段 description".to_string())?;
+    let char_count = description.chars().count();
+    if char_count > MAX_SKILL_DESCRIPTION_CHARS {
+        return Err(format!(
+            "SKILL.md description 长度（{char_count} 字符）超过上限（{MAX_SKILL_DESCRIPTION_CHARS} 字符）"
+        ));
+    }
+    let allowed_tools = crate::skill_tools::parse_allowed_tools(content);
+    Ok(ParsedSkillMeta {
+        name,
+        description,
+        allowed_tools,
+    })
 }
 
 #[cfg(test)]

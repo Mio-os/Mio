@@ -690,25 +690,34 @@ impl WorkEnvStore {
                 });
             }
         }
-        let mut skills = Vec::new();
-        let skills_dir = root_dir.join(".mio").join("skills");
-        let skills_contained = match (&canon_root, fs::canonicalize(&skills_dir)) {
-            (Some(cr), Ok(cp)) => cp.starts_with(cr) && cp.is_dir(),
-            _ => false,
-        };
-        if skills_contained {
+        let mut skill_set = std::collections::BTreeSet::new();
+        for subdir in crate::skills::PROJECT_SKILL_SUBDIRS {
+            let skills_dir = root_dir.join(subdir);
+            let contained = canon_root
+                .as_ref()
+                .zip(fs::canonicalize(&skills_dir).ok())
+                .is_some_and(|(cr, cp)| mio_model::path_starts_with_os(&cp, cr) && cp.is_dir());
+            if !contained {
+                continue;
+            }
             if let Ok(rd) = fs::read_dir(&skills_dir) {
                 for e in rd.flatten() {
-                    if e.file_type()
+                    if !e
+                        .file_type()
                         .map(|t| t.is_dir() && !t.is_symlink())
                         .unwrap_or(false)
                     {
-                        skills.push(e.file_name().to_string_lossy().to_string());
+                        continue;
+                    }
+                    let reg_md = fs::symlink_metadata(e.path().join("SKILL.md"))
+                        .is_ok_and(|m| m.file_type().is_file() && !m.file_type().is_symlink());
+                    if reg_md || *subdir == ".mio/skills" {
+                        skill_set.insert(e.file_name().to_string_lossy().to_string());
                     }
                 }
             }
         }
-        skills.sort();
+        let skills: Vec<String> = skill_set.into_iter().collect();
         WorkspaceSourcesResponseDto {
             available: true,
             instructions,
