@@ -19,8 +19,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -197,6 +199,8 @@ fun MioTheme(
         if (styleKit.typographyMode == MioTypographyMode.Expressive) expressiveTypography() else AppTypography
     }
     val reducedMotion = rememberSystemReducedMotion()
+    val currentContent by rememberUpdatedState(content)
+    val stableContent = remember { movableContentOf { currentContent() } }
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
         LocalMioStyleKit provides styleKit,
@@ -215,7 +219,7 @@ fun MioTheme(
                 motionScheme = MotionScheme.expressive(),
                 typography = resolvedTypography,
                 shapes = shapes,
-                content = content,
+                content = stableContent,
             )
         } else {
             MaterialTheme(
@@ -223,7 +227,7 @@ fun MioTheme(
                 motionScheme = MotionScheme.standard(),
                 typography = resolvedTypography,
                 shapes = shapes,
-                content = content,
+                content = stableContent,
             )
         }
     }

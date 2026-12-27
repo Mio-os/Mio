@@ -43,6 +43,19 @@ fun SettingsPage(
         SimpleSettingsPage(title, onBack, bottomBar, topBarActions, contentScrollable, collapsible, content)
         return
     }
+    FloatingSettingsPage(title, onBack, bottomBar, topBarActions, contentScrollable, collapsible, content)
+}
+
+@Composable
+internal fun FloatingSettingsPage(
+    title: String,
+    onBack: () -> Unit,
+    bottomBar: (@Composable () -> Unit)?,
+    topBarActions: @Composable RowScope.() -> Unit,
+    contentScrollable: Boolean,
+    collapsible: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     SettingsFloatingScaffold(
         title = title,
         onBack = onBack,
