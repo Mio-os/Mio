@@ -54,7 +54,6 @@ class GpuShaderWarmupOverlayLayoutTest {
             val surfacePack = defaultEffect.activeSurfacePack()
             MioTheme(
                 styleKit = styleKit,
-                surfacePack = surfacePack,
             ) {
                 CompositionLocalProvider(
                     LocalSurfaceEngine provides rememberSurfaceEngine(surfacePack, styleKit),
@@ -119,7 +118,7 @@ class GpuShaderWarmupOverlayLayoutTest {
             val defaultEffect = EffectSettings()
             val styleKit = rememberMioStyleKit(styleKitId = defaultEffect.styleKitId)
             val surfacePack = defaultEffect.activeSurfacePack()
-            MioTheme(styleKit = styleKit, surfacePack = surfacePack) {
+            MioTheme(styleKit = styleKit) {
                 CompositionLocalProvider(
                     LocalSurfaceEngine provides rememberSurfaceEngine(surfacePack, styleKit),
                 ) {

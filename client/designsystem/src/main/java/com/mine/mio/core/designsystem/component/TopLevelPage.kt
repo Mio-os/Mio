@@ -93,7 +93,7 @@ fun TopLevelPage(
 }
 
 @Composable
-private fun SimpleTopLevelPage(
+internal fun SimpleTopLevelPage(
     title: String,
     totalBottomInset: Dp,
     modifier: Modifier,
@@ -267,7 +267,7 @@ private fun SimpleTopLevelHeader(
 }
 
 @Composable
-private fun AdvancedTopLevelPage(
+internal fun AdvancedTopLevelPage(
     title: String,
     totalBottomInset: Dp,
     modifier: Modifier,
