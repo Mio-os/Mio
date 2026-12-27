@@ -14,6 +14,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.core.model.formatSandboxBackendLabel
@@ -28,10 +29,14 @@ internal fun SessionSandboxSection(
     sandboxReady: Boolean,
     hooksStatus: WorkspaceHooksStatus?,
     revokingHooks: Boolean,
+    projectSkills: List<ProjectSkillStatus> = emptyList(),
+    busySkillPath: String? = null,
     onSandboxModeChange: (Boolean) -> Unit,
     onSandboxNetworkChange: (Boolean) -> Unit,
     onAutoCheckpointsChange: (Boolean) -> Unit,
     onRevokeHooks: () -> Unit,
+    onTrustProjectSkill: (ProjectSkillStatus) -> Unit = {},
+    onRevokeProjectSkill: (ProjectSkillStatus) -> Unit = {},
 ) {
     val strictOn = config?.sandboxMode.equals("strict", ignoreCase = true)
     val allowNet = !config?.sandboxNetwork.equals("deny", ignoreCase = true)
@@ -103,6 +108,45 @@ internal fun SessionSandboxSection(
                     }
                 } else {
                     null
+                },
+            )
+        }
+        projectSkills.forEach { skill ->
+            val busy = busySkillPath == skill.relPath
+            val stateLabel = when {
+                skill.trusted -> "已信任"
+                skill.isTampered -> "已变更 · 已拦截"
+                else -> "未信任 · 已拦截"
+            }
+            item(
+                headlineContent = { Text("项目技能 · ${skill.name}") },
+                supportingContent = {
+                    Text(
+                        text = buildString {
+                            append(stateLabel)
+                            if (skill.relPath.isNotBlank()) append(" · ${skill.relPath}")
+                            if (skill.sha256.isNotBlank()) append(" · SHA ${skill.sha256.take(10)}")
+                        },
+                        color = if (skill.trusted) {
+                            MaterialTheme.textColors.secondary
+                        } else {
+                            MaterialTheme.textColors.danger
+                        },
+                    )
+                },
+                trailingContent = {
+                    if (skill.trusted) {
+                        TextButton(onClick = { onRevokeProjectSkill(skill) }, enabled = busySkillPath == null) {
+                            Text(
+                                text = if (busy) "撤销中…" else "撤销信任",
+                                color = MaterialTheme.textColors.danger,
+                            )
+                        }
+                    } else {
+                        TextButton(onClick = { onTrustProjectSkill(skill) }, enabled = busySkillPath == null) {
+                            Text(text = if (busy) "信任中…" else "信任")
+                        }
+                    }
                 },
             )
         }

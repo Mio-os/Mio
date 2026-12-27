@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.feature.chat.composer.SessionSandboxSection
 import kotlinx.coroutines.launch
@@ -173,11 +174,15 @@ private fun InjectPageHost(
     val activeWorkspaceId = shown?.workspaceId.orEmpty()
     var hooksStatus by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
     var revokingHooks by remember(activeNodeId, activeWorkspaceId) { mutableStateOf(false) }
+    var projectSkills by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<List<ProjectSkillStatus>>(emptyList()) }
+    var busySkillPath by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(activeNodeId, activeWorkspaceId) {
-        val loaded = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
+        val loadedHooks = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
+        val loadedSkills = if (activeWorkspaceId.isNotBlank()) vm.inspectProjectSkills(activeWorkspaceId) else emptyList()
         if (selection?.activeNodeId?.value.orEmpty() == activeNodeId) {
-            hooksStatus = loaded
+            hooksStatus = loadedHooks
+            projectSkills = loadedSkills
         }
     }
     val modelRepo = koinInject<com.mine.mio.core.domain.api.MioApi>().chat.models
@@ -217,6 +222,8 @@ private fun InjectPageHost(
             sandboxReady = serverState.sandboxReady,
             hooksStatus = hooksStatus,
             revokingHooks = revokingHooks,
+            projectSkills = projectSkills,
+            busySkillPath = busySkillPath,
             onSandboxModeChange = { vm.setSandboxMode(owner, it) },
             onSandboxNetworkChange = { vm.setSandboxNetwork(owner, it) },
             onAutoCheckpointsChange = { vm.setAutoCheckpoints(owner, it) },
@@ -235,6 +242,40 @@ private fun InjectPageHost(
                             if (selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke) {
                                 revokingHooks = false
                             }
+                        }
+                    }
+                }
+            },
+            onTrustProjectSkill = { skill ->
+                if (activeWorkspaceId.isNotBlank() && busySkillPath == null) {
+                    val nodeAtAction = activeNodeId
+                    scope.launch {
+                        busySkillPath = skill.relPath
+                        try {
+                            val nextSkills = vm.trustProjectSkill(activeWorkspaceId, skill.relPath, skill.sha256)
+                            if (nextSkills != null && selection?.activeNodeId?.value.orEmpty() == nodeAtAction) {
+                                projectSkills = nextSkills
+                                snackbar.show("已信任项目技能 ${skill.name}", AppSnackbarType.Success)
+                            }
+                        } finally {
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtAction) busySkillPath = null
+                        }
+                    }
+                }
+            },
+            onRevokeProjectSkill = { skill ->
+                if (activeWorkspaceId.isNotBlank() && busySkillPath == null) {
+                    val nodeAtAction = activeNodeId
+                    scope.launch {
+                        busySkillPath = skill.relPath
+                        try {
+                            val nextSkills = vm.revokeProjectSkill(activeWorkspaceId, skill.relPath)
+                            if (nextSkills != null && selection?.activeNodeId?.value.orEmpty() == nodeAtAction) {
+                                projectSkills = nextSkills
+                                snackbar.show("已撤销项目技能 ${skill.name} 的信任", AppSnackbarType.Success)
+                            }
+                        } finally {
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtAction) busySkillPath = null
                         }
                     }
                 }

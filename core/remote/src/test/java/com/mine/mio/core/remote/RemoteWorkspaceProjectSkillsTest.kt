@@ -1,0 +1,218 @@
+package com.mine.mio.core.remote
+
+import com.mine.mio.core.model.ProjectSkillStatus
+import com.mine.mio.core.server.api.ServerNodeProfile
+import com.mine.mio.core.server.api.ServerProtocol
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+class RemoteWorkspaceProjectSkillsTest {
+
+    @Test
+    fun `inspect trust and revoke project skills hit exact endpoints payloads and refresh workspaces`() = runBlocking {
+        val listCalls = AtomicInteger(0)
+        val workspaceCalls = AtomicInteger(0)
+        val lastPath = AtomicReference("")
+        val lastMethod = AtomicReference("")
+        val lastBody = AtomicReference("")
+        val revokeOk = AtomicReference(true)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+
+        server.createContext("/api/v1/workspaces") { exchange ->
+            val rawPath = exchange.requestURI.rawPath
+            val method = exchange.requestMethod
+            if (rawPath == "/api/v1/workspaces" && method == "GET") {
+                val n = workspaceCalls.incrementAndGet()
+                val bytes = """[{"id":"ws:1","name":"WS-$n","path":"/tmp/ws"}]""".toByteArray(Charsets.UTF_8)
+                exchange.responseHeaders.add("Content-Type", "application/json")
+                exchange.sendResponseHeaders(200, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+                return@createContext
+            }
+            lastPath.set(rawPath)
+            lastMethod.set(method)
+            when {
+                rawPath.endsWith("/skills") && method == "GET" -> {
+                    val call = listCalls.incrementAndGet()
+                    if (call == 2) {
+                        val bytes = """{"code":"NOT_FOUND","message":"missing"}""".toByteArray(Charsets.UTF_8)
+                        exchange.responseHeaders.add("Content-Type", "application/json")
+                        exchange.sendResponseHeaders(404, bytes.size.toLong())
+                        exchange.responseBody.use { it.write(bytes) }
+                        return@createContext
+                    }
+                    val bytes = """
+                        [
+                          {
+                            "name": "deploy-check",
+                            "relPath": ".agents/skills/deploy-check/SKILL.md",
+                            "dirRelPath": ".agents/skills/deploy-check",
+                            "description": "Verify deploy",
+                            "trusted": false,
+                            "tampered": true,
+                            "sha256": "new-sha",
+                            "trustedSha256": "old-sha",
+                            "allowedTools": ["shell_exec"],
+                            "auxiliaryFiles": ["scripts/check.sh"],
+                            "sizeBytes": 128,
+                            "contentPreview": "# Deploy",
+                            "contentTruncated": true
+                          }
+                        ]
+                    """.trimIndent().toByteArray(Charsets.UTF_8)
+                    exchange.responseHeaders.add("Content-Type", "application/json")
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+                rawPath.endsWith("/skills/trust") && method == "POST" -> {
+                    lastBody.set(exchange.requestBody.readBytes().toString(Charsets.UTF_8))
+                    val bytes = """
+                        {
+                          "ok": true,
+                          "path": ".agents/skills/deploy-check/SKILL.md",
+                          "sha256": "new-sha",
+                          "status": {
+                            "name": "deploy-check",
+                            "relPath": ".agents/skills/deploy-check/SKILL.md",
+                            "dirRelPath": ".agents/skills/deploy-check",
+                            "description": "Verify deploy",
+                            "trusted": true,
+                            "tampered": false,
+                            "sha256": "new-sha",
+                            "trustedSha256": "new-sha",
+                            "allowedTools": ["shell_exec"],
+                            "auxiliaryFiles": ["scripts/check.sh"],
+                            "sizeBytes": 128,
+                            "contentPreview": "# Deploy",
+                            "contentTruncated": true
+                          }
+                        }
+                    """.trimIndent().toByteArray(Charsets.UTF_8)
+                    exchange.responseHeaders.add("Content-Type", "application/json")
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+                rawPath.endsWith("/skills/revoke") && method == "POST" -> {
+                    lastBody.set(exchange.requestBody.readBytes().toString(Charsets.UTF_8))
+                    val code = if (revokeOk.get()) 200 else 500
+                    val bytes = if (revokeOk.get()) {
+                        """{"ok":true}"""
+                    } else {
+                        """{"code":"INTERNAL","message":"boom"}"""
+                    }.toByteArray(Charsets.UTF_8)
+                    exchange.responseHeaders.add("Content-Type", "application/json")
+                    exchange.sendResponseHeaders(code, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                }
+                else -> exchange.sendResponseHeaders(404, 0)
+            }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "skills-node", name = "SkillsNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            assertEquals("WS-1", withTimeout(2_000) { repo.workspaces.first().single().name })
+
+            val skills = repo.inspectProjectSkills("ws:1")
+            assertEquals("/api/v1/workspaces/ws%3A1/skills", lastPath.get())
+            assertEquals("GET", lastMethod.get())
+            val skill = skills.single()
+            assertEquals("deploy-check", skill.name)
+            assertTrue(skill.isTampered)
+            assertEquals(listOf("shell_exec"), skill.allowedTools)
+            assertEquals(listOf("scripts/check.sh"), skill.auxiliaryFiles)
+            assertTrue(skill.contentTruncated)
+
+            // 404 degrades to empty list
+            assertEquals(emptyList<ProjectSkillStatus>(), repo.inspectProjectSkills("ws:1"))
+
+            // trust POSTs exact payload, returns updated status, refreshes workspaces
+            val trusted = repo.trustProjectSkill("ws:1", ".agents/skills/deploy-check/SKILL.md", "new-sha")
+            assertEquals("/api/v1/workspaces/ws%3A1/skills/trust", lastPath.get())
+            assertEquals("POST", lastMethod.get())
+            val trustJson = ServerProtocol.json.parseToJsonElement(lastBody.get()).toString()
+            assertTrue(trustJson.contains(""""path":".agents/skills/deploy-check/SKILL.md""""), "actual=$trustJson")
+            assertTrue(trustJson.contains(""""sha256":"new-sha""""), "actual=$trustJson")
+            assertNotNull(trusted)
+            assertTrue(trusted.trusted)
+            assertFalse(trusted.isTampered)
+            assertEquals("WS-2", withTimeout(2_000) { repo.workspaces.first { it.single().name == "WS-2" }.single().name })
+
+            // revoke POSTs exact payload, returns true, refreshes workspaces
+            assertTrue(repo.revokeProjectSkill("ws:1", ".agents/skills/deploy-check/SKILL.md"))
+            assertEquals("/api/v1/workspaces/ws%3A1/skills/revoke", lastPath.get())
+            assertEquals("POST", lastMethod.get())
+            val revokeJson = ServerProtocol.json.parseToJsonElement(lastBody.get()).toString()
+            assertTrue(revokeJson.contains(""""path":".agents/skills/deploy-check/SKILL.md""""), "actual=$revokeJson")
+            assertEquals("WS-3", withTimeout(2_000) { repo.workspaces.first { it.single().name == "WS-3" }.single().name })
+
+            // HTTP 500 on revoke returns false without refreshing workspaces
+            revokeOk.set(false)
+            assertFalse(repo.revokeProjectSkill("ws:1", ".agents/skills/deploy-check/SKILL.md"))
+            assertEquals(3, workspaceCalls.get())
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `revokeProjectSkill rethrows CancellationException instead of swallowing it`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/workspaces") { exchange ->
+            try {
+                Thread.sleep(5_000)
+            } catch (_: InterruptedException) {
+            }
+            val bytes = """{"ok":true}""".toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "cancel-node", name = "CancelNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            var returnedNormally = false
+            var sawCancellation = false
+            val job = launch {
+                try {
+                    repo.revokeProjectSkill("ws-1", ".agents/skills/demo/SKILL.md")
+                    returnedNormally = true
+                } catch (e: CancellationException) {
+                    sawCancellation = true
+                    throw e
+                }
+            }
+            delay(80)
+            job.cancelAndJoin()
+            assertFalse(returnedNormally, "Cancellation must not be converted into false return value")
+            assertTrue(sawCancellation, "CancellationException must propagate")
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+}

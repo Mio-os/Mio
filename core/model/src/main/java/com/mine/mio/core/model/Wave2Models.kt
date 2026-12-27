@@ -29,6 +29,26 @@ data class WorkspaceHooksStatus(
 }
 
 @Serializable
+data class ProjectSkillStatus(
+    val name: String = "",
+    val relPath: String = "",
+    val dirRelPath: String = "",
+    val description: String = "",
+    val trusted: Boolean = false,
+    val tampered: Boolean = false,
+    val sha256: String = "",
+    val trustedSha256: String? = null,
+    val allowedTools: List<String> = emptyList(),
+    val auxiliaryFiles: List<String> = emptyList(),
+    val sizeBytes: Long = 0L,
+    val contentPreview: String = "",
+    val contentTruncated: Boolean = false,
+) {
+    val isTampered: Boolean
+        get() = tampered || (!trusted && !trustedSha256.isNullOrBlank() && sha256.isNotBlank() && trustedSha256 != sha256)
+}
+
+@Serializable
 data class McpPromptArgument(
     val name: String,
     val description: String? = null,

@@ -1,5 +1,6 @@
 package com.mine.mio.core.domain.repository
 
+import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import kotlinx.coroutines.flow.Flow
@@ -31,4 +32,14 @@ interface WorkspaceRepository {
 
     // 撤销当前工作区 `.mio/hooks.json` 信任
     suspend fun revokeHooks(workspaceId: String): Boolean = false
+
+    // 扫描工作区项目技能（.agents/skills、skills、.mio/skills）的零信任状态与内容预览
+    suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = emptyList()
+
+    // 显式信任指定项目技能整包指纹
+    suspend fun trustProjectSkill(workspaceId: String, path: String, sha256: String? = null): ProjectSkillStatus? =
+        throw UnsupportedOperationException("当前节点不支持项目技能信任管理")
+
+    // 撤销指定项目技能的信任记录
+    suspend fun revokeProjectSkill(workspaceId: String, path: String): Boolean = false
 }
