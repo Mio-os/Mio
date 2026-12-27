@@ -163,6 +163,9 @@ export function ProjectSkillDetailPanel({
         tampered: false,
         trustedSha256: res.sha256 || skill.sha256,
       };
+      const msg = `已信任项目技能：${skill.name}`;
+      showToast(msg, "success");
+      onChanged(msg, updated);
       window.dispatchEvent(
         new CustomEvent<ProjectSkillsChangedDetail>("mio:workspace-project-skills-changed", {
           detail: {
@@ -174,9 +177,6 @@ export function ProjectSkillDetailPanel({
           },
         }),
       );
-      const msg = `已信任项目技能：${skill.name}`;
-      showToast(msg, "success");
-      onChanged(msg, updated);
     } catch (e) {
       if (!run.isCurrent()) return;
       const msg = e instanceof Error ? e.message : String(e);
@@ -201,6 +201,9 @@ export function ProjectSkillDetailPanel({
         onError(msg);
         return;
       }
+      const msg = `已撤销项目技能信任：${skill.name}`;
+      showToast(msg, "success");
+      onChanged(msg);
       window.dispatchEvent(
         new CustomEvent<ProjectSkillsChangedDetail>("mio:workspace-project-skills-changed", {
           detail: {
@@ -210,9 +213,6 @@ export function ProjectSkillDetailPanel({
           },
         }),
       );
-      const msg = `已撤销项目技能信任：${skill.name}`;
-      showToast(msg, "success");
-      onChanged(msg);
     } catch (e) {
       if (!run.isCurrent()) return;
       const msg = e instanceof Error ? e.message : String(e);

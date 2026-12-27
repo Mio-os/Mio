@@ -341,7 +341,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       <MasterDetailLayout
         listTitle={`统一技能目录（${totalSkillCount}）`}
         emptyIcon="Skill"
-        listEmpty={totalSkillCount === 0}
+        listEmpty={totalSkillCount === 0 && workspaces.length <= 1}
         detailPending={loadingBundled}
         listContent={
           <SkillCatalogGroups
@@ -379,6 +379,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 onChangeWorkspace={(nextWsId) => {
                   selectedWorkspaceIdRef.current = nextWsId;
                   setSelectedWorkspaceId(nextWsId);
+                  setProjectSkills([]);
                   setNotice(null);
                   setError(null);
                   if (selectionRef.current?.kind === "project") {
@@ -492,11 +493,6 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                     workspaceId: selection.workspaceId,
                   });
                 }
-                const run = scope.begin();
-                if (!run) return;
-                void reload(selection.workspaceId).catch((e) => {
-                  run.apply(() => setError(e instanceof Error ? e.message : String(e)));
-                });
               }}
               onError={(msg) => {
                 setNotice(null);
