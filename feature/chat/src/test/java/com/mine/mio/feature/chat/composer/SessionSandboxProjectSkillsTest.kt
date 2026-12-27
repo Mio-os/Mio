@@ -268,5 +268,25 @@ class SessionSandboxProjectSkillsTest {
         j2.join()
         assertNull(r2)
         assertEquals("信任项目技能失败", err2)
+
+        // updated == null must fail even if refreshed reports trusted = true
+        var updatedReturn: ProjectSkillStatus? = null
+        val repoNull = object : FakeWorkspaceRepo() {
+            override suspend fun trustProjectSkill(
+                workspaceId: String,
+                path: String,
+                sha256: String?,
+            ): ProjectSkillStatus? = updatedReturn
+
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> =
+                listOf(target.copy(trusted = true))
+        }
+        val vmNull = createViewModel(repoNull)
+        var err3: String? = null
+        val j3 = launch(start = CoroutineStart.UNDISPATCHED) { err3 = vmNull.errors.first() }
+        val r3 = vmNull.trustProjectSkill("ws-1", target.relPath, target.sha256)
+        j3.join()
+        assertNull(r3)
+        assertEquals("信任项目技能失败", err3)
     }
 }

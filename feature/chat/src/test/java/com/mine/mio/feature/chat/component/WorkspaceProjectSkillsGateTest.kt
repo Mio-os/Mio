@@ -29,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -466,5 +467,36 @@ class WorkspaceProjectSkillsGateTest {
         compose.waitForIdle()
         compose.onNodeWithText("remote-skill").assertIsDisplayed()
         compose.onNodeWithText("local-skill").assertDoesNotExist()
+    }
+
+    @Test
+    fun `projectSkillsRevision 递增时在同一聊天页实时重查并弹出新发现的未信任技能`() {
+        val selection = ChatSelection(NoopSelectionStore(), NoopSessionRepo())
+        val revFlow = MutableStateFlow(0L)
+        var currentSkills: List<ProjectSkillStatus> = emptyList()
+        val repo = object : FakeWorkspaceRepo() {
+            override val projectSkillsRevision: Flow<Long> = revFlow
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = currentSkills
+        }
+
+        compose.setContent {
+            MioTheme {
+                WorkspaceProjectSkillsGateHost(
+                    workspaceId = "ws-live",
+                    workspaceRepoOverride = repo,
+                    selectionOverride = selection,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("审核").assertDoesNotExist()
+
+        currentSkills = listOf(sampleSkill(name = "late-skill", trusted = false))
+        revFlow.value = 1L
+        compose.waitUntil(timeoutMillis = 2_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("检测到未信任的工作区项目技能（1 个），默认已拦截"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("审核").assertIsDisplayed()
     }
 }

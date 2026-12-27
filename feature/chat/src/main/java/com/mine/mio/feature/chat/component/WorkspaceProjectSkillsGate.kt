@@ -41,8 +41,6 @@ import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.log.MineLog
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
@@ -73,13 +71,12 @@ internal fun WorkspaceProjectSkillsGateHost(
     var reviewOpen by remember(activeNodeId, wsId) { mutableStateOf(false) }
     var trustingPath by remember(activeNodeId, wsId) { mutableStateOf<String?>(null) }
     var trustError by remember(activeNodeId, wsId) { mutableStateOf<String?>(null) }
-    val workspacesRevision by remember(workspaceRepo) {
-        var rev = 0
-        workspaceRepo.workspaces.drop(1).map { ++rev }
-    }.collectAsStateWithLifecycle(initialValue = 0)
+    val projectSkillsRevision by remember(workspaceRepo) {
+        workspaceRepo.projectSkillsRevision
+    }.collectAsStateWithLifecycle(initialValue = 0L)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(activeNodeId, wsId, workspaceRepo, workspacesRevision) {
+    LaunchedEffect(activeNodeId, wsId, workspaceRepo, projectSkillsRevision) {
         val loaded = runSuspendCatching {
             workspaceRepo.inspectProjectSkills(wsId)
         }.onFailure { err ->

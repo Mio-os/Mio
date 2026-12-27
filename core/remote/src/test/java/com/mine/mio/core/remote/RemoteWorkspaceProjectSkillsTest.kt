@@ -1,6 +1,9 @@
 package com.mine.mio.core.remote
 
 import com.mine.mio.core.model.ProjectSkillStatus
+import com.mine.mio.core.server.api.InvalidateScopes
+import com.mine.mio.core.server.api.ServerEvent
+import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerNodeProfile
 import com.mine.mio.core.server.api.ServerProtocol
 import com.sun.net.httpserver.HttpServer
@@ -213,6 +216,66 @@ class RemoteWorkspaceProjectSkillsTest {
             val repo = RemoteWorkspaceRepository(client, stream)
             val result = repo.trustProjectSkill("ws-1", ".agents/skills/demo/SKILL.md", "abc")
             assertEquals(null, result, "ok=false must never return a trusted status payload")
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `projectSkillsRevision increments on WORKSPACE SKILLS invalidation trust and revoke with unchanged workspaces list`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/workspaces") { exchange ->
+            val rawPath = exchange.requestURI.rawPath
+            val bytes = when {
+                rawPath == "/api/v1/workspaces" ->
+                    """[{"id":"ws-same","name":"Same","path":"/tmp/same"}]"""
+                rawPath.endsWith("/skills/trust") ->
+                    """{"ok":true,"path":".agents/skills/d/SKILL.md","sha256":"h1","status":{"name":"d","relPath":".agents/skills/d/SKILL.md","dirRelPath":".agents/skills/d","trusted":true,"tampered":false,"sha256":"h1"}}"""
+                rawPath.endsWith("/skills/revoke") ->
+                    """{"ok":true}"""
+                else -> "[]"
+            }.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "rev-node", name = "RevNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            val seen = mutableListOf<Long>()
+            val collectJob = launch {
+                repo.projectSkillsRevision.collect { seen += it }
+            }
+            withTimeout(2_000) {
+                while (seen.isEmpty()) delay(10)
+            }
+            assertEquals(0L, seen.first())
+            val listenersDuring = stream.invalidationListenerCountForTest()
+            assertTrue(listenersDuring >= 1, "expected invalidation listener registered")
+
+            stream.dispatch(ServerEventEnvelope(1L, 1L, ServerEvent.Invalidate(InvalidateScopes.WORKSPACE)))
+            withTimeout(2_000) { while (seen.last() < 1L) delay(10) }
+
+            stream.dispatch(ServerEventEnvelope(2L, 2L, ServerEvent.Invalidate(InvalidateScopes.SKILLS)))
+            withTimeout(2_000) { while (seen.last() < 2L) delay(10) }
+
+            assertNotNull(repo.trustProjectSkill("ws-same", ".agents/skills/d/SKILL.md", "h1"))
+            withTimeout(2_000) { while (seen.last() < 3L) delay(10) }
+
+            assertTrue(repo.revokeProjectSkill("ws-same", ".agents/skills/d/SKILL.md"))
+            withTimeout(2_000) { while (seen.last() < 4L) delay(10) }
+
+            collectJob.cancelAndJoin()
+            assertTrue(
+                stream.invalidationListenerCountForTest() < listenersDuring,
+                "cancelling projectSkillsRevision must close invalidation listener",
+            )
         } finally {
             stream.close()
             server.stop(0)

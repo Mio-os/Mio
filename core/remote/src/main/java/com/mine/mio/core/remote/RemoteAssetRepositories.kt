@@ -71,8 +71,11 @@ import com.mine.mio.core.server.api.WorkEnvWriteTextDto
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 
 internal class RemoteWorkEnvRepository(
     private val client: RemoteHttpClient,
@@ -130,7 +133,18 @@ internal class RemoteWorkspaceRepository(
 ) : WorkspaceRepository {
     private val workspacesFlow =
         remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, diskSlot = diskSlot) { client.get<List<Workspace>>("/workspaces") }
+    private val projectSkillRev = MutableStateFlow(0L)
     override val workspaces: Flow<List<Workspace>> = workspacesFlow
+    override val projectSkillsRevision: Flow<Long> = callbackFlow {
+        val handle = stream.registerInvalidationListener(setOf(InvalidateScopes.WORKSPACE, InvalidateScopes.SKILLS)) {
+            projectSkillRev.update { it + 1L }
+        }
+        try {
+            projectSkillRev.collect { send(it) }
+        } finally {
+            handle.close()
+        }
+    }
     override suspend fun getById(id: String): Workspace? = client.getOrNull("/workspaces/${enc(id)}")
     override suspend fun create(name: String, path: String): Workspace =
         client.post<CreateWorkspaceDto, Workspace>("/workspaces", CreateWorkspaceDto(name, path))
@@ -165,15 +179,24 @@ internal class RemoteWorkspaceRepository(
         client.post<TrustProjectSkillRequestDto, TrustProjectSkillResponseDto>(
             "/workspaces/${enc(workspaceId)}/skills/trust",
             TrustProjectSkillRequestDto(path, sha256),
-        ).also { if (it.ok) workspacesFlow.refreshNow() }
-            .let { if (it.ok) it.status else null }
+        ).also {
+            if (it.ok) {
+                projectSkillRev.update { rev -> rev + 1L }
+                workspacesFlow.refreshNow()
+            }
+        }.let { if (it.ok) it.status else null }
     override suspend fun revokeProjectSkill(workspaceId: String, path: String): Boolean =
         runSuspendCatching {
             client.post<RevokeProjectSkillRequestDto, BoolResponseDto>(
                 "/workspaces/${enc(workspaceId)}/skills/revoke",
                 RevokeProjectSkillRequestDto(path),
             ).ok
-        }.getOrDefault(false).also { if (it) workspacesFlow.refreshNow() }
+        }.getOrDefault(false).also {
+            if (it) {
+                projectSkillRev.update { rev -> rev + 1L }
+                workspacesFlow.refreshNow()
+            }
+        }
 }
 
 internal class RemoteWorkEnvFileRepository(

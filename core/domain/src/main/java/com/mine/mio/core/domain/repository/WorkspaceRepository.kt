@@ -4,11 +4,15 @@ import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 // 工作区仓库：管理侧边栏工作区（名称 + 真实目录路径），与工作环境（容器工具链）完全解耦。
 interface WorkspaceRepository {
     // 全部工作区列表（按创建时间排序）
     val workspaces: Flow<List<Workspace>>
+
+    // 项目技能零信任状态单调版本号（WORKSPACE/SKILLS 失效、信任或撤销时递增，避免等值列表被 StateFlow 折叠）
+    val projectSkillsRevision: Flow<Long> get() = emptyFlow()
 
     suspend fun getById(id: String): Workspace?
 

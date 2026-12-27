@@ -29,9 +29,9 @@ pub struct SkillDeleteOutcome {
 const SYMLINK_REJECT_ERR: &str = "安全拦截：技能目录包含符号链接，已拒绝计算信任指纹";
 const INTERNAL_TEMP_REJECT_ERR: &str = "安全拦截：禁止读写或删除技能内部临时文件（.mio_skill_*.tmp）";
 
-/// 判断单个文件名是否为技能原子写入使用的内部临时文件（`.mio_skill_*.tmp`，ASCII 大小写不敏感）。
+/// 判断单个文件名是否为技能原子写入使用的内部临时文件（`.mio_skill_*.tmp`，ASCII 大小写不敏感并忽略 Windows 尾随点/空格）。
 pub fn is_internal_skill_temp_name(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
+    let lower = name.trim_end_matches(['.', ' ']).to_ascii_lowercase();
     lower.starts_with(".mio_skill_") && lower.ends_with(".tmp")
 }
 

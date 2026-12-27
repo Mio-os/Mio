@@ -315,11 +315,13 @@ fn bundle_sha256_includes_dotfiles_while_ignoring_and_blocking_internal_temp_fil
     let (nested_hash_v2, _, _) = compute_skill_dir_bundle_sha256(&skill_dir).unwrap();
     assert_ne!(nested_hash_v2, nested_hash, "modifying dotdir file must change bundle hash");
 
-    // 内部临时文件名必须被 write/edit/delete 拒绝
+    // 内部临时文件名必须被 write/edit/delete 拒绝（含 Windows 尾随点/空格变体）
     assert!(write_skill_file_in_base(&root, "dot-skill", ".mio_skill_hack.tmp", "x", None, false).is_err());
     assert!(write_skill_file_in_base(&root, "dot-skill", "sub\\.mio_skill_hack.tmp", "x", None, false).is_err());
     assert!(edit_skill_file_in_base(&root, "dot-skill", ".mio_skill_leftover.tmp", "tmp", "bad", None).is_err());
     assert!(delete_skill_in_base(&root, "dot-skill", Some(".mio_skill_leftover.tmp")).is_err());
+    assert!(mio_tools::is_internal_skill_temp_name(".mio_skill_leftover.tmp."));
+    assert!(mio_tools::is_internal_skill_temp_name(".mio_skill_leftover.tmp "));
 
     let _ = fs::remove_dir_all(&root);
 }
