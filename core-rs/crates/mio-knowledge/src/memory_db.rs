@@ -844,7 +844,7 @@ mod tests {
         store
             .write_file(&ws, MemoryCategory::Comprehensive, "build", ws_unpinned, None)
             .unwrap();
-        let long_cn = "\n\n第一行中文摘要非常长用于验证多字节字符安全截断".repeat(4);
+        let long_cn = format!("\n\n{}", "第一行中文摘要非常长用于验证多字节字符安全截断".repeat(4));
         store
             .write_file(&g, MemoryCategory::Profile, "prefs", &long_cn, None)
             .unwrap();
@@ -874,15 +874,16 @@ mod tests {
         assert!(!macros_no_hint["profile_global"].contains("memory_read"));
         assert!(!macros_no_hint["profile_global"].contains("version="));
 
-        // 校验首行中文摘要已安全截断到 <= 80 个字符
+        // 校验首行中文摘要（92 字）已按 UTF-8 字符边界安全截断为恰好 80 个字符
         let prefs_line = macros_no_hint["profile_global"]
             .lines()
             .find(|l| l.starts_with("- prefs："))
             .expect("prefs summary line must exist");
         let summary_text = prefs_line.strip_prefix("- prefs：").unwrap();
-        assert!(
-            summary_text.chars().count() <= 80,
-            "fallback summary must be <= 80 chars, got {}",
+        assert_eq!(
+            summary_text.chars().count(),
+            80,
+            "fallback summary must be truncated to exactly 80 chars, got {}",
             summary_text.chars().count()
         );
 
