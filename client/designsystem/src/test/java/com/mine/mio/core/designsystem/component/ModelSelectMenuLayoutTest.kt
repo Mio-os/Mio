@@ -3,12 +3,16 @@ package com.mine.mio.core.designsystem.component
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ModelInfo
@@ -20,10 +24,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// 模型锚定菜单冒烟（Robolectric / JVM）：菜单展开后能完成布局、模型名上屏。
-// 钉的回归点：M3 DropdownMenu 的内容挂 Modifier.width(IntrinsicSize.Max)，会向子节点索取固有宽度；
-// 菜单里一旦放 LazyColumn（SubcomposeLayout，答不出固有尺寸）就抛 IllegalStateException 当场闪退
-// （2026-11-06 真机连续两次崩溃）。故菜单列表必须是「普通 Column + verticalScroll」。
+// 模型锚定菜单冒烟（Robolectric / JVM）：菜单展开后能完成布局、模型名上屏，并覆盖阈值切换与大列表滚动/解绑。
+// 钉的回归点：M3 DropdownMenuPopup 内层挂 Modifier.width(IntrinsicSize.Max)，会向子节点索取固有尺寸；
+// 20 项及以下走「普通 Column + verticalScroll」自适应高度，超过 20 项切入固定 size(menuWidth, ModelMenuMaxHeight)
+// 的 LazyColumn，由外层固定尺寸短路固有查询，彻底杜绝 SubcomposeLayout 固有测量闪退并保证 100+ 模型流畅滚动。
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ModelSelectMenuLayoutTest {
@@ -252,5 +256,81 @@ class ModelSelectMenuLayoutTest {
         compose.onNodeWithText("Model #2").performClick()
         compose.waitForIdle()
         assertEquals("m-2", selectedId)
+    }
+
+    @Test
+    fun `恰好 20 项紧凑边界与重复空 id 可正常布局、长按解绑并滚到底`() {
+        val boundaryModels = (1..19).map { idx ->
+            ModelInfo(
+                id = if (idx <= 2) "" else "b-$idx",
+                wireId = "gpt-4o",
+                name = "Compact #$idx",
+                providerId = "p-compact",
+                providerName = "OpenAI",
+            )
+        }
+        var deselected = 0
+        compose.setContent {
+            MioTheme {
+                ModelSelectMenu(
+                    models = boundaryModels,
+                    currentModelId = "b-3",
+                    onSelect = {},
+                    onDismissRequest = {},
+                    expanded = true,
+                    onDeselect = { deselected++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+        val verticalScroller = compose.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        assertTrue(
+            "20 项应保持紧凑 Column（无 LazyColumn CollectionInfo）",
+            SemanticsProperties.CollectionInfo !in verticalScroller.fetchSemanticsNode().config,
+        )
+        compose.onNodeWithText("Compact #3").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals("长按当前选中模型应触发解绑（20 项紧凑边界）", 1, deselected)
+        verticalScroller.performScrollToNode(hasText("Compact #19"))
+        compose.onNodeWithText("Compact #19").assertExists()
+    }
+
+    @Test
+    fun `超过 20 项（21 项边界）切入 LazyColumn 时重复空 id 去重、滚到底与长按解绑均正常`() {
+        val boundaryModels = (1..20).map { idx ->
+            ModelInfo(
+                id = if (idx <= 2) "" else "l-$idx",
+                wireId = "gpt-4o",
+                name = "Lazy #$idx",
+                providerId = "p-lazy",
+                providerName = "OpenAI",
+            )
+        }
+        var deselected = 0
+        compose.setContent {
+            MioTheme {
+                ModelSelectMenu(
+                    models = boundaryModels,
+                    currentModelId = "l-3",
+                    onSelect = {},
+                    onDismissRequest = {},
+                    expanded = true,
+                    onDeselect = { deselected++ },
+                )
+            }
+        }
+        compose.waitForIdle()
+        val verticalScroller = compose.onNode(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+        )
+        val collectionInfo = verticalScroller.fetchSemanticsNode().config[SemanticsProperties.CollectionInfo]
+        assertEquals("21 项必须切入 LazyColumn 并暴露完整 rowCount=21", 21, collectionInfo.rowCount)
+        compose.onNodeWithText("Lazy #3").performTouchInput { longClick() }
+        compose.waitForIdle()
+        assertEquals("长按当前选中模型应触发解绑（21 项 LazyColumn 边界）", 1, deselected)
+        verticalScroller.performScrollToNode(hasText("Lazy #20"))
+        compose.onNodeWithText("Lazy #20").assertExists()
     }
 }

@@ -48,6 +48,25 @@ object CrashGuard {
         val prefs = app.getSharedPreferences(BOOTSTRAP_PREFS_NAME, Context.MODE_PRIVATE)
         val bootInProgress = prefs.getBoolean(KEY_BOOT_IN_PROGRESS, false)
         val elapsedSinceInstallMs = SystemClock.elapsedRealtime() - installedAtElapsedMs
+        markUncaughtEarlyCrashInternal(prefs, bootInProgress, elapsedSinceInstallMs)
+    }
+
+    @SuppressLint("ApplySharedPref")
+    internal fun markUncaughtEarlyCrashForTest(
+        app: Application,
+        bootInProgress: Boolean,
+        elapsedSinceInstallMs: Long,
+    ) {
+        val prefs = app.getSharedPreferences(BOOTSTRAP_PREFS_NAME, Context.MODE_PRIVATE)
+        markUncaughtEarlyCrashInternal(prefs, bootInProgress, elapsedSinceInstallMs)
+    }
+
+    @SuppressLint("ApplySharedPref")
+    private fun markUncaughtEarlyCrashInternal(
+        prefs: android.content.SharedPreferences,
+        bootInProgress: Boolean,
+        elapsedSinceInstallMs: Long,
+    ) {
         if (shouldMarkUncaughtEarlyCrash(bootInProgress, elapsedSinceInstallMs)) {
             prefs.edit()
                 .putBoolean(KEY_UNCAUGHT_EARLY_CRASH, true)

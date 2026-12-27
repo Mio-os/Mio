@@ -19,38 +19,46 @@ class ColdStartBootstrapCoordinatorTest {
         private var autoHealedBurstFlag: Boolean = false
         var uncaughtEarlyCrash: Boolean = false
         private var lastExitTs: Long = 0L
+        private var binaryKey: String? = null
+        var commitCount: Int = 0
 
         override fun readStamp(): BootstrapEnvFingerprint? = stamp
 
         override fun writeStamp(env: BootstrapEnvFingerprint) {
             stamp = env
+            commitCount++
         }
 
         override fun clearStamp() {
             stamp = null
+            commitCount++
         }
 
         override fun isBootInProgress(): Boolean = bootInProgressFlag
 
         override fun setBootInProgress(inProgress: Boolean) {
             bootInProgressFlag = inProgress
+            commitCount++
         }
 
         override fun consecutiveEarlyCrashes(): Int = earlyCrashes
 
         override fun setConsecutiveEarlyCrashes(count: Int) {
             earlyCrashes = count
+            commitCount++
         }
 
         override fun isAutoHealedBurst(): Boolean = autoHealedBurstFlag
 
         override fun setAutoHealedBurst(healed: Boolean) {
             autoHealedBurstFlag = healed
+            commitCount++
         }
 
         override fun consumeUncaughtCrashFlag(): Boolean {
             val current = uncaughtEarlyCrash
             uncaughtEarlyCrash = false
+            if (current) commitCount++
             return current
         }
 
@@ -58,6 +66,35 @@ class ColdStartBootstrapCoordinatorTest {
 
         override fun setLastExitTimestampMs(timestampMs: Long) {
             lastExitTs = timestampMs
+            commitCount++
+        }
+
+        override fun lastBootBinaryKey(): String? = binaryKey
+
+        override fun editBatch(block: ColdStartBootstrapBatchEditor.() -> Unit) {
+            val editor = object : ColdStartBootstrapBatchEditor {
+                override fun clearStamp() {
+                    stamp = null
+                }
+
+                override fun setBootInProgress(inProgress: Boolean) {
+                    bootInProgressFlag = inProgress
+                }
+
+                override fun setConsecutiveEarlyCrashes(count: Int) {
+                    earlyCrashes = count.coerceAtLeast(0)
+                }
+
+                override fun setAutoHealedBurst(healed: Boolean) {
+                    autoHealedBurstFlag = healed
+                }
+
+                override fun setLastBootBinaryKey(key: String) {
+                    binaryKey = key
+                }
+            }
+            editor.block()
+            commitCount++
         }
     }
 
@@ -506,5 +543,116 @@ class ColdStartBootstrapCoordinatorTest {
         )
         // Flag is consumed on first read
         assertFalse(legacyStableStore.consumeUncaughtCrashFlag())
+    }
+
+    @Test
+    fun `installing a hotfix upgrade breaks out of prior 3-crash fallback state, resets counters, and runs cold bootstrap`(
+        @TempDir tempDir: File,
+    ) {
+        val cacheDir = File(tempDir, "cache").apply { mkdirs() }
+        val store = FakeBootstrapStore()
+        val coordinator = ColdStartBootstrapCoordinator(store)
+        val buggyEnv = baseEnv(versionCode = 42L, lastUpdateTime = 1_700_000_000_000L)
+
+        var clearMarkerCalls = 0
+        // 3 consecutive crashes on buggy version 42 (crash #2 cleared stamp, crash #3 fell back to CrashFallbackScreen)
+        coordinator.prepareBeforeUi(cacheDir, buggyEnv, confirmedEarlyCrash = true) { clearMarkerCalls++ }
+        coordinator.prepareBeforeUi(cacheDir, buggyEnv, confirmedEarlyCrash = true) { clearMarkerCalls++ }
+        val thirdCrash = coordinator.prepareBeforeUi(cacheDir, buggyEnv, confirmedEarlyCrash = true) {
+            clearMarkerCalls++
+        }
+        assertEquals(3, store.consecutiveEarlyCrashes())
+        assertEquals(1, clearMarkerCalls)
+        assertFalse(thirdCrash.needsColdBootstrap)
+
+        // User installs hotfix APK (versionCode = 43) — must reset crash counters, clear old marker, and run cold bootstrap
+        val hotfixEnv = buggyEnv.copy(versionCode = 43L, lastUpdateTime = buggyEnv.lastUpdateTime + 60_000L)
+        val upgradeDecision = coordinator.prepareBeforeUi(
+            cacheDir = cacheDir,
+            currentEnv = hotfixEnv,
+            confirmedEarlyCrash = true, // residual exit/crash flag from old broken version
+            clearCrashMarker = { clearMarkerCalls++ },
+        )
+        assertEquals(0, store.consecutiveEarlyCrashes())
+        assertFalse(store.isAutoHealedBurst())
+        assertEquals(2, clearMarkerCalls)
+        assertTrue(upgradeDecision.needsColdBootstrap)
+        assertEquals(COLD_SPLASH_MAX_MS, upgradeDecision.splashMaxBudgetMs)
+    }
+
+    @Test
+    fun `prepareBeforeUi batches prefs writes into a single transaction and isolates image_cache via O1 rename before async delete`(
+        @TempDir tempDir: File,
+    ) {
+        val cacheDir = File(tempDir, "cache").apply { mkdirs() }
+        val store = FakeBootstrapStore()
+        val coordinator = ColdStartBootstrapCoordinator(store)
+        val env = baseEnv()
+
+        // Prime completed warm state
+        coordinator.prepareBeforeUi(cacheDir, env, confirmedEarlyCrash = false, clearCrashMarker = {})
+        coordinator.commitBootstrapComplete(cacheDir, env)
+        coordinator.markStableSession()
+
+        // Warm launch must perform at most 1 batched store commit
+        store.commitCount = 0
+        val warm = coordinator.prepareBeforeUi(cacheDir, env, confirmedEarlyCrash = false, clearCrashMarker = {})
+        assertFalse(warm.needsColdBootstrap)
+        assertEquals(1, store.commitCount)
+
+        // Seed image_cache with nested files
+        val imageCacheDir = File(cacheDir, "image_cache").apply { mkdirs() }
+        val nestedFile = File(imageCacheDir, "entry_001.bin").apply { writeText("big-cache") }
+        assertTrue(nestedFile.isFile)
+
+        // Crash #1
+        coordinator.prepareBeforeUi(cacheDir, env, confirmedEarlyCrash = true, clearCrashMarker = {})
+
+        // Crash #2 self-heal: must batch into 1 store commit AND atomically rename image_cache away before asyncDelete runs
+        store.commitCount = 0
+        val deferredDeletes = mutableListOf<File>()
+        val heal = coordinator.prepareBeforeUi(
+            cacheDir = cacheDir,
+            currentEnv = env,
+            confirmedEarlyCrash = true,
+            clearCrashMarker = {},
+            asyncDelete = { target -> deferredDeletes += target },
+        )
+        assertTrue(heal.autoHealedCrashLoop)
+        assertEquals(1, store.commitCount, "Self-heal must batch all prefs updates into 1 commit")
+        assertFalse(imageCacheDir.exists(), "image_cache must already be moved aside synchronously for SingletonImageLoader")
+        assertTrue(deferredDeletes.isNotEmpty(), "Renamed image_cache directory should be queued for async deletion")
+        assertTrue(deferredDeletes.all { it.exists() }, "Deferred target must still exist until asyncDelete executes")
+
+        // Execute deferred async deletion -> renamed cache dir is removed completely
+        deferredDeletes.forEach { ColdStartBootstrapCoordinator.deleteOrphanPrunedTarget(it) }
+        assertTrue(deferredDeletes.none { it.exists() })
+    }
+
+    @Test
+    fun `detects schema_changed, version_changed, assets_changed, and os_build_changed reasons explicitly`(
+        @TempDir tempDir: File,
+    ) {
+        val cacheDir = File(tempDir, "cache").apply { mkdirs() }
+        val base = baseEnv()
+
+        val cases = listOf(
+            base.copy(schemaVersion = base.schemaVersion + 1) to "schema_changed",
+            base.copy(versionCode = base.versionCode + 1) to "version_changed",
+            base.copy(assetFingerprint = "ffffffffffffffff") to "assets_changed",
+            base.copy(buildFingerprint = "google/husky/husky:16/BP2A/999:user/release-keys") to "os_build_changed",
+        )
+        for ((mutated, expectedReason) in cases) {
+            val store = FakeBootstrapStore()
+            val coordinator = ColdStartBootstrapCoordinator(store)
+            coordinator.prepareBeforeUi(cacheDir, base, confirmedEarlyCrash = false, clearCrashMarker = {})
+            coordinator.commitBootstrapComplete(cacheDir, base)
+            coordinator.markStableSession()
+
+            val decision = coordinator.prepareBeforeUi(cacheDir, mutated, confirmedEarlyCrash = false, clearCrashMarker = {})
+            assertTrue(decision.needsColdBootstrap)
+            assertEquals(expectedReason, decision.reason)
+            assertEquals(COLD_SPLASH_MAX_MS, decision.splashMaxBudgetMs)
+        }
     }
 }

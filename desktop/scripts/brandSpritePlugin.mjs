@@ -103,6 +103,10 @@ export function compileBrandSprite(publicIconsDir = DEFAULT_PUBLIC_ICONS_DIR) {
         sharedDefs.push(match.trim());
         return "";
       });
+      body = body.replace(/<(linearGradient|radialGradient|filter)\b[^>]*>[\s\S]*?<\/\1>/gi, (match) => {
+        sharedDefs.push(match.trim());
+        return "";
+      });
 
       const symbolAttrs = [`id="${symbolId}"`, `viewBox="${viewBox}"`];
       if (fill) symbolAttrs.push(`fill="${fill}"`);
@@ -144,9 +148,16 @@ export function mioBrandSpritePlugin(options = {}) {
     },
     configureServer(server) {
       server.watcher.add([path.join(iconsDir, "model"), path.join(iconsDir, "provider")]);
+      const isInsideIconsDir = (filePath) => {
+        const rel = path.relative(
+          process.platform === "win32" ? iconsDir.toLowerCase() : iconsDir,
+          process.platform === "win32" ? filePath.toLowerCase() : filePath,
+        );
+        return Boolean(rel) && !rel.startsWith("..") && !path.isAbsolute(rel);
+      };
       const invalidateIfBrandIcon = (changedFile) => {
         const resolved = path.resolve(changedFile);
-        if (resolved.startsWith(iconsDir) && /\.svg$/i.test(resolved)) {
+        if (isInsideIconsDir(resolved) && /\.svg$/i.test(resolved)) {
           const mod = server.moduleGraph.getModuleById(RESOLVED_VIRTUAL_ID);
           if (mod) {
             server.moduleGraph.invalidateModule(mod);

@@ -1,3 +1,4 @@
+import { Z_LAYER } from "./layers";
 import { FONT_FAMILY_PRESETS } from "./typography";
 
 export interface GpuWarmupOptions {
@@ -17,7 +18,8 @@ const DEFAULT_GPU_WARMUP_TIMEOUT_MS = 600;
  * 模型弹层、居中弹窗）或首次滚动到折页下的多字体预览时，ANGLE/Skia/DirectComposition 与 DirectWrite
  * 会同步编译着色器、分配离屏纹理并扫描系统字体表，导致首次交互卡顿。
  *
- * 解法：挂载贴近真实浮层尺寸（280x220px、`opacity: 0.005`、不使用 `z-index: -1` 或 `contain: strict`）
+ * 解法：挂载贴近真实浮层尺寸（280x220px、`opacity: 0.005`、显式 `z-index` 高于 `Z_LAYER.toast` 且自带
+ * `var(--mio-bg)` 实底，避免被 `z-10` 主舞台遮挡裁剪或形成空透明 Backdrop Root 导致 `backdrop-filter` 短路）
  * 的幽灵合成宿主，经 3 帧 `requestAnimationFrame`（第 2 帧触发 transform / border-radius 变更）强制
  * GPU 管线完成着色器编译与圆角阴影纹理分配后立即卸载，并施加 600ms 硬超时上限确保绝不阻塞首屏。
  */
@@ -41,8 +43,9 @@ export function runGpuCompositorWarmup(
     const container = document.createElement("div");
     container.setAttribute("data-mio-gpu-warmup", "true");
     container.setAttribute("aria-hidden", "true");
+    const warmupZIndex = Z_LAYER.toast + 10;
     container.style.cssText =
-      "position:fixed;left:0;top:0;width:280px;height:220px;opacity:0.005;pointer-events:none;overflow:hidden;";
+      `position:fixed;left:0;top:0;width:280px;height:220px;z-index:${warmupZIndex};background:var(--mio-bg);opacity:0.005;pointer-events:none;overflow:hidden;`;
 
     const backdrop = document.createElement("div");
     backdrop.className = "mio-modal-backdrop";

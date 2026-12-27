@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         // 启动屏交接（必须先于 super.onCreate）：保持启动屏直到首内容帧与冷启动预热均就绪
         // （热启硬上限 600ms / 冷启硬上限 1200ms 防阻塞），就绪后零渐隐直接切入内容帧。
         val mioApp = application as? MioApp
+        mioApp?.ensureUiPreheatStarted()
         val bootstrapDecision = mioApp?.bootstrapDecision
         val splashBudgetMs = bootstrapDecision?.splashMaxBudgetMs
             ?: ColdStartBootstrapCoordinator.WARM_SPLASH_MAX_MS

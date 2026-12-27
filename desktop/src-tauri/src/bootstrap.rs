@@ -2,12 +2,16 @@ use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const BOOTSTRAP_STATE_FILE: &str = "bootstrap-state.json";
 const TIER2_SENTINEL_FILE: &str = "mio_tier2_cache.sentinel";
 const CRASH_LOOP_PRUNE_THRESHOLD: u32 = 2;
+const STAMP_STALE_GRACE_SECS: u64 = 2;
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// 仅允许清理的 Tier-2 WebView2 编译/渲染缓存子目录（绝不触碰 Tier-1 用户数据与 Local Storage / IndexedDB / Cookies）。
 const TIER2_WEBVIEW_CACHE_SUBDIRS: &[&[&str]] = &[
@@ -50,6 +54,8 @@ struct BootstrapStateFile {
     #[serde(default)]
     boot_in_progress: bool,
     #[serde(default)]
+    boot_pid: Option<u32>,
+    #[serde(default)]
     consecutive_early_crashes: u32,
     #[serde(default = "default_auto_start_local_sidecar")]
     auto_start_local_sidecar: bool,
@@ -65,6 +71,7 @@ impl Default for BootstrapStateFile {
             schema_version: 0,
             completed_at_ms: None,
             boot_in_progress: false,
+            boot_pid: None,
             consecutive_early_crashes: 0,
             auto_start_local_sidecar: default_auto_start_local_sidecar(),
         }
@@ -114,17 +121,67 @@ fn load_state_file(path: &Path) -> LoadOutcome {
     }
 }
 
+fn next_atomic_temp_path(path: &Path) -> PathBuf {
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let mut tmp_name = path
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
+    tmp_name.push(format!(".tmp.{pid}.{seq}"));
+    path.with_file_name(tmp_name)
+}
+
+#[cfg(windows)]
+fn is_process_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn OpenProcess(desired_access: u32, inherit_handle: i32, process_id: u32) -> *mut core::ffi::c_void;
+        fn GetExitCodeProcess(handle: *mut core::ffi::c_void, exit_code: *mut u32) -> i32;
+        fn CloseHandle(handle: *mut core::ffi::c_void) -> i32;
+    }
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    const STILL_ACTIVE: u32 = 259;
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return false;
+        }
+        let mut exit_code: u32 = 0;
+        let ok = GetExitCodeProcess(handle, &mut exit_code);
+        let _ = CloseHandle(handle);
+        ok != 0 && exit_code == STILL_ACTIVE
+    }
+}
+
+#[cfg(unix)]
+fn is_process_alive(pid: u32) -> bool {
+    if pid == 0 {
+        return false;
+    }
+    extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    unsafe { kill(pid as i32, 0) == 0 }
+}
+
+#[cfg(not(any(windows, unix)))]
+fn is_process_alive(_pid: u32) -> bool {
+    false
+}
+
 fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("创建目录 {} 失败: {e}", parent.display()))?;
     }
-    let mut tmp_name = path
-        .file_name()
-        .ok_or_else(|| format!("无效目标文件路径: {}", path.display()))?
-        .to_os_string();
-    tmp_name.push(".tmp");
-    let tmp_path = path.with_file_name(tmp_name);
+    if path.file_name().is_none() {
+        return Err(format!("无效目标文件路径: {}", path.display()));
+    }
+    let tmp_path = next_atomic_temp_path(path);
 
     {
         let mut file = File::create(&tmp_path)
@@ -201,6 +258,31 @@ impl BootstrapManager {
         build_hash: &str,
         portable_mode: bool,
     ) -> BootstrapContext {
+        self.prepare_on_boot_with_pid(
+            state_root,
+            webview_udf,
+            app_version,
+            build_hash,
+            portable_mode,
+            std::process::id(),
+            is_process_alive,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn prepare_on_boot_with_pid<F>(
+        &self,
+        state_root: &Path,
+        webview_udf: &Path,
+        app_version: &str,
+        build_hash: &str,
+        portable_mode: bool,
+        current_pid: u32,
+        check_alive: F,
+    ) -> BootstrapContext
+    where
+        F: Fn(u32) -> bool,
+    {
         let state_path = state_root.join(BOOTSTRAP_STATE_FILE);
         let (mut state, file_missing, corrupt_state) = match load_state_file(&state_path) {
             LoadOutcome::Loaded(s) => (s, false, false),
@@ -208,12 +290,19 @@ impl BootstrapManager {
             LoadOutcome::Corrupt => (BootstrapStateFile::default(), false, true),
         };
 
-        if state.boot_in_progress {
+        let another_instance_booting = state.boot_in_progress
+            && state
+                .boot_pid
+                .is_some_and(|pid| pid != current_pid && check_alive(pid));
+
+        if state.boot_in_progress && !another_instance_booting {
             state.consecutive_early_crashes = state.consecutive_early_crashes.saturating_add(1);
         }
 
         let mut pruned_on_boot = false;
-        if state.consecutive_early_crashes >= CRASH_LOOP_PRUNE_THRESHOLD {
+        if !another_instance_booting
+            && state.consecutive_early_crashes >= CRASH_LOOP_PRUNE_THRESHOLD
+        {
             prune_tier2_webview_caches(webview_udf);
             state.consecutive_early_crashes = 0;
             state.completed_at_ms = None;
@@ -237,8 +326,11 @@ impl BootstrapManager {
             None
         };
 
-        state.boot_in_progress = true;
-        let _ = persist_state_file(&state_path, &state);
+        if !another_instance_booting {
+            state.boot_in_progress = true;
+            state.boot_pid = Some(current_pid);
+            let _ = persist_state_file(&state_path, &state);
+        }
 
         let context = BootstrapContext {
             app_version: app_version.to_string(),
@@ -309,6 +401,7 @@ impl BootstrapManager {
             .ok_or_else(|| "bootstrap 状态尚未初始化".to_string())?;
 
         prepared.state.boot_in_progress = false;
+        prepared.state.boot_pid = None;
         prepared.state.consecutive_early_crashes = 0;
         persist_state_file(&prepared.state_path, &prepared.state)
     }
@@ -320,6 +413,7 @@ impl BootstrapManager {
         };
 
         prepared.state.boot_in_progress = false;
+        prepared.state.boot_pid = None;
         let _ = persist_state_file(&prepared.state_path, &prepared.state);
     }
 
@@ -335,37 +429,79 @@ impl BootstrapManager {
     }
 }
 
-pub fn read_build_hash(exe_dir: Option<&Path>, app_version: &str) -> String {
-    if let Some(dir) = exe_dir {
-        let stamp_path = dir.join("build-stamp.json");
-        if let Ok(raw) = std::fs::read_to_string(stamp_path) {
-            if let Ok(val) =
-                serde_json::from_str::<serde_json::Value>(raw.trim_start_matches('\u{feff}'))
-            {
-                if let Some(sha) = val.get("mioExeSha256").and_then(|v| v.as_str()) {
-                    let trimmed = sha.trim();
-                    if !trimmed.is_empty() {
-                        return trimmed.chars().take(12).collect();
+fn file_mtime_secs(path: &Path) -> Option<u64> {
+    std::fs::metadata(path)
+        .ok()?
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
+}
+
+fn read_build_hash_with_mtimes(
+    exe_dir: Option<&Path>,
+    exe_path: Option<&Path>,
+    app_version: &str,
+    stamp_mtime_secs: Option<u64>,
+    exe_mtime_secs: Option<u64>,
+) -> String {
+    let stamp_is_stale = matches!(
+        (stamp_mtime_secs, exe_mtime_secs),
+        (Some(stamp_ts), Some(exe_ts)) if exe_ts > stamp_ts.saturating_add(STAMP_STALE_GRACE_SECS)
+    );
+
+    if !stamp_is_stale {
+        if let Some(dir) = exe_dir {
+            let stamp_path = dir.join("build-stamp.json");
+            if let Ok(raw) = std::fs::read_to_string(stamp_path) {
+                if let Ok(val) =
+                    serde_json::from_str::<serde_json::Value>(raw.trim_start_matches('\u{feff}'))
+                {
+                    if let Some(sha) = val.get("mioExeSha256").and_then(|v| v.as_str()) {
+                        let trimmed = sha.trim();
+                        if !trimmed.is_empty() {
+                            return trimmed.chars().take(12).collect();
+                        }
                     }
                 }
             }
         }
     }
 
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Ok(meta) = std::fs::metadata(exe_path) {
-            if let Some(secs) = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-            {
+    if let Some(exe) = exe_path {
+        if let Ok(meta) = std::fs::metadata(exe) {
+            if let Some(secs) = exe_mtime_secs.or_else(|| {
+                meta.modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs())
+            }) {
                 return format!("{app_version}-{}-{secs}", meta.len());
             }
         }
     }
 
     app_version.to_string()
+}
+
+pub fn read_build_hash(exe_dir: Option<&Path>, app_version: &str) -> String {
+    let current_exe = std::env::current_exe().ok();
+    let stamp_mtime = exe_dir.and_then(|d| file_mtime_secs(&d.join("build-stamp.json")));
+    // 仅当 exe 与 exe_dir 同目录时才比较 mtime，避免单测使用外部临时目录时被测试二进制时间戳干扰
+    let same_dir_exe = match (exe_dir, current_exe.as_deref()) {
+        (Some(dir), Some(exe)) if exe.parent() == Some(dir) => Some(exe),
+        (None, Some(exe)) => Some(exe),
+        _ => None,
+    };
+    let exe_mtime = same_dir_exe.and_then(file_mtime_secs);
+    read_build_hash_with_mtimes(
+        exe_dir,
+        current_exe.as_deref(),
+        app_version,
+        stamp_mtime,
+        exe_mtime,
+    )
 }
 
 #[cfg(test)]
@@ -683,5 +819,85 @@ mod tests {
         let empty_dir = TempTestDir::new("build-hash-fallback");
         let fallback = read_build_hash(Some(&empty_dir.root), "0.1.0");
         assert!(fallback == "0.1.0" || fallback.starts_with("0.1.0-"));
+    }
+
+    #[test]
+    fn live_other_instance_does_not_count_as_early_crash_or_prune_tier2() {
+        let tmp = TempTestDir::new("multi-instance");
+        let state_root = tmp.state_root();
+        let webview_udf = tmp.webview_udf();
+        let cache_file = webview_udf.join("EBWebView").join("ShaderCache").join("live");
+        write_file(&cache_file, b"in-use-cache");
+
+        // Instance #1 (PID 4242) boots and is currently alive within its 10s window
+        let boot1 = BootstrapManager::default();
+        let _ = boot1.prepare_on_boot_with_pid(
+            &state_root,
+            &webview_udf,
+            "0.1.0",
+            "hash-1",
+            true,
+            4242,
+            |_| false,
+        );
+        boot1
+            .mark_complete("asset-1".into(), "rt-1".into(), 1)
+            .expect("mark_complete");
+
+        // Instance #2 (PID 5353) starts while PID 4242 is STILL alive -> must NOT increment crashes or prune
+        for _ in 0..3 {
+            let boot2 = BootstrapManager::default();
+            let ctx = boot2.prepare_on_boot_with_pid(
+                &state_root,
+                &webview_udf,
+                "0.1.0",
+                "hash-1",
+                true,
+                5353,
+                |pid| pid == 4242,
+            );
+            assert!(!ctx.pruned_on_boot);
+            assert_eq!(read_state_file(&state_root).consecutive_early_crashes, 0);
+            assert!(cache_file.is_file());
+        }
+    }
+
+    #[test]
+    fn stale_build_stamp_older_than_exe_falls_back_to_exe_metadata() {
+        let tmp = TempTestDir::new("stale-stamp");
+        let stamp_path = tmp.root.join("build-stamp.json");
+        let exe_path = tmp.root.join("Mio.exe");
+        write_file(&stamp_path, br#"{"mioExeSha256":"STALE1234567890"}"#);
+        write_file(&exe_path, b"fresh-binary-payload");
+
+        // Simulate exe being copied 60s AFTER build-stamp.json
+        let hash = read_build_hash_with_mtimes(
+            Some(&tmp.root),
+            Some(&exe_path),
+            "0.1.0",
+            Some(1_000),
+            Some(1_060),
+        );
+        assert_ne!(hash, "STALE1234567");
+        assert!(hash.starts_with("0.1.0-"));
+
+        // When build-stamp.json is at least as fresh as exe, keep build-stamp prefix
+        let fresh_hash = read_build_hash_with_mtimes(
+            Some(&tmp.root),
+            Some(&exe_path),
+            "0.1.0",
+            Some(1_060),
+            Some(1_060),
+        );
+        assert_eq!(fresh_hash, "STALE1234567");
+    }
+
+    #[test]
+    fn unique_atomic_temp_paths_never_collide() {
+        let target = PathBuf::from("bootstrap-state.json");
+        let t1 = next_atomic_temp_path(&target);
+        let t2 = next_atomic_temp_path(&target);
+        assert_ne!(t1, t2);
+        assert!(t1.to_string_lossy().contains(".tmp."));
     }
 }

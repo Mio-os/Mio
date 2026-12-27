@@ -90,6 +90,8 @@ pub struct SidecarManager {
     start_lock: Mutex<()>,
     stopping: AtomicBool,
     exiting: AtomicBool,
+    claimed: AtomicBool,
+    pre_spawned_unclaimed: AtomicBool,
     inner: Mutex<Option<RunningSidecar>>,
     logs: Arc<Mutex<VecDeque<String>>>,
 }
@@ -100,6 +102,8 @@ impl Default for SidecarManager {
             start_lock: Mutex::new(()),
             stopping: AtomicBool::new(false),
             exiting: AtomicBool::new(false),
+            claimed: AtomicBool::new(false),
+            pre_spawned_unclaimed: AtomicBool::new(false),
             inner: Mutex::new(None),
             logs: Arc::new(Mutex::new(VecDeque::with_capacity(MAX_LOG_LINES))),
         }
@@ -351,6 +355,8 @@ impl SidecarManager {
     }
 
     pub fn stop(&self) {
+        self.claimed.store(false, Ordering::SeqCst);
+        self.pre_spawned_unclaimed.store(false, Ordering::SeqCst);
         self.stopping.store(true, Ordering::SeqCst);
         let mut guard = match self.inner.lock() {
             Ok(g) => g,
@@ -360,6 +366,31 @@ impl SidecarManager {
             let _ = running.child.kill();
             let _ = running.child.wait();
         }
+    }
+
+    pub fn mark_claimed(&self) {
+        self.claimed.store(true, Ordering::SeqCst);
+        self.pre_spawned_unclaimed.store(false, Ordering::SeqCst);
+    }
+
+    /// 仅停止由启动期并行预拉起且尚未被前端 `sidecar_start` 认领的本机 Sidecar（避免远端节点用户泄漏后台进程）。
+    pub fn stop_if_unclaimed(&self) -> bool {
+        if self.pre_spawned_unclaimed.swap(false, Ordering::SeqCst) {
+            self.stop();
+            true
+        } else {
+            false
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn mark_pre_spawned_for_test(&self) {
+        self.claimed.store(false, Ordering::SeqCst);
+        self.pre_spawned_unclaimed.store(true, Ordering::SeqCst);
+    }
+
+    pub fn pre_spawn(&self, app: &AppHandle) -> Result<SidecarSessionInfo, String> {
+        self.start_internal(app, true)
     }
 
     pub fn shutdown(&self) {
@@ -374,6 +405,15 @@ impl SidecarManager {
     }
 
     pub fn start(&self, app: &AppHandle) -> Result<SidecarSessionInfo, String> {
+        self.mark_claimed();
+        self.start_internal(app, false)
+    }
+
+    fn start_internal(
+        &self,
+        app: &AppHandle,
+        is_pre_spawn: bool,
+    ) -> Result<SidecarSessionInfo, String> {
         let _start_guard = self
             .start_lock
             .lock()
@@ -381,15 +421,28 @@ impl SidecarManager {
         if self.exiting.load(Ordering::SeqCst) {
             return Err("应用正在退出，已拒绝启动 Sidecar".to_string());
         }
-        self.stopping.store(false, Ordering::SeqCst);
+        if is_pre_spawn && self.stopping.load(Ordering::SeqCst) {
+            return Err("预拉起 Sidecar 已被取消".to_string());
+        }
         {
             let mut guard = self.inner.lock().map_err(|_| "Sidecar 状态锁异常".to_string())?;
             if let Some(running) = guard.as_mut() {
                 if matches!(running.child.try_wait(), Ok(None)) {
+                    if !is_pre_spawn {
+                        self.mark_claimed();
+                    }
                     return Ok(running.info.clone());
                 }
                 *guard = None;
             }
+        }
+        if is_pre_spawn {
+            if !self.claimed.load(Ordering::SeqCst) {
+                self.pre_spawned_unclaimed.store(true, Ordering::SeqCst);
+            }
+        } else {
+            self.mark_claimed();
+            self.stopping.store(false, Ordering::SeqCst);
         }
 
         let binary_path = find_sidecar_binary(app).ok_or_else(|| {
@@ -540,6 +593,20 @@ mod tests {
         assert_eq!(b.len(), 64);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn stop_if_unclaimed_only_triggers_when_pre_spawned_and_not_claimed() {
+        let mgr = SidecarManager::default();
+        assert!(!mgr.stop_if_unclaimed());
+
+        mgr.mark_pre_spawned_for_test();
+        assert!(mgr.stop_if_unclaimed());
+        assert!(!mgr.stop_if_unclaimed());
+
+        mgr.mark_pre_spawned_for_test();
+        mgr.mark_claimed();
+        assert!(!mgr.stop_if_unclaimed());
     }
 
     #[test]

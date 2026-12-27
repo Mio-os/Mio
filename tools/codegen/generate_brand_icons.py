@@ -200,6 +200,12 @@ def scan_brand_icons(
                     continue
                 key, theme = parsed
                 bucket = per_key.setdefault(key, {"Base": None, "Light": None, "Dark": None})
+                existing = bucket[theme]
+                if existing is not None:
+                    raise ValueError(
+                        f"brandIconGate: 图标键冲突 ({dir_name}/{key}[{theme}]): "
+                        f"`{existing}` 与 `{file_name}` 归一化后重叠，请删除冗余文件。"
+                    )
                 bucket[theme] = file_name
         variants_by_type[kt_enum] = dict(sorted(per_key.items()))
 
@@ -291,7 +297,10 @@ def _diff_summary(label: str, expected: str, actual: str) -> str:
 
 def check_brand_icons_synced(root: Path = ROOT) -> list[str]:
     """Return error list (empty when `GeneratedBrandIconCatalog.kt` is byte-identical)."""
-    expected, _ = render_kotlin(root)
+    try:
+        expected, _ = render_kotlin(root)
+    except ValueError as exc:
+        return [str(exc)]
     out_path = root / OUT_KT_REL
     if not out_path.is_file():
         return [

@@ -17,6 +17,18 @@ data class BootstrapEnvFingerprint(
 )
 
 /**
+ * 批量写事务编辑器：将单次启动期间的多次看门狗状态变更合并为单次同步 `SharedPreferences.commit()`，
+ * 避免主线程连续触发 2~6 次 fsync 拖慢热启动或引发自愈期 ANR。
+ */
+interface ColdStartBootstrapBatchEditor {
+    fun clearStamp()
+    fun setBootInProgress(inProgress: Boolean)
+    fun setConsecutiveEarlyCrashes(count: Int)
+    fun setAutoHealedBurst(healed: Boolean)
+    fun setLastBootBinaryKey(key: String)
+}
+
+/**
  * 冷启动引导印记与崩溃看门狗状态存储抽象（便于 JVM 单测使用内存假实现）。
  */
 interface ColdStartBootstrapStore {
@@ -37,11 +49,15 @@ interface ColdStartBootstrapStore {
 
     fun lastExitTimestampMs(): Long
     fun setLastExitTimestampMs(timestampMs: Long)
+
+    fun lastBootBinaryKey(): String?
+
+    fun editBatch(block: ColdStartBootstrapBatchEditor.() -> Unit)
 }
 
 /**
  * Tier-1 `SharedPreferences("mio_bootstrap_stamp", MODE_PRIVATE)` 持久化实现。
- * 崩溃看门狗状态采用同步 `commit()` 落盘，避免进程在启动早期异常退出时丢状态。
+ * 崩溃看门狗状态采用单次批量同步 `commit()` 落盘，避免进程在启动早期异常退出时丢状态。
  */
 class SharedPreferencesBootstrapStore(context: Context) : ColdStartBootstrapStore {
 
@@ -73,14 +89,7 @@ class SharedPreferencesBootstrapStore(context: Context) : ColdStartBootstrapStor
     }
 
     override fun clearStamp() {
-        editSync {
-            remove(KEY_HAS_STAMP)
-            remove(KEY_SCHEMA_VERSION)
-            remove(KEY_VERSION_CODE)
-            remove(KEY_LAST_UPDATE_TIME)
-            remove(KEY_ASSET_FINGERPRINT)
-            remove(KEY_BUILD_FINGERPRINT)
-        }
+        editSync { removeStampFields() }
     }
 
     override fun isBootInProgress(): Boolean = prefs.getBoolean(KEY_BOOT_IN_PROGRESS, false)
@@ -115,6 +124,44 @@ class SharedPreferencesBootstrapStore(context: Context) : ColdStartBootstrapStor
         editSync { putLong(KEY_LAST_EXIT_TIMESTAMP_MS, timestampMs) }
     }
 
+    override fun lastBootBinaryKey(): String? = prefs.getString(KEY_LAST_BOOT_BINARY_KEY, null)
+
+    override fun editBatch(block: ColdStartBootstrapBatchEditor.() -> Unit) {
+        editSync {
+            val batch = object : ColdStartBootstrapBatchEditor {
+                override fun clearStamp() {
+                    removeStampFields()
+                }
+
+                override fun setBootInProgress(inProgress: Boolean) {
+                    putBoolean(KEY_BOOT_IN_PROGRESS, inProgress)
+                }
+
+                override fun setConsecutiveEarlyCrashes(count: Int) {
+                    putInt(KEY_CONSECUTIVE_EARLY_CRASHES, count.coerceAtLeast(0))
+                }
+
+                override fun setAutoHealedBurst(healed: Boolean) {
+                    putBoolean(KEY_AUTO_HEALED_BURST, healed)
+                }
+
+                override fun setLastBootBinaryKey(key: String) {
+                    putString(KEY_LAST_BOOT_BINARY_KEY, key)
+                }
+            }
+            batch.block()
+        }
+    }
+
+    private fun SharedPreferences.Editor.removeStampFields() {
+        remove(KEY_HAS_STAMP)
+        remove(KEY_SCHEMA_VERSION)
+        remove(KEY_VERSION_CODE)
+        remove(KEY_LAST_UPDATE_TIME)
+        remove(KEY_ASSET_FINGERPRINT)
+        remove(KEY_BUILD_FINGERPRINT)
+    }
+
     // 崩溃看门狗状态必须在返回前同步落盘，避免启动期原生/未捕获崩溃导致异步 apply 丢失
     @SuppressLint("ApplySharedPref")
     private fun editSync(block: SharedPreferences.Editor.() -> Unit) {
@@ -131,5 +178,6 @@ class SharedPreferencesBootstrapStore(context: Context) : ColdStartBootstrapStor
         const val KEY_CONSECUTIVE_EARLY_CRASHES = "consecutive_early_crashes"
         const val KEY_AUTO_HEALED_BURST = "auto_healed_burst"
         const val KEY_LAST_EXIT_TIMESTAMP_MS = "last_exit_timestamp_ms"
+        const val KEY_LAST_BOOT_BINARY_KEY = "last_boot_binary_key"
     }
 }

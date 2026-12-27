@@ -1,9 +1,17 @@
+import fs from "node:fs";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 import { mioBrandSpritePlugin } from "./scripts/brandSpritePlugin.mjs";
 
+const DESKTOP_PKG_VERSION: string =
+  (JSON.parse(fs.readFileSync(path.resolve(__dirname, "./package.json"), "utf8")) as { version?: string })
+    .version ?? "0.1.0";
+
 export default defineConfig({
+  define: {
+    __MIO_APP_VERSION__: JSON.stringify(DESKTOP_PKG_VERSION),
+  },
   plugins: [react(), mioBrandSpritePlugin()],
   resolve: {
     alias: {

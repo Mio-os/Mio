@@ -196,15 +196,21 @@ fn bootstrap_mark_healthy(
     manager.mark_healthy()
 }
 
-/// 切换是否允许启动时并行预拉起本机 Rust Sidecar（仅允许主窗口调用）。
+/// 切换是否允许启动时并行预拉起本机 Rust Sidecar（仅允许主窗口调用）；
+/// 关闭时顺带回收尚未被前端认领的启动期预拉起进程，避免远端节点用户残留后台内核。
 #[tauri::command]
 fn bootstrap_set_auto_sidecar(
     window: tauri::Window,
     manager: State<'_, BootstrapManager>,
+    sidecar_mgr: State<'_, SidecarManager>,
     enabled: bool,
 ) -> Result<(), String> {
     require_main_window_label(window.label())?;
-    manager.set_auto_start_local_sidecar(enabled)
+    let res = manager.set_auto_start_local_sidecar(enabled);
+    if !enabled {
+        let _ = sidecar_mgr.stop_if_unclaimed();
+    }
+    res
 }
 
 /// 启动或复用本机 Rust 内核 Sidecar（`mio-server-rs --port 0 --ready-json`），仅允许主窗口调用，在后台阻塞线程池执行以免卡死 IPC 线程。
@@ -438,7 +444,7 @@ pub fn run() {
                     if app_cloned.state::<AppExitFlag>().0.load(Ordering::SeqCst) {
                         return;
                     }
-                    let _ = app_cloned.state::<SidecarManager>().start(&app_cloned);
+                    let _ = app_cloned.state::<SidecarManager>().pre_spawn(&app_cloned);
                 });
                 append_diag_line(
                     "mio-startup.log",

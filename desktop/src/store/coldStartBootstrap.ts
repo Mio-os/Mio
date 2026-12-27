@@ -110,10 +110,10 @@ export async function runColdStartBootstrap(
     return { ran: false, reason: "pet_overlay", timedOut: false };
   }
 
-  // 必须在任何 await（含原生 IPC）之前同步完成本地印记读取与 schema 变更 SWR 清理，
-  // 防止紧随其后的 `usePageCacheStore.getState().switchNode()` 先读入旧版快照。
+  // 必须在任何 await（含原生 IPC）之前同步完成本地印记读取与 schema 变更/损坏时的 SWR 清理，
+  // 防止紧随其后的 `usePageCacheStore.getState().switchNode()` 先读入旧版或不可信快照。
   const { stamp: stored, corrupt } = readLocalBootstrapStamp();
-  if (stored && stored.schemaVersion !== BOOTSTRAP_SCHEMA_VERSION) {
+  if (corrupt || (stored && stored.schemaVersion !== BOOTSTRAP_SCHEMA_VERSION)) {
     purgeAllSwrSnapshots();
   }
 
@@ -158,6 +158,11 @@ export async function runColdStartBootstrap(
     : DEFAULT_WARMUP_TIMEOUT_MS;
   const warmupFn = options?.runWarmup ?? runGpuCompositorWarmup;
   const timedOut = await runWarmupWithHardCap(warmupFn, timeoutMs);
+
+  // 若预热因窗口最小化/遮挡暂停 rAF 或主线程卡顿而超时中止，绝不永久盖章完成，留待下次可见启动重试。
+  if (timedOut) {
+    return { ran: true, reason: coldReason, timedOut: true };
+  }
 
   const nextStamp: LocalBootstrapStamp = {
     schemaVersion: BOOTSTRAP_SCHEMA_VERSION,

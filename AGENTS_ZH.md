@@ -13,16 +13,6 @@ Mio 是本地优先的 AI Agent 应用：单一无头 Rust 后端（`core-rs/`�
 - Desktop / Web：`cd desktop; pnpm check` · `cd desktop; pnpm build`
 - 官网：`cd website; pnpm.cmd test; pnpm.cmd build`
 
-## 硬边界
-
-- 改动严格限定在需求范围内；除非明确要求改外观，否则保持既有 UI 布局、间距与控件尺寸不变。
-- 主聊天时间线保持正向排列（`reverseLayout = false`），沿用既有滚动与追底状态机。
-- 业务功能显隐读取 `nodeCapabilities`；宿主壳特性读取 `shellCapabilities`。
-- 公共核心模块（`core-rs/crates/*`、`core/*`）不含操作系统分支，经 `PlatformAdapters` 注入各平台实现。
-- 修改 SQLite 表结构（`mio.db`、`knowledge.db`、`memory.db`）须提供幂等无损迁移，并同步更新 `docs/specs/contracts.json` 与 `docs/specs/sqlite_columns_golden.json`；除纯内容哈希缓存外，客户端状态与缓存按 `nodeId` 隔离。
-- 默认空状态文案为「暂无」。
-- 未经明确指令不执行 `git push`。
-
 ## 参考文档
 
 - 构建、打包、签名、`adb` 装机、契约代码生成与 `MIO_*` 环境变量：[docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)

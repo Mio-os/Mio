@@ -471,6 +471,7 @@ export const useNodeStore = create<NodeState>((set, get) => {
         });
         notifyNodeScopeReset(get().activeNodeId, { hydratePageCache: false });
       }
+      void syncAutoStartLocalSidecar(false);
       await stopLocalSidecar();
       if (guard) {
         guard.apply(() => set({ sidecarInfo: null }));

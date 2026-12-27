@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BRAND_SPRITE_FINGERPRINT, runGpuCompositorWarmup } from "@/designsystem";
+import { BRAND_SPRITE_FINGERPRINT, runGpuCompositorWarmup, Z_LAYER } from "@/designsystem";
 import {
   BOOTSTRAP_SCHEMA_VERSION,
   runColdStartBootstrap,
@@ -103,8 +103,22 @@ describe("coldStartBootstrap & real GPU warmup", () => {
     expect(updated.schemaVersion).toBe(BOOTSTRAP_SCHEMA_VERSION);
   });
 
-  it("hard-timeout caps stalled warmup at 600ms without hanging", async () => {
+  it("hard-timeout caps stalled warmup at 600ms without hanging and does NOT certify incomplete warmup", async () => {
     vi.useFakeTimers();
+    enableTauriRuntime();
+    tauriInvokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "bootstrap_get_context") {
+        return {
+          appVersion: "0.1.0",
+          buildHash: "hash-timeout",
+          nativeColdReason: "first_install",
+          portableMode: true,
+          prunedOnBoot: false,
+          autoStartLocalSidecar: true,
+        };
+      }
+      return undefined;
+    });
     const stalledWarmup = vi.fn(() => new Promise<void>(() => {}));
 
     const promise = runColdStartBootstrap({ runWarmup: stalledWarmup });
@@ -114,7 +128,22 @@ describe("coldStartBootstrap & real GPU warmup", () => {
     expect(stalledWarmup).toHaveBeenCalledTimes(1);
     expect(result.ran).toBe(true);
     expect(result.timedOut).toBe(true);
+    expect(safeStorageGet(STORAGE_BOOTSTRAP_STAMP_KEY)).toBeNull();
+    expect(tauriInvokeMock).not.toHaveBeenCalledWith("bootstrap_mark_complete", expect.anything());
+
+    // Subsequent visible launch retries warmup, succeeds, and persists stamp
+    vi.useRealTimers();
+    const okWarmup = vi.fn(async () => ({ timedOut: false }));
+    const retry = await runColdStartBootstrap({ runWarmup: okWarmup });
+    expect(retry.ran).toBe(true);
+    expect(retry.timedOut).toBe(false);
+    expect(okWarmup).toHaveBeenCalledTimes(1);
     expect(safeStorageGet(STORAGE_BOOTSTRAP_STAMP_KEY)).not.toBeNull();
+    expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_mark_complete", {
+      assetFingerprint: BRAND_SPRITE_FINGERPRINT,
+      runtimeFingerprint: navigator.userAgent,
+      schemaVersion: BOOTSTRAP_SCHEMA_VERSION,
+    });
   });
 
   it("skips completely for pet_overlay window and falls back safely in Browser Web mode (no Tauri IPC)", async () => {
@@ -162,9 +191,8 @@ describe("coldStartBootstrap & real GPU warmup", () => {
     expect(host!.style.width).toBe("280px");
     expect(host!.style.height).toBe("220px");
     expect(host!.style.opacity).toBe("0.005");
-    expect(host!.style.zIndex).not.toBe("-1");
-    expect(host!.style.cssText.toLowerCase()).not.toContain("z-index:-1");
-    expect(host!.style.cssText.toLowerCase()).not.toContain("z-index: -1");
+    expect(Number(host!.style.zIndex)).toBeGreaterThan(Z_LAYER.toast);
+    expect(host!.style.background || host!.style.backgroundColor).toContain("var(--mio-bg)");
     expect(host!.style.cssText.toLowerCase()).not.toContain("contain:strict");
     expect(host!.style.cssText.toLowerCase()).not.toContain("contain: strict");
 
@@ -319,5 +347,100 @@ describe("coldStartBootstrap & real GPU warmup", () => {
     expect(res.ran).toBe(true);
     expect(runWarmup).toHaveBeenCalledTimes(1);
     usePageCacheStore.getState().switchNode("");
+  });
+
+  it("synchronously prunes stale SWR snapshots when local bootstrap stamp JSON is corrupt", async () => {
+    enableTauriRuntime();
+    let resolveContext!: (val: unknown) => void;
+    tauriInvokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "bootstrap_get_context") {
+        return new Promise((resolve) => {
+          resolveContext = resolve;
+        });
+      }
+      return Promise.resolve(undefined);
+    });
+
+    const nodesPayload = JSON.stringify([{ id: "n1", name: "N1", baseUrl: "http://127.0.0.1:8765", token: "t" }]);
+    safeStorageSet("mio.desktop.swr.usage.v1:n1", JSON.stringify({ totalTokens: 777 }));
+    safeStorageSet("mio.desktop.nodes.v1", nodesPayload);
+    safeStorageSet(STORAGE_BOOTSTRAP_STAMP_KEY, "{not-valid-json");
+
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+    const bootPromise = runColdStartBootstrap({ runWarmup });
+
+    // Must be purged synchronously before native IPC settles
+    expect(safeStorageGet("mio.desktop.swr.usage.v1:n1")).toBeNull();
+    expect(safeStorageGet("mio.desktop.nodes.v1")).toBe(nodesPayload);
+
+    await vi.waitFor(() => expect(typeof resolveContext).toBe("function"));
+    resolveContext({
+      appVersion: "0.1.0",
+      buildHash: "hash-corrupt",
+      nativeColdReason: null,
+      portableMode: true,
+      prunedOnBoot: false,
+      autoStartLocalSidecar: true,
+    });
+    const res = await bootPromise;
+    expect(res.ran).toBe(true);
+    expect(res.reason).toBe("corrupt_stamp");
+  });
+
+  it("defines __MIO_APP_VERSION__ in Vitest and triggers cold bootstrap on version, asset, runtime, and nativeColdReason drift", async () => {
+    expect(typeof __MIO_APP_VERSION__).toBe("string");
+    expect(__MIO_APP_VERSION__.trim().length).toBeGreaterThan(0);
+
+    const runWarmup = vi.fn(async () => ({ timedOut: false }));
+    const seedStamp = (overrides: Record<string, unknown>) => {
+      safeStorageSet(
+        STORAGE_BOOTSTRAP_STAMP_KEY,
+        JSON.stringify({
+          schemaVersion: BOOTSTRAP_SCHEMA_VERSION,
+          appVersion: __MIO_APP_VERSION__,
+          assetFingerprint: BRAND_SPRITE_FINGERPRINT,
+          runtimeFingerprint: navigator.userAgent,
+          completedAtMs: Date.now(),
+          ...overrides,
+        }),
+      );
+    };
+
+    seedStamp({ appVersion: "0.0.1-old" });
+    expect((await runColdStartBootstrap({ runWarmup })).reason).toBe("version_changed");
+
+    seedStamp({ assetFingerprint: "0000000000000000" });
+    expect((await runColdStartBootstrap({ runWarmup })).reason).toBe("asset_changed");
+
+    seedStamp({ runtimeFingerprint: "OldWebView/1.0" });
+    expect((await runColdStartBootstrap({ runWarmup })).reason).toBe("runtime_changed");
+
+    // Native cold reason overrides an otherwise matching warm local stamp
+    enableTauriRuntime();
+    tauriInvokeMock.mockImplementation(async (cmd: string) => {
+      if (cmd === "bootstrap_get_context") {
+        return {
+          appVersion: __MIO_APP_VERSION__,
+          buildHash: "build-override",
+          nativeColdReason: "missing_tier2_cache",
+          portableMode: true,
+          prunedOnBoot: false,
+          autoStartLocalSidecar: true,
+        };
+      }
+      return undefined;
+    });
+    seedStamp({ appVersion: `${__MIO_APP_VERSION__}+build-override` });
+    expect((await runColdStartBootstrap({ runWarmup })).reason).toBe("missing_tier2_cache");
+  });
+
+  it("stopLocalSidecar disables future native auto-sidecar pre-spawn", async () => {
+    enableTauriRuntime();
+    tauriInvokeMock.mockResolvedValue(undefined);
+
+    await useNodeStore.getState().stopLocalSidecar();
+
+    expect(tauriInvokeMock).toHaveBeenCalledWith("sidecar_stop");
+    expect(tauriInvokeMock).toHaveBeenCalledWith("bootstrap_set_auto_sidecar", { enabled: false });
   });
 });

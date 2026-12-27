@@ -193,6 +193,18 @@ class BrandIconCodegenCheckModeTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, msg=res.stderr)
 
+    def test_duplicate_normalized_slug_collision_raises_instead_of_silent_overwrite(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            model_dir = root / gbi.ICONS_REL / "model"
+            model_dir.mkdir(parents=True, exist_ok=True)
+            (model_dir / "foo.svg").write_text('<svg><path fill="#000"/></svg>', encoding="utf-8")
+            (model_dir / "foo-color.svg").write_text('<svg><path fill="#ff0000"/></svg>', encoding="utf-8")
+            with self.assertRaises(ValueError) as ctx:
+                gbi.scan_brand_icons(root)
+            self.assertIn("foo.svg", str(ctx.exception))
+            self.assertIn("foo-color.svg", str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

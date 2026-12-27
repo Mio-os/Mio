@@ -53,19 +53,35 @@ class ColdStartBootstrapCoordinator(
         cacheDir: File,
         currentEnv: BootstrapEnvFingerprint,
         confirmedEarlyCrash: Boolean,
+        asyncDelete: ((File) -> Unit)? = null,
         clearCrashMarker: () -> Unit,
     ): ColdBootstrapDecision {
-        if (confirmedEarlyCrash) {
-            store.setConsecutiveEarlyCrashes(store.consecutiveEarlyCrashes() + 1)
-        }
-        val crashCount = store.consecutiveEarlyCrashes()
+        val currentBinaryKey = binaryKeyOf(currentEnv)
+        val previousBinaryKey = store.lastBootBinaryKey()
+        val priorCrashCount = store.consecutiveEarlyCrashes()
+        val binaryUpgraded = previousBinaryKey != null && previousBinaryKey != currentBinaryKey
 
-        if (crashCount == CRASH_LOOP_SELF_HEAL_THRESHOLD && !store.isAutoHealedBurst()) {
-            pruneTier2Caches(cacheDir)
-            store.clearStamp()
-            store.setAutoHealedBurst(true)
+        // 安装了新版本/热修复 APK 时，立即从旧版本的崩溃环状态脱困，清零计数并清理旧版崩溃兜底标记
+        val crashCount = when {
+            binaryUpgraded -> 0
+            confirmedEarlyCrash -> priorCrashCount + 1
+            else -> priorCrashCount
+        }
+        val autoHealedBurst = if (binaryUpgraded) false else store.isAutoHealedBurst()
+        if (binaryUpgraded && priorCrashCount > 0) {
             clearCrashMarker()
-            store.setBootInProgress(true)
+        }
+
+        if (crashCount == CRASH_LOOP_SELF_HEAL_THRESHOLD && !autoHealedBurst) {
+            pruneTier2Caches(cacheDir, asyncDelete)
+            clearCrashMarker()
+            store.editBatch {
+                clearStamp()
+                setConsecutiveEarlyCrashes(crashCount)
+                setAutoHealedBurst(true)
+                setBootInProgress(true)
+                setLastBootBinaryKey(currentBinaryKey)
+            }
             return ColdBootstrapDecision(
                 needsColdBootstrap = true,
                 reason = REASON_CRASH_LOOP_PRUNED,
@@ -75,7 +91,12 @@ class ColdStartBootstrapCoordinator(
         }
 
         if (crashCount >= CRASH_LOOP_FALLBACK_THRESHOLD) {
-            store.setBootInProgress(true)
+            store.editBatch {
+                setConsecutiveEarlyCrashes(crashCount)
+                setAutoHealedBurst(autoHealedBurst)
+                setBootInProgress(true)
+                setLastBootBinaryKey(currentBinaryKey)
+            }
             return ColdBootstrapDecision(
                 needsColdBootstrap = false,
                 reason = null,
@@ -84,8 +105,17 @@ class ColdStartBootstrapCoordinator(
             )
         }
 
-        store.setBootInProgress(true)
         val reason = detectColdBootstrapReason(cacheDir, currentEnv)
+        store.editBatch {
+            if (binaryUpgraded || confirmedEarlyCrash) {
+                setConsecutiveEarlyCrashes(crashCount)
+            }
+            if (binaryUpgraded) {
+                setAutoHealedBurst(false)
+            }
+            setBootInProgress(true)
+            setLastBootBinaryKey(currentBinaryKey)
+        }
         return ColdBootstrapDecision(
             needsColdBootstrap = reason != null,
             reason = reason,
@@ -110,10 +140,26 @@ class ColdStartBootstrapCoordinator(
     }
 
     fun markStableSession() {
-        store.setBootInProgress(false)
-        store.setConsecutiveEarlyCrashes(0)
-        store.setAutoHealedBurst(false)
+        store.editBatch {
+            setBootInProgress(false)
+            setConsecutiveEarlyCrashes(0)
+            setAutoHealedBurst(false)
+        }
     }
+
+    /**
+     * 进程级稳定窗口收尾：仅当未停留在 `CrashFallbackScreen`（无崩溃兜底标记）时清零启动中状态与早崩计数，
+     * 确保无界面后台唤醒（`MioDaemonService` / `AutomationWakeupReceiver`）与短时打开后退后台的进程
+     * 不会永远卡在 `boot_in_progress = true` 导致数小时后的晚发崩溃被误判为冷启动崩溃环。
+     */
+    fun markStableSessionIfHealthy(hasCrashMarker: Boolean): Boolean {
+        if (hasCrashMarker) return false
+        markStableSession()
+        return true
+    }
+
+    private fun binaryKeyOf(env: BootstrapEnvFingerprint): String =
+        "${env.schemaVersion}:${env.versionCode}:${env.lastUpdateTime}"
 
     private fun detectColdBootstrapReason(
         cacheDir: File,
@@ -131,9 +177,19 @@ class ColdStartBootstrapCoordinator(
         }
     }
 
-    private fun pruneTier2Caches(cacheDir: File) {
+    private fun pruneTier2Caches(cacheDir: File, asyncDelete: ((File) -> Unit)?) {
         val imageCacheDir = File(cacheDir, IMAGE_CACHE_DIR_NAME)
-        deleteTier2Entry(imageCacheDir, "image_cache")
+        if (asyncDelete != null && imageCacheDir.exists()) {
+            val stagingDir = File(cacheDir, "$IMAGE_CACHE_PRUNE_PREFIX${System.nanoTime()}")
+            val movedAside = runCatching { imageCacheDir.renameTo(stagingDir) }.getOrDefault(false)
+            if (movedAside) {
+                asyncDelete(stagingDir)
+            } else {
+                deleteTier2Entry(imageCacheDir, "image_cache")
+            }
+        } else {
+            deleteTier2Entry(imageCacheDir, "image_cache")
+        }
 
         val aspectEntries = runCatching {
             cacheDir.listFiles { entry ->
@@ -167,6 +223,7 @@ class ColdStartBootstrapCoordinator(
         private const val MAX_EXIT_REASONS_QUERY = 10
         private const val REASON_CRASH_LOOP_PRUNED = "crash_loop_pruned"
         private const val IMAGE_CACHE_DIR_NAME = "image_cache"
+        private const val IMAGE_CACHE_PRUNE_PREFIX = "image_cache.pruning."
         private val IMAGE_ASPECT_PREFIXES = listOf("markdown_image_aspects", "image_aspect")
 
         const val BOOTSTRAP_SCHEMA_VERSION = com.mine.mio.infra.BOOTSTRAP_SCHEMA_VERSION
@@ -175,6 +232,27 @@ class ColdStartBootstrapCoordinator(
         const val COLD_SPLASH_MAX_MS = com.mine.mio.infra.COLD_SPLASH_MAX_MS
         const val STABILITY_WINDOW_MS = com.mine.mio.infra.STABILITY_WINDOW_MS
         const val BOOTSTRAP_PREFS_NAME = com.mine.mio.infra.BOOTSTRAP_PREFS_NAME
+
+        fun deleteOrphanPrunedTarget(target: File) {
+            runCatching {
+                if (!deleteTreeNoFollow(target)) {
+                    MineLog.w(TAG, "后台清理待删 Tier-2 目录未完全成功：${target.name}")
+                }
+            }.onFailure { error ->
+                MineLog.w(TAG, "后台清理待删 Tier-2 目录异常：${target.name}", error)
+            }
+        }
+
+        fun cleanupOrphanPrunedCaches(cacheDir: File) {
+            val orphans = runCatching {
+                cacheDir.listFiles { entry -> entry.name.startsWith(IMAGE_CACHE_PRUNE_PREFIX) }.orEmpty()
+            }.onFailure { error ->
+                MineLog.w(TAG, "枚举残留待删 Tier-2 缓存目录失败", error)
+            }.getOrDefault(emptyArray())
+            for (orphan in orphans) {
+                deleteOrphanPrunedTarget(orphan)
+            }
+        }
 
         fun detectConfirmedEarlyCrash(
             app: Application,
@@ -207,6 +285,12 @@ class ColdStartBootstrapCoordinator(
             )
         }
 
+        /**
+         * 评估上一次退出是否为已确认的早期崩溃：
+         * - API 30+ 仅过滤主进程 `ApplicationExitInfo`（排除 `:assist` 子进程与用户主动划掉 `REASON_USER_REQUESTED`）；
+         * - API 26~29 无 `ApplicationExitInfo`，回落到 `uncaughtCrash || bootWasInProgress`（兼顾原生崩溃自愈，
+         *   存在连续两次 10 秒内强杀可能触发重建 Tier-2 缓存的已知权衡，绝不触碰 Tier-1 用户数据）。
+         */
         internal fun evaluateConfirmedEarlyCrash(
             store: ColdStartBootstrapStore,
             mainProcessName: String,

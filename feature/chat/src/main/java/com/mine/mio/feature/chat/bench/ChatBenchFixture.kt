@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.bench
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +52,8 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.delay
 
 const val CHAT_BENCH_EXTRA_MODE = "mio_bench_mode"
@@ -293,7 +296,8 @@ private fun ChatBenchPopoverContent() {
         models.firstOrNull { it.id == currentModelId } ?: models.first()
     }
     val morphState = rememberAppPopoverState()
-    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer)
+    val hazeState = rememberHazeState()
+    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
 
     MorphOverlayHost(
         modifier = Modifier
@@ -301,6 +305,12 @@ private fun ChatBenchPopoverContent() {
             .semantics { testTagsAsResourceId = true },
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(hazeState)
+                    .background(MaterialTheme.colorScheme.background),
+            )
             Row(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -314,12 +324,14 @@ private fun ChatBenchPopoverContent() {
                     models = models,
                     currentModelId = currentModelId,
                     onSelect = { currentModelId = it },
+                    hazeState = hazeState,
                     modifier = Modifier.testTag(CHAT_BENCH_MODEL_CHIP_TAG),
                 )
                 MorphPopup(
                     state = morphState,
                     cornerRadius = BenchPopoverCorner,
                     surfaceStyle = surfaceStyle,
+                    hazeState = hazeState,
                     anchor = {
                         Surface(
                             onClick = morphState::toggle,
