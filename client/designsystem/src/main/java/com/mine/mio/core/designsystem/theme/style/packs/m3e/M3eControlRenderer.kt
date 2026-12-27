@@ -4,8 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button as M3Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -31,9 +33,13 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -153,7 +159,10 @@ object M3eControlRenderer : MioControlRenderer {
             shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
             colors = m3eSegmentColors(),
         ) {
-            leadingIcon?.invoke()
+            if (leadingIcon != null) {
+                leadingIcon()
+                Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+            }
             label()
         }
     }
@@ -227,7 +236,14 @@ object M3eControlRenderer : MioControlRenderer {
         if (size >= ExpressiveLoadingThreshold) {
             M3LoadingIndicator(modifier = modifier.size(size), color = resolvedColor)
         } else {
-            CircularWavyProgressIndicator(modifier = modifier.size(size), color = resolvedColor)
+            val strokePx = with(LocalDensity.current) { strokeWidth.toPx() }
+            val wavyStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
+            CircularWavyProgressIndicator(
+                modifier = modifier.size(size),
+                color = resolvedColor,
+                stroke = wavyStroke,
+                trackStroke = wavyStroke,
+            )
         }
     }
 

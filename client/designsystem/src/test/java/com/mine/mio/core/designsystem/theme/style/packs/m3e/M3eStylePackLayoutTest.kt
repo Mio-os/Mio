@@ -5,9 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -21,12 +24,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
@@ -172,6 +178,13 @@ class M3eStylePackLayoutTest {
                                 chipClicks++
                             },
                             label = { Text("ExpressiveChip") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp).testTag("m3e_chip_icon"),
+                                )
+                            },
                             modifier = Modifier.testTag("m3e_chip"),
                         )
                         MioSlider(
@@ -235,6 +248,15 @@ class M3eStylePackLayoutTest {
         compose.onNodeWithTag("m3e_button").performClick()
         compose.onNodeWithTag("m3e_tonal_button").performClick()
         compose.onNodeWithTag("m3e_outlined_button").performClick()
+        compose.onNodeWithTag("m3e_chip_icon", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("ExpressiveChip", useUnmergedTree = true).assertIsDisplayed()
+        val chipIconBounds = compose.onNodeWithTag("m3e_chip_icon", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val chipLabelBounds = compose.onNodeWithText("ExpressiveChip", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val iconGap = chipLabelBounds.left - chipIconBounds.right
+        assertTrue(
+            "Expected chip icon gap >= ${ToggleButtonDefaults.IconSpacing - 0.5.dp}, got $iconGap",
+            iconGap >= ToggleButtonDefaults.IconSpacing - 0.5.dp,
+        )
         compose.onNodeWithTag("m3e_chip").performClick()
         compose.onNodeWithText("Beta").performClick()
         compose.onNodeWithText("Two").performClick()
