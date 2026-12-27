@@ -25,6 +25,7 @@ export type SlotTranslucency = "full" | "opaque";
 export type GroupCardVariant = "split" | "single_etched" | "single_hairline_inset";
 export type CornerCurve = "circular" | "squircle";
 export type CanvasThemeMode = "standard" | "monolith_base" | "liquid_glass_oled";
+export type ChromeBlurTarget = "none" | "background_only" | "live_content";
 
 export interface SlotTopology {
   /** 空间投影层级（决定是否抬离画布及阴影档位，由骨相声明、合成器映射） */
@@ -122,6 +123,7 @@ export interface StyleKitDefinition {
   groupCardVariant: GroupCardVariant;
   cornerCurve: CornerCurve;
   canvasThemeMode: CanvasThemeMode;
+  chromeBlurTarget: ChromeBlurTarget;
   density: number;
   chrome: StyleKitChrome;
   typography: StyleKitTypography;
@@ -149,6 +151,7 @@ export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
     groupCardVariant: "split",
     cornerCurve: "circular",
     canvasThemeMode: "standard",
+    chromeBlurTarget: "background_only",
     density: 1,
     chrome: {
       topBarHeightPx: TOP_BAR_HEIGHT_PX,
@@ -240,6 +243,7 @@ export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
     groupCardVariant: "single_etched",
     cornerCurve: "circular",
     canvasThemeMode: "monolith_base",
+    chromeBlurTarget: "none",
     density: 1.08,
     chrome: {
       topBarHeightPx: TOP_BAR_HEIGHT_PX,
@@ -325,12 +329,13 @@ export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
   },
   mio_liquid_glass: {
     id: "mio_liquid_glass",
-    label: "iOS 液态玻璃",
+    label: "液态玻璃",
     description: "无色光学水晶悬浮岛、超椭圆连续圆角、0.5px 缩进发丝线与高对比内容层",
     shellVariant: "floating_islands",
     groupCardVariant: "single_hairline_inset",
     cornerCurve: "squircle",
     canvasThemeMode: "liquid_glass_oled",
+    chromeBlurTarget: "live_content",
     density: 0.96,
     chrome: {
       topBarHeightPx: 52,
@@ -389,7 +394,7 @@ export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
       popoverIdealMaxH: 420,
     },
     borders: {
-      hairline: 1,
+      hairline: 0.5,
       strong: 2,
     },
     motion: {
@@ -555,4 +560,5 @@ export function applyStyleKitToDocument(kit: StyleKitDefinition) {
   root.dataset.groupCard = kit.groupCardVariant;
   root.dataset.cornerCurve = kit.cornerCurve;
   root.dataset.canvasTheme = kit.canvasThemeMode;
+  root.dataset.chromeBlur = kit.chromeBlurTarget;
 }

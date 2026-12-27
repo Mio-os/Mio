@@ -28,6 +28,7 @@ export {
   type GroupCardVariant,
   type CornerCurve,
   type CanvasThemeMode,
+  type ChromeBlurTarget,
   type SlotTopology,
   type StyleKitChrome,
   type StyleKitTypography,

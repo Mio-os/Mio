@@ -5,7 +5,7 @@ import type { SurfaceCanvasMode, SurfaceMaterialSlotSpec, SurfaceSlot } from "./
  * 双新风格共用纯光学算子与阴影映射（零 DOM 副作用，100% 单元测试覆盖）：
  * - Monolith（纯新拟态）：由当前主题色板派生唯一哑光母板底色（亮色锁 L∈[0.88,0.925] 禁纯白，
  *   暗色锁 L∈[0.155,0.22] 禁纯黑）、同色相高光/暗部双影、135° 斜面微高光描边与 2px 物理蚀刻双线。
- * - LiquidGlass（iOS 液态玻璃）：无色光学水晶悬浮控制层 + 高对比清爽内容层（深色真 OLED #000000 画布）。
+ * - LiquidGlass（液态玻璃）：无色光学水晶悬浮控制层 + 高对比清爽内容层（深色真 OLED #000000 画布）。
  */
 
 export interface Rgb {
@@ -165,7 +165,7 @@ export function deriveMonolithPalette(
 }
 
 /**
- * iOS 液态玻璃色学派生器：
+ * 液态玻璃色学派生器：
  * 控制层始终无色高透水晶（零彩虹彩雾）；内容层保持 Apple HIG 极高可读性（暗色 OLED #000000 衬托炭灰卡）。
  */
 export function deriveLiquidGlassPalette(
@@ -307,7 +307,7 @@ export function buildMonolithSlotSpecs(
   };
 }
 
-/** 编译 iOS 液态玻璃（LiquidGlass）9 槽纯光学配方：悬浮控制层高透水晶模糊，内容层清爽高对比实底。 */
+/** 编译液态玻璃（LiquidGlass）9 槽纯光学配方：悬浮控制层高透水晶模糊，内容层清爽高对比实底。 */
 export function buildLiquidGlassSlotSpecs(
   opacity: number,
   blurPx: number,

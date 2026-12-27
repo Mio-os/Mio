@@ -254,6 +254,7 @@ export function SettingsPage({ onConnect, viewportWidth, visible = true }: Setti
       <PageStageShell
         scrollRef={detailScrollRef}
         scrollMarginTopClassName="mt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))]"
+        bleedUnderTopChrome={false}
         topFade={false}
         scrollClassName="pb-10 pl-4 pr-mio-compact pt-0 sm:pl-6 sm:pr-mio-lg"
         contentClassName="gap-4"

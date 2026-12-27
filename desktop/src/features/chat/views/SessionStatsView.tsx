@@ -1,9 +1,10 @@
 import { memo, useEffect, useMemo } from "react";
 import { effectiveContextWindowTokens } from "@/api/capabilities";
 import type { ChatMessage, ModelInfo } from "@/api/types";
-import { EmptyState, EntityCard } from "@/designsystem";
+import { EmptyState, EntityCard, resolveStyleKit } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
+import { useThemeStore } from "@/store/themeStore";
 
 interface ToolStatRow {
   name: string;
@@ -36,6 +37,8 @@ export const SessionStatsView = memo(function SessionStatsView({
   visible = true,
 }: SessionStatsViewProps) {
   const client = useNodeStore((s) => s.client);
+  const styleKitId = useThemeStore((s) => s.styleKitId);
+  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId]?.records : undefined));
   const ensureSessionInsights = usePageCacheStore((s) => s.ensureSessionInsights);
@@ -162,7 +165,13 @@ export const SessionStatsView = memo(function SessionStatsView({
     contextLimit > 0 ? Math.min(100, (summary.latestPromptTokens / contextLimit) * 100) : 0;
 
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset)] min-h-0 flex-1 pl-6 pr-mio-xl pb-8 pt-4">
+    <div
+      className={`mio-scroll-reserved min-h-0 flex-1 pb-8 pl-6 pr-mio-xl ${
+        isLiveContentChrome
+          ? "pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-lg))]"
+          : "mio-scroll-top-fade mt-[var(--mio-top-bar-inset)] pt-4"
+      }`}
+    >
       <div className="mx-auto flex w-full max-w-[1060px] flex-col gap-4">
         <div className="mio-ink-heading text-mio-md font-semibold">会话统计</div>
 

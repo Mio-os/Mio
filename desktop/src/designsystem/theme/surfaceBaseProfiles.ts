@@ -142,6 +142,7 @@ function buildGlassPack(r: SurfacePackRecipe, isDark: boolean): SurfaceMaterialP
     label: r.name,
     canvasMode: "ambient",
     suspendsWallpaper: false,
+    fallbackGrainOpacity: 0.028,
     frameBorder: stroke,
     slots: {
       panel: {

@@ -1,4 +1,4 @@
-/* StyleKit #3：iOS 液态玻璃（`mio_liquid_glass` · Apple HIG 无色光学水晶）
+/* StyleKit #3：液态玻璃（`mio_liquid_glass` · Apple HIG 无色光学水晶）
  * 架构铁律：
  * - 纯声明式 CPU 引脚表：几何槽位 G1~G7（与 `STYLE_KITS.mio_liquid_glass` 1:1 对齐）+ 标准化控件引脚 `--mio-*`，
  *   零 `.mio-btn-*` / `.mio-tactile-switch` / `.mio-segmented-*` 具体组件选择器侵入；
@@ -66,7 +66,7 @@
   --mio-popover-ideal-max-h: 420px;
 
   /* G7. 描边与分割线粗细 */
-  --mio-border-hairline: 1px;
+  --mio-border-hairline: 0.5px;
   --mio-border-strong: 2px;
 
   /* 交互缓动与动效刻度 */

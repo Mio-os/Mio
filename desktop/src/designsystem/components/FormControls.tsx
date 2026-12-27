@@ -126,7 +126,7 @@ export function SettingRow({
 }: SettingRowProps) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--mio-hairline)] py-3 first:pt-0.5 last:border-b-0 last:pb-0.5 ${className}`.trim()}
+      className={`mio-setting-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--mio-hairline)] py-3 first:pt-0.5 last:border-b-0 last:pb-0.5 ${className}`.trim()}
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
