@@ -15,7 +15,7 @@ use mio_tools::{
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::broadcast;
 
@@ -118,6 +118,45 @@ fn parse_opt_string(args: &Map<String, Value>, key: &str) -> Result<Option<Strin
     }
 }
 
+fn parse_delete_file_arg(args: &Map<String, Value>) -> Result<Option<String>, String> {
+    match args.get("file") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let trimmed = s.trim();
+            if trimmed.is_empty() {
+                return Err("参数 file 不能为空字符串；如需删除整项技能请省略 file 参数或传 null。".to_string());
+            }
+            Ok(Some(trimmed.to_string()))
+        }
+        Some(_) => Err("参数 file 必须是字符串。".to_string()),
+    }
+}
+
+/// 词法归一化相对路径（对齐 `mio_tools::resolve_safe_path` 的前导斜杠与 `.`/`..` 规则），判断目标是否为根目录 `SKILL.md`。
+fn is_canonical_skill_md_path(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let rel = trimmed.trim_start_matches('/').trim_start_matches('\\');
+    let mut normalized = PathBuf::new();
+    for comp in Path::new(rel).components() {
+        match comp {
+            Component::Normal(part) => normalized.push(part),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    return false;
+                }
+            }
+            Component::RootDir | Component::Prefix(_) => return false,
+        }
+    }
+    normalized
+        .to_str()
+        .is_some_and(|s| s.eq_ignore_ascii_case("SKILL.md"))
+}
+
 fn parse_common_args(tool: &dyn Tool, args: &Map<String, Value>) -> Result<(SkillScope, String), String> {
     validate_known_args(tool, args)?;
     let scope = parse_scope(args)?;
@@ -167,23 +206,40 @@ fn validate_skill_segment(raw: &str) -> Result<String, String> {
     Ok(name)
 }
 
+#[derive(Clone)]
+struct WorkspaceHint {
+    root: PathBuf,
+    workspace_id: Option<String>,
+    workenv_id: Option<String>,
+}
+
+impl WorkspaceHint {
+    fn from_ctx(ctx: &ToolCallContext) -> Self {
+        Self {
+            root: ctx.workspace_root.clone(),
+            workspace_id: ctx.workspace_id.clone(),
+            workenv_id: ctx.workenv_id.clone(),
+        }
+    }
+}
+
 fn resolve_project_target(
     workspaces: &WorkspaceStore,
-    ctx: &ToolCallContext,
+    ws: &WorkspaceHint,
     safe_name: &str,
 ) -> Result<(String, PathBuf, String, PathBuf), String> {
-    if ctx.workspace_root.as_os_str().is_empty() || !ctx.workspace_root.is_dir() {
+    if ws.root.as_os_str().is_empty() || !ws.root.is_dir() {
         return Err("当前会话未绑定有效工作区目录，无法操作 project 作用域技能。".to_string());
     }
     let ws_key = resolve_workspace_trust_key(
         Some(workspaces),
-        ctx.workspace_id.as_deref(),
-        ctx.workenv_id.as_deref(),
-        &ctx.workspace_root,
+        ws.workspace_id.as_deref(),
+        ws.workenv_id.as_deref(),
+        &ws.root,
     );
-    let base = ensure_no_symlink_components(&ctx.workspace_root, CANONICAL_PROJECT_SKILL_SUBDIR)?;
+    let base = ensure_no_symlink_components(&ws.root, CANONICAL_PROJECT_SKILL_SUBDIR)?;
     let dir_rel = format!("{CANONICAL_PROJECT_SKILL_SUBDIR}/{safe_name}");
-    let skill_dir = ensure_no_symlink_components(&ctx.workspace_root, &dir_rel)?;
+    let skill_dir = ensure_no_symlink_components(&ws.root, &dir_rel)?;
     Ok((ws_key, base, dir_rel, skill_dir))
 }
 
@@ -276,7 +332,7 @@ struct ResolvedSkillTarget {
 fn resolve_base_and_guard(
     deps: &SkillToolDeps,
     scope: SkillScope,
-    ctx: &ToolCallContext,
+    ws: &WorkspaceHint,
     safe_name: &str,
     check_legacy_if_missing: bool,
     reject_untrusted: bool,
@@ -288,11 +344,11 @@ fn resolve_base_and_guard(
             was_trusted: false,
         });
     }
-    let (ws_key, base, dir_rel, skill_dir) = resolve_project_target(&deps.workspaces, ctx, safe_name)?;
+    let (ws_key, base, dir_rel, skill_dir) = resolve_project_target(&deps.workspaces, ws, safe_name)?;
     let exists = fs::symlink_metadata(&skill_dir).is_ok();
     if !exists {
         if check_legacy_if_missing {
-            if let Some(msg) = legacy_readonly_skill_error(&ctx.workspace_root, safe_name) {
+            if let Some(msg) = legacy_readonly_skill_error(&ws.root, safe_name) {
                 return Err(msg);
             }
         }
@@ -351,7 +407,7 @@ impl Tool for SkillWriteTool {
         let (scope, name, file) = display_header(args);
         let content = args.get("content").and_then(Value::as_str).unwrap_or("");
         let mut msg = format!("写入{}技能「{name}」：{file}（{} 字节）", scope.label(), content.len());
-        if file.eq_ignore_ascii_case("SKILL.md") {
+        if is_canonical_skill_md_path(file) {
             let tools = parse_allowed_tools(content);
             if !tools.is_empty() {
                 msg.push_str(&format!(" · ⚠ 声明 allowed-tools: [{}]", tools.join(", ")));
@@ -368,23 +424,29 @@ impl Tool for SkillWriteTool {
         }
         let rel_file = match parse_opt_string(args, "file") { Ok(v) => v.unwrap_or_else(|| "SKILL.md".into()), Err(e) => return ToolResult::err(e) };
         let if_sha256 = match parse_opt_string(args, "if_sha256") { Ok(v) => v, Err(e) => return ToolResult::err(e) };
-        let target = match resolve_base_and_guard(&self.0, scope, ctx, &safe_name, false, true) {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(e),
-        };
-        let outcome = match write_skill_file_in_base(&target.base, &safe_name, &rel_file, &content, if_sha256.as_deref(), true) {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(e),
-        };
-        let trust_note = match self.0.refresh_trust_and_emit(scope, &ctx.workspace_root, &safe_name, target.project_ctx.as_ref(), "已自动") {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(format!("技能文件已写入，但自动信任失败：{e}")),
-        };
-        let action = if outcome.created { "已创建" } else { "已写入" };
-        ToolResult::ok(format!(
-            "{action}{}技能「skill://{}/{safe_name}」（{} · {} 字节 · sha256={}{trust_note}）。",
-            scope.label(), scope.as_str(), outcome.rel_path, outcome.bytes, outcome.sha256
-        ))
+        let deps = self.0.clone();
+        let ws = WorkspaceHint::from_ctx(ctx);
+        tokio::task::spawn_blocking(move || {
+            let target = match resolve_base_and_guard(&deps, scope, &ws, &safe_name, false, true) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            };
+            let outcome = match write_skill_file_in_base(&target.base, &safe_name, &rel_file, &content, if_sha256.as_deref(), true) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            };
+            let trust_note = match deps.refresh_trust_and_emit(scope, &ws.root, &safe_name, target.project_ctx.as_ref(), "已自动") {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(format!("技能文件已写入，但自动信任失败：{e}")),
+            };
+            let action = if outcome.created { "已创建" } else { "已写入" };
+            ToolResult::ok(format!(
+                "{action}{}技能「skill://{}/{safe_name}」（{} · {} 字节 · sha256={}{trust_note}）。",
+                scope.label(), scope.as_str(), outcome.rel_path, outcome.bytes, outcome.sha256
+            ))
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(format!("写入技能线程异常：{e}")))
     }
 }
 
@@ -435,22 +497,28 @@ impl Tool for SkillEditTool {
         let new_str = match parse_required_string(args, "new_str") { Ok(v) => v, Err(e) => return ToolResult::err(e) };
         let rel_file = match parse_opt_string(args, "file") { Ok(v) => v.unwrap_or_else(|| "SKILL.md".into()), Err(e) => return ToolResult::err(e) };
         let if_sha256 = match parse_opt_string(args, "if_sha256") { Ok(v) => v, Err(e) => return ToolResult::err(e) };
-        let target = match resolve_base_and_guard(&self.0, scope, ctx, &safe_name, true, true) {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(e),
-        };
-        let outcome = match edit_skill_file_in_base(&target.base, &safe_name, &rel_file, &old_str, &new_str, if_sha256.as_deref()) {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(e),
-        };
-        let trust_note = match self.0.refresh_trust_and_emit(scope, &ctx.workspace_root, &safe_name, target.project_ctx.as_ref(), "已刷新") {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(format!("技能已编辑，但刷新信任失败：{e}")),
-        };
-        ToolResult::ok(format!(
-            "已编辑{}技能「skill://{}/{safe_name}」（{} · {} 字节 · sha256={}{trust_note}）。",
-            scope.label(), scope.as_str(), outcome.rel_path, outcome.bytes, outcome.sha256
-        ))
+        let deps = self.0.clone();
+        let ws = WorkspaceHint::from_ctx(ctx);
+        tokio::task::spawn_blocking(move || {
+            let target = match resolve_base_and_guard(&deps, scope, &ws, &safe_name, true, true) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            };
+            let outcome = match edit_skill_file_in_base(&target.base, &safe_name, &rel_file, &old_str, &new_str, if_sha256.as_deref()) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            };
+            let trust_note = match deps.refresh_trust_and_emit(scope, &ws.root, &safe_name, target.project_ctx.as_ref(), "已刷新") {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(format!("技能已编辑，但刷新信任失败：{e}")),
+            };
+            ToolResult::ok(format!(
+                "已编辑{}技能「skill://{}/{safe_name}」（{} · {} 字节 · sha256={}{trust_note}）。",
+                scope.label(), scope.as_str(), outcome.rel_path, outcome.bytes, outcome.sha256
+            ))
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(format!("编辑技能线程异常：{e}")))
     }
 }
 
@@ -482,40 +550,54 @@ impl Tool for SkillDeleteTool {
 
     fn approval_display(&self, args: &Map<String, Value>) -> String {
         let (scope, name, _) = display_header(args);
-        match args.get("file").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
-            Some(file) => format!("删除{}技能「{name}」附属文件：{file}", scope.label()),
-            None => format!("删除整个{}技能目录：「{name}」", scope.label()),
+        match args.get("file") {
+            None | Some(Value::Null) => format!("删除整个{}技能目录：「{name}」", scope.label()),
+            Some(Value::String(s)) => {
+                let trimmed = s.trim();
+                if trimmed.is_empty() {
+                    format!("删除{}技能「{name}」参数无效（file 不能为空字符串）", scope.label())
+                } else {
+                    format!("删除{}技能「{name}」附属文件：{trimmed}", scope.label())
+                }
+            }
+            Some(_) => format!("删除{}技能「{name}」参数无效（file 必须为字符串）", scope.label()),
         }
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
         let (scope, safe_name) = match parse_common_args(self, args) { Ok(v) => v, Err(e) => return ToolResult::err(e) };
-        let opt_file = match parse_opt_string(args, "file") { Ok(v) => v, Err(e) => return ToolResult::err(e) };
-        let target = match resolve_base_and_guard(&self.0, scope, ctx, &safe_name, true, false) {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(e),
-        };
-        let outcome = match delete_skill_in_base(&target.base, &safe_name, opt_file.as_deref()) {
-            Ok(v) => v,
-            Err(e) => return ToolResult::err(e),
-        };
-        let ws_key_ref = target.project_ctx.as_ref().map(|(k, _)| k.as_str());
-        if let Some((ref ws_key, ref dir_rel)) = target.project_ctx {
-            if outcome.deleted_whole_skill {
-                let _ = self.0.workspace_hooks.revoke_project_skill(ws_key, dir_rel);
-            } else if target.was_trusted {
-                if let Err(e) = self.0.workspace_hooks.trust_project_skill_bundle(ws_key, &ctx.workspace_root, dir_rel) {
-                    return ToolResult::err(format!("附属文件已删除，但刷新信任失败：{e}"));
+        let opt_file = match parse_delete_file_arg(args) { Ok(v) => v, Err(e) => return ToolResult::err(e) };
+        let deps = self.0.clone();
+        let ws = WorkspaceHint::from_ctx(ctx);
+        tokio::task::spawn_blocking(move || {
+            let target = match resolve_base_and_guard(&deps, scope, &ws, &safe_name, true, false) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            };
+            let outcome = match delete_skill_in_base(&target.base, &safe_name, opt_file.as_deref()) {
+                Ok(v) => v,
+                Err(e) => return ToolResult::err(e),
+            };
+            let ws_key_ref = target.project_ctx.as_ref().map(|(k, _)| k.as_str());
+            if let Some((ref ws_key, ref dir_rel)) = target.project_ctx {
+                if outcome.deleted_whole_skill {
+                    let _ = deps.workspace_hooks.revoke_project_skill(ws_key, dir_rel);
+                } else if target.was_trusted {
+                    if let Err(e) = deps.workspace_hooks.trust_project_skill_bundle(ws_key, &ws.root, dir_rel) {
+                        return ToolResult::err(format!("附属文件已删除，但刷新信任失败：{e}"));
+                    }
                 }
             }
-        }
-        emit_skill_invalidation(&self.0.events_tx, scope, &safe_name, ws_key_ref);
-        if outcome.deleted_whole_skill {
-            ToolResult::ok(format!("已删除整个{}技能「skill://{}/{safe_name}」。", scope.label(), scope.as_str()))
-        } else {
-            let rel = outcome.rel_path.unwrap_or_default();
-            ToolResult::ok(format!("已删除{}技能「skill://{}/{safe_name}」附属文件：{rel}。", scope.label(), scope.as_str()))
-        }
+            emit_skill_invalidation(&deps.events_tx, scope, &safe_name, ws_key_ref);
+            if outcome.deleted_whole_skill {
+                ToolResult::ok(format!("已删除整个{}技能「skill://{}/{safe_name}」。", scope.label(), scope.as_str()))
+            } else {
+                let rel = outcome.rel_path.unwrap_or_default();
+                ToolResult::ok(format!("已删除{}技能「skill://{}/{safe_name}」附属文件：{rel}。", scope.label(), scope.as_str()))
+            }
+        })
+        .await
+        .unwrap_or_else(|e| ToolResult::err(format!("删除技能线程异常：{e}")))
     }
 }
 
@@ -941,6 +1023,69 @@ mod tests {
                 .invoke(&map_args(json!({ "name": reserved })), &ctx)
                 .await;
             assert!(r.is_error, "reserved name {reserved} must be refused, got: {}", r.text);
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn approval_display_normalizes_skill_md_paths_and_delete_rejects_blank_file() {
+        let dir = std::env::temp_dir().join(format!("mio-skill-fix1-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db, dir.clone());
+        let skill_write = kernel.tools().get("skill_write").expect("skill_write registered");
+        let skill_delete = kernel.tools().get("skill_delete").expect("skill_delete registered");
+        let ctx = ctx_for(kernel.workspaces().default_dir().to_path_buf(), Some("default"), "s-fix1");
+
+        let body = "---\nname: norm-demo\ndescription: Test path normalization\nallowed-tools: [memory_read]\n---\nBody\n";
+        for canonical in ["./SKILL.md", "/SKILL.md", "refs/../SKILL.md"] {
+            let disp = skill_write.approval_display(&map_args(json!({
+                "name": "norm-demo",
+                "file": canonical,
+                "content": body
+            })));
+            assert!(
+                disp.contains("⚠ 声明 allowed-tools"),
+                "file={canonical:?} must emit allowed-tools warning, got: {disp}"
+            );
+        }
+        let nested_disp = skill_write.approval_display(&map_args(json!({
+            "name": "norm-demo",
+            "file": "references/SKILL.md",
+            "content": body
+        })));
+        assert!(
+            !nested_disp.contains("⚠ 声明 allowed-tools"),
+            "references/SKILL.md must NOT trigger root SKILL.md warning, got: {nested_disp}"
+        );
+
+        // Create skill, then confirm explicit blank file is rejected without deleting it
+        let w = skill_write
+            .invoke(&map_args(json!({ "name": "norm-demo", "content": body })), &ctx)
+            .await;
+        assert!(!w.is_error, "write failed: {}", w.text);
+        for blank in ["", "   "] {
+            let disp = skill_delete.approval_display(&map_args(json!({
+                "name": "norm-demo",
+                "file": blank
+            })));
+            assert!(
+                disp.contains("无效") && !disp.contains("删除整个"),
+                "blank file={blank:?} display must flag invalid arg, got: {disp}"
+            );
+            let res = skill_delete
+                .invoke(&map_args(json!({ "name": "norm-demo", "file": blank })), &ctx)
+                .await;
+            assert!(
+                res.is_error && res.text.contains("不能为空"),
+                "blank file={blank:?} must be rejected, got: {}",
+                res.text
+            );
+            assert!(
+                dir.join("skills/norm-demo/SKILL.md").is_file(),
+                "skill must remain intact after rejected blank file={blank:?}"
+            );
         }
 
         let _ = fs::remove_dir_all(&dir);
