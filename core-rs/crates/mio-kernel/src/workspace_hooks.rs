@@ -292,7 +292,7 @@ impl WorkspaceHookRunner {
         }
     }
 
-    async fn resolve_session_workspace(
+    pub(crate) async fn resolve_session_workspace(
         &self,
         session_id: &str,
     ) -> (String, Option<String>, PathBuf, SandboxMode, bool) {
@@ -304,12 +304,13 @@ impl WorkspaceHookRunner {
             Some(&self.workenvs),
             self.workspaces.default_dir(),
         );
-        let ws_id = if binding_id.trim().is_empty() {
-            "default".to_string()
-        } else {
-            binding_id
-        };
         let workenv_id = eff.workenv_id();
+        let ws_id = crate::project_skill_trust::resolve_workspace_trust_key(
+            Some(&self.workspaces),
+            (!binding_id.trim().is_empty()).then_some(binding_id.as_str()),
+            workenv_id.as_deref(),
+            &root,
+        );
         let sandbox_mode = eff.resolve_sandbox_mode();
         let allow_network = eff.resolve_sandbox_allow_network();
         (ws_id, workenv_id, root, sandbox_mode, allow_network)

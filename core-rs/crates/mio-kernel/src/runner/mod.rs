@@ -379,6 +379,7 @@ impl ChatTurnRunner {
             effective_config: resolved.effective_config.as_value().clone(),
             workspace_id: resolved.workspace_id.clone(),
             workenv_id: resolved.workenv_id.clone(),
+            workspaces: self.workspaces.clone(),
             workspace_root,
             sandbox_mode: resolved.sandbox_mode,
             sandbox_allow_network: resolved.sandbox_allow_network,

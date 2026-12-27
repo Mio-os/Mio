@@ -150,6 +150,15 @@ pub(crate) fn resolve_workspace_trust_key(
     if let Some(eid) = workenv_id.map(str::trim).filter(|s| !s.is_empty()) {
         return eid.to_string();
     }
+    if let (Some(store), Ok(canon_root)) = (workspaces, fs::canonicalize(workspace_root)) {
+        if let Ok(canon_default) = fs::canonicalize(store.default_dir()) {
+            if mio_model::path_starts_with_os(&canon_root, &canon_default)
+                && mio_model::path_starts_with_os(&canon_default, &canon_root)
+            {
+                return mio_tools::DEFAULT_WORKSPACE_ID.to_string();
+            }
+        }
+    }
     workspace_root.to_string_lossy().to_string()
 }
 

@@ -858,6 +858,7 @@ mod mcp_kill_switch_tests {
             effective_config: serde_json::json!({}),
             workspace_id: None,
             workenv_id: None,
+            workspaces: kernel.workspaces().clone(),
             workspace_root: dir.clone(),
             sandbox_mode: mio_model::SandboxMode::Off,
             sandbox_allow_network: true,
