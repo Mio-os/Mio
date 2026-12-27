@@ -98,8 +98,7 @@ class SettingsDataStore(
             avatarSurge = prefs[keyAvatarSurge] ?: true,
             messageAnimation = prefs[keyMessageAnimation] ?: false,
             scrollBounce = prefs[keyScrollBounce] ?: false,
-            styleKitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
-                ?: EffectSettings.DEFAULT_STYLE_KIT_ID,
+            styleKitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId]),
             surfaceByStyleKit = surfaceByStyle,
             sidebarMode = prefs[keySidebarMode]
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
@@ -122,7 +121,7 @@ class SettingsDataStore(
     }
 
     suspend fun setStyleKitId(id: String) {
-        store.edit { prefs -> prefs[keyStyleKitId] = id }
+        store.edit { prefs -> prefs[keyStyleKitId] = EffectSettings.normalizeStyleKitId(id) }
     }
 
     suspend fun selectStyleSurfacePreset(presetId: String) {
@@ -132,8 +131,7 @@ class SettingsDataStore(
 
     suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
         store.edit { prefs ->
-            val kitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
-                ?: EffectSettings.DEFAULT_STYLE_KIT_ID
+            val kitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId])
             val defaultRecipe = SurfacePackRecipes.defaultForStyleKit(kitId)
             val normalized = recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
             val next = decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
@@ -148,8 +146,7 @@ class SettingsDataStore(
 
     suspend fun resetStyleSurface() {
         store.edit { prefs ->
-            val kitId = prefs[keyStyleKitId]?.takeIf { it.isNotBlank() }
-                ?: EffectSettings.DEFAULT_STYLE_KIT_ID
+            val kitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId])
             val next = decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
             next.remove(kitId)
             prefs[keySurfaceByStyle] = json.encodeToString(next)
@@ -159,9 +156,10 @@ class SettingsDataStore(
     private fun decodeSurfaceByStyle(raw: String?): Map<String, SurfacePackRecipe> =
         raw?.let {
             runCatching { json.decodeFromString<Map<String, SurfacePackRecipe>>(it) }.getOrNull()
-        }?.mapValues { (kitId, recipe) ->
-            recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
-        } ?: emptyMap()
+        }?.filterKeys { it != EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID }
+            ?.mapValues { (kitId, recipe) ->
+                recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
+            } ?: emptyMap()
 
     suspend fun setSidebarMode(mode: SidebarMode) {
         store.edit { prefs -> prefs[keySidebarMode] = mode.name }

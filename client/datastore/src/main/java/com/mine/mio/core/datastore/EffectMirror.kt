@@ -15,17 +15,21 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
     private var synced: EffectSettings? = null
 
     fun write(e: EffectSettings) {
+        val normalized = e.copy(
+            styleKitId = EffectSettings.normalizeStyleKitId(e.styleKitId),
+            surfaceByStyleKit = e.surfaceByStyleKit.filterKeys { it != EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID },
+        )
         val current = synced ?: readFromPrefs().also { synced = it }
-        if (current == e) return
+        if (current == normalized) return
         prefs.edit(FILE_NAME) {
-            putBoolean(KEY_AVATAR_SURGE, e.avatarSurge)
-            putBoolean(KEY_MESSAGE_ANIMATION, e.messageAnimation)
-            putString(KEY_STYLE_KIT_ID, e.styleKitId)
-            putString(KEY_SURFACE_BY_STYLE, json.encodeToString(e.surfaceByStyleKit))
-            putString(KEY_SIDEBAR_MODE, e.sidebarMode.name)
-            putBoolean(KEY_SCROLL_BOUNCE, e.scrollBounce)
+            putBoolean(KEY_AVATAR_SURGE, normalized.avatarSurge)
+            putBoolean(KEY_MESSAGE_ANIMATION, normalized.messageAnimation)
+            putString(KEY_STYLE_KIT_ID, normalized.styleKitId)
+            putString(KEY_SURFACE_BY_STYLE, json.encodeToString(normalized.surfaceByStyleKit))
+            putString(KEY_SIDEBAR_MODE, normalized.sidebarMode.name)
+            putBoolean(KEY_SCROLL_BOUNCE, normalized.scrollBounce)
         }
-        synced = e
+        synced = normalized
     }
 
     fun snapshot(): EffectSettings = synced ?: readFromPrefs().also { synced = it }
@@ -35,6 +39,7 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
             ?.let { raw ->
                 runCatching { json.decodeFromString<Map<String, SurfacePackRecipe>>(raw) }.getOrNull()
             }
+            ?.filterKeys { it != EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID }
             ?.mapValues { (kitId, recipe) ->
                 recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
             }
@@ -42,9 +47,7 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
         return EffectSettings(
             avatarSurge = prefs.getBoolean(FILE_NAME, KEY_AVATAR_SURGE, true),
             messageAnimation = prefs.getBoolean(FILE_NAME, KEY_MESSAGE_ANIMATION, false),
-            styleKitId = prefs.getString(FILE_NAME, KEY_STYLE_KIT_ID, null)
-                ?.takeIf { it.isNotBlank() }
-                ?: EffectSettings.DEFAULT_STYLE_KIT_ID,
+            styleKitId = EffectSettings.normalizeStyleKitId(prefs.getString(FILE_NAME, KEY_STYLE_KIT_ID, null)),
             surfaceByStyleKit = surfaceByStyle,
             sidebarMode = prefs.getString(FILE_NAME, KEY_SIDEBAR_MODE, null)
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }

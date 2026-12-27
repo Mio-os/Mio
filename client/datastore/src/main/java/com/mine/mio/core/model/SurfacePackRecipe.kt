@@ -39,7 +39,7 @@ enum class SurfaceBaseKind(
         supportsGrain = false,
         locksFullOpacity = false,
         suspendsWallpaper = false,
-        usesChromaticNavLens = true,
+        usesChromaticNavLens = false,
     ),
     Monolith(
         supportsBlur = false,
@@ -55,12 +55,19 @@ enum class SurfaceBaseKind(
         suspendsWallpaper = false,
         usesChromaticNavLens = true,
     ),
+    Tonal(
+        supportsBlur = false,
+        supportsGrain = false,
+        locksFullOpacity = true,
+        suspendsWallpaper = false,
+        usesChromaticNavLens = false,
+    ),
 }
 
 /**
  * 跨端同构标准材质包配方（与 Desktop `SurfacePackRecipe` 字段一一对应）：
- * 内置 5 包（纯色 clean / 质感 grain / 玻璃 glass / 一体压模 neumorphism / 液态玻璃 liquid_glass）与用户自定义包共享完全同一份数据结构与编译管线，
- * 区别仅在于出厂默认参数与默认选中项（PC 端默认 glass，Android 端默认 grain）。
+ * 内置 6 包（纯色 clean / 质感 grain / 玻璃 glass / 一体压模 neumorphism / 液态玻璃 liquid_glass / 色调层级 tonal）
+ * 与用户自定义包共享完全同一份数据结构与编译管线，双端默认选中项均为 glass（对齐 mio_floating）。
  */
 @Serializable
 data class SurfacePackRecipe(
@@ -123,9 +130,10 @@ object SurfacePackRecipes {
     const val ID_GLASS = "glass"
     const val ID_NEUMORPHISM = "neumorphism"
     const val ID_LIQUID_GLASS = "liquid_glass"
+    const val ID_TONAL = "tonal"
 
-    /** Android 出厂默认选中质感（细颗粒）内置包；PC 端默认选中毛玻璃，双端共用同一套标准包契约。 */
-    const val DEFAULT_ID = ID_GRAIN
+    /** 双端出厂默认均选中玻璃（glass）内置包，对齐默认风格 `mio_floating`。 */
+    const val DEFAULT_ID = ID_GLASS
 
     val Clean = SurfacePackRecipe(
         id = ID_CLEAN,
@@ -182,15 +190,26 @@ object SurfacePackRecipes {
         builtIn = true,
     )
 
-    val builtIn: List<SurfacePackRecipe> = listOf(Clean, Grain, Glass, Neumorphism, LiquidGlass)
+    val Tonal = SurfacePackRecipe(
+        id = ID_TONAL,
+        name = "色调层级",
+        baseKind = SurfaceBaseKind.Tonal,
+        opacity = 1f,
+        blurPx = 0f,
+        grainOpacity = 0f,
+        borderOpacity = 0f,
+        builtIn = true,
+    )
+
+    val builtIn: List<SurfacePackRecipe> = listOf(Clean, Grain, Glass, Neumorphism, LiquidGlass, Tonal)
     private val builtInById: Map<String, SurfacePackRecipe> = builtIn.associateBy { it.id }
 
     /** 声明式风格默认表面映射表（支持动态注册新风格默认预设 ID，零 `when (styleKitId)` 硬编码）。 */
     private val defaultPresetByStyleKit: MutableMap<String, String> = linkedMapOf(
-        EffectSettings.DEFAULT_STYLE_KIT_ID to ID_GRAIN,
-        EffectSettings.FLOATING_STYLE_KIT_ID to ID_GLASS,
+        EffectSettings.DEFAULT_STYLE_KIT_ID to ID_GLASS,
         EffectSettings.NEUMORPHISM_STYLE_KIT_ID to ID_NEUMORPHISM,
         EffectSettings.LIQUID_GLASS_STYLE_KIT_ID to ID_LIQUID_GLASS,
+        EffectSettings.M3E_STYLE_KIT_ID to ID_TONAL,
     )
 
     fun registerStyleKitDefaultPreset(styleKitId: String, defaultPresetId: String) {
@@ -208,10 +227,11 @@ object SurfacePackRecipes {
         styleKitId: String,
         declaredDefaultPresetId: String? = null,
     ): SurfacePackRecipe {
+        val normalizedKitId = EffectSettings.normalizeStyleKitId(styleKitId)
         val targetId = declaredDefaultPresetId?.takeIf(String::isNotBlank)
-            ?: synchronized(defaultPresetByStyleKit) { defaultPresetByStyleKit[styleKitId] }
+            ?: synchronized(defaultPresetByStyleKit) { defaultPresetByStyleKit[normalizedKitId] }
             ?: DEFAULT_ID
-        return builtInById[targetId] ?: Grain
+        return builtInById[targetId] ?: Glass
     }
 
     fun resolve(
@@ -222,6 +242,6 @@ object SurfacePackRecipes {
         customPacks.firstOrNull { it.id == packId }?.let {
             return it.copy(builtIn = false).normalized()
         }
-        return Grain
+        return Glass
     }
 }
