@@ -303,7 +303,7 @@ export function GlobalConfigSection() {
         )}
       </div>
 
-      <CardGroup title="默认对话基线" bodyClassName="flex flex-col">
+      <CardGroup title="默认对话基线" divided bodyClassName="flex flex-col">
         <SettingRow
           label="默认聊天模型"
           description="新会话未单独指定模型时默认采用"
@@ -356,7 +356,7 @@ export function GlobalConfigSection() {
         section="compress"
       />
 
-      <CardGroup title="默认挂载资源与多媒体" bodyClassName="flex flex-col">
+      <CardGroup title="默认挂载资源与多媒体" divided bodyClassName="flex flex-col">
         <SettingRow
           label="默认知识库"
           description="新会话默认挂载的向量检索知识库"
@@ -389,7 +389,7 @@ export function GlobalConfigSection() {
           />
         </SettingRow>
 
-        <div className="border-b border-[var(--mio-hairline)] py-3">
+        <div className="py-3">
           <SwitchRow
             label="启用显示正则"
             description="仅对聊天界面展示文本生效，不改写原始消息与编辑草稿"

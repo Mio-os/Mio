@@ -42,7 +42,7 @@ export interface UseTimelineScrollOptions {
   visible: boolean;
   autoFollow: boolean;
   pinUserMessage: boolean;
-  sendSignal: number;
+  sendSignal: number; topInset?: number;
   bottomInset: number;
   scrollElementRef?: MutableRefObject<HTMLDivElement | null>;
 }
@@ -57,7 +57,7 @@ export function useTimelineScroll({
   visible,
   autoFollow,
   pinUserMessage,
-  sendSignal,
+  sendSignal, topInset = 0,
   bottomInset,
   scrollElementRef,
 }: UseTimelineScrollOptions) {
@@ -92,8 +92,8 @@ export function useTimelineScroll({
   const [showJumpBottom, setShowJumpBottom] = useState(false);
   const [stageMinHeightPx, setStageMinHeightPx] = useState(0);
 
-  const policyRef = useRef({ autoFollow, pinUserMessage, visible, bottomInset });
-  policyRef.current = { autoFollow, pinUserMessage, visible, bottomInset };
+  const policyRef = useRef({ autoFollow, pinUserMessage, visible, topInset, bottomInset });
+  policyRef.current = { autoFollow, pinUserMessage, visible, topInset, bottomInset };
 
   const stick = useStickToBottom({
     initial: false,
@@ -343,7 +343,7 @@ export function useTimelineScroll({
 
     if (pinUserMessage) {
       const pinToken = ++pinTokenRef.current;
-      const stageH = Math.max(0, el.clientHeight - bottomInset);
+      const stageH = Math.max(0, el.clientHeight - topInset - bottomInset);
       stopScroll();
       topStageRef.current.beginPin(lastUser.message.id, stageH);
       setStageMinHeightPx(topStageRef.current.lastRowMinHeightPx);
@@ -362,7 +362,7 @@ export function useTimelineScroll({
             row.offsetHeight,
             TOP_STAGE_MAX_PEEK_PX,
           );
-          const targetTop = Math.max(0, row.offsetTop + offset - 12);
+          const targetTop = Math.max(0, row.offsetTop + offset - topInset - 12);
           lastProgrammaticWriteRef.current = performance.now();
           scrollContainerTo(container, targetTop, "smooth");
           syncScrollTop(container.scrollTop);
@@ -390,7 +390,7 @@ export function useTimelineScroll({
       syncScrollTop(el.scrollTop);
     }
     syncJumpButton(el);
-  }, [sessionId, visibleItems, sendSignal, pinUserMessage, autoFollow, bottomInset, scrollToBottom, stopScroll, syncJumpButton]);
+  }, [sessionId, visibleItems, sendSignal, pinUserMessage, autoFollow, topInset, bottomInset, scrollToBottom, stopScroll, syncJumpButton]);
 
   useLayoutEffect(() => {
     const anchorId = topStageRef.current.messageId;
@@ -567,7 +567,7 @@ export function useTimelineScroll({
       const el = localScrollRef.current;
       if (!el || userMessageIds.length === 0) return;
       anchorActions.enterReading();
-      const curTop = el.scrollTop + 24;
+      const curTop = el.scrollTop + topInset + 12;
       const positions = userMessageIds
         .map((id) => { const row = findMessageRow(el, id); return row ? { id, top: row.offsetTop } : null; })
         .filter((x): x is { id: string; top: number } => x !== null);
@@ -577,10 +577,10 @@ export function useTimelineScroll({
           ? [...positions].reverse().find((p) => p.top < curTop - 8) ?? positions[0]
           : positions.find((p) => p.top > curTop + 8) ?? positions[positions.length - 1];
       lastProgrammaticWriteRef.current = performance.now();
-      scrollContainerTo(el, Math.max(0, target.top - 12), "smooth");
+      scrollContainerTo(el, Math.max(0, target.top - topInset - 12), "smooth");
       syncScrollTop(el.scrollTop);
     },
-    [userMessageIds, anchorActions],
+    [userMessageIds, topInset, anchorActions],
   );
 
   const lastVisibleItem = visibleItems[visibleItems.length - 1];

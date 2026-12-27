@@ -29,7 +29,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -198,7 +199,7 @@ fun EditorDropdownField(
                         trailingIcon = if (selected) {
                             {
                                 Icon(
-                                    imageVector = AppIcons.Settings_Check,
+                                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                 )

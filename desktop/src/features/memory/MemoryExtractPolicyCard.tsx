@@ -20,8 +20,8 @@ export function MemoryExtractPolicyCard({
   onPatch,
 }: MemoryExtractPolicyCardProps) {
   return (
-    <CardGroup title="全局记忆提取策略" bodyClassName="flex flex-col">
-      <div className="border-b border-[var(--mio-hairline)] pb-2">
+    <CardGroup title="全局记忆提取策略" divided bodyClassName="flex flex-col">
+      <div className="pb-2">
         <SwitchRow
           label="每轮对话后自动提取记忆"
           description="作为新建会话的默认开关，可在会话配置盒中按会话单独覆盖"

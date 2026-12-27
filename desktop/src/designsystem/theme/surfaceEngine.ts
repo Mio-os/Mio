@@ -160,6 +160,7 @@ export interface SurfaceMaterialPack {
 /** 合成后的最终渲染单槽说明书（面料 × 骨相拓扑）。 */
 export interface SurfaceSlotSpec {
   bg: string;
+  opaqueBg: string;
   blurPx: number;
   saturatePct?: number;
   border: string;
@@ -308,6 +309,7 @@ export function composeSurfacePack(
           : material.raisedBgImage;
     slots[slot] = {
       bg: isOpaque ? material.opaqueBg : material.bg,
+      opaqueBg: material.opaqueBg,
       blurPx,
       saturatePct: blurPx > 0 ? material.saturatePct : undefined,
       border: material.border,
@@ -397,6 +399,7 @@ export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<
     }
 
     vars[`--mio-slot-${key}-bg`] = spec.bg;
+    vars[`--mio-slot-${key}-opaque-bg`] = spec.opaqueBg;
     vars[`--mio-slot-${key}-backdrop`] = backdrop;
     vars[`--mio-slot-${key}-border`] = spec.border;
     vars[`--mio-slot-${key}-shadow`] = spec.shadow;

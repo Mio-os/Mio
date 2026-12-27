@@ -69,7 +69,7 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(dimLight.baseLuma).toBeLessThanOrEqual(0.93);
   });
 
-  it("iOS 液态玻璃派生无色水晶控制层与高对比内容层（暗色真 OLED #000000）", () => {
+  it("液态玻璃派生无色水晶控制层与高对比内容层（暗色真 OLED #000000）", () => {
     for (const preset of THEME_PRESET_LIST) {
       const light = deriveLiquidGlassPalette(preset.light, false);
       expect(light.sheet).toBe("#FFFFFF");
@@ -124,7 +124,7 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     const noBevelVars = buildComposedSlotCssVars(noBevelComposed);
     expect(noBevelVars["--mio-slot-bg-clip"]).toBe("border-box");
 
-    // iOS 液态玻璃：悬浮控制层（panel/float/pill）开启真透明模糊，正文内容层零模糊高可读
+    // 液态玻璃：悬浮控制层（panel/float/pill）开启真透明模糊，正文内容层零模糊高可读
     const lgKit = resolveStyleKit("mio_liquid_glass");
     const lgPack = resolveSurfaceMaterialPack("liquid_glass", true);
     const lgComposed = composeSurfacePack(lgPack, lgKit);
@@ -290,7 +290,7 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(monoOpaqueIdx).toBeGreaterThan(lgOpaqueIdx);
   });
 
-  it("iOS 液态玻璃强调色实底用户气泡自动切换高对比链接/行内代码/引用/选区引脚，避免与 --mio-accent 同色隐身", () => {
+  it("液态玻璃强调色实底用户气泡自动切换高对比链接/行内代码/引用/选区引脚，避免与 --mio-accent 同色隐身", () => {
     applyMioThemeToDocument(
       "claude",
       "light",

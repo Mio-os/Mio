@@ -8,7 +8,7 @@ data class EffectSettings(
     val avatarSurge: Boolean = true,
     // 消息生成周期动态动画：生成期间输入区胶囊描边「闪烁→旋转」周期（默认关）
     val messageAnimation: Boolean = false,
-    // 全局界面骨相风格 id（默认 mio_floating 沉浸悬浮，内置 M3E / 新拟态 / 液态玻璃等；旧 mio_classic 静默迁移至默认）
+    // 全局界面骨相风格 id（默认 mio_floating Mio 原风，内置 M3E / 新拟态 / 液态玻璃等；旧 mio_classic 静默迁移至默认）
     val styleKitId: String = DEFAULT_STYLE_KIT_ID,
     // 各 UI 风格独立记忆的表面材质微调（key = styleKitId，未登记则回落该风格出厂默认材质）
     val surfaceByStyleKit: Map<String, SurfacePackRecipe> = emptyMap(),

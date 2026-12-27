@@ -14,6 +14,7 @@ import { ProcessFoldRow } from "@/features/chat/timeline/ProcessFoldRow";
 import { TopStageAnchor } from "@/features/chat/timeline/topStageAnchor";
 import { notifyNodeScopeReset } from "@/store/nodeScopeReset";
 import { usePreferencesStore } from "@/store/preferencesStore";
+import { useThemeStore } from "@/store/themeStore";
 
 function makeMsg(id: string, role: "User" | "Assistant", text: string): ChatMessage {
   return {
@@ -27,7 +28,8 @@ function makeMsg(id: string, role: "User" | "Assistant", text: string): ChatMess
 describe("桌面端主聊天滚动底座与防跳约束（Phase 1 + Phase 2）", () => {
   afterEach(() => {
     clearAllSavedScrolls();
-    usePreferencesStore.setState({ pinUserMessage: false, autoScroll: true });
+    usePreferencesStore.setState({ pinUserMessage: false, autoScroll: true, showMessageNav: true });
+    useThemeStore.getState().setStyleKitId("mio_fluid");
     vi.restoreAllMocks();
   });
 
@@ -391,5 +393,79 @@ describe("桌面端主聊天滚动底座与防跳约束（Phase 1 + Phase 2）",
     expect(row).not.toBeNull();
     expect(row!.style.minHeight).toBe("");
     expect(screen.getByText("旧会话历史消息")).toBeInTheDocument();
+  });
+
+  it("Route A（live_content）pinUserMessage 与 jumpRelativeUser 均扣除 52px 悬浮顶岛 inset，避免消息被顶栏遮挡", () => {
+    vi.useFakeTimers();
+    const rafCallbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
+      rafCallbacks.push(cb);
+      return rafCallbacks.length;
+    });
+    useThemeStore.getState().setStyleKitId("mio_liquid_glass");
+    usePreferencesStore.setState({ pinUserMessage: true, autoScroll: true, showMessageNav: true });
+    document.documentElement.style.setProperty("--mio-top-bar-inset", "52px");
+
+    const scrollRef = { current: null as HTMLDivElement | null };
+    const u1 = makeMsg("u-1", "User", "第一条提问");
+    const a1 = makeMsg("a-1", "Assistant", "第一条回复");
+    const u2 = makeMsg("u-2", "User", "第二条提问");
+
+    const commonProps = {
+      sessionId: "s-lg",
+      models: [],
+      versions: {},
+      liveReply: null,
+      loading: false,
+      autoFollow: true,
+      bottomInset: 100,
+      scrollElementRef: scrollRef,
+      onRegenerate: () => {},
+      onEditMessage: async () => true,
+      onResetAfter: () => {},
+      onUnfoldSummary: () => {},
+      onDelete: () => {},
+      onSelectVersion: () => {},
+      onA2uiAction: () => {},
+    };
+
+    const { container, rerender } = render(
+      <MessageTimeline {...commonProps} messages={[u1, a1]} sendSignal={0} />,
+    );
+    const scrollEl = scrollRef.current!;
+    Object.defineProperty(scrollEl, "clientHeight", { value: 700, configurable: true });
+    Object.defineProperty(scrollEl, "scrollHeight", { value: 1400, configurable: true });
+    Object.defineProperty(scrollEl, "scrollTop", { value: 0, writable: true, configurable: true });
+    const scrollToSpy = vi.fn(({ top }: { top?: number }) => {
+      if (typeof top === "number") scrollEl.scrollTop = top;
+    });
+    scrollEl.scrollTo = scrollToSpy as unknown as typeof scrollEl.scrollTo;
+
+    // 1. pinUserMessage: stageH = 700 - 52 - 100 = 548px, targetTop = 400 - 52 - 12 = 336
+    rerender(<MessageTimeline {...commonProps} messages={[u1, a1, u2]} sendSignal={1} />);
+    const rowU1 = container.querySelector<HTMLElement>('[data-message-id="u-1"]')!;
+    const rowU2 = container.querySelector<HTMLElement>('[data-message-id="u-2"]')!;
+    Object.defineProperty(rowU1, "offsetTop", { value: 120, configurable: true });
+    Object.defineProperty(rowU1, "offsetHeight", { value: 48, configurable: true });
+    Object.defineProperty(rowU2, "offsetTop", { value: 400, configurable: true });
+    Object.defineProperty(rowU2, "offsetHeight", { value: 48, configurable: true });
+    expect(rowU2.style.minHeight).toBe("548px");
+
+    while (rafCallbacks.length > 0) {
+      rafCallbacks.shift()!(16);
+    }
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 336, behavior: "smooth" });
+    vi.advanceTimersByTime(300);
+
+    // 2. jumpRelativeUser(-1): curTop = 336 + 52 + 12 = 400, skips current u-2 (400), hits u-1 (120) -> 120 - 52 - 12 = 56
+    fireEvent.click(screen.getByRole("button", { name: "上一条提问" }));
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 56, behavior: "smooth" });
+
+    // 3. jumpRelativeUser(+1): curTop = 56 + 52 + 12 = 120, skips current u-1 (120), hits u-2 (400) -> 400 - 52 - 12 = 336
+    fireEvent.click(screen.getByRole("button", { name: "下一条提问" }));
+    expect(scrollToSpy).toHaveBeenLastCalledWith({ top: 336, behavior: "smooth" });
+
+    document.documentElement.style.removeProperty("--mio-top-bar-inset");
+    vi.useRealTimers();
   });
 });

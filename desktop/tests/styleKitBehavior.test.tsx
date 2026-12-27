@@ -10,6 +10,7 @@ import {
   STYLE_KITS,
 } from "@/designsystem";
 import { ChatPage } from "@/features/chat/ChatPage";
+import { MemoryExtractPolicyCard } from "@/features/memory/MemoryExtractPolicyCard";
 import { ComposerBar } from "@/features/chat/composer/ComposerBar";
 import { MessageTimeline } from "@/features/chat/timeline/MessageTimeline";
 import { SessionStatsView } from "@/features/chat/views/SessionStatsView";
@@ -84,32 +85,53 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
             <span>C</span>
           </SettingRow>
         </CardGroup>
+        <MemoryExtractPolicyCard
+          globalCfg={{}}
+          chatModels={[]}
+          presets={[]}
+          disabled={false}
+          onPatch={() => {}}
+        />
       </div>,
     );
 
     const rows = container.querySelectorAll(".mio-setting-row");
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(5);
     expect(rows[0].className).toContain("border-b");
     expect(rows[1].parentElement?.className).toContain("mio-group-divided");
     expect(rows[2].parentElement?.className).toContain("mio-group-divided");
+    expect(rows[3].parentElement?.className).toContain("mio-group-divided");
+    expect(rows[4].parentElement?.className).toContain("mio-group-divided");
+
+    const memorySection = screen.getByText("全局记忆提取策略").closest("section")!;
+    const memoryDivided = memorySection.querySelector(".mio-group-divided");
+    expect(memoryDivided).not.toBeNull();
+    expect(memoryDivided!.querySelectorAll(":scope > .mio-setting-row")).toHaveLength(2);
+    expect(memoryDivided!.querySelectorAll(":not(.mio-setting-row)[class~='border-b']")).toHaveLength(0);
   });
 
   it("disables backdrop-filter and applies --mio-fallback-grain-img under mio_fluid with no rich background", () => {
     const surfacesCss = fs.readFileSync(path.join(THEME_DIR, "surfaces.css"), "utf8");
 
-    for (const slot of [
-      ".mio-slot-panel",
-      ".mio-slot-card",
-      ".mio-slot-float",
-      ".mio-slot-assistant-bubble",
-      ".mio-slot-user-bubble",
-      ".mio-slot-pill",
-    ]) {
+    const slotKeyPairs = [
+      [".mio-slot-panel", "panel"],
+      [".mio-slot-card", "card"],
+      [".mio-slot-float", "float"],
+      [".mio-slot-assistant-bubble", "assistant-bubble"],
+      [".mio-slot-user-bubble", "user-bubble"],
+      [".mio-slot-pill", "pill"],
+    ] as const;
+    for (const [slot, key] of slotKeyPairs) {
       expect(surfacesCss).toContain(
         `:root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) ${slot}`,
       );
       expect(surfacesCss).toContain(
         `:root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) ${slot}`,
+      );
+      expect(surfacesCss).toMatch(
+        new RegExp(
+          `:root\\[data-chrome-blur="background_only"\\]\\[data-surface-canvas="ambient"\\]:not\\(\\[data-rich-bg="true"\\]\\)\\s+\\${slot}\\s*\\{[^}]*background-color\\s*:\\s*var\\(--mio-slot-${key}-opaque-bg\\)\\s*;`,
+        ),
       );
     }
     expect(surfacesCss).toContain("backdrop-filter: none;");
@@ -119,6 +141,16 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
     expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toContain(
       "data:image/svg+xml",
     );
+    const floatOpaqueBg = document.documentElement.style.getPropertyValue("--mio-slot-float-opaque-bg");
+    const pillOpaqueBg = document.documentElement.style.getPropertyValue("--mio-slot-pill-opaque-bg");
+    expect(floatOpaqueBg).toBe("var(--mio-surface)");
+    expect(pillOpaqueBg).toBe("var(--mio-surface-elevated)");
+    for (const key of ["panel", "card", "float", "assistant-bubble", "user-bubble", "pill"]) {
+      const val = document.documentElement.style.getPropertyValue(`--mio-slot-${key}-opaque-bg`);
+      expect(val).toBeTruthy();
+      expect(val).not.toContain("transparent");
+      expect(val).not.toContain("color-mix");
+    }
 
     applyMioThemeToDocument("claude", "light", "grain", null, "tonal_spot", "standard", "mio_fluid");
     expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toBe("none");

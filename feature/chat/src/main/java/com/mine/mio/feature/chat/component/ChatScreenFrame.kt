@@ -20,7 +20,7 @@ import dev.chrisbanes.haze.hazeSource
 
 // ChatScreen 的抽屉宿主框：挤压变换宿主 ChatDrawerHost + 背景层 + 内容插槽；
 // 背景层同步生产静态预模糊纹理（LocalStaticBlurredBackdrop）供同级聊天列表气泡零每帧模糊消费；
-// Route B（LiveContent）下额外在背景层挂 chromeHazeState（zIndex = 0f），与消息列表（zIndex = 1f）分层合流。
+// Route A（LiveContent）下额外在背景层挂 chromeHazeState（zIndex = 0f），与消息列表（zIndex = 1f）分层合流。
 @Composable
 internal fun ChatScreenFrame(
     chatBackground: ChatBackgroundSettings,

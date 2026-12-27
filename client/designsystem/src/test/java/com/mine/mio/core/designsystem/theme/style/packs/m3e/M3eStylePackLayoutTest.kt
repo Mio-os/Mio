@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.CompositionLocalProvider
@@ -18,6 +19,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -47,6 +52,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
@@ -335,5 +341,68 @@ class M3eStylePackLayoutTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("TopLevelBody").assertIsDisplayed()
+    }
+
+    @Test
+    fun badgeContentColorUsesOnTertiaryContainerWithWcagAaContrastForTonalAndPreservesFallbackOtherwise() {
+        val fallback = Color(0xFF123456)
+        val resolvedTonal = mutableListOf<Triple<String, Color, Color>>()
+        val resolvedOther = mutableListOf<Pair<String, Color>>()
+        val expectedTonal = mutableListOf<Pair<String, Color>>()
+
+        compose.setContent {
+            val tonalEngine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            val glassEngine = rememberSurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Original)
+            val monoEngine = rememberSurfaceEngine(SurfacePackRecipes.Neumorphism, MioStyleKits.Neumorphism)
+            val lgEngine = rememberSurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.LiquidGlass)
+            for (preset in PresetThemes) {
+                for (dark in listOf(false, true)) {
+                    val label = "${preset.id}/dark=$dark"
+                    MioTheme(themeId = preset.id, darkTheme = dark, styleKit = MioStyleKits.M3e) {
+                        val scheme = MaterialTheme.colorScheme
+                        expectedTonal.add(label to scheme.onTertiaryContainer)
+                        resolvedTonal.add(
+                            Triple(
+                                label,
+                                tonalEngine.badgeContentColor(fallback),
+                                scheme.tertiaryContainer,
+                            ),
+                        )
+                        resolvedOther.add("$label/glass" to glassEngine.badgeContentColor(fallback))
+                        resolvedOther.add("$label/monolith" to monoEngine.badgeContentColor(fallback))
+                        resolvedOther.add("$label/liquid_glass" to lgEngine.badgeContentColor(fallback))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(PresetThemes.size * 2, resolvedTonal.size)
+        for (i in resolvedTonal.indices) {
+            val (label, fg, bg) = resolvedTonal[i]
+            assertEquals("Tonal badgeContentColor mismatch on $label", expectedTonal[i].second, fg)
+            val contrast = wcagContrast(fg, bg)
+            assertTrue(
+                "Tonal badge contrast < 4.5:1 on $label (actual=$contrast)",
+                contrast >= 4.5,
+            )
+        }
+        for ((label, color) in resolvedOther) {
+            assertEquals("Non-tonal badgeContentColor must preserve fallback on $label", fallback, color)
+        }
+    }
+
+    private fun wcagContrast(a: Color, b: Color): Double {
+        val la = wcagLuminance(a)
+        val lb = wcagLuminance(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    private fun wcagLuminance(c: Color): Double {
+        fun channel(v: Float): Double {
+            val s = v.coerceIn(0f, 1f).toDouble()
+            return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+        }
+        return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
     }
 }

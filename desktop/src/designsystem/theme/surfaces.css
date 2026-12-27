@@ -225,6 +225,30 @@
     background-image: var(--mio-fallback-grain-img);
   }
 
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-panel {
+    background-color: var(--mio-slot-panel-opaque-bg);
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-card {
+    background-color: var(--mio-slot-card-opaque-bg);
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-float {
+    background-color: var(--mio-slot-float-opaque-bg);
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble {
+    background-color: var(--mio-slot-assistant-bubble-opaque-bg);
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-user-bubble {
+    background-color: var(--mio-slot-user-bubble-opaque-bg);
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-pill {
+    background-color: var(--mio-slot-pill-opaque-bg);
+  }
+
   .mio-slot-float.mio-surface-opaque {
     background-color: var(--mio-surface);
     border-color: var(--mio-border);

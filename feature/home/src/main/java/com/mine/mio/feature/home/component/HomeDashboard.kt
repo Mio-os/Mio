@@ -125,10 +125,11 @@ private fun HomeNodeBadge(
     nodeName: String,
     isRemote: Boolean,
 ) {
+    val engine = LocalSurfaceEngine.current
     val dotColor = if (isRemote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
     Row(
         modifier = Modifier
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null), CircleShape)
+            .surface(engine.surface(SurfaceSlot.Badge, null), CircleShape)
             .border(nodeBadgeBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
             .clip(CircleShape)
             .padding(horizontal = nodeBadgePadH, vertical = nodeBadgePadV),
@@ -145,7 +146,7 @@ private fun HomeNodeBadge(
             text = nodeName.ifBlank { stringResource(R.string.home_app_node_local) },
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            color = MaterialTheme.textColors.secondary,
+            color = engine.badgeContentColor(MaterialTheme.textColors.secondary),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

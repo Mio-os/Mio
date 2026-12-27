@@ -15,7 +15,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-// 强调色实底容器（如 iOS 液态玻璃用户气泡）Markdown 高亮对比度与缓存键隔离回归单测（纯 JVM）。
+// 强调色实底容器（如液态玻璃用户气泡）Markdown 高亮对比度与缓存键隔离回归单测（纯 JVM）。
 class OnPrimaryMarkdownContentColorsTest {
 
     @Test

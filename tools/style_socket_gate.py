@@ -328,7 +328,7 @@ def main() -> int:
     if not offenders:
         print(
             "styleSocketGate ✓ 全仓 Android 生产业务模块 100% 走 CPU 风格插槽"
-            "（零裸 M3 控件绕过、零具体风格 ID/基底特判、零 solidStyle(SurfaceBright) 绕过）"
+            "（零裸 M3 控件绕过、零具体风格 ID/基底特判、零 solidStyle(...) 绕过）"
         )
         return 0
     for item in offenders[:60]:

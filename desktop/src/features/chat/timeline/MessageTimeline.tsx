@@ -92,7 +92,18 @@ export function MessageTimeline({
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
   const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const styleKit = resolveStyleKit(styleKitId);
+  const isLiveContentChrome = styleKit.chromeBlurTarget === "live_content";
+  const topInset = (() => {
+    if (!isLiveContentChrome) return 0;
+    if (typeof window !== "undefined" && typeof getComputedStyle === "function") {
+      const parsed = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue("--mio-top-bar-inset"),
+      );
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    return styleKit.chrome.topBarHeightPx;
+  })();
   const { bgMode, bgSolidColor } = useEffectiveBackground();
 
   const modelMap = useMemo(() => {
@@ -213,6 +224,7 @@ export function MessageTimeline({
     autoFollow,
     pinUserMessage,
     sendSignal,
+    topInset,
     bottomInset,
     scrollElementRef,
   });

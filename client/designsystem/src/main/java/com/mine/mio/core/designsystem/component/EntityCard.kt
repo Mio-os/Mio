@@ -33,7 +33,6 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -234,12 +233,7 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
 private fun EntityCardBadge(text: String) {
     val badgeShape = LocalMioStyleKit.current.shapes.shapeFor(Dimens.entityCardBadgeCorner)
     val engine = LocalSurfaceEngine.current
-    val skin = LocalMioStyleKit.current.controlTheme.skin
-    val textColor = if (skin == ControlSkin.Material) {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    } else {
-        MaterialTheme.colorScheme.primary
-    }
+    val textColor = engine.badgeContentColor(MaterialTheme.colorScheme.primary)
     Box(
         modifier = Modifier
             .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)

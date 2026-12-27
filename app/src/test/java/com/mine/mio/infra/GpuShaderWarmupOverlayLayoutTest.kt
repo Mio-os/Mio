@@ -27,7 +27,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * 真 Compose + 原生图形管线回归测试（Robolectric `GraphicsMode.NATIVE`）：
- * 1. 验证 `GpuShaderWarmupOverlay` 在出厂默认 `Grain` 材质下依然挂载真实 Haze 模糊着色器预热层，不空转；
+ * 1. 验证 `GpuShaderWarmupOverlay` 在出厂默认 `Glass` 材质下依然挂载真实 Haze 模糊着色器预热层，不空转；
  * 2. 验证回调 `onCompleted` 严格在完成至少 2 次真实绘制（draw pass）后才触发，不会在 0 帧或仅 1 帧绘制时抢跑卸载；
  * 3. 验证 `active = false` 时零绘制、零回调。
  */
@@ -40,7 +40,7 @@ class GpuShaderWarmupOverlayLayoutTest {
     val compose = createComposeRule()
 
     @Test
-    fun `default Grain theme warms Haze blur layer and completes strictly after 2 real draw passes`() {
+    fun `default Glass theme warms Haze blur layer and completes strictly after 2 real draw passes`() {
         compose.mainClock.autoAdvance = false
         var active by mutableStateOf(true)
         val drawPasses = AtomicInteger(0)
@@ -103,7 +103,7 @@ class GpuShaderWarmupOverlayLayoutTest {
             drawCountAtCompletion >= 2,
         )
         assertTrue(
-            "Default Grain theme must still attach dedicated Haze blur warmup pass",
+            "Default Glass theme must still attach dedicated Haze blur warmup pass",
             hazeWarmupAttached.get(),
         )
         assertFalse("Overlay should deactivate after completion", active)
