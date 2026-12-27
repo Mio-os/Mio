@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat
 
+import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -12,12 +13,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.feature.chat.background.hasActiveChatRichBackground
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
 import com.mine.mio.feature.chat.component.ChatScreenFrame
 import com.mine.mio.feature.chat.composer.ChatPermissions
@@ -33,11 +39,54 @@ import com.mine.mio.feature.chat.navigation.SessionConfigRoute
 import com.mine.mio.feature.chat.navigation.SessionConfigTarget
 import com.mine.mio.feature.chat.notify.rememberChatNotificationGate
 import com.mine.mio.feature.chat.voice.rememberVoiceInputWiring
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
+
+internal enum class ChatChromeHazeSource { None, BackgroundOnly, LiveContent }
+
+internal data class ChatBlurRouting(
+    val backgroundSourceActive: Boolean,
+    val messageListChromeSourceActive: Boolean,
+    val bubbleHazeActive: Boolean,
+    val chromeHazeSource: ChatChromeHazeSource,
+)
+
+internal fun resolveChatBlurRouting(
+    target: ChromeBlurTarget,
+    hasRichBackground: Boolean,
+): ChatBlurRouting = when (target) {
+    ChromeBlurTarget.None -> ChatBlurRouting(
+        backgroundSourceActive = false,
+        messageListChromeSourceActive = false,
+        bubbleHazeActive = false,
+        chromeHazeSource = ChatChromeHazeSource.None,
+    )
+    ChromeBlurTarget.BackgroundOnly -> if (hasRichBackground) {
+        ChatBlurRouting(
+            backgroundSourceActive = true,
+            messageListChromeSourceActive = false,
+            bubbleHazeActive = true,
+            chromeHazeSource = ChatChromeHazeSource.BackgroundOnly,
+        )
+    } else {
+        ChatBlurRouting(
+            backgroundSourceActive = false,
+            messageListChromeSourceActive = false,
+            bubbleHazeActive = false,
+            chromeHazeSource = ChatChromeHazeSource.None,
+        )
+    }
+    ChromeBlurTarget.LiveContent -> ChatBlurRouting(
+        backgroundSourceActive = true,
+        messageListChromeSourceActive = true,
+        bubbleHazeActive = true,
+        chromeHazeSource = ChatChromeHazeSource.LiveContent,
+    )
+}
 
 // 聊天页纯 UI 薄壳：零底层仓库直连，只消费 ChatViewModel 吐出的 uiState 与 shellState，并转发交互事件。
 @Composable
@@ -60,10 +109,33 @@ fun ChatScreen(
     LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
     val foreground = LocalNavForeground.current
 
-    // 毛玻璃采样源：标在独立背景层 AssistantBackground 上（[ChatScreenFrame] 内），供输入框 / 气泡的 hazeBlur 采样
-    val hazeState = rememberHazeState()
-    val displayConfig = remember(shell.displayConfigBase, hazeState) {
-        shell.displayConfigBase.copy(hazeState = hazeState)
+    // Route A/B 模糊分离：仅读 StyleKit 能力引脚（chromeBlurTarget）与材质基底壁纸挂起位（suspendsWallpaper），
+    // Route A 无富背景时传 null 触发颗粒+发丝降级；Route B 独立 chromeHazeState（背景 zIndex=0，消息列表 zIndex=1）。
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val suspendsWallpaper = LocalSurfaceEngine.current.suspendsWallpaper
+    val chromeBlurTarget = LocalMioStyleKit.current.chromeBlurTarget
+    val hasRichBg = hasActiveChatRichBackground(
+        settings = shell.chatBackground,
+        nodeBackground = shell.nodeBackground,
+        isLandscape = isLandscape,
+        suspendsWallpaper = suspendsWallpaper,
+    )
+    val routing = remember(chromeBlurTarget, hasRichBg) {
+        resolveChatBlurRouting(chromeBlurTarget, hasRichBg)
+    }
+    val backgroundHazeState = rememberHazeState()
+    val chromeHazeState = rememberHazeState()
+    val activeChromeHazeSource: HazeState? =
+        if (routing.messageListChromeSourceActive) chromeHazeState else null
+    val effectiveBgHaze: HazeState? =
+        if (routing.bubbleHazeActive) backgroundHazeState else null
+    val chromeHaze: HazeState? = when (routing.chromeHazeSource) {
+        ChatChromeHazeSource.None -> null
+        ChatChromeHazeSource.BackgroundOnly -> backgroundHazeState
+        ChatChromeHazeSource.LiveContent -> chromeHazeState
+    }
+    val displayConfig = remember(shell.displayConfigBase, effectiveBgHaze) {
+        shell.displayConfigBase.copy(hazeState = effectiveBgHaze)
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     // 浏览器面板激活态（全屏/浮窗在场）：激活期间关掉抽屉边缘手势，横向拖拽（含网页滑块验证）留给 WebView，
@@ -109,7 +181,7 @@ fun ChatScreen(
         permissions = permissions,
         thinking = shell.thinking,
         contextRing = chrome.contextRing,
-        hazeState = hazeState,
+        hazeState = chromeHaze,
         effectSettings = shell.effectSettings,
         sessionId = configOwner.sessionId.orEmpty(),
         assistants = shell.assistants,
@@ -165,7 +237,9 @@ fun ChatScreen(
         ChatScreenFrame(
             chatBackground = shell.chatBackground,
             nodeBackground = shell.nodeBackground,
-            hazeState = hazeState,
+            hazeState = backgroundHazeState,
+            backdropHazeState = effectiveBgHaze,
+            chromeHazeState = activeChromeHazeSource,
             drawerState = drawerState,
             browserActive = browserActive,
             pushSidebar = pushSidebar,
@@ -220,13 +294,14 @@ fun ChatScreen(
                     slashOverlay = {
                         SlashCommandOverlayPanel(
                             overlay = slashHost.overlay,
-                            hazeState = hazeState,
+                            hazeState = chromeHaze,
                             onRunCommand = { command -> slashHost.onTrigger(command, "") },
                             onDismiss = slashHost.onDismissOverlay,
                             onCopied = { snackbarState.show(it, AppSnackbarType.Success) },
                         )
                     },
                     configMenuController = configMenuController,
+                    messageListChromeHazeState = activeChromeHazeSource,
                 )
             }
         }

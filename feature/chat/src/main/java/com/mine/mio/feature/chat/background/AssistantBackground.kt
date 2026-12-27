@@ -39,6 +39,24 @@ private fun parseOptionalHexColor(raw: String): Color? {
     return Color(argb)
 }
 
+internal fun hasActiveChatRichBackground(
+    settings: ChatBackgroundSettings,
+    nodeBackground: NodeBackground,
+    isLandscape: Boolean,
+    suspendsWallpaper: Boolean,
+): Boolean {
+    if (suspendsWallpaper) return false
+    return if (settings.followNodeBackground) {
+        when (nodeBackground.mode) {
+            NodeBackground.MODE_GRADIENT -> true
+            NodeBackground.MODE_IMAGE -> nodeBackground.resolvedImagePath(isLandscape).isNotBlank()
+            else -> false
+        }
+    } else {
+        settings.useGradientBackground || settings.activeBackground.isNotBlank()
+    }
+}
+
 // 聊天背景层（支持「跟随当前节点云端双槽背景」与「仅本机覆盖含实况照片」）：
 // 遵循屏幕横/竖方向自动优先匹配对应云端槽位并互补回退，无背景时回退主题底色。
 @Composable
@@ -54,6 +72,12 @@ fun ChatBackground(
     val engine = LocalSurfaceEngine.current
     val suspendWallpaper = engine.suspendsWallpaper
     val suspendedCanvasColor = if (suspendWallpaper) engine.pageCanvasColor(defaultBgColor) else defaultBgColor
+    val hasRichBackground = hasActiveChatRichBackground(
+        settings = settings,
+        nodeBackground = nodeBackground,
+        isLandscape = isLandscape,
+        suspendsWallpaper = suspendWallpaper,
+    )
 
     val useGradient: Boolean
     val imagePath: String?
@@ -67,8 +91,8 @@ fun ChatBackground(
         opacity = 1f
         baseColor = suspendedCanvasColor
     } else if (settings.followNodeBackground) {
-        useGradient = nodeBackground.mode == NodeBackground.MODE_GRADIENT
-        imagePath = if (nodeBackground.mode == NodeBackground.MODE_IMAGE) {
+        useGradient = hasRichBackground && nodeBackground.mode == NodeBackground.MODE_GRADIENT
+        imagePath = if (hasRichBackground && nodeBackground.mode == NodeBackground.MODE_IMAGE) {
             nodeBackground.resolvedImagePath(isLandscape).takeIf { it.isNotBlank() }
         } else {
             null
@@ -80,9 +104,12 @@ fun ChatBackground(
             defaultBgColor
         }
     } else {
-        useGradient = settings.useGradientBackground
-        imagePath = settings.takeUnless { it.useGradientBackground }
-            ?.activeBackground?.takeIf { it.isNotBlank() }
+        useGradient = hasRichBackground && settings.useGradientBackground
+        imagePath = if (hasRichBackground && !settings.useGradientBackground) {
+            settings.activeBackground.takeIf { it.isNotBlank() }
+        } else {
+            null
+        }
         opacity = settings.backgroundOpacity
         baseColor = defaultBgColor
     }

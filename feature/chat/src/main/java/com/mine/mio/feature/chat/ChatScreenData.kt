@@ -47,7 +47,7 @@ internal fun rememberComposerBindings(
     permissions: PermissionControls?,
     thinking: com.mine.mio.core.model.ThinkingConfig,
     contextRing: ContextRingData?,
-    hazeState: HazeState,
+    hazeState: HazeState?,
     effectSettings: EffectSettings,
     sessionId: String,
     assistants: List<Assistant> = emptyList(),

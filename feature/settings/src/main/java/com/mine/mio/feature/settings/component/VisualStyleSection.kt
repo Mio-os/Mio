@@ -18,7 +18,7 @@ import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
-// UI 风格选择区：2 列网格展示全部内置骨相骨架预览卡（经典简洁 / 沉浸悬浮 / 纯新拟态 / iOS 液态玻璃），
+// UI 风格选择区：2 列网格展示全部内置骨相骨架预览卡（Mio 原风 / 纯新拟态 / 液态玻璃 / Material 3 Expressive），
 // 360dp 窄屏每行两卡保证视觉清晰不挤压；颜色模式唯一入口留在「设置主页 → 通用设置」。
 @Composable
 internal fun VisualStyleSection(

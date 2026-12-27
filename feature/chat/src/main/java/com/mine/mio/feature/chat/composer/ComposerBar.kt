@@ -221,10 +221,11 @@ private fun ComposerBubbleColumn(
                 bottom = bottomMargin,
             )
             .fillMaxWidth()
+            .surfaceOuterShadows(surfaceStyle, bubbleShape)
             .clip(bubbleShape)
             // 挖 1dp 格线需要离屏合成：Clear 只作用在本层（气泡），不会捅穿到窗口根
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .surface(surfaceStyle, bubbleShape, hazeState)
+            .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
             .drawWithCache {
                 val ring = decorPillRingGeometry()
                 onDrawWithContent {
