@@ -1,0 +1,14 @@
+---
+trigger: always_on
+---
+
+# Mio 全仓通用红线
+
+1. **Android 生产运行嵌入式 Rust（`libmio_ffi.so`）**：严禁围绕已退役的 JVM 本地工具模块（`core/workenv/tool/*`、`core/device/tool/*`、`core/tools/local/*`）设计或堆叠新生产能力。
+2. **Rust 单源裁决，前端纯投影**：所有安全裁决、权限校验、信任校验与级联状态流转 100% 留在 Rust 后端；Desktop 与 Android 仅投影后端状态/标志位并消费热失效流，严禁客户端复制安全条件、脑补乐观成功状态或猜测后端级联副作用。
+3. **严禁中途偷加旁路**：编码中途遇到未预见边界，必须回退修订设计与契约，禁止在单个工具或 UI 页面内临时加 `if` 旁路兜底。
+4. **机器契约同步**：任何跨端 DTO、错误码、SSE 作用域、能力词典或 SQLite 表列变更，必须同步更新 `docs/specs/` 契约文件并通过 `python tools/check_docs_and_contracts.py`。
+5. **目录与敏感文件禁区**：
+   - `docs/` 仅允许 `specs/`、`adr/`、`guides/`，严禁创建 `docs/superpowers/` 或复辟 `design/`；设计稿、计划与审计报告写入会话 Artifact。
+   - `keystore/`、`local.properties`、`website/.env.local`、`.env*` 与签名私钥严禁提交入库。
+6. **本机 Shell 环境**：Windows PowerShell 5.1——命令串接用 `;` 并检查 `$LASTEXITCODE`，禁止使用 `&&`/`||` 及 POSIX 工具（`rm -rf`、`grep`、`head`、`tail`）。
