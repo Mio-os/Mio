@@ -1,9 +1,11 @@
 package com.mine.mio.feature.home.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -30,6 +32,8 @@ import com.mine.mio.core.designsystem.component.GlassDragFollower
 import com.mine.mio.core.designsystem.component.GlassLensLiftState
 import com.mine.mio.core.designsystem.component.TabPagerScrollSpec
 import com.mine.mio.core.designsystem.component.rememberGlassDragFollower
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import com.mine.mio.feature.home.HomeTab
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -214,6 +218,13 @@ internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchSt
         derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
     }
     val selectedTab = pendingTab ?: HomeTab.entries[pagerState.currentPage]
+    val barAnimSpec: AnimationSpec<Float> =
+        if (LocalMioStyleKit.current.motionMode == MioMotionMode.Expressive) {
+            MaterialTheme.motionScheme.fastSpatialSpec()
+        } else {
+            TabPagerScrollSpec
+        }
+    val currentBarAnimSpec by rememberUpdatedState(barAnimSpec)
     val dragged by pagerState.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragged) {
         if (dragged) {
@@ -237,7 +248,7 @@ internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchSt
             barJob = scope.launch {
                 try {
                     barPos.snapTo(startPos)
-                    barPos.animateTo(tab.ordinal.toFloat(), TabPagerScrollSpec)
+                    barPos.animateTo(tab.ordinal.toFloat(), currentBarAnimSpec)
                 } finally {
                     if (barGen == bGen) barAnimating = false
                 }
