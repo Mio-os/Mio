@@ -13,6 +13,7 @@ import com.mine.mio.core.designsystem.icon.DefaultMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconPack
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
+import com.mine.mio.core.designsystem.theme.style.packs.m3e.M3ePack
 import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismPack
 import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.EffectSettings
@@ -178,15 +179,17 @@ object MioStyleKits {
     const val ID_FLOATING: String = EffectSettings.FLOATING_STYLE_KIT_ID
     const val ID_NEUMORPHISM: String = EffectSettings.NEUMORPHISM_STYLE_KIT_ID
     const val ID_LIQUID_GLASS: String = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID
+    const val ID_M3E: String = EffectSettings.M3E_STYLE_KIT_ID
     const val DEFAULT_ID: String = ID_FLOATING
 
     val Original: MioStyleKit = MioOriginalPack
     val Floating: MioStyleKit get() = Original
     val Neumorphism: MioStyleKit = NeumorphismPack
     val LiquidGlass: MioStyleKit = LiquidGlassPack
+    val M3e: MioStyleKit = M3ePack
     val Default: MioStyleKit = Original
 
-    val builtIn: List<MioStyleKit> = listOf(Original, Neumorphism, LiquidGlass)
+    val builtIn: List<MioStyleKit> = listOf(Original, Neumorphism, LiquidGlass, M3e)
     private val customRegistry = LinkedHashMap<String, MioStyleKit>()
 
     /** 动态注册外部导入或运行期扩展的 `MioStyleKit`，自动同步其声明的默认材质包映射。 */

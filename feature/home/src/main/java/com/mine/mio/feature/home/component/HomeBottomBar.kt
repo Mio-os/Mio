@@ -41,8 +41,12 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.component.liquidGlassNavBar
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.home.HomeTab
@@ -73,35 +77,80 @@ internal fun HomeBottomBar(
     pagerPosition: (() -> Float)? = null,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
+    val tabs = listOf(
+        MioHomeNavTabItem(
+            id = HomeTab.Home.name,
+            iconKey = MioIconKey.HomeTab,
+            contentDescription = stringResource(R.string.home_tab_home),
+            testTag = "mio_home_tab_home",
+            onClick = onHomeClick,
+        ),
+        MioHomeNavTabItem(
+            id = HomeTab.Pets.name,
+            iconKey = MioIconKey.HomePets,
+            contentDescription = stringResource(R.string.home_tab_pets),
+            testTag = "mio_home_tab_pets",
+            onClick = onPetsClick,
+        ),
+        MioHomeNavTabItem(
+            id = HomeTab.Creation.name,
+            iconKey = MioIconKey.HomeCreation,
+            contentDescription = stringResource(R.string.home_tab_creation),
+            testTag = "mio_home_tab_creation",
+            onClick = onCreationClick,
+        ),
+        MioHomeNavTabItem(
+            id = HomeTab.Settings.name,
+            iconKey = MioIconKey.HomeSettings,
+            contentDescription = stringResource(R.string.home_tab_settings),
+            testTag = "mio_home_tab_settings",
+            onClick = onSettingsClick,
+        ),
+    )
+    val centerAction = MioHomeNavCenterAction(
+        iconKey = MioIconKey.ChatText,
+        contentDescription = stringResource(R.string.home_chat_label),
+        testTag = "mio_home_tab_chat",
+        onClick = onPlusClick,
+    )
+    LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
+        tabs = tabs,
+        selectedTabIndex = selectedTab.ordinal,
+        centerAction = centerAction,
+        pagerPosition = pagerPosition,
+        glassBackdrop = glassBackdrop,
+        modifier = modifier,
     ) {
-        val engine = LocalSurfaceEngine.current
-        if (glassBackdrop != null && engine.navUsesChromaticLens) {
-            GlassHomeBottomBar(
-                selectedTab = selectedTab,
-                onHomeClick = onHomeClick,
-                onPetsClick = onPetsClick,
-                onPlusClick = onPlusClick,
-                onCreationClick = onCreationClick,
-                onSettingsClick = onSettingsClick,
-                glassBackdrop = glassBackdrop,
-                pagerPosition = pagerPosition,
-            )
-        } else {
-            NormalHomeBottomBar(
-                selectedTab = selectedTab,
-                onHomeClick = onHomeClick,
-                onPetsClick = onPetsClick,
-                onPlusClick = onPlusClick,
-                onCreationClick = onCreationClick,
-                onSettingsClick = onSettingsClick,
-                glassBackdrop = glassBackdrop.takeIf { engine.navUsesGlass },
-                pagerPosition = pagerPosition,
-            )
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
+        ) {
+            val engine = LocalSurfaceEngine.current
+            if (glassBackdrop != null && engine.navUsesChromaticLens) {
+                GlassHomeBottomBar(
+                    selectedTab = selectedTab,
+                    onHomeClick = onHomeClick,
+                    onPetsClick = onPetsClick,
+                    onPlusClick = onPlusClick,
+                    onCreationClick = onCreationClick,
+                    onSettingsClick = onSettingsClick,
+                    glassBackdrop = glassBackdrop,
+                    pagerPosition = pagerPosition,
+                )
+            } else {
+                NormalHomeBottomBar(
+                    selectedTab = selectedTab,
+                    onHomeClick = onHomeClick,
+                    onPetsClick = onPetsClick,
+                    onPlusClick = onPlusClick,
+                    onCreationClick = onCreationClick,
+                    onSettingsClick = onSettingsClick,
+                    glassBackdrop = glassBackdrop.takeIf { engine.navUsesGlass },
+                    pagerPosition = pagerPosition,
+                )
+            }
         }
     }
 }

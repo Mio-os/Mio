@@ -30,10 +30,9 @@ import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.MioPageChrome
 import kotlinx.coroutines.channels.Channel
 
-// 页签式设置/编辑页统一骨架：按当前骨相 LocalMioStyleKit.pageChrome 在经典折叠顶栏与透明悬浮顶栏间分流。
+// 页签式设置/编辑页统一骨架：委托当前骨相 LocalMioStyleKit.chromeRenderer 渲染。
 @Composable
 fun SettingsTabsPage(
     title: String,
@@ -48,16 +47,18 @@ fun SettingsTabsPage(
     contentSwipeEnabled: Boolean = true,
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
-    if (LocalMioStyleKit.current.pageChrome == MioPageChrome.Classic) {
-        SimpleSettingsTabsPage(
-            title, onBack, tabs, selectedTab, onTabSelect, topBarActions,
-            bottomBarLeading, bottomBarTrailing, maxVisibleTabs, contentSwipeEnabled, content,
-        )
-        return
-    }
-    FloatingSettingsTabsPage(
-        title, onBack, tabs, selectedTab, onTabSelect, topBarActions,
-        bottomBarLeading, bottomBarTrailing, maxVisibleTabs, contentSwipeEnabled, content,
+    LocalMioStyleKit.current.chromeRenderer.SettingsTabsPage(
+        title = title,
+        onBack = onBack,
+        tabs = tabs,
+        selectedTab = selectedTab,
+        onTabSelect = onTabSelect,
+        topBarActions = topBarActions,
+        bottomBarLeading = bottomBarLeading,
+        bottomBarTrailing = bottomBarTrailing,
+        maxVisibleTabs = maxVisibleTabs,
+        contentSwipeEnabled = contentSwipeEnabled,
+        content = content,
     )
 }
 
