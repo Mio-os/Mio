@@ -2,12 +2,32 @@
 //! 1:1 对齐 JVM `core:device` `DeviceReadTools.kt` & `DeviceSystemTools.kt`。
 
 use crate::device::{DeviceBackend, DeviceNotification};
-use crate::registry::{arg_str, Tool, ToolCallContext, ToolResult};
+use crate::registry::{arg_str, DynamicToolProvider, Tool, ToolCallContext, ToolResult};
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
 use mio_model::ToolAccess;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
+
+struct DynamicAdbShellProvider(Arc<dyn DeviceBackend>);
+
+impl DynamicToolProvider for DynamicAdbShellProvider {
+    fn list_tools(&self) -> Vec<Arc<dyn Tool>> {
+        if self.0.capabilities().supports_adb_shell {
+            vec![Arc::new(DeviceAdbShellTool(self.0.clone()))]
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Arc<dyn Tool>> {
+        if name == "device_adb_shell" && self.0.capabilities().supports_adb_shell {
+            Some(Arc::new(DeviceAdbShellTool(self.0.clone())))
+        } else {
+            None
+        }
+    }
+}
 
 pub(crate) fn register_extra_device_tools(
     registry: &mut crate::registry::ToolRegistry,
@@ -18,9 +38,8 @@ pub(crate) fn register_extra_device_tools(
         registry.register(Arc::new(DeviceReadNotificationsTool(backend.clone())));
         registry.register(Arc::new(DeviceReadToastTool(backend.clone())));
     }
-    if caps.supports_adb_shell {
-        registry.register(Arc::new(DeviceAdbShellTool(backend)));
-    }
+    // `device_adb_shell` 随实时 `supports_adb_shell` 动态显隐：标准档默认不暴露，用户开启 ADB/Root 后免重启生效。
+    registry.register_dynamic_provider(Arc::new(DynamicAdbShellProvider(backend)));
 }
 
 fn opt_u64(args: &Map<String, Value>, key: &str) -> Option<u64> {
@@ -143,5 +162,122 @@ impl Tool for DeviceAdbShellTool {
             }
             Err(e) => ToolResult::err(format!("❌ {e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device::{
+        DeviceAppEntry, DeviceCapabilities, DeviceFindOutcome, DeviceForegroundApp,
+        DeviceScreenshot, DeviceShellResult,
+    };
+    use crate::device_tools::register_device_tools;
+    use crate::registry::ToolRegistry;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct ToggleAdbDeviceBackend {
+        adb_enabled: AtomicBool,
+    }
+
+    #[async_trait]
+    impl DeviceBackend for ToggleAdbDeviceBackend {
+        fn capabilities(&self) -> DeviceCapabilities {
+            DeviceCapabilities {
+                platform_name: "Android".to_string(),
+                headless: false,
+                supports_ui_tree: true,
+                supports_screenshot: true,
+                supports_notifications: true,
+                supports_adb_shell: self.adb_enabled.load(Ordering::SeqCst),
+                supports_right_click: false,
+                supports_hotkeys: false,
+            }
+        }
+        async fn dump_ui(&self, _: bool) -> Result<String, String> {
+            Ok("<ui/>".into())
+        }
+        async fn find_elements(&self, _: Option<&str>, _: Option<&str>, _: Option<&str>, _: bool, _: usize) -> Result<DeviceFindOutcome, String> {
+            Ok(DeviceFindOutcome::default())
+        }
+        async fn click_element(&self, _: Option<&str>, _: Option<&str>, _: Option<&str>, _: bool) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn screenshot(&self) -> Result<DeviceScreenshot, String> {
+            Err("unauth".into())
+        }
+        async fn tap(&self, _: i32, _: i32, _: &str, _: bool) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn long_press(&self, _: i32, _: i32, _: u64) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn swipe(&self, _: &str, _: f64) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn system_action(&self, _: &str, _: Option<&str>) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn input_text(&self, _: &str, _: Option<&str>, _: Option<&str>, _: Option<&str>) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn scroll_to_element(&self, _: &str, _: Option<&str>, _: Option<&str>, _: &str, _: usize) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn get_current_app(&self) -> Result<DeviceForegroundApp, String> {
+            Ok(DeviceForegroundApp {
+                app_id: "com.mine.mio".into(),
+                activity_or_process: "MainActivity".into(),
+                window_title: String::new(),
+            })
+        }
+        async fn list_apps(&self, _: Option<&str>, _: usize) -> Result<Vec<DeviceAppEntry>, String> {
+            Ok(vec![])
+        }
+        async fn get_app_info(&self, _: &str) -> Result<String, String> {
+            Ok("info".into())
+        }
+        async fn launch_app(&self, _: &str) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn open_url(&self, _: &str) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn clipboard_get(&self) -> Result<Option<String>, String> {
+            Ok(None)
+        }
+        async fn clipboard_set(&self, _: &str) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn wait_for(&self, _: Option<&str>, _: Option<&str>, _: Option<u64>, _: u64) -> Result<String, String> {
+            Ok("ok".into())
+        }
+        async fn run_adb_shell(&self, _: &str, _: u64) -> Result<DeviceShellResult, String> {
+            Ok(DeviceShellResult { exit_code: 0, output: "uid=2000".into() })
+        }
+    }
+
+    #[test]
+    fn adb_shell_tool_and_via_adb_param_track_live_adb_capability() {
+        let backend = Arc::new(ToggleAdbDeviceBackend {
+            adb_enabled: AtomicBool::new(false),
+        });
+        let mut reg = ToolRegistry::new();
+        register_device_tools(&mut reg, backend.clone());
+
+        // 标准档（ADB 关闭）：既不暴露 device_adb_shell，也不在 device_dump_ui 暴露 via_adb
+        assert!(reg.get("device_adb_shell").is_none());
+        let dump_def = reg.get("device_dump_ui").unwrap().definition();
+        assert!(dump_def.input_schema["properties"].get("via_adb").is_none());
+
+        // 用户在设置中开启 ADB 后无需重启即可动态暴露
+        backend.adb_enabled.store(true, Ordering::SeqCst);
+        assert!(reg.get("device_adb_shell").is_some());
+        let dump_def_adb = reg.get("device_dump_ui").unwrap().definition();
+        assert!(dump_def_adb.input_schema["properties"].get("via_adb").is_some());
+
+        // 关闭后立刻隐藏
+        backend.adb_enabled.store(false, Ordering::SeqCst);
+        assert!(reg.get("device_adb_shell").is_none());
     }
 }

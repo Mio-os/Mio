@@ -45,7 +45,7 @@ class CapabilityProbe(
             listOfNotNull(
                 rg?.let { "rg: $it" } ?: "rg: 缺（grep 走 Kotlin 回退）",
                 "toybox: " + if (toybox) "在场" else "缺",
-                proot?.let { "proot: $it" } ?: "proot: 缺（shell 不可用）",
+                proot?.let { "proot: $it" } ?: "proot: 缺（仅容器不可用，原生 Shell 可用）",
             ).joinToString(" / ")
         } else {
             listOf(
@@ -97,7 +97,7 @@ class CapabilityProbe(
         null
     }
 
-    internal companion object {
+    companion object {
         const val PROOT_EXEC_TOOL = "proot_exec"
         const val PROOT_LOADER_TOOL = "proot_loader"
     }

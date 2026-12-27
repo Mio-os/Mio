@@ -18,6 +18,139 @@ pub(crate) fn active_privileged(ctx: &ToolCallContext) -> Option<Arc<dyn Privile
     backend.is_active().then(|| Arc::clone(backend))
 }
 
+pub(crate) fn strip_windows_verbatim_prefix(path: PathBuf) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let raw = path.to_string_lossy();
+        if let Some(stripped) = raw.strip_prefix(r"\\?\UNC\") {
+            return PathBuf::from(format!(r"\\{stripped}"));
+        }
+        if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+            return PathBuf::from(stripped);
+        }
+    }
+    path
+}
+
+fn allowed_host_roots(ctx: &ToolCallContext) -> Vec<PathBuf> {
+    if ctx.sandbox_mode == SandboxMode::Strict {
+        return Vec::new();
+    }
+    ctx.privileged_files
+        .as_deref()
+        .map(PrivilegedFileBackend::allowed_host_roots)
+        .unwrap_or_default()
+}
+
+fn resolve_under_allowed_root(root: &Path, candidate: &Path) -> Option<PathBuf> {
+    if candidate
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return None;
+    }
+    let canon_root = match std::fs::canonicalize(root) {
+        Ok(c) => c,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // 若根尚未落盘，仅允许纯词法位于根内且路径前缀上不存在任何符号链接逃逸的目标
+            let (norm_root, _) = lexical_normalize_slash(root);
+            let (norm_cand, _) = lexical_normalize_slash(candidate);
+            let same_or_under = if cfg!(windows) {
+                norm_cand.eq_ignore_ascii_case(&norm_root)
+                    || norm_cand
+                        .to_ascii_lowercase()
+                        .starts_with(&(norm_root.trim_end_matches('/').to_ascii_lowercase() + "/"))
+            } else {
+                norm_cand == norm_root
+                    || norm_cand.starts_with(&(norm_root.trim_end_matches('/').to_string() + "/"))
+            };
+            return same_or_under.then(|| strip_windows_verbatim_prefix(candidate.to_path_buf()));
+        }
+        Err(_) => return None,
+    };
+    let mut probe = candidate.to_path_buf();
+    let mut tail = Vec::new();
+    // 使用 symlink_metadata 爬升：一旦遇到已存在路径（包括悬空符号链接！）立即停止并 canonicalize，
+    // 悬空或越界符号链接直接 Fail-Closed 拒绝，杜绝 P0-1 悬空符号链接写穿。
+    loop {
+        match std::fs::symlink_metadata(&probe) {
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                let name = probe.file_name()?.to_os_string();
+                tail.push(name);
+                if !probe.pop() {
+                    return None;
+                }
+            }
+            Err(_) => return None,
+        }
+    }
+    let canon_ancestor = std::fs::canonicalize(&probe).ok()?;
+    if !mio_model::path_eq_os(&canon_ancestor, &canon_root)
+        && !mio_model::path_starts_with_os(&canon_ancestor, &canon_root)
+    {
+        return None;
+    }
+    let mut out = strip_windows_verbatim_prefix(canon_ancestor);
+    for part in tail.into_iter().rev() {
+        out.push(part);
+    }
+    Some(out)
+}
+
+fn is_host_system_abs_path(trimmed: &str) -> bool {
+    if trimmed.is_empty() || trimmed == "/" {
+        return false;
+    }
+    let p = Path::new(trimmed);
+    if cfg!(windows) && (p.is_absolute() || trimmed.starts_with('\\')) {
+        return true;
+    }
+    if let Some(rest) = trimmed.strip_prefix('/') {
+        // 任意多段 Unix 根路径（如 /private/etc/passwd、/cache/x、/storage/emulated/0）均视为宿主机绝对路径；
+        // 单段仅拦常见系统顶层目录，保留 `/README.md` 等单段工作区根相对写法兼容。
+        if rest.contains('/') {
+            return true;
+        }
+        return matches!(
+            rest,
+            "storage"
+                | "sdcard"
+                | "mnt"
+                | "data"
+                | "system"
+                | "vendor"
+                | "product"
+                | "odm"
+                | "apex"
+                | "proc"
+                | "sys"
+                | "dev"
+                | "etc"
+                | "tmp"
+                | "var"
+                | "usr"
+                | "opt"
+                | "root"
+                | "home"
+                | "Users"
+                | "bin"
+                | "sbin"
+                | "lib"
+                | "lib64"
+                | "run"
+                | "boot"
+                | "cache"
+                | "persist"
+                | "private"
+                | "Volumes"
+                | "Applications"
+                | "Library"
+        );
+    }
+    false
+}
+
 /// 词法归一化绝对/POSIX 路径：统一分隔符、折叠重复 `/` 与 `.`、解析 `..`，同时报告是否出现过 `..` 段。
 fn lexical_normalize_slash(path: &Path) -> (String, bool) {
     let raw = path.to_string_lossy().replace('\\', "/");
@@ -83,13 +216,133 @@ pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<Path
     if trimmed.contains('\0') {
         return Err("路径包含非法空字节。".to_string());
     }
-    if active_privileged(ctx).is_some() && !trimmed.is_empty() {
+    if ctx.sandbox_mode == SandboxMode::Strict {
         let p = Path::new(trimmed);
         if p.is_absolute() {
+            if let Some(in_ws) = resolve_under_allowed_root(&ctx.workspace_root, p) {
+                return Ok(in_ws);
+            }
+            return Err(format!("严格沙箱模式禁止访问工作区外路径：{trimmed}"));
+        }
+        if is_host_system_abs_path(trimmed) {
+            return Err(format!("严格沙箱模式禁止访问工作区外路径：{trimmed}"));
+        }
+        return resolve_safe_path(&ctx.workspace_root, rel);
+    }
+    if !trimmed.is_empty() {
+        let p = Path::new(trimmed);
+        if active_privileged(ctx).is_some() && p.is_absolute() {
             return Ok(p.to_path_buf());
+        }
+        if p.is_absolute() {
+            if let Some(in_ws) = resolve_under_allowed_root(&ctx.workspace_root, p) {
+                return Ok(in_ws);
+            }
+            let allowed = allowed_host_roots(ctx);
+            for root in &allowed {
+                if let Some(in_allowed) = resolve_under_allowed_root(root, p) {
+                    return Ok(in_allowed);
+                }
+            }
+            if is_host_system_abs_path(trimmed) {
+                if !allowed.is_empty() {
+                    let roots = allowed
+                        .iter()
+                        .map(|r| r.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join("、");
+                    return Err(format!(
+                        "路径超出当前可访问目录范围：{trimmed}（当前可访问工作区及已授权目录：{roots}）"
+                    ));
+                }
+                return Err(format!(
+                    "路径超出当前可访问目录范围：{trimmed}（仅支持工作区相对路径或已授权目录）"
+                ));
+            }
+        } else if is_host_system_abs_path(trimmed) {
+            return Err(format!(
+                "路径超出当前可访问目录范围：{trimmed}（仅支持工作区相对路径或已授权目录）"
+            ));
         }
     }
     resolve_safe_path(&ctx.workspace_root, rel)
+}
+
+pub(crate) fn is_protected_delete_root_for_ctx(target: &Path, ctx: &ToolCallContext) -> bool {
+    if is_protected_delete_root(target, &ctx.workspace_root) {
+        return true;
+    }
+    let (norm_target, _) = lexical_normalize_slash(target);
+    let canon_target = std::fs::canonicalize(target).ok();
+    for root in allowed_host_roots(ctx) {
+        let (norm_root, _) = lexical_normalize_slash(&root);
+        if norm_target == norm_root
+            || (cfg!(windows) && norm_target.eq_ignore_ascii_case(&norm_root))
+        {
+            return true;
+        }
+        if let (Some(ct), Ok(cr)) = (canon_target.as_ref(), std::fs::canonicalize(&root)) {
+            if mio_model::path_eq_os(ct, &cr) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_cross_device_error(err: &std::io::Error) -> bool {
+    if err.kind() == std::io::ErrorKind::CrossesDevices {
+        return true;
+    }
+    matches!(err.raw_os_error(), Some(18) | Some(17))
+}
+
+fn copy_dir_recursive_no_symlinks(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry_res in std::fs::read_dir(src)? {
+        let entry = entry_res?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+        let ft = entry.file_type()?;
+        if ft.is_symlink() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                format!("跨分区移动目录暂不支持包含符号链接：{}", src_path.display()),
+            ));
+        } else if ft.is_dir() {
+            copy_dir_recursive_no_symlinks(&src_path, &dst_path)?;
+        } else {
+            std::fs::copy(&src_path, &dst_path)?;
+        }
+    }
+    Ok(())
+}
+
+/// 本地移动/重命名文件或目录，跨挂载点遇到 EXDEV（如 Android `/data/user/0` ↔ `/storage/emulated/0`）时安全回退为复制后删除。
+pub(crate) fn move_path_local_with_exdev_fallback(src: &Path, dst: &Path) -> std::io::Result<()> {
+    match std::fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(err) if is_cross_device_error(&err) => {
+            let meta = std::fs::symlink_metadata(src)?;
+            if meta.file_type().is_symlink() {
+                return Err(err);
+            }
+            if meta.is_dir() {
+                if let Err(copy_err) = copy_dir_recursive_no_symlinks(src, dst) {
+                    let _ = std::fs::remove_dir_all(dst);
+                    return Err(copy_err);
+                }
+                std::fs::remove_dir_all(src)
+            } else {
+                if let Err(copy_err) = std::fs::copy(src, dst) {
+                    let _ = std::fs::remove_file(dst);
+                    return Err(copy_err);
+                }
+                std::fs::remove_file(src)
+            }
+        }
+        Err(err) => Err(err),
+    }
 }
 
 pub(crate) fn is_protected_delete_root(target: &Path, workspace_root: &Path) -> bool {
@@ -439,6 +692,116 @@ mod tests {
         assert!(!is_protected_delete_root(&dir.join("sub/ok.txt"), &dir));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct MockStandardAllFilesFs {
+        roots: Vec<PathBuf>,
+    }
+
+    #[async_trait]
+    impl PrivilegedFileBackend for MockStandardAllFilesFs {
+        fn is_active(&self) -> bool {
+            false
+        }
+        fn allowed_host_roots(&self) -> Vec<PathBuf> {
+            self.roots.clone()
+        }
+        async fn list_dir(&self, _: &str, _: usize) -> Result<Vec<PrivilegedDirEntry>, String> {
+            Err("STANDARD tier must never invoke privileged bridge".into())
+        }
+        async fn read_bytes(&self, _: &str, _: usize) -> Result<(Vec<u8>, u64), String> {
+            Err("STANDARD tier must never invoke privileged bridge".into())
+        }
+        async fn write_bytes(&self, _: &str, _: &[u8]) -> Result<(), String> {
+            Err("STANDARD tier must never invoke privileged bridge".into())
+        }
+        async fn delete_path(&self, _: &str) -> Result<(), String> {
+            Err("STANDARD tier must never invoke privileged bridge".into())
+        }
+        async fn move_path(&self, _: &str, _: &str) -> Result<(), String> {
+            Err("STANDARD tier must never invoke privileged bridge".into())
+        }
+    }
+
+    #[tokio::test]
+    async fn standard_all_files_allows_shared_storage_and_blocks_outside_or_strict() {
+        use crate::workenv_files::{WorkEnvListFilesTool, WorkEnvWriteFileTool};
+
+        let base = std::env::temp_dir().join(format!("mio-allfiles-test-{}", uuid::Uuid::new_v4()));
+        let shared = base.join("shared_storage");
+        let ws = shared.join("Mio");
+        let downloads = shared.join("Download");
+        let outside = base.join("system_app");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&downloads).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(downloads.join("hello.txt"), "from_downloads").unwrap();
+        std::fs::write(outside.join("secret.apk"), "restricted").unwrap();
+
+        let backend = Arc::new(MockStandardAllFilesFs {
+            roots: vec![shared.clone()],
+        });
+        let ctx_off = ToolCallContext {
+            workspace_root: ws.clone(),
+            sandbox_mode: SandboxMode::Off,
+            privileged_files: Some(backend.clone()),
+            ..ToolCallContext::default()
+        };
+
+        // 1. 标准档 + 全文件访问：列出、读取、写入共享存储下的绝对路径（不走 ADB/Root 桥）
+        let mut list_args = Map::new();
+        list_args.insert("path".into(), json!(downloads.to_string_lossy().to_string()));
+        let listed = WorkEnvListFilesTool.invoke(&list_args, &ctx_off).await;
+        assert!(!listed.is_error, "list shared dir should succeed: {}", listed.text);
+        assert!(listed.text.contains("hello.txt"), "got: {}", listed.text);
+
+        let mut read_args = Map::new();
+        read_args.insert(
+            "path".into(),
+            json!(downloads.join("hello.txt").to_string_lossy().to_string()),
+        );
+        let read_ok = WorkEnvReadFileTool.invoke(&read_args, &ctx_off).await;
+        assert!(!read_ok.is_error, "read shared file should succeed: {}", read_ok.text);
+        assert_eq!(read_ok.text.trim(), "from_downloads");
+
+        let out_file = downloads.join("written.txt");
+        let mut write_args = Map::new();
+        write_args.insert("path".into(), json!(out_file.to_string_lossy().to_string()));
+        write_args.insert("content".into(), json!("ok_direct"));
+        let write_ok = WorkEnvWriteFileTool.invoke(&write_args, &ctx_off).await;
+        assert!(!write_ok.is_error, "write shared file should succeed: {}", write_ok.text);
+        assert_eq!(std::fs::read_to_string(&out_file).unwrap(), "ok_direct");
+
+        // 2. 越出共享存储根的系统目录必须明确报错，绝不能静默剥掉 '/' 写进工作区
+        let mut outside_read = Map::new();
+        outside_read.insert(
+            "path".into(),
+            json!(outside.join("secret.apk").to_string_lossy().to_string()),
+        );
+        let read_denied = WorkEnvReadFileTool.invoke(&outside_read, &ctx_off).await;
+        assert!(read_denied.is_error, "outside path must be rejected");
+
+        let mut sys_write = Map::new();
+        sys_write.insert("path".into(), json!("/data/app/should_not_create.txt"));
+        sys_write.insert("content".into(), json!("nope"));
+        let write_denied = WorkEnvWriteFileTool.invoke(&sys_write, &ctx_off).await;
+        assert!(write_denied.is_error, "disallowed host abs path must be rejected");
+        assert!(
+            !ws.join("data/app/should_not_create.txt").exists(),
+            "must never silently strip leading '/' and write into workspace"
+        );
+
+        // 3. 严格沙箱下即使授予全文件访问也必须 Fail-Closed 拒绝访问工作区外目录
+        let ctx_strict = ToolCallContext {
+            workspace_root: ws.clone(),
+            sandbox_mode: SandboxMode::Strict,
+            privileged_files: Some(backend),
+            ..ToolCallContext::default()
+        };
+        let strict_denied = WorkEnvReadFileTool.invoke(&read_args, &ctx_strict).await;
+        assert!(strict_denied.is_error, "strict sandbox must block shared storage");
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

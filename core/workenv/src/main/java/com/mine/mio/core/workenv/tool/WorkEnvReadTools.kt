@@ -105,7 +105,7 @@ class WorkEnvReadFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对会话工作目录的文件路径，或 mio-image:// 图库引用（可用 /workspace/、/ext/、skills/ 前缀指定根）")
+                            put("description", "相对会话工作目录的文件路径、已授权共享存储路径或 mio-image:// 图库引用（可用 /workspace/、skills/ 前缀指定根）")
                         },
                     )
                     put(

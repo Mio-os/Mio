@@ -40,15 +40,6 @@
     <string name="workenv_memory_title">工作区记忆</string>
     <string name="workenv_memory_desc">查看和管理此工作区的专属记忆文件</string>
 
-    <!-- M6 工作区拓展 -->
-    <string name="workenv_extension_section">工作区拓展</string>
-    <string name="workenv_extension_global">启用全文件访问</string>
-    <string name="workenv_extension_global_on">已授权：共享存储自动挂载到 /ext</string>
-    <string name="workenv_extension_global_off">开启并授予系统权限后，自动挂载共享存储到 /ext</string>
-    <string name="workenv_extension_native">启用原生 Android Shell</string>
-    <string name="workenv_extension_native_on">危险：以应用身份直接执行系统 shell</string>
-    <string name="workenv_extension_native_blocked">不可用：需先开启全文件访问并完成系统授权</string>
-    <string name="workenv_extension_global_pending">系统尚未授权，点此授予全文件访问</string>
     <string name="workenv_container_op_failed">容器操作失败，请重试</string>
     <string name="workenv_import_files">导入文件</string>
     <string name="workenv_files_empty">暂无</string>

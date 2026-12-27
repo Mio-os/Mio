@@ -142,8 +142,8 @@ object AndroidWorkEnvBehavior : WorkEnvPlatformBehavior {
 
     override fun storagePermissionHint(hostStorageGranted: Boolean, forWorkspace: Boolean): String? = when {
         hostStorageGranted -> null
-        forWorkspace -> "授予全文件访问权限后可浏览手机存储目录"
-        else -> "授予全文件访问权限后可浏览并选择手机存储任意目录"
+        forWorkspace -> "授予「所有文件访问」权限后可浏览手机存储目录"
+        else -> "授予「所有文件访问」权限后可浏览并选择手机存储任意目录"
     }
 
     override fun resolveHostRoots(ctx: HostRootsContext): HostRootsResolution {
@@ -244,7 +244,7 @@ object AndroidWorkEnvBehavior : WorkEnvPlatformBehavior {
             defaultCwd = defaultCwd,
             supportsContainer = profile.supportsContainer,
             exposeNativeShell = profile.exposeSeparateNativeShell,
-            rootHint = "当前工作目录为 $defaultCwd；未绑定工作区或已开启拓展时可操作手机存储，skills/ 前缀指向全局技能目录",
+            rootHint = "当前工作目录为 $defaultCwd；已授「所有文件访问」权限时可直接访问手机共享存储，skills/ 前缀指向全局技能目录",
             shellToolSummary = "在工作环境中执行 shell 命令（支持同步、后台与常驻模式）。" +
                 "读写/搜索/修改文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch，不要用 shell 跑 cat/grep/sed。" +
                 "默认走 Android 原生 /system/bin/sh；如需完整 Linux 工具链（git/python/apk 等）或隔离环境，请指定 target=\"container\" 进入 proot 容器。" +

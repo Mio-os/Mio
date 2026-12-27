@@ -35,7 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AndroidDeviceBackend(
     private val bridge: MobileBridge,
     private val capture: MobileCapture,
-    private val adb: MobileAdb,
+    adb: MobileAdb,
     private val shotDir: File,
     privilegedShell: PrivilegedShellExecutor? = null,
     private val virtualDisplay: VirtualDisplayController? = null,
@@ -43,16 +43,17 @@ class AndroidDeviceBackend(
 
     private val privilegeFallback = AndroidDevicePrivilegeFallback(adb, privilegedShell)
 
-    override val capabilities = DeviceCapabilities(
-        platform = HostPlatform.ANDROID,
-        headless = false,
-        supportsUiTree = true,
-        supportsScreenshot = true,
-        supportsNotifications = true,
-        supportsAdbShell = true,
-        supportsRightClick = false,
-        supportsHotkeys = false,
-    )
+    override val capabilities: DeviceCapabilities
+        get() = DeviceCapabilities(
+            platform = HostPlatform.ANDROID,
+            headless = false,
+            supportsUiTree = true,
+            supportsScreenshot = true,
+            supportsNotifications = true,
+            supportsAdbShell = privilegeFallback.hasPrivilegedShell(),
+            supportsRightClick = false,
+            supportsHotkeys = false,
+        )
 
     private fun requireService(): DeviceOpResult.Err? =
         if (bridge.connected) null else DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
@@ -119,13 +120,13 @@ class AndroidDeviceBackend(
         // 特权优先：Root / ADB screencap -p 零弹窗且支持后台与安全页面；未开启或失败时平滑回退 MediaProjection
         privilegeFallback.captureScreenshot(::downscale, ::writeJpeg)?.let { return it }
         if (!capture.ready.value) {
-            return DeviceOpResult.Err("视觉通道未授权：请到 本地工具 → Device use 工具 → 右上角设置 → 视觉通道 → 去授权，或开启 ADB / Root 特权免弹窗截屏")
+            return DeviceOpResult.Err("屏幕截图未授权：请到「设置 → 权限 → 屏幕截图」授权")
         }
         return withContext(Dispatchers.IO) {
             val raw = capture.capture()
                 ?: return@withContext DeviceOpResult.Err("截图失败（屏幕可能被安全策略保护，或系统未渲染出画面）")
             val screen = capture.screen()
-                ?: return@withContext DeviceOpResult.Err("视觉通道未就绪，稍等后重试")
+                ?: return@withContext DeviceOpResult.Err("屏幕截图未就绪，稍等后重试")
             val scaled = downscale(raw)
             try {
                 val imageW = scaled.width
@@ -165,7 +166,7 @@ class AndroidDeviceBackend(
             return DeviceOpResult.Ok("已点击 ($x, $y)。界面若有变化，可用 device_wait_for 等结果就绪")
         }
         return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.tap(x, y, doubleClick)
-        else adbFallback("input tap $x $y", "点击 ($x, $y)")
+        else gestureCancelledError("点击 ($x, $y)")
     }
 
     override suspend fun longPress(x: Int, y: Int, durationMs: Long): DeviceOpResult<String> {
@@ -180,7 +181,7 @@ class AndroidDeviceBackend(
         }
         if (bridge.longPress(x, y, durationMs)) return DeviceOpResult.Ok("已长按 ($x, $y) ${durationMs}ms")
         return if (privilegeFallback.hasPrivilegedShell()) privilegeFallback.longPress(x, y, durationMs)
-        else adbFallback("input swipe $x $y ${x + 1} $y $durationMs", "长按 ($x, $y)")
+        else gestureCancelledError("长按 ($x, $y)")
     }
 
     override suspend fun swipe(direction: String, distance: Float): DeviceOpResult<String> {
@@ -192,16 +193,16 @@ class AndroidDeviceBackend(
                 DeviceOpResult.Err(MobileBridge.SERVICE_DISABLED_HINT)
             }
         }
-        val coords = bridge.swipeCoords(direction, distance)
-            ?: return DeviceOpResult.Err("滑动未完成（方向不合法或屏幕信息未就绪）")
-        val (start, end) = coords
+        if (bridge.swipeCoords(direction, distance) == null) {
+            return DeviceOpResult.Err("滑动未完成（方向不合法或屏幕信息未就绪）")
+        }
         if (bridge.swipe(direction, distance)) {
             return DeviceOpResult.Ok("已向 $direction 滑动（距离比例 $distance）。列表内容变化后可重新 device_dump_ui")
         }
         return if (privilegeFallback.hasPrivilegedShell()) {
             privilegeFallback.swipe(direction, distance, bridge.screenSize())
         } else {
-            adbFallback("input swipe ${start[0]} ${start[1]} ${end[0]} ${end[1]} 300", "向 $direction 滑动")
+            gestureCancelledError("向 $direction 滑动")
         }
     }
 
@@ -374,22 +375,14 @@ class AndroidDeviceBackend(
 
     override suspend fun runAdbShell(command: String, timeoutMs: Long): DeviceOpResult<DeviceShellResult> {
         if (!privilegeFallback.hasPrivilegedShell()) {
-            return DeviceOpResult.Err("ADB（Shizuku）或 Root 未就绪：请到 本地工具 → Device use 工具 → 右上角设置中开启")
+            return DeviceOpResult.Err("ADB（Shizuku）或 Root 未就绪：请到「设置 → 权限」开启并授予对应权限")
         }
         val res = privilegeFallback.exec(command, timeoutMs)
         return DeviceOpResult.Ok(DeviceShellResult(exitCode = res.exitCode, output = res.output))
     }
 
-    private suspend fun adbFallback(command: String, what: String): DeviceOpResult<String> {
-        if (!adb.ready) {
-            return DeviceOpResult.Err(
-                "$what 未完成（无障碍手势被系统取消）。可开启 ADB（Shizuku）通道兜底：本地工具 → Device use 工具 → 右上角设置 → ADB（Shizuku）",
-            )
-        }
-        val result = adb.run(command)
-        return if (result.exitCode == 0) DeviceOpResult.Ok("已通过 ADB 完成：$what")
-        else DeviceOpResult.Err("$what 失败：无障碍手势被取消，ADB 回退也失败（${result.output.take(200)}）")
-    }
+    private fun gestureCancelledError(what: String): DeviceOpResult<String> =
+        DeviceOpResult.Err("$what 未完成（无障碍手势被系统取消，可稍后重试或调整目标位置）")
 
     private fun downscale(bitmap: Bitmap): Bitmap {
         val longEdge = maxOf(bitmap.width, bitmap.height)
@@ -429,7 +422,6 @@ class AndroidDeviceBackend(
 
     companion object {
         private const val ELEMENT_WAIT_POLL_MS = 120L
-        private const val DUMP_TIMEOUT_MS = 20_000L
         private const val ADB_XML_CAP = 30_000
         private const val MAX_EDGE = 1568
         private const val JPEG_QUALITY = 85

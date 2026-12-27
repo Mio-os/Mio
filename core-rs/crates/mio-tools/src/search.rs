@@ -3,8 +3,8 @@ use crate::registry::{
 };
 use crate::search_priv::{
     compile_glob_matcher, format_glob_result, format_grep_result, format_rel_display,
-    grep_text_into, matches_type_filter, priv_glob, priv_grep, type_filter_extensions, GrepConfig,
-    GrepOutcome, HARD_CAP,
+    grep_text_into, matches_glob_for_search, matches_type_filter, priv_glob, priv_grep,
+    type_filter_extensions, GrepConfig, GrepOutcome, HARD_CAP,
 };
 use crate::workenv_files::is_likely_binary;
 use crate::workenv_priv::{active_privileged, resolve_tool_path};
@@ -50,7 +50,7 @@ impl Tool for WorkEnvGlobTool {
                 "type": "object",
                 "properties": {
                     "pattern": { "type": "string", "description": "glob 模式，如 *.rs、src/**/*.ts" },
-                    "path": { "type": "string", "description": "起始子目录（相对工作区，省略 = 根目录）" },
+                    "path": { "type": "string", "description": "起始目录（相对工作区或已授权目录，省略 = 工作区根目录）" },
                     "hidden": { "type": "boolean", "description": "是否包含隐藏文件（默认 false）" },
                     "no_ignore": { "type": "boolean", "description": "是否忽略 .gitignore（默认 false）" },
                     "head_limit": { "type": "integer", "description": "单次返回条数上限" },
@@ -130,8 +130,8 @@ impl Tool for WorkEnvGlobTool {
                     continue;
                 }
                 visited_files += 1;
-                let rel_path = format_rel_display(entry.path(), &root);
-                if matcher_bg.is_match(&rel_path) {
+                if matches_glob_for_search(&matcher_bg, entry.path(), &start_bg, &root) {
+                    let rel_path = format_rel_display(entry.path(), &root);
                     let mtime = entry
                         .metadata()
                         .ok()
@@ -237,7 +237,7 @@ impl Tool for WorkEnvGrepTool {
                 "type": "object",
                 "properties": {
                     "pattern": { "type": "string", "description": "搜索正则或字面量" },
-                    "path": { "type": "string", "description": "起始目录或单文件路径（相对工作区，省略 = 根目录）" },
+                    "path": { "type": "string", "description": "起始目录或单文件路径（相对工作区或已授权目录，省略 = 工作区根目录）" },
                     "glob": { "type": "string", "description": "限定文件 glob，如 *.rs、*.kt" },
                     "type": { "type": "string", "description": "按语言类型过滤，如 rs / kt / java / ts / py / json / md" },
                     "ignore_case": { "type": "boolean", "description": "是否忽略大小写（默认 false）" },
@@ -470,7 +470,7 @@ fn run_local_grep(
         }
         let rel_path = format_rel_display(p, root);
         if let Some(m) = glob_matcher {
-            if !m.is_match(&rel_path) {
+            if !matches_glob_for_search(m, p, start, root) {
                 continue;
             }
         }

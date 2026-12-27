@@ -70,7 +70,7 @@ private suspend fun hanimeGet(url: String, cookie: String, http: OkHttpClient): 
         when {
             response.code == 403 || response.code == 503 ||
                 body.contains("Just a moment") || body.contains("cf-chl") ->
-                Fetch.Fail("被 Cloudflare 拦截（HTTP ${response.code}）。请在「本地工具 → Hanime1 → 设置」粘贴浏览器 Cookie（含 cf_clearance）后重试")
+                Fetch.Fail("被 Cloudflare 拦截（HTTP ${response.code}）。请在「设置 → 工具集合 → 本地工具 → Hanime1 → 右上角设置」粘贴浏览器 Cookie（含 cf_clearance）后重试")
             !response.isSuccessful -> Fetch.Fail("HTTP ${response.code}")
             else -> Fetch.Ok(body)
         }

@@ -174,6 +174,14 @@ class WorkEnvEngine(
 
     internal fun defaultSharedStorageRoot(): File? = storageGateway?.defaultSharedRoot() ?: sharedRoot()
 
+    // 只读探测当前已授权且可读的外部共享存储根（零副作用，不创建目录）
+    fun grantedSharedStorageRoot(): File? =
+        if (isHostStorageGranted()) {
+            defaultSharedStorageRoot()?.takeIf { it.isDirectory && it.canRead() }?.canonicalFile
+        } else {
+            null
+        }
+
     fun defaultNativeRoots(): Roots = buildHostRoots(defaultNativeDir)
 
     fun workspaceRoots(workspaceId: String): Roots? {

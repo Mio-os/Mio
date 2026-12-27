@@ -91,9 +91,9 @@ class WorkEnvToolContext(
                 ?: return Root.Err(err("绑定的工作区已删除或目录不可访问，请在侧边栏重新选择工作区。"))
             workenvId.isNotBlank() -> {
                 engine.store.getById(workenvId)
-                    ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新绑定。"))
+                    ?: return Root.Err(err("绑定的工作环境已删除，请在「会话配置 → 绑定」重新选择工作环境。"))
                 engine.roots(workenvId)
-                    ?: return Root.Err(err("绑定的工作环境已删除，请在「绑定」页重新选择。"))
+                    ?: return Root.Err(err("绑定的工作环境已删除，请在「会话配置 → 绑定」重新选择工作环境。"))
             }
             else -> engine.defaultNativeRoots()
         }
@@ -228,7 +228,7 @@ class WorkEnvToolContext(
 
     companion object {
         private const val DEFAULT_STAMP_BUCKET = "_default"
-        private const val INVALID_CWD = "工作目录已失效，请在「绑定」页重新选择。"
+        private const val INVALID_CWD = "工作目录已失效，请在侧边栏重新选择工作区。"
         private val WRITE_TOOLS = setOf(
             "workenv_write_file",
             "workenv_edit_file",

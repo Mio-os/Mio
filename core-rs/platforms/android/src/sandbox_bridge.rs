@@ -36,6 +36,19 @@ struct PrivilegedExecOutcomeDto {
     timed_out: bool,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AndroidWorkEnvStatusDto {
+    #[serde(default)]
+    privilege_tier: String,
+    #[serde(default)]
+    proot_ready: bool,
+    #[serde(default)]
+    all_files_granted: bool,
+    #[serde(default)]
+    shared_storage_root: Option<String>,
+}
+
 /// 过滤不可信 `extra_env`：阻断敏感凭据、`LD_*`/`DYLD_*`/`PROOT_*`/`ANDROID_*` 劫持变量、
 /// Shell 注入及沙箱关键路径变量（`BASH_ENV`/`ENV`/`IFS`/`PATH`/`HOME`/`TEMP`/`TMP`/`TMPDIR`/`MIO_SANDBOX*`/`BOOTCLASSPATH`/`CLASSPATH`）与含 `\0`/`=` 的非法键值。
 pub(crate) fn is_allowed_android_extra_env(key: &str, value: &str) -> bool {
@@ -87,7 +100,11 @@ impl AndroidProotSandboxExecutor {
         spec: &SandboxExecSpec,
         sandbox_strict: bool,
     ) -> Result<SandboxSpawned, SandboxError> {
-        let (root_canon, cwd_canon) = verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?;
+        let (root_canon, cwd_canon) = if sandbox_strict {
+            verify_contained_cwd(&spec.sandbox_root, &spec.cwd)?
+        } else {
+            self.verify_container_cwd(&spec.sandbox_root, &spec.cwd)?
+        };
         let payload = json!({
             "workenvId": spec.workenv_id,
             "sandboxRoot": root_canon.to_string_lossy(),
@@ -154,12 +171,148 @@ impl AndroidProotSandboxExecutor {
         Ok(SandboxSpawned::from_tokio_child(child, None))
     }
 
+    /// 非严格容器模式允许 `cwd` 位于 `sandbox_root` 或宿主实时放行的 `allowed_host_roots`（如 `/storage/emulated/0`）内。
+    fn verify_container_cwd(
+        &self,
+        sandbox_root: &std::path::Path,
+        cwd: &std::path::Path,
+    ) -> Result<(std::path::PathBuf, std::path::PathBuf), SandboxError> {
+        let root_canon = std::fs::canonicalize(sandbox_root).map_err(|e| {
+            SandboxError::LaunchFailed(format!(
+                "容器工作区根目录不存在或无法访问（{}）：{e}",
+                sandbox_root.display()
+            ))
+        })?;
+        if !root_canon.is_dir() {
+            return Err(SandboxError::LaunchFailed(format!(
+                "容器工作区根目录不是有效目录：{}",
+                root_canon.display()
+            )));
+        }
+        let cwd_canon = std::fs::canonicalize(cwd).map_err(|e| {
+            SandboxError::LaunchFailed(format!(
+                "容器工作目录不存在或无法访问（{}）：{e}",
+                cwd.display()
+            ))
+        })?;
+        if !cwd_canon.is_dir() {
+            return Err(SandboxError::LaunchFailed(format!(
+                "容器工作目录不是有效目录：{}",
+                cwd_canon.display()
+            )));
+        }
+        if mio_model::path_eq_os(&cwd_canon, &root_canon)
+            || mio_model::path_starts_with_os(&cwd_canon, &root_canon)
+        {
+            return Ok((root_canon, cwd_canon));
+        }
+        let allowed_roots: Vec<String> = call_bridge_sync(
+            self.dispatcher.as_ref(),
+            "host_fs",
+            "allowed_host_roots",
+            "{}",
+        )
+        .unwrap_or_default();
+        for raw_root in allowed_roots {
+            if raw_root.trim().is_empty() {
+                continue;
+            }
+            if let Ok(allowed_canon) = std::fs::canonicalize(raw_root.trim()) {
+                if mio_model::path_eq_os(&cwd_canon, &allowed_canon)
+                    || mio_model::path_starts_with_os(&cwd_canon, &allowed_canon)
+                {
+                    return Ok((root_canon, cwd_canon));
+                }
+            }
+        }
+        Err(SandboxError::LaunchFailed(format!(
+            "容器工作目录超出当前允许访问范围：{}（工作区根：{}）",
+            cwd_canon.display(),
+            root_canon.display()
+        )))
+    }
+
     pub fn probe_ready_live(&self) -> bool {
         let caps: Vec<String> =
             call_bridge_sync(self.dispatcher.as_ref(), "workenv", "capabilities", "{}")
                 .unwrap_or_default();
         caps.iter()
             .any(|c| c == mio_model::capabilities::WORKENV_PROOT)
+    }
+
+    fn live_env_status(&self) -> AndroidWorkEnvStatusDto {
+        if let Ok(dto) = call_bridge_sync::<AndroidWorkEnvStatusDto>(
+            self.dispatcher.as_ref(),
+            "workenv",
+            "env_status",
+            "{}",
+        ) {
+            return dto;
+        }
+        let default_track = call_bridge_sync::<Option<String>>(
+            self.dispatcher.as_ref(),
+            "workenv",
+            "default_shell_track",
+            "{}",
+        )
+        .ok()
+        .flatten()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| matches!(s.as_str(), "adb" | "root"));
+        let privilege_tier = default_track.clone().unwrap_or_else(|| "standard".to_string());
+        let shared = call_bridge_sync::<Vec<String>>(
+            self.dispatcher.as_ref(),
+            "host_fs",
+            "allowed_host_roots",
+            "{}",
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .find(|s| !s.trim().is_empty());
+        AndroidWorkEnvStatusDto {
+            privilege_tier,
+            proot_ready: self.probe_ready_live(),
+            all_files_granted: shared.is_some(),
+            shared_storage_root: shared,
+        }
+    }
+    fn build_targets_from_status(st: &AndroidWorkEnvStatusDto) -> Vec<&'static str> {
+        let tier = st.privilege_tier.trim().to_ascii_lowercase();
+        let mut targets = vec!["auto", "native"];
+        if st.proot_ready {
+            targets.push("sandbox");
+            targets.push("container");
+        }
+        if matches!(tier.as_str(), "adb" | "root") {
+            targets.push("adb");
+        }
+        if tier == "root" {
+            targets.push("root");
+        }
+        targets
+    }
+
+    fn build_summary_from_status(st: &AndroidWorkEnvStatusDto) -> String {
+        let tier = st.privilege_tier.trim().to_ascii_lowercase();
+        let mut env_parts = vec!["Android 原生 Shell (/system/bin/sh)"];
+        if st.proot_ready {
+            env_parts.push("PRoot Linux 容器 (target=\"container\")");
+        }
+        match tier.as_str() {
+            "root" => env_parts.push("ADB / Root 特权轨 (target=\"adb\"/\"root\")"),
+            "adb" => env_parts.push("Shizuku ADB 特权轨 (target=\"adb\")"),
+            _ => {}
+        }
+        let priv_note = if matches!(tier.as_str(), "adb" | "root") {
+            ""
+        } else {
+            "当前为标准权限档（未开启 ADB / Root，请勿调用或向用户索要 ADB/Root）；"
+        };
+        format!(
+            "在工作区执行终端命令（当前可用：{}；{}读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch）。",
+            env_parts.join(" / "),
+            priv_note
+        )
     }
 }
 
@@ -199,8 +352,50 @@ impl SandboxExecutor for AndroidProotSandboxExecutor {
             .unwrap_or_default()
     }
 
+    fn allowed_shell_targets(&self) -> Option<Vec<&'static str>> {
+        let st = self.live_env_status();
+        Some(Self::build_targets_from_status(&st))
+    }
+
     fn shell_summary(&self) -> Option<String> {
-        Some("在工作区执行终端命令（当前环境：Android Shell / PRoot 容器 / 可选 Shizuku ADB 与 Root 特权轨；开启严格沙箱模式时强制锁定 PRoot 容器且禁止访问手机外部存储；读写/搜索文件优先用 workenv_read_file/grep/glob/edit_file/apply_patch）。".to_string())
+        let st = self.live_env_status();
+        Some(Self::build_summary_from_status(&st))
+    }
+
+    fn shell_definition_meta(&self) -> (Option<String>, Option<Vec<&'static str>>) {
+        let st = self.live_env_status();
+        (
+            Some(Self::build_summary_from_status(&st)),
+            Some(Self::build_targets_from_status(&st)),
+        )
+    }
+
+    fn environment_hint(&self, strict: bool) -> Option<String> {
+        if strict {
+            return Some(
+                "Strict sandbox active: shared storage & ADB/Root tracks disabled".to_string(),
+            );
+        }
+        let st = self.live_env_status();
+        let tier = st.privilege_tier.trim().to_ascii_lowercase();
+        let storage_str = match (st.all_files_granted, st.shared_storage_root.as_deref()) {
+            (true, Some(root)) if !root.trim().is_empty() => {
+                format!("Shared storage: {root} (all-files access granted)")
+            }
+            (true, _) => "Shared storage: granted".to_string(),
+            _ => "Shared storage: not granted".to_string(),
+        };
+        let priv_str = match tier.as_str() {
+            "root" => "Privilege: root (ADB & Root enabled)",
+            "adb" => "Privilege: adb (Shizuku ADB enabled, Root off)",
+            _ => "Privilege: standard (ADB/Shizuku off, Root off; do not ask user for ADB/Root)",
+        };
+        let proot_str = if st.proot_ready {
+            "Container: PRoot ready"
+        } else {
+            "Container: not installed"
+        };
+        Some(format!("{storage_str} | {priv_str} | {proot_str}"))
     }
 
     async fn spawn_sandboxed(&self, spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
@@ -228,10 +423,7 @@ impl SandboxExecutor for AndroidProotSandboxExecutor {
         let dto: PrivilegedExecOutcomeDto =
             call_bridge(&self.dispatcher, "workenv", "privileged_exec", payload)
                 .await
-                .map_err(|reason| SandboxError::BackendUnavailable {
-                    backend: format!("android-{target}"),
-                    reason,
-                })?;
+                .map_err(SandboxError::PrivilegeUnavailable)?;
         Ok(PrivilegedExecOutcome {
             exit_code: dto.exit_code,
             output: dto.output,
@@ -278,5 +470,119 @@ mod tests {
         }
         assert!(is_allowed_android_extra_env("APP_ENV", "production"));
         assert!(is_allowed_android_extra_env("CUSTOM_OPT", "a=b"));
+    }
+
+    #[tokio::test]
+    async fn android_standard_tier_and_container_cwd_work_end_to_end() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Mutex;
+
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let base = std::env::temp_dir().join(format!("mio-sb-bridge-{}-{stamp}", std::process::id()));
+        let shared = base.join("shared");
+        let ws = shared.join("Mio");
+        let dl = shared.join("Download");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&dl).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        struct LiveAndroidHost {
+            shared: std::path::PathBuf,
+            env_status_calls: AtomicUsize,
+            proot_launch_cwds: Mutex<Vec<String>>,
+        }
+        impl AndroidBridgeDispatcher for LiveAndroidHost {
+            fn call(&self, domain: &str, op: &str, payload_json: &str) -> Result<String, String> {
+                match (domain, op) {
+                    ("workenv", "env_status") => {
+                        self.env_status_calls.fetch_add(1, Ordering::SeqCst);
+                        Ok(json!({
+                            "ok": true,
+                            "data": {
+                                "privilegeTier": "standard",
+                                "prootReady": true,
+                                "allFilesGranted": true,
+                                "sharedStorageRoot": self.shared.to_string_lossy()
+                            }
+                        })
+                        .to_string())
+                    }
+                    ("host_fs", "allowed_host_roots") => Ok(json!({
+                        "ok": true,
+                        "data": [self.shared.to_string_lossy()]
+                    })
+                    .to_string()),
+                    ("workenv", "proot_launch_spec") => {
+                        let v: serde_json::Value = serde_json::from_str(payload_json).unwrap();
+                        self.proot_launch_cwds
+                            .lock()
+                            .unwrap()
+                            .push(v["cwd"].as_str().unwrap_or("").to_string());
+                        Ok(json!({
+                            "ok": false,
+                            "error": "stop-after-capture"
+                        })
+                        .to_string())
+                    }
+                    ("workenv", "privileged_exec") => Ok(json!({
+                        "ok": false,
+                        "error": "当前未开启 Android ADB（Shizuku）特权，请改用 target=native（如需开启请前往「设置 → 权限」）。"
+                    })
+                    .to_string()),
+                    _ => Ok(json!({ "ok": true, "data": [] }).to_string()),
+                }
+            }
+        }
+
+        let host = Arc::new(LiveAndroidHost {
+            shared: shared.clone(),
+            env_status_calls: AtomicUsize::new(0),
+            proot_launch_cwds: Mutex::new(Vec::new()),
+        });
+        let exec = Arc::new(AndroidProotSandboxExecutor::new(host.clone(), &[]));
+
+        // 1. shell_definition_meta 只触发 1 次 env_status JNI（非 2 次）
+        let (summary, targets) = exec.shell_definition_meta();
+        assert_eq!(host.env_status_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(targets, Some(vec!["auto", "native", "sandbox", "container"]));
+        let summary = summary.unwrap();
+        assert!(summary.contains("标准权限档") && summary.contains("请勿调用或向用户索要 ADB/Root"));
+
+        // 2. 非严格与严格模式下的 environment_hint 不得矛盾
+        let hint_off = exec.environment_hint(false).unwrap();
+        assert!(hint_off.contains("all-files access granted") && hint_off.contains("Privilege: standard"));
+        let hint_strict = exec.environment_hint(true).unwrap();
+        assert!(hint_strict.contains("Strict sandbox active") && !hint_strict.contains("all-files access granted"));
+
+        // 3. Critical #3: 非严格 container 模式允许共享存储 cwd 穿透到 proot_launch_spec；严格沙箱与系统外目录必须拦截
+        let dl_spec = SandboxExecSpec {
+            sandbox_root: ws.clone(),
+            cwd: dl.clone(),
+            command: "ls".into(),
+            workenv_id: Some("env-1".into()),
+            allow_network: true,
+            extra_env: BTreeMap::new(),
+        };
+        let _ = exec.spawn_container(&dl_spec).await;
+        assert_eq!(host.proot_launch_cwds.lock().unwrap().len(), 1, "container mode must allow shared-storage cwd");
+
+        let strict_err = exec.spawn_sandboxed(&dl_spec).await.err().expect("strict must reject shared-storage cwd");
+        assert!(matches!(strict_err, SandboxError::LaunchFailed(_)));
+        assert_eq!(host.proot_launch_cwds.lock().unwrap().len(), 1, "strict rejection must happen before JNI");
+
+        let out_spec = SandboxExecSpec { cwd: outside.clone(), ..dl_spec.clone() };
+        let out_err = exec.spawn_container(&out_spec).await.err().expect("outside dir must fail");
+        assert!(matches!(out_err, SandboxError::LaunchFailed(_)));
+
+        // 4. exec_privileged 错误归入 PrivilegeUnavailable（绝不误标「沙箱底座」）
+        let err = exec.exec_privileged("adb", &dl_spec, 10).await.unwrap_err();
+        assert!(matches!(err, SandboxError::PrivilegeUnavailable(_)));
+        assert!(!err.to_string().contains("沙箱底座"), "err={err}");
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

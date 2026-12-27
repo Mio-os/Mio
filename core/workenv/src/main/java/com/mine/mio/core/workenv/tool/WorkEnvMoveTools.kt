@@ -36,7 +36,7 @@ class WorkEnvDeleteFileTool(
                         "path",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对会话工作目录的文件或目录路径")
+                            put("description", "相对会话工作目录或已授权共享存储的文件/目录路径")
                         },
                     )
                 },
@@ -76,7 +76,7 @@ class WorkEnvMoveFileTool(
     override val definition = ToolDefinition(
         name = TOOL_NAME,
         access = com.mine.mio.core.model.ToolAccess.CHANGE,
-        description = "在同一挂载根内移动或重命名文件/目录，不支持 workspace、ext、skills 等根之间移动。目标路径已存在时会拒绝（不覆盖），" +
+        description = "在工作区及已授权宿主机目录内移动或重命名文件/目录（不支持与 skills 目录互相移动）。目标路径已存在时会拒绝（不覆盖），" +
             "目标父目录不存在会自动创建。",
         inputSchema = buildJsonObject {
             put("type", "object")
@@ -87,14 +87,14 @@ class WorkEnvMoveFileTool(
                         "source",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对会话工作目录的源路径")
+                            put("description", "相对会话工作目录或已授权目录的源路径")
                         },
                     )
                     put(
                         "destination",
                         buildJsonObject {
                             put("type", "string")
-                            put("description", "相对会话工作目录的目标路径（不得已存在）")
+                            put("description", "相对会话工作目录或已授权目录的目标路径（不得已存在）")
                         },
                     )
                 },
@@ -115,12 +115,12 @@ class WorkEnvMoveFileTool(
                         ?: return@run err("缺少目标路径参数 destination。")
                     val src = ctx.resolvePath(root, source)
                     val dst = ctx.resolvePath(root, destination)
-                    if (src.root != dst.root) {
-                        return@run err("暂不支持跨根移动（workspace ↔ ext ↔ skills）；请先复制到目标根再删除源文件。")
+                    if (src.skills != dst.skills) {
+                        return@run err("暂不支持在工作区与 skills 技能目录之间移动；请先复制到目标目录再删除源文件。")
                     }
                     val srcFile = ctx.targetFile(src)
                     val dstFile = ctx.targetFile(dst)
-                    PrivilegedFileOps.move(src.root, src.rel, dst.rel, ctx.engine.privilegedFileBridge)
+                    PrivilegedFileOps.moveAcrossRoots(src.root, src.rel, dst.root, dst.rel, ctx.engine.privilegedFileBridge)
                     ctx.clearFileRead(call.sessionId, srcFile)
                     ctx.recordFileRead(call.sessionId, dstFile)
                     ok("已移动：$source → $destination")

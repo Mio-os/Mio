@@ -142,11 +142,11 @@ impl Tool for DeviceDumpUiTool {
         }
     }
     async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
-        to_res(
-            self.0
-                .dump_ui_with_adb(arg_bool(args, "full"), arg_bool(args, "via_adb"))
-                .await,
-        )
+        let via_adb = arg_bool(args, "via_adb");
+        if via_adb && !self.0.capabilities().supports_adb_shell {
+            return ToolResult::err("❌ 当前未开启 ADB（Shizuku）或 Root 特权，请省略 via_adb 直接使用无障碍读取界面。");
+        }
+        to_res(self.0.dump_ui_with_adb(arg_bool(args, "full"), via_adb).await)
     }
 }
 
@@ -161,6 +161,7 @@ impl Tool for DeviceFindElementTool {
         ToolAccess::Read
     }
     fn definition(&self) -> ToolDefinition {
+        let id_desc = if self.0.capabilities().supports_right_click { "按控件 AutomationId / 资源 id 查找" } else { "按控件资源 id（viewIdResourceName）查找" };
         ToolDefinition {
             name: self.name().into(),
             description: "按文本/控件 id/描述查找当前界面控件，返回命中清单（坐标与交互标志）。".into(),
@@ -168,7 +169,7 @@ impl Tool for DeviceFindElementTool {
                 "type": "object",
                 "properties": {
                     "text": { "type": "string", "description": "按显示文本查找" },
-                    "id": { "type": "string", "description": "按控件 AutomationId / 资源 id 查找" },
+                    "id": { "type": "string", "description": id_desc },
                     "desc": { "type": "string", "description": "按控件类型或描述查找" },
                     "exact": { "type": "boolean", "description": "true = 精确全等；缺省 false" },
                     "limit": { "type": "integer", "description": "最多返回条数，缺省 5" }
@@ -268,9 +269,10 @@ impl Tool for DeviceTapTool {
                 );
             }
         }
+        let desc = if caps.supports_right_click { "点击屏幕上指定物理像素坐标（支持 button=left/right/middle 与 double_click=true）。" } else { "点击屏幕上指定物理像素坐标。" };
         ToolDefinition {
             name: self.name().into(),
-            description: "点击屏幕上指定物理像素坐标（桌面端支持 button=left/right/middle 与 double_click=true）。".into(),
+            description: desc.into(),
             input_schema: json!({
                 "type": "object",
                 "properties": props,
@@ -400,7 +402,8 @@ impl Tool for DeviceSystemActionTool {
         let action = arg_str(args, "action").unwrap_or("").to_lowercase();
         let hotkey = arg_str(args, "hotkey");
         if action.is_empty() && hotkey.is_none() {
-            return ToolResult::err("❌ 请提供 action（back/home/recents/notifications）或 hotkey");
+            let msg = if self.0.capabilities().supports_hotkeys { "❌ 请提供 action（back/home/recents/notifications）或 hotkey" } else { "❌ 请提供 action（back/home/recents/notifications）" };
+            return ToolResult::err(msg);
         }
         to_res(self.0.system_action(&action, hotkey).await)
     }
@@ -457,9 +460,10 @@ impl Tool for DeviceInputTextTool {
         ToolAccess::Write
     }
     fn definition(&self) -> ToolDefinition {
+        let desc = if self.0.capabilities().supports_hotkeys { "向当前聚焦输入框或指定目标控件输入文本（优先 UIA ValuePattern，兜底采用无损剪贴板粘贴并恢复原剪贴板）。" } else { "向当前聚焦输入框或指定目标控件输入文本。" };
         ToolDefinition {
             name: self.name().into(),
-            description: "向当前聚焦输入框或指定目标控件输入文本（优先 UIA ValuePattern，兜底采用无损剪贴板粘贴并恢复原剪贴板）。".into(),
+            description: desc.into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {
@@ -620,9 +624,10 @@ impl Tool for DeviceListAppsTool {
         ToolAccess::Read
     }
     fn definition(&self) -> ToolDefinition {
+        let desc = if self.0.capabilities().supports_hotkeys { "列出当前设备上可见桌面窗口或可启动应用（标题 + 进程标识），支持按子串过滤。" } else { "列出当前设备上可启动的已安装应用（应用名 + 包名），支持按子串过滤。" };
         ToolDefinition {
             name: self.name().into(),
-            description: "列出当前设备上可见桌面窗口或可启动应用（标题 + 进程标识），支持按子串过滤。".into(),
+            description: desc.into(),
             input_schema: json!({
                 "type": "object",
                 "properties": {

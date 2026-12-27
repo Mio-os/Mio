@@ -9,7 +9,9 @@ import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
 import com.mine.mio.core.workenv.env.ShellExecRequest
 import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.RootfsDoctor
+import com.mine.mio.core.workenv.probe.CapabilityProbe
 import com.mine.mio.platform.rustcore.AndroidHostFsDelegate
+import com.mine.mio.platform.rustcore.AndroidWorkEnvStatusResult
 import com.mine.mio.platform.rustcore.PrivilegedDirItem
 import com.mine.mio.platform.rustcore.PrivilegedExecRequest
 import com.mine.mio.platform.rustcore.PrivilegedExecResult
@@ -31,12 +33,12 @@ import kotlinx.coroutines.withContext
  */
 internal object AndroidProotSandboxResolver {
 
-    fun workenvCapabilities(engine: WorkEnvEngine, filesDir: File): List<String> {
-        val legacyDir = File(filesDir, "linux_env")
-        val legacyReady = File(legacyDir, "rootfs/bin/sh").isFile ||
-            RootfsDoctor.check(legacyDir) is LinuxEnvStatus.Installed
+    fun workenvCapabilities(engine: WorkEnvEngine, @Suppress("UNUSED_PARAMETER") filesDir: File): List<String> {
+        val prootBinsReady =
+            engine.binaryLocator.locate(CapabilityProbe.PROOT_EXEC_TOOL)?.canExecute() == true &&
+                engine.binaryLocator.locate(CapabilityProbe.PROOT_LOADER_TOOL)?.canExecute() == true
         val installedEnv = findFirstInstalledEnvId(engine) != null
-        return if (legacyReady || installedEnv) listOf("workenv.proot") else emptyList()
+        return if (prootBinsReady && installedEnv) listOf("workenv.proot") else emptyList()
     }
 
     fun resolveContainerRootfsDir(engine: WorkEnvEngine, envId: String): String? {
@@ -122,18 +124,40 @@ internal object AndroidProotSandboxResolver {
         )
     }
 
-    fun defaultShellTrack(engine: WorkEnvEngine): String? =
-        when (engine.privilegeGateway?.defaultShellTrack()) {
-            AndroidPrivilegeTier.ROOT -> "root"
-            AndroidPrivilegeTier.ADB -> "adb"
+    fun defaultShellTrack(engine: WorkEnvEngine): String? {
+        val gw = engine.privilegeGateway ?: return null
+        val effective = gw.effectiveTier()
+        val desired = gw.defaultShellTrack()
+        return when {
+            desired == AndroidPrivilegeTier.ROOT && effective == AndroidPrivilegeTier.ROOT -> "root"
+            desired.atLeast(AndroidPrivilegeTier.ADB) && effective.atLeast(AndroidPrivilegeTier.ADB) -> "adb"
             else -> null
         }
+    }
+
+    fun workenvEnvStatus(engine: WorkEnvEngine, filesDir: File): AndroidWorkEnvStatusResult {
+        val tier = when (engine.privilegeGateway?.effectiveTier()) {
+            AndroidPrivilegeTier.ROOT -> "root"
+            AndroidPrivilegeTier.ADB -> "adb"
+            else -> "standard"
+        }
+        val sharedRoot = engine.grantedSharedStorageRoot()?.path
+        return AndroidWorkEnvStatusResult(
+            privilegeTier = tier,
+            prootReady = workenvCapabilities(engine, filesDir).contains("workenv.proot"),
+            allFilesGranted = !sharedRoot.isNullOrBlank(),
+            sharedStorageRoot = sharedRoot,
+        )
+    }
 
     fun createHostFsDelegate(engine: WorkEnvEngine): AndroidHostFsDelegate {
         val repo = WorkEnvRepositoryImpl(engine)
         val priv = engine.privilegedFileBridge
         return object : AndroidHostFsDelegate {
             override fun defaultWorkspaceDir(): String = engine.defaultNativeDir.absolutePath
+
+            override fun allowedHostRoots(): List<String> =
+                listOfNotNull(engine.grantedSharedStorageRoot()?.path)
 
             override suspend fun browseRoots(workenvId: String): HostDirectoryRoots =
                 repo.browseRoots(workenvId)

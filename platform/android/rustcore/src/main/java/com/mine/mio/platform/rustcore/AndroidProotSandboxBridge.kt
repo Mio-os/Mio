@@ -40,6 +40,13 @@ data class PrivilegedExecResult(
     val timedOut: Boolean = false,
 )
 
+data class AndroidWorkEnvStatusResult(
+    val privilegeTier: String = "standard",
+    val prootReady: Boolean = false,
+    val allFilesGranted: Boolean = false,
+    val sharedStorageRoot: String? = null,
+)
+
 internal object AndroidProotSandboxBridge {
     internal const val MAX_PRIVILEGED_OUTPUT_BYTES: Int = 256 * 1024
     internal const val OUTPUT_TRUNCATION_MARKER: String =

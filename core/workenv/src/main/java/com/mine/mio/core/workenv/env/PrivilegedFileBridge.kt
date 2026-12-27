@@ -198,20 +198,47 @@ object PrivilegedFileOps {
     }
 
     fun move(root: File, source: String, destination: String, bridge: PrivilegedFileBridge?) {
-        val src = FileOps.resolveOrThrow(root, source)
-        val dst = FileOps.resolveOrThrow(root, destination)
-        val rootCanon = safeCanonical(root)
-        if (safeCanonical(src) == rootCanon || safeCanonical(dst) == rootCanon) {
-            throw WorkEnvFileException("不能移动工作区根目录")
+        moveAcrossRoots(root, source, root, destination, bridge)
+    }
+
+    fun moveAcrossRoots(
+        srcRoot: File,
+        source: String,
+        dstRoot: File,
+        destination: String,
+        bridge: PrivilegedFileBridge?,
+    ) {
+        val src = FileOps.resolveOrThrow(srcRoot, source)
+        val dst = FileOps.resolveOrThrow(dstRoot, destination)
+        val srcRootCanon = safeCanonical(srcRoot)
+        val dstRootCanon = safeCanonical(dstRoot)
+        if (safeCanonical(src) == srcRootCanon || safeCanonical(dst) == dstRootCanon) {
+            throw WorkEnvFileException("不能移动工作区或已授权存储根目录")
         }
         if (safeCanonical(src) == safeCanonical(dst)) throw WorkEnvFileException("源与目标相同")
-        if (src.exists() && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
-            FileOps.move(root, source, destination)
-            return
-        }
-        if (bridge?.isActive() != true) {
-            FileOps.move(root, source, destination)
-            return
+        if (srcRootCanon == dstRootCanon) {
+            if (src.exists() && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
+                FileOps.move(srcRoot, source, destination)
+                return
+            }
+            if (bridge?.isActive() != true) {
+                FileOps.move(srcRoot, source, destination)
+                return
+            }
+        } else if (src.exists() && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
+            if (dst.exists()) throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
+            dst.parentFile?.mkdirs()
+            try {
+                java.nio.file.Files.move(src.toPath(), dst.toPath())
+                return
+            } catch (_: Exception) {
+                if (!src.renameTo(dst)) {
+                    throw WorkEnvFileException("移动失败: $source → $destination")
+                }
+                return
+            }
+        } else if (bridge?.isActive() != true) {
+            throw WorkEnvFileException("无权移动或目标目录不可写: $source → $destination")
         }
         if (!bridge.stat(src.path).exists) throw WorkEnvFileException("源不存在: $source")
         if (bridge.stat(dst.path).exists) throw WorkEnvFileException("目标已存在（不覆盖）: $destination")

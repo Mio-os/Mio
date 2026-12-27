@@ -133,16 +133,16 @@ internal class KnowledgeBaseDomainHandler(
 internal class WorkEnvDomainHandler(private val workEnvs: WorkEnvRepository) : ConfigDomainHandler {
     override val domain = "workenv"
     override val label = "工作环境"
-    override val summary = "管理工作环境资产（列表、新建普通或宿主机目录工作区、改名、读写扩展开关与删除）。"
+    override val summary = "管理工作环境资产（列表、新建普通或宿主机目录工作区、改名与删除）。"
     override val supportedOps = setOf(ConfigOp.GET, ConfigOp.CREATE, ConfigOp.PATCH, ConfigOp.DELETE)
     override val fields = listOf(
         FieldSpec("name", "string", "工作环境名称", requiredOnCreate = true),
         FieldSpec("host_path", "string", "仅新建宿主机工作区时提供：真实目录路径", writableOnPatch = false),
         FieldSpec("direct_access", "boolean", "仅新建宿主机工作区时有效：是否允许宿主机直通", writableOnPatch = false, modelProperty = "kind"),
-        FieldSpec("ext_global", "boolean", "拓展配置：是否允许访问共享存储/全局范围", modelProperty = "global"),
-        FieldSpec("ext_native_shell", "boolean", "拓展配置：是否启用宿主机原生 Shell", modelProperty = "nativeShell"),
+        FieldSpec("ext_global", "boolean", "兼容旧字段（共享存储权限现统一由「设置 → 权限 → 所有文件访问」控制）", modelProperty = "global"),
+        FieldSpec("ext_native_shell", "boolean", "兼容旧字段（原生 Shell 现默认常开，无需按工作环境单独开启）", modelProperty = "nativeShell"),
     )
-    override val notes = listOf("容器 rootfs 下载与 Android 系统授权不在本工具范围内，请由用户在工作环境页完成。")
+    override val notes = listOf("容器 rootfs 下载请在「设置 → 工作环境」完成，Android 系统授权请在「设置 → 权限」完成。")
 
     override suspend fun get(args: JsonObject, call: ToolCallContext): ToolResultContent {
         val id = args.strOrNull("id")

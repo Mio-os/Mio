@@ -18,7 +18,7 @@ class AndroidHostStorageGateway(
 ) : HostStorageGateway {
     override fun isHostAccessGranted(): Boolean = ExternalStorageAccess.isGranted(context)
     override fun defaultSharedRoot(): File? = ExternalStorageAccess.sharedRoot()
-    override fun deniedReason(): String = "全文件访问未获 Android 授权"
+    override fun deniedReason(): String = "未授予「所有文件访问」权限"
 }
 
 // Android 平台 WorkEnv 引擎装配工厂：接入 nativeLibraryDir 伪装 .so、proot 容器后端与 Os.symlink

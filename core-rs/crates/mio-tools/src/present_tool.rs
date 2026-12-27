@@ -44,10 +44,14 @@ impl Tool for PresentTool {
         let Some(description) = arg_str(args, "description") else {
             return ToolResult::err("❌ 缺少参数 description。");
         };
-        let resolved =
-            resolve_deliverable_path(raw_path, &ctx.workspace_root, ctx.sandbox_mode.is_strict());
+        let resolved = resolve_deliverable_path(raw_path, ctx);
         let Some(file_path) = resolved else {
-            return ToolResult::err(format!("❌ 文件不存在或越出沙箱：{raw_path}"));
+            let msg = if ctx.sandbox_mode.is_strict() {
+                format!("❌ 文件不存在或超出严格沙箱范围：{raw_path}")
+            } else {
+                format!("❌ 文件不存在或无法访问：{raw_path}")
+            };
+            return ToolResult::err(msg);
         };
         let file_name = file_path
             .file_name()
@@ -67,14 +71,10 @@ impl Tool for PresentTool {
     }
 }
 
-fn resolve_deliverable_path(
-    raw: &str,
-    ws: &std::path::Path,
-    strict: bool,
-) -> Option<std::path::PathBuf> {
+fn resolve_deliverable_path(raw: &str, ctx: &ToolCallContext) -> Option<std::path::PathBuf> {
     let trimmed = raw.trim();
-    let cand = if strict {
-        crate::registry::resolve_safe_path(ws, trimmed).ok()?
+    let cand = if ctx.sandbox_mode.is_strict() {
+        crate::workenv_priv::resolve_tool_path(ctx, trimmed).ok()?
     } else if let Some(s) = mio_model::strip_prefix_ignore_ascii_case(trimmed, "file://") {
         let p = std::path::PathBuf::from(s.trim_start_matches('/'));
         if p.is_file() {
@@ -87,9 +87,10 @@ fn resolve_deliverable_path(
         if d.is_absolute() && d.is_file() {
             d
         } else {
-            crate::registry::resolve_safe_path(ws, trimmed).ok()?
+            crate::workenv_priv::resolve_tool_path(ctx, trimmed).ok()?
         }
     };
-    cand.is_file()
-        .then(|| cand.canonicalize().ok().unwrap_or(cand))
+    cand.is_file().then(|| {
+        crate::workenv_priv::strip_windows_verbatim_prefix(cand.canonicalize().ok().unwrap_or(cand))
+    })
 }

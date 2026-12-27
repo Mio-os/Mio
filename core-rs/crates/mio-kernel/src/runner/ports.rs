@@ -238,52 +238,61 @@ impl AgentPorts for DbChatPorts {
             &self.workspace_root,
         );
         let ws_root_for_blocking = self.workspace_root.clone();
-        let (skill_catalog, project_instructions) = tokio::task::spawn_blocking(move || {
-            let catalog = if allow_skills_catalog {
-                let enabled_mcp_ids = crate::runner::enabled_mcp_server_allowlist(
-                    db_for_blocking.list_mcp_servers(),
-                    plugins_for_blocking.enabled_plugin_mcp_servers(),
-                );
-                crate::unified_skills::build_prompt_available_skills_catalog(
-                    &skills_for_blocking,
-                    &plugins_for_blocking,
-                    &mcp_for_blocking,
-                    &deferred_for_blocking,
-                    Some((&ws_key_for_blocking, &ws_root_for_blocking)),
-                    Some(&ws_hooks_for_blocking),
-                    &enabled_mcp_ids,
-                )
-            } else {
-                String::new()
-            };
-            let proj = read_project_instructions(&ws_root_for_blocking);
-            (catalog, proj)
-        })
-        .await
-        .unwrap_or_default();
+        let processes_for_blocking = Arc::clone(&self.processes);
+        let sandbox_strict = self.sandbox_mode.is_strict();
+        let (skill_catalog, project_instructions, platform_env_hint) =
+            tokio::task::spawn_blocking(move || {
+                let catalog = if allow_skills_catalog {
+                    let enabled_mcp_ids = crate::runner::enabled_mcp_server_allowlist(
+                        db_for_blocking.list_mcp_servers(),
+                        plugins_for_blocking.enabled_plugin_mcp_servers(),
+                    );
+                    crate::unified_skills::build_prompt_available_skills_catalog(
+                        &skills_for_blocking,
+                        &plugins_for_blocking,
+                        &mcp_for_blocking,
+                        &deferred_for_blocking,
+                        Some((&ws_key_for_blocking, &ws_root_for_blocking)),
+                        Some(&ws_hooks_for_blocking),
+                        &enabled_mcp_ids,
+                    )
+                } else {
+                    String::new()
+                };
+                let proj = read_project_instructions(&ws_root_for_blocking);
+                let hint = processes_for_blocking
+                    .sandbox_executor()
+                    .and_then(|s| s.environment_hint(sandbox_strict))
+                    .filter(|s| !s.trim().is_empty());
+                (catalog, proj, hint)
+            })
+            .await
+            .unwrap_or_default();
         let skill_catalog_bytes = skill_catalog.len() as i64;
         if !skill_catalog.is_empty() {
             extra_macros.insert("skill".to_string(), skill_catalog.clone());
             extra_macros.insert("skills".to_string(), skill_catalog);
         }
-        extra_macros.insert(
-            "executionEnvironment".to_string(),
-            format!(
-                "Host OS: {} ({}) | Workspace: {} | Sandbox: {}",
-                std::env::consts::OS,
-                std::env::consts::ARCH,
-                self.workspace_root.display(),
-                if self.sandbox_mode.is_strict() {
-                    if self.sandbox_allow_network {
-                        "strict (isolated to workspace)"
-                    } else {
-                        "strict (isolated to workspace, offline)"
-                    }
+        let mut exec_env = format!(
+            "Host OS: {} ({}) | Workspace: {} | Sandbox: {}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            self.workspace_root.display(),
+            if self.sandbox_mode.is_strict() {
+                if self.sandbox_allow_network {
+                    "strict (isolated to workspace)"
                 } else {
-                    "off (host)"
-                },
-            ),
+                    "strict (isolated to workspace, offline)"
+                }
+            } else {
+                "off (host)"
+            },
         );
+        if let Some(hint) = platform_env_hint {
+            exec_env.push_str(" | ");
+            exec_env.push_str(hint.trim());
+        }
+        extra_macros.insert("executionEnvironment".to_string(), exec_env);
         if let Some(proj) = project_instructions {
             extra_macros.insert("project_instructions".to_string(), proj);
         }

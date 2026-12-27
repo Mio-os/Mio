@@ -23,6 +23,7 @@ data class PrivilegedDirItem(
  */
 interface AndroidHostFsDelegate {
     fun defaultWorkspaceDir(): String?
+    fun allowedHostRoots(): List<String> = emptyList()
     suspend fun browseRoots(workenvId: String): HostDirectoryRoots
     suspend fun listDirectories(workenvId: String, path: String, includeFiles: Boolean): HostDirectoryListing
     suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String?
@@ -60,6 +61,11 @@ internal object AndroidHostFsBridge {
         val delegate = provider()
         if (op == "available") return JsonPrimitive(delegate != null)
         if (op == "priv_active") return JsonPrimitive(delegate?.privilegedIsActive() == true)
+        if (op == "allowed_host_roots") {
+            return buildJsonArray {
+                delegate?.allowedHostRoots().orEmpty().forEach { add(JsonPrimitive(it)) }
+            }
+        }
         if (delegate == null) error("Android HostFsDelegate 未注入")
         return when (op) {
             "default_workspace_dir" -> {

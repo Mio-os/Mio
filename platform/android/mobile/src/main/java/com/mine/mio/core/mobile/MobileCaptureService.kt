@@ -57,7 +57,7 @@ class MobileCaptureService : Service(), KoinComponent {
         )
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("Mio 自动化操控")
-            .setContentText("视觉通道运行中（Agent 可截取屏幕）")
+            .setContentText("屏幕截图服务运行中（Agent 可截取屏幕）")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

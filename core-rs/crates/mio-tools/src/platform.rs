@@ -353,6 +353,10 @@ pub struct PrivilegedDirEntry {
 #[async_trait]
 pub trait PrivilegedFileBackend: Send + Sync {
     fn is_active(&self) -> bool;
+    /// 非严格沙箱下、无需跨 UID 特权即可直接由本进程访问的宿主机附加根目录（如 Android 授予「所有文件访问」后的 `/storage/emulated/0`）。
+    fn allowed_host_roots(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
     async fn list_dir(&self, path: &str, max_entries: usize) -> Result<Vec<PrivilegedDirEntry>, String>;
     async fn read_bytes(&self, path: &str, max_bytes: usize) -> Result<(Vec<u8>, u64), String>;
     async fn write_bytes(&self, path: &str, bytes: &[u8]) -> Result<(), String>;

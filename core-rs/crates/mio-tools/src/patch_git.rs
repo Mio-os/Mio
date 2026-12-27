@@ -4,7 +4,10 @@
 use crate::patch_parser::{apply_hunks, parse_any_patch, FilePatch};
 use crate::platform::PrivilegedFileBackend;
 use crate::registry::{resolve_safe_path, Tool, ToolCallContext, ToolResult};
-use crate::workenv_priv::{active_privileged, is_protected_delete_root, resolve_tool_path};
+use crate::workenv_priv::{
+    active_privileged, is_protected_delete_root, is_protected_delete_root_for_ctx,
+    resolve_tool_path,
+};
 use async_trait::async_trait;
 use ignore::WalkBuilder;
 use mio_llm::ToolDefinition;
@@ -170,7 +173,7 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
         let dst_resolved = resolve_tool_path(ctx, dst_rel)?;
 
         if is_delete {
-            if is_protected_delete_root(&src_resolved, &ctx.workspace_root) {
+            if is_protected_delete_root_for_ctx(&src_resolved, ctx) {
                 return Err(format!("拒绝删除受保护目录/根路径：{src_rel}"));
             }
             let original = match virtual_fs.get(&src_resolved) {
@@ -204,7 +207,7 @@ async fn apply_patch_with_ctx(ctx: &ToolCallContext, raw: &str) -> Result<String
                 return Err(format!("补丁产物 {dst_rel} 超过单文件 2MB 上限。"));
             }
             if is_move {
-                if is_protected_delete_root(&src_resolved, &ctx.workspace_root) {
+                if is_protected_delete_root_for_ctx(&src_resolved, ctx) {
                     return Err(format!("拒绝移走受保护目录/根路径：{src_rel}"));
                 }
                 virtual_fs.insert(src_resolved.clone(), None);

@@ -115,6 +115,21 @@ impl PrivilegedFileBackend for AndroidHostFsBridge {
             .unwrap_or(false)
     }
 
+    fn allowed_host_roots(&self) -> Vec<PathBuf> {
+        call_bridge_sync::<Vec<String>>(
+            self.dispatcher.as_ref(),
+            "host_fs",
+            "allowed_host_roots",
+            "{}",
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .collect()
+    }
+
     async fn list_dir(
         &self,
         path: &str,

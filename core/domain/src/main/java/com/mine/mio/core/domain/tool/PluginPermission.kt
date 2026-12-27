@@ -250,7 +250,7 @@ enum class PluginPermission(
         key = "device.control",
         tier = PluginPermissionTier.HIGH_RISK,
         title = "读取系统权限与设备状态",
-        description = "查询系统权限授予状态、Mobile Use 通道状态及读写桌宠设置",
+        description = "查询系统权限授予状态、Device use 通道状态及读写桌宠设置",
     ),
     AGENT_HOOKS(
         key = "agent.hooks",

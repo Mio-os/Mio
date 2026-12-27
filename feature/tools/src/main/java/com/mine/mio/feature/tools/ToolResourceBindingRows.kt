@@ -9,7 +9,6 @@ import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.configurationBindingItem
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.SessionConfig
-import com.mine.mio.core.model.SessionStorageAccess
 import com.mine.mio.core.model.WorkEnv
 
 @Composable
@@ -60,21 +59,4 @@ internal fun CardGroupScope.workspaceBindingItem(
         onClear = onClear?.takeIf { config.workenvId.isNotBlank() },
         description = description,
     )
-}
-
-@Composable
-internal fun sessionWorkspaceBindingDescription(
-    workenvId: String,
-    storage: SessionStorageAccess?,
-): String {
-    val description = stringResource(
-        if (workenvId.isBlank()) R.string.tools_workspace_locked_daily_desc
-        else R.string.tools_workspace_locked_desc,
-    )
-    val status = when (storage) {
-        SessionStorageAccess.SHARED -> R.string.tools_session_workspace_storage_shared
-        SessionStorageAccess.SHARED_UNAVAILABLE -> R.string.tools_session_workspace_storage_unavailable
-        SessionStorageAccess.NONE, null -> return description
-    }
-    return description + "\n" + stringResource(status)
 }

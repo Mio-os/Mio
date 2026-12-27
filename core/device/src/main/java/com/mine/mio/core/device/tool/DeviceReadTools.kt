@@ -18,7 +18,7 @@ class DeviceScreenshotTool(private val backend: DeviceBackend) : Tool {
 
     override val definition = ToolDefinition(
         name = "device_screenshot",
-        description = "截取当前${backend.capabilities.platform.displayName}屏幕并作为图片传给模型查看（视觉通道）。" +
+        description = "截取当前${backend.capabilities.platform.displayName}屏幕并作为图片传给模型查看。" +
             "适用于控件树看不到的区域（Canvas/游戏/图片）：看图找目标后按返回文本里的换算式换算为屏幕坐标，再用 device_tap 点击。",
         inputSchema = buildJsonObject {
             put("type", "object")

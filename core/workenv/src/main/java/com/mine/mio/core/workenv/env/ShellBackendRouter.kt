@@ -46,8 +46,8 @@ class ShellBackendRouter(
         add(ShellTarget.AUTO.wire)
         add(ShellTarget.NATIVE.wire)
         if (containerBackend != null) add(ShellTarget.CONTAINER.wire)
-        if (adbBackend != null) add(ShellTarget.ADB.wire)
-        if (rootBackend != null) add(ShellTarget.ROOT.wire)
+        if (adbBackend != null && isAdbAuthorized()) add(ShellTarget.ADB.wire)
+        if (rootBackend != null && isRootAuthorized()) add(ShellTarget.ROOT.wire)
     }
 
     fun resolveEffectiveTarget(envId: String, requested: ShellTarget): ShellTarget = when (requested) {
@@ -83,18 +83,18 @@ class ShellBackendRouter(
             }
             ShellTarget.ADB -> {
                 if (!isAdbAuthorized()) {
-                    throw WorkEnvShellException("未开启 Android ADB（Shizuku）特权模式，请先在设置中启用 ADB 权限后再使用 target=adb。")
+                    throw WorkEnvShellException("当前未开启 Android ADB（Shizuku）特权，请改用 target=native（如需开启请前往「设置 → 权限」）。")
                 }
                 val backend = adbBackend
                     ?: throw WorkEnvShellException("当前平台不支持 ADB（Shizuku）执行轨。")
                 if (!backend.isAvailable(envId)) {
-                    throw WorkEnvShellException("ADB（Shizuku）未就绪：请先启动 Shizuku 并授予 Mio 权限。")
+                    throw WorkEnvShellException("ADB（Shizuku）未就绪：请先启动 Shizuku 并在「设置 → 权限」授予 Mio 权限。")
                 }
                 backend
             }
             ShellTarget.ROOT -> {
                 if (!isRootAuthorized()) {
-                    throw WorkEnvShellException("未开启 Android Root 特权模式，请先在设置中启用 Root 权限后再使用 target=root。")
+                    throw WorkEnvShellException("当前未开启 Android Root 特权，请改用 target=native（如需开启请前往「设置 → 权限」）。")
                 }
                 val backend = rootBackend
                     ?: throw WorkEnvShellException("当前平台不支持 Root 执行轨。")
@@ -147,18 +147,16 @@ class ShellBackendRouter(
                 }
                 add("container=${container.shellDisplayName}（$containerState）")
             }
-            if (adbBackend != null) {
+            if (adbBackend != null && isAdbAuthorized()) {
                 val adbState = when {
-                    !isAdbAuthorized() -> "未开启特权开关"
                     !adbBackend.isAvailable(envId) -> "已开启，Shizuku 未就绪"
                     autoTarget == ShellTarget.ADB -> "默认，uid=2000"
                     else -> "可用，显式传 target=adb 进入"
                 }
                 add("adb=${adbBackend.shellDisplayName}（$adbState）")
             }
-            if (rootBackend != null) {
+            if (rootBackend != null && isRootAuthorized()) {
                 val rootState = when {
-                    !isRootAuthorized() -> "未开启特权开关"
                     !rootBackend.isAvailable(envId) -> "已开启，su 未授权或不可用"
                     autoTarget == ShellTarget.ROOT -> "默认，uid=0"
                     else -> "可用，显式传 target=root 进入"

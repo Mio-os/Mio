@@ -56,10 +56,11 @@ pub struct PrivilegedExecOutcome {
     pub timed_out: bool,
 }
 
-/// 沙箱启动失败分类（严格区分“底座未就绪/未安装”与“运行时拉起错误”）。
+/// 沙箱启动失败分类（严格区分“底座未就绪/未安装”、“特权未启用”与“运行时拉起错误”）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SandboxError {
     BackendUnavailable { backend: String, reason: String },
+    PrivilegeUnavailable(String),
     LaunchFailed(String),
 }
 
@@ -69,6 +70,7 @@ impl fmt::Display for SandboxError {
             Self::BackendUnavailable { backend, reason } => {
                 write!(f, "沙箱底座不可用（{backend}）：{reason}")
             }
+            Self::PrivilegeUnavailable(msg) => write!(f, "{msg}"),
             Self::LaunchFailed(msg) => write!(f, "沙箱进程启动失败：{msg}"),
         }
     }
@@ -204,6 +206,21 @@ pub trait SandboxExecutor: Send + Sync {
         None
     }
 
+    /// 可选：当前平台显式声明并强制执行的 `workenv_shell` `target` 白名单（`Some` 时 Schema 与执行双端强制生效；`None` 时按默认基础轨展示）。
+    fn allowed_shell_targets(&self) -> Option<Vec<&'static str>> {
+        None
+    }
+
+    /// 单次聚合查询 `shell_summary` 与 `allowed_shell_targets`（Android 覆写可把 `definition()` 的 JNI 往返从 2 次降为 1 次）。
+    fn shell_definition_meta(&self) -> (Option<String>, Option<Vec<&'static str>>) {
+        (self.shell_summary(), self.allowed_shell_targets())
+    }
+
+    /// 可选：面向系统提示词 `{{executionEnvironment}}` 的平台实时存储与权限摘要（`strict=true` 时不得宣告已放行共享存储或特权轨）。
+    fn environment_hint(&self, _strict: bool) -> Option<String> {
+        None
+    }
+
     /// 可选：当前宿主机配置的默认 Shell 执行轨（如 Android 特权设置下的 `"adb"` / `"root"`；`None` 表示原生轨）。
     fn default_shell_track(&self) -> Option<String> {
         None
@@ -232,10 +249,9 @@ pub trait SandboxExecutor: Send + Sync {
         _spec: &SandboxExecSpec,
         _timeout_secs: u64,
     ) -> Result<PrivilegedExecOutcome, SandboxError> {
-        Err(SandboxError::BackendUnavailable {
-            backend: self.backend_name().to_string(),
-            reason: format!("当前平台不支持 target=\"{target}\" 特权执行轨。"),
-        })
+        Err(SandboxError::PrivilegeUnavailable(format!(
+            "当前平台未启用 target=\"{target}\" 特权执行轨，请使用 target=\"native\"。"
+        )))
     }
 }
 

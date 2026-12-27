@@ -44,13 +44,17 @@ class ShellBackendRouterPrivilegeTest {
     ) : HostPrivilegeGateway {
         override fun configuredTier(): AndroidPrivilegeTier = configured
         override fun defaultShellTrack(): AndroidPrivilegeTier = defaultTrack
-        override fun effectiveTier(): AndroidPrivilegeTier = configured
+        override fun effectiveTier(): AndroidPrivilegeTier = when {
+            configured == AndroidPrivilegeTier.ROOT && rootReady -> AndroidPrivilegeTier.ROOT
+            configured.atLeast(AndroidPrivilegeTier.ADB) && adbReady -> AndroidPrivilegeTier.ADB
+            else -> AndroidPrivilegeTier.STANDARD
+        }
         override fun isAdbReady(): Boolean = configured.atLeast(AndroidPrivilegeTier.ADB) && adbReady
         override fun isRootReady(): Boolean = configured.atLeast(AndroidPrivilegeTier.ROOT) && rootReady
         override fun currentStatus(): AndroidPrivilegeStatus = AndroidPrivilegeStatus(
             configuredTier = configured,
             defaultShellTrack = defaultTrack,
-            effectiveTier = configured,
+            effectiveTier = effectiveTier(),
             adbReady = adbReady,
             rootAvailable = rootReady,
         )
@@ -94,12 +98,19 @@ class ShellBackendRouterPrivilegeTest {
 
         assertEquals(ShellTarget.NATIVE, router.resolveEffectiveTarget("", ShellTarget.AUTO))
         assertEquals("ok:native:id", router.execute(request("id", ShellTarget.AUTO)).output)
-        assertThrows(WorkEnvShellException::class.java) {
+        assertEquals(listOf("auto", "native"), router.supportedTargetWires())
+        val targetsDesc = router.describeTargets("")
+        assertTrue(!targetsDesc.contains("adb=") && !targetsDesc.contains("root=") && !targetsDesc.contains("未开启特权开关"), targetsDesc)
+        val adbErr = assertThrows(WorkEnvShellException::class.java) {
             runBlocking { router.execute(request("id", ShellTarget.ADB)) }
         }
-        assertThrows(WorkEnvShellException::class.java) {
+        assertTrue(adbErr.message.orEmpty().contains("设置 → 权限"), adbErr.message)
+        assertTrue(adbErr.message.orEmpty().contains("target=native"), adbErr.message)
+        val rootErr = assertThrows(WorkEnvShellException::class.java) {
             runBlocking { router.execute(request("id", ShellTarget.ROOT)) }
         }
+        assertTrue(rootErr.message.orEmpty().contains("设置 → 权限"), rootErr.message)
+        assertTrue(rootErr.message.orEmpty().contains("target=native"), rootErr.message)
     }
 
     @Test

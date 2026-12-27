@@ -112,8 +112,8 @@ pub const TOOL_GROUPS: &[ToolGroupDescriptor] = &[
     ToolGroupDescriptor { id: g::TODO, title: "任务清单", summary: "会话级任务清单读写跟踪" },
     ToolGroupDescriptor { id: g::SCHEDULE, title: "定时唤醒", summary: "定时唤醒与自动化任务增删改查" },
     ToolGroupDescriptor { id: g::SEARCH, title: "工具搜索", summary: "按需搜索并激活未展开工具" },
-    ToolGroupDescriptor { id: g::BROWSER, title: "浏览器操控", summary: "真实 Chromium/Edge CDP 浏览器自动化与人工接管" },
-    ToolGroupDescriptor { id: g::DEVICE, title: "设备操控", summary: "宿主机窗口/控件树/截图/键鼠与剪贴板设备操控" },
+    ToolGroupDescriptor { id: g::BROWSER, title: "浏览器操控", summary: "真实浏览器页面自动化（桌面 CDP / 移动 WebView）与人工接管" },
+    ToolGroupDescriptor { id: g::DEVICE, title: "设备操控", summary: "本机界面控件树、截图、交互操作与剪贴板设备操控" },
     ToolGroupDescriptor { id: g::APPCONFIG, title: "应用配置", summary: "Mio 应用配置模型自省与增量修改" },
 ];
 

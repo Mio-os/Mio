@@ -2,8 +2,9 @@ use crate::registry::{
     arg_bool, arg_raw_str, arg_str, opt_positive_usize, Tool, ToolCallContext, ToolResult,
 };
 use crate::workenv_priv::{
-    active_privileged, is_protected_delete_root, priv_edit_file, priv_list_files, priv_read_file,
-    priv_write_file, resolve_tool_path,
+    active_privileged, is_protected_delete_root_for_ctx, move_path_local_with_exdev_fallback,
+    priv_edit_file, priv_list_files, priv_read_file, priv_write_file, resolve_tool_path,
+    strip_windows_verbatim_prefix,
 };
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
@@ -92,7 +93,7 @@ impl Tool for WorkEnvListFilesTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "相对工作区的目录路径，省略 = 工作区根目录" }
+                    "path": { "type": "string", "description": "相对工作区或已授权目录的路径，省略 = 工作区根目录" }
                 }
             }),
         }
@@ -126,10 +127,14 @@ impl Tool for WorkEnvListFilesTool {
                 let meta = item.metadata().ok();
                 let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
                 let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
-                let rel_path = item
-                    .path()
+                let item_path = strip_windows_verbatim_prefix(item.path());
+                let clean_root = strip_windows_verbatim_prefix(
+                    fs::canonicalize(&root).unwrap_or_else(|_| root.clone()),
+                );
+                let rel_path = item_path
                     .strip_prefix(&root)
-                    .unwrap_or(&item.path())
+                    .or_else(|_| item_path.strip_prefix(&clean_root))
+                    .unwrap_or(&item_path)
                     .to_string_lossy()
                     .replace('\\', "/");
                 entries.push((rel_path, is_dir, size));
@@ -199,7 +204,7 @@ impl Tool for WorkEnvReadFileTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "相对工作区的文件路径" },
+                    "path": { "type": "string", "description": "相对工作区或已授权目录的文件路径" },
                     "offset": { "type": "integer", "description": "起始行号（从 1 开始）" },
                     "limit": { "type": "integer", "description": "最多读取行数" }
                 },
@@ -338,7 +343,7 @@ impl Tool for WorkEnvWriteFileTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "相对工作区的文件路径" },
+                    "path": { "type": "string", "description": "相对工作区或已授权目录的文件路径" },
                     "content": { "type": "string", "description": "写入内容" },
                     "append": { "type": "boolean", "description": "true = 追加到末尾，缺省 false = 整文件覆盖" }
                 },
@@ -438,7 +443,7 @@ impl Tool for WorkEnvEditFileTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "相对工作区的文件路径" },
+                    "path": { "type": "string", "description": "相对工作区或已授权目录的文件路径" },
                     "old_string": { "type": "string", "description": "要替换的精确原文片段" },
                     "new_string": { "type": "string", "description": "替换后的新内容" },
                     "replace_all": { "type": "boolean", "description": "是否替换全部匹配项（默认 false）" }
@@ -556,7 +561,7 @@ impl Tool for WorkEnvDeleteFileTool {
             input_schema: json!({
                 "type": "object",
                 "properties": {
-                    "path": { "type": "string", "description": "相对工作区的文件或目录路径" }
+                    "path": { "type": "string", "description": "相对工作区或已授权目录的文件/目录路径" }
                 },
                 "required": ["path"]
             }),
@@ -575,8 +580,8 @@ impl Tool for WorkEnvDeleteFileTool {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
-        if is_protected_delete_root(&target, &ctx.workspace_root) {
-            return ToolResult::err("禁止删除工作区根目录或系统关键根目录。");
+        if is_protected_delete_root_for_ctx(&target, ctx) {
+            return ToolResult::err("禁止删除工作区根目录、已授权存储根目录或系统关键根目录。");
         }
         let rel_owned = rel.to_string();
         let target_bg = target.clone();
@@ -664,6 +669,9 @@ impl Tool for WorkEnvMoveFileTool {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
+        if is_protected_delete_root_for_ctx(&src, ctx) {
+            return ToolResult::err("禁止移动工作区根目录、已授权存储根目录或系统关键根目录。");
+        }
         let dst = match resolve_tool_path(ctx, dst_rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
@@ -684,7 +692,7 @@ impl Tool for WorkEnvMoveFileTool {
             if let Some(parent) = dst_bg.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            fs::rename(&src_bg, &dst_bg)?;
+            move_path_local_with_exdev_fallback(&src_bg, &dst_bg)?;
             Ok(ToolResult::ok(msg_ok))
         })
         .await;

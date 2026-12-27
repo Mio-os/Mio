@@ -6,6 +6,7 @@ import android.util.Base64
 import com.mine.mio.core.device.DeviceForegroundApp
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.device.DeviceScreenshot
+import com.mine.mio.core.domain.workenv.AdbShellExecutor
 import com.mine.mio.core.domain.workenv.AdbShellOutcome
 import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
 import com.mine.mio.core.model.AndroidPrivilegeTier
@@ -17,22 +18,27 @@ import java.io.File
 // Android 设备操控特权择优助手：在 Root / Shizuku ADB 就绪时提供免弹窗 screencap -p 截屏、
 // 无障碍掉线时的 input 手势/按键兜底、uiautomator dump 与前台窗口解析。
 internal class AndroidDevicePrivilegeFallback(
-    private val adb: MobileAdb,
+    private val adb: AdbShellExecutor,
     private val privilegedShell: PrivilegedShellExecutor?,
 ) {
 
-    fun hasPrivilegedShell(): Boolean =
-        privilegedShell?.effectiveTier()?.atLeast(AndroidPrivilegeTier.ADB) == true || adb.ready
+    fun hasPrivilegedShell(): Boolean = when (val shell = privilegedShell) {
+        null -> adb.ready
+        else -> shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)
+    }
 
     fun channelLabel(): String = when (privilegedShell?.effectiveTier()) {
         AndroidPrivilegeTier.ROOT -> "Root"
         AndroidPrivilegeTier.ADB -> "ADB"
-        else -> if (adb.ready) "ADB" else "标准"
+        else -> if (privilegedShell == null && adb.ready) "ADB" else "标准"
     }
 
     suspend fun exec(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): AdbShellOutcome {
         val shell = privilegedShell
-        if (shell != null && shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)) {
+        if (shell != null) {
+            if (!shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)) {
+                return AdbShellOutcome(-1, "ADB（Shizuku）或 Root 未就绪：请到「设置 → 权限」开启并授予对应权限")
+            }
             return shell.exec(command, timeoutMs)
         }
         return adb.exec(command, cwd = null, timeoutMs = timeoutMs)
@@ -77,7 +83,7 @@ internal class AndroidDevicePrivilegeFallback(
             val (exit, bytes) = shell.execRawBytes("screencap -p", SCREENCAP_TIMEOUT_MS)
             if (exit == 0 && bytes.size > 8) return bytes
         }
-        if (adb.ready) {
+        if (privilegedShell == null && adb.ready) {
             val res = adb.exec("screencap -p | base64", cwd = null, timeoutMs = SCREENCAP_TIMEOUT_MS)
             if (res.exitCode == 0 && res.output.isNotBlank()) {
                 val decoded = runCatching { Base64.decode(res.output.trim(), Base64.DEFAULT) }.getOrNull()
@@ -89,7 +95,7 @@ internal class AndroidDevicePrivilegeFallback(
 
     suspend fun dumpUiXml(maxChars: Int): DeviceOpResult<String> {
         if (!hasPrivilegedShell()) {
-            return DeviceOpResult.Err("ADB（Shizuku）或 Root 未就绪：请到 本地工具 → Device use → 设置中开启")
+            return DeviceOpResult.Err("ADB（Shizuku）或 Root 未就绪：请到「设置 → 权限」开启并授予对应权限")
         }
         val dumpPath = "/data/local/tmp/mio_window_dump.xml"
         val dump = exec("uiautomator dump $dumpPath", DUMP_TIMEOUT_MS)

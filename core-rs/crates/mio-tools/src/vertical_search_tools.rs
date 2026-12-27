@@ -572,7 +572,7 @@ async fn hanime_get(
     let body = resp.text_capped(4 * 1024 * 1024).await.unwrap_or_default();
     if status == 403 || status == 503 || body.contains("Just a moment") || body.contains("cf-chl") {
         return Err(format!(
-            "被 Cloudflare 拦截（HTTP {status}）。请在「本地工具 → Hanime1 → 设置」粘贴浏览器 Cookie（含 cf_clearance）后重试"
+            "被 Cloudflare 拦截（HTTP {status}）。请在「设置 → 工具集合 → 本地工具 → Hanime1」配置中粘贴浏览器 Cookie（含 cf_clearance）后重试"
         ));
     }
     if status >= 400 {

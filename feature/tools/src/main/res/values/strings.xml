@@ -113,8 +113,6 @@
     <string name="tools_assistant_workenv_bind">绑定工作区</string>
     <string name="tools_assistant_workenv_bind_cancel">取消</string>
 
-    <string name="tools_session_workspace_storage_shared">共享存储已挂载到 /ext</string>
-    <string name="tools_session_workspace_storage_unavailable">共享存储不可用，请检查工作区拓展和 Android 授权</string>
     <string name="tools_binding_unset">未绑定</string>
 
     <!-- 图片分区 -->

@@ -40,6 +40,7 @@ class AndroidRustHostBridge(
     private val prootLaunchSpecProvider: ((ProotLaunchRequest) -> ProotLaunchSpecResult)? = null,
     private val privilegedExecProvider: (suspend (PrivilegedExecRequest) -> PrivilegedExecResult)? = null,
     private val defaultShellTrackProvider: () -> String? = { null },
+    private val workenvEnvStatusProvider: (() -> AndroidWorkEnvStatusResult)? = null,
     private val linuxEnvProvider: () -> LinuxEnvRepository? = { null },
     private val rootfsDirProvider: ((String) -> String?)? = null,
     private val hostFsProvider: () -> AndroidHostFsDelegate? = { null },
@@ -281,6 +282,26 @@ class AndroidRustHostBridge(
         "proot_launch_spec" -> AndroidProotSandboxBridge.handleProotLaunchSpec(payload, prootLaunchSpecProvider)
         "privileged_exec" -> AndroidProotSandboxBridge.handlePrivilegedExec(payload, privilegedExecProvider)
         "default_shell_track" -> defaultShellTrackProvider()?.takeIf(String::isNotBlank)?.let(::JsonPrimitive) ?: JsonNull
+        "env_status" -> {
+            val st = workenvEnvStatusProvider?.invoke() ?: run {
+                val allowedRoots = hostFsProvider()?.allowedHostRoots().orEmpty()
+                val track = defaultShellTrackProvider()?.trim()?.lowercase()
+                AndroidWorkEnvStatusResult(
+                    privilegeTier = if (track == "adb" || track == "root") track else "standard",
+                    prootReady = workenvCapsProvider().contains("workenv.proot"),
+                    allFilesGranted = allowedRoots.isNotEmpty(),
+                    sharedStorageRoot = allowedRoots.firstOrNull(),
+                )
+            }
+            buildJsonObject {
+                put("privilegeTier", st.privilegeTier)
+                put("prootReady", st.prootReady)
+                put("allFilesGranted", st.allFilesGranted)
+                if (!st.sharedStorageRoot.isNullOrBlank()) {
+                    put("sharedStorageRoot", st.sharedStorageRoot)
+                }
+            }
+        }
         else -> error("未知 workenv 操作：$op")
     }
 

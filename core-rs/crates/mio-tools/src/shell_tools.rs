@@ -4,8 +4,7 @@ use crate::process::{
     shell_runtime_summary, ProcessManager, ProcessStatus, ProcessStopOutcome,
 };
 use crate::registry::{
-    arg_raw_str, arg_str, arg_usize, opt_positive_usize, resolve_safe_path, Tool, ToolCallContext,
-    ToolResult,
+    arg_raw_str, arg_str, arg_usize, opt_positive_usize, Tool, ToolCallContext, ToolResult,
 };
 use crate::sandbox::{append_shell_syntax_hint, SandboxExecSpec};
 use async_trait::async_trait;
@@ -44,8 +43,41 @@ pub struct WorkEnvShellTool {
 }
 
 impl WorkEnvShellTool {
+    fn enforced_targets(&self) -> Option<Vec<&'static str>> {
+        self.manager
+            .sandbox_executor()
+            .and_then(|s| s.allowed_shell_targets())
+            .filter(|v| !v.is_empty())
+    }
+
+    fn schema_targets(&self, explicit: Option<Vec<&'static str>>) -> Vec<&'static str> {
+        if let Some(list) = explicit.filter(|v| !v.is_empty()) {
+            return list;
+        }
+        let mut list = if self.manager.sandbox_executor().is_some() {
+            vec!["auto", "native", "sandbox"]
+        } else {
+            vec!["auto", "native"]
+        };
+        if let Some(track) = self.manager.default_shell_track() {
+            match track.trim().to_ascii_lowercase().as_str() {
+                "adb" if !list.contains(&"adb") => list.push("adb"),
+                "root" if !list.contains(&"root") => list.push("root"),
+                _ => {}
+            }
+        }
+        list
+    }
+
+    fn is_target_permitted_by_platform(&self, target: &str) -> bool {
+        match self.enforced_targets() {
+            Some(allowed) => allowed.contains(&target),
+            None => true,
+        }
+    }
+
     /// 将省略 / 空串 / `"auto"` 解析为实际生效执行轨（遵循宿主机 `default_shell_track()`），
-    /// 并严格拒绝 `{"native","sandbox","container","adb","root"}` 之外的任何未知 target。
+    /// 并严格拒绝未知 target（仅列出当前平台合法 target，不向标准档泄漏 adb/root）。
     pub fn resolve_effective_target(&self, raw_target: Option<&str>) -> Result<String, String> {
         let trimmed = raw_target.map(str::trim).filter(|s| !s.is_empty());
         let resolved = match trimmed {
@@ -56,9 +88,8 @@ impl WorkEnvShellTool {
         if VALID_SHELL_TARGETS.contains(&resolved.as_str()) {
             Ok(resolved)
         } else {
-            Err(format!(
-                "不支持的 shell target：\"{resolved}\"（合法值：auto, native, sandbox, container, adb, root）。"
-            ))
+            let allowed = self.schema_targets(self.enforced_targets()).join(", ");
+            Err(format!("不支持的 shell target：\"{resolved}\"（当前可用：{allowed}）。"))
         }
     }
 
@@ -87,11 +118,17 @@ impl Tool for WorkEnvShellTool {
     }
 
     fn definition(&self) -> ToolDefinition {
-        let description = self
+        let (summary_opt, explicit_targets) = self
             .manager
             .sandbox_executor()
-            .and_then(|s| s.shell_summary())
-            .unwrap_or_else(shell_runtime_summary);
+            .map(|s| s.shell_definition_meta())
+            .unwrap_or((None, None));
+        let description = summary_opt.unwrap_or_else(shell_runtime_summary);
+        let allowed_targets = self.schema_targets(explicit_targets);
+        let target_desc = format!(
+            "执行轨：{}（严格沙箱开启时强制走 OS 沙箱）",
+            allowed_targets.join(" / ")
+        );
         ToolDefinition {
             name: self.name().into(),
             description,
@@ -100,14 +137,14 @@ impl Tool for WorkEnvShellTool {
                 "properties": {
                     "command": { "type": "string", "description": "要执行的命令文本" },
                     "description": { "type": "string", "description": "简短说明（审批卡片展示用）" },
-                    "cwd": { "type": "string", "description": "工作目录（相对工作区，省略 = 根目录）" },
+                    "cwd": { "type": "string", "description": "工作目录（相对工作区或已授权目录，省略 = 工作区根目录）" },
                     "wait_seconds": { "type": "integer", "description": "前台等待秒数（默认 30，上限 300；超时自动转后台不杀进程）" },
                     "run_in_background": { "type": "boolean", "description": "true = 立即转后台返回 process_id（完成后自动推送结果回执）" },
                     "daemon": { "type": "boolean", "description": "true = 静默后台常驻服务（隐含 run_in_background=true；退出时仅回填卡片与后台中心，不打断空闲会话）" },
                     "target": {
                         "type": "string",
-                        "enum": ["auto", "native", "sandbox", "container", "adb", "root"],
-                        "description": "执行轨：auto / native / sandbox / container / adb / root（严格沙箱开启时强制走 OS 沙箱，忽略 native/adb/root）"
+                        "enum": allowed_targets,
+                        "description": target_desc
                     }
                 },
                 "required": ["command"]
@@ -116,18 +153,14 @@ impl Tool for WorkEnvShellTool {
     }
 
     fn approval_display(&self, args: &Map<String, Value>) -> String {
+        let tag_for = |raw: Option<&str>| match self.resolve_effective_target(raw).ok().as_deref() {
+            Some("root") if self.is_target_permitted_by_platform("root") => "[root] ",
+            Some("adb") if self.is_target_permitted_by_platform("adb") => "[adb] ",
+            _ => "",
+        };
         if let Ok(parsed) = serde_json::from_value::<WorkEnvShellArgs>(Value::Object(args.clone())) {
             let cmd = parsed.command.as_deref().unwrap_or("").trim();
-            let target_tag = match self
-                .resolve_effective_target(parsed.target.as_deref())
-                .ok()
-                .as_deref()
-            {
-                Some("root") => "[root] ",
-                Some("adb") => "[adb] ",
-                _ => "",
-            };
-            let cmd_line = format!("{target_tag}{cmd}");
+            let cmd_line = format!("{}{cmd}", tag_for(parsed.target.as_deref()));
             if let Some(desc) = parsed
                 .description
                 .as_deref()
@@ -140,16 +173,7 @@ impl Tool for WorkEnvShellTool {
             return cmd_line;
         }
         let cmd = arg_str(args, "command").unwrap_or("");
-        let target_tag = match self
-            .resolve_effective_target(arg_str(args, "target"))
-            .ok()
-            .as_deref()
-        {
-            Some("root") => "[root] ",
-            Some("adb") => "[adb] ",
-            _ => "",
-        };
-        format!("{target_tag}{cmd}")
+        format!("{}{cmd}", tag_for(arg_str(args, "target")))
     }
 
     fn remember_pattern(&self, args: &Map<String, Value>) -> Option<(String, String)> {
@@ -197,7 +221,7 @@ impl Tool for WorkEnvShellTool {
             Some(rel) if is_privileged_track && std::path::Path::new(rel).is_absolute() => {
                 std::path::PathBuf::from(rel)
             }
-            Some(rel) => match resolve_safe_path(&ctx.workspace_root, rel) {
+            Some(rel) => match crate::workenv_priv::resolve_tool_path(ctx, rel) {
                 Ok(p) => p,
                 Err(e) => return ToolResult::err(e),
             },
@@ -267,6 +291,12 @@ impl Tool for WorkEnvShellTool {
             } else {
                 "adb"
             };
+            if !self.is_target_permitted_by_platform(track) {
+                let label = if track == "root" { "Root" } else { "ADB（Shizuku）" };
+                return ToolResult::err(format!(
+                    "当前未开启 Android {label} 特权，请改用 target=\"native\"（如需开启请前往「设置 → 权限」）。"
+                ));
+            }
             let spec = make_spec();
             return match self
                 .manager
@@ -290,8 +320,9 @@ impl Tool for WorkEnvShellTool {
         }
 
         if effective_target != "native" {
+            let allowed = self.schema_targets(self.enforced_targets()).join(", ");
             return ToolResult::err(format!(
-                "不支持的 shell target：\"{effective_target}\"（合法值：auto, native, sandbox, container, adb, root）。"
+                "不支持的 shell target：\"{effective_target}\"（当前可用：{allowed}）。"
             ));
         }
 
@@ -784,5 +815,75 @@ mod tests {
             ToolAccess::Write
         );
         assert_eq!(tool.effective_access(&obj(json!({}))), ToolAccess::Write);
+    }
+
+    #[tokio::test]
+    async fn workenv_shell_allows_cwd_in_shared_storage_and_hides_unenabled_adb_targets() {
+        use crate::platform::{PrivilegedDirEntry, PrivilegedFileBackend};
+        use std::path::PathBuf;
+
+        struct SharedOnlyFs(PathBuf);
+        #[async_trait]
+        impl PrivilegedFileBackend for SharedOnlyFs {
+            fn is_active(&self) -> bool {
+                false
+            }
+            fn allowed_host_roots(&self) -> Vec<PathBuf> {
+                vec![self.0.clone()]
+            }
+            async fn list_dir(&self, _: &str, _: usize) -> Result<Vec<PrivilegedDirEntry>, String> {
+                Err("unused".into())
+            }
+            async fn read_bytes(&self, _: &str, _: usize) -> Result<(Vec<u8>, u64), String> {
+                Err("unused".into())
+            }
+            async fn write_bytes(&self, _: &str, _: &[u8]) -> Result<(), String> {
+                Err("unused".into())
+            }
+            async fn delete_path(&self, _: &str) -> Result<(), String> {
+                Err("unused".into())
+            }
+            async fn move_path(&self, _: &str, _: &str) -> Result<(), String> {
+                Err("unused".into())
+            }
+        }
+
+        let base = std::env::temp_dir().join(format!("mio-shell-shared-{}", uuid::Uuid::new_v4()));
+        let shared = base.join("shared");
+        let ws = shared.join("Mio");
+        let dl = shared.join("Download");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&dl).unwrap();
+
+        let tool = WorkEnvShellTool {
+            manager: Arc::new(ProcessManager::new()),
+        };
+        // 默认无特权平台不得在 target.enum 中暴露 adb / root
+        let def = tool.definition();
+        let target_enum = def.input_schema["properties"]["target"]["enum"]
+            .as_array()
+            .unwrap();
+        assert!(
+            !target_enum.iter().any(|v| v == "adb" || v == "root"),
+            "standard/non-privileged shell schema must not advertise adb/root: {target_enum:?}"
+        );
+
+        let ctx = ToolCallContext {
+            session_id: "s-shared-cwd".into(),
+            call_id: "c-shared-cwd".into(),
+            workspace_root: ws.clone(),
+            sandbox_mode: SandboxMode::Off,
+            privileged_files: Some(Arc::new(SharedOnlyFs(shared.clone()))),
+            ..ToolCallContext::default()
+        };
+        let args = json!({
+            "command": "echo shared_cwd_ok",
+            "cwd": dl.to_string_lossy().to_string()
+        });
+        let res = tool.invoke(args.as_object().unwrap(), &ctx).await;
+        assert!(!res.is_error, "cwd inside allowed_host_roots should succeed: {}", res.text);
+        assert!(res.text.contains("shared_cwd_ok"), "got: {}", res.text);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

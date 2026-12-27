@@ -96,7 +96,7 @@ val appModule = module {
                     capture = koin.get(),
                     adb = koin.get(),
                     shotDir = File(ctx.cacheDir, "mobile_screenshot"),
-                    privilegedShell = koin.getOrNull(),
+                    privilegedShell = koin.get(),
                     virtualDisplay = koin.getOrNull(),
                 )
             },
@@ -120,6 +120,12 @@ val appModule = module {
             },
             defaultShellTrackProvider = {
                 com.mine.mio.server.AndroidProotSandboxResolver.defaultShellTrack(koin.get())
+            },
+            workenvEnvStatusProvider = {
+                com.mine.mio.server.AndroidProotSandboxResolver.workenvEnvStatus(
+                    engine = koin.get(),
+                    filesDir = ctx.filesDir,
+                )
             },
             linuxEnvProvider = { koin.get<com.mine.mio.core.workenv.WorkEnvEngine>().linuxEnv },
             rootfsDirProvider = { envId ->

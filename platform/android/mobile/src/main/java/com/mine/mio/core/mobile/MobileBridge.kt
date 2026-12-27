@@ -308,7 +308,7 @@ class MobileBridge(private val appContext: Context) {
     companion object {
         // 服务未启用的统一引导文案（工具层加 ❌ 前缀）
         const val SERVICE_DISABLED_HINT =
-            "无障碍服务未启用：请到 本地工具 → Mobile use 工具 → 右上角设置 → 去启用"
+            "无障碍服务未启用：请到「设置 → 权限 → 无障碍服务」启用"
         private const val EVENT_BUFFER = 64
         private const val NOTIFICATION_CAP = 20
         private const val TAP_MOVE_PX = 1

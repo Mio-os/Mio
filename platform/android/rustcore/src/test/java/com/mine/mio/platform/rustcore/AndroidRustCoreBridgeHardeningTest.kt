@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -526,5 +527,71 @@ class AndroidRustCoreBridgeHardeningTest {
         ).jsonObject
         assertFalse(badUrlResp["ok"]!!.jsonPrimitive.boolean)
         assertFalse(webGrabCalled, "non-http URL must be rejected before invoking pageFetcher")
+    }
+
+    @Test
+    fun `host_fs allowed_host_roots and workenv env_status report live standard all-files state`() {
+        val fakeHostFs = object : AndroidHostFsDelegate {
+            override fun defaultWorkspaceDir(): String = "/storage/emulated/0/Mio"
+            override fun allowedHostRoots(): List<String> = listOf("/storage/emulated/0")
+            override suspend fun browseRoots(workenvId: String) = com.mine.mio.core.model.HostDirectoryRoots(
+                defaultPath = "/storage/emulated/0/Mio",
+                hostAccessGranted = true,
+                roots = emptyList(),
+            )
+            override suspend fun listDirectories(workenvId: String, path: String, includeFiles: Boolean) =
+                com.mine.mio.core.model.HostDirectoryListing(currentPath = path, entries = emptyList())
+            override suspend fun createDirectory(workenvId: String, parentPath: String, name: String): String? = null
+            override suspend fun resolveDefaultDir(rawPath: String): String? = rawPath
+        }
+        val bridge = AndroidRustHostBridge(
+            hostFsProvider = { fakeHostFs },
+            workenvEnvStatusProvider = {
+                AndroidWorkEnvStatusResult(
+                    privilegeTier = "standard",
+                    prootReady = false,
+                    allFilesGranted = true,
+                    sharedStorageRoot = "/storage/emulated/0",
+                )
+            },
+        )
+
+        val rootsResp = json.parseToJsonElement(
+            bridge.dispatch("host_fs", "allowed_host_roots", "{}"),
+        ).jsonObject
+        assertTrue(rootsResp["ok"]!!.jsonPrimitive.boolean)
+        assertEquals(
+            listOf("/storage/emulated/0"),
+            rootsResp["data"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+
+        val statusResp = json.parseToJsonElement(
+            bridge.dispatch("workenv", "env_status", "{}"),
+        ).jsonObject
+        assertTrue(statusResp["ok"]!!.jsonPrimitive.boolean)
+        val statusData = statusResp["data"]!!.jsonObject
+        assertEquals("standard", statusData["privilegeTier"]!!.jsonPrimitive.content)
+        assertEquals(false, statusData["prootReady"]!!.jsonPrimitive.boolean)
+        assertEquals(true, statusData["allFilesGranted"]!!.jsonPrimitive.boolean)
+        assertEquals("/storage/emulated/0", statusData["sharedStorageRoot"]!!.jsonPrimitive.content)
+
+        // fallback 路径：workenvEnvStatusProvider == null 时仅调用一次 allowedHostRoots 且尊重 defaultShellTrackProvider
+        var rootQueries = 0
+        val countingHostFs = object : AndroidHostFsDelegate by fakeHostFs {
+            override fun allowedHostRoots(): List<String> {
+                rootQueries++
+                return listOf("/storage/emulated/0")
+            }
+        }
+        val fallbackBridge = AndroidRustHostBridge(
+            hostFsProvider = { countingHostFs },
+            defaultShellTrackProvider = { "adb" },
+        )
+        val fallbackData = json.parseToJsonElement(
+            fallbackBridge.dispatch("workenv", "env_status", "{}"),
+        ).jsonObject["data"]!!.jsonObject
+        assertEquals(1, rootQueries, "fallback env_status must query allowedHostRoots once")
+        assertEquals("adb", fallbackData["privilegeTier"]!!.jsonPrimitive.content)
+        assertEquals(true, fallbackData["allFilesGranted"]!!.jsonPrimitive.boolean)
     }
 }

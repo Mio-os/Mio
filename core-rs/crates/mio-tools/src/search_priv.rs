@@ -84,10 +84,34 @@ pub(crate) fn compile_glob_matcher(pattern: &str) -> Result<GlobMatcher, String>
 }
 
 pub(crate) fn format_rel_display(path: &Path, root: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .replace('\\', "/")
+    let clean_path = crate::workenv_priv::strip_windows_verbatim_prefix(path.to_path_buf());
+    let clean_root = crate::workenv_priv::strip_windows_verbatim_prefix(root.to_path_buf());
+    if let Ok(rel) = clean_path.strip_prefix(&clean_root) {
+        return rel.to_string_lossy().replace('\\', "/");
+    }
+    if let Ok(canon_root) = std::fs::canonicalize(root) {
+        let canon_clean = crate::workenv_priv::strip_windows_verbatim_prefix(canon_root);
+        if let Ok(rel) = clean_path.strip_prefix(&canon_clean) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+    }
+    clean_path.to_string_lossy().replace('\\', "/")
+}
+
+/// 统一 glob 匹配：优先匹配相对起始目录 `start_dir`（解决共享存储外部目录带 `/` 模式 0 命中问题），
+/// 同时兼容相对工作区根 `root` 的路径写法（如 `path="src", pattern="src/*.rs"`）。
+pub(crate) fn matches_glob_for_search(
+    matcher: &GlobMatcher,
+    entry_path: &Path,
+    start_dir: &Path,
+    root: &Path,
+) -> bool {
+    let rel_start = format_rel_display(entry_path, start_dir);
+    if matcher.is_match(&rel_start) {
+        return true;
+    }
+    let rel_root = format_rel_display(entry_path, root);
+    rel_root != rel_start && matcher.is_match(&rel_root)
 }
 
 pub(crate) fn is_hidden_name(name: &str) -> bool {
@@ -313,11 +337,9 @@ pub(crate) async fn priv_glob(
             let child = dir.join(&item.name);
             if item.is_dir {
                 queue.push_back(child);
-            } else {
+            } else if matches_glob_for_search(matcher, &child, start_dir, root) {
                 let rel_path = format_rel_display(&child, root);
-                if matcher.is_match(&rel_path) {
-                    hits.push((rel_path, SystemTime::UNIX_EPOCH));
-                }
+                hits.push((rel_path, SystemTime::UNIX_EPOCH));
             }
         }
     }
@@ -402,7 +424,7 @@ pub(crate) async fn priv_grep(
                     }
                     let rel_path = format_rel_display(&child, root);
                     if let Some(m) = glob_matcher {
-                        if !m.is_match(&rel_path) {
+                        if !matches_glob_for_search(m, &child, start, root) {
                             continue;
                         }
                     }
