@@ -6,8 +6,8 @@ use crate::plugin_bridge::{
     effective_plugin_tool_access, find_plugin_tool, invoke_plugin_with_tracking,
     plugin_tool_catalog,
 };
-use mio_agent::AgentLoopError;
-use mio_llm::ToolDefinition;
+use mio_agent::{AgentLoopError, HookEvent};
+use mio_llm::{ToolCall, ToolDefinition};
 use mio_model::{classify_tool_port, flow_modules, flow_ports, ToolAccess};
 use mio_session::FlowMeta;
 use mio_tools::{
@@ -455,44 +455,40 @@ impl DbChatPorts {
         {
             return;
         }
-        let req = mio_tools::CaptureCheckpointRequest {
-            session_id: self.spec.session_id.clone(),
-            workspace_id: self
-                .workspace_id
-                .clone()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| "default".to_string()),
-            workspace_root: self.workspace_root.clone(),
-            run_id: Some(self.spec.run_id.clone()),
+        capture_shadow_checkpoint_best_effort(
+            mgr,
+            self.spec.session_id.clone(),
+            self.workspace_id.clone(),
+            self.workspace_root.clone(),
+            Some(self.spec.run_id.clone()),
             step,
-            trigger_tool: tool_name.to_string(),
-            label: format!("step {step} · before {tool_name}"),
-        };
-        let trace = self.trace.clone();
-        let sid = self.spec.session_id.clone();
-        let run_id = self.spec.run_id.clone();
-        let tool = tool_name.to_string();
-        match tokio::task::spawn_blocking(move || mgr.capture(&req)).await {
-            Ok(Ok(cp)) => {
-                trace.record_event_async(
-                    sid,
-                    "workspace/checkpoint",
-                    serde_json::json!({
-                        "runId": run_id,
-                        "step": step,
-                        "checkpointId": cp.id,
-                        "triggerTool": tool,
-                        "commitHash": cp.commit_hash,
-                        "fileCount": cp.file_count,
-                    }),
-                );
-            }
-            Ok(Err(err)) => {
-                tracing::debug!(error = %err, "Shadow-Git 自动快照跳过");
-            }
-            Err(err) => {
-                tracing::debug!(error = %err, "Shadow-Git 快照线程异常");
-            }
+            tool_name.to_string(),
+            Some(self.trace.clone()),
+        )
+        .await;
+    }
+
+    pub(super) async fn emit_tool_after_hooks(&self, call: &ToolCall, tool_result: &ToolResult) {
+        self.hooks
+            .emit(HookEvent::ToolAfter {
+                session_id: self.spec.session_id.clone(),
+                run_id: self.spec.run_id.clone(),
+                call_id: call.id.clone(),
+                tool_name: call.name.clone(),
+                is_error: tool_result.is_error,
+                output_preview: tool_result.text.chars().take(240).collect(),
+            })
+            .await;
+        if tool_result.is_error {
+            self.hooks
+                .emit(HookEvent::ToolError {
+                    session_id: self.spec.session_id.clone(),
+                    run_id: self.spec.run_id.clone(),
+                    call_id: call.id.clone(),
+                    tool_name: call.name.clone(),
+                    error: tool_result.text.clone(),
+                })
+                .await;
         }
     }
 
@@ -514,18 +510,105 @@ impl DbChatPorts {
     }
 
     /// 内置写工具执行成功后统一按声明式 `ToolDescriptor::invalidate_scopes` 广播 `ServerEvent::Invalidate`。
-    pub(super) fn emit_tool_mutation_invalidate(&self, tool_name: &str, is_error: bool) {
-        if is_error {
-            return;
+    pub(super) fn emit_tool_mutation_invalidate(
+        &self,
+        tool_name: &str,
+        saved_screenshot: bool,
+        is_error: bool,
+    ) {
+        emit_tool_mutation_invalidate_for(&self.events_tx, tool_name, saved_screenshot, is_error);
+    }
+}
+
+pub(crate) fn is_saved_screenshot_call(tool_name: &str, args: &Map<String, Value>) -> bool {
+    tool_name == "browser_screenshot"
+        && args
+            .get("save_path")
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.trim().is_empty())
+}
+
+pub(crate) fn emit_tool_mutation_invalidate_for(
+    events_tx: &tokio::sync::broadcast::Sender<mio_model::ServerEvent>,
+    tool_name: &str,
+    saved_screenshot: bool,
+    is_error: bool,
+) {
+    if is_error {
+        return;
+    }
+    let declared = tool_invalidate_scopes(tool_name);
+    for scope in declared {
+        let _ = events_tx.send(mio_model::ServerEvent::Invalidate {
+            scope: (*scope).to_string(),
+            id: None,
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+    }
+    if saved_screenshot {
+        for scope in [
+            mio_model::invalidate_scopes::WORKENV,
+            mio_model::invalidate_scopes::WORKSPACE,
+        ] {
+            if !declared.contains(&scope) {
+                let _ = events_tx.send(mio_model::ServerEvent::Invalidate {
+                    scope: scope.to_string(),
+                    id: None,
+                    reply_id: None,
+                    message: None,
+                    versions: None,
+                });
+            }
         }
-        for scope in tool_invalidate_scopes(tool_name) {
-            let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
-                scope: (*scope).to_string(),
-                id: None,
-                reply_id: None,
-                message: None,
-                versions: None,
-            });
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn capture_shadow_checkpoint_best_effort(
+    mgr: mio_tools::ShadowGitCheckpointManager,
+    session_id: String,
+    workspace_id: Option<String>,
+    workspace_root: std::path::PathBuf,
+    run_id: Option<String>,
+    step: u32,
+    tool_name: String,
+    trace: Option<mio_session::SessionTraceStore>,
+) {
+    let req = mio_tools::CaptureCheckpointRequest {
+        session_id: session_id.clone(),
+        workspace_id: workspace_id
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "default".to_string()),
+        workspace_root,
+        run_id: run_id.clone(),
+        step,
+        trigger_tool: tool_name.clone(),
+        label: format!("step {step} · before {tool_name}"),
+    };
+    match tokio::task::spawn_blocking(move || mgr.capture(&req)).await {
+        Ok(Ok(cp)) => {
+            if let Some(trace) = trace {
+                trace.record_event_async(
+                    session_id,
+                    "workspace/checkpoint",
+                    serde_json::json!({
+                        "runId": run_id,
+                        "step": step,
+                        "checkpointId": cp.id,
+                        "triggerTool": tool_name,
+                        "commitHash": cp.commit_hash,
+                        "fileCount": cp.file_count,
+                    }),
+                );
+            }
+        }
+        Ok(Err(err)) => {
+            tracing::debug!(error = %err, "Shadow-Git 自动快照跳过");
+        }
+        Err(err) => {
+            tracing::debug!(error = %err, "Shadow-Git 快照线程异常");
         }
     }
 }
@@ -884,6 +967,49 @@ mod mcp_kill_switch_tests {
         )
         .await;
         assert!(all_off.is_err(), "when all candidates are disabled must return Err");
+
+        // C1.4: 验证 ToolError 仅在 is_error 时发射，以及 browser_screenshot 仅在含非空 save_path 时广播工作区失效
+        let seen_events = Arc::new(Mutex::new(Vec::<HookEvent>::new()));
+        struct CaptureHook(Arc<Mutex<Vec<HookEvent>>>);
+        #[async_trait::async_trait]
+        impl mio_agent::AgentHook for CaptureHook {
+            fn id(&self) -> &str {
+                "capture-tool-after"
+            }
+            async fn on_event(&self, event: &HookEvent) -> mio_agent::HookVerdict {
+                self.0.lock().unwrap().push(event.clone());
+                mio_agent::HookVerdict::Allow
+            }
+        }
+        ports.hooks.register(Arc::new(CaptureHook(seen_events.clone())));
+        let call = ToolCall {
+            id: "tc-err".into(),
+            name: "workenv_read_file".into(),
+            arguments: Map::new(),
+            thought_signature: None,
+        };
+        ports
+            .emit_tool_after_hooks(&call, &ToolResult::err("boom"))
+            .await;
+        let evs = seen_events.lock().unwrap().clone();
+        assert!(evs.iter().any(|e| matches!(e, HookEvent::ToolAfter { is_error: true, .. })));
+        assert!(evs.iter().any(|e| matches!(e, HookEvent::ToolError { error, .. } if error == "boom")));
+        let mut rx_inv = kernel.subscribe_events();
+        let save_args = serde_json::json!({ "save_path": "shot.png" });
+        let is_saved = is_saved_screenshot_call("browser_screenshot", save_args.as_object().unwrap());
+        assert!(is_saved);
+        assert!(!is_saved_screenshot_call("browser_screenshot", &Map::new()));
+        emit_tool_mutation_invalidate_for(kernel.events_sender(), "browser_screenshot", false, false);
+        assert!(rx_inv.try_recv().is_err(), "ephemeral screenshot must not invalidate workspace");
+        emit_tool_mutation_invalidate_for(kernel.events_sender(), "browser_screenshot", is_saved, false);
+        let mut scopes = Vec::new();
+        while let Ok(ev) = rx_inv.try_recv() {
+            if let mio_model::ServerEvent::Invalidate { scope, .. } = ev {
+                scopes.push(scope);
+            }
+        }
+        assert!(scopes.contains(&mio_model::invalidate_scopes::WORKENV.to_string()));
+        assert!(scopes.contains(&mio_model::invalidate_scopes::WORKSPACE.to_string()));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

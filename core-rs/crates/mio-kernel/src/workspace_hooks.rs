@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use mio_agent::{AgentHook, HookEvent, HookVerdict};
 use mio_db::MioDb;
 use mio_model::SandboxMode;
-use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, WorkspaceStore};
+use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, WorkEnvStore, WorkspaceStore};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -346,6 +346,7 @@ impl WorkspaceHooksManager {
 pub struct WorkspaceHookRunner {
     db: MioDb,
     workspaces: Arc<WorkspaceStore>,
+    workenvs: Arc<WorkEnvStore>,
     processes: Arc<ProcessManager>,
     manager: WorkspaceHooksManager,
 }
@@ -354,25 +355,35 @@ impl WorkspaceHookRunner {
     pub fn new(
         db: MioDb,
         workspaces: Arc<WorkspaceStore>,
+        workenvs: Arc<WorkEnvStore>,
         processes: Arc<ProcessManager>,
         manager: WorkspaceHooksManager,
     ) -> Self {
         Self {
             db,
             workspaces,
+            workenvs,
             processes,
             manager,
         }
     }
 
-    async fn resolve_session_workspace(&self, session_id: &str) -> (String, PathBuf, SandboxMode) {
+    async fn resolve_session_workspace(
+        &self,
+        session_id: &str,
+    ) -> (String, PathBuf, SandboxMode, bool) {
         let eff = EffectiveSessionConfig::load(&self.db, session_id)
             .await
             .unwrap_or_default();
         let ws_id = eff.workspace_id().unwrap_or_else(|| "default".to_string());
-        let root = eff.resolve_workspace_root(&self.workspaces, None, self.workspaces.default_dir());
+        let root = eff.resolve_workspace_root(
+            &self.workspaces,
+            Some(&self.workenvs),
+            self.workspaces.default_dir(),
+        );
         let sandbox_mode = eff.resolve_sandbox_mode();
-        (ws_id, root, sandbox_mode)
+        let allow_network = eff.resolve_sandbox_allow_network();
+        (ws_id, root, sandbox_mode, allow_network)
     }
 }
 
@@ -387,7 +398,7 @@ impl AgentHook for WorkspaceHookRunner {
         if sid.is_empty() {
             return HookVerdict::Allow;
         }
-        let (ws_id, root, sandbox_mode) = self.resolve_session_workspace(sid).await;
+        let (ws_id, root, sandbox_mode, allow_network) = self.resolve_session_workspace(sid).await;
         let mgr = self.manager.clone();
         let ws_id_bg = ws_id.clone();
         let root_bg = root.clone();
@@ -435,7 +446,7 @@ impl AgentHook for WorkspaceHookRunner {
                     cwd: root.clone(),
                     command: rule.command.clone(),
                     workenv_id: None,
-                    allow_network: false,
+                    allow_network,
                     extra_env,
                 };
                 self.processes
@@ -612,8 +623,9 @@ mod tests {
         let st = mgr.inspect("default", &default_ws_dir);
         mgr.trust("default", &default_ws_dir, st.sha256.as_deref()).unwrap();
 
+        let we_store = Arc::new(WorkEnvStore::open(&dir, default_ws_dir));
         let processes = Arc::new(ProcessManager::new());
-        let runner = WorkspaceHookRunner::new(db, ws_store, processes, mgr);
+        let runner = WorkspaceHookRunner::new(db, ws_store, we_store, processes, mgr);
         let verdict = runner
             .on_event(&HookEvent::ToolBefore {
                 session_id: "s1".into(),
@@ -751,6 +763,118 @@ mod tests {
         assert!(!mgr.is_project_skill_trusted("ws1", &loc1, body).0);
         assert!(mgr.is_project_skill_trusted("ws2", &loc2, body).0);
         assert!(!mgr.revoke("ws1").unwrap());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn runner_resolves_workenv_host_path_and_honors_sandbox_network() {
+        use mio_tools::{SandboxError, SandboxExecutor, SandboxSpawned};
+
+        struct RecordingSandbox {
+            seen: Arc<Mutex<Vec<(PathBuf, bool)>>>,
+        }
+
+        #[async_trait]
+        impl SandboxExecutor for RecordingSandbox {
+            fn backend_name(&self) -> &str {
+                "record-sandbox"
+            }
+            fn is_ready(&self) -> bool {
+                true
+            }
+            async fn spawn_sandboxed(
+                &self,
+                spec: &SandboxExecSpec,
+            ) -> Result<SandboxSpawned, SandboxError> {
+                self.seen
+                    .lock()
+                    .unwrap()
+                    .push((spec.sandbox_root.clone(), spec.allow_network));
+                Err(SandboxError::LaunchFailed("recorded".into()))
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_we_{}", uuid::Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let host_dir = dir.join("bound_workenv");
+        let fallback_dir = dir.join("fallback_ws");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(host_dir.join(".mio")).unwrap();
+        fs::create_dir_all(&fallback_dir).unwrap();
+        fs::write(
+            host_dir.join(".mio").join("hooks.json"),
+            r#"{"hooks":[{"event":"tool.before","command":"echo ok","onError":"deny"}]}"#,
+        )
+        .unwrap();
+
+        let db = MioDb::open_in_memory().unwrap();
+        let ws_store = Arc::new(WorkspaceStore::open(
+            data_dir.join("workspaces.json"),
+            &fallback_dir,
+        ));
+        let we_store = Arc::new(WorkEnvStore::open(&data_dir, fallback_dir.clone()));
+        let env = we_store
+            .create_host("HostEnv", &host_dir.to_string_lossy(), true)
+            .unwrap();
+
+        let mgr = WorkspaceHooksManager::open(&data_dir);
+        let st = mgr.inspect("default", &host_dir);
+        mgr.trust("default", &host_dir, st.sha256.as_deref()).unwrap();
+
+        db.put_session_config(
+            "sess-we-net",
+            &serde_json::json!({
+                "workenvId": env.id,
+                "sandboxMode": "strict",
+                "sandboxNetwork": "inherit"
+            }),
+        )
+        .unwrap();
+
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let processes = Arc::new(ProcessManager::with_sandbox_executor(Some(Arc::new(
+            RecordingSandbox {
+                seen: Arc::clone(&seen),
+            },
+        ))));
+        let runner = WorkspaceHookRunner::new(db.clone(), ws_store, we_store, processes, mgr);
+        let _ = runner
+            .on_event(&HookEvent::ToolBefore {
+                session_id: "sess-we-net".into(),
+                run_id: "r1".into(),
+                call_id: "c1".into(),
+                tool_name: "workenv_read_file".into(),
+                arguments: serde_json::json!({}),
+            })
+            .await;
+
+        let calls = seen.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1, "expected sandboxed hook execution in workenv host_path");
+        assert_eq!(calls[0].0, host_dir, "must resolve bound workenv host_path");
+        assert!(calls[0].1, "must honor sandboxNetwork=inherit (allow_network=true)");
+
+        db.put_session_config(
+            "sess-we-net",
+            &serde_json::json!({
+                "workenvId": env.id,
+                "sandboxMode": "strict",
+                "sandboxNetwork": "deny"
+            }),
+        )
+        .unwrap();
+        let _ = runner
+            .on_event(&HookEvent::ToolBefore {
+                session_id: "sess-we-net".into(),
+                run_id: "r2".into(),
+                call_id: "c2".into(),
+                tool_name: "workenv_read_file".into(),
+                arguments: serde_json::json!({}),
+            })
+            .await;
+        let calls = seen.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2);
+        assert!(!calls[1].1, "must honor sandboxNetwork=deny (allow_network=false)");
 
         let _ = fs::remove_dir_all(&dir);
     }

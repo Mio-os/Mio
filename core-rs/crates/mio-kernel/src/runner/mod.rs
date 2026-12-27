@@ -12,7 +12,9 @@ mod types;
 pub use types::{now_epoch_ms, ActiveReplyState, TurnOutcome, TurnSpec};
 pub(crate) use types::encode_stats_json;
 pub(crate) use ext_tools::{
-    enabled_mcp_server_allowlist, filter_enabled_mcp_dtos, resolve_enabled_mcp_server,
+    capture_shadow_checkpoint_best_effort, emit_tool_mutation_invalidate_for,
+    enabled_mcp_server_allowlist, filter_enabled_mcp_dtos, is_saved_screenshot_call,
+    resolve_enabled_mcp_server,
 };
 pub(crate) use tool_exec::check_headless_schedule_approval_block;
 

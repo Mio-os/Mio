@@ -176,6 +176,10 @@ impl ToolResult {
 pub trait Tool: Send + Sync {
     fn name(&self) -> &str;
     fn access(&self) -> ToolAccess;
+    /// 按入参计算生效权限档位（默认回落 `access()`；读写混合工具应按参数覆写）。
+    fn effective_access(&self, _args: &Map<String, Value>) -> ToolAccess {
+        self.access()
+    }
     fn definition(&self) -> ToolDefinition;
 
     /// 工具并发执行模式：默认 `Auto`（仅 `ToolAccess::Read` 可并发）；

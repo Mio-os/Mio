@@ -334,17 +334,15 @@ impl AgentHook for PluginHookDispatcher {
                 if !allowed {
                     continue;
                 }
-            } else if let Some(ref allow_list) = enabled_hooks {
-                if !allow_list.is_empty()
-                    && !allow_list.iter().any(|x| {
-                        x == "*"
-                            || x == &mh.hook_id
-                            || x == &manifest.id
-                            || x == &format!("{}:{}", manifest.id, mh.handler)
-                            || x == ev_snake
-                            || x == ev_dot
+            } else if let Some(ref list) = enabled_hooks {
+                let negated = list.iter().any(|x| {
+                    x.strip_prefix('!').map(str::trim).is_some_and(|target| {
+                        target == mh.hook_id
+                            || target == manifest.id
+                            || target == format!("{}:{}", manifest.id, mh.handler)
                     })
-                {
+                });
+                if negated {
                     continue;
                 }
             }
@@ -750,5 +748,126 @@ mod tests {
         assert!(!hook_matches_pattern(&long_re, Some(&"a".repeat(300))));
         // 编译后超过 256 KiB 状态机上限的恶意重复量词被安全拒收为 false
         assert!(!hook_matches_pattern("a{100000}", Some("aaa")));
+    }
+
+    fn install_hook_plugin(
+        plugins: &PluginStore,
+        staging_root: &Path,
+        id: &str,
+        hook_spec: Value,
+        js_body: &str,
+    ) {
+        let dir = staging_root.join(id);
+        let ext_dir = dir.join("com.mine.mio");
+        std::fs::create_dir_all(&ext_dir).unwrap();
+        std::fs::write(
+            dir.join("plugin.json"),
+            serde_json::json!({
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": id,
+                "version": "1.0.0",
+                "description": "hook test plugin"
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            ext_dir.join("extension.json"),
+            serde_json::json!({
+                "id": id,
+                "displayName": id,
+                "entry": "main.js",
+                "permissions": ["agent.hooks"],
+                "hooks": [hook_spec]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(ext_dir.join("main.js"), js_body).unwrap();
+        plugins
+            .install_from_staging(&dir, Some(true), &std::collections::HashSet::new(), false)
+            .expect("install hook test plugin");
+    }
+
+    #[tokio::test]
+    async fn enabled_hooks_enabling_opt_in_does_not_silence_global_unless_negated() {
+        let dir = std::env::temp_dir().join(format!("mio-hook-gate-{}", uuid::Uuid::new_v4()));
+        let staging = dir.join("staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let plugins = kernel.plugins().clone();
+
+        install_hook_plugin(
+            &plugins,
+            &staging,
+            "global_p",
+            json!({
+                "id": "global_p:on_turn",
+                "event": "turn.before",
+                "handler": "on_turn",
+                "scope": "global",
+                "priority": 10
+            }),
+            "async function on_turn(ev) { return { promptAdditions: ['from-global'] }; }",
+        );
+        install_hook_plugin(
+            &plugins,
+            &staging,
+            "optin_p",
+            json!({
+                "id": "optin_p:on_turn",
+                "event": "turn.before",
+                "handler": "on_turn",
+                "attachment": "opt_in",
+                "priority": 20
+            }),
+            "async function on_turn(ev) { return { promptAdditions: ['from-optin'] }; }",
+        );
+
+        let dispatcher =
+            PluginHookDispatcher::new(db.clone(), plugins, kernel.plugin_runtime().quickjs.clone());
+        let ev = HookEvent::TurnBefore {
+            session_id: "sess-hook-gate".into(),
+            run_id: "r1".into(),
+            input_text: "hello".into(),
+        };
+
+        // 启用 opt_in 钩子绝不能静默无关的 global 钩子
+        db.put_session_config(
+            "sess-hook-gate",
+            &json!({ "enabledHooks": ["optin_p:on_turn"] }),
+        )
+        .unwrap();
+        let v1 = dispatcher.on_event(&ev).await;
+        assert_eq!(
+            v1,
+            HookVerdict::Modify(json!({ "promptAdditions": ["from-global", "from-optin"] })),
+            "enabling opt_in hook must not silence global hook"
+        );
+
+        // 显式否定项 !<hook_id> 禁用对应 global 钩子
+        db.put_session_config(
+            "sess-hook-gate",
+            &json!({ "enabledHooks": ["optin_p:on_turn", "!global_p:on_turn"] }),
+        )
+        .unwrap();
+        let v2 = dispatcher.on_event(&ev).await;
+        assert_eq!(
+            v2,
+            HookVerdict::Modify(json!({ "promptAdditions": ["from-optin"] })),
+            "negation !<hook_id> must disable global hook"
+        );
+
+        // 显式否定插件 ID !<plugin_id> 同样禁用该插件的 global 钩子
+        db.put_session_config(
+            "sess-hook-gate",
+            &json!({ "enabledHooks": ["!global_p"] }),
+        )
+        .unwrap();
+        let v3 = dispatcher.on_event(&ev).await;
+        assert_eq!(v3, HookVerdict::Allow);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

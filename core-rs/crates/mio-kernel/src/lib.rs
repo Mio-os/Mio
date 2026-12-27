@@ -430,6 +430,7 @@ impl AgentKernel {
         hooks.register(Arc::new(workspace_hooks::WorkspaceHookRunner::new(
             db.clone(),
             workspaces.clone(),
+            workenvs.clone(),
             processes.clone(),
             plugin_runtime.workspace_hooks.clone(),
         )));
@@ -582,6 +583,8 @@ impl AgentKernel {
             mcp_runtime.clone(),
             tool_reveal.clone(),
             reg_weak.clone(),
+            hooks.clone(),
+            plugin_runtime.shadow_checkpoints.clone(),
         );
 
         // 零引用环内核升级器：仅持 Weak<ToolRegistry>，供 agent_run / agent_send / agent_interrupt 安全复原 AgentKernel

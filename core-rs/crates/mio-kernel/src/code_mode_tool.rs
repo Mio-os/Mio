@@ -14,6 +14,7 @@ use crate::plugin_bridge::{
     plugin_tool_catalog,
 };
 use async_trait::async_trait;
+use mio_agent::{AgentHookBus, HookEvent, HookVerdict};
 use mio_db::MioDb;
 use mio_llm::ToolDefinition;
 use mio_model::{RunSource, RunViewDto, ServerEvent, ToolAccess};
@@ -22,13 +23,13 @@ use mio_plugin::{
     CODE_MODE_DEFAULT_TIMEOUT_MS, CODE_MODE_MAX_TIMEOUT_MS,
 };
 use mio_tools::{
-    InteractionHub, Tool, ToolAccessPolicy, ToolCallContext, ToolRegistry, ToolResult,
-    ToolRevealRegistry, ToolSourceKind,
+    InteractionHub, ShadowGitCheckpointManager, Tool, ToolAccessPolicy, ToolCallContext,
+    ToolRegistry, ToolResult, ToolRevealRegistry, ToolSourceKind,
 };
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use tokio::sync::broadcast;
 
@@ -47,6 +48,8 @@ pub fn register_code_mode_tool(
     mcp_runtime: McpRuntimeManager,
     tool_reveal: ToolRevealRegistry,
     reg_weak: Arc<OnceLock<Weak<ToolRegistry>>>,
+    hooks: AgentHookBus,
+    shadow_checkpoints: Option<ShadowGitCheckpointManager>,
 ) {
     registry.register(Arc::new(CodeExecTool {
         db,
@@ -58,6 +61,8 @@ pub fn register_code_mode_tool(
         mcp_runtime,
         tool_reveal,
         reg_weak,
+        hooks,
+        shadow_checkpoints,
     }));
 }
 
@@ -71,6 +76,8 @@ struct CodeExecTool {
     mcp_runtime: McpRuntimeManager,
     tool_reveal: ToolRevealRegistry,
     reg_weak: Arc<OnceLock<Weak<ToolRegistry>>>,
+    hooks: AgentHookBus,
+    shadow_checkpoints: Option<ShadowGitCheckpointManager>,
 }
 
 #[async_trait]
@@ -119,14 +126,20 @@ impl Tool for CodeExecTool {
             .unwrap_or(CODE_MODE_DEFAULT_TIMEOUT_MS)
             .clamp(500, CODE_MODE_MAX_TIMEOUT_MS);
 
-        let allowed_tools: Option<Vec<String>> = if ctx.session_id.trim().is_empty() {
-            None
-        } else {
-            EffectiveSessionConfig::load(&self.db, &ctx.session_id)
-                .await
-                .ok()
-                .map(|cfg| cfg.local_tools())
-        };
+        let (allowed_tools, auto_checkpoints): (Option<Vec<String>>, bool) =
+            if ctx.session_id.trim().is_empty() {
+                (None, false)
+            } else {
+                match EffectiveSessionConfig::load(&self.db, &ctx.session_id).await {
+                    Ok(cfg) => (
+                        Some(cfg.local_tools()),
+                        cfg.get("autoCheckpoints")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
+                    ),
+                    Err(_) => (None, false),
+                }
+            };
 
         let revealed_tools = if ctx.session_id.trim().is_empty() {
             Vec::new()
@@ -144,6 +157,10 @@ impl Tool for CodeExecTool {
             quickjs: self.quickjs.clone(),
             mcp_runtime: self.mcp_runtime.clone(),
             reg_weak: self.reg_weak.clone(),
+            hooks: self.hooks.clone(),
+            shadow_checkpoints: self.shadow_checkpoints.clone(),
+            auto_checkpoints,
+            checkpoint_taken: AtomicBool::new(false),
             parent_ctx: ctx.clone(),
             access_policy,
             call_count: AtomicUsize::new(0),
@@ -177,6 +194,10 @@ struct KernelCodeModeInvoker {
     quickjs: QuickJsPluginRuntime,
     mcp_runtime: McpRuntimeManager,
     reg_weak: Arc<OnceLock<Weak<ToolRegistry>>>,
+    hooks: AgentHookBus,
+    shadow_checkpoints: Option<ShadowGitCheckpointManager>,
+    auto_checkpoints: bool,
+    checkpoint_taken: AtomicBool,
     parent_ctx: ToolCallContext,
     access_policy: ToolAccessPolicy,
     call_count: AtomicUsize,
@@ -239,6 +260,8 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             ));
         }
 
+        let child_call_id = format!("{}_cm_{n}", self.parent_ctx.call_id);
+
         // 1. 内置工具
         if let Some(reg) = self.reg_weak.get().and_then(Weak::upgrade) {
             if let Some(tool) = reg.get(tool_name) {
@@ -253,13 +276,33 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                         meta.group_id
                     ));
                 }
-                mio_tools::validate_known_args(tool.as_ref(), &args)?;
-                let access = tool.access();
+                let args = self.intercept_tool_before(&child_call_id, tool_name, args).await?;
+                if let Err(err) = mio_tools::validate_known_args(tool.as_ref(), &args) {
+                    self.emit_nested_tool_after(&child_call_id, tool_name, true, &err)
+                        .await;
+                    return Err(err);
+                }
+                let access = tool.effective_access(&args);
                 let display = format!("[code_exec] {}", tool.approval_display(&args));
-                self.check_permission(tool_name, access, display).await?;
+                if let Err(denied) = self.check_permission(tool_name, access, display).await {
+                    self.emit_nested_tool_after(&child_call_id, tool_name, true, &denied)
+                        .await;
+                    return Err(denied);
+                }
+                let saved_screenshot = crate::runner::is_saved_screenshot_call(tool_name, &args);
+                self.maybe_capture_checkpoint(tool_name, saved_screenshot)
+                    .await;
                 let mut child_ctx = self.parent_ctx.clone();
-                child_ctx.call_id = format!("{}_cm_{n}", self.parent_ctx.call_id);
+                child_ctx.call_id = child_call_id.clone();
                 let res = tool.invoke(&args, &child_ctx).await;
+                self.emit_nested_tool_after(&child_call_id, tool_name, res.is_error, &res.text)
+                    .await;
+                crate::runner::emit_tool_mutation_invalidate_for(
+                    &self.events_tx,
+                    tool_name,
+                    saved_screenshot,
+                    res.is_error,
+                );
                 return tool_result_to_js_value(res);
             }
         }
@@ -277,12 +320,17 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                     "安全拦截：插件工具 '{tool_name}' 未在当前会话启用，禁止经 code_exec 越权调用。"
                 ));
             }
+            let args = self.intercept_tool_before(&child_call_id, tool_name, args).await?;
             let access = effective_plugin_tool_access(spec.access.as_deref());
             let display = format!(
                 "[code_exec] {}",
                 mio_tools::format_compact_approval_display(tool_name, &args)
             );
-            self.check_permission(tool_name, access, display).await?;
+            if let Err(denied) = self.check_permission(tool_name, access, display).await {
+                self.emit_nested_tool_after(&child_call_id, tool_name, true, &denied)
+                    .await;
+                return Err(denied);
+            }
             let handler = if spec.handler.trim().is_empty() {
                 spec.name.as_str()
             } else {
@@ -290,7 +338,7 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             };
             let cfg = serde_json::to_value(self.plugins.config_values(&manifest.id))
                 .unwrap_or(Value::Object(Map::new()));
-            let out = invoke_plugin_with_tracking(
+            let out = match invoke_plugin_with_tracking(
                 &self.plugins,
                 &self.quickjs,
                 &manifest.id,
@@ -303,7 +351,17 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 spec.timeout_ms.map(|ms| ms as u64),
                 self.parent_ctx.cancel.clone(),
             )
-            .await?;
+            .await
+            {
+                Ok(v) => v,
+                Err(err) => {
+                    self.emit_nested_tool_after(&child_call_id, tool_name, true, &err)
+                        .await;
+                    return Err(err);
+                }
+            };
+            self.emit_nested_tool_after(&child_call_id, tool_name, false, &out)
+                .await;
             return Ok(serde_json::from_str::<Value>(&out).unwrap_or(Value::String(out)));
         }
 
@@ -343,6 +401,7 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             let Some((dto, server)) = matched else {
                 return Err(last_err.unwrap_or_else(|| format!("MCP 工具 '{tool_name}' 不可用。")));
             };
+            let args = self.intercept_tool_before(&child_call_id, tool_name, args).await?;
             let access = if dto.access == ToolAccess::Read {
                 ToolAccess::Unknown
             } else {
@@ -352,8 +411,12 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                 "[code_exec] {}",
                 mio_tools::format_compact_approval_display(tool_name, &args)
             );
-            self.check_permission(tool_name, access, display).await?;
-            let res = self
+            if let Err(denied) = self.check_permission(tool_name, access, display).await {
+                self.emit_nested_tool_after(&child_call_id, tool_name, true, &denied)
+                    .await;
+                return Err(denied);
+            }
+            let res = match self
                 .mcp_runtime
                 .call_tool_with_ui(
                     &server,
@@ -362,7 +425,17 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                     dto.mcp_ui.as_ref(),
                     Some(self.parent_ctx.cancel.clone()),
                 )
-                .await?;
+                .await
+            {
+                Ok(r) => r,
+                Err(err) => {
+                    self.emit_nested_tool_after(&child_call_id, tool_name, true, &err)
+                        .await;
+                    return Err(err);
+                }
+            };
+            self.emit_nested_tool_after(&child_call_id, tool_name, res.is_error, &res.text)
+                .await;
             return tool_result_to_js_value(res);
         }
 
@@ -371,6 +444,89 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
 }
 
 impl KernelCodeModeInvoker {
+    async fn intercept_tool_before(
+        &self,
+        child_call_id: &str,
+        tool_name: &str,
+        args: Map<String, Value>,
+    ) -> Result<Map<String, Value>, String> {
+        let verdict = self
+            .hooks
+            .dispatch_intercept(HookEvent::ToolBefore {
+                session_id: self.parent_ctx.session_id.clone(),
+                run_id: self.parent_ctx.call_id.clone(),
+                call_id: child_call_id.to_string(),
+                tool_name: tool_name.to_string(),
+                arguments: Value::Object(args.clone()),
+            })
+            .await;
+        match verdict {
+            HookVerdict::Block(reason) => {
+                let err_msg = format!("插件钩子已拦截工具调用：{reason}");
+                self.emit_nested_tool_after(child_call_id, tool_name, true, &err_msg)
+                    .await;
+                Err(err_msg)
+            }
+            HookVerdict::Modify(Value::Object(m)) => Ok(m),
+            _ => Ok(args),
+        }
+    }
+
+    async fn emit_nested_tool_after(
+        &self,
+        child_call_id: &str,
+        tool_name: &str,
+        is_error: bool,
+        output: &str,
+    ) {
+        self.hooks
+            .emit(HookEvent::ToolAfter {
+                session_id: self.parent_ctx.session_id.clone(),
+                run_id: self.parent_ctx.call_id.clone(),
+                call_id: child_call_id.to_string(),
+                tool_name: tool_name.to_string(),
+                is_error,
+                output_preview: output.chars().take(240).collect(),
+            })
+            .await;
+        if is_error {
+            self.hooks
+                .emit(HookEvent::ToolError {
+                    session_id: self.parent_ctx.session_id.clone(),
+                    run_id: self.parent_ctx.call_id.clone(),
+                    call_id: child_call_id.to_string(),
+                    tool_name: tool_name.to_string(),
+                    error: output.to_string(),
+                })
+                .await;
+        }
+    }
+
+    async fn maybe_capture_checkpoint(&self, tool_name: &str, saved_screenshot: bool) {
+        if !self.auto_checkpoints
+            || (!mio_tools::is_workspace_mutating_tool(tool_name) && !saved_screenshot)
+        {
+            return;
+        }
+        let Some(mgr) = self.shadow_checkpoints.clone() else {
+            return;
+        };
+        if self.checkpoint_taken.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        crate::runner::capture_shadow_checkpoint_best_effort(
+            mgr,
+            self.parent_ctx.session_id.clone(),
+            self.parent_ctx.workspace_id.clone(),
+            self.parent_ctx.workspace_root.clone(),
+            Some(self.parent_ctx.call_id.clone()),
+            0,
+            tool_name.to_string(),
+            None,
+        )
+        .await;
+    }
+
     async fn check_permission(
         &self,
         tool_name: &str,
@@ -491,6 +647,10 @@ mod tests {
             quickjs: kernel.plugin_runtime().quickjs.clone(),
             mcp_runtime: kernel.mcp_runtime().clone(),
             reg_weak: Arc::new(OnceLock::new()),
+            hooks: AgentHookBus::new(),
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: AtomicBool::new(false),
             parent_ctx: ToolCallContext {
                 session_id: "sess-cm-1".into(),
                 call_id: "c1".into(),
@@ -557,6 +717,10 @@ mod tests {
             quickjs: kernel.plugin_runtime().quickjs.clone(),
             mcp_runtime: kernel.mcp_runtime().clone(),
             reg_weak: Arc::new(OnceLock::new()),
+            hooks: AgentHookBus::new(),
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: AtomicBool::new(false),
             parent_ctx: ToolCallContext {
                 session_id: sid.into(),
                 call_id: "c-sched".into(),
@@ -636,6 +800,10 @@ mod tests {
             quickjs: kernel.plugin_runtime().quickjs.clone(),
             mcp_runtime: kernel.mcp_runtime().clone(),
             reg_weak: Arc::clone(&reg_weak),
+            hooks: AgentHookBus::new(),
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: AtomicBool::new(false),
             parent_ctx: ToolCallContext {
                 session_id: sid.into(),
                 call_id: "c-root".into(),
@@ -713,6 +881,10 @@ mod tests {
             quickjs: kernel.plugin_runtime().quickjs.clone(),
             mcp_runtime: kernel.mcp_runtime().clone(),
             reg_weak: Arc::new(OnceLock::new()),
+            hooks: AgentHookBus::new(),
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: AtomicBool::new(false),
             parent_ctx: ToolCallContext {
                 session_id: "sess-shadow".into(),
                 call_id: "c-shadow".into(),
@@ -734,6 +906,273 @@ mod tests {
             !err.contains("禁用"),
             "disabled aaa-off must NOT shadow enabled zzz-on; got: {err}"
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn code_mode_dispatches_hooks_emits_tool_error_and_invalidate_events() {
+        use mio_agent::{AgentHook, AgentHookBus, HookEvent, HookVerdict};
+
+        struct ScriptedHook {
+            events: Arc<Mutex<Vec<HookEvent>>>,
+            mode: String,
+        }
+
+        #[async_trait]
+        impl AgentHook for ScriptedHook {
+            fn id(&self) -> &str {
+                "cm-test-hook"
+            }
+
+            async fn on_event(&self, event: &HookEvent) -> HookVerdict {
+                self.events.lock().unwrap().push(event.clone());
+                if let HookEvent::ToolBefore { tool_name, .. } = event {
+                    if self.mode == "block" {
+                        return HookVerdict::Block("blocked-by-test".into());
+                    }
+                    if self.mode == "modify" && tool_name == "workenv_write_file" {
+                        return HookVerdict::Modify(json!({
+                            "path": "modified.txt",
+                            "content": "hook-rewritten"
+                        }));
+                    }
+                }
+                HookVerdict::Allow
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("mio-cm-hooks-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let sid = "sess-cm-hooks";
+        kernel
+            .interactions()
+            .set_permission_direct(sid, SessionPermission::Full);
+
+        let reg_weak = Arc::new(OnceLock::new());
+        let _ = reg_weak.set(Arc::downgrade(kernel.tools()));
+
+        // 1. Block aborts nested call and emits ToolAfter + ToolError (no file written, no invalidate)
+        let block_events = Arc::new(Mutex::new(Vec::new()));
+        let block_bus = AgentHookBus::new();
+        block_bus.register(Arc::new(ScriptedHook {
+            events: block_events.clone(),
+            mode: "block".into(),
+        }));
+        let mut rx = kernel.subscribe_events();
+        let invoker_block = KernelCodeModeInvoker {
+            db: db.clone(),
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak: Arc::clone(&reg_weak),
+            hooks: block_bus,
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            parent_ctx: ToolCallContext {
+                session_id: sid.into(),
+                call_id: "c-block".into(),
+                workspace_root: dir.clone(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+        let err = invoker_block
+            .call_tool(
+                "workenv_write_file",
+                json!({ "path": "orig.txt", "content": "nope" })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
+            .await
+            .expect_err("ToolBefore Block must abort nested call");
+        assert!(err.contains("blocked-by-test"), "got: {err}");
+        assert!(!dir.join("orig.txt").exists());
+        let recorded = block_events.lock().unwrap().clone();
+        assert!(recorded.iter().any(|e| matches!(e, HookEvent::ToolBefore { .. })));
+        assert!(recorded.iter().any(|e| matches!(e, HookEvent::ToolAfter { is_error: true, .. })));
+        assert!(recorded.iter().any(|e| matches!(e, HookEvent::ToolError { error, .. } if error.contains("blocked-by-test"))));
+
+        // 2. Modify rewrites args before execution, and mutating success emits ServerEvent::Invalidate
+        let mod_events = Arc::new(Mutex::new(Vec::new()));
+        let mod_bus = AgentHookBus::new();
+        mod_bus.register(Arc::new(ScriptedHook {
+            events: mod_events.clone(),
+            mode: "modify".into(),
+        }));
+        let invoker_mod = KernelCodeModeInvoker {
+            db,
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak,
+            hooks: mod_bus,
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            parent_ctx: ToolCallContext {
+                session_id: sid.into(),
+                call_id: "c-mod".into(),
+                workspace_root: dir.clone(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+        invoker_mod
+            .call_tool(
+                "workenv_write_file",
+                json!({ "path": "orig.txt", "content": "old" })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )
+            .await
+            .expect("modified write must succeed");
+        assert!(!dir.join("orig.txt").exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.join("modified.txt")).unwrap(),
+            "hook-rewritten"
+        );
+        let mut scopes = Vec::new();
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, .. } = ev {
+                scopes.push(scope);
+            }
+        }
+        assert!(
+            scopes.iter().any(|s| s == mio_model::invalidate_scopes::WORKENV),
+            "expected WORKENV invalidation, got: {scopes:?}"
+        );
+        assert!(
+            scopes.iter().any(|s| s == mio_model::invalidate_scopes::WORKSPACE),
+            "expected WORKSPACE invalidation, got: {scopes:?}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn code_mode_uses_effective_access_in_plan_mode() {
+        use mio_tools::{BrowserBackend, BrowserTabInfo, PlatformAdapters};
+
+        struct PlanMockBrowser;
+        #[async_trait]
+        impl BrowserBackend for PlanMockBrowser {
+            fn is_available(&self) -> bool {
+                true
+            }
+            fn backend_name(&self) -> &str {
+                "plan-mock"
+            }
+            async fn open(&self, _url: &str) -> Result<BrowserTabInfo, String> {
+                Err("noop".into())
+            }
+            async fn navigate(&self, _tab: Option<&str>, _url: &str) -> Result<BrowserTabInfo, String> {
+                Err("noop".into())
+            }
+            async fn snapshot(&self, _tab: Option<&str>) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn click(&self, _tab: Option<&str>, _sel: &str) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn type_text(&self, _tab: Option<&str>, _sel: &str, _txt: &str) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn scroll(&self, _tab: Option<&str>, _dy: i32) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn eval_js(&self, _tab: Option<&str>, _js: &str) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn screenshot(&self, _tab: Option<&str>) -> Result<Vec<u8>, String> {
+                Ok(vec![137, 80, 78, 71, 13, 10, 26, 10])
+            }
+            async fn list_tabs(&self) -> Result<Vec<BrowserTabInfo>, String> {
+                Ok(Vec::new())
+            }
+            async fn back(&self, _tab: Option<&str>) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn close(&self, _tab: Option<&str>) -> Result<String, String> {
+                Err("noop".into())
+            }
+            async fn wait(&self, _ms: u64) -> Result<String, String> {
+                Ok("ok".into())
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("mio-cm-plan-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let mut adapters = PlatformAdapters::minimal("windows");
+        adapters.browser = Some(Arc::new(PlanMockBrowser));
+        let kernel = AgentKernel::with_adapters(db.clone(), dir.clone(), adapters);
+        let sid = "sess-cm-plan";
+        kernel
+            .interactions()
+            .set_permission_direct(sid, SessionPermission::Plan);
+
+        let reg_weak = Arc::new(OnceLock::new());
+        let _ = reg_weak.set(Arc::downgrade(kernel.tools()));
+        let invoker = KernelCodeModeInvoker {
+            db,
+            interactions: kernel.interactions().clone(),
+            events_tx: kernel.events_sender().clone(),
+            runs: kernel.runs.clone(),
+            plugins: kernel.plugins().clone(),
+            quickjs: kernel.plugin_runtime().quickjs.clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            reg_weak,
+            hooks: mio_agent::AgentHookBus::new(),
+            shadow_checkpoints: None,
+            auto_checkpoints: false,
+            checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            parent_ctx: ToolCallContext {
+                session_id: sid.into(),
+                call_id: "c-plan".into(),
+                workspace_root: dir.clone(),
+                ..ToolCallContext::default()
+            },
+            access_policy: ToolAccessPolicy::allow_all(),
+            call_count: AtomicUsize::new(0),
+        };
+
+        let deny_save = invoker
+            .call_tool(
+                "browser_screenshot",
+                json!({ "save_path": "shot.png" }).as_object().unwrap().clone(),
+            )
+            .await
+            .expect_err("browser_screenshot with save_path must be DENIED in PLAN mode");
+        assert!(deny_save.contains("PLAN"), "got: {deny_save}");
+
+        let ok_shot = invoker
+            .call_tool("browser_screenshot", Map::new())
+            .await
+            .expect("browser_screenshot without save_path must be ALLOWED in PLAN mode");
+        assert!(ok_shot.to_string().contains("已截取"), "got: {ok_shot}");
+
+        let ok_list = invoker
+            .call_tool(
+                "workenv_process",
+                json!({ "action": "list" }).as_object().unwrap().clone(),
+            )
+            .await
+            .expect("workenv_process(list) must be ALLOWED in PLAN mode");
+        assert!(ok_list.to_string().contains("无托管进程"), "got: {ok_list}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

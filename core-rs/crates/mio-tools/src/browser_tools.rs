@@ -103,6 +103,17 @@ impl Tool for BrowserSessionTool {
     fn access(&self) -> ToolAccess {
         ToolAccess::Write
     }
+    fn effective_access(&self, args: &Map<String, Value>) -> ToolAccess {
+        if arg_str(args, "action")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+            == Some("status")
+        {
+            ToolAccess::Read
+        } else {
+            ToolAccess::Write
+        }
+    }
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
@@ -191,6 +202,17 @@ impl Tool for BrowserTabsTool {
     }
     fn access(&self) -> ToolAccess {
         ToolAccess::Write
+    }
+    fn effective_access(&self, args: &Map<String, Value>) -> ToolAccess {
+        if arg_str(args, "action")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+            == Some("list")
+        {
+            ToolAccess::Read
+        } else {
+            ToolAccess::Write
+        }
     }
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
@@ -566,6 +588,13 @@ impl Tool for BrowserScreenshotTool {
     fn access(&self) -> ToolAccess {
         ToolAccess::Read
     }
+    fn effective_access(&self, args: &Map<String, Value>) -> ToolAccess {
+        if arg_str(args, "save_path").is_some() {
+            ToolAccess::Write
+        } else {
+            ToolAccess::Read
+        }
+    }
     fn execution_mode(&self) -> ToolExecutionMode {
         ToolExecutionMode::Exclusive
     }
@@ -715,5 +744,124 @@ mod tests {
         }))
         .expect_err("unknown field must be rejected");
         assert!(err.to_string().contains("unknown field `headless`"), "got: {err}");
+    }
+
+    struct DummyBrowserBackend;
+
+    #[async_trait]
+    impl BrowserBackend for DummyBrowserBackend {
+        fn is_available(&self) -> bool {
+            true
+        }
+        fn backend_name(&self) -> &str {
+            "dummy"
+        }
+        async fn open(&self, _url: &str) -> Result<crate::platform::BrowserTabInfo, String> {
+            Err("noop".into())
+        }
+        async fn navigate(
+            &self,
+            _tab_id: Option<&str>,
+            _url: &str,
+        ) -> Result<crate::platform::BrowserTabInfo, String> {
+            Err("noop".into())
+        }
+        async fn snapshot(&self, _tab_id: Option<&str>) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn click(&self, _tab_id: Option<&str>, _selector: &str) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn type_text(
+            &self,
+            _tab_id: Option<&str>,
+            _selector: &str,
+            _text: &str,
+        ) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn scroll(&self, _tab_id: Option<&str>, _delta_y: i32) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn eval_js(&self, _tab_id: Option<&str>, _script: &str) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn screenshot(&self, _tab_id: Option<&str>) -> Result<Vec<u8>, String> {
+            Err("noop".into())
+        }
+        async fn list_tabs(&self) -> Result<Vec<crate::platform::BrowserTabInfo>, String> {
+            Ok(Vec::new())
+        }
+        async fn back(&self, _tab_id: Option<&str>) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn close(&self, _tab_id: Option<&str>) -> Result<String, String> {
+            Err("noop".into())
+        }
+        async fn wait(&self, _ms: u64) -> Result<String, String> {
+            Ok("ok".into())
+        }
+    }
+
+    #[test]
+    fn browser_tools_effective_access_distinguishes_read_vs_write_actions() {
+        let mut reg = crate::registry::ToolRegistry::new();
+        register_browser_tools(&mut reg, Arc::new(DummyBrowserBackend));
+        let obj = |v: Value| v.as_object().unwrap().clone();
+
+        let screenshot = reg.get("browser_screenshot").unwrap();
+        assert_eq!(screenshot.effective_access(&obj(json!({}))), ToolAccess::Read);
+        assert_eq!(
+            screenshot.effective_access(&obj(json!({ "save_path": "  " }))),
+            ToolAccess::Read
+        );
+        assert_eq!(
+            screenshot.effective_access(&obj(json!({ "save_path": "shot.png" }))),
+            ToolAccess::Write
+        );
+
+        let session = reg.get("browser_session").unwrap();
+        assert_eq!(
+            session.effective_access(&obj(json!({ "action": " STATUS " }))),
+            ToolAccess::Read
+        );
+        assert_eq!(
+            session.effective_access(&obj(json!({ "action": "start" }))),
+            ToolAccess::Write
+        );
+        assert_eq!(
+            session.effective_access(&obj(json!({ "action": "close" }))),
+            ToolAccess::Write
+        );
+        assert_eq!(session.effective_access(&obj(json!({}))), ToolAccess::Write);
+
+        let tabs = reg.get("browser_tabs").unwrap();
+        assert_eq!(
+            tabs.effective_access(&obj(json!({ "action": "List" }))),
+            ToolAccess::Read
+        );
+        assert_eq!(
+            tabs.effective_access(&obj(json!({ "action": "new" }))),
+            ToolAccess::Write
+        );
+        assert_eq!(
+            tabs.effective_access(&obj(json!({ "action": "close", "tab_id": "t1" }))),
+            ToolAccess::Write
+        );
+
+        let cookies = reg.get("browser_cookies").unwrap();
+        assert_eq!(cookies.effective_access(&obj(json!({}))), ToolAccess::Read);
+        assert_eq!(
+            cookies.effective_access(&obj(json!({ "action": " LIST " }))),
+            ToolAccess::Read
+        );
+        assert_eq!(
+            cookies.effective_access(&obj(json!({ "action": "clear_domain" }))),
+            ToolAccess::Write
+        );
+        assert_eq!(
+            cookies.effective_access(&obj(json!({ "action": 123 }))),
+            ToolAccess::Write
+        );
     }
 }

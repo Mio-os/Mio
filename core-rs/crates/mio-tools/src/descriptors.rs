@@ -169,7 +169,7 @@ pub const TOOL_DESCRIPTORS: &[ToolDescriptor] = &[
     td("workenv_glob", g::WORKENV, "通配符找文件", C, T_DEF, false, NO_SCOPES),
     td("workenv_grep", g::WORKENV, "全文搜代码", C, T_DEF, false, NO_SCOPES),
     td("workenv_apply_patch", g::WORKENV, "应用 Diff 补丁", D, T_DEF, true, WORKENV_SCOPES),
-    td("workenv_shell", g::WORKENV, "执行终端命令", C, T_LONG, true, NO_SCOPES),
+    td("workenv_shell", g::WORKENV, "执行终端命令", C, T_LONG, true, WORKENV_SCOPES),
     td("workenv_process", g::WORKENV, "管理后台进程", D, T_LONG, false, NO_SCOPES),
     // 4. 图片创作（2 组）
     td("generate_image", g::IMAGE, "生成图片", D, T_LONG, false, MEDIA_SCOPES),
@@ -446,6 +446,10 @@ mod tests {
         );
         assert_eq!(
             tool_invalidate_scopes("context_export_file"),
+            &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE]
+        );
+        assert_eq!(
+            tool_invalidate_scopes("workenv_shell"),
             &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE]
         );
         assert_eq!(tool_invalidate_scopes("generate_image"), &[invalidate_scopes::MEDIA]);
