@@ -387,11 +387,14 @@ async fn agent_plugins_1_0_sep2640_unified_skills_and_code_mode_e2e() {
     assert!(items.iter().any(|i| i["uri"] == "skill://builtin/workenv"));
 
     let ws_root = srv.state.kernel.workspaces().default_dir().to_path_buf();
-    // 显式授权本会话使用 workenv 与 skill 组（禁用组如 appconfig 不可经 skill://builtin/<group> 越权揭示）
+    // 显式授权本会话使用 workenv、skill 与本测例的插件 MCP 组（禁用组如 appconfig 不可经 skill://builtin/<group> 越权揭示）
     srv.state
         .kernel
         .db()
-        .put_session_config("s-std-2026", &json!({ "localTools": ["workenv", "skill"] }))
+        .put_session_config(
+            "s-std-2026",
+            &json!({ "localTools": ["workenv", "skill", "plugin::cloud-kit::deploy"] }),
+        )
         .unwrap();
     let ctx = ToolCallContext {
         session_id: "s-std-2026".into(),

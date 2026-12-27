@@ -90,6 +90,13 @@ export interface TrustProjectSkillResult {
   status?: ProjectSkillStatus | null;
 }
 
+export interface ProjectSkillFileContent {
+  file: string;
+  content: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
 export type McpPromptArgument = Generated.McpPromptArgumentDto;
 export type McpPromptItem = Generated.McpPromptDto;
 export type McpPromptMessage = Generated.McpPromptMessageDto;

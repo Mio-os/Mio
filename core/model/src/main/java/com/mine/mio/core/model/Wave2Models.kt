@@ -49,6 +49,14 @@ data class ProjectSkillStatus(
 }
 
 @Serializable
+data class ProjectSkillFileContent(
+    val file: String = "",
+    val content: String = "",
+    val sizeBytes: Long = 0L,
+    val sha256: String = "",
+)
+
+@Serializable
 data class McpPromptArgument(
     val name: String,
     val description: String? = null,

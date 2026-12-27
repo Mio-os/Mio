@@ -99,6 +99,14 @@ impl AgentKernel {
         &self.workenvs
     }
 
+    pub fn allowed_host_roots(&self) -> Vec<std::path::PathBuf> {
+        self.platform
+            .privileged_files
+            .as_deref()
+            .map(mio_tools::platform::PrivilegedFileBackend::allowed_host_roots)
+            .unwrap_or_default()
+    }
+
     pub fn skills(&self) -> &Arc<SkillStore> {
         &self.skills
     }

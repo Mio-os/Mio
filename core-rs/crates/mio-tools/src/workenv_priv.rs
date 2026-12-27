@@ -42,32 +42,81 @@ fn allowed_host_roots(ctx: &ToolCallContext) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn resolve_under_allowed_root(root: &Path, candidate: &Path) -> Option<PathBuf> {
+fn is_reparse_or_symlink(meta: &std::fs::Metadata) -> bool {
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+fn norm_is_same_or_ancestor(candidate: &str, root: &str) -> bool {
+    let c = candidate.trim_end_matches('/');
+    let r = root.trim_end_matches('/');
+    if c.is_empty() || r.is_empty() {
+        return c == r;
+    }
+    if cfg!(windows) {
+        c.eq_ignore_ascii_case(r)
+            || r.to_ascii_lowercase()
+                .starts_with(&(c.to_ascii_lowercase() + "/"))
+    } else {
+        c == r || r.starts_with(&(c.to_string() + "/"))
+    }
+}
+
+fn resolve_under_allowed_root_ex(
+    root: &Path,
+    candidate: &Path,
+    follow_leaf_symlink: bool,
+) -> Option<PathBuf> {
     if candidate
         .components()
         .any(|c| matches!(c, std::path::Component::ParentDir))
     {
         return None;
     }
-    let canon_root = match std::fs::canonicalize(root) {
-        Ok(c) => c,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            // 若根尚未落盘，仅允许纯词法位于根内且路径前缀上不存在任何符号链接逃逸的目标
-            let (norm_root, _) = lexical_normalize_slash(root);
-            let (norm_cand, _) = lexical_normalize_slash(candidate);
-            let same_or_under = if cfg!(windows) {
-                norm_cand.eq_ignore_ascii_case(&norm_root)
-                    || norm_cand
-                        .to_ascii_lowercase()
-                        .starts_with(&(norm_root.trim_end_matches('/').to_ascii_lowercase() + "/"))
-            } else {
-                norm_cand == norm_root
-                    || norm_cand.starts_with(&(norm_root.trim_end_matches('/').to_string() + "/"))
-            };
-            return same_or_under.then(|| strip_windows_verbatim_prefix(candidate.to_path_buf()));
-        }
+    let root_meta = match std::fs::symlink_metadata(root) {
+        Ok(m) => Some(m),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return None,
     };
+    let canon_root = if let Some(_meta) = root_meta {
+        // root 本身存在（含悬空符号链接）：canonicalize 失败必须 Fail-Closed 拒绝，防止悬空根写穿
+        std::fs::canonicalize(root).ok()?
+    } else {
+        // 根尚未落盘：验证词法 containment 且目标/根已存在祖先前缀上无悬空符号链接
+        let (norm_root, _) = lexical_normalize_slash(root);
+        let (norm_cand, _) = lexical_normalize_slash(candidate);
+        if !norm_is_same_or_ancestor(&norm_root, &norm_cand) {
+            return None;
+        }
+        let mut anc = candidate.to_path_buf();
+        while let Err(e) = std::fs::symlink_metadata(&anc) {
+            if e.kind() != std::io::ErrorKind::NotFound || !anc.pop() {
+                return None;
+            }
+        }
+        std::fs::canonicalize(&anc).ok()?;
+        return Some(strip_windows_verbatim_prefix(candidate.to_path_buf()));
+    };
+    if !follow_leaf_symlink {
+        if let Ok(leaf_meta) = std::fs::symlink_metadata(candidate) {
+            if is_reparse_or_symlink(&leaf_meta) {
+                let parent = candidate.parent()?;
+                let leaf = candidate.file_name()?;
+                let resolved_parent = resolve_under_allowed_root_ex(root, parent, true)?;
+                return Some(resolved_parent.join(leaf));
+            }
+        }
+    }
     let mut probe = candidate.to_path_buf();
     let mut tail = Vec::new();
     // 使用 symlink_metadata 爬升：一旦遇到已存在路径（包括悬空符号链接！）立即停止并 canonicalize，
@@ -119,10 +168,19 @@ fn is_host_system_abs_path(trimmed: &str) -> bool {
                 | "mnt"
                 | "data"
                 | "system"
+                | "system_ext"
                 | "vendor"
                 | "product"
                 | "odm"
+                | "oem"
                 | "apex"
+                | "acct"
+                | "config"
+                | "d"
+                | "data_mirror"
+                | "debug_ramdisk"
+                | "linkerconfig"
+                | "metadata"
                 | "proc"
                 | "sys"
                 | "dev"
@@ -194,24 +252,51 @@ fn is_protected_normalized_root(norm: &str) -> bool {
         trimmed,
         "" | "/"
             | "/system"
+            | "/system_ext"
             | "/vendor"
             | "/product"
+            | "/odm"
+            | "/apex"
             | "/data"
+            | "/data/adb"
             | "/data/data"
+            | "/data/media"
+            | "/data/media/0"
             | "/data/user"
             | "/data/user/0"
+            | "/mnt"
+            | "/mnt/user"
+            | "/mnt/user/0"
+            | "/mnt/user/0/primary"
             | "/proc"
             | "/dev"
             | "/sys"
             | "/etc"
             | "/sdcard"
             | "/storage"
+            | "/storage/self"
+            | "/storage/self/primary"
             | "/storage/emulated"
             | "/storage/emulated/0"
     )
 }
 
 pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<PathBuf, String> {
+    resolve_tool_path_inner(ctx, rel, true)
+}
+
+pub(crate) fn resolve_tool_path_no_follow_leaf(
+    ctx: &ToolCallContext,
+    rel: &str,
+) -> Result<PathBuf, String> {
+    resolve_tool_path_inner(ctx, rel, false)
+}
+
+fn resolve_tool_path_inner(
+    ctx: &ToolCallContext,
+    rel: &str,
+    follow_leaf_symlink: bool,
+) -> Result<PathBuf, String> {
     let trimmed = rel.trim();
     if trimmed.contains('\0') {
         return Err("路径包含非法空字节。".to_string());
@@ -219,8 +304,14 @@ pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<Path
     if ctx.sandbox_mode == SandboxMode::Strict {
         let p = Path::new(trimmed);
         if p.is_absolute() {
-            if let Some(in_ws) = resolve_under_allowed_root(&ctx.workspace_root, p) {
+            if let Some(in_ws) =
+                resolve_under_allowed_root_ex(&ctx.workspace_root, p, follow_leaf_symlink)
+            {
                 return Ok(in_ws);
+            }
+            // Unix/Android 上 `/` 与单段非系统路径（如 `/README.md`）按工作区根相对路径兼容
+            if trimmed == "/" || (trimmed.starts_with('/') && !is_host_system_abs_path(trimmed)) {
+                return resolve_safe_path(&ctx.workspace_root, rel);
             }
             return Err(format!("严格沙箱模式禁止访问工作区外路径：{trimmed}"));
         }
@@ -235,12 +326,16 @@ pub(crate) fn resolve_tool_path(ctx: &ToolCallContext, rel: &str) -> Result<Path
             return Ok(p.to_path_buf());
         }
         if p.is_absolute() {
-            if let Some(in_ws) = resolve_under_allowed_root(&ctx.workspace_root, p) {
+            if let Some(in_ws) =
+                resolve_under_allowed_root_ex(&ctx.workspace_root, p, follow_leaf_symlink)
+            {
                 return Ok(in_ws);
             }
             let allowed = allowed_host_roots(ctx);
             for root in &allowed {
-                if let Some(in_allowed) = resolve_under_allowed_root(root, p) {
+                if let Some(in_allowed) =
+                    resolve_under_allowed_root_ex(root, p, follow_leaf_symlink)
+                {
                     return Ok(in_allowed);
                 }
             }
@@ -273,16 +368,21 @@ pub(crate) fn is_protected_delete_root_for_ctx(target: &Path, ctx: &ToolCallCont
         return true;
     }
     let (norm_target, _) = lexical_normalize_slash(target);
-    let canon_target = std::fs::canonicalize(target).ok();
+    let target_is_link = std::fs::symlink_metadata(target)
+        .map(|m| is_reparse_or_symlink(&m))
+        .unwrap_or(false);
+    let canon_target = if target_is_link {
+        None
+    } else {
+        std::fs::canonicalize(target).ok()
+    };
     for root in allowed_host_roots(ctx) {
         let (norm_root, _) = lexical_normalize_slash(&root);
-        if norm_target == norm_root
-            || (cfg!(windows) && norm_target.eq_ignore_ascii_case(&norm_root))
-        {
+        if norm_is_same_or_ancestor(&norm_target, &norm_root) {
             return true;
         }
         if let (Some(ct), Ok(cr)) = (canon_target.as_ref(), std::fs::canonicalize(&root)) {
-            if mio_model::path_eq_os(ct, &cr) {
+            if mio_model::path_eq_os(ct, &cr) || mio_model::path_starts_with_os(&cr, ct) {
                 return true;
             }
         }
@@ -290,54 +390,78 @@ pub(crate) fn is_protected_delete_root_for_ctx(target: &Path, ctx: &ToolCallCont
     false
 }
 
+fn is_cross_device_raw_os_error(code: i32, is_windows: bool) -> bool {
+    if is_windows {
+        code == 17 // ERROR_NOT_SAME_DEVICE
+    } else {
+        code == 18 // POSIX EXDEV (17 on Linux/Android is EEXIST!)
+    }
+}
+
 fn is_cross_device_error(err: &std::io::Error) -> bool {
     if err.kind() == std::io::ErrorKind::CrossesDevices {
         return true;
     }
-    matches!(err.raw_os_error(), Some(18) | Some(17))
+    err.raw_os_error()
+        .is_some_and(|code| is_cross_device_raw_os_error(code, cfg!(windows)))
 }
 
 fn copy_dir_recursive_no_symlinks(src: &Path, dst: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dst)?;
-    for entry_res in std::fs::read_dir(src)? {
-        let entry = entry_res?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-        let ft = entry.file_type()?;
-        if ft.is_symlink() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                format!("跨分区移动目录暂不支持包含符号链接：{}", src_path.display()),
-            ));
-        } else if ft.is_dir() {
-            copy_dir_recursive_no_symlinks(&src_path, &dst_path)?;
-        } else {
-            std::fs::copy(&src_path, &dst_path)?;
+    // 使用 create_dir 独占创建，拒绝已存在目录，防止 EEXIST 冲突下覆写或误删既有目录
+    std::fs::create_dir(dst)?;
+    let res = (|| -> std::io::Result<()> {
+        for entry_res in std::fs::read_dir(src)? {
+            let entry = entry_res?;
+            let src_path = entry.path();
+            let dst_path = dst.join(entry.file_name());
+            let ft = entry.file_type()?;
+            if ft.is_symlink() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::Unsupported,
+                    format!("跨分区移动目录暂不支持包含符号链接：{}", src_path.display()),
+                ));
+            } else if ft.is_dir() {
+                copy_dir_recursive_no_symlinks(&src_path, &dst_path)?;
+            } else {
+                copy_file_exclusive(&src_path, &dst_path)?;
+            }
         }
+        Ok(())
+    })();
+    if res.is_err() {
+        let _ = std::fs::remove_dir_all(dst);
+    }
+    res
+}
+
+fn copy_file_exclusive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    let mut reader = std::fs::File::open(src)?;
+    let mut writer = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(dst)?;
+    if let Err(err) = std::io::copy(&mut reader, &mut writer) {
+        drop(writer);
+        let _ = std::fs::remove_file(dst);
+        return Err(err);
     }
     Ok(())
 }
 
-/// 本地移动/重命名文件或目录，跨挂载点遇到 EXDEV（如 Android `/data/user/0` ↔ `/storage/emulated/0`）时安全回退为复制后删除。
+/// 本地移动/重命名文件或目录，跨挂载点遇到 EXDEV（如 Android `/data/user/0` ↔ `/storage/emulated/0`）时安全回退为独占复制后删除。
 pub(crate) fn move_path_local_with_exdev_fallback(src: &Path, dst: &Path) -> std::io::Result<()> {
     match std::fs::rename(src, dst) {
         Ok(()) => Ok(()),
         Err(err) if is_cross_device_error(&err) => {
             let meta = std::fs::symlink_metadata(src)?;
-            if meta.file_type().is_symlink() {
+            if is_reparse_or_symlink(&meta) {
                 return Err(err);
             }
             if meta.is_dir() {
-                if let Err(copy_err) = copy_dir_recursive_no_symlinks(src, dst) {
-                    let _ = std::fs::remove_dir_all(dst);
-                    return Err(copy_err);
-                }
+                copy_dir_recursive_no_symlinks(src, dst)?;
                 std::fs::remove_dir_all(src)
             } else {
-                if let Err(copy_err) = std::fs::copy(src, dst) {
-                    let _ = std::fs::remove_file(dst);
-                    return Err(copy_err);
-                }
+                copy_file_exclusive(src, dst)?;
                 std::fs::remove_file(src)
             }
         }
@@ -363,21 +487,26 @@ pub(crate) fn is_protected_delete_root(target: &Path, workspace_root: &Path) -> 
     }
     if !workspace_root.as_os_str().is_empty() {
         let (norm_ws, _) = lexical_normalize_slash(workspace_root);
-        if norm_target == norm_ws
-            || (cfg!(windows) && norm_target.eq_ignore_ascii_case(&norm_ws))
-        {
+        if norm_is_same_or_ancestor(&norm_target, &norm_ws) {
             return true;
         }
     }
-    if let Ok(canon_target) = std::fs::canonicalize(target) {
-        if let Ok(canon_ws) = std::fs::canonicalize(workspace_root) {
-            if canon_target == canon_ws {
+    let target_is_link = std::fs::symlink_metadata(target)
+        .map(|m| is_reparse_or_symlink(&m))
+        .unwrap_or(false);
+    if !target_is_link {
+        if let Ok(canon_target) = std::fs::canonicalize(target) {
+            if let Ok(canon_ws) = std::fs::canonicalize(workspace_root) {
+                if mio_model::path_eq_os(&canon_target, &canon_ws)
+                    || mio_model::path_starts_with_os(&canon_ws, &canon_target)
+                {
+                    return true;
+                }
+            }
+            let (canon_norm, _) = lexical_normalize_slash(&canon_target);
+            if is_protected_normalized_root(&canon_norm) {
                 return true;
             }
-        }
-        let (canon_norm, _) = lexical_normalize_slash(&canon_target);
-        if is_protected_normalized_root(&canon_norm) {
-            return true;
         }
     }
     false
@@ -801,6 +930,96 @@ mod tests {
         let strict_denied = WorkEnvReadFileTool.invoke(&read_args, &ctx_strict).await;
         assert!(strict_denied.is_error, "strict sandbox must block shared storage");
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn cross_device_raw_os_error_is_platform_gated_and_copy_is_exclusive() {
+        // T1-C3: Linux/Android errno 17 is EEXIST, NOT EXDEV (18)
+        assert!(!is_cross_device_raw_os_error(17, false));
+        assert!(is_cross_device_raw_os_error(18, false));
+        assert!(is_cross_device_raw_os_error(17, true));
+        assert!(!is_cross_device_raw_os_error(18, true));
+
+        let base = std::env::temp_dir().join(format!("mio-t1c3-{}", uuid::Uuid::new_v4()));
+        let src = base.join("src_dir");
+        let dst = base.join("existing_dst");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::create_dir_all(&dst).unwrap();
+        std::fs::write(src.join("a.txt"), "src").unwrap();
+        let precious = dst.join("precious.txt");
+        std::fs::write(&precious, "keep").unwrap();
+
+        let err = copy_dir_recursive_no_symlinks(&src, &dst).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert!(precious.is_file(), "pre-existing dst must NEVER be wiped on collision");
+
+        let src_file = base.join("src.txt");
+        std::fs::write(&src_file, "new").unwrap();
+        let file_err = copy_file_exclusive(&src_file, &precious).unwrap_err();
+        assert_eq!(file_err.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&precious).unwrap(), "keep");
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn protected_roots_cover_android_mount_aliases_and_host_top_level_dirs() {
+        for p in [
+            "/mnt",
+            "/mnt/user/0/primary",
+            "/data/media/0",
+            "/storage/self/primary",
+            "/data/adb",
+            "/odm",
+            "/system_ext",
+            "/apex",
+        ] {
+            assert!(is_protected_normalized_root(p), "must protect {p}");
+        }
+        for p in [
+            "/system_ext",
+            "/data_mirror",
+            "/acct",
+            "/linkerconfig",
+            "/metadata",
+            "/oem",
+            "/config",
+            "/d",
+            "/debug_ramdisk",
+        ] {
+            assert!(is_host_system_abs_path(p), "must flag host top-level {p}");
+        }
+    }
+
+    #[test]
+    fn dangling_root_itself_is_rejected_by_resolve_under_allowed_root() {
+        let base = std::env::temp_dir().join(format!("mio-t1i1-unit-{}", uuid::Uuid::new_v4()));
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let root_link = base.join("dangling_root");
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(&outside, &root_link).is_ok();
+        #[cfg(windows)]
+        let linked = std::os::windows::fs::symlink_dir(&outside, &root_link).is_ok()
+            || std::process::Command::new("cmd")
+                .args([
+                    "/C",
+                    "mklink",
+                    "/J",
+                    &root_link.to_string_lossy(),
+                    &outside.to_string_lossy(),
+                ])
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false);
+        assert!(linked);
+        std::fs::remove_dir_all(&outside).unwrap();
+
+        assert!(
+            resolve_under_allowed_root_ex(&root_link, &root_link.join("child.txt"), true).is_none(),
+            "T1-I1: dangling root itself must fail closed inside resolve_under_allowed_root_ex"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 }

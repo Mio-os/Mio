@@ -9,7 +9,7 @@ pub(crate) enum ConfigWriteOp {
     Patch,
 }
 
-const BLOCKED_CONFIG_SECURITY_KEYS: &[&str] = &[
+pub(crate) const BLOCKED_CONFIG_SECURITY_KEYS: &[&str] = &[
     "localTools",
     "local_tools",
     "workenvId",

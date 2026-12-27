@@ -691,19 +691,14 @@ fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPr
 }
 
 fn compute_allow_memory_read_hint(
-    policy: &mio_tools::ToolAccessPolicy,
+    _policy: &mio_tools::ToolAccessPolicy,
     active_tools: &[mio_llm::ToolDefinition],
-    visibility_plan: &mio_tools::ToolVisibilityPlan,
+    _visibility_plan: &mio_tools::ToolVisibilityPlan,
 ) -> bool {
-    policy.is_authorized(mio_tools::ToolSourceKind::Local, "memory", "memory_read")
-        || policy.is_authorized(mio_tools::ToolSourceKind::Local, "search", "search_tools")
-        || active_tools
-            .iter()
-            .any(|t| t.name.eq_ignore_ascii_case("memory_read"))
-        || visibility_plan
-            .deferred
-            .iter()
-            .any(|d| d.name.eq_ignore_ascii_case("memory_read"))
+    // 仅当 memory_read 实际已暴露在当前 tools[] 中时才提示直接调用，避免延迟未揭示时诱导模型触发非法调用
+    active_tools
+        .iter()
+        .any(|t| t.name.eq_ignore_ascii_case("memory_read"))
 }
 
 fn compose_prefix_revision(context_view_rev: u64, tool_reveal_rev: u64) -> u64 {

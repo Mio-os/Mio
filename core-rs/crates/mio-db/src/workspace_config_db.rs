@@ -150,6 +150,11 @@ pub fn put_session_config_materialized(
         return Ok(Err(SessionConfigOpError::NotFound));
     };
     let existing = get_agent_config(conn, SCOPE_SESSION, session_id)?;
+    let existing_ws_explicit_empty = existing
+        .as_ref()
+        .and_then(|c| c.get("workspaceId"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.trim().is_empty());
     let existing_ws = existing
         .as_ref()
         .and_then(|c| c.get("workspaceId"))
@@ -163,11 +168,20 @@ pub fn put_session_config_materialized(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned);
-    let ws_id = patch_ws
-        .or(existing_ws)
-        .unwrap_or_else(|| DEFAULT_WORKSPACE_ID.to_string());
+    let stored_ws = patch_ws.clone().or(existing_ws).unwrap_or_else(|| {
+        if existing_ws_explicit_empty {
+            String::new()
+        } else {
+            DEFAULT_WORKSPACE_ID.to_string()
+        }
+    });
+    let lookup_ws = if stored_ws.is_empty() {
+        DEFAULT_WORKSPACE_ID.to_string()
+    } else {
+        stored_ws.clone()
+    };
 
-    let mut materialized = get_effective_workspace_config(conn, &ws_id)?.effective;
+    let mut materialized = get_effective_workspace_config(conn, &lookup_ws)?.effective;
     if let Some(dst) = materialized.as_object_mut() {
         if let Some(prev) = existing.as_ref().and_then(Value::as_object) {
             for (k, v) in prev {
@@ -209,7 +223,7 @@ pub fn put_session_config_materialized(
                 dst.insert(k, v);
             }
         }
-        dst.insert("workspaceId".to_string(), Value::String(ws_id));
+        dst.insert("workspaceId".to_string(), Value::String(stored_ws));
     }
     let next_cwd = materialized
         .get("workspaceCwd")
@@ -248,14 +262,37 @@ pub fn reset_session_config_to_workspace(
         return Ok(None);
     };
     let existing = get_agent_config(conn, SCOPE_SESSION, session_id)?;
-    let ws_id = existing
+    let existing_ws_explicit_empty = existing
+        .as_ref()
+        .and_then(|c| c.get("workspaceId"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.trim().is_empty());
+    let stored_ws = existing
         .as_ref()
         .and_then(|c| c.get("workspaceId"))
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or(DEFAULT_WORKSPACE_ID)
-        .to_string();
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| {
+            if existing_ws_explicit_empty {
+                String::new()
+            } else {
+                DEFAULT_WORKSPACE_ID.to_string()
+            }
+        });
+    let lookup_ws = if stored_ws.is_empty() {
+        DEFAULT_WORKSPACE_ID.to_string()
+    } else {
+        stored_ws.clone()
+    };
+    let preserved_workenv = existing
+        .as_ref()
+        .and_then(|c| c.get("workenvId"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
     let preserved_cwd = existing
         .as_ref()
         .and_then(|c| c.get("workspaceCwd"))
@@ -278,9 +315,12 @@ pub fn reset_session_config_to_workspace(
         .or_else(|| (!col_bid.trim().is_empty()).then(|| col_bid.trim().to_string()))
         .unwrap_or_default();
 
-    let mut effective = get_effective_workspace_config(conn, &ws_id)?.effective;
+    let mut effective = get_effective_workspace_config(conn, &lookup_ws)?.effective;
     if let Some(obj) = effective.as_object_mut() {
-        obj.insert("workspaceId".to_string(), Value::String(ws_id));
+        obj.insert("workspaceId".to_string(), Value::String(stored_ws));
+        if let Some(we_id) = preserved_workenv {
+            obj.insert("workenvId".to_string(), Value::String(we_id));
+        }
         obj.insert("workspaceCwd".to_string(), Value::String(preserved_cwd.clone()));
         obj.insert(
             "workspaceBindingId".to_string(),

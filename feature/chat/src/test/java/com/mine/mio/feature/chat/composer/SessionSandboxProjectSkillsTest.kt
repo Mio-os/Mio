@@ -6,7 +6,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.ConfigRepository
 import com.mine.mio.core.domain.repository.PresetRepository
@@ -14,8 +17,10 @@ import com.mine.mio.core.domain.repository.RegexGroupRepository
 import com.mine.mio.core.domain.repository.SessionRepository
 import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
+import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.ProjectSkillFileContent
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.SessionConfig
@@ -23,6 +28,7 @@ import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.WorkspaceHookRule
 import com.mine.mio.core.model.WorkspaceHooksStatus
+import com.mine.mio.feature.chat.SessionConfigSandboxAndSkillsHost
 import com.mine.mio.feature.chat.component.WorkspaceHooksBannerBar
 import com.mine.mio.feature.chat.component.WorkspaceProjectSkillsBannerBar
 import kotlinx.coroutines.CoroutineStart
@@ -288,5 +294,89 @@ class SessionSandboxProjectSkillsTest {
         j3.join()
         assertNull(r3)
         assertEquals("信任项目技能失败", err3)
+    }
+
+    @Test
+    fun `SessionConfigSandboxAndSkillsHost 真实编排：撤销钩子级联刷新项目技能且审核弹窗信任闭环生效`() {
+        var hooks = WorkspaceHooksStatus(
+            workspaceId = "ws-orch",
+            exists = true,
+            trusted = true,
+            sha256 = "hook-sha-1",
+            hooks = listOf(WorkspaceHookRule(event = "PostToolUse", command = "echo ok")),
+        )
+        var currentSkills = listOf(
+            skill(name = "orch-skill", trusted = true, sha256 = "sha_orch_1"),
+        )
+        var trustShouldFail = true
+        val repo = object : FakeWorkspaceRepo() {
+            override suspend fun inspectHooks(workspaceId: String): WorkspaceHooksStatus = hooks
+            override suspend fun revokeHooks(workspaceId: String): Boolean {
+                hooks = hooks.copy(trusted = false)
+                // 服务端 revokeHooks 级联撤销工作区全部项目技能信任
+                currentSkills = currentSkills.map { it.copy(trusted = false, trustedSha256 = null) }
+                return true
+            }
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = currentSkills
+            override suspend fun readProjectSkillFile(
+                workspaceId: String,
+                path: String,
+                file: String,
+            ): ProjectSkillFileContent = ProjectSkillFileContent(file, "ORCH_FULL_FILE", 14L, "sha_orch_1")
+            override suspend fun trustProjectSkill(
+                workspaceId: String,
+                path: String,
+                sha256: String?,
+            ): ProjectSkillStatus? {
+                if (trustShouldFail) {
+                    trustShouldFail = false
+                    return null
+                }
+                val updated = currentSkills.single().copy(trusted = true, trustedSha256 = sha256)
+                currentSkills = listOf(updated)
+                return updated
+            }
+        }
+        val vm = createViewModel(repo)
+
+        compose.setContent {
+            MioTheme {
+                val snackbar = rememberAppSnackbarState()
+                SessionConfigSandboxAndSkillsHost(
+                    owner = SessionConfigOwner(sessionId = "s-orch", workspaceId = "ws-orch"),
+                    shown = SessionConfig(workspaceId = "ws-orch"),
+                    activeNodeId = "local",
+                    currentNodeId = { "local" },
+                    activeWorkspaceId = "ws-orch",
+                    serverState = ActiveServerState(),
+                    vm = vm,
+                    snackbar = snackbar,
+                )
+            }
+        }
+        compose.waitForIdle()
+        // Initial state: both hooks and project skill are trusted -> two "撤销信任" buttons
+        assertEquals(2, compose.onAllNodes(androidx.compose.ui.test.hasText("撤销信任")).fetchSemanticsNodes().size)
+
+        // Click hooks revoke (first "撤销信任"): MUST cascade-refresh projectSkills -> "审核信任" appears immediately!
+        compose.onAllNodes(androidx.compose.ui.test.hasText("撤销信任"))[0].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("审核信任").assertIsDisplayed()
+
+        // Click "审核信任" -> opens real WorkspaceProjectSkillsReviewDialog
+        compose.onNodeWithText("审核信任").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("审核工作区项目技能").assertIsDisplayed()
+
+        // First trust attempt returns null -> dialog stays open with error message
+        compose.onNodeWithText("信任此技能").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("信任项目技能失败，该技能仍处于拦截状态").assertIsDisplayed()
+
+        // Second trust attempt succeeds -> dialog closes and row flips back to "撤销信任"
+        compose.onNodeWithText("信任此技能").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("审核工作区项目技能").assertDoesNotExist()
+        compose.onNodeWithText("撤销信任").assertIsDisplayed()
     }
 }

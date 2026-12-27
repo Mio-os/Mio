@@ -128,6 +128,13 @@ impl McpClient {
         opts: &McpCallOptions,
     ) -> Result<McpReadSkillFileResponseDto, McpRpcError> {
         let res = self.read_resource_with_options(server, uri, opts).await?;
+        if res.html.len() > crate::skills::MAX_SKILL_TEXT_BYTES {
+            return Err(McpRpcError::plain(format!(
+                "远端 MCP 技能文件体积超过 {} 字节上限（2 MiB），已拒绝加载：{}",
+                crate::skills::MAX_SKILL_TEXT_BYTES,
+                uri
+            )));
+        }
         let mut hasher = Sha256::new();
         hasher.update(res.html.as_bytes());
         let actual_sha = format!("{:x}", hasher.finalize());

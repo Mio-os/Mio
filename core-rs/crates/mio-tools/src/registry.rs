@@ -208,6 +208,12 @@ pub trait Tool: Send + Sync {
         None
     }
 
+    /// 审批前入参合法性守卫（在 `validate_known_args` 末尾触发，拦截未授权枚举/平台禁用的参数值，
+    /// 避免在注定失败的调用上误弹审批卡片或拍摄检查点）。
+    fn validate_before_approval(&self, _args: &Map<String, Value>) -> Result<(), String> {
+        Ok(())
+    }
+
     /// 除 `definition().input_schema["properties"]` 之外允许的兼容旧别名键（默认空；供统一未知参数拦截器使用）。
     fn extra_allowed_arg_keys(&self) -> &'static [&'static str] {
         &[]
@@ -622,39 +628,36 @@ pub fn opt_positive_f64(args: &Map<String, Value>, key: &str) -> Option<f64> {
 /// 凡工具声明了 `input_schema.properties` 对象，一律拒收未在 `properties` 或 `extra_allowed_arg_keys` 中的幻觉字段，
 /// 并返回合法参数清单供模型立刻自纠。
 pub fn validate_known_args(tool: &dyn Tool, args: &Map<String, Value>) -> Result<(), String> {
-    if args.is_empty() {
-        return Ok(());
+    if !args.is_empty() {
+        let def = tool.definition();
+        if let Some(props) = def.input_schema.get("properties").and_then(Value::as_object) {
+            let allow_extra = def
+                .input_schema
+                .get("additionalProperties")
+                .and_then(Value::as_bool)
+                == Some(true);
+            if !allow_extra {
+                let extra = tool.extra_allowed_arg_keys();
+                let mut unknown: Vec<&str> = args
+                    .keys()
+                    .filter(|k| !props.contains_key(k.as_str()) && !extra.contains(&k.as_str()))
+                    .map(String::as_str)
+                    .collect();
+                if !unknown.is_empty() {
+                    unknown.sort_unstable();
+                    let mut allowed: Vec<&str> = props.keys().map(String::as_str).collect();
+                    allowed.sort_unstable();
+                    return Err(format!(
+                        "工具 '{}' 收到未知参数 [{}]。合法参数列表：[{}]。请移除未知字段后重试。",
+                        tool.name(),
+                        unknown.join(", "),
+                        allowed.join(", ")
+                    ));
+                }
+            }
+        }
     }
-    let def = tool.definition();
-    let Some(props) = def.input_schema.get("properties").and_then(Value::as_object) else {
-        return Ok(());
-    };
-    if def
-        .input_schema
-        .get("additionalProperties")
-        .and_then(Value::as_bool)
-        == Some(true)
-    {
-        return Ok(());
-    }
-    let extra = tool.extra_allowed_arg_keys();
-    let mut unknown: Vec<&str> = args
-        .keys()
-        .filter(|k| !props.contains_key(k.as_str()) && !extra.contains(&k.as_str()))
-        .map(String::as_str)
-        .collect();
-    if unknown.is_empty() {
-        return Ok(());
-    }
-    unknown.sort_unstable();
-    let mut allowed: Vec<&str> = props.keys().map(String::as_str).collect();
-    allowed.sort_unstable();
-    Err(format!(
-        "工具 '{}' 收到未知参数 [{}]。合法参数列表：[{}]。请移除未知字段后重试。",
-        tool.name(),
-        unknown.join(", "),
-        allowed.join(", ")
-    ))
+    tool.validate_before_approval(args)
 }
 
 pub fn arg_bool(args: &Map<String, Value>, key: &str) -> bool {

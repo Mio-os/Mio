@@ -5,6 +5,8 @@ import android.content.Intent
 import android.util.Base64
 import com.mine.mio.core.device.DeviceOpResult
 import com.mine.mio.core.device.DeviceScreenshot
+import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
+import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.model.log.MineLog
 import java.io.BufferedReader
 import java.io.BufferedWriter
@@ -43,6 +45,7 @@ sealed interface VirtualDisplayState {
  */
 class VirtualDisplayController(
     private val appContext: Context,
+    private val privilegedShell: PrivilegedShellExecutor? = null,
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow<VirtualDisplayState>(VirtualDisplayState.Inactive)
@@ -61,6 +64,11 @@ class VirtualDisplayController(
         dpi: Int = VirtualDisplayPolicy.DEFAULT_DPI,
     ): Result<Int> = mutex.withLock {
         withContext(Dispatchers.IO) {
+            if (privilegedShell?.effectiveTier() != AndroidPrivilegeTier.ROOT) {
+                return@withContext Result.failure(
+                    IllegalStateException("后台虚拟副屏仅允许在已授权 Root 档位启动，请先到「设置 → 权限」开启 Root 权限。"),
+                )
+            }
             val existing = _state.value as? VirtualDisplayState.Active
             if (existing != null && proc?.isAlive == true) {
                 return@withContext Result.success(existing.displayId)

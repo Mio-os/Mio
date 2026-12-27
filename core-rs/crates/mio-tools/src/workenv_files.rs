@@ -4,7 +4,7 @@ use crate::registry::{
 use crate::workenv_priv::{
     active_privileged, is_protected_delete_root_for_ctx, move_path_local_with_exdev_fallback,
     priv_edit_file, priv_list_files, priv_read_file, priv_write_file, resolve_tool_path,
-    strip_windows_verbatim_prefix,
+    resolve_tool_path_no_follow_leaf, strip_windows_verbatim_prefix,
 };
 use async_trait::async_trait;
 use mio_llm::ToolDefinition;
@@ -110,6 +110,9 @@ impl Tool for WorkEnvListFilesTool {
         let rel_bg = rel.clone();
         let local = tokio::task::spawn_blocking(move || {
             let rd = fs::read_dir(&target_bg)?;
+            let clean_root = strip_windows_verbatim_prefix(
+                fs::canonicalize(&root).unwrap_or_else(|_| root.clone()),
+            );
             let mut entries = Vec::new();
             let mut io_errors: usize = 0;
             let mut first_err: Option<std::io::Error> = None;
@@ -128,9 +131,6 @@ impl Tool for WorkEnvListFilesTool {
                 let is_dir = meta.as_ref().map(|m| m.is_dir()).unwrap_or(false);
                 let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
                 let item_path = strip_windows_verbatim_prefix(item.path());
-                let clean_root = strip_windows_verbatim_prefix(
-                    fs::canonicalize(&root).unwrap_or_else(|_| root.clone()),
-                );
                 let rel_path = item_path
                     .strip_prefix(&root)
                     .or_else(|_| item_path.strip_prefix(&clean_root))
@@ -576,7 +576,7 @@ impl Tool for WorkEnvDeleteFileTool {
         let Some(rel) = arg_str(args, "path") else {
             return ToolResult::err("缺少路径参数 path。");
         };
-        let target = match resolve_tool_path(ctx, rel) {
+        let target = match resolve_tool_path_no_follow_leaf(ctx, rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
@@ -588,7 +588,18 @@ impl Tool for WorkEnvDeleteFileTool {
         let local = tokio::task::spawn_blocking(move || -> Result<ToolResult, std::io::Error> {
             let meta = fs::symlink_metadata(&target_bg)?;
             let ft = meta.file_type();
-            if ft.is_symlink() {
+            let is_link = ft.is_symlink() || {
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::MetadataExt;
+                    meta.file_attributes() & 0x0400 != 0
+                }
+                #[cfg(not(windows))]
+                {
+                    false
+                }
+            };
+            if is_link {
                 #[cfg(windows)]
                 {
                     if let Err(file_err) = fs::remove_file(&target_bg) {
@@ -665,17 +676,20 @@ impl Tool for WorkEnvMoveFileTool {
         let Some(dst_rel) = arg_str(args, "destination") else {
             return ToolResult::err("缺少目标路径 destination。");
         };
-        let src = match resolve_tool_path(ctx, src_rel) {
+        let src = match resolve_tool_path_no_follow_leaf(ctx, src_rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
         if is_protected_delete_root_for_ctx(&src, ctx) {
             return ToolResult::err("禁止移动工作区根目录、已授权存储根目录或系统关键根目录。");
         }
-        let dst = match resolve_tool_path(ctx, dst_rel) {
+        let dst = match resolve_tool_path_no_follow_leaf(ctx, dst_rel) {
             Ok(p) => p,
             Err(e) => return ToolResult::err(e),
         };
+        if is_protected_delete_root_for_ctx(&dst, ctx) {
+            return ToolResult::err("禁止移动至工作区根目录、已授权存储根目录或系统关键根目录。");
+        }
         let msg_ok = format!("已移动 {src_rel} -> {dst_rel}");
         let src_bg = src.clone();
         let dst_bg = dst.clone();

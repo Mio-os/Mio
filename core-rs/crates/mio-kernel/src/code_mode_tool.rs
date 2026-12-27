@@ -148,6 +148,10 @@ impl Tool for CodeExecTool {
         };
         let access_policy = ToolAccessPolicy::from_optional_fail_closed(allowed_tools, revealed_tools);
 
+        let child_cancel = ctx.cancel.child_token();
+        let mut child_parent_ctx = ctx.clone();
+        child_parent_ctx.cancel = child_cancel.clone();
+
         let invoker = Arc::new(KernelCodeModeInvoker {
             db: self.db.clone(),
             interactions: self.interactions.clone(),
@@ -161,12 +165,17 @@ impl Tool for CodeExecTool {
             shadow_checkpoints: self.shadow_checkpoints.clone(),
             auto_checkpoints,
             checkpoint_taken: AtomicBool::new(false),
-            parent_ctx: ctx.clone(),
+            parent_ctx: child_parent_ctx,
             access_policy,
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         });
 
-        match run_code_mode_script(code, timeout_ms, ctx.cancel.clone(), invoker).await {
+        let run_outcome =
+            run_code_mode_script(code, timeout_ms, child_cancel.clone(), invoker).await;
+        // 无论超时、取消或正常返回，一律取消子取消令牌以回收仍挂起的嵌套 shell / subagent 子任务
+        child_cancel.cancel();
+        match run_outcome {
             Ok(out) => {
                 let mut text = serde_json::to_string_pretty(&json!({
                     "result": out.value,
@@ -201,6 +210,7 @@ struct KernelCodeModeInvoker {
     parent_ctx: ToolCallContext,
     access_policy: ToolAccessPolicy,
     call_count: AtomicUsize,
+    exclusive_lock: tokio::sync::Mutex<()>,
 }
 
 #[async_trait]
@@ -283,6 +293,13 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
                     return Err(err);
                 }
                 let access = tool.effective_access(&args);
+                let _exclusive_guard = if access != ToolAccess::Read
+                    || tool.effective_execution_mode() == mio_model::ToolExecutionMode::Exclusive
+                {
+                    Some(self.exclusive_lock.lock().await)
+                } else {
+                    None
+                };
                 let display = format!("[code_exec] {}", tool.approval_display(&args));
                 if let Err(denied) = self.check_permission(tool_name, access, display).await {
                     self.emit_nested_tool_after(&child_call_id, tool_name, true, &denied)
@@ -322,6 +339,11 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             }
             let args = self.intercept_tool_before(&child_call_id, tool_name, args).await?;
             let access = effective_plugin_tool_access(spec.access.as_deref());
+            let _exclusive_guard = if access != ToolAccess::Read {
+                Some(self.exclusive_lock.lock().await)
+            } else {
+                None
+            };
             let display = format!(
                 "[code_exec] {}",
                 mio_tools::format_compact_approval_display(tool_name, &args)
@@ -407,6 +429,11 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
             } else {
                 dto.access
             };
+            let _exclusive_guard = if access != ToolAccess::Read {
+                Some(self.exclusive_lock.lock().await)
+            } else {
+                None
+            };
             let display = format!(
                 "[code_exec] {}",
                 mio_tools::format_compact_approval_display(tool_name, &args)
@@ -444,6 +471,15 @@ impl CodeModeToolInvoker for KernelCodeModeInvoker {
 }
 
 impl KernelCodeModeInvoker {
+    fn active_run_id(&self) -> String {
+        self.runs
+            .lock()
+            .ok()
+            .and_then(|g| g.get(&self.parent_ctx.session_id).map(|r| r.run_id.clone()))
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| self.parent_ctx.call_id.clone())
+    }
+
     async fn intercept_tool_before(
         &self,
         child_call_id: &str,
@@ -454,7 +490,7 @@ impl KernelCodeModeInvoker {
             .hooks
             .dispatch_intercept(HookEvent::ToolBefore {
                 session_id: self.parent_ctx.session_id.clone(),
-                run_id: self.parent_ctx.call_id.clone(),
+                run_id: self.active_run_id(),
                 call_id: child_call_id.to_string(),
                 tool_name: tool_name.to_string(),
                 arguments: Value::Object(args.clone()),
@@ -479,10 +515,11 @@ impl KernelCodeModeInvoker {
         is_error: bool,
         output: &str,
     ) {
+        let run_id = self.active_run_id();
         self.hooks
             .emit(HookEvent::ToolAfter {
                 session_id: self.parent_ctx.session_id.clone(),
-                run_id: self.parent_ctx.call_id.clone(),
+                run_id: run_id.clone(),
                 call_id: child_call_id.to_string(),
                 tool_name: tool_name.to_string(),
                 is_error,
@@ -493,7 +530,7 @@ impl KernelCodeModeInvoker {
             self.hooks
                 .emit(HookEvent::ToolError {
                     session_id: self.parent_ctx.session_id.clone(),
-                    run_id: self.parent_ctx.call_id.clone(),
+                    run_id,
                     call_id: child_call_id.to_string(),
                     tool_name: tool_name.to_string(),
                     error: output.to_string(),
@@ -658,6 +695,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
         kernel
             .interactions()
@@ -728,6 +766,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
 
         // 反例：无在线客户端 + Schedule + Guarded 必须立即拒绝而非永久挂起等待审批
@@ -811,6 +850,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
 
         // Case 1: 显式 target="root"；Case 2: 省略 target 且默认执行轨为 "root"
@@ -892,6 +932,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
         kernel
             .interactions()
@@ -983,6 +1024,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
         let err = invoker_block
             .call_tool(
@@ -1029,6 +1071,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
         invoker_mod
             .call_tool(
@@ -1148,6 +1191,7 @@ mod tests {
             },
             access_policy: ToolAccessPolicy::allow_all(),
             call_count: AtomicUsize::new(0),
+            exclusive_lock: tokio::sync::Mutex::new(()),
         };
 
         let deny_save = invoker

@@ -149,7 +149,7 @@ object AndroidWorkEnvBehavior : WorkEnvPlatformBehavior {
     override fun resolveHostRoots(ctx: HostRootsContext): HostRootsResolution {
         val tier = ctx.privilegeGateway?.effectiveTier() ?: AndroidPrivilegeTier.STANDARD
         val grantedShared = if (ctx.hostAccessGranted) ctx.readableSharedRoot else null
-        val allowDirect = (ctx.requestedMetaKind == WorkEnvKind.HOST_DIRECT) || tier == AndroidPrivilegeTier.ROOT
+        val allowDirect = tier == AndroidPrivilegeTier.ROOT
         val extraRoots = buildList {
             if (ctx.hostAccessGranted) {
                 grantedShared?.let(::add)

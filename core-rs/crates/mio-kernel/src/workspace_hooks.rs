@@ -671,9 +671,10 @@ mod tests {
             .trust_project_skill_file("ws1", &ws1, ".agents/skills/demo/SKILL.md", Some("deadbeef"))
             .is_err());
 
-        // 正例：信任 ws1 与 ws2 项目技能
+        // 正例：信任 ws1 与 ws2 项目技能（必须提供匹配 SHA-256 指纹）
+        let init1 = mgr.inspect_project_skills("ws1", &ws1);
         let (loc1, sha1) = mgr
-            .trust_project_skill_file("ws1", &ws1, ".agents/skills/demo/SKILL.md", None)
+            .trust_project_skill_file("ws1", &ws1, ".agents/skills/demo/SKILL.md", Some(&init1[0].sha256))
             .unwrap();
         assert_eq!(loc1, ".agents/skills/demo/SKILL.md");
         assert!(mgr.is_project_skill_trusted("ws1", &loc1, body).0);
@@ -684,8 +685,9 @@ mod tests {
                 .1,
             sha1
         );
+        let init2 = mgr.inspect_project_skills("ws2", &ws2);
         let (loc2, _) = mgr
-            .trust_project_skill_file("ws2", &ws2, "skills/other/SKILL.md", None)
+            .trust_project_skill_file("ws2", &ws2, "skills/other/SKILL.md", Some(&init2[0].sha256))
             .unwrap();
         assert!(mgr.is_project_skill_trusted("ws2", &loc2, body).0);
 

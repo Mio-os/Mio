@@ -22,26 +22,21 @@ internal class AndroidDevicePrivilegeFallback(
     private val privilegedShell: PrivilegedShellExecutor?,
 ) {
 
-    fun hasPrivilegedShell(): Boolean = when (val shell = privilegedShell) {
-        null -> adb.ready
-        else -> shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)
-    }
+    fun hasPrivilegedShell(): Boolean =
+        privilegedShell?.effectiveTier()?.atLeast(AndroidPrivilegeTier.ADB) == true
 
     fun channelLabel(): String = when (privilegedShell?.effectiveTier()) {
         AndroidPrivilegeTier.ROOT -> "Root"
         AndroidPrivilegeTier.ADB -> "ADB"
-        else -> if (privilegedShell == null && adb.ready) "ADB" else "标准"
+        else -> "标准"
     }
 
     suspend fun exec(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): AdbShellOutcome {
         val shell = privilegedShell
-        if (shell != null) {
-            if (!shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)) {
-                return AdbShellOutcome(-1, "ADB（Shizuku）或 Root 未就绪：请到「设置 → 权限」开启并授予对应权限")
-            }
-            return shell.exec(command, timeoutMs)
+        if (shell == null || !shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)) {
+            return AdbShellOutcome(-1, "ADB（Shizuku）或 Root 未就绪：请到「设置 → 权限」开启并授予对应权限")
         }
-        return adb.exec(command, cwd = null, timeoutMs = timeoutMs)
+        return shell.exec(command, timeoutMs)
     }
 
     suspend fun captureScreenshot(
@@ -78,18 +73,10 @@ internal class AndroidDevicePrivilegeFallback(
     }
 
     private suspend fun capturePngBytes(): ByteArray? {
-        val shell = privilegedShell
-        if (shell != null && shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)) {
-            val (exit, bytes) = shell.execRawBytes("screencap -p", SCREENCAP_TIMEOUT_MS)
-            if (exit == 0 && bytes.size > 8) return bytes
-        }
-        if (privilegedShell == null && adb.ready) {
-            val res = adb.exec("screencap -p | base64", cwd = null, timeoutMs = SCREENCAP_TIMEOUT_MS)
-            if (res.exitCode == 0 && res.output.isNotBlank()) {
-                val decoded = runCatching { Base64.decode(res.output.trim(), Base64.DEFAULT) }.getOrNull()
-                if (decoded != null && decoded.size > 8) return decoded
-            }
-        }
+        val shell = privilegedShell ?: return null
+        if (!shell.effectiveTier().atLeast(AndroidPrivilegeTier.ADB)) return null
+        val (exit, bytes) = shell.execRawBytes("screencap -p", SCREENCAP_TIMEOUT_MS)
+        if (exit == 0 && bytes.size > 8) return bytes
         return null
     }
 

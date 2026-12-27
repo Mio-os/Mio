@@ -13,7 +13,6 @@ import com.mine.mio.core.designsystem.component.ConfigurationBinding
 import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.component.rememberConfigurationModelBinding
-import com.mine.mio.core.domain.tool.PermissionEnvironment
 import com.mine.mio.core.model.KnowledgeBase
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkEnv
@@ -35,8 +34,6 @@ fun SessionToolBindings(
     val knowledgeBases by viewModel.knowledgeBases.collectAsStateWithLifecycle()
     val workEnvs by viewModel.workEnvs.collectAsStateWithLifecycle()
     val imageModels by viewModel.imageModels.collectAsStateWithLifecycle()
-    val environment by viewModel.workspaceEnvironment.collectAsStateWithLifecycle(PermissionEnvironment())
-    val storage = environment.storage.takeIf { environment.workspaceId == shown.workenvId }
     val image = rememberConfigurationModelBinding(ConfigurationBinding.ImageModel, shown.imageModelId,
         imageModels, viewModel::onImageModelSelect)
     val advanced = advancedProfileBinding(shown.advancedImageProfileId, viewModel::onAdvancedImageSelect)

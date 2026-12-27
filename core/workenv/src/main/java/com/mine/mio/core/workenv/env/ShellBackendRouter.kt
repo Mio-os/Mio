@@ -176,16 +176,16 @@ class ShellBackendRouter(
     }
 
     private fun isAdbAuthorized(): Boolean =
-        privilegeGateway == null || privilegeGateway.configuredTier().atLeast(AndroidPrivilegeTier.ADB)
+        privilegeGateway?.effectiveTier()?.atLeast(AndroidPrivilegeTier.ADB) == true
 
     private fun isRootAuthorized(): Boolean =
-        privilegeGateway == null || privilegeGateway.configuredTier().atLeast(AndroidPrivilegeTier.ROOT)
+        privilegeGateway?.effectiveTier() == AndroidPrivilegeTier.ROOT
 
     private fun effectiveDefaultPrivilegeTrack(): AndroidPrivilegeTier {
         val gateway = privilegeGateway ?: return AndroidPrivilegeTier.STANDARD
-        val configured = gateway.configuredTier()
+        val effective = gateway.effectiveTier()
         val desired = gateway.defaultShellTrack()
-        return if (desired.ordinal <= configured.ordinal) desired else configured
+        return if (desired.ordinal <= effective.ordinal) desired else effective
     }
 
     private fun guardPrivilegedCommand(effective: ShellTarget, command: String) {

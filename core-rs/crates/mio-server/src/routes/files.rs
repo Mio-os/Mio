@@ -530,6 +530,7 @@ fn resolve_authorized_file(state: &AppState, raw: &str) -> Option<PathBuf> {
         allowed_roots.push(PathBuf::from(ws.path));
     }
     allowed_roots.extend(state.kernel.workenvs().all_root_dirs());
+    allowed_roots.extend(state.kernel.allowed_host_roots());
     let in_allowed = allowed_roots.iter().any(|root| {
         fs::canonicalize(root)
             .map(|cr| resolved.starts_with(&cr))

@@ -54,6 +54,10 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
         )
         .route("/workspaces/{id}/skills", get(inspect_workspace_project_skills))
         .route(
+            "/workspaces/{id}/skills/file",
+            get(read_workspace_project_skill_file),
+        )
+        .route(
             "/workspaces/{id}/skills/trust",
             post(trust_workspace_project_skill),
         )
@@ -652,17 +656,60 @@ async fn revoke_workspace_hooks(
     }
 }
 
+fn resolve_workspace_or_workenv_root(state: &AppState, id: &str) -> Option<std::path::PathBuf> {
+    if let Some(ws) = state.kernel.workspaces().get(id) {
+        return Some(std::path::PathBuf::from(ws.path));
+    }
+    state
+        .kernel
+        .workenvs()
+        .get(id)
+        .map(|we| we.host_path.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .map(std::path::PathBuf::from)
+}
+
 async fn inspect_workspace_project_skills(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Response {
-    let Some(ws) = state.kernel.workspaces().get(&id) else {
+    let Some(root) = resolve_workspace_or_workenv_root(&state, &id) else {
         return not_found(format!("Workspace '{id}' not found"));
     };
-    let root = std::path::PathBuf::from(&ws.path);
     let hooks = state.kernel.workspace_hooks().clone();
     match tokio::task::spawn_blocking(move || hooks.inspect_project_skills(&id, &root)).await {
         Ok(items) => Json(items).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ReadProjectSkillFileQuery {
+    path: String,
+    #[serde(default)]
+    file: String,
+}
+
+async fn read_workspace_project_skill_file(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Query(q): Query<ReadProjectSkillFileQuery>,
+) -> Response {
+    let Some(root) = resolve_workspace_or_workenv_root(&state, &id) else {
+        return not_found(format!("Workspace '{id}' not found"));
+    };
+    let hooks = state.kernel.workspace_hooks().clone();
+    match tokio::task::spawn_blocking(move || hooks.read_project_skill_file(&root, &q.path, &q.file))
+        .await
+    {
+        Ok(Ok((file, content, size_bytes, sha256))) => Json(serde_json::json!({
+            "file": file,
+            "content": content,
+            "sizeBytes": size_bytes,
+            "sha256": sha256,
+        }))
+        .into_response(),
+        Ok(Err(e)) => bad_request(e),
         Err(e) => internal_error(e.to_string()),
     }
 }
@@ -686,10 +733,12 @@ async fn trust_workspace_project_skill(
     Path(id): Path<String>,
     Json(req): Json<TrustProjectSkillReq>,
 ) -> Response {
-    let Some(ws) = state.kernel.workspaces().get(&id) else {
+    let Some(root) = resolve_workspace_or_workenv_root(&state, &id) else {
         return not_found(format!("Workspace '{id}' not found"));
     };
-    let root = std::path::PathBuf::from(&ws.path);
+    if req.sha256.as_deref().map(str::trim).unwrap_or("").is_empty() {
+        return bad_request("缺少必填的 SHA-256 指纹参数，拒绝无校验信任项目技能。");
+    }
     let hooks = state.kernel.workspace_hooks().clone();
     let target = id.clone();
     match tokio::task::spawn_blocking(move || {
@@ -726,7 +775,7 @@ async fn revoke_workspace_project_skill(
     Path(id): Path<String>,
     Json(req): Json<RevokeProjectSkillReq>,
 ) -> Response {
-    if state.kernel.workspaces().get(&id).is_none() {
+    if resolve_workspace_or_workenv_root(&state, &id).is_none() {
         return not_found(format!("Workspace '{id}' not found"));
     }
     let hooks = state.kernel.workspace_hooks().clone();

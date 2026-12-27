@@ -68,11 +68,11 @@ object ProotCommand {
             "/", TMP_DIR, FARM_DIR, SKILLS_DIR,
             nativeLibraryDir.absolutePath, rootDir.absolutePath,
         ) + SYSTEM_BINDS
-        // 入口（ShellExecutor.collectHostBinds）已做 canonical/目录存在/去重；这里只守住容器自身挂载表不被覆盖
+        // 入口（ShellExecutor.collectHostBinds）已做 canonical/目录存在/去重；这里守住容器挂载表不被覆盖并过滤含冒号路径防 -b 分隔歧义
         hostBinds
             .map { it.absolutePath }
             .distinct()
-            .filter { it !in reservedTargets }
+            .filter { it !in reservedTargets && !(it.startsWith("/") && it.contains(':')) }
             .forEach { hostPath ->
                 command += listOf("-b", "$hostPath:$hostPath")
             }

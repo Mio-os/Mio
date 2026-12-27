@@ -171,6 +171,10 @@ impl SandboxExecutor for MockPrivilegedSandbox {
         false
     }
 
+    fn allowed_shell_targets(&self) -> Option<Vec<&'static str>> {
+        Some(vec!["auto", "native", "sandbox", "container", "adb", "root"])
+    }
+
     async fn spawn_sandboxed(&self, _spec: &SandboxExecSpec) -> Result<SandboxSpawned, SandboxError> {
         self.called_tracks.lock().unwrap().push("sandbox".into());
         Err(SandboxError::BackendUnavailable {

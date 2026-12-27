@@ -79,9 +79,20 @@ pub(crate) fn execute_get(
     let val: Option<Value> = match (domain, id) {
         ("global_config", _) => Some(d.get_global_config()?),
         ("workspace_config", explicit_ws) => {
-            let ws_id = match resolve_workspace_id(explicit_ws, fallback_ws) {
-                Ok(v) => v,
-                Err(msg) => return Ok(Err(msg)),
+            let bound = fallback_ws
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let ws_id = match (bound, explicit_ws.map(str::trim).filter(|s| !s.is_empty())) {
+                (Some(bound_ws), None) => bound_ws.to_string(),
+                (Some(bound_ws), Some(target_ws)) if bound_ws == target_ws => bound_ws.to_string(),
+                (None, None) => {
+                    return Ok(Err("workspace_config 需要指定工作区 id（当前会话未绑定工作区）。".into()));
+                }
+                _ => {
+                    return Ok(Err(
+                        "安全拦截：workspace_config 仅允许读取当前会话绑定的工作区配置，禁止未绑定会话或跨工作区读取。".into(),
+                    ));
+                }
             };
             if let Err(msg) = ensure_workspace_exists(workspaces, &ws_id) {
                 return Ok(Err(msg));
@@ -89,14 +100,19 @@ pub(crate) fn execute_get(
             Some(serde_json::to_value(d.get_workspace_config(&ws_id)?).unwrap_or(Value::Null))
         }
         ("session_config", sid) => {
-            let target = sid.unwrap_or(fallback_sid);
-            if target.trim().is_empty() {
-                return Ok(Err("session_config 需要有效的会话 id。".into()));
+            let bound_sid = fallback_sid.trim();
+            if bound_sid.is_empty() {
+                return Ok(Err("安全拦截：session_config 缺少当前会话绑定上下文，已拒绝读取。".into()));
             }
-            if d.get_session(target)?.is_none() {
-                return Ok(Err(format!("会话 '{target}' 不存在。")));
+            if let Some(target_sid) = sid.map(str::trim).filter(|s| !s.is_empty()) {
+                if target_sid != bound_sid {
+                    return Ok(Err("安全拦截：session_config 仅允许读取当前会话自身配置，禁止跨会话读取。".into()));
+                }
             }
-            Some(d.get_session_config(target)?.unwrap_or(json!({})))
+            if d.get_session(bound_sid)?.is_none() {
+                return Ok(Err(format!("会话 '{bound_sid}' 不存在。")));
+            }
+            Some(d.get_session_config(bound_sid)?.unwrap_or(json!({})))
         }
         ("selection", _) => Some(serde_json::to_value(d.get_selection()?).unwrap_or(Value::Null)),
         ("provider", None) => {
@@ -440,7 +456,28 @@ fn apply_workspace_config_patch(
         return Ok(Err(msg));
     }
     if reset {
+        // 严禁模型通过 config_patch(reset=true) 擦除用户已锁定的工作区安全策略键
+        let preserved_security: Map<String, Value> = d
+            .get_workspace_config(&ws_id)?
+            .overrides
+            .as_object()
+            .map(|obj| {
+                obj.iter()
+                    .filter(|(k, _)| {
+                        crate::appconfig_validate::BLOCKED_CONFIG_SECURITY_KEYS
+                            .iter()
+                            .any(|b| b.eq_ignore_ascii_case(k))
+                    })
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
         d.reset_workspace_config(&ws_id)?;
+        if !preserved_security.is_empty() {
+            if let Err(msg) = d.put_workspace_config(&ws_id, &Value::Object(preserved_security))? {
+                return Ok(Err(msg));
+            }
+        }
     }
     if !patch_obj.is_empty() {
         // `put_workspace_config` takes sparse overrides directly so `null` removes the key to inherit global.
@@ -470,8 +507,34 @@ fn apply_session_config_patch(
     if let Err(msg) = d.validate_config_preset_ref(&patch_obj)? {
         return Ok(Err(msg));
     }
-    if reset && !d.reset_session_config(&sid)? {
-        return Ok(Err(format!("会话 '{sid}' 不存在。")));
+    if reset {
+        // 严禁模型通过 config_patch(reset=true) 擦除会话级已收紧的安全策略键
+        let preserved_security: Map<String, Value> = d
+            .get_session_config(&sid)?
+            .and_then(|v| v.as_object().cloned())
+            .map(|obj| {
+                obj.into_iter()
+                    .filter(|(k, _)| {
+                        crate::appconfig_validate::BLOCKED_CONFIG_SECURITY_KEYS
+                            .iter()
+                            .any(|b| b.eq_ignore_ascii_case(k))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !d.reset_session_config(&sid)? {
+            return Ok(Err(format!("会话 '{sid}' 不存在。")));
+        }
+        if !preserved_security.is_empty() {
+            if let Some(mut cur) = d.get_session_config(&sid)? {
+                if let Some(obj) = cur.as_object_mut() {
+                    for (k, v) in preserved_security {
+                        obj.insert(k, v);
+                    }
+                }
+                d.put_session_config(&sid, &cur)?;
+            }
+        }
     }
     if patch_obj.is_empty() {
         let cur = d.get_session_config(&sid)?.unwrap_or_else(|| json!({}));

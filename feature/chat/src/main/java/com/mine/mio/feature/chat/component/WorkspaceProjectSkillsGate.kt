@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +40,7 @@ import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.WorkspaceRepository
+import com.mine.mio.core.model.ProjectSkillFileContent
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
@@ -74,9 +76,14 @@ internal fun WorkspaceProjectSkillsGateHost(
     val projectSkillsRevision by remember(workspaceRepo) {
         workspaceRepo.projectSkillsRevision
     }.collectAsStateWithLifecycle(initialValue = 0L)
+    var lastLoadedRevision by remember(activeNodeId, wsId) { mutableLongStateOf(projectSkillsRevision) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(activeNodeId, wsId, workspaceRepo, projectSkillsRevision) {
+        if (projectSkillsRevision != lastLoadedRevision) {
+            dismissedKey = null
+            lastLoadedRevision = projectSkillsRevision
+        }
         val loaded = runSuspendCatching {
             workspaceRepo.inspectProjectSkills(wsId)
         }.onFailure { err ->
@@ -112,8 +119,9 @@ internal fun WorkspaceProjectSkillsGateHost(
             trustingPath = trustingPath,
             errorMessage = trustError,
             onKeepBlocked = { if (trustingPath == null) reviewOpen = false },
+            onReadSkillFile = { dirRelPath, file -> workspaceRepo.readProjectSkillFile(wsId, dirRelPath, file) },
             onTrustSkill = { skill ->
-                if (trustingPath != null) return@WorkspaceProjectSkillsReviewDialog
+                if (trustingPath != null || skill.sha256.isBlank()) return@WorkspaceProjectSkillsReviewDialog
                 val nodeAtTrust = activeNodeId
                 scope.launch {
                     trustingPath = skill.relPath
@@ -153,6 +161,15 @@ internal fun WorkspaceProjectSkillsGateHost(
                             } else {
                                 val detail = result.exceptionOrNull()?.message?.trim().orEmpty()
                                 trustError = if (detail.isEmpty()) "信任项目技能失败，请稍后重试" else "信任失败：$detail"
+                                runSuspendCatching { workspaceRepo.inspectProjectSkills(wsId) }
+                                    .onFailure { err ->
+                                        MineLog.w("WorkspaceProjectSkillsGate", "信任失败后刷新项目技能失败: ws=$wsId", err)
+                                    }
+                                    .onSuccess { refreshed ->
+                                        if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrust && refreshed.isNotEmpty()) {
+                                            skills = refreshed
+                                        }
+                                    }
                             }
                         }
                     } finally {
@@ -230,6 +247,7 @@ internal fun WorkspaceProjectSkillsReviewDialog(
     errorMessage: String? = null,
     onKeepBlocked: () -> Unit,
     onTrustSkill: (ProjectSkillStatus) -> Unit,
+    onReadSkillFile: (suspend (dirRelPath: String, file: String) -> ProjectSkillFileContent)? = null,
 ) {
     val cardShape = LocalMioStyleKit.current.shapes.shapeFor(SkillCardCorner)
     val previewShape = LocalMioStyleKit.current.shapes.shapeFor(SkillPreviewCorner)
@@ -262,6 +280,7 @@ internal fun WorkspaceProjectSkillsReviewDialog(
                         cardStyle = cardStyle,
                         cardShape = cardShape,
                         previewShape = previewShape,
+                        onReadSkillFile = onReadSkillFile,
                         onTrust = { onTrustSkill(skill) },
                     )
                 }
@@ -284,8 +303,36 @@ private fun ProjectSkillAuditCard(
     cardStyle: SurfaceStyle,
     cardShape: androidx.compose.ui.graphics.Shape,
     previewShape: androidx.compose.ui.graphics.Shape,
+    onReadSkillFile: (suspend (dirRelPath: String, file: String) -> ProjectSkillFileContent)?,
     onTrust: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
+    var loadedFiles by remember(skill.dirRelPath, skill.sha256) {
+        mutableStateOf<Map<String, ProjectSkillFileContent>>(emptyMap())
+    }
+    var loadingFile by remember(skill.dirRelPath, skill.sha256) { mutableStateOf<String?>(null) }
+    var fileError by remember(skill.dirRelPath, skill.sha256) { mutableStateOf<String?>(null) }
+
+    fun loadFile(file: String) {
+        val reader = onReadSkillFile ?: return
+        if (loadingFile != null) return
+        scope.launch {
+            loadingFile = file
+            fileError = null
+            val res = runSuspendCatching { reader(skill.dirRelPath, file) }
+                .onFailure { err ->
+                    MineLog.w("WorkspaceProjectSkillsGate", "读取项目技能文件失败: dir=${skill.dirRelPath} file=$file", err)
+                }
+            res.onSuccess { loaded ->
+                loadedFiles = loadedFiles + (file to loaded)
+            }.onFailure { err ->
+                val detail = err.message?.trim().orEmpty()
+                fileError = if (detail.isEmpty()) "读取文件 $file 失败" else "读取 $file 失败：$detail"
+            }
+            loadingFile = null
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -345,15 +392,50 @@ private fun ProjectSkillAuditCard(
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.textColors.secondary,
                 )
+                if (onReadSkillFile != null) {
+                    skill.auxiliaryFiles.forEach { auxFile ->
+                        val loaded = loadedFiles[auxFile]
+                        TextButton(
+                            onClick = { loadFile(auxFile) },
+                            enabled = loadingFile == null,
+                        ) {
+                            Text(if (loadingFile == auxFile) "加载中 $auxFile…" else "查看 $auxFile")
+                        }
+                        if (loaded != null) {
+                            Surface(
+                                shape = previewShape,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = loaded.content.ifBlank { "（空文件）" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.textColors.primary,
+                                    modifier = Modifier.padding(SkillPreviewPad),
+                                )
+                            }
+                        }
+                    }
+                }
             }
-            if (skill.contentPreview.isNotBlank()) {
+            if (!fileError.isNullOrBlank()) {
+                Text(
+                    text = fileError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.danger,
+                )
+            }
+            val fullSkillMd = loadedFiles["SKILL.md"]
+            val displayedPreview = fullSkillMd?.content ?: skill.contentPreview
+            if (displayedPreview.isNotBlank()) {
                 Surface(
                     shape = previewShape,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = skill.contentPreview,
+                        text = displayedPreview,
                         style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.textColors.primary,
@@ -361,14 +443,22 @@ private fun ProjectSkillAuditCard(
                     )
                 }
             }
-            if (skill.contentTruncated) {
+            if (skill.contentTruncated && fullSkillMd == null) {
                 Text(
                     text = "预览已截断，完整内容请查看工作区文件",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.textColors.tertiary,
                 )
+                if (onReadSkillFile != null) {
+                    TextButton(
+                        onClick = { loadFile("SKILL.md") },
+                        enabled = loadingFile == null,
+                    ) {
+                        Text(if (loadingFile == "SKILL.md") "加载中…" else "查看完整 SKILL.md")
+                    }
+                }
             }
-            val hashUnverifiable = skill.sha256.isBlank() && skill.isTampered
+            val hashUnverifiable = skill.sha256.isBlank()
             if (hashUnverifiable) {
                 Text(
                     text = "无法校验指纹，请先排查符号链接或异常文件",

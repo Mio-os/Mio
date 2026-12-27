@@ -125,6 +125,9 @@ async fn mcp_check(
     State(state): State<Arc<AppState>>,
     Json(body): Json<McpServerActionDto>,
 ) -> Response {
+    if let Err(msg) = validate_mcp_server_target(&body.server) {
+        return bad_request(msg);
+    }
     let sid = body.server.id.clone();
     let snap = state.kernel.mcp_runtime().check(&body.server).await;
     state

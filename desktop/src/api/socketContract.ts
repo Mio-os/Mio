@@ -33,6 +33,7 @@ import type {
   NodeFileStat,
   NodeFileText,
   PluginRuntimeStatus,
+  ProjectSkillFileContent,
   ProjectSkillStatus,
   RestoreCheckpointResult,
   SkillFileEntry,
@@ -154,6 +155,11 @@ export interface MioBackendClient {
   trustWorkspaceHooks(workspaceId: string, sha256?: string | null): Promise<WorkspaceHooksStatus>;
   revokeWorkspaceHooks(workspaceId: string): Promise<boolean>;
   getWorkspaceProjectSkills(workspaceId: string): Promise<ProjectSkillStatus[]>;
+  readWorkspaceProjectSkillFile(
+    workspaceId: string,
+    path: string,
+    file: string,
+  ): Promise<ProjectSkillFileContent>;
   trustWorkspaceProjectSkill(
     workspaceId: string,
     path: string,

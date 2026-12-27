@@ -1,5 +1,6 @@
 package com.mine.mio.core.domain.repository
 
+import com.mine.mio.core.model.ProjectSkillFileContent
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.core.model.WorkspaceHooksStatus
@@ -39,6 +40,10 @@ interface WorkspaceRepository {
 
     // 扫描工作区项目技能（.agents/skills、skills、.mio/skills）的零信任状态与内容预览
     suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = emptyList()
+
+    // 只读查看项目技能目录内的完整 SKILL.md 或附属文件源码（用于零信任审核）
+    suspend fun readProjectSkillFile(workspaceId: String, path: String, file: String): ProjectSkillFileContent =
+        throw UnsupportedOperationException("当前节点不支持读取项目技能文件")
 
     // 显式信任指定项目技能整包指纹
     suspend fun trustProjectSkill(workspaceId: String, path: String, sha256: String? = null): ProjectSkillStatus? =

@@ -243,6 +243,7 @@ internal fun ChatScaffoldContent(
                             .windowInsetsPadding(WindowInsets.statusBars),
                     )
                     if (view == SessionView.Chat) {
+                        val gateWorkspaceId = resolveGateWorkspaceId(effectiveConfig, configOwner)
                         Column(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -250,8 +251,8 @@ internal fun ChatScaffoldContent(
                                 .padding(top = statusBarTop + floatingTopBarSpace),
                             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                         ) {
-                            WorkspaceHooksGateHost(workspaceId = effectiveConfig?.workspaceId)
-                            WorkspaceProjectSkillsGateHost(workspaceId = effectiveConfig?.workspaceId)
+                            WorkspaceHooksGateHost(workspaceId = gateWorkspaceId)
+                            WorkspaceProjectSkillsGateHost(workspaceId = gateWorkspaceId)
                         }
                     }
                 }
@@ -296,6 +297,13 @@ internal fun ChatScaffoldContent(
 }
 
 // 会话切换转场与快照定义在 ChatSessionSwitcher.kt，预热缓存定义在 PreparedChatContent.kt
+
+internal fun resolveGateWorkspaceId(
+    effectiveConfig: SessionConfig?,
+    configOwner: SessionConfigOwner?,
+): String? =
+    effectiveConfig?.workspaceId?.takeIf(String::isNotBlank)
+        ?: configOwner?.workspaceId?.takeIf(String::isNotBlank)
 
 @Preview(showBackground = true)
 @Composable

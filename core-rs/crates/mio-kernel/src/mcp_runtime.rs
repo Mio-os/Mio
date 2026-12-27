@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 const MAX_PENDING_OAUTH_SESSIONS: usize = 64;
+const MAX_MCP_SKILLS_TOTAL: usize = 500;
 
 #[derive(Default)]
 struct McpRuntimeInner {
@@ -234,7 +235,6 @@ impl McpRuntimeManager {
                 }
                 // 自动尝试探测 SEP-2640 skills/list（分页拉取，最多 10 页 / 500 条；旧 MCP 静默忽略）
                 const MAX_MCP_SKILL_PAGES: usize = 10;
-                const MAX_MCP_SKILLS_TOTAL: usize = 500;
                 let mut all_skills = Vec::new();
                 let mut seen_cursors = std::collections::HashSet::new();
                 let mut cursor: Option<String> = None;
@@ -269,9 +269,12 @@ impl McpRuntimeManager {
                     }
                     cursor = Some(next);
                 }
-                if got_any_page {
-                    if let Ok(mut g) = self.inner.lock() {
+                if let Ok(mut g) = self.inner.lock() {
+                    if got_any_page {
                         g.cached_skills.insert(server.id.clone(), all_skills);
+                    } else {
+                        // 若服务不再支持 skills/list 或拉取失败，清理历史陈旧缓存防幽灵技能残留
+                        g.cached_skills.remove(&server.id);
                     }
                 }
                 Ok(dtos)
@@ -351,14 +354,15 @@ impl McpRuntimeManager {
         if let Ok(mut g) = self.inner.lock() {
             g.cached_servers.insert(server.id.clone(), server.clone());
             if cursor.is_none() {
-                g.cached_skills
-                    .insert(server.id.clone(), res.skills.clone());
+                let mut capped = res.skills.clone();
+                capped.truncate(MAX_MCP_SKILLS_TOTAL);
+                g.cached_skills.insert(server.id.clone(), capped);
             } else {
                 let entry = g.cached_skills.entry(server.id.clone()).or_default();
                 for skill in &res.skills {
                     if let Some(pos) = entry.iter().position(|e| e.uri == skill.uri) {
                         entry[pos] = skill.clone();
-                    } else {
+                    } else if entry.len() < MAX_MCP_SKILLS_TOTAL {
                         entry.push(skill.clone());
                     }
                 }

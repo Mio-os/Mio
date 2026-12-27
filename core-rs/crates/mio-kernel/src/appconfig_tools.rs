@@ -345,8 +345,14 @@ impl Tool for ConfigPatchTool {
             }
         }
         if domain == "session_config" {
+            let bound_sid = fallback_sid.trim();
+            if bound_sid.is_empty() {
+                return ToolResult::err(
+                    "安全拦截：session_config 缺少当前会话绑定上下文，禁止修改任意会话配置。",
+                );
+            }
             if let Some(ref target_sid) = id {
-                if !fallback_sid.trim().is_empty() && target_sid != fallback_sid.trim() {
+                if target_sid != bound_sid {
                     return ToolResult::err(
                         "安全拦截：session_config 仅允许修改当前会话自身配置，禁止跨会话篡改。",
                     );

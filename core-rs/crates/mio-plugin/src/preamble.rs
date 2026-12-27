@@ -244,7 +244,7 @@ if (__mio_has("__mio_skills_write")) {
     return (raw === undefined || raw === null || raw === "") ? null : JSON.parse(raw);
   };
 }
-__mio_bind_json("skills", "delete", "__mio_skills_delete", (name, relPath) => [String(name ?? ""), relPath ? String(relPath) : ""]);
+__mio_bind_json("skills", "delete", "__mio_skills_delete", (name, relPath) => (relPath === undefined || relPath === null) ? [String(name ?? "")] : [String(name ?? ""), String(relPath)]);
 __mio_bind_json("settings", "get", "__mio_settings_get", () => []);
 __mio_bind_json("settings", "update", "__mio_settings_update", (arg) => [JSON.stringify(arg || {})]);
 __mio_bind_json("stats", "summary", "__mio_stats_summary", (arg) => [JSON.stringify(arg || {})]);

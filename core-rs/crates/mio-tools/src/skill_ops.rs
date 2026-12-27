@@ -28,6 +28,33 @@ pub struct SkillDeleteOutcome {
 
 const SYMLINK_REJECT_ERR: &str = "安全拦截：技能目录包含符号链接，已拒绝计算信任指纹";
 const INTERNAL_TEMP_REJECT_ERR: &str = "安全拦截：禁止读写或删除技能内部临时文件（.mio_skill_*.tmp）";
+const TRAILING_DOT_REJECT_ERR: &str = "安全拦截：文件路径段不能以点号或空格结尾";
+const MAX_SKILL_BUNDLE_TOTAL_BYTES: u64 = 16 * 1024 * 1024;
+
+fn has_trailing_dot_or_space_segment(rel_path: &str) -> bool {
+    rel_path.split(['/', '\\']).any(|seg| {
+        !seg.is_empty()
+            && seg != "."
+            && seg != ".."
+            && (seg.ends_with('.') || seg.ends_with(' '))
+    })
+}
+
+fn ensure_no_symlink_in_rel(base_dir: &Path, rel_path: &str) -> Result<(), String> {
+    let mut cur = base_dir.to_path_buf();
+    for seg in rel_path.split(['/', '\\']) {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        cur.push(seg);
+        if let Ok(meta) = fs::symlink_metadata(&cur) {
+            if is_reparse_or_symlink(&meta) {
+                return Err(format!("安全拦截：路径包含符号链接或重解析点：{rel_path}"));
+            }
+        }
+    }
+    Ok(())
+}
 
 /// 判断单个文件名是否为技能原子写入使用的内部临时文件（`.mio_skill_*.tmp`，ASCII 大小写不敏感并忽略 Windows 尾随点/空格）。
 pub fn is_internal_skill_temp_name(name: &str) -> bool {
@@ -247,7 +274,15 @@ fn collect_skill_files(skill_dir: &Path, reject_symlinks: bool) -> Result<Vec<(S
                 }
                 continue;
             }
-            if is_internal_skill_temp_name(&entry.file_name().to_string_lossy()) {
+            let entry_name = entry.file_name().to_string_lossy().to_string();
+            if is_internal_skill_temp_name(&entry_name) {
+                if meta.file_type().is_dir() {
+                    // 严禁跳过名为 .mio_skill_*.tmp 的目录（防隐藏脚本/软链绕过整包 SHA-256 校验）
+                    if reject_symlinks {
+                        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+                    }
+                    stack.push(path);
+                }
                 continue;
             }
             if meta.file_type().is_dir() {
@@ -270,7 +305,8 @@ pub fn skill_file_sha256(path: &Path) -> Option<String> {
     Some(sha256_hex(&bytes))
 }
 
-/// 确定性计算技能目录包 SHA-256（拒绝目录内任意符号链接/重解析点），并返回 `(bundle_sha256, auxiliary_files, total_bytes)`。
+/// 确定性计算技能目录包 SHA-256（拒绝目录内任意符号链接/重解析点并强制 16 MiB 总包体积上限），
+/// 返回 `(bundle_sha256, auxiliary_files, total_bytes)`。
 pub fn compute_skill_dir_bundle_sha256(skill_dir: &Path) -> Result<(String, Vec<String>, u64), String> {
     let files = collect_skill_files(skill_dir, true)?;
     let mut outer = Sha256::new();
@@ -278,10 +314,16 @@ pub fn compute_skill_dir_bundle_sha256(skill_dir: &Path) -> Result<(String, Vec<
     let mut total_bytes = 0u64;
     for (rel_path, path) in files {
         let bytes = read_bytes_checked(&path)?;
+        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
+        if total_bytes > MAX_SKILL_BUNDLE_TOTAL_BYTES {
+            return Err(format!(
+                "安全拦截：技能目录总大小超过 {} 字节上限（16 MiB），已拒绝计算信任指纹",
+                MAX_SKILL_BUNDLE_TOTAL_BYTES
+            ));
+        }
         let digest = sha256_hex(&bytes);
         outer.update(format!("{rel_path}\0{digest}\0").as_bytes());
-        total_bytes = total_bytes.saturating_add(bytes.len() as u64);
-        if rel_path != "SKILL.md" {
+        if !rel_path.eq_ignore_ascii_case("SKILL.md") {
             auxiliary_files.push(rel_path);
         }
     }
@@ -329,9 +371,13 @@ pub fn write_skill_file_in_base(
     } else {
         rel_path.trim()
     };
+    if has_trailing_dot_or_space_segment(rel) {
+        return Err(TRAILING_DOT_REJECT_ERR.to_string());
+    }
     if has_internal_skill_temp_segment(rel) {
         return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
     }
+    ensure_no_symlink_in_rel(&skill_dir, rel)?;
     let target = resolve_safe_path(&skill_dir, rel)?;
     if target == skill_dir {
         return Err("目标文件路径不能指向技能根目录本身".to_string());
@@ -402,9 +448,13 @@ pub fn edit_skill_file_in_base(
     } else {
         rel_path.trim()
     };
+    if has_trailing_dot_or_space_segment(rel) {
+        return Err(TRAILING_DOT_REJECT_ERR.to_string());
+    }
     if has_internal_skill_temp_segment(rel) {
         return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
     }
+    ensure_no_symlink_in_rel(&skill_dir, rel)?;
     let target = resolve_safe_path(&skill_dir, rel)?;
     if target == skill_dir {
         return Err("目标文件路径不能指向技能根目录本身".to_string());
@@ -465,9 +515,13 @@ pub fn delete_skill_in_base(
     if is_reparse_or_symlink(&skill_meta) || !skill_meta.file_type().is_dir() {
         return Err(format!("技能「{safe_name}」不是有效目录"));
     }
+    if has_trailing_dot_or_space_segment(rel) {
+        return Err(TRAILING_DOT_REJECT_ERR.to_string());
+    }
     if has_internal_skill_temp_segment(rel) {
         return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
     }
+    ensure_no_symlink_in_rel(&skill_dir, rel)?;
     let target = resolve_safe_path(&skill_dir, rel)?;
     if target == skill_dir {
         return Err("禁止通过 file 参数删除整个技能目录；如需删除整项技能请省略 file 参数".to_string());

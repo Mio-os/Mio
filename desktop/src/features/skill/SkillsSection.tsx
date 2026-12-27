@@ -51,6 +51,9 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const activeWorkspaceId = useChatStore((s) => s.activeWorkspaceId);
+  const activeWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+  activeWorkspaceIdRef.current = activeWorkspaceId;
+  const manualWorkspaceSelectionRef = useRef(false);
   const scopeRev = useScopeRevision("skills", "plugins", "mcp_runtime", "workspace");
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [bundled, setBundled] = useState<BundledSkill[]>([]);
@@ -126,7 +129,11 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     }
     if (!run.isCurrent()) return;
     const preferredWs = overrideWorkspaceId ?? selectedWorkspaceIdRef.current;
-    const targetWsId = resolveProjectWorkspaceId(wsList, preferredWs, activeWorkspaceId);
+    const targetWsId = resolveProjectWorkspaceId(
+      wsList,
+      preferredWs,
+      activeWorkspaceIdRef.current,
+    );
     const [catalog, pSkills] = await Promise.all([
       (targetWsId
         ? run.client.listUnifiedSkillsCatalog(targetWsId)
@@ -224,6 +231,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setBundled([]);
     setUnifiedCatalog([]);
     setWorkspaces([]);
+    manualWorkspaceSelectionRef.current = false;
     selectedWorkspaceIdRef.current = "";
     setSelectedWorkspaceId("");
     setProjectSkills([]);
@@ -241,6 +249,20 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     });
   }, [client]);
 
+  const prevActiveWorkspaceIdRef = useRef<string | null>(activeWorkspaceId);
+  useEffect(() => {
+    const prev = prevActiveWorkspaceIdRef.current;
+    prevActiveWorkspaceIdRef.current = activeWorkspaceId;
+    if (prev === activeWorkspaceId) return;
+    if (!client || manualWorkspaceSelectionRef.current) return;
+    if (!activeWorkspaceId || activeWorkspaceId === selectedWorkspaceIdRef.current) return;
+    const run = scope.begin();
+    if (!run) return;
+    reload(activeWorkspaceId).catch((e) => {
+      run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+    });
+  }, [activeWorkspaceId, client]);
+
   useEffect(() => {
     if (scopeRev === 0) return;
     const run = scope.begin();
@@ -252,7 +274,14 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
 
   useEffect(() => {
     const onChanged = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ nodeId?: string; workspaceId?: string }>).detail;
+      const detail = (
+        ev as CustomEvent<{
+          source?: string;
+          nodeId?: string;
+          workspaceId?: string;
+          status?: ProjectSkillStatus | null;
+        }>
+      ).detail;
       if (detail?.nodeId && detail.nodeId !== activeNodeId) return;
       if (
         detail?.workspaceId &&
@@ -387,6 +416,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 activeRelPath={selection?.kind === "project" ? selection.skill.relPath : null}
                 activeWorkspaceId={selection?.kind === "project" ? selection.workspaceId : null}
                 onChangeWorkspace={(nextWsId) => {
+                  manualWorkspaceSelectionRef.current = true;
                   selectedWorkspaceIdRef.current = nextWsId;
                   setSelectedWorkspaceId(nextWsId);
                   setProjectSkills([]);

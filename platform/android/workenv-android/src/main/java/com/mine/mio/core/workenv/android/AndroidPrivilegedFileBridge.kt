@@ -180,8 +180,18 @@ class AndroidPrivilegedFileBridge(
     }
 
     override fun move(sourcePath: String, destPath: String) {
+        val normSrc = normalizeProtectedPath(sourcePath)
+        val normDst = normalizeProtectedPath(destPath)
+        if (normSrc in PROTECTED_DELETE_ROOTS) {
+            throw WorkEnvFileException("拒绝移动系统关键目录或受保护根目录: $normSrc")
+        }
+        if (normDst in PROTECTED_DELETE_ROOTS) {
+            throw WorkEnvFileException("拒绝移动至系统关键目录或受保护根目录: $normDst")
+        }
         val dstParent = File(destPath).parent ?: "/"
-        val res = exec("mkdir -p -- ${q(dstParent)} && mv -- ${q(sourcePath)} ${q(destPath)}")
+        val s = q(sourcePath)
+        val d = q(destPath)
+        val res = exec("if [ -e $d ] || [ -L $d ]; then echo '目标已存在（不覆盖）'; exit 1; fi; mkdir -p -- ${q(dstParent)} && mv -- $s $d")
         if (res.exit != 0) throw WorkEnvFileException("移动失败: ${res.output.trim()}")
     }
 
@@ -192,15 +202,22 @@ class AndroidPrivilegedFileBridge(
         return when (tier) {
             AndroidPrivilegeTier.ROOT -> {
                 val probe = rootBackend.probe(forceRefresh = false)
-                if (!probe.available || probe.suPath.isBlank()) return null
-                val outcome = runCatching {
-                    OneShotRunner.run(
-                        argv = RootShellBackend.buildSuArgv(probe, cmdLine),
-                        timeoutMs = WorkEnvLimits.RG_TIMEOUT_MS,
-                    )
-                }.getOrNull() ?: return null
-                if (outcome.timedOut) return null
-                outcome.exit to outcome.output.lineSequence().filter { it.isNotEmpty() }.take(capLines + 1).toList()
+                if (probe.available && probe.suPath.isNotBlank()) {
+                    val outcome = runCatching {
+                        OneShotRunner.run(
+                            argv = RootShellBackend.buildSuArgv(probe, cmdLine),
+                            timeoutMs = WorkEnvLimits.RG_TIMEOUT_MS,
+                        )
+                    }.getOrNull() ?: return null
+                    if (outcome.timedOut) return null
+                    outcome.exit to outcome.output.lineSequence().filter { it.isNotEmpty() }.take(capLines + 1).toList()
+                } else {
+                    val adb = adbExecutor?.takeIf { it.ready && it.isRootUid } ?: return null
+                    val outcome = runCatching {
+                        runBlocking { adb.exec(cmdLine, cwd = cwdPath, timeoutMs = WorkEnvLimits.RG_TIMEOUT_MS) }
+                    }.getOrNull() ?: return null
+                    outcome.exitCode to outcome.output.lineSequence().filter { it.isNotEmpty() }.take(capLines + 1).toList()
+                }
             }
             AndroidPrivilegeTier.ADB -> {
                 val adb = adbExecutor ?: return null
@@ -218,7 +235,16 @@ class AndroidPrivilegedFileBridge(
     }
 
     private fun exec(command: String): ExecOutcome = when (privilegeGateway.effectiveTier()) {
-        AndroidPrivilegeTier.ROOT -> execRoot(command)
+        AndroidPrivilegeTier.ROOT -> {
+            val probe = rootBackend.probe(forceRefresh = false)
+            if (probe.available && probe.suPath.isNotBlank()) {
+                execRoot(command)
+            } else if (adbExecutor?.ready == true && adbExecutor.isRootUid) {
+                execAdb(command)
+            } else {
+                execRoot(command)
+            }
+        }
         AndroidPrivilegeTier.ADB -> execAdb(command)
         AndroidPrivilegeTier.STANDARD -> ExecOutcome(exit = 1, output = "未开启特权模式")
     }
@@ -309,8 +335,13 @@ class AndroidPrivilegedFileBridge(
             Thread(r, "mio-root-bridge-watchdog").apply { isDaemon = true }
         }
         private val PROTECTED_DELETE_ROOTS = setOf(
-            "/", "/system", "/vendor", "/product", "/odm", "/data", "/data/data", "/data/adb",
-            "/sdcard", "/storage", "/storage/emulated", "/storage/emulated/0",
+            "/", "/system", "/system_ext", "/vendor", "/product", "/odm", "/apex",
+            "/data", "/data/data", "/data/user", "/data/user/0", "/data/adb",
+            "/data/media", "/data/media/0",
+            "/mnt", "/mnt/user", "/mnt/user/0", "/mnt/user/0/primary",
+            "/proc", "/dev", "/sys", "/etc",
+            "/sdcard", "/storage", "/storage/self", "/storage/self/primary",
+            "/storage/emulated", "/storage/emulated/0",
         )
 
         internal fun q(value: String): String = "'" + value.replace("'", "'\"'\"'") + "'"

@@ -112,7 +112,7 @@ impl ToolAccessPolicy {
 
     /// 授权集 ∪ 合规揭示集（与 `resolve_tool_visibility` 严格同源，用于 `code_exec` 嵌套调用门与运行时校验）：
     /// 未在 `localTools` 中的本地内置工具，仅当属于 `read_tool_output`（L1 溢出自动揭示）或会话已授权 `search_tools` 时才可经揭示集放行；
-    /// 严禁把旧回合遗留在 `ToolRevealRegistry` 中的未授权本地工具放行给已关闭对应组的会话。
+    /// 严禁把旧回合遗留在 `ToolRevealRegistry` 中的未授权本地/插件/MCP 工具放行给已关闭对应组的会话。
     pub fn is_allowed_with_revealed(
         &self,
         source: ToolSourceKind,
@@ -131,21 +131,17 @@ impl ToolAccessPolicy {
                 crate::registry::tool_groups::SEARCH,
                 "search_tools",
             )
-            || matches!(source, ToolSourceKind::Plugin | ToolSourceKind::Mcp)
     }
 
-    /// 技能 `allowed-tools` 揭示判定：
-    /// 仅允许放行被会话 `localTools` 授权的工具，或由已启用插件/已连接 MCP 自身技能声明的归属工具（`owner_group`）。
+    /// 技能 `allowed-tools` 揭示判定：严格要求命中会话 `localTools` 授权交集，
+    /// 严禁 `owner_group` 绕过会话白名单解锁已禁用的插件或 MCP 工具。
     pub fn is_permitted_for_skill_reveal(
         &self,
         source: ToolSourceKind,
         group_id: &str,
         tool_name: &str,
-        owner_group: Option<&str>,
+        _owner_group: Option<&str>,
     ) -> bool {
-        if owner_group.is_some_and(|og| og.eq_ignore_ascii_case(group_id)) {
-            return true;
-        }
         self.is_authorized(source, group_id, tool_name)
     }
 
@@ -248,8 +244,7 @@ pub fn resolve_tool_visibility(
             };
             let permitted_reveal = policy.is_authorized(cand.source, cand.group_id, cand.name)
                 || cand.name.eq_ignore_ascii_case("read_tool_output")
-                || has_search_entry
-                || matches!(cand.source, ToolSourceKind::Plugin | ToolSourceKind::Mcp);
+                || has_search_entry;
             if permitted_reveal && seen.insert(cand.name.to_string()) {
                 exposed_names.push(cand.name.to_string());
             }

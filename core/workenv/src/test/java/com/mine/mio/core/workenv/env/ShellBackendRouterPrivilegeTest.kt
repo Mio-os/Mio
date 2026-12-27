@@ -2,6 +2,7 @@ package com.mine.mio.core.workenv.env
 
 import com.mine.mio.core.model.AndroidPrivilegeStatus
 import com.mine.mio.core.model.AndroidPrivilegeTier
+import com.mine.mio.core.workenv.filecore.WorkEnvFileException
 import com.mine.mio.core.workenv.linuxenv.ShellResult
 import com.mine.mio.core.workenv.linuxenv.WorkEnvShellException
 import kotlinx.coroutines.runBlocking
@@ -138,6 +139,76 @@ class ShellBackendRouterPrivilegeTest {
         // auto 落到 ROOT 时同样受防变砖护栏约束
         assertThrows(WorkEnvShellException::class.java) {
             runBlocking { router.execute(request("rm -rf /", ShellTarget.AUTO)) }
+        }
+    }
+
+    @Test
+    fun `T1-I7 null gateway fails closed and offline adb is hidden from supportedTargetWires`() {
+        val native = FakeBackend("native", "Android sh")
+        val adb = FakeBackend("adb", "Shizuku ADB")
+        val root = FakeBackend("root", "Root (Magisk)")
+
+        val nullGwRouter = ShellBackendRouter(native, null, adb, root, privilegeGateway = null)
+        assertEquals(listOf("auto", "native"), nullGwRouter.supportedTargetWires())
+        assertThrows(WorkEnvShellException::class.java) {
+            runBlocking { nullGwRouter.execute(request("id", ShellTarget.ADB)) }
+        }
+
+        val offlineGw = FakeGateway(
+            configured = AndroidPrivilegeTier.ADB,
+            defaultTrack = AndroidPrivilegeTier.ADB,
+            adbReady = false,
+            rootReady = false,
+        )
+        val offlineRouter = ShellBackendRouter(native, null, adb, root, privilegeGateway = offlineGw)
+        assertEquals(listOf("auto", "native"), offlineRouter.supportedTargetWires())
+    }
+
+    @Test
+    fun `T1-C6 PrivilegedFileOps moveAcrossRoots rejects self-containment and never overwrites existing target`() {
+        val tmp = java.nio.file.Files.createTempDirectory("mio-t1c6").toFile()
+        try {
+            val shared = File(tmp, "shared").apply { mkdirs() }
+            val parentDir = File(shared, "Projects").apply { mkdirs() }
+            val childWs = File(parentDir, "MyApp").apply { mkdirs() }
+            val existingFile = File(childWs, "keep.txt").apply { writeText("keep") }
+            val srcFile = File(shared, "src.txt").apply { writeText("new") }
+
+            // Cannot move parent into its own descendant root
+            assertThrows(WorkEnvFileException::class.java) {
+                PrivilegedFileOps.moveAcrossRoots(shared, "Projects", childWs, "nested_projects", null)
+            }
+            // Cannot overwrite existing target
+            assertThrows(WorkEnvFileException::class.java) {
+                PrivilegedFileOps.moveAcrossRoots(shared, "src.txt", childWs, "keep.txt", null)
+            }
+            assertEquals("keep", existingFile.readText())
+            assertTrue(srcFile.isFile)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `T1-I8 AndroidWorkEnvBehavior STANDARD tier does not grant allowHostDirect via HOST_DIRECT meta`() {
+        val tmp = java.nio.file.Files.createTempDirectory("mio-t1i8").toFile()
+        try {
+            val behavior = PlatformWorkEnvProfile.android("arm64-v8a").behavior
+            val res = behavior.resolveHostRoots(
+                HostRootsContext(
+                    defaultKind = com.mine.mio.core.model.WorkEnvKind.HOST_SANDBOX,
+                    hostAccessGranted = false,
+                    readableSharedRoot = null,
+                    rawSharedRoot = File(tmp, "shared"),
+                    privateDefaultDir = File(tmp, "priv").apply { mkdirs() },
+                    deniedReason = "未授权",
+                    privilegeGateway = FakeGateway(configured = AndroidPrivilegeTier.STANDARD),
+                    requestedMetaKind = com.mine.mio.core.model.WorkEnvKind.HOST_DIRECT,
+                ),
+            )
+            assertEquals(false, res.allowDirect)
+        } finally {
+            tmp.deleteRecursively()
         }
     }
 }

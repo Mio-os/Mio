@@ -400,16 +400,23 @@ impl AgentHook for PluginHookDispatcher {
                         .or_else(|| val.get("payload"))
                         .cloned();
                     if let Some(next_val) = next_args {
+                        // ToolBefore 仅接受 JSON Object 作为参数覆写，防止非 Object 改写蒙蔽后续 WorkspaceHookRunner
                         if let HookEvent::ToolBefore { arguments, .. } = &mut current_event {
-                            *arguments = next_val.clone();
+                            if next_val.is_object() {
+                                *arguments = next_val.clone();
+                                modified_payload = Some(next_val);
+                            }
+                        } else {
+                            modified_payload = Some(next_val);
                         }
-                        modified_payload = Some(next_val);
                     }
                 }
-                if let Some(arr) = val.get("promptAdditions").and_then(Value::as_array) {
-                    for item in arr {
-                        if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
-                            prompt_additions.push(s.to_string());
+                if matches!(current_event, HookEvent::TurnBefore { .. }) {
+                    if let Some(arr) = val.get("promptAdditions").and_then(Value::as_array) {
+                        for item in arr {
+                            if let Some(s) = item.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+                                prompt_additions.push(s.to_string());
+                            }
                         }
                     }
                 }

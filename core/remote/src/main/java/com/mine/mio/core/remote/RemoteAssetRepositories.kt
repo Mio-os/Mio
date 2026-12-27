@@ -28,6 +28,7 @@ import com.mine.mio.core.model.AutomationRun
 import com.mine.mio.core.model.AutomationTarget
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.ProjectSkillFileContent
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScript
@@ -70,6 +71,7 @@ import com.mine.mio.core.server.api.WorkEnvImportDto
 import com.mine.mio.core.server.api.WorkEnvWriteTextDto
 import java.io.File
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
@@ -133,12 +135,21 @@ internal class RemoteWorkspaceRepository(
 ) : WorkspaceRepository {
     private val workspacesFlow =
         remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, diskSlot = diskSlot) { client.get<List<Workspace>>("/workspaces") }
+    private val projectSkillScopes = setOf(InvalidateScopes.WORKSPACE, InvalidateScopes.SKILLS)
+    private val localSkillMutationRev = AtomicLong(0L)
     private val projectSkillRev = MutableStateFlow(0L)
+    private fun syncProjectSkillRev() {
+        val target = localSkillMutationRev.get() + stream.scopeInvalidationEpoch(projectSkillScopes)
+        projectSkillRev.update { cur -> maxOf(cur, target) }
+    }
+    private fun bumpProjectSkillRev() {
+        localSkillMutationRev.incrementAndGet()
+        syncProjectSkillRev()
+    }
     override val workspaces: Flow<List<Workspace>> = workspacesFlow
     override val projectSkillsRevision: Flow<Long> = callbackFlow {
-        val handle = stream.registerInvalidationListener(setOf(InvalidateScopes.WORKSPACE, InvalidateScopes.SKILLS)) {
-            projectSkillRev.update { it + 1L }
-        }
+        val handle = stream.registerInvalidationListener(projectSkillScopes) { syncProjectSkillRev() }
+        syncProjectSkillRev()
         try {
             projectSkillRev.collect { send(it) }
         } finally {
@@ -172,28 +183,41 @@ internal class RemoteWorkspaceRepository(
     override suspend fun revokeHooks(workspaceId: String): Boolean =
         runSuspendCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }
             .getOrDefault(false)
-            .also { if (it) workspacesFlow.refreshNow() }
-    override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> =
-        client.getOrNull<List<ProjectSkillStatus>>("/workspaces/${enc(workspaceId)}/skills").orEmpty()
+            .also {
+                if (it) {
+                    bumpProjectSkillRev()
+                    workspacesFlow.refreshNow()
+                }
+            }
+    override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = try {
+        client.get("/workspaces/${enc(workspaceId)}/skills")
+    } catch (e: RemoteApiException) {
+        if (e.statusCode == 404 || e.statusCode == 501) emptyList() else throw e
+    }
+    override suspend fun readProjectSkillFile(
+        workspaceId: String,
+        path: String,
+        file: String,
+    ): ProjectSkillFileContent = client.get(
+        "/workspaces/${enc(workspaceId)}/skills/file?path=${enc(path)}&file=${enc(file)}",
+    )
     override suspend fun trustProjectSkill(workspaceId: String, path: String, sha256: String?): ProjectSkillStatus? =
         client.post<TrustProjectSkillRequestDto, TrustProjectSkillResponseDto>(
             "/workspaces/${enc(workspaceId)}/skills/trust",
             TrustProjectSkillRequestDto(path, sha256),
         ).also {
             if (it.ok) {
-                projectSkillRev.update { rev -> rev + 1L }
+                bumpProjectSkillRev()
                 workspacesFlow.refreshNow()
             }
         }.let { if (it.ok) it.status else null }
     override suspend fun revokeProjectSkill(workspaceId: String, path: String): Boolean =
-        runSuspendCatching {
-            client.post<RevokeProjectSkillRequestDto, BoolResponseDto>(
-                "/workspaces/${enc(workspaceId)}/skills/revoke",
-                RevokeProjectSkillRequestDto(path),
-            ).ok
-        }.getOrDefault(false).also {
+        client.post<RevokeProjectSkillRequestDto, BoolResponseDto>(
+            "/workspaces/${enc(workspaceId)}/skills/revoke",
+            RevokeProjectSkillRequestDto(path),
+        ).ok.also {
             if (it) {
-                projectSkillRev.update { rev -> rev + 1L }
+                bumpProjectSkillRev()
                 workspacesFlow.refreshNow()
             }
         }

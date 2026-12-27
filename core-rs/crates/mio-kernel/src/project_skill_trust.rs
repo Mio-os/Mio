@@ -50,9 +50,21 @@ pub(crate) fn ensure_no_symlink_components(root: &Path, rel: &str) -> Result<Pat
 
 fn has_project_skill_prefix(norm: &str) -> bool {
     PROJECT_SKILL_SUBDIRS.iter().any(|prefix| {
-        norm.strip_prefix(prefix)
-            .and_then(|rest| rest.strip_prefix('/'))
-            .is_some_and(|rest| !rest.is_empty())
+        let Some(rest) = norm.strip_prefix(prefix).and_then(|r| r.strip_prefix('/')) else {
+            return false;
+        };
+        let mut parts = rest.split('/');
+        let Some(skill_name) = parts.next() else {
+            return false;
+        };
+        if skill_name.is_empty() || skill_name.starts_with('.') {
+            return false;
+        }
+        match (parts.next(), parts.next()) {
+            (None, None) => true,
+            (Some(file), None) => file.eq_ignore_ascii_case("SKILL.md"),
+            _ => false,
+        }
     })
 }
 
@@ -125,23 +137,42 @@ fn skill_file_key(workspace_id: &str, file_rel: &str) -> String {
     format!("skill:{}:{}", workspace_id.trim(), file_rel.trim())
 }
 
-/// 统一解析项目技能与工作区信任键：`workspace_id` -> 规范路径匹配的 `WorkspaceStore` ID -> `workenv_id` -> `workspace_root` 路径串。
+/// 统一解析项目技能与工作区信任键：仅当 `workspace_id` 对应目录与实际 `workspace_root` 规范路径一致时才复用 `workspace_id`，
+/// 防止 `workspaceCwd` 偏离时跨目录劫持工作区钩子或项目技能信任账本。
 pub(crate) fn resolve_workspace_trust_key(
     workspaces: Option<&mio_tools::WorkspaceStore>,
     workspace_id: Option<&str>,
     workenv_id: Option<&str>,
     workspace_root: &Path,
 ) -> String {
+    let canon_root = fs::canonicalize(workspace_root).ok();
     if let Some(wid) = workspace_id.map(str::trim).filter(|s| !s.is_empty()) {
-        return wid.to_string();
+        match (workspaces, canon_root.as_ref()) {
+            (Some(store), Some(cr)) => {
+                let bound_path = store
+                    .get(wid)
+                    .map(|ws| PathBuf::from(ws.path.trim()))
+                    .or_else(|| {
+                        (wid == mio_tools::DEFAULT_WORKSPACE_ID)
+                            .then(|| store.default_dir().to_path_buf())
+                    });
+                if let Some(bp) = bound_path {
+                    if let Ok(canon_ws) = fs::canonicalize(&bp) {
+                        if mio_model::path_eq_os(cr, &canon_ws) {
+                            return wid.to_string();
+                        }
+                    }
+                }
+            }
+            (None, _) => return wid.to_string(),
+            (Some(_), None) => {}
+        }
     }
-    if let (Some(store), Ok(canon_root)) = (workspaces, fs::canonicalize(workspace_root)) {
+    if let (Some(store), Some(cr)) = (workspaces, canon_root.as_ref()) {
         for ws in store.list() {
             let p = Path::new(ws.path.trim());
             if let Ok(canon_ws) = fs::canonicalize(p) {
-                if mio_model::path_starts_with_os(&canon_root, &canon_ws)
-                    && mio_model::path_starts_with_os(&canon_ws, &canon_root)
-                {
+                if mio_model::path_eq_os(cr, &canon_ws) {
                     return ws.id;
                 }
             }
@@ -150,16 +181,17 @@ pub(crate) fn resolve_workspace_trust_key(
     if let Some(eid) = workenv_id.map(str::trim).filter(|s| !s.is_empty()) {
         return eid.to_string();
     }
-    if let (Some(store), Ok(canon_root)) = (workspaces, fs::canonicalize(workspace_root)) {
+    if let (Some(store), Some(cr)) = (workspaces, canon_root.as_ref()) {
         if let Ok(canon_default) = fs::canonicalize(store.default_dir()) {
-            if mio_model::path_starts_with_os(&canon_root, &canon_default)
-                && mio_model::path_starts_with_os(&canon_default, &canon_root)
-            {
+            if mio_model::path_eq_os(cr, &canon_default) {
                 return mio_tools::DEFAULT_WORKSPACE_ID.to_string();
             }
         }
     }
-    workspace_root.to_string_lossy().to_string()
+    canon_root
+        .unwrap_or_else(|| workspace_root.to_path_buf())
+        .to_string_lossy()
+        .to_string()
 }
 
 impl WorkspaceHooksManager {
@@ -302,15 +334,19 @@ impl WorkspaceHooksManager {
                 "仅允许信任 `.agents/skills/`、`skills/` 或 `.mio/skills/` 下的具体技能目录。".to_string(),
             );
         }
+        let (bundle_sha, aux_files, _) = compute_skill_dir_bundle_sha256(&canon_dir)?;
         let bytes = read_bounded_skill_bytes(&skill_md_path)?;
         let skill_md_sha = sha256_hex(&bytes);
-        let (bundle_sha, _, _) = compute_skill_dir_bundle_sha256(&canon_dir)?;
-        if let Some(exp) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) {
-            if !exp.eq_ignore_ascii_case(&bundle_sha) && !exp.eq_ignore_ascii_case(&skill_md_sha) {
-                return Err(
-                    "项目技能文件内容已变更，SHA-256 指纹不匹配，请重新审查后再信任。".to_string(),
-                );
-            }
+        let Some(exp) = expected_sha256.map(str::trim).filter(|s| !s.is_empty()) else {
+            return Err("缺少必填的 SHA-256 指纹参数，拒绝无校验信任项目技能。".to_string());
+        };
+        // 有附属文件时强制精确匹配整包 bundle_sha；仅在无附属文件时兼容单文件 skill_md_sha
+        let hash_ok = exp.eq_ignore_ascii_case(&bundle_sha)
+            || (aux_files.is_empty() && exp.eq_ignore_ascii_case(&skill_md_sha));
+        if !hash_ok {
+            return Err(
+                "项目技能文件内容已变更，SHA-256 指纹不匹配，请重新审查后再信任。".to_string(),
+            );
         }
         let loc = format!("{dir_rel}/SKILL.md");
         let mut guard = self
@@ -463,6 +499,22 @@ impl WorkspaceHooksManager {
                     continue;
                 }
                 let Ok(raw_bytes) = read_bounded_skill_bytes(&skill_md) else {
+                    seen_names.insert(name.clone());
+                    out.push(ProjectSkillStatusDto {
+                        name,
+                        rel_path,
+                        dir_rel_path,
+                        description: "SKILL.md 不可读或超过 2 MiB 安全上限".to_string(),
+                        trusted: false,
+                        tampered: true,
+                        sha256: String::new(),
+                        trusted_sha256: trusted_bundle.or(trusted_file),
+                        allowed_tools: Vec::new(),
+                        auxiliary_files: Vec::new(),
+                        size_bytes: md_meta.len(),
+                        content_preview: String::new(),
+                        content_truncated: false,
+                    });
                     continue;
                 };
                 let raw_text = String::from_utf8_lossy(&raw_bytes);
@@ -517,6 +569,71 @@ impl WorkspaceHooksManager {
         }
         out.sort_by(|a, b| a.name.cmp(&b.name));
         out
+    }
+    /// 受控只读读取项目技能目录内的完整 `SKILL.md` 或任意附属文件（用于 UI 审阅防盲批，严格校验目录围栏、无软链与 2 MiB 上限）。
+    pub fn read_project_skill_file(
+        &self,
+        workspace_root: &Path,
+        dir_rel_path: &str,
+        file_rel_path: &str,
+    ) -> Result<(String, String, usize, String), String> {
+        let norm_dir = strip_skill_md_suffix(&normalize_skill_rel_input(dir_rel_path)?).to_string();
+        if !has_project_skill_prefix(&norm_dir) {
+            return Err("非法项目技能目录路径。".to_string());
+        }
+        let target_dir = ensure_no_symlink_components(workspace_root, &norm_dir)?;
+        let canon_root =
+            fs::canonicalize(workspace_root).map_err(|e| format!("无法解析工作区根目录：{e}"))?;
+        let canon_dir =
+            fs::canonicalize(&target_dir).map_err(|e| format!("未找到项目技能目录：{e}"))?;
+        if !mio_model::path_starts_with_os(&canon_dir, &canon_root) || !canon_dir.is_dir() {
+            return Err("安全拦截：技能目录位于工作区之外或非目录。".to_string());
+        }
+        let rel_file = file_rel_path.trim().trim_start_matches(['/', '\\']);
+        let rel_file = if rel_file.is_empty() { "SKILL.md" } else { rel_file };
+        if mio_tools::has_internal_skill_temp_segment(rel_file) {
+            return Err("安全拦截：禁止读取技能内部临时文件。".to_string());
+        }
+        let target_file = ensure_no_symlink_components(&canon_dir, rel_file)?;
+        let canon_file =
+            fs::canonicalize(&target_file).map_err(|e| format!("未找到目标文件：{e}"))?;
+        if !mio_model::path_starts_with_os(&canon_file, &canon_dir) || !canon_file.is_file() {
+            return Err("安全拦截：目标文件越出技能目录围栏或非文件。".to_string());
+        }
+        let bytes = read_bounded_skill_bytes(&canon_file)?;
+        let sha = sha256_hex(&bytes);
+        let content = String::from_utf8(bytes)
+            .map_err(|_| "目标文件不是有效的 UTF-8 文本，无法在界面内联预览。".to_string())?;
+        let rel_clean = relative_slash(&canon_dir, &canon_file, rel_file);
+        let len = content.len();
+        Ok((rel_clean, content, len, sha))
+    }
+
+    /// 供 `UnifiedSkillTool::try_load_project_skill` 在阻塞线程单次完成整包信任校验与目标文件读取。
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn verify_and_read_project_skill(
+        &self,
+        ws_key: &str,
+        dir_loc: &str,
+        loc: &str,
+        canon_base: &Path,
+        canon_path: &Path,
+        rel_file_is_md: bool,
+        max_bytes: usize,
+        max_aux: usize,
+    ) -> Result<(bool, String, Vec<String>, String, String), String> {
+        let (bundle_trusted, bundle_sha, _) =
+            self.is_project_skill_bundle_trusted(ws_key, dir_loc, canon_base)?;
+        let aux = mio_tools::list_skill_auxiliary_files(canon_base, max_aux);
+        let bytes = read_bounded_skill_bytes(canon_path)?;
+        if bytes.len() > max_bytes {
+            return Err("项目技能文件体积超过上限".to_string());
+        }
+        let file_sha = sha256_hex(&bytes);
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let legacy_ok =
+            rel_file_is_md && aux.is_empty() && self.is_project_skill_trusted(ws_key, loc, &bytes).0;
+        Ok((bundle_trusted || legacy_ok, bundle_sha, aux, text, file_sha))
     }
 }
 
@@ -614,8 +731,9 @@ mod tests {
         fs::write(skill_dir.join("references/api.md"), b"v1").unwrap();
 
         let mgr = WorkspaceHooksManager::open(&dir);
+        let initial = mgr.inspect_project_skills("ws1", &ws);
         let (loc, bundle_sha) = mgr
-            .trust_project_skill_file("ws1", &ws, ".agents/skills/demo/SKILL.md", None)
+            .trust_project_skill_file("ws1", &ws, ".agents/skills/demo/SKILL.md", Some(&initial[0].sha256))
             .unwrap();
         assert_eq!(loc, ".agents/skills/demo/SKILL.md");
         assert!(mgr.is_project_skill_trusted("ws1", &loc, md_bytes).0);

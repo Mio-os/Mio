@@ -16,7 +16,7 @@ val mobileModule = module {
     single { MobileBridge(androidContext()) }
     single { MobileCapture() }
     single { MobileAdb(androidContext()) }
-    single { VirtualDisplayController(androidContext()) }
+    single { VirtualDisplayController(androidContext(), getOrNull()) }
     single<AdbShellExecutor> { get<MobileAdb>() }
     single<MobileStatusRepository> { MobileStatusRepositoryImpl(get(), get(), get()) }
 }

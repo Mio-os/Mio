@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ProjectSkillStatus } from "@/api/runtimeTypes";
+import type { ProjectSkillFileContent, ProjectSkillStatus } from "@/api/runtimeTypes";
 import {
   AppIcons,
   Badge,
@@ -47,6 +47,9 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
   const [reviewOpen, setReviewOpen] = useState(false);
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  const [loadedFiles, setLoadedFiles] = useState<Record<string, ProjectSkillFileContent>>({});
+  const [loadingFileKey, setLoadingFileKey] = useState<string | null>(null);
+  const [fileErrorByKey, setFileErrorByKey] = useState<Record<string, string>>({});
 
   const commitSkills = useCallback((next: ProjectSkillStatus[]) => {
     skillsRef.current = next;
@@ -58,8 +61,12 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
     setReviewOpen(false);
     setDismissedKey(null);
     setBusyPath(null);
+    setLoadedFiles({});
+    setLoadingFileKey(null);
+    setFileErrorByKey({});
     scope.invalidateChannel("project-skills");
     scope.invalidateChannel("trust");
+    scope.invalidateChannel("skill-file");
   }, [client, workspaceId, scope, commitSkills]);
 
   const loadSkills = useCallback(async () => {
@@ -136,6 +143,34 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
   if (untrusted.length === 0) return null;
   if (dismissedKey === fingerprintKey && !reviewOpen) return null;
 
+  async function handleInspectFile(skill: ProjectSkillStatus, file: string) {
+    if (!workspaceId) return;
+    const key = `${skill.dirRelPath}:${file}`;
+    const run = scope.beginChannel("skill-file");
+    if (!run) return;
+    setLoadingFileKey(key);
+    setFileErrorByKey((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      const res = await run.client.readWorkspaceProjectSkillFile(
+        workspaceId,
+        skill.dirRelPath,
+        file,
+      );
+      if (!run.isCurrent()) return;
+      setLoadedFiles((prev) => ({ ...prev, [key]: res }));
+    } catch (e) {
+      if (!run.isCurrent()) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      setFileErrorByKey((prev) => ({ ...prev, [key]: msg }));
+    } finally {
+      if (run.isCurrent()) setLoadingFileKey(null);
+    }
+  }
+
   async function handleTrust(skill: ProjectSkillStatus) {
     if (!workspaceId || busyPath !== null || !skill.sha256) return;
     const run = scope.beginChannel("trust");
@@ -149,14 +184,15 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
       );
       if (!run.isCurrent()) return;
       if (!res.ok) {
-        throw new Error(`信任项目技能「${skill.name}」失败`);
+        showToast(`信任项目技能「${skill.name}」失败`, "error");
+        return;
       }
-      const updated: ProjectSkillStatus = res.status ?? {
-        ...skill,
-        trusted: true,
-        tampered: false,
-        trustedSha256: res.sha256 || skill.sha256,
-      };
+      if (!res.status?.trusted) {
+        showToast(`信任项目技能「${skill.name}」失败，该技能仍处于拦截状态`, "error");
+        void loadSkills();
+        return;
+      }
+      const updated: ProjectSkillStatus = res.status;
       scope.invalidateChannel("project-skills");
       commitSkills(
         skillsRef.current.map((item) => (item.relPath === skill.relPath ? updated : item)),
@@ -176,6 +212,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
     } catch (e) {
       if (!run.isCurrent()) return;
       showToast(e instanceof Error ? e.message : String(e), "error");
+      void loadSkills();
     } finally {
       if (run.isCurrent()) setBusyPath(null);
     }
@@ -338,30 +375,84 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
                 )}
 
                 {skill.auxiliaryFiles.length > 0 && (
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-1.5">
                     <span className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
-                      纳入哈希校验的附属文件（{skill.auxiliaryFiles.length}）
+                      纳入哈希校验的附属文件（{skill.auxiliaryFiles.length}，点击查看源码）
                     </span>
                     <div className="flex flex-wrap gap-1.5">
-                      {skill.auxiliaryFiles.map((file) => (
-                        <Badge key={file} tone="outline" mono>
-                          {file}
-                        </Badge>
-                      ))}
+                      {skill.auxiliaryFiles.map((file) => {
+                        const fileKey = `${skill.dirRelPath}:${file}`;
+                        const isLoading = loadingFileKey === fileKey;
+                        return (
+                          <Button
+                            key={file}
+                            size="sm"
+                            variant="secondary"
+                            disabled={isLoading}
+                            onClick={() => void handleInspectFile(skill, file)}
+                          >
+                            <span className="font-mono">{isLoading ? `${file}…` : file}</span>
+                          </Button>
+                        );
+                      })}
                     </div>
+                    {skill.auxiliaryFiles.map((file) => {
+                      const fileKey = `${skill.dirRelPath}:${file}`;
+                      const loaded = loadedFiles[fileKey];
+                      const err = fileErrorByKey[fileKey];
+                      if (!loaded && !err) return null;
+                      return (
+                        <div
+                          key={`${fileKey}:view`}
+                          className="flex flex-col gap-1 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
+                            <span className="truncate">{file}</span>
+                            {loaded && <span>SHA-256: {loaded.sha256.slice(0, 12)}</span>}
+                          </div>
+                          {err ? (
+                            <div className="text-mio-2xs text-[var(--mio-danger)]">{err}</div>
+                          ) : (
+                            <pre className="mio-scroll-hidden max-h-[24dvh] overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
+                              {loaded.content || "（空文件）"}
+                            </pre>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
                 <div className="flex flex-col gap-1">
-                  <span className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
-                    SKILL.md 预览（只读）
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-mio-xs font-medium text-[var(--mio-text-muted)]">
+                      SKILL.md 预览（只读）
+                    </span>
+                    {skill.contentTruncated && !loadedFiles[`${skill.dirRelPath}:SKILL.md`] && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={loadingFileKey === `${skill.dirRelPath}:SKILL.md`}
+                        onClick={() => void handleInspectFile(skill, "SKILL.md")}
+                      >
+                        {loadingFileKey === `${skill.dirRelPath}:SKILL.md`
+                          ? "加载中…"
+                          : "查看完整 SKILL.md"}
+                      </Button>
+                    )}
+                  </div>
+                  {fileErrorByKey[`${skill.dirRelPath}:SKILL.md`] && (
+                    <span className="text-mio-2xs text-[var(--mio-danger)]">
+                      {fileErrorByKey[`${skill.dirRelPath}:SKILL.md`]}
+                    </span>
+                  )}
                   <pre className="mio-scroll-hidden max-h-[32dvh] overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
-                    {skill.contentPreview || "（空文件）"}
+                    {loadedFiles[`${skill.dirRelPath}:SKILL.md`]?.content ??
+                      (skill.contentPreview || "（空文件）")}
                   </pre>
-                  {skill.contentTruncated && (
+                  {skill.contentTruncated && !loadedFiles[`${skill.dirRelPath}:SKILL.md`] && (
                     <span className="text-mio-2xs text-[var(--mio-flow-wait)]">
-                      内容已截断，仅展示前段预览，请结合本地文件确认完整内容。
+                      内容已截断，仅展示前段预览，请点击上方按钮查看完整内容或结合本地文件确认。
                     </span>
                   )}
                 </div>

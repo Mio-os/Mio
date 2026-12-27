@@ -12,7 +12,8 @@ pub use crate::unified_skills_catalog::{
     build_prompt_available_skills_catalog, build_unified_skill_catalog,
 };
 use crate::unified_skills_catalog::{
-    read_bounded_skill_text, sanitize_mcp_skill_rel_file, MAX_SKILL_FULL_BYTES,
+    format_builtin_group_playbook, is_reserved_non_mcp_skill_uri, read_bounded_skill_text,
+    sanitize_mcp_skill_rel_file, MAX_SKILL_FULL_BYTES,
 };
 use crate::workspace_hooks::{sha256_hex, WorkspaceHooksManager};
 use async_trait::async_trait;
@@ -21,9 +22,9 @@ use mio_llm::ToolDefinition;
 use mio_model::{ToolAccess, ToolExecutionMode};
 use mio_plugin::PluginStore;
 use mio_tools::{
-    builtin_group_summary, has_internal_skill_temp_segment, list_skill_auxiliary_files,
-    parse_allowed_tools, resolve_safe_path, skill_file_sha256, SkillStore, Tool, ToolAccessPolicy,
-    ToolCallContext, ToolRegistry, ToolResult, ToolRevealRegistry, ToolSourceKind, WorkspaceStore,
+    has_internal_skill_temp_segment, list_skill_auxiliary_files, parse_allowed_tools,
+    resolve_safe_path, skill_file_sha256, SkillStore, Tool, ToolAccessPolicy, ToolCallContext,
+    ToolRegistry, ToolResult, ToolRevealRegistry, ToolSourceKind, WorkspaceStore,
     PROJECT_SKILL_SUBDIRS,
 };
 use serde_json::{json, Map, Value};
@@ -412,6 +413,16 @@ impl UnifiedSkillTool {
         let ws_key = resolve_ws_key(&self.workspaces, ctx);
         let is_explicit_project =
             raw_name.starts_with("project:") || raw_name.starts_with("skill://project/");
+        let norm_rel = rel.trim_start_matches('/');
+        let stripped_rel = PROJECT_SKILL_SUBDIRS
+            .iter()
+            .find_map(|sub| norm_rel.strip_prefix(&format!("{sub}/")))
+            .unwrap_or(norm_rel);
+        if stripped_rel.is_empty() || stripped_rel.contains('/') || stripped_rel.starts_with('.') {
+            return is_explicit_project.then(|| {
+                ToolResult::err("安全拦截（零信任门）：非法项目技能名称或隐藏目录路径。")
+            });
+        }
         for subdir in PROJECT_SKILL_SUBDIRS {
             if let Err(err) = ensure_no_symlink_components(&ctx.workspace_root, subdir) {
                 if is_explicit_project {
@@ -419,7 +430,7 @@ impl UnifiedSkillTool {
                 }
                 continue;
             }
-            let joined = format!("{subdir}/{rel}");
+            let joined = format!("{subdir}/{stripped_rel}");
             let base = match ensure_no_symlink_components(&ctx.workspace_root, &joined) {
                 Ok(p) => p,
                 Err(err) => {
@@ -449,7 +460,6 @@ impl UnifiedSkillTool {
             if !mio_model::path_starts_with_os(&canon_path, &canon_base) {
                 continue;
             }
-            let text = read_bounded_skill_text(&canon_path, MAX_SKILL_FULL_BYTES, false)?;
             let dir_loc = canon_base
                 .strip_prefix(&canon_root)
                 .ok()
@@ -460,32 +470,51 @@ impl UnifiedSkillTool {
                 .ok()
                 .map(|p| p.to_string_lossy().replace('\\', "/"))
                 .unwrap_or_else(|| format!("{dir_loc}/{rel_file}"));
-            let (bundle_trusted, bundle_sha) = match self
-                .workspace_hooks
-                .is_project_skill_bundle_trusted(&ws_key, &dir_loc, &canon_base)
-            {
-                Ok((ok, sha, _)) => (ok, sha),
-                Err(err) => {
+            // 先在 spawn_blocking 内完成整包零信任指纹校验，再读取目标文件，消除 TOCTOU 与 Tokio 线程同步扫盘
+            let (hooks_bg, ws_key_bg, dir_loc_bg, loc_bg, canon_base_bg, canon_path_bg) = (
+                self.workspace_hooks.clone(),
+                ws_key.clone(),
+                dir_loc.clone(),
+                loc.clone(),
+                canon_base.clone(),
+                canon_path.clone(),
+            );
+            let rel_file_is_md = rel_file.eq_ignore_ascii_case("SKILL.md");
+            let verified = tokio::task::spawn_blocking(move || {
+                hooks_bg.verify_and_read_project_skill(
+                    &ws_key_bg,
+                    &dir_loc_bg,
+                    &loc_bg,
+                    &canon_base_bg,
+                    &canon_path_bg,
+                    rel_file_is_md,
+                    MAX_SKILL_FULL_BYTES,
+                    MAX_AUX_LIST_ENTRIES,
+                )
+            })
+            .await;
+            let (is_trusted, bundle_sha, aux, text, file_sha) = match verified {
+                Ok(Ok(v)) => v,
+                Ok(Err(err)) => {
+                    if !is_explicit_project {
+                        continue;
+                    }
                     return Some(ToolResult::err(format!(
                         "安全拦截（零信任门）：项目级技能 '{dir_loc}' 校验失败：{err}"
                     )));
                 }
+                Err(e) => return Some(ToolResult::err(format!("项目技能校验线程异常：{e}"))),
             };
-            let aux = list_skill_auxiliary_files(&canon_base, MAX_AUX_LIST_ENTRIES);
-            let legacy_ok = rel_file.eq_ignore_ascii_case("SKILL.md")
-                && aux.is_empty()
-                && self
-                    .workspace_hooks
-                    .is_project_skill_trusted(&ws_key, &loc, text.as_bytes())
-                    .0;
-            if !bundle_trusted && !legacy_ok {
+            if !is_trusted {
+                // 裸名调用时不让未信任仓库同名目录 DoS 内置/本地技能；显式 project: 则强拦截
+                if !is_explicit_project {
+                    continue;
+                }
                 return Some(ToolResult::err(format!(
                     "安全拦截（零信任门）：项目级技能 '{dir_loc}'（包 SHA-256: {}）尚未获得工作区信任或目录内容已变更，已拒绝加载与揭示工具。",
                     &bundle_sha[..12.min(bundle_sha.len())]
                 )));
             }
-            let file_sha = skill_file_sha256(&canon_path)
-                .unwrap_or_else(|| sha256_hex(text.as_bytes()));
             let aux_note = if aux.is_empty() {
                 "\n\n附属文件：无".to_string()
             } else {
@@ -533,39 +562,7 @@ impl UnifiedSkillTool {
         if !ctx.session_id.trim().is_empty() {
             self.reveal.reveal(&ctx.session_id, &tool_names);
         }
-        let mut lines = vec![
-            format!("# 内置能力技能：skill://builtin/{group_id}"),
-            String::new(),
-            builtin_group_summary(group_id).to_string(),
-            String::new(),
-            "## 已为本会话激活的工具清单".to_string(),
-        ];
-        for dto in &matched {
-            let req = dto
-                .input_schema
-                .get("required")
-                .and_then(Value::as_array)
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(Value::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default();
-            let req_note = if req.is_empty() {
-                String::new()
-            } else {
-                format!(" [必填: {req}]")
-            };
-            lines.push(format!("- `{}`{req_note}：{}", dto.name, dto.description));
-        }
-        lines.push(String::new());
-        lines.push(format!(
-            "已揭示 {} 个工具（{}）；所有工具调用均遵守当前会话权限与 OS 沙箱围栏。",
-            tool_names.len(),
-            tool_names.join(", ")
-        ));
-        ToolResult::ok(lines.join("\n"))
+        ToolResult::ok(format_builtin_group_playbook(group_id, &matched, &tool_names))
     }
 
     async fn load_plugin_skill(&self, rest: &str, rel_file: &str, ctx: &ToolCallContext) -> ToolResult {
@@ -578,7 +575,11 @@ impl UnifiedSkillTool {
                     return ToolResult::err(format!("非法附属文件路径：{rel_file}"));
                 };
                 if let Some(text) = read_bounded_skill_text(&target, MAX_SKILL_FULL_BYTES, false) {
-                    let note = self.reveal_allowed_tools(&text, ctx, Some(&p)).await;
+                    let note = if rel_file.eq_ignore_ascii_case("SKILL.md") {
+                        self.reveal_allowed_tools(&text, ctx, Some(&p)).await
+                    } else {
+                        String::new()
+                    };
                     return ToolResult::ok(format!(
                         "已加载插件技能「skill://plugin/{p}/{s}」（{rel_file}）：\n\n{text}{note}"
                     ));
@@ -596,16 +597,8 @@ impl UnifiedSkillTool {
         allow_bare_name: bool,
     ) -> Option<ToolResult> {
         if !allow_bare_name {
-            const RESERVED_NON_MCP: &[&str] = &[
-                "skill://local/",
-                "skill://project/",
-                "skill://plugin/",
-                "skill://bundled/",
-                "skill://builtin/",
-            ];
             let allowed_scheme = raw_name.starts_with("mcp:")
-                || (raw_name.starts_with("skill://")
-                    && !RESERVED_NON_MCP.iter().any(|p| raw_name.starts_with(p)));
+                || (raw_name.starts_with("skill://") && !is_reserved_non_mcp_skill_uri(raw_name));
             if !allowed_scheme {
                 return None;
             }
@@ -622,9 +615,13 @@ impl UnifiedSkillTool {
             if allow_bare_name {
                 entry.name == raw_name
             } else {
-                entry.uri == raw_name
-                    || format!("skill://mcp/{sid}/{}", entry.name) == raw_name
-                    || format!("mcp:{sid}/{}", entry.name) == raw_name
+                let canonical = format!("skill://mcp/{sid}/{}", entry.name);
+                let short_mcp = format!("mcp:{sid}/{}", entry.name);
+                // 严禁跨 MCP 伪造其他 server_id 的 skill://mcp/<other>/... 劫持同名技能
+                let own_uri_ok = entry.uri == raw_name
+                    && (!entry.uri.starts_with("skill://mcp/")
+                        || entry.uri.starts_with(&format!("skill://mcp/{sid}/")));
+                canonical == raw_name || short_mcp == raw_name || own_uri_ok
             }
         })?;
 
@@ -664,7 +661,11 @@ impl UnifiedSkillTool {
             .await
         {
             Ok(file) => {
-                let note = self.reveal_allowed_tools(&file.text, ctx, Some(&server_id)).await;
+                let note = if safe_rel.eq_ignore_ascii_case("SKILL.md") {
+                    self.reveal_allowed_tools(&file.text, ctx, Some(&server_id)).await
+                } else {
+                    String::new()
+                };
                 let manifest_files: Vec<String> = entry
                     .files
                     .iter()

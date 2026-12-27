@@ -268,6 +268,7 @@ async fn put_session_config(
         .await
     {
         Ok(Ok(saved)) => {
+            state.kernel.tool_reveal().clear_session(&id);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::SESSIONS, Some(id));
@@ -309,6 +310,7 @@ async fn reset_session_config(
         .await
     {
         Ok(true) => {
+            state.kernel.tool_reveal().clear_session(&id);
             state
                 .event_bus
                 .invalidate(invalidate_scopes::SESSIONS, Some(id));

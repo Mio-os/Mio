@@ -106,4 +106,23 @@ class AndroidDevicePrivilegeFallbackTest {
         )
         assertNull(AndroidDevicePrivilegeFallback.parseWmSize("unknown"))
     }
+
+    @Test
+    fun nullPrivilegedShell_failsClosedEvenWhenAdbReady() = runBlocking {
+        var adbCalled = 0
+        val fakeAdb = object : AdbShellExecutor {
+            override val ready: Boolean = true
+            override val isRootUid: Boolean = false
+            override suspend fun exec(command: String, cwd: String?, timeoutMs: Long): AdbShellOutcome {
+                adbCalled++
+                return AdbShellOutcome(0, "should-not-run")
+            }
+        }
+        val fallback = AndroidDevicePrivilegeFallback(fakeAdb, privilegedShell = null)
+        assertFalse("T1-I7: null privilegedShell must fail closed", fallback.hasPrivilegedShell())
+        assertEquals("标准", fallback.channelLabel())
+        val execRes = fallback.exec("id")
+        assertEquals(-1, execRes.exitCode)
+        assertEquals(0, adbCalled)
+    }
 }

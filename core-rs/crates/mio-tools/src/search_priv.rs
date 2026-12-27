@@ -4,9 +4,10 @@ use crate::platform::{PrivilegedDirEntry, PrivilegedFileBackend};
 use crate::registry::ToolResult;
 use globset::{GlobBuilder, GlobMatcher};
 use regex::Regex;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use tokio_util::sync::CancellationToken;
 
 pub(crate) const HARD_CAP: usize = 1000;
 pub(crate) const MAX_PRIV_GREP_FILE_BYTES: usize = 2 * 1024 * 1024;
@@ -71,46 +72,74 @@ pub(crate) fn matches_type_filter(path: &Path, type_ext: Option<&[&str]>) -> boo
 }
 
 pub(crate) fn compile_glob_matcher(pattern: &str) -> Result<GlobMatcher, String> {
-    let full = if pattern.contains('/') {
-        pattern.to_string()
+    let mut norm = pattern.trim().replace('\\', "/");
+    loop {
+        if let Some(rest) = norm.strip_prefix("./") {
+            norm = rest.to_string();
+        } else if let Some(rest) = norm.strip_prefix('/') {
+            norm = rest.to_string();
+        } else {
+            break;
+        }
+    }
+    let full = if norm.contains('/') {
+        norm
     } else {
-        format!("**/{pattern}")
+        format!("**/{norm}")
     };
     GlobBuilder::new(&full)
-        .literal_separator(false)
+        .literal_separator(true)
         .build()
         .map(|g| g.compile_matcher())
         .map_err(|e| format!("无效的 glob 模式：{e}"))
 }
 
-pub(crate) fn format_rel_display(path: &Path, root: &Path) -> String {
-    let clean_path = crate::workenv_priv::strip_windows_verbatim_prefix(path.to_path_buf());
-    let clean_root = crate::workenv_priv::strip_windows_verbatim_prefix(root.to_path_buf());
-    if let Ok(rel) = clean_path.strip_prefix(&clean_root) {
-        return rel.to_string_lossy().replace('\\', "/");
-    }
-    if let Ok(canon_root) = std::fs::canonicalize(root) {
-        let canon_clean = crate::workenv_priv::strip_windows_verbatim_prefix(canon_root);
-        if let Ok(rel) = clean_path.strip_prefix(&canon_clean) {
-            return rel.to_string_lossy().replace('\\', "/");
-        }
-    }
-    clean_path.to_string_lossy().replace('\\', "/")
+/// 预计算目录根缓存，消除 `workenv_glob`/`workenv_grep` 遍历循环中的 O(N) `fs::canonicalize` 风暴。
+pub(crate) struct RelRootCache {
+    clean: PathBuf,
+    canon: Option<PathBuf>,
 }
 
-/// 统一 glob 匹配：优先匹配相对起始目录 `start_dir`（解决共享存储外部目录带 `/` 模式 0 命中问题），
-/// 同时兼容相对工作区根 `root` 的路径写法（如 `path="src", pattern="src/*.rs"`）。
-pub(crate) fn matches_glob_for_search(
+impl RelRootCache {
+    pub(crate) fn new(root: &Path) -> Self {
+        let clean = crate::workenv_priv::strip_windows_verbatim_prefix(root.to_path_buf());
+        let canon = std::fs::canonicalize(root)
+            .ok()
+            .map(crate::workenv_priv::strip_windows_verbatim_prefix)
+            .filter(|c| c != &clean);
+        Self { clean, canon }
+    }
+
+    pub(crate) fn format_rel(&self, path: &Path) -> String {
+        let clean_path = crate::workenv_priv::strip_windows_verbatim_prefix(path.to_path_buf());
+        if let Ok(rel) = clean_path.strip_prefix(&self.clean) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+        if let Some(ref canon_clean) = self.canon {
+            if let Ok(rel) = clean_path.strip_prefix(canon_clean) {
+                return rel.to_string_lossy().replace('\\', "/");
+            }
+        }
+        clean_path.to_string_lossy().replace('\\', "/")
+    }
+}
+
+pub(crate) fn format_rel_display(path: &Path, root: &Path) -> String {
+    RelRootCache::new(root).format_rel(path)
+}
+
+/// 统一 glob 匹配（零重复 canonicalize）：优先匹配相对起始目录 `start_cache`，同时兼容相对工作区根 `root_cache`。
+pub(crate) fn matches_glob_cached(
     matcher: &GlobMatcher,
     entry_path: &Path,
-    start_dir: &Path,
-    root: &Path,
+    start_cache: &RelRootCache,
+    root_cache: &RelRootCache,
 ) -> bool {
-    let rel_start = format_rel_display(entry_path, start_dir);
+    let rel_start = start_cache.format_rel(entry_path);
     if matcher.is_match(&rel_start) {
         return true;
     }
-    let rel_root = format_rel_display(entry_path, root);
+    let rel_root = root_cache.format_rel(entry_path);
     rel_root != rel_start && matcher.is_match(&rel_root)
 }
 
@@ -305,8 +334,13 @@ pub(crate) async fn priv_glob(
     include_hidden: bool,
     offset: usize,
     head_limit: usize,
+    cancel: &CancellationToken,
 ) -> ToolResult {
+    let start_cache = RelRootCache::new(start_dir);
+    let root_cache = RelRootCache::new(root);
     let mut queue = VecDeque::new();
+    let mut visited_dirs: HashSet<String> = HashSet::new();
+    visited_dirs.insert(start_dir.to_string_lossy().replace('\\', "/"));
     queue.push_back(start_dir.to_path_buf());
     let mut hits = Vec::new();
     let mut dirs_visited = 0usize;
@@ -314,6 +348,9 @@ pub(crate) async fn priv_glob(
     let mut first_err: Option<String> = None;
 
     while let Some(dir) = queue.pop_front() {
+        if cancel.is_cancelled() {
+            return ToolResult::err("搜索已取消。");
+        }
         if dirs_visited >= MAX_PRIV_WALK_DIRS || hits.len() >= HARD_CAP {
             break;
         }
@@ -336,9 +373,15 @@ pub(crate) async fn priv_glob(
             }
             let child = dir.join(&item.name);
             if item.is_dir {
-                queue.push_back(child);
-            } else if matches_glob_for_search(matcher, &child, start_dir, root) {
-                let rel_path = format_rel_display(&child, root);
+                let key = std::fs::canonicalize(&child)
+                    .unwrap_or_else(|_| child.clone())
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                if visited_dirs.insert(key) {
+                    queue.push_back(child);
+                }
+            } else if matches_glob_cached(matcher, &child, &start_cache, &root_cache) {
+                let rel_path = root_cache.format_rel(&child);
                 hits.push((rel_path, SystemTime::UNIX_EPOCH));
             }
         }
@@ -367,7 +410,10 @@ pub(crate) async fn priv_grep(
     rx: &Regex,
     glob_matcher: Option<&GlobMatcher>,
     cfg: &GrepConfig,
+    cancel: &CancellationToken,
 ) -> ToolResult {
+    let start_cache = RelRootCache::new(start);
+    let root_cache = RelRootCache::new(root);
     let mut out = GrepOutcome {
         results: Vec::new(),
         io_errors: 0,
@@ -381,9 +427,14 @@ pub(crate) async fn priv_grep(
     match backend.list_dir(&start_str, 500).await {
         Ok(root_entries) => {
             let mut queue: VecDeque<(PathBuf, Option<Vec<PrivilegedDirEntry>>)> = VecDeque::new();
+            let mut visited_dirs: HashSet<String> = HashSet::new();
+            visited_dirs.insert(start.to_string_lossy().replace('\\', "/"));
             queue.push_back((start.to_path_buf(), Some(root_entries)));
             let mut dirs_visited = 0usize;
             while let Some((dir, preloaded)) = queue.pop_front() {
+                if cancel.is_cancelled() {
+                    return ToolResult::err("搜索已取消。");
+                }
                 if dirs_visited >= MAX_PRIV_WALK_DIRS
                     || out.files_scanned >= MAX_PRIV_WALK_FILES
                     || out.results.len() >= collect_cap
@@ -405,6 +456,9 @@ pub(crate) async fn priv_grep(
                     },
                 };
                 for item in entries {
+                    if cancel.is_cancelled() {
+                        return ToolResult::err("搜索已取消。");
+                    }
                     if out.files_scanned >= MAX_PRIV_WALK_FILES || out.results.len() >= collect_cap
                     {
                         break;
@@ -416,15 +470,21 @@ pub(crate) async fn priv_grep(
                     }
                     let child = dir.join(&item.name);
                     if item.is_dir {
-                        queue.push_back((child, None));
+                        let key = std::fs::canonicalize(&child)
+                            .unwrap_or_else(|_| child.clone())
+                            .to_string_lossy()
+                            .replace('\\', "/");
+                        if visited_dirs.insert(key) {
+                            queue.push_back((child, None));
+                        }
                         continue;
                     }
                     if !matches_type_filter(&child, cfg.type_exts) {
                         continue;
                     }
-                    let rel_path = format_rel_display(&child, root);
+                    let rel_path = root_cache.format_rel(&child);
                     if let Some(m) = glob_matcher {
-                        if !matches_glob_for_search(m, &child, start, root) {
+                        if !matches_glob_cached(m, &child, &start_cache, &root_cache) {
                             continue;
                         }
                     }

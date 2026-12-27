@@ -222,14 +222,13 @@ pub(crate) async fn handle_tools_call(
         .get(&name)
         .ok_or_else(|| format!("内置工具 '{}' 不存在（禁止插件递归调用插件工具）", name))?;
     let meta = tool.catalog_meta();
-    let access = tool.access();
-    check_plugin_tool_permission(&name, &meta.group_id, access, permissions)?;
-
     let map: Map<String, Value> = args
         .get(1)
         .and_then(|s| serde_json::from_str::<Value>(s).ok())
         .and_then(|v| v.as_object().cloned())
         .unwrap_or_default();
+    let access = tool.effective_access(&map);
+    check_plugin_tool_permission(&name, &meta.group_id, access, permissions)?;
     mio_tools::validate_known_args(tool.as_ref(), &map)?;
 
     // 严禁信任插件入参 session_id（防借壳任意 FULL 会话），恒绑定隔离插件域（默认 GUARDED）
@@ -430,7 +429,7 @@ pub(crate) async fn execute_isolated_task_tool_call(
     if meta.group_id == mio_tools::tool_groups::AGENT {
         return "安全护栏：隔离任务禁止递归调用 agent 组工具。".to_string();
     }
-    let access = tool.access();
+    let access = tool.effective_access(&tc.arguments);
     if access != ToolAccess::Read {
         return "安全护栏：隔离插件任务仅允许只读工具，写入/终端操作已被拦截。".to_string();
     }

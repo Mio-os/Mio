@@ -72,7 +72,7 @@ impl WorkEnvShellTool {
     fn is_target_permitted_by_platform(&self, target: &str) -> bool {
         match self.enforced_targets() {
             Some(allowed) => allowed.contains(&target),
-            None => true,
+            None => self.schema_targets(None).contains(&target),
         }
     }
 
@@ -180,6 +180,22 @@ impl Tool for WorkEnvShellTool {
         let cmd = arg_str(args, "command")?;
         let effective = self.resolve_effective_target(arg_str(args, "target")).ok()?;
         safe_shell_remember_pattern(cmd, Some(&effective))
+    }
+
+    fn validate_before_approval(&self, args: &Map<String, Value>) -> Result<(), String> {
+        let Some(raw_target) = arg_str(args, "target") else {
+            return Ok(());
+        };
+        let resolved = self.resolve_effective_target(Some(raw_target))?;
+        if matches!(resolved.as_str(), "adb" | "root")
+            && !self.is_target_permitted_by_platform(&resolved)
+        {
+            let label = if resolved == "root" { "Root" } else { "ADB（Shizuku）" };
+            return Err(format!(
+                "当前未开启 {label} 特权，请改用 target=\"native\"（如需开启请前往「设置 → 权限」）。"
+            ));
+        }
+        Ok(())
     }
 
     async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {

@@ -532,4 +532,4 @@ internal class RemoteSessionForkRepository(
     }
 }
 
-internal fun enc(value: String): String = URLEncoder.encode(value, "UTF-8")
+internal fun enc(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")

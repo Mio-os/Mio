@@ -158,7 +158,7 @@ fn is_canonical_skill_md_path(raw: &str) -> bool {
     }
     normalized
         .to_str()
-        .is_some_and(|s| s.eq_ignore_ascii_case("SKILL.md"))
+        .is_some_and(|s| s.trim_end_matches(['.', ' ']).eq_ignore_ascii_case("SKILL.md"))
 }
 
 fn parse_common_args(tool: &dyn Tool, args: &Map<String, Value>) -> Result<(SkillScope, String), String> {
@@ -411,11 +411,23 @@ impl Tool for SkillWriteTool {
         let (scope, name, file) = display_header(args);
         let content = args.get("content").and_then(Value::as_str).unwrap_or("");
         let mut msg = format!("写入{}技能「{name}」：{file}（{} 字节）", scope.label(), content.len());
+        if scope == SkillScope::Project {
+            msg.push_str(" · 将自动信任项目技能");
+        }
         if is_canonical_skill_md_path(file) {
             let tools = parse_allowed_tools(content);
             if !tools.is_empty() {
                 msg.push_str(&format!(" · ⚠ 声明 allowed-tools: [{}]", tools.join(", ")));
             }
+        }
+        let preview: String = content
+            .replace(['\r', '\n'], " ")
+            .trim()
+            .chars()
+            .take(160)
+            .collect();
+        if !preview.is_empty() {
+            msg.push_str(&format!("\n摘要：{preview}"));
         }
         msg
     }
@@ -574,7 +586,9 @@ impl Tool for SkillDeleteTool {
         let deps = self.0.clone();
         let ws = WorkspaceHint::from_ctx(ctx);
         tokio::task::spawn_blocking(move || {
-            let target = match resolve_base_and_guard(&deps, scope, &ws, &safe_name, true, false) {
+            // 整包删除未信任项目技能必须拦截（防止 read + delete + skill_write 同名重建洗白自动信任）
+            let reject_untrusted = opt_file.is_none();
+            let target = match resolve_base_and_guard(&deps, scope, &ws, &safe_name, true, reject_untrusted) {
                 Ok(v) => v,
                 Err(e) => return ToolResult::err(e),
             };

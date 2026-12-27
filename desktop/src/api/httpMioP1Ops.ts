@@ -33,6 +33,7 @@ import type {
   NodeFileStat,
   NodeFileText,
   PluginRuntimeStatus,
+  ProjectSkillFileContent,
   ProjectSkillStatus,
   RestoreCheckpointResult,
   SkillFileEntry,
@@ -457,6 +458,15 @@ export class HttpMioP1OpsClient {
   };
   getWorkspaceProjectSkills = (workspaceId: string): Promise<ProjectSkillStatus[]> =>
     this.http.getOptionalJson(`/workspaces/${enc(workspaceId)}/skills`, []);
+  readWorkspaceProjectSkillFile = (
+    workspaceId: string,
+    path: string,
+    file: string,
+  ): Promise<ProjectSkillFileContent> =>
+    this.http.requestJson(
+      "GET",
+      `/workspaces/${enc(workspaceId)}/skills/file?path=${enc(path)}&file=${enc(file)}`,
+    );
   trustWorkspaceProjectSkill = (
     workspaceId: string,
     path: string,

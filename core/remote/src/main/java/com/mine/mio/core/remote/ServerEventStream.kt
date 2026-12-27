@@ -7,6 +7,7 @@ import com.mine.mio.core.server.api.ServerEventEnvelope
 import com.mine.mio.core.server.api.ServerProtocol
 import com.mine.mio.core.server.api.coalesceServerEventTail
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -89,6 +90,8 @@ class ServerEventStream(
     private val subscribers = CopyOnWriteArrayList<Subscriber>()
     private val invalidationListeners = CopyOnWriteArrayList<InvalidationListener>()
     private val lastSeq = AtomicLong(0L)
+    private val globalInvalidationSeq = AtomicLong(0L)
+    private val scopeInvalidationSeq = ConcurrentHashMap<String, AtomicLong>()
 
     val events: Flow<ServerEventEnvelope> = flow {
         if (closed.get()) return@flow
@@ -131,6 +134,10 @@ class ServerEventStream(
 
     internal fun invalidationListenerCountForTest(): Int = invalidationListeners.size
 
+    // 返回指定失效域（含全局 ALL）自流建立以来的单调累加计数，供短生命周期订阅者补齐离线/后台期间错过的 SSE 失效。
+    internal fun scopeInvalidationEpoch(scopes: Set<String>): Long =
+        globalInvalidationSeq.get() + scopes.sumOf { scopeInvalidationSeq[it]?.get() ?: 0L }
+
     // 仅关心 Invalidate(scope) 的远端缓存流走轻量直通监听：
     // 高频流式 DisplayPartsDelta 永不入队、永不加锁、永不唤醒几十条休眠协程。
     internal fun registerInvalidationListener(
@@ -157,6 +164,11 @@ class ServerEventStream(
         }
         if (ev is ServerEvent.Invalidate) {
             val scope = ev.scope
+            if (scope == InvalidateScopes.ALL) {
+                globalInvalidationSeq.incrementAndGet()
+            } else {
+                scopeInvalidationSeq.computeIfAbsent(scope) { AtomicLong(0L) }.incrementAndGet()
+            }
             for (listener in invalidationListeners) {
                 if (scope == InvalidateScopes.ALL || scope in listener.scopes) {
                     listener.onInvalidate()

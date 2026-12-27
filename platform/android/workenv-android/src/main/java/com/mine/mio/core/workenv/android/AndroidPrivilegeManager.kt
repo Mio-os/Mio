@@ -74,20 +74,29 @@ class AndroidPrivilegeManager(
         return _status.value
     }
 
+    private val statusLock = Any()
+
     private fun syncLiveAdbStateIfChanged() {
         val adbReadyNow = adbExecutor?.ready == true
         val adbRootNow = adbExecutor?.isRootUid == true
         val cur = _status.value
         if (cur.adbReady != adbReadyNow || cur.adbIsRoot != adbRootNow) {
-            _status.value = buildStatus(probeRoot = false)
+            synchronized(statusLock) {
+                val latest = _status.value
+                if (latest.adbReady != adbReadyNow || latest.adbIsRoot != adbRootNow) {
+                    _status.value = buildStatus(probeRoot = false)
+                }
+            }
         }
     }
 
     override suspend fun refresh(): AndroidPrivilegeStatus = withContext(Dispatchers.IO) {
         rootBackend.invalidateProbe()
-        val next = buildStatus(probeRoot = true)
-        _status.value = next
-        next
+        synchronized(statusLock) {
+            val next = buildStatus(probeRoot = true)
+            _status.value = next
+            next
+        }
     }
 
     override suspend fun refreshPassive(): AndroidPrivilegeStatus = withContext(Dispatchers.IO) {
@@ -96,33 +105,39 @@ class AndroidPrivilegeManager(
         if (shouldProbeRoot && rootBackend.lastProbe()?.available != true) {
             rootBackend.invalidateProbe()
         }
-        val next = buildStatus(probeRoot = shouldProbeRoot)
-        _status.value = next
-        next
+        synchronized(statusLock) {
+            val next = buildStatus(probeRoot = shouldProbeRoot)
+            _status.value = next
+            next
+        }
     }
 
     override suspend fun setConfiguredTier(tier: AndroidPrivilegeTier): AndroidPrivilegeStatus = withContext(Dispatchers.IO) {
-        configured = tier
-        defaultTrack = clampTrack(defaultTrack, tier)
-        prefs.edit()
-            .putString(KEY_TIER, configured.name)
-            .putString(KEY_DEFAULT_TRACK, defaultTrack.name)
-            .apply()
-        val shouldProbeRoot = tier == AndroidPrivilegeTier.ROOT
-        if (shouldProbeRoot && rootBackend.lastProbe()?.available != true) {
-            rootBackend.invalidateProbe()
+        synchronized(statusLock) {
+            configured = tier
+            defaultTrack = clampTrack(defaultTrack, tier)
+            prefs.edit()
+                .putString(KEY_TIER, configured.name)
+                .putString(KEY_DEFAULT_TRACK, defaultTrack.name)
+                .apply()
+            val shouldProbeRoot = tier == AndroidPrivilegeTier.ROOT
+            if (shouldProbeRoot && rootBackend.lastProbe()?.available != true) {
+                rootBackend.invalidateProbe()
+            }
+            val next = buildStatus(probeRoot = shouldProbeRoot)
+            _status.value = next
+            next
         }
-        val next = buildStatus(probeRoot = shouldProbeRoot)
-        _status.value = next
-        next
     }
 
     override suspend fun setDefaultShellTrack(track: AndroidPrivilegeTier): AndroidPrivilegeStatus = withContext(Dispatchers.IO) {
-        defaultTrack = clampTrack(track, configured)
-        prefs.edit().putString(KEY_DEFAULT_TRACK, defaultTrack.name).apply()
-        val next = buildStatus(probeRoot = defaultTrack == AndroidPrivilegeTier.ROOT)
-        _status.value = next
-        next
+        synchronized(statusLock) {
+            defaultTrack = clampTrack(track, configured)
+            prefs.edit().putString(KEY_DEFAULT_TRACK, defaultTrack.name).apply()
+            val next = buildStatus(probeRoot = defaultTrack == AndroidPrivilegeTier.ROOT)
+            _status.value = next
+            next
+        }
     }
 
     private fun buildStatus(probeRoot: Boolean): AndroidPrivilegeStatus {

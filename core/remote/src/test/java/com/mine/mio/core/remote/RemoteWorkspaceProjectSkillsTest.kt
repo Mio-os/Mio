@@ -168,9 +168,15 @@ class RemoteWorkspaceProjectSkillsTest {
             assertTrue(revokeJson.contains(""""path":".agents/skills/deploy-check/SKILL.md""""), "actual=$revokeJson")
             assertEquals("WS-3", withTimeout(2_000) { repo.workspaces.first { it.single().name == "WS-3" }.single().name })
 
-            // HTTP 500 on revoke returns false without refreshing workspaces
+            // HTTP 500 on revoke propagates error instead of silently returning false, without refreshing workspaces
             revokeOk.set(false)
-            assertFalse(repo.revokeProjectSkill("ws:1", ".agents/skills/deploy-check/SKILL.md"))
+            var sawRevokeErr = false
+            try {
+                repo.revokeProjectSkill("ws:1", ".agents/skills/deploy-check/SKILL.md")
+            } catch (e: RemoteApiException) {
+                sawRevokeErr = e.statusCode == 500
+            }
+            assertTrue(sawRevokeErr, "T2-I18: HTTP 500 on revokeProjectSkill must propagate RemoteApiException")
             assertEquals(3, workspaceCalls.get())
         } finally {
             stream.close()
@@ -317,6 +323,113 @@ class RemoteWorkspaceProjectSkillsTest {
             job.cancelAndJoin()
             assertFalse(returnedNormally, "Cancellation must not be converted into false return value")
             assertTrue(sawCancellation, "CancellationException must propagate")
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `projectSkillsRevision retains uncollected background invalidations and bumps on revokeHooks`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/workspaces") { exchange ->
+            val rawPath = exchange.requestURI.rawPath
+            val bytes = when {
+                rawPath.endsWith("/hooks/trust") && exchange.requestMethod == "DELETE" -> """{"ok":true}"""
+                else -> "[]"
+            }.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "bg-rev-node", name = "BgRevNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            // T2-C12: SSE WORKSPACE/SKILLS arrives while NO collector is active
+            assertEquals(0L, withTimeout(2_000) { repo.projectSkillsRevision.first() })
+            stream.dispatch(ServerEventEnvelope(10L, 10L, ServerEvent.Invalidate(InvalidateScopes.SKILLS)))
+            val afterBg = withTimeout(2_000) { repo.projectSkillsRevision.first() }
+            assertTrue(afterBg >= 1L, "T2-C12: uncollected background SKILLS invalidation must bump revision, got $afterBg")
+
+            // T2-I14: revokeHooks must also bump projectSkillsRevision
+            assertTrue(repo.revokeHooks("ws-1"))
+            val afterRevokeHooks = withTimeout(2_000) { repo.projectSkillsRevision.first() }
+            assertTrue(
+                afterRevokeHooks > afterBg,
+                "T2-I14: revokeHooks must bump projectSkillsRevision ($afterRevokeHooks vs $afterBg)",
+            )
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `encodes workspace path segment with percent-20 and degrades HTTP 501 on inspectProjectSkills`() = runBlocking {
+        val lastRawPath = AtomicReference("")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/workspaces") { exchange ->
+            lastRawPath.set(exchange.requestURI.rawPath)
+            val bytes = """{"code":"NOT_IMPLEMENTED","message":"old server"}""".toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(501, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "compat-node", name = "CompatNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            val skills = repo.inspectProjectSkills("ws with space")
+            assertEquals(emptyList<ProjectSkillStatus>(), skills)
+            assertEquals(
+                "/api/v1/workspaces/ws%20with%20space/skills",
+                lastRawPath.get(),
+                "T2-I18: path segments must use %20 instead of form +",
+            )
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `readProjectSkillFile fetches full text and sha256 from workspaces skills file endpoint`() = runBlocking {
+        val lastPathAndQuery = AtomicReference("")
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/workspaces") { exchange ->
+            lastPathAndQuery.set("${exchange.requestURI.rawPath}?${exchange.requestURI.rawQuery}")
+            val bytes = """{"file":"scripts/deploy.sh","content":"echo OK","sizeBytes":7,"sha256":"sha_aux_123"}"""
+                .toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "file-node", name = "FileNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            val res = repo.readProjectSkillFile("ws 1", ".agents/skills/demo", "scripts/deploy.sh")
+            assertEquals("scripts/deploy.sh", res.file)
+            assertEquals("echo OK", res.content)
+            assertEquals(7L, res.sizeBytes)
+            assertEquals("sha_aux_123", res.sha256)
+            assertEquals(
+                "/api/v1/workspaces/ws%201/skills/file?path=.agents%2Fskills%2Fdemo&file=scripts%2Fdeploy.sh",
+                lastPathAndQuery.get(),
+            )
         } finally {
             stream.close()
             server.stop(0)

@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.component
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,6 +18,7 @@ import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.ProjectSkillFileContent
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.SessionConfig
@@ -282,7 +284,8 @@ class WorkspaceProjectSkillsGateTest {
 
         selection.reloadFrom(StartupSnapshot(), nodeId = "remote-b")
         compose.waitForIdle()
-        assertEquals(listOf("local", "remote-b"), inspectedNodes)
+        // 首次探测("local") + 信任失败后自动刷新最新指纹("local") + 切节点重查("remote-b")
+        assertEquals(listOf("local", "local", "remote-b"), inspectedNodes)
         compose.onNodeWithText("检测到未信任的工作区项目技能（1 个），默认已拦截").assertDoesNotExist()
     }
 
@@ -498,5 +501,109 @@ class WorkspaceProjectSkillsGateTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("审核").assertIsDisplayed()
+    }
+
+    @Test
+    fun `空 sha256 且非 tampered 时必须禁用信任按钮并提示指纹异常且修订递增清空忽略态`() {
+        val selection = ChatSelection(NoopSelectionStore(), NoopSessionRepo())
+        val revFlow = MutableStateFlow(0L)
+        val noHashSkill = sampleSkill(
+            name = "symlink-unverifiable",
+            trusted = false,
+            tampered = false,
+            sha256 = "",
+            trustedSha256 = null,
+        )
+        val repo = object : FakeWorkspaceRepo() {
+            override val projectSkillsRevision: Flow<Long> = revFlow
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = listOf(noHashSkill)
+        }
+
+        compose.setContent {
+            MioTheme {
+                WorkspaceProjectSkillsGateHost(
+                    workspaceId = "ws-blank-sha",
+                    workspaceRepoOverride = repo,
+                    selectionOverride = selection,
+                )
+            }
+        }
+        compose.waitForIdle()
+        // T2-I17: Dismiss banner, then revision bumps (e.g., trust/revoke or external change) -> banner must reappear!
+        compose.onNodeWithText("忽略").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("审核").assertDoesNotExist()
+
+        revFlow.value = 1L
+        compose.waitUntil(timeoutMillis = 2_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasText("审核"))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        // T2-C11: Even when !isTampered, blank sha256 MUST disable "信任此技能" and show warning
+        compose.onNodeWithText("审核").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("无法校验指纹，请先排查符号链接或异常文件").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("信任此技能").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `支持在审核弹窗内只读查看完整 SKILL_md 与附属文件并正确解析回退工作区 ID`() {
+        // T2-C13: blank effectiveConfig.workspaceId falls back to configOwner.workspaceId
+        assertEquals(
+            "ws-owner",
+            resolveGateWorkspaceId(
+                effectiveConfig = SessionConfig(workspaceId = ""),
+                configOwner = com.mine.mio.core.domain.session.SessionConfigOwner(sessionId = null, workspaceId = "ws-owner"),
+            ),
+        )
+        assertEquals(
+            "ws-explicit",
+            resolveGateWorkspaceId(
+                effectiveConfig = SessionConfig(workspaceId = "ws-explicit"),
+                configOwner = com.mine.mio.core.domain.session.SessionConfigOwner(sessionId = "s1", workspaceId = "ws-owner"),
+            ),
+        )
+
+        val selection = ChatSelection(NoopSelectionStore(), NoopSessionRepo())
+        val bigSkill = sampleSkill(
+            name = "big-doc",
+            trusted = false,
+            auxiliaryFiles = listOf("scripts/run.sh"),
+            contentPreview = "# Head Only",
+            contentTruncated = true,
+        )
+        val repo = object : FakeWorkspaceRepo() {
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> = listOf(bigSkill)
+            override suspend fun readProjectSkillFile(
+                workspaceId: String,
+                path: String,
+                file: String,
+            ): ProjectSkillFileContent = when (file) {
+                "SKILL.md" -> ProjectSkillFileContent(file, "# Full Uncut Body\nANDROID_TAIL_OK", 34L, "sha_full")
+                else -> ProjectSkillFileContent(file, "echo ANDROID_AUX_OK", 19L, "sha_aux")
+            }
+        }
+
+        compose.setContent {
+            MioTheme {
+                WorkspaceProjectSkillsGateHost(
+                    workspaceId = "ws-big",
+                    workspaceRepoOverride = repo,
+                    selectionOverride = selection,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("审核").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("查看完整 SKILL.md").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("# Full Uncut Body\nANDROID_TAIL_OK").performScrollTo().assertIsDisplayed()
+
+        compose.onNodeWithText("查看 scripts/run.sh").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("echo ANDROID_AUX_OK").performScrollTo().assertIsDisplayed()
     }
 }

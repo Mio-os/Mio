@@ -506,6 +506,13 @@ pub(crate) async fn handle_media_voice_tools_data(
             if !created {
                 return Err(format!("技能 '{name}' 已存在"));
             }
+            let _ = kernel.events_tx.send(mio_model::ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::SKILLS.to_string(),
+                id: Some(name.clone()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
             Ok(Some(json!({ "ok": true, "name": name }).to_string()))
         }
         "__mio_skills_write" => {
@@ -546,6 +553,13 @@ pub(crate) async fn handle_media_voice_tools_data(
             })
             .await
             .map_err(|e| format!("写入技能线程异常：{e}"))??;
+            let _ = kernel.events_tx.send(mio_model::ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::SKILLS.to_string(),
+                id: Some(name.clone()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
             Ok(Some(
                 json!({
                     "ok": true,
@@ -560,11 +574,16 @@ pub(crate) async fn handle_media_voice_tools_data(
         }
         "__mio_skills_delete" => {
             let name = req_arg(args, 0, "name")?;
-            let opt_rel = args
-                .get(1)
-                .map(|s| s.trim())
-                .filter(|s| !s.is_empty())
-                .map(ToOwned::to_owned);
+            let opt_rel = match args.get(1) {
+                None => None,
+                Some(raw) => {
+                    let trimmed = raw.trim();
+                    if trimmed.is_empty() {
+                        return Err("mio.skills.delete 的 relPath 不能为空字符串；如需删除整个技能请省略该参数".to_string());
+                    }
+                    Some(trimmed.to_string())
+                }
+            };
             let skills = kernel.skills().clone();
             let name_bg = name.clone();
             let outcome = tokio::task::spawn_blocking(move || {
@@ -572,6 +591,13 @@ pub(crate) async fn handle_media_voice_tools_data(
             })
             .await
             .map_err(|e| format!("删除技能线程异常：{e}"))??;
+            let _ = kernel.events_tx.send(mio_model::ServerEvent::Invalidate {
+                scope: mio_model::invalidate_scopes::SKILLS.to_string(),
+                id: Some(name.clone()),
+                reply_id: None,
+                message: None,
+                versions: None,
+            });
             Ok(Some(
                 json!({
                     "ok": true,
@@ -836,8 +862,14 @@ async function run_lifecycle() {
   const w2 = await mio.skills.write("plg-skill", "references/guide.md", "# Guide");
   const w3 = await mio.skills.write({ name: "plg-skill", file: "references/obj.md", content: "# Obj" });
   const d1 = await mio.skills.delete("plg-skill", "references/guide.md");
+  let blankRejected = false;
+  try {
+    await mio.skills.delete("plg-skill", "");
+  } catch (e) {
+    blankRejected = true;
+  }
   const d2 = await mio.skills.delete("plg-skill");
-  return { c, w1, w2, w3, d1, d2 };
+  return { c, w1, w2, w3, d1, blankRejected, d2 };
 }
 "##;
         let read_opts = mio_plugin::PluginInvokeOptions::basic("plg-ro", vec!["skills.read".into()]);
@@ -866,6 +898,7 @@ async function run_lifecycle() {
         assert_eq!(rw["w2"]["file"], "references/guide.md");
         assert_eq!(rw["w3"]["file"], "references/obj.md");
         assert_eq!(rw["d1"]["deletedWholeSkill"], false);
+        assert_eq!(rw["blankRejected"], true);
         assert_eq!(rw["d2"]["deletedWholeSkill"], true);
         assert!(!kernel.skills().root().join("plg-skill").exists());
 

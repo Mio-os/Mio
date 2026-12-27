@@ -531,10 +531,18 @@ impl AgentKernel {
                     return Vec::new();
                 };
                 let overrides = desc_for_search.all();
+                // 单次快照生成 (dto, def) 对，避免 catalog() 与 definitions_filtered() 两次快照之间动态工具切换造成 .zip() 错配
                 let mut pairs: Vec<_> = strong
                     .catalog(&overrides)
                     .into_iter()
-                    .zip(strong.definitions_filtered(None, &overrides))
+                    .map(|dto| {
+                        let def = mio_llm::ToolDefinition {
+                            name: dto.name.clone(),
+                            description: dto.description.clone(),
+                            input_schema: serde_json::Value::Object(dto.input_schema.clone()),
+                        };
+                        (dto, def)
+                    })
                     .collect();
                 for dto in plugin_bridge::plugin_tool_catalog(&plug_for_search) {
                     let def = mio_llm::ToolDefinition {

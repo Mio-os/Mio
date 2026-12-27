@@ -3,8 +3,8 @@ use crate::registry::{
 };
 use crate::search_priv::{
     compile_glob_matcher, format_glob_result, format_grep_result, format_rel_display,
-    grep_text_into, matches_glob_for_search, matches_type_filter, priv_glob, priv_grep,
-    type_filter_extensions, GrepConfig, GrepOutcome, HARD_CAP,
+    grep_text_into, matches_glob_cached, matches_type_filter, priv_glob, priv_grep,
+    type_filter_extensions, GrepConfig, GrepOutcome, RelRootCache, HARD_CAP,
 };
 use crate::workenv_files::is_likely_binary;
 use crate::workenv_priv::{active_privileged, resolve_tool_path};
@@ -103,6 +103,8 @@ impl Tool for WorkEnvGlobTool {
                 .git_exclude(!no_ignore)
                 .filter_entry(|e| !e.file_name().to_str().is_some_and(mio_model::is_git_dir_name));
 
+            let start_cache = RelRootCache::new(&start_bg);
+            let root_cache = RelRootCache::new(&root);
             let mut hits: Vec<(String, SystemTime)> = Vec::new();
             let mut io_errors = 0usize;
             let mut first_err: Option<String> = None;
@@ -130,8 +132,8 @@ impl Tool for WorkEnvGlobTool {
                     continue;
                 }
                 visited_files += 1;
-                if matches_glob_for_search(&matcher_bg, entry.path(), &start_bg, &root) {
-                    let rel_path = format_rel_display(entry.path(), &root);
+                if matches_glob_cached(&matcher_bg, entry.path(), &start_cache, &root_cache) {
+                    let rel_path = root_cache.format_rel(entry.path());
                     let mtime = entry
                         .metadata()
                         .ok()
@@ -165,6 +167,7 @@ impl Tool for WorkEnvGlobTool {
                             include_hidden,
                             offset,
                             head_limit,
+                            &ctx.cancel,
                         )
                         .await;
                     }
@@ -198,6 +201,7 @@ impl Tool for WorkEnvGlobTool {
                         include_hidden,
                         offset,
                         head_limit,
+                        &ctx.cancel,
                     )
                     .await;
                 }
@@ -359,6 +363,7 @@ impl Tool for WorkEnvGrepTool {
                             &rx,
                             glob_matcher.as_ref(),
                             &cfg,
+                            &ctx.cancel,
                         )
                         .await;
                     }
@@ -382,6 +387,7 @@ impl Tool for WorkEnvGrepTool {
                         &rx,
                         glob_matcher.as_ref(),
                         &cfg,
+                        &ctx.cancel,
                     )
                     .await;
                 }
@@ -442,6 +448,8 @@ fn run_local_grep(
         .git_exclude(!cfg.no_ignore)
         .filter_entry(|e| !e.file_name().to_str().is_some_and(mio_model::is_git_dir_name));
 
+    let start_cache = RelRootCache::new(start);
+    let root_cache = RelRootCache::new(root);
     let mut ticks = 0usize;
     for entry_res in walker.build() {
         ticks += 1;
@@ -468,9 +476,9 @@ fn run_local_grep(
         if !matches_type_filter(p, cfg.type_exts) {
             continue;
         }
-        let rel_path = format_rel_display(p, root);
+        let rel_path = root_cache.format_rel(p);
         if let Some(m) = glob_matcher {
-            if !matches_glob_for_search(m, p, start, root) {
+            if !matches_glob_cached(m, p, &start_cache, &root_cache) {
                 continue;
             }
         }

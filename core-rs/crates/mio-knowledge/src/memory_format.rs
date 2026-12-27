@@ -63,6 +63,7 @@ pub(crate) fn render_pinned_pool_budgeted(
     files: &[MemoryFile],
     category: MemoryCategory,
     remaining_bytes: &mut usize,
+    allow_memory_read_hint: bool,
 ) -> String {
     let mut blocks = Vec::new();
     let mut omitted_names = Vec::new();
@@ -86,17 +87,30 @@ pub(crate) fn render_pinned_pool_budgeted(
             while cut > 0 && !block.is_char_boundary(cut) {
                 cut -= 1;
             }
-            blocks.push(format!("{}...(已截断，完整内容请调用 memory_read)", &block[..cut]));
+            let suffix = if allow_memory_read_hint {
+                "...(已截断，完整内容请调用 memory_read)"
+            } else {
+                "...(已截断)"
+            };
+            blocks.push(format!("{}{suffix}", &block[..cut]));
             *remaining_bytes = 0;
         } else {
             omitted_names.push(f.name.clone());
         }
     }
     if !omitted_names.is_empty() {
-        blocks.push(format!(
-            "（常驻记忆已达 48 KiB 注入预算上限，以下常驻文件未内联，请按需调用 memory_read 查看：{}）",
-            omitted_names.join("、")
-        ));
+        let notice = if allow_memory_read_hint {
+            format!(
+                "（常驻记忆已达 48 KiB 注入预算上限，以下常驻文件未内联，请按需调用 memory_read 查看：{}）",
+                omitted_names.join("、")
+            )
+        } else {
+            format!(
+                "（常驻记忆已达 48 KiB 注入预算上限，以下常驻文件未内联：{}）",
+                omitted_names.join("、")
+            )
+        };
+        blocks.push(notice);
     }
     blocks.join("\n\n")
 }
@@ -116,7 +130,8 @@ pub(crate) fn render_memory_pool_budgeted(
     remaining_index: &mut usize,
     allow_memory_read_hint: bool,
 ) -> String {
-    let pinned_block = render_pinned_pool_budgeted(files, category, remaining_pinned);
+    let pinned_block =
+        render_pinned_pool_budgeted(files, category, remaining_pinned, allow_memory_read_hint);
     let unpinned: Vec<&MemoryFile> = files
         .iter()
         .filter(|f| f.category == category && !f.pinned && !f.content.trim().is_empty())
@@ -172,7 +187,9 @@ pub(crate) fn render_memory_pool_budgeted(
                 .find(|l| !l.is_empty())
                 .unwrap_or("")
         };
-        let summary_clean = summary_src.replace(['\r', '\n'], " ");
+        let summary_clean = summary_src
+            .replace(['\r', '\n'], " ")
+            .replace("</memory_index>", "<\\/memory_index>");
         let summary = truncate_chars_utf8(summary_clean.trim(), 80);
         let line = match (summary.is_empty(), allow_memory_read_hint) {
             (true, true) => format!("- {} (version={})", f.name, f.version),

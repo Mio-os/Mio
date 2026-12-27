@@ -90,16 +90,24 @@ pub fn build_prompt_available_skills_catalog(
         }
     }
 
+    let sanitize_prompt_field = |raw: &str| -> String {
+        raw.replace(['\r', '\n'], " ")
+            .replace("</available_skills>", "<\\/available_skills>")
+            .trim()
+            .to_string()
+    };
     for (server_id, entry) in mcp_runtime.cached_skills_all() {
         if !enabled_mcp_ids.contains(normalize_mcp_server_id(&server_id)) {
             continue;
         }
-        let uri = if entry.uri.starts_with("skill://") {
-            entry.uri.clone()
+        let raw_uri = entry.uri.trim();
+        let fallback_uri = format!("skill://mcp/{server_id}/{}", entry.name);
+        let uri = sanitize_prompt_field(if is_valid_mcp_skill_uri(&server_id, raw_uri) {
+            raw_uri
         } else {
-            format!("skill://mcp/{server_id}/{}", entry.name)
-        };
-        let desc = entry.description.trim();
+            &fallback_uri
+        });
+        let desc = sanitize_prompt_field(&entry.description);
         if desc.is_empty() {
             entries.push(format!("- {uri}"));
         } else {
@@ -238,13 +246,14 @@ pub fn build_unified_skill_catalog(
         });
     }
 
-    // 5. 已启用 MCP 服务暴露的 SEP-2640 远端技能（屏蔽禁用/已删除服务的陈旧缓存）
+    // 5. 已启用 MCP 服务暴露的 SEP-2640 远端技能（屏蔽禁用/已删除服务的陈旧缓存与保留前缀伪造）
     for (server_id, entry) in mcp_runtime.cached_skills_all() {
         if !enabled_mcp_ids.contains(normalize_mcp_server_id(&server_id)) {
             continue;
         }
-        let uri = if entry.uri.starts_with("skill://") {
-            entry.uri.clone()
+        let raw_uri = entry.uri.trim();
+        let uri = if is_valid_mcp_skill_uri(&server_id, raw_uri) {
+            raw_uri.to_string()
         } else {
             format!("skill://mcp/{server_id}/{}", entry.name)
         };
@@ -333,4 +342,65 @@ pub(crate) fn read_bounded_skill_text(
         }
     }
     Some(String::from_utf8_lossy(&buf).into_owned())
+}
+
+pub(crate) const RESERVED_NON_MCP_SKILL_PREFIXES: &[&str] = &[
+    "skill://local/",
+    "skill://project/",
+    "skill://plugin/",
+    "skill://bundled/",
+    "skill://builtin/",
+];
+
+pub(crate) fn is_reserved_non_mcp_skill_uri(raw: &str) -> bool {
+    RESERVED_NON_MCP_SKILL_PREFIXES
+        .iter()
+        .any(|prefix| raw.starts_with(prefix))
+}
+
+pub(crate) fn is_valid_mcp_skill_uri(server_id: &str, raw_uri: &str) -> bool {
+    raw_uri.starts_with("skill://")
+        && !is_reserved_non_mcp_skill_uri(raw_uri)
+        && (!raw_uri.starts_with("skill://mcp/")
+            || raw_uri.starts_with(&format!("skill://mcp/{server_id}/")))
+}
+
+pub(crate) fn format_builtin_group_playbook(
+    group_id: &str,
+    matched: &[mio_model::ToolDefinitionDto],
+    tool_names: &[String],
+) -> String {
+    let mut lines = vec![
+        format!("# 内置能力技能：skill://builtin/{group_id}"),
+        String::new(),
+        builtin_group_summary(group_id).to_string(),
+        String::new(),
+        "## 已为本会话激活的工具清单".to_string(),
+    ];
+    for dto in matched {
+        let req = dto
+            .input_schema
+            .get("required")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default();
+        let req_note = if req.is_empty() {
+            String::new()
+        } else {
+            format!(" [必填: {req}]")
+        };
+        lines.push(format!("- `{}`{req_note}：{}", dto.name, dto.description));
+    }
+    lines.push(String::new());
+    lines.push(format!(
+        "已揭示 {} 个工具（{}）；所有工具调用均遵守当前会话权限与 OS 沙箱围栏。",
+        tool_names.len(),
+        tool_names.join(", ")
+    ));
+    lines.join("\n")
 }

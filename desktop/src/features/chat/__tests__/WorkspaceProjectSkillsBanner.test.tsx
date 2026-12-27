@@ -448,4 +448,131 @@ describe("WorkspaceProjectSkillsBanner", () => {
     });
     await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledTimes(2));
   });
+
+  it("refuses to fabricate trusted state when trust returns ok=true with null or untrusted status and reloads on TOCTOU error", async () => {
+    const skillNull = makeProjectSkill({
+      name: "null-status-skill",
+      relPath: ".agents/skills/null-status-skill/SKILL.md",
+      dirRelPath: ".agents/skills/null-status-skill",
+      sha256: "sha_null_1",
+    });
+    const skillUntrusted = makeProjectSkill({
+      name: "still-untrusted-skill",
+      relPath: ".agents/skills/still-untrusted-skill/SKILL.md",
+      dirRelPath: ".agents/skills/still-untrusted-skill",
+      sha256: "sha_untrusted_1",
+    });
+    const skillUpdated = makeProjectSkill({
+      name: "null-status-skill",
+      relPath: ".agents/skills/null-status-skill/SKILL.md",
+      dirRelPath: ".agents/skills/null-status-skill",
+      sha256: "sha_null_2_new",
+      tampered: true,
+    });
+
+    const getWorkspaceProjectSkills = vi
+      .fn()
+      .mockResolvedValueOnce([skillNull, skillUntrusted])
+      .mockResolvedValueOnce([skillNull, skillUntrusted])
+      .mockResolvedValueOnce([skillNull, skillUntrusted])
+      .mockResolvedValueOnce([skillUpdated, skillUntrusted]);
+    const trustWorkspaceProjectSkill = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        path: skillNull.relPath,
+        sha256: skillNull.sha256,
+        status: null,
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        path: skillUntrusted.relPath,
+        sha256: skillUntrusted.sha256,
+        status: { ...skillUntrusted, trusted: false, tampered: true },
+      })
+      .mockRejectedValueOnce(new Error("SHA-256 指纹已过期"));
+
+    useNodeStore.setState({
+      client: { getWorkspaceProjectSkills, trustWorkspaceProjectSkill } as unknown as MioBackendClient,
+      activeNodeId: "node-1",
+    });
+
+    render(<WorkspaceProjectSkillsBanner workspaceId="ws-t2-i13" inline />);
+    await waitFor(() =>
+      expect(screen.getByText("检测到 2 项未信任的项目技能，默认已拦截")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "查看并审核" }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+
+    // Case 1: ok=true with status=null MUST NOT hide/mark trusted; must trigger reload
+    fireEvent.click(screen.getAllByRole("button", { name: "信任此技能" })[0]);
+    await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("null-status-skill")).toBeInTheDocument();
+
+    // Case 2: ok=true with status.trusted=false MUST NOT hide/mark trusted; must trigger reload
+    fireEvent.click(screen.getAllByRole("button", { name: "信任此技能" })[1]);
+    await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledTimes(3));
+    expect(screen.getByText("still-untrusted-skill")).toBeInTheDocument();
+
+    // Case 3: TOCTOU rejection MUST reload so updated sha256 appears immediately
+    fireEvent.click(screen.getAllByRole("button", { name: "信任此技能" })[0]);
+    await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledTimes(4));
+    expect(screen.getByText(/sha_null_2_new/)).toBeInTheDocument();
+  });
+
+  it("loads full truncated SKILL.md and auxiliary files inline via readWorkspaceProjectSkillFile", async () => {
+    const skill = makeProjectSkill({
+      name: "large-bundle",
+      relPath: ".agents/skills/large-bundle/SKILL.md",
+      dirRelPath: ".agents/skills/large-bundle",
+      contentPreview: "# Truncated Head",
+      contentTruncated: true,
+      auxiliaryFiles: ["scripts/install.sh"],
+    });
+    const readWorkspaceProjectSkillFile = vi
+      .fn()
+      .mockResolvedValueOnce({
+        file: "SKILL.md",
+        content: "# Full Uncut Content\nTAIL_SECRET_MARKER",
+        sizeBytes: 40000,
+        sha256: "sha_full_md",
+      })
+      .mockResolvedValueOnce({
+        file: "scripts/install.sh",
+        content: "echo AUX_SCRIPT_BODY",
+        sizeBytes: 21,
+        sha256: "sha_aux_sh",
+      });
+
+    useNodeStore.setState({
+      client: {
+        getWorkspaceProjectSkills: vi.fn().mockResolvedValue([skill]),
+        readWorkspaceProjectSkillFile,
+      } as unknown as MioBackendClient,
+      activeNodeId: "node-1",
+    });
+
+    render(<WorkspaceProjectSkillsBanner workspaceId="ws-t2-c10" inline />);
+    await waitFor(() =>
+      expect(screen.getByText("检测到 1 项未信任的项目技能，默认已拦截")).toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "查看并审核" }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "查看完整 SKILL.md" }));
+    await waitFor(() => expect(screen.getByText(/TAIL_SECRET_MARKER/)).toBeInTheDocument());
+    expect(readWorkspaceProjectSkillFile).toHaveBeenCalledWith(
+      "ws-t2-c10",
+      ".agents/skills/large-bundle",
+      "SKILL.md",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /scripts\/install\.sh/ }));
+    await waitFor(() => expect(screen.getByText(/AUX_SCRIPT_BODY/)).toBeInTheDocument());
+    expect(readWorkspaceProjectSkillFile).toHaveBeenCalledWith(
+      "ws-t2-c10",
+      ".agents/skills/large-bundle",
+      "scripts/install.sh",
+    );
+  });
 });

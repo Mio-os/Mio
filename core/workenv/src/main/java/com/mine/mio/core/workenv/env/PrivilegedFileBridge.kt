@@ -212,12 +212,20 @@ object PrivilegedFileOps {
         val dst = FileOps.resolveOrThrow(dstRoot, destination)
         val srcRootCanon = safeCanonical(srcRoot)
         val dstRootCanon = safeCanonical(dstRoot)
-        if (safeCanonical(src) == srcRootCanon || safeCanonical(dst) == dstRootCanon) {
+        val srcCanon = safeCanonical(src)
+        val dstCanon = safeCanonical(dst)
+        if (srcCanon == srcRootCanon || dstCanon == dstRootCanon) {
             throw WorkEnvFileException("不能移动工作区或已授权存储根目录")
         }
-        if (safeCanonical(src) == safeCanonical(dst)) throw WorkEnvFileException("源与目标相同")
+        val srcNorm = srcCanon.toPath().normalize()
+        val dstNorm = dstCanon.toPath().normalize()
+        if (dstNorm.startsWith(srcNorm) || dstRootCanon.toPath().normalize().startsWith(srcNorm)) {
+            throw WorkEnvFileException("不能将目录移动到自身子目录或工作区祖先下: $destination")
+        }
+        if (srcCanon == dstCanon) throw WorkEnvFileException("源与目标相同")
+        val srcExists = java.nio.file.Files.exists(src.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
         if (srcRootCanon == dstRootCanon) {
-            if (src.exists() && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
+            if (srcExists && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
                 FileOps.move(srcRoot, source, destination)
                 return
             }
@@ -225,18 +233,9 @@ object PrivilegedFileOps {
                 FileOps.move(srcRoot, source, destination)
                 return
             }
-        } else if (src.exists() && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
-            if (dst.exists()) throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
-            dst.parentFile?.mkdirs()
-            try {
-                java.nio.file.Files.move(src.toPath(), dst.toPath())
-                return
-            } catch (_: Exception) {
-                if (!src.renameTo(dst)) {
-                    throw WorkEnvFileException("移动失败: $source → $destination")
-                }
-                return
-            }
+        } else if (srcExists && src.parentFile?.canWrite() == true && nearestExistingParent(dst)?.canWrite() == true) {
+            FileOps.moveResolvedLocal(src, dst, source, destination)
+            return
         } else if (bridge?.isActive() != true) {
             throw WorkEnvFileException("无权移动或目标目录不可写: $source → $destination")
         }

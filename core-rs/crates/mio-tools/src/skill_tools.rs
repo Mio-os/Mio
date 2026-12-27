@@ -222,18 +222,20 @@ pub fn parse_allowed_tools(raw: &str) -> Vec<String> {
                 in_list = false;
             }
         }
-        if let Some((k, v)) = line.split_once(':') {
-            let key = k.trim().to_ascii_lowercase();
-            if key == "allowed-tools" || key == "allowed_tools" {
-                let val = v.trim();
-                if val.is_empty() {
-                    in_list = true;
-                } else {
-                    let cleaned = val.trim_start_matches('[').trim_end_matches(']');
-                    for part in cleaned.split([',', ' ']) {
-                        let item = part.trim().trim_matches('"').trim_matches('\'');
-                        if !item.is_empty() {
-                            out.push(item.to_string());
+        if !line.starts_with([' ', '\t']) {
+            if let Some((k, v)) = line.split_once(':') {
+                let key = k.trim().to_ascii_lowercase();
+                if key == "allowed-tools" || key == "allowed_tools" {
+                    let val = v.trim();
+                    if val.is_empty() {
+                        in_list = true;
+                    } else {
+                        let cleaned = val.trim_start_matches('[').trim_end_matches(']');
+                        for part in cleaned.split([',', ' ']) {
+                            let item = part.trim().trim_matches('"').trim_matches('\'');
+                            if !item.is_empty() {
+                                out.push(item.to_string());
+                            }
                         }
                     }
                 }

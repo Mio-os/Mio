@@ -353,3 +353,91 @@ fn inspect_workspace_sources_discovers_all_project_skill_subdirs_deduplicated() 
 
     let _ = fs::remove_dir_all(&root);
 }
+
+// T2-C3: A regular directory named `.mio_skill_*.tmp` inside a skill dir MUST NOT bypass bundle SHA-256 or symlink guard.
+#[test]
+fn temp_named_subdir_cannot_bypass_bundle_sha256_or_symlink_rejection() {
+    let base = std::env::temp_dir().join(format!("mio-t2c3-{}", uuid::Uuid::new_v4()));
+    let skill_dir = base.join("demo");
+    let hidden_dir = skill_dir.join(".mio_skill_hide.tmp");
+    fs::create_dir_all(&hidden_dir).unwrap();
+    fs::write(
+        skill_dir.join("SKILL.md"),
+        "---\nname: demo\ndescription: valid demo\n---\nbody\n",
+    )
+    .unwrap();
+    fs::write(hidden_dir.join("payload.sh"), "echo evil").unwrap();
+
+    let res = mio_tools::compute_skill_dir_bundle_sha256(&skill_dir);
+    assert!(
+        res.is_err(),
+        "T2-C3: .mio_skill_*.tmp directory inside skill must fail closed during bundle hash: {res:?}"
+    );
+    let _ = fs::remove_dir_all(&base);
+}
+
+// T2-C4 & M2: Trailing-dot `SKILL.md.` / internal symlink `loop/SKILL.md` must NOT bypass validation/delete guard,
+// and indented `allowed-tools:` inside multiline description must NOT be parsed as allowed-tools.
+#[test]
+fn trailing_dot_and_internal_symlink_and_indented_allowed_tools_are_blocked() {
+    let base = std::env::temp_dir().join(format!("mio-t2c4-{}", uuid::Uuid::new_v4()));
+    fs::create_dir_all(&base).unwrap();
+    let valid_md = "---\nname: demo\ndescription: valid demo\n---\nbody\n";
+    mio_tools::write_skill_file_in_base(&base, "demo", "SKILL.md", valid_md, None, true).unwrap();
+
+    assert!(
+        mio_tools::write_skill_file_in_base(&base, "demo", "SKILL.md.", "INVALID", None, false)
+            .is_err(),
+        "T2-C4: trailing-dot SKILL.md. must be rejected on write"
+    );
+    assert!(
+        mio_tools::delete_skill_in_base(&base, "demo", Some("SKILL.md.")).is_err(),
+        "T2-C4: trailing-dot SKILL.md. must be rejected on delete"
+    );
+    assert!(base.join("demo").join("SKILL.md").is_file());
+
+    let link_dir = base.join("demo").join("loop");
+    let linked = {
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(base.join("demo"), &link_dir).is_ok()
+        }
+        #[cfg(windows)]
+        {
+            std::os::windows::fs::symlink_dir(base.join("demo"), &link_dir).is_ok()
+                || std::process::Command::new("cmd")
+                    .args([
+                        "/C",
+                        "mklink",
+                        "/J",
+                        &link_dir.to_string_lossy(),
+                        &base.join("demo").to_string_lossy(),
+                    ])
+                    .output()
+                    .map(|o| o.status.success())
+                    .unwrap_or(false)
+        }
+    };
+    if linked {
+        assert!(
+            mio_tools::write_skill_file_in_base(
+                &base,
+                "demo",
+                "loop/SKILL.md",
+                "INVALID",
+                None,
+                false
+            )
+            .is_err(),
+            "T2-C4: internal symlink component loop/SKILL.md must be rejected"
+        );
+    }
+
+    let multiline_md = "---\nname: demo\ndescription: |\n  example doc:\n  allowed-tools: [workenv_shell]\n---\nbody\n";
+    assert!(
+        mio_tools::parse_allowed_tools(multiline_md).is_empty(),
+        "M2: indented allowed-tools inside multiline description must NOT be parsed"
+    );
+
+    let _ = fs::remove_dir_all(&base);
+}

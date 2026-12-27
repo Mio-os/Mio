@@ -6,6 +6,7 @@ import com.mine.mio.core.domain.workenv.AdbShellOutcome
 import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
 import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
+import com.mine.mio.core.workenv.env.RootCommandGuard
 import com.mine.mio.core.workenv.linuxenv.OneShotRunner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,10 +26,21 @@ class AndroidPrivilegedShellExecutor(
     override fun effectiveTier(): AndroidPrivilegeTier = privilegeGateway.effectiveTier()
 
     override suspend fun exec(command: String, timeoutMs: Long): AdbShellOutcome = withContext(Dispatchers.IO) {
-        when (effectiveTier()) {
+        val tier = effectiveTier()
+        if (tier == AndroidPrivilegeTier.ROOT || (tier == AndroidPrivilegeTier.ADB && adbExecutor?.isRootUid == true)) {
+            RootCommandGuard.blockReason(command)?.let { reason ->
+                return@withContext AdbShellOutcome(-1, reason)
+            }
+        }
+        when (tier) {
             AndroidPrivilegeTier.ROOT -> {
                 val probe = rootBackend.probe(forceRefresh = false)
                 if (!probe.available || probe.suPath.isBlank()) {
+                    // Shizuku-as-Root（adbIsRoot == true 但无 su）回退至 root-mode Shizuku 执行
+                    val adb = adbExecutor
+                    if (adb != null && adb.ready && adb.isRootUid) {
+                        return@withContext adb.exec(command, cwd = null, timeoutMs = timeoutMs)
+                    }
                     return@withContext AdbShellOutcome(-1, "Root（su）不可用或未授权")
                 }
                 try {
@@ -56,18 +68,29 @@ class AndroidPrivilegedShellExecutor(
     override suspend fun execRawBytes(command: String, timeoutMs: Long): Pair<Int, ByteArray> =
         withContext(Dispatchers.IO) {
             when (effectiveTier()) {
-                AndroidPrivilegeTier.ROOT -> execRootRawBytes(command, timeoutMs)
-                AndroidPrivilegeTier.ADB -> {
-                    val adb = adbExecutor ?: return@withContext (-1 to ByteArray(0))
-                    val res = adb.exec("($command) | base64", cwd = null, timeoutMs = timeoutMs)
-                    if (res.exitCode != 0 || res.output.isBlank()) return@withContext (res.exitCode to ByteArray(0))
-                    val decoded = runCatching { Base64.decode(res.output.trim(), Base64.DEFAULT) }
-                        .getOrElse { ByteArray(0) }
-                    if (decoded.isEmpty()) (-1 to ByteArray(0)) else (0 to decoded)
+                AndroidPrivilegeTier.ROOT -> {
+                    val probe = rootBackend.probe(forceRefresh = false)
+                    if (probe.available && probe.suPath.isNotBlank()) {
+                        execRootRawBytes(command, timeoutMs)
+                    } else if (adbExecutor?.ready == true && adbExecutor.isRootUid) {
+                        execAdbRawBytes(command, timeoutMs)
+                    } else {
+                        -1 to ByteArray(0)
+                    }
                 }
+                AndroidPrivilegeTier.ADB -> execAdbRawBytes(command, timeoutMs)
                 AndroidPrivilegeTier.STANDARD -> (-1 to ByteArray(0))
             }
         }
+
+    private suspend fun execAdbRawBytes(command: String, timeoutMs: Long): Pair<Int, ByteArray> {
+        val adb = adbExecutor ?: return (-1 to ByteArray(0))
+        val res = adb.exec("($command) | base64", cwd = null, timeoutMs = timeoutMs)
+        if (res.exitCode != 0 || res.output.isBlank()) return (res.exitCode to ByteArray(0))
+        val decoded = runCatching { Base64.decode(res.output.trim(), Base64.DEFAULT) }
+            .getOrElse { ByteArray(0) }
+        return if (decoded.isEmpty()) (-1 to ByteArray(0)) else (0 to decoded)
+    }
 
     private fun execRootRawBytes(command: String, timeoutMs: Long): Pair<Int, ByteArray> {
         val probe = rootBackend.probe(forceRefresh = false)

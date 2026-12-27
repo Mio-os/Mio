@@ -187,9 +187,9 @@ pub const TOOL_DESCRIPTORS: &[ToolDescriptor] = &[
     // 7. 技能（1 组；读入口永不延迟，写三件套按需延迟）
     td("skill_list", g::SKILL, "列出可用技能", E, T_DEF, false, NO_SCOPES),
     td("skill", g::SKILL, "加载技能指令", E, T_DEF, false, NO_SCOPES),
-    td("skill_write", g::SKILL, "写入技能文件", D, T_DEF, false, SKILLS_SCOPES),
-    td("skill_edit", g::SKILL, "局部编辑技能", D, T_DEF, false, SKILLS_SCOPES),
-    td("skill_delete", g::SKILL, "删除技能", D, T_DEF, false, SKILLS_SCOPES),
+    td("skill_write", g::SKILL, "写入技能文件", D, T_DEF, true, SKILLS_SCOPES),
+    td("skill_edit", g::SKILL, "局部编辑技能", D, T_DEF, true, SKILLS_SCOPES),
+    td("skill_delete", g::SKILL, "删除技能", D, T_DEF, true, SKILLS_SCOPES),
     // 8. Agent 与任务调度（9 组）
     td("agent_run", g::AGENT, "派遣子代理", D, T_EXEMPT, false, NO_SCOPES),
     td("agent_list", g::AGENT, "列出子代理", D, T_DEF, false, NO_SCOPES),
@@ -482,8 +482,9 @@ mod tests {
             assert_eq!(d.group_id, g::SKILL);
             assert_eq!(d.exposure_tier, ToolExposureTier::Deferred);
             assert_eq!(d.invalidate_scopes, &[invalidate_scopes::SKILLS]);
+            assert!(is_workspace_mutating_tool(sw));
             assert_eq!(tool_occupancy(sw), ToolOccupancy::ForegroundExclusive);
-            assert_eq!(tool_resource_lock(sw), ToolResourceLock::SessionState);
+            assert_eq!(tool_resource_lock(sw), ToolResourceLock::WorkspaceWrite);
         }
     }
 }

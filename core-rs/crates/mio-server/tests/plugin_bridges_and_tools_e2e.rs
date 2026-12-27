@@ -294,7 +294,7 @@ async fn plugin_tool_emits_awaiting_approval_running_denied_and_succeeded_status
     let _ = srv
         .put(
             "/api/v1/config",
-            json!({ "chatModelId": "m-st", "permissionMode": "GUARDED" }),
+            json!({ "chatModelId": "m-st", "permissionMode": "GUARDED", "localTools": ["plugins"] }),
         )
         .await;
 

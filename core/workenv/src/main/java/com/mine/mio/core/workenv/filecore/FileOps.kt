@@ -179,6 +179,10 @@ object FileOps {
         if (src.canonicalFile == rootCanon || dst.canonicalFile == rootCanon) {
             throw WorkEnvFileException("不能移动工作区根目录")
         }
+        moveResolvedLocal(src, dst, source, destination)
+    }
+
+    internal fun moveResolvedLocal(src: File, dst: File, source: String, destination: String) {
         if (src.canonicalFile == dst.canonicalFile) throw WorkEnvFileException("源与目标相同")
         val srcNorm = src.toPath().toAbsolutePath().normalize()
         val dstNorm = dst.toPath().toAbsolutePath().normalize()
@@ -194,11 +198,16 @@ object FileOps {
         dst.parentFile?.mkdirs()
         try {
             Files.move(src.toPath(), dst.toPath())
+        } catch (e: java.nio.file.FileAlreadyExistsException) {
+            throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
         } catch (e: Exception) {
             if (isSymlinkOrReparsePoint(src.toPath())) {
                 throw WorkEnvFileException("不支持跨卷移动符号链接或目录联接: $source")
             }
-            // 同树内 rename 失败罕见（跨挂载点等）；目录退化为无符号链接跟随复制+删源，文件退化为复制
+            if (Files.exists(dst.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                throw WorkEnvFileException("目标已存在（不覆盖）: $destination")
+            }
+            // 跨挂载点退化为无符号链接跟随复制+删源（拒绝覆盖既有目标）
             if (src.isDirectory) {
                 if (!copyTreeNoFollow(src, dst)) {
                     deleteTreeNoFollow(dst)

@@ -71,25 +71,44 @@ impl Tool for PresentTool {
     }
 }
 
+fn normalize_deliverable_input(trimmed: &str) -> Option<String> {
+    let Some(rest) = mio_model::strip_prefix_ignore_ascii_case(trimmed, "file://") else {
+        return Some(trimmed.to_string());
+    };
+    let local_part = if let Some(after_localhost) =
+        mio_model::strip_prefix_ignore_ascii_case(rest, "localhost/")
+    {
+        format!("/{after_localhost}")
+    } else if rest.starts_with('/') {
+        rest.to_string()
+    } else {
+        // 拒绝带远端主机/UNC authority 的 file://host/... URI
+        return None;
+    };
+    #[cfg(windows)]
+    {
+        let stripped = local_part.trim_start_matches('/');
+        if stripped.len() >= 2
+            && stripped.as_bytes()[0].is_ascii_alphabetic()
+            && stripped.as_bytes()[1] == b':'
+        {
+            return Some(stripped.to_string());
+        }
+    }
+    Some(local_part)
+}
+
 fn resolve_deliverable_path(raw: &str, ctx: &ToolCallContext) -> Option<std::path::PathBuf> {
     let trimmed = raw.trim();
-    let cand = if ctx.sandbox_mode.is_strict() {
-        crate::workenv_priv::resolve_tool_path(ctx, trimmed).ok()?
-    } else if let Some(s) = mio_model::strip_prefix_ignore_ascii_case(trimmed, "file://") {
-        let p = std::path::PathBuf::from(s.trim_start_matches('/'));
-        if p.is_file() {
-            p
-        } else {
-            std::path::PathBuf::from(s)
-        }
-    } else {
-        let d = std::path::PathBuf::from(trimmed);
-        if d.is_absolute() && d.is_file() {
-            d
-        } else {
-            crate::workenv_priv::resolve_tool_path(ctx, trimmed).ok()?
-        }
-    };
+    if trimmed.is_empty() {
+        return None;
+    }
+    let normalized = normalize_deliverable_input(trimmed)?;
+    let cand = crate::workenv_priv::resolve_tool_path(ctx, &normalized).ok()?;
+    let meta = std::fs::symlink_metadata(&cand).ok()?;
+    if meta.file_type().is_symlink() {
+        return None;
+    }
     cand.is_file().then(|| {
         crate::workenv_priv::strip_windows_verbatim_prefix(cand.canonicalize().ok().unwrap_or(cand))
     })

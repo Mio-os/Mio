@@ -146,7 +146,19 @@ impl Tool for DeviceAdbShellTool {
             }),
         }
     }
-    async fn invoke(&self, args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+    fn validate_before_approval(&self, _args: &Map<String, Value>) -> Result<(), String> {
+        if !self.0.capabilities().supports_adb_shell {
+            return Err("当前未开启 ADB（Shizuku）或 Root 特权，禁止调用 device_adb_shell（请先在「设置 → 权限」开启）。".into());
+        }
+        Ok(())
+    }
+    async fn invoke(&self, args: &Map<String, Value>, ctx: &ToolCallContext) -> ToolResult {
+        if ctx.sandbox_mode.is_strict() {
+            return ToolResult::err("❌ 严格沙箱模式下禁止执行 device_adb_shell 系统级特权命令。");
+        }
+        if !self.0.capabilities().supports_adb_shell {
+            return ToolResult::err("❌ 当前未开启 ADB（Shizuku）或 Root 特权，请前往「设置 → 权限」开启后再试。");
+        }
         let Some(cmd) = arg_str(args, "command") else {
             return ToolResult::err("❌ 缺少参数 command（要执行的命令）");
         };

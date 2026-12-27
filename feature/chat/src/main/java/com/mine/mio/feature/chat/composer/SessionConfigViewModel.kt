@@ -12,6 +12,7 @@ import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.ProjectSkillFileContent
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -44,6 +46,9 @@ internal class SessionConfigViewModel(
 
     val activeServerState: StateFlow<ActiveServerState> =
         serverNodes?.activeState ?: MutableStateFlow(ActiveServerState())
+
+    val projectSkillsRevision: Flow<Long>
+        get() = workspaceRepo?.projectSkillsRevision ?: emptyFlow()
 
     val assistants: StateFlow<List<Assistant>> = assistantRepo.assistants
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -174,6 +179,15 @@ internal class SessionConfigViewModel(
             MineLog.w("SessionConfigViewModel", "检查工作区项目技能失败: $workspaceId", e)
             emptyList()
         }
+    }
+
+    suspend fun readProjectSkillFile(
+        workspaceId: String,
+        path: String,
+        file: String,
+    ): ProjectSkillFileContent {
+        val repo = workspaceRepo ?: throw UnsupportedOperationException("当前节点不支持读取项目技能文件")
+        return repo.readProjectSkillFile(workspaceId, path, file)
     }
 
     suspend fun trustProjectSkill(

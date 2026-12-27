@@ -626,7 +626,8 @@ async fn workspace_config_domain_crud_security_and_invalidations() {
     // Cross-workspace, missing ws, and security key guards
     let xws = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "id": "other-ws", "fields": { "regexEnabled": false } })).await;
     assert!(xws.is_error && xws.text.contains("安全拦截"), "{}", xws.text);
-    let miss_ws = call_tool(&kernel, &ctx, "config_get", json!({ "domain": "workspace_config", "id": "no-such-ws" })).await;
+    let missing_ctx = ToolCallContext { workspace_id: Some("no-such-ws".into()), ..ctx.clone() };
+    let miss_ws = call_tool(&kernel, &missing_ctx, "config_get", json!({ "domain": "workspace_config", "id": "no-such-ws" })).await;
     assert!(miss_ws.is_error && miss_ws.text.contains("不存在"), "{}", miss_ws.text);
     let unbound_ctx = ToolCallContext { workspace_id: None, ..ctx.clone() };
     let no_ws = call_tool(&kernel, &unbound_ctx, "config_get", json!({ "domain": "workspace_config" })).await;
