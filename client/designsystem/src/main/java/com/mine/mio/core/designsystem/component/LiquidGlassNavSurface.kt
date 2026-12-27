@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 
 private val PressExpandDelta = 12.dp
 
+// Default blur radius tuned for live-content glass nav bar sampling
 private val DefaultGlassBlur = 8.dp
 private val DefaultRefractionHeight = 20.dp
 private val DefaultRefractionAmount = 24.dp
@@ -53,17 +54,24 @@ private const val ActiveLensTintAlpha = 0.08f
 // API < 33 无 RuntimeShader 折射透镜，按住/拖动期保留胶囊底色避免指示器视觉消失
 private const val FallbackPressedLensRetention = 0.85f
 private const val FallbackActiveLensTintAlpha = 0.14f
-private const val LightHighlightAlpha = 0.65f
-private const val DarkHighlightAlpha = 0.36f
+private const val LightHighlightAlpha = 0.70f
+private const val DarkHighlightAlpha = 0.24f
 private const val LightBarShadowAlpha = 0.05f
 private const val DarkBarShadowAlpha = 0.18f
 private const val LightLensShadowAlpha = 0.09f
 private const val DarkLensShadowAlpha = 0.24f
 private const val LightLensInnerShadowAlpha = 0.06f
 private const val DarkLensInnerShadowAlpha = 0.16f
-private const val GlowAmbientAlpha = 0.08f
-private const val GlowSpotAlpha = 0.22f
+private const val LightGlowAmbientAlpha = 0.08f
+private const val LightGlowSpotAlpha = 0.22f
+private const val DarkGlowAmbientAlpha = 0.07f
+private const val DarkGlowSpotAlpha = 0.20f
 private const val GlowRadiusFactor = 1.45f
+
+internal fun liquidGlassHighlightColor(isDark: Boolean): Color =
+    Color.White.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha)
+
+internal fun liquidGlassTouchGlowColor(isDark: Boolean): Color = Color.White
 
 internal fun glassNavTintAlpha(isDark: Boolean, supportsBlur: Boolean): Float = when {
     supportsBlur && isDark -> DarkGlassTintAlpha
@@ -97,9 +105,9 @@ fun rememberNavGlassBackdrop(
     }
 }
 
-// 悬浮导航栏 / 分段轨道液态玻璃底座（全部取自 MaterialTheme.colorScheme 主题槽位，零硬编码）：
-// 门板盖色统一走 surfaceBright（浅色清亮透白、深色按当前主题冷暖色相自动提亮一档），并辅以轻微亮度补偿防止纯背景发暗发黑；
-// API < 31 自动退化为高可读雾面遮罩，避免未模糊底层文字穿透；
+// 悬浮导航栏 / 分段轨道液态玻璃底座：
+// 玻璃本体色调取自 scheme.surfaceBright（保留深浅主题底色），镜面高光与激活透镜光泽走 liquidGlassHighlightColor(isDark) 纯白高光，
+// 避免深色 OLED 主题（surfaceBright = #1C1C1E）导致高光发暗发灰；API < 31 自动退化为高可读雾面遮罩；
 // samplingLayer = true 用于隐藏的 Layer 2 门板采样层（去外阴影，静止期无多余描边，按住时同步淡入折射与高光）
 @Composable
 fun Modifier.liquidGlassNavBar(
@@ -121,7 +129,7 @@ fun Modifier.liquidGlassNavBar(
     val surfaceTint = scheme.surfaceBright.copy(alpha = glassNavTintAlpha(isDark, supportsBlur))
     val brightnessBoost = if (isDark) DarkGlassBrightnessBoost else LightGlassBrightnessBoost
     val highlightStyle = HighlightStyle.Default(
-        color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
+        color = liquidGlassHighlightColor(isDark),
     )
     val barShadow = Shadow(
         radius = NavBarShadowRadius,
@@ -186,11 +194,11 @@ fun Modifier.liquidGlassInteractiveLens(
     } else {
         scheme.secondaryContainer.copy(alpha = LightRestLensAlpha)
     }
-    val activeTint = scheme.surfaceBright.copy(
+    val activeTint = liquidGlassHighlightColor(isDark).copy(
         alpha = if (supportsLens) ActiveLensTintAlpha else FallbackActiveLensTintAlpha,
     )
     val highlightStyle = HighlightStyle.Default(
-        color = scheme.surfaceBright.copy(alpha = if (isDark) DarkHighlightAlpha else LightHighlightAlpha),
+        color = liquidGlassHighlightColor(isDark),
     )
     val lensShadowColor = scheme.scrim.copy(alpha = if (isDark) DarkLensShadowAlpha else LightLensShadowAlpha)
     val innerShadowColor = scheme.scrim.copy(alpha = if (isDark) DarkLensInnerShadowAlpha else LightLensInnerShadowAlpha)
@@ -229,23 +237,26 @@ fun Modifier.liquidGlassInteractiveLens(
     )
 }
 
-// 手指落点径向亮斑（取主题 surfaceBright，纯 Compose 硬件加速全版本可用）
+// 手指落点径向亮斑（使用 liquidGlassTouchGlowColor 纯白光学高光，纯 Compose 硬件加速全版本可用）
 @Composable
 fun Modifier.liquidGlassTouchGlow(
     pressProgress: () -> Float,
     touchPosition: () -> Offset,
 ): Modifier {
-    val glowColor = MaterialTheme.colorScheme.surfaceBright
+    val isDark = LocalDarkMode.current
+    val glowColor = liquidGlassTouchGlowColor(isDark)
+    val ambientAlpha = if (isDark) DarkGlowAmbientAlpha else LightGlowAmbientAlpha
+    val spotAlpha = if (isDark) DarkGlowSpotAlpha else LightGlowSpotAlpha
     return drawWithContent {
         val p = pressProgress()
         if (p > 0.005f) {
-            drawRect(glowColor.copy(alpha = GlowAmbientAlpha * p), blendMode = BlendMode.Plus)
+            drawRect(glowColor.copy(alpha = ambientAlpha * p), blendMode = BlendMode.Plus)
             val pos = touchPosition()
             val center = Offset(pos.x.coerceIn(0f, size.width), pos.y.coerceIn(0f, size.height))
             val radius = (size.minDimension * GlowRadiusFactor).coerceAtLeast(1f)
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = GlowSpotAlpha * p), Color.Transparent),
+                    colors = listOf(glowColor.copy(alpha = spotAlpha * p), Color.Transparent),
                     center = center,
                     radius = radius,
                 ),

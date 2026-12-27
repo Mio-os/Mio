@@ -78,7 +78,7 @@ class SettingsTabsFocusClearLayoutTest {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Classic) {
+            MioTheme(styleKit = MioStyleKits.Neumorphism) {
                 SettingsTabsPage(
                     title = "设置页",
                     onBack = {},

@@ -27,6 +27,9 @@ fn is_hard_blocked_plugin_tool(name: &str) -> bool {
         "config_patch"
             | "config_create"
             | "config_delete"
+            | "skill_write"
+            | "skill_edit"
+            | "skill_delete"
             | "agent_run"
             | "agent_send"
             | "agent_interrupt"
@@ -681,6 +684,10 @@ mod tests {
         assert!(check_plugin_tool_permission("workenv_shell", "workenv", ToolAccess::Shell, &all_http).is_err());
         assert!(check_plugin_tool_permission("device_adb_shell", "device", ToolAccess::Shell, &all_http).is_err());
         assert!(check_plugin_tool_permission("config_patch", "appconfig", ToolAccess::Change, &all_http).is_err());
+        let skill_all = vec!["tools.invoke".into(), "skills.read".into(), "skills.write".into()];
+        assert!(check_plugin_tool_permission("skill_write", "skill", ToolAccess::Change, &skill_all).is_err());
+        assert!(check_plugin_tool_permission("skill_edit", "skill", ToolAccess::Write, &skill_all).is_err());
+        assert!(check_plugin_tool_permission("skill_delete", "skill", ToolAccess::Change, &skill_all).is_err());
 
         // 正例：精确匹配细粒度权限时放行
         assert!(check_plugin_tool_permission(

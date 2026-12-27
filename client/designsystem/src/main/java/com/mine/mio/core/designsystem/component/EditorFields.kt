@@ -13,7 +13,6 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -34,7 +33,6 @@ import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -46,104 +44,15 @@ import com.mine.mio.core.designsystem.theme.style.surface
 // 多行区行数上限（编辑器统一 12 行，到顶后框内部滚动）
 private const val EditorFieldMaxLines = 12
 
-private const val MonolithFocusedBorderAlpha = 0.45f
-
-// 输入框统一配色：按当前 CPU 控件协议自动派发（Material 描边框 / TactileMonolith 内凹槽 / LiquidCrystal 清爽填底槽）
+/** 输入框统一配色，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 派发。 */
 @Composable
-fun editorFieldColors(): TextFieldColors {
-    val skin = LocalMioStyleKit.current.controlTheme.skin
-    return when (skin) {
-        ControlSkin.TactileMonolith -> OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            disabledTextColor = MaterialTheme.colorScheme.outline,
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = MonolithFocusedBorderAlpha),
-            unfocusedBorderColor = Color.Transparent,
-            disabledBorderColor = Color.Transparent,
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-        )
-        ControlSkin.LiquidCrystal -> {
-            val engine = LocalSurfaceEngine.current
-            val containerBg = engine.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh)
-            val separator = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant)
-            OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = containerBg,
-                unfocusedContainerColor = containerBg,
-                disabledContainerColor = containerBg,
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                disabledTextColor = MaterialTheme.colorScheme.outline,
-                cursorColor = MaterialTheme.colorScheme.primary,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = separator,
-                disabledBorderColor = separator,
-                focusedLabelColor = MaterialTheme.colorScheme.primary,
-                unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-            )
-        }
-        ControlSkin.Material -> OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            disabledTextColor = MaterialTheme.colorScheme.outline,
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            disabledBorderColor = MaterialTheme.colorScheme.outline,
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
-            unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-        )
-    }
-}
+fun editorFieldColors(): TextFieldColors =
+    LocalMioStyleKit.current.controlRenderer.editorFieldColors()
 
-// 只读锁定态配色：灰字 + 静默灰框 + 隐藏光标，允许横滑查看与点按尾部图标（如复制），表达不可更改语义
+/** 只读锁定态配色，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 派发。 */
 @Composable
-fun readOnlyEditorFieldColors(): TextFieldColors {
-    val skin = LocalMioStyleKit.current.controlTheme.skin
-    val engine = LocalSurfaceEngine.current
-    val unfocusedBorder = when (skin) {
-        ControlSkin.TactileMonolith -> Color.Transparent
-        ControlSkin.LiquidCrystal -> engine.dividerColor(MaterialTheme.colorScheme.outlineVariant)
-        ControlSkin.Material -> MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
-    }
-    val container = if (skin == ControlSkin.LiquidCrystal) {
-        engine.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerHigh)
-    } else {
-        Color.Transparent
-    }
-    return OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = container,
-        unfocusedContainerColor = container,
-        disabledContainerColor = container,
-        focusedTextColor = MaterialTheme.colorScheme.outline,
-        unfocusedTextColor = MaterialTheme.colorScheme.outline,
-        disabledTextColor = MaterialTheme.colorScheme.outline,
-        cursorColor = Color.Transparent,
-        focusedBorderColor = unfocusedBorder,
-        unfocusedBorderColor = unfocusedBorder,
-        disabledBorderColor = unfocusedBorder,
-        focusedLabelColor = MaterialTheme.colorScheme.outline,
-        unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-        disabledLabelColor = MaterialTheme.colorScheme.outline,
-        focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-        unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-    )
-}
+fun readOnlyEditorFieldColors(): TextFieldColors =
+    LocalMioStyleKit.current.controlRenderer.readOnlyEditorFieldColors()
 
 // 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道，关 = 中性轨道）
 @Composable

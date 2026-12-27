@@ -312,7 +312,7 @@ async fn batch1_auto_deferral_exposes_small_sets_directly_and_defers_large_sets_
     mio_kernel::bootstrap::seed_builtin_defaults(kernel.db());
     seed_model(&kernel, &base_url);
 
-    // 1. 正例边界：<= 15 个已授权工具（skill 2 + memory 4 + todo 2 = 8 <= 15）-> 全部直接暴露，零延迟
+    // 1. 正例边界：<= 15 个已授权工具（skill 5 + memory 4 + todo 2 = 11 <= 15）-> 全部直接暴露，零延迟
     let small_chat: NewChatDto = serde_json::from_value(json!({
         "modelId": "m-pol",
         "workspace": { "localTools": ["skill", "memory", "todo"], "presetId": mio_model::BUILTIN_PRESET_ID }
@@ -324,9 +324,9 @@ async fn batch1_auto_deferral_exposes_small_sets_directly_and_defers_large_sets_
         .unwrap();
     wait_idle(&kernel, &sid_small).await;
 
-    // 2. 正例：> 15 个已授权工具且开启 skill（skill 2 + workenv 11 + memory 4 + appconfig 5 = 22 > 15）
+    // 2. 正例：> 15 个已授权工具且开启 skill（skill 5 + workenv 11 + memory 4 + appconfig 5 = 25 > 15）
     //    Batch 1 仅暴露 Entry(skill, skill_list) + Core(7 workenv ops) = 9 件；
-    //    Deferred(memory / appconfig / 4 non-core workenv) 出现在 <available_skills>；
+    //    Deferred(memory / appconfig / 4 non-core workenv / 3 skill write tools) 出现在 <available_skills>；
     //    调用 skill://builtin/memory 后，Step 2 严格尾追 memory_*，保护前 9 件 KV 前缀顺序不变！
     let large_chat: NewChatDto = serde_json::from_value(json!({
         "modelId": "m-pol",
@@ -356,10 +356,11 @@ async fn batch1_auto_deferral_exposes_small_sets_directly_and_defers_large_sets_
     let reqs = recorded.lock().unwrap().clone();
     assert_eq!(reqs.len(), 4, "expected 4 LLM requests across 3 sessions");
 
-    // 断言 Session A（<= 15）：memory_read 直接在 Batch 1
+    // 断言 Session A（<= 15）：memory_read 与 skill_write 均直接在 Batch 1
     let small_tools = extract_tool_names(&reqs[0]);
-    assert_eq!(small_tools.len(), 8);
+    assert_eq!(small_tools.len(), 11);
     assert!(small_tools.contains(&"memory_read".to_string()));
+    assert!(small_tools.contains(&"skill_write".to_string()));
     assert!(!extract_prompt_text(&reqs[0]).contains("skill://builtin/memory"));
 
     // 断言 Session B Step 0（> 15 + skill）：仅 Entry + Core，Deferred 写入 <available_skills>
@@ -385,6 +386,62 @@ async fn batch1_auto_deferral_exposes_small_sets_directly_and_defers_large_sets_
     assert_eq!(compat_tools.len(), 20, "expected all 20 authorized tools exposed without entry tool");
     assert!(compat_tools.contains(&"memory_read".to_string()));
     assert!(compat_tools.contains(&"config_get".to_string()));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn learn_bundled_skill_reveals_skill_write_and_memory_tools_on_deferred_session() {
+    let dir = std::env::temp_dir().join(format!("mio-learn-defer-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let (base_url, recorded) = spawn_scripted_llm(vec![
+        sse_tool_call("c-learn", "skill", json!({ "name": "learn" })),
+        sse_final_text("learned"),
+    ])
+    .await;
+
+    let kernel = AgentKernel::with_data_dir(MioDb::open_in_memory().unwrap(), dir.clone());
+    mio_kernel::bootstrap::seed_builtin_defaults(kernel.db());
+    seed_model(&kernel, &base_url);
+
+    let chat: NewChatDto = serde_json::from_value(json!({
+        "modelId": "m-pol",
+        "workspace": {
+            "localTools": ["skill", "workenv", "memory", "appconfig"],
+            "presetId": mio_model::BUILTIN_PRESET_ID
+        }
+    }))
+    .unwrap();
+    let (sid, _) = kernel
+        .send_chat(None, &chat, vec![ChatMessagePart::Text { content: "learn".into() }], message_source::USER)
+        .await
+        .unwrap();
+    kernel.interactions().set_permission_direct(&sid, SessionPermission::Full);
+    wait_idle(&kernel, &sid).await;
+
+    let reqs = recorded.lock().unwrap().clone();
+    assert_eq!(reqs.len(), 2);
+    let step0 = extract_tool_names(&reqs[0]);
+    assert_eq!(step0.len(), 9, "Step 0 must remain 9 tools (2 Entry + 7 Core), got: {step0:?}");
+    assert!(!step0.contains(&"skill_write".to_string()));
+    assert!(!step0.contains(&"memory_read".to_string()));
+
+    let step1 = extract_tool_names(&reqs[1]);
+    assert_eq!(&step1[..step0.len()], &step0[..], "KV prefix order must stay intact");
+    for tool in [
+        "skill_write",
+        "skill_edit",
+        "skill_delete",
+        "memory_read",
+        "memory_write",
+        "memory_edit",
+    ] {
+        assert!(
+            step1[step0.len()..].contains(&tool.to_string()),
+            "calling skill('learn') must reveal {tool} in tail of tools[], got: {step1:?}"
+        );
+    }
 
     let _ = std::fs::remove_dir_all(&dir);
 }

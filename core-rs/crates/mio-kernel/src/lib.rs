@@ -52,6 +52,7 @@ mod project_skill_trust;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
+pub mod skill_write_tools;
 pub mod session_birth;
 mod session_cleanup;
 pub mod subagent;
@@ -573,6 +574,9 @@ impl AgentKernel {
             tool_reveal.clone(),
             plugin_runtime.workspace_hooks.clone(),
             reg_weak.clone(),
+        );
+        skill_write_tools::register_skill_write_tools(
+            &mut registry, skills.clone(), workspaces.clone(), plugin_runtime.workspace_hooks.clone(), events_tx.clone(),
         );
         code_mode_tool::register_code_mode_tool(
             &mut registry,

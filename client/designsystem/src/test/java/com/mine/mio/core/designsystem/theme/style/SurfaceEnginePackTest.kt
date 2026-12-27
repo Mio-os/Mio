@@ -40,7 +40,7 @@ class SurfaceEnginePackTest {
 
     @Test
     fun `specFor 全槽位一致按骨相拓扑合成透光与投影`() {
-        val kit = MioStyleKits.Classic
+        val kit = MioStyleKits.Original
         val engine = SurfaceEngine(activePack = SurfacePackRecipes.Glass, styleKit = kit)
         SurfaceSlot.entries.forEach { slot ->
             val expected = composeSurfaceSpec(slot, SurfacePackRecipes.Glass, hasGlassBackdrop = true, styleKit = kit)
@@ -53,8 +53,8 @@ class SurfaceEnginePackTest {
 
     @Test
     fun `修改骨相拓扑为 Opaque 与 None 时无需特判即可自动退化为非模糊实底零投影`() {
-        val flatBubbleKit = MioStyleKits.Classic.copy(
-            slotTopology = MioStyleKits.Classic.slotTopology + (
+        val flatBubbleKit = MioStyleKits.Original.copy(
+            slotTopology = MioStyleKits.Original.slotTopology + (
                 SurfaceSlot.AssistantBubble to SurfaceSlotTopology(
                     elevation = SurfaceElevation.None,
                     translucency = SurfaceTranslucency.Opaque,
@@ -69,20 +69,20 @@ class SurfaceEnginePackTest {
     }
 
     @Test
-    fun `MioStyleKits 四套内置骨相覆盖全 14 槽且未知 id 回退默认`() {
-        assertEquals(4, MioStyleKits.builtIn.size)
-        assertEquals(MioPageChrome.Classic, MioStyleKits.resolve(MioStyleKits.ID_CLASSIC).pageChrome)
+    fun `MioStyleKits 三套内置骨相覆盖全 21 槽且旧 id 与未知 id 回退默认`() {
+        assertEquals(3, MioStyleKits.builtIn.size)
         assertEquals(MioPageChrome.Floating, MioStyleKits.resolve(MioStyleKits.ID_FLOATING).pageChrome)
         assertEquals(MioPageChrome.Classic, MioStyleKits.resolve(MioStyleKits.ID_NEUMORPHISM).pageChrome)
         assertEquals(MioPageChrome.Floating, MioStyleKits.resolve(MioStyleKits.ID_LIQUID_GLASS).pageChrome)
         for (kit in MioStyleKits.builtIn) {
-            assertEquals(SurfaceSlot.entries.toSet(), kit.slotTopology.keys, "骨相 ${kit.id} 必须覆盖全 14 槽")
+            assertEquals(SurfaceSlot.entries.toSet(), kit.slotTopology.keys, "骨相 ${kit.id} 必须覆盖全 21 槽")
         }
-        assertEquals(MioStyleKits.ID_CLASSIC, MioStyleKits.resolve("unknown_id").id)
+        assertEquals(MioStyleKits.ID_FLOATING, MioStyleKits.resolve("mio_classic").id)
+        assertEquals(MioStyleKits.ID_FLOATING, MioStyleKits.resolve("unknown_id").id)
     }
 
     @Test
-    fun `纯新拟态与 iOS 液态玻璃通过同一 4 通道合成器映射外阴影内阴影与方向微边`() {
+    fun `纯新拟态与液态玻璃通过同一 4 通道合成器映射外阴影内阴影与方向微边`() {
         val neuEngine = SurfaceEngine(
             activePack = SurfacePackRecipes.Neumorphism,
             styleKit = MioStyleKits.Neumorphism,
@@ -153,7 +153,7 @@ class SurfaceEnginePackTest {
     fun `userBubbleUsesPrimaryFill 与选区色派生按材质底色自动防同色隐身`() {
         val lg = SurfaceEngine(activePack = SurfacePackRecipes.LiquidGlass, styleKit = MioStyleKits.LiquidGlass)
         val neu = SurfaceEngine(activePack = SurfacePackRecipes.Neumorphism, styleKit = MioStyleKits.Neumorphism)
-        val glass = SurfaceEngine(activePack = SurfacePackRecipes.Glass, styleKit = MioStyleKits.Classic)
+        val glass = SurfaceEngine(activePack = SurfacePackRecipes.Glass, styleKit = MioStyleKits.Original)
 
         assertTrue(lg.userBubbleUsesPrimaryFill)
         assertTrue(!neu.userBubbleUsesPrimaryFill)
@@ -177,12 +177,12 @@ class SurfaceEnginePackTest {
     @Test
     fun `动态注册 StyleKit 自动同步默认材质且玻璃导航轨能力引脚对齐`() {
         // 四角非对称 shapeFor 自动响应 Circular 与 Squircle 曲率；toMaterialShapes 保持 RoundedCornerShape 硬件快路径
-        assertTrue(MioStyleKits.Classic.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is RoundedCornerShape)
+        assertTrue(MioStyleKits.Original.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is RoundedCornerShape)
         assertTrue(MioStyleKits.LiquidGlass.shapes.shapeFor(16.dp, 6.dp, 16.dp, 16.dp) is ContinuousRoundedCornerShape)
         assertTrue(MioStyleKits.LiquidGlass.shapes.toMaterialShapes().medium is RoundedCornerShape)
 
         // 动态注册用户自定义 MioStyleKit 后，resolve 与 defaultForStyleKit 零硬编码同步生效
-        val importedKit = MioStyleKits.Classic.copy(
+        val importedKit = MioStyleKits.Original.copy(
             id = "user_imported_crystal_v1",
             label = "用户导入水晶",
             surfaceCapabilities = MioStyleSurfaceCapabilities(
@@ -195,9 +195,9 @@ class SurfaceEnginePackTest {
         assertEquals(SurfacePackRecipes.LiquidGlass, SurfacePackRecipes.defaultForStyleKit("user_imported_crystal_v1"))
 
         // 导航轨透光遵循 Route A/B：仅支持模糊且骨相为 LiveContent 时启用玻璃导航轨；折射透镜还要求基底具备光学透镜引脚
-        val classicSolid = SurfaceEngine(SurfacePackRecipes.Clean, MioStyleKits.Classic)
-        assertFalse(classicSolid.navUsesGlass)
-        assertFalse(classicSolid.navUsesChromaticLens)
+        val originalSolid = SurfaceEngine(SurfacePackRecipes.Clean, MioStyleKits.Original)
+        assertFalse(originalSolid.navUsesGlass)
+        assertFalse(originalSolid.navUsesChromaticLens)
 
         val floatingGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Floating)
         assertFalse(floatingGlass.navUsesGlass)

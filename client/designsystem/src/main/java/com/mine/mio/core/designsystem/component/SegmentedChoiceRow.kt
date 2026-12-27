@@ -6,16 +6,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +32,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -47,9 +43,7 @@ private val SegmentItemPadH = 8.dp
 private val SegmentLedDotSize = 5.dp
 private const val SegmentDisabledAlpha = 0.45f
 
-// 分段单选行（泛型 · 全 App「N 选 1」分段框唯一插槽）：
-// - ControlSkin.Material：标准 Material 3 SingleChoiceSegmentedButtonRow；
-// - ControlSkin.TactileMonolith / LiquidCrystal：ControlInset 凹槽轨道 + ControlRaised 选中滑块（按协议点亮 5dp LED）。
+/** 分段单选行（泛型 · 全 App「N 选 1」分段框唯一插槽），委托当前 [LocalMioStyleKit] 的 `controlRenderer`。 */
 @Composable
 fun <T> SegmentedChoiceRow(
     options: List<T>,
@@ -59,44 +53,17 @@ fun <T> SegmentedChoiceRow(
     selectable: (T) -> Boolean = { true },
     label: @Composable (T) -> String,
 ) {
-    val controlTheme = LocalMioStyleKit.current.controlTheme
-    if (controlTheme.skin == ControlSkin.Material) {
-        SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    icon = {},
-                    label = {
-                        Text(
-                            text = label(option),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    selected = option == selected,
-                    enabled = selectable(option),
-                    onClick = { onSelect(option) },
-                )
-            }
-        }
-        return
-    }
-    SocketSegmentedTrack(modifier = modifier) {
-        options.forEach { option ->
-            SocketSegmentItem(
-                text = label(option),
-                active = option == selected,
-                enabled = selectable(option),
-                showAccentDot = controlTheme.accentIndicatorDot,
-                onClick = { onSelect(option) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+    LocalMioStyleKit.current.controlRenderer.SingleChoiceSegmented(
+        options = options,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+        selectable = selectable,
+        label = label,
+    )
 }
 
-// 分段多选行（泛型 · 与单选行共用同一 CPU 控件插槽协议）
+/** 分段多选行（泛型 · 与单选行共用当前 [LocalMioStyleKit] 的 `controlRenderer` 插槽）。 */
 @Composable
 fun <T> SegmentedMultiChoiceRow(
     options: List<T>,
@@ -105,47 +72,19 @@ fun <T> SegmentedMultiChoiceRow(
     modifier: Modifier = Modifier,
     label: @Composable (T) -> String,
 ) {
-    val controlTheme = LocalMioStyleKit.current.controlTheme
-    if (controlTheme.skin == ControlSkin.Material) {
-        MultiChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    checked = option in selected,
-                    onCheckedChange = { onToggle(option, it) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    icon = {},
-                    label = {
-                        Text(
-                            text = label(option),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
-        return
-    }
-    SocketSegmentedTrack(modifier = modifier) {
-        options.forEach { option ->
-            val checked = option in selected
-            SocketSegmentItem(
-                text = label(option),
-                active = checked,
-                enabled = true,
-                showAccentDot = controlTheme.accentIndicatorDot,
-                onClick = { onToggle(option, !checked) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
+    LocalMioStyleKit.current.controlRenderer.MultiChoiceSegmented(
+        options = options,
+        selected = selected,
+        onToggle = onToggle,
+        modifier = modifier,
+        label = label,
+    )
 }
 
 @Composable
-private fun SocketSegmentedTrack(
+internal fun SocketSegmentedTrack(
     modifier: Modifier,
-    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    content: @Composable RowScope.() -> Unit,
 ) {
     val engine = LocalSurfaceEngine.current
     Row(
@@ -160,7 +99,7 @@ private fun SocketSegmentedTrack(
 }
 
 @Composable
-private fun SocketSegmentItem(
+internal fun SocketSegmentItem(
     text: String,
     active: Boolean,
     enabled: Boolean,

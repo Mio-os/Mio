@@ -35,7 +35,7 @@ class MemoryContentLayoutTest {
 
     private fun content(
         shown: Map<MemoryCategory, List<MemoryFile>>,
-        styleKit: MioStyleKit = MioStyleKits.Classic,
+        styleKit: MioStyleKit = MioStyleKits.Original,
     ) {
         compose.setContent {
             MioTheme(styleKit = styleKit) {
