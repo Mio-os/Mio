@@ -45,6 +45,9 @@ internal fun resolveColorSpec(spec: ColorSpec): Color = when (spec) {
     ColorSpec.LiquidGlassRimTop -> rememberLiquidGlassColors().rimTop
     ColorSpec.LiquidGlassRimBottom -> rememberLiquidGlassColors().rimBottom
     ColorSpec.LiquidGlassSeparator -> rememberLiquidGlassColors().separator
+    ColorSpec.LiquidGlassShadowIslandPrimary -> rememberLiquidGlassColors().shadowIslandPrimary
+    ColorSpec.LiquidGlassShadowIslandSecondary -> rememberLiquidGlassColors().shadowIslandSecondary
+    ColorSpec.LiquidGlassShadowCard -> rememberLiquidGlassColors().shadowCard
     is ColorSpec.Blend -> lerp(resolveColorSpec(spec.base), resolveColorSpec(spec.overlay), spec.fraction)
     is ColorSpec.Absolute -> Color(spec.argb)
 }
@@ -76,6 +79,7 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
         SchemeColorSlot.SurfaceBright -> scheme.surfaceBright
         SchemeColorSlot.SurfaceVariant -> scheme.surfaceVariant
         SchemeColorSlot.SurfaceContainer -> scheme.surfaceContainer
+        SchemeColorSlot.SurfaceContainerLowest -> scheme.surfaceContainerLowest
         SchemeColorSlot.SurfaceContainerLow -> scheme.surfaceContainerLow
         SchemeColorSlot.SurfaceContainerHigh -> scheme.surfaceContainerHigh
         SchemeColorSlot.SurfaceContainerHighest -> scheme.surfaceContainerHighest
@@ -224,15 +228,15 @@ private val MonolithInsetShadows = listOf(
     ShadowLayerSpec(radiusDp = 9f, offsetXDp = -4f, offsetYDp = -4f, color = ColorSpec.MonolithLightShadow),
 )
 private val LiquidGlassIslandOuterShadows = listOf(
-    ShadowLayerSpec(radiusDp = 18f, offsetYDp = 4f, color = ColorSpec.Absolute(0x14000000L)),
-    ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.Absolute(0x0D000000L)),
+    ShadowLayerSpec(radiusDp = 18f, offsetYDp = 4f, color = ColorSpec.LiquidGlassShadowIslandPrimary),
+    ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.LiquidGlassShadowIslandSecondary),
 )
 private val LiquidGlassIslandInnerShadows = listOf(
     ShadowLayerSpec(radiusDp = 1f, offsetYDp = 0.75f, color = ColorSpec.LiquidGlassRimTop),
     ShadowLayerSpec(radiusDp = 0.75f, offsetYDp = -0.5f, color = ColorSpec.LiquidGlassRimBottom),
 )
 private val LiquidGlassCardOuterShadows = listOf(
-    ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.Absolute(0x0A000000L)),
+    ShadowLayerSpec(radiusDp = 2f, offsetYDp = 1f, color = ColorSpec.LiquidGlassShadowCard),
 )
 
 /**
@@ -331,6 +335,14 @@ private val LiquidGlassOpticalDescriptor = BaseOpticalDescriptor(
     },
 )
 
+private val TonalOpticalDescriptor = BaseOpticalDescriptor(
+    pageCanvasColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow),
+    cardContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLowest),
+    insetContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer),
+    dialogContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
+    dividerColor = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
+)
+
 private val StandardOpticalDescriptor = BaseOpticalDescriptor()
 
 private val BASE_OPTICAL_DESCRIPTORS: Map<SurfaceBaseKind, BaseOpticalDescriptor> = mapOf(
@@ -339,6 +351,7 @@ private val BASE_OPTICAL_DESCRIPTORS: Map<SurfaceBaseKind, BaseOpticalDescriptor
     SurfaceBaseKind.Glass to StandardOpticalDescriptor,
     SurfaceBaseKind.Monolith to MonolithOpticalDescriptor,
     SurfaceBaseKind.LiquidGlass to LiquidGlassOpticalDescriptor,
+    SurfaceBaseKind.Tonal to TonalOpticalDescriptor,
 )
 
 private fun opticalDescriptorFor(kind: SurfaceBaseKind): BaseOpticalDescriptor =
@@ -384,9 +397,9 @@ class SurfaceEngine(
     val usesChromaticNavLens: Boolean
         get() = activePack.baseKind.usesChromaticNavLens
 
-    /** 声明式导航轨透光判据：凡当前材质基底支持模糊，均启用玻璃导航轨（与既有玻璃/悬浮导航视觉完全一致）。 */
+    /** 声明式导航轨透光判据：仅在支持模糊的材质基底叠加实时内容穿行骨相（Route B）时启用玻璃导航轨。 */
     val navUsesGlass: Boolean
-        get() = isGlass
+        get() = isGlass && styleKit.chromeBlurTarget == ChromeBlurTarget.LiveContent
 
     /** 声明式导航轨水滴透镜判据：凡导航轨启用玻璃且材质具备光学折射透镜引脚，均启用三层放大镜与鼓胀物理。 */
     val navUsesChromaticLens: Boolean
@@ -394,9 +407,6 @@ class SurfaceEngine(
 
     val isMonolith: Boolean
         get() = activePack.baseKind.locksFullOpacity && activePack.baseKind.suspendsWallpaper
-
-    val isLiquidGlass: Boolean
-        get() = activePack.baseKind.usesChromaticNavLens
 
     /** 标准 CPU 插槽能力位：当前材质基底是否要求暂挂自定义图片/渐变壁纸（业务只读此位，严禁按风格名分支）。 */
     val suspendsWallpaper: Boolean
@@ -509,8 +519,11 @@ fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
 @Composable
 fun solidColor(slot: SchemeColorSlot): Color = resolveColorSpec(ColorSpec.Scheme(slot))
 
-// 默认引擎 = Android 出厂默认质感包（@Preview / 未注入页面保持噪点颗粒 + 描边观感）
-private val DefaultEngine = SurfaceEngine(activePack = SurfacePackRecipes.Grain)
+// 默认引擎 = 沉浸玻璃兜底（与 SurfacePackRecipes.DEFAULT_ID 保持一致）
+private val DefaultEngine = SurfaceEngine(
+    activePack = SurfacePackRecipes.Glass,
+    styleKit = MioStyleKits.Default,
+)
 
 // 嵌套玻璃作用域标识：外层气泡已对壁纸执行一次 hazeBlur 时为 true，内部嵌套卡改走半透明底色 + 发丝描边免二次模糊。
 val LocalInsideGlassSurface = staticCompositionLocalOf { false }
