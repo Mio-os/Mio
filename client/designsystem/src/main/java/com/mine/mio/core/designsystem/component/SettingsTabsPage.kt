@@ -55,6 +55,26 @@ fun SettingsTabsPage(
         )
         return
     }
+    FloatingSettingsTabsPage(
+        title, onBack, tabs, selectedTab, onTabSelect, topBarActions,
+        bottomBarLeading, bottomBarTrailing, maxVisibleTabs, contentSwipeEnabled, content,
+    )
+}
+
+@Composable
+internal fun FloatingSettingsTabsPage(
+    title: String,
+    onBack: () -> Unit,
+    tabs: List<String>?,
+    selectedTab: Int,
+    onTabSelect: (Int) -> Unit,
+    topBarActions: @Composable RowScope.() -> Unit,
+    bottomBarLeading: (@Composable () -> Unit)?,
+    bottomBarTrailing: (@Composable () -> Unit)?,
+    maxVisibleTabs: Int,
+    contentSwipeEnabled: Boolean,
+    content: @Composable ColumnScope.(Int) -> Unit,
+) {
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val pagerState = tabs?.let { rememberPagerState(initialPage = selectedTab, pageCount = { it.size }) }
     val tabPosition = pagerState?.let { state ->

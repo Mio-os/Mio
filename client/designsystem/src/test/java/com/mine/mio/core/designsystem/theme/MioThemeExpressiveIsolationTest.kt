@@ -5,6 +5,7 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -59,6 +60,7 @@ class MioThemeExpressiveIsolationTest {
         var capturedTypography: Typography? = null
         var capturedPrimary: Color? = null
         var capturedIconPack: MioIconPack? = null
+        var capturedToken: Any? = null
 
         compose.setContent {
             MioTheme(
@@ -66,6 +68,7 @@ class MioThemeExpressiveIsolationTest {
                 darkTheme = false,
                 styleKit = activeKit,
             ) {
+                capturedToken = remember { Any() }
                 capturedMotion = MaterialTheme.motionScheme
                 capturedTypography = MaterialTheme.typography
                 capturedPrimary = MaterialTheme.colorScheme.primary
@@ -74,8 +77,9 @@ class MioThemeExpressiveIsolationTest {
         }
         compose.waitForIdle()
 
+        val initialToken = capturedToken
         assertEquals(MotionScheme.expressive(), capturedMotion)
-        assertEquals(expressiveTypography().headlineLarge, capturedTypography?.headlineLarge)
+        assertEquals(expressiveTypography(), capturedTypography)
         assertNotEquals(AppTypography.headlineLarge, capturedTypography?.headlineLarge)
         assertEquals(selectedPreset.getColorScheme(false).primary, capturedPrimary)
         assertSame(customIconPack, capturedIconPack)
@@ -84,9 +88,18 @@ class MioThemeExpressiveIsolationTest {
         compose.waitForIdle()
 
         assertEquals(MotionScheme.standard(), capturedMotion)
-        assertEquals(AppTypography.headlineLarge, capturedTypography?.headlineLarge)
+        assertEquals(AppTypography, capturedTypography)
         assertEquals(selectedPreset.getColorScheme(false).primary, capturedPrimary)
         assertSame(DefaultMioIconPack, capturedIconPack)
+        assertSame("Content subtree must stay mounted across Expressive -> Standard", initialToken, capturedToken)
+
+        compose.runOnIdle { activeKit = expressiveKit }
+        compose.waitForIdle()
+
+        assertEquals(MotionScheme.expressive(), capturedMotion)
+        assertEquals(expressiveTypography(), capturedTypography)
+        assertSame(customIconPack, capturedIconPack)
+        assertSame("Content subtree must stay mounted across Standard -> Expressive", initialToken, capturedToken)
     }
 
     @Test
