@@ -103,13 +103,36 @@ impl AgentKernel {
         &self.skills
     }
 
-    /// 导出 4 合 1 统一渐进式技能目录（`local` + `plugin` + `mcp` SEP-2640 + `builtin` 25 工具组）。
+    /// 导出 6 合 1 统一渐进式技能目录（`local` + `project` + `bundled` + `plugin` + `mcp` + `builtin`）。
     pub fn unified_skill_catalog(&self) -> Vec<mio_model::UnifiedSkillItemDto> {
+        self.unified_skill_catalog_for_workspace(None)
+    }
+
+    /// 按可选工作区上下文导出 6 合 1 统一渐进式技能目录。
+    pub fn unified_skill_catalog_for_workspace(
+        &self,
+        workspace_id: Option<&str>,
+    ) -> Vec<mio_model::UnifiedSkillItemDto> {
+        let ws_pair = workspace_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .and_then(|wid| self.workspaces.get(wid))
+            .and_then(|ws| {
+                let root = std::path::PathBuf::from(ws.path.trim());
+                root.is_dir().then_some((ws.id, root))
+            });
+        let enabled_mcp_ids = crate::runner::enabled_mcp_server_allowlist(
+            self.db.list_mcp_servers(),
+            self.plugins.enabled_plugin_mcp_servers(),
+        );
         unified_skills::build_unified_skill_catalog(
             &self.skills,
             &self.plugins,
             &self.mcp_runtime,
             Some(&self.tools),
+            ws_pair.as_ref().map(|(id, p)| (id.as_str(), p.as_path())),
+            Some(&self.plugin_runtime.workspace_hooks),
+            &enabled_mcp_ids,
         )
     }
 

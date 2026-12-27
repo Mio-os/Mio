@@ -232,15 +232,46 @@ impl McpRuntimeManager {
                     g.cached_tools.insert(server.id.clone(), dtos.clone());
                     g.cached_servers.insert(server.id.clone(), server.clone());
                 }
-                // 自动尝试探测 SEP-2640 skills/list（使用可能刚刷新后的 effective_opts；旧 MCP 静默忽略）
-                if let Ok(skill_page) = self
-                    .client
-                    .list_skills_with_options(server, None, &effective_opts)
-                    .await
-                {
+                // 自动尝试探测 SEP-2640 skills/list（分页拉取，最多 10 页 / 500 条；旧 MCP 静默忽略）
+                const MAX_MCP_SKILL_PAGES: usize = 10;
+                const MAX_MCP_SKILLS_TOTAL: usize = 500;
+                let mut all_skills = Vec::new();
+                let mut seen_cursors = std::collections::HashSet::new();
+                let mut cursor: Option<String> = None;
+                let mut got_any_page = false;
+                for _ in 0..MAX_MCP_SKILL_PAGES {
+                    let Ok(skill_page) = self
+                        .client
+                        .list_skills_with_options(server, cursor.as_deref(), &effective_opts)
+                        .await
+                    else {
+                        break;
+                    };
+                    got_any_page = true;
+                    for skill in skill_page.skills {
+                        if all_skills.len() >= MAX_MCP_SKILLS_TOTAL {
+                            break;
+                        }
+                        all_skills.push(skill);
+                    }
+                    if all_skills.len() >= MAX_MCP_SKILLS_TOTAL {
+                        break;
+                    }
+                    let Some(next) = skill_page
+                        .next_cursor
+                        .map(|c| c.trim().to_string())
+                        .filter(|c| !c.is_empty())
+                    else {
+                        break;
+                    };
+                    if !seen_cursors.insert(next.clone()) {
+                        break;
+                    }
+                    cursor = Some(next);
+                }
+                if got_any_page {
                     if let Ok(mut g) = self.inner.lock() {
-                        g.cached_skills
-                            .insert(server.id.clone(), skill_page.skills);
+                        g.cached_skills.insert(server.id.clone(), all_skills);
                     }
                 }
                 Ok(dtos)
@@ -650,5 +681,140 @@ impl McpRuntimeManager {
         let mut g = self.inner.lock().expect("mcp runtime lock poisoned");
         g.cached_tools.insert(server.id.clone(), tools);
         g.cached_servers.insert(server.id.clone(), server);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn insert_cached_skills_for_test(
+        &self,
+        server_id: &str,
+        skills: Vec<mio_model::McpSkillEntryDto>,
+    ) {
+        let mut g = self.inner.lock().expect("mcp runtime lock poisoned");
+        g.cached_skills.insert(server_id.to_string(), skills);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    async fn read_http_req(stream: &mut tokio::net::TcpStream) -> Value {
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 4096];
+        let mut header_end = None;
+        let mut content_len = 0usize;
+        for _ in 0..50 {
+            match tokio::time::timeout(Duration::from_millis(500), stream.read(&mut tmp)).await {
+                Ok(Ok(0)) => break,
+                Ok(Ok(n)) => {
+                    buf.extend_from_slice(&tmp[..n]);
+                    if header_end.is_none() {
+                        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                            header_end = Some(pos + 4);
+                            for line in String::from_utf8_lossy(&buf[..pos]).lines() {
+                                if let Some((k, v)) = line.split_once(':') {
+                                    if k.trim().eq_ignore_ascii_case("content-length") {
+                                        content_len = v.trim().parse().unwrap_or(0);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(he) = header_end {
+                        if buf.len() >= he + content_len {
+                            return serde_json::from_slice(&buf[he..he + content_len])
+                                .unwrap_or(Value::Null);
+                        }
+                    }
+                }
+                _ => break,
+            }
+        }
+        Value::Null
+    }
+
+    #[tokio::test]
+    async fn list_tools_paginates_skills_list_and_stops_on_repeated_cursor() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let seen_cursors = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
+        let seen_c = Arc::clone(&seen_cursors);
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let seen_c = Arc::clone(&seen_c);
+                tokio::spawn(async move {
+                    let req = read_http_req(&mut stream).await;
+                    let id = req.get("id").cloned().unwrap_or(serde_json::json!(1));
+                    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+                    let result = match method {
+                        "initialize" => serde_json::json!({
+                            "protocolVersion": "2025-11-25",
+                            "capabilities": {},
+                            "serverInfo": { "name": "mock-mcp", "version": "1.0" }
+                        }),
+                        "tools/list" => serde_json::json!({ "tools": [] }),
+                        "skills/list" => {
+                            let cur = req
+                                .get("params")
+                                .and_then(|p| p.get("cursor"))
+                                .and_then(Value::as_str)
+                                .map(ToOwned::to_owned);
+                            seen_c.lock().unwrap().push(cur.clone());
+                            match cur.as_deref() {
+                                None => serde_json::json!({
+                                    "skills": [{ "uri": "skill://mcp/m1/one", "name": "one", "description": "first" }],
+                                    "nextCursor": "c2"
+                                }),
+                                Some("c2") => serde_json::json!({
+                                    "skills": [{ "uri": "skill://mcp/m1/two", "name": "two", "description": "second" }],
+                                    "nextCursor": "c2"
+                                }),
+                                _ => serde_json::json!({ "skills": [] }),
+                            }
+                        }
+                        _ => serde_json::json!({}),
+                    };
+                    let body = serde_json::json!({ "jsonrpc": "2.0", "id": id, "result": result })
+                        .to_string();
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let dir = std::env::temp_dir().join(format!("mio-mcp-page-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mgr = McpRuntimeManager::new(
+            Arc::new(McpClient::new()),
+            ToolSettingsStore::open(&dir),
+        );
+        let srv = McpServer {
+            id: "m1".into(),
+            name: "m1".into(),
+            transport: mio_model::McpTransport::Http,
+            url: format!("http://{addr}/mcp"),
+            command: String::new(),
+            args: Vec::new(),
+            headers_json: String::new(),
+            enabled: true,
+        };
+        mgr.list_tools(&srv).await.unwrap();
+        let names: Vec<String> = mgr
+            .cached_skills_all()
+            .into_iter()
+            .map(|(_, e)| e.name)
+            .collect();
+        assert_eq!(names, vec!["one", "two"]);
+        assert_eq!(
+            seen_cursors.lock().unwrap().clone(),
+            vec![None, Some("c2".to_string())]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

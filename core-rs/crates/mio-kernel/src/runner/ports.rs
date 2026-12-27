@@ -214,18 +214,46 @@ impl AgentPorts for DbChatPorts {
                 );
             }
         }
+        let allow_skills_catalog = policy.is_authorized(
+            mio_tools::ToolSourceKind::Local,
+            "skill",
+            "skill",
+        ) || policy.is_authorized(
+            mio_tools::ToolSourceKind::Local,
+            "skill",
+            "skill_list",
+        ) || !visibility_plan.deferred.is_empty();
+        let db_for_blocking = self.db.clone();
         let skills_for_blocking = Arc::clone(&self.skills);
         let plugins_for_blocking = Arc::clone(&self.plugins);
         let mcp_for_blocking = self.mcp_runtime.clone();
+        let ws_hooks_for_blocking = self.plugin_runtime.workspace_hooks.clone();
         let deferred_for_blocking = visibility_plan.deferred.clone();
+        let ws_key_for_blocking = self
+            .workspace_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| self.workspace_root.to_string_lossy().to_string());
         let ws_root_for_blocking = self.workspace_root.clone();
         let (skill_catalog, project_instructions) = tokio::task::spawn_blocking(move || {
-            let catalog = crate::unified_skills::build_prompt_available_skills_catalog(
-                &skills_for_blocking,
-                &plugins_for_blocking,
-                &mcp_for_blocking,
-                &deferred_for_blocking,
-            );
+            let catalog = if allow_skills_catalog {
+                let enabled_mcp_ids = crate::runner::enabled_mcp_server_allowlist(
+                    db_for_blocking.list_mcp_servers(),
+                    plugins_for_blocking.enabled_plugin_mcp_servers(),
+                );
+                crate::unified_skills::build_prompt_available_skills_catalog(
+                    &skills_for_blocking,
+                    &plugins_for_blocking,
+                    &mcp_for_blocking,
+                    &deferred_for_blocking,
+                    Some((&ws_key_for_blocking, &ws_root_for_blocking)),
+                    Some(&ws_hooks_for_blocking),
+                    &enabled_mcp_ids,
+                )
+            } else {
+                String::new()
+            };
             let proj = read_project_instructions(&ws_root_for_blocking);
             (catalog, proj)
         })
@@ -233,7 +261,8 @@ impl AgentPorts for DbChatPorts {
         .unwrap_or_default();
         let skill_catalog_bytes = skill_catalog.len() as i64;
         if !skill_catalog.is_empty() {
-            extra_macros.insert("skill".to_string(), skill_catalog);
+            extra_macros.insert("skill".to_string(), skill_catalog.clone());
+            extra_macros.insert("skills".to_string(), skill_catalog);
         }
         extra_macros.insert(
             "executionEnvironment".to_string(),
@@ -837,6 +866,139 @@ mod tests {
         assert_ne!(ports_ok.active_reply_id(), "rep-seg-1");
         let tl = db.get_timeline(&live_sess.id).unwrap();
         assert!(tl.messages.iter().any(|m| m.id == "rep-seg-1"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn runner_ports_gates_available_skills_macro_and_populates_skill_and_skills_aliases() {
+        use super::DbChatPorts;
+        use mio_agent::{AgentPorts, RoundStreamApplier};
+        use mio_model::{ChatMessagePart, NewChatDto};
+        use serde_json::json;
+        use std::sync::{Arc, Mutex};
+        use tokio_util::sync::CancellationToken;
+
+        let dir = std::env::temp_dir().join(format!("mio-ports-skill-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let preset: mio_model::TavernPreset = serde_json::from_value(json!({
+            "id": "p-skill-macro",
+            "name": "Skill Macro",
+            "entries": [{
+                "entryIndex": 0,
+                "identifier": "e1",
+                "name": "main",
+                "role": "system",
+                "content": "ONE={{skill}}\nTWO={{skills}}",
+                "enabled": true,
+                "mounted": true,
+                "marker": false
+            }]
+        }))
+        .unwrap();
+        db.upsert_preset(&preset).unwrap();
+
+        let make_ports = |sid: &str, local_tools: Vec<String>| DbChatPorts {
+            db: db.clone(),
+            llm: kernel.llm().clone(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(Mutex::new(crate::ActiveReplyState::default())),
+            spec: crate::TurnSpec {
+                session_id: sid.into(),
+                run_id: "r1".into(),
+                reply_id: "rep1".into(),
+                user_message_id: None,
+                user_parts: Some(vec![ChatMessagePart::Text { content: "hi".into() }]),
+                user_source: "user".into(),
+                target_slot_id: None,
+                truncate_after_message_id: None,
+                max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
+            },
+            parent_session_id: None,
+            model: serde_json::from_value(json!({
+                "id": "m1", "wireId": "m1", "name": "m1", "providerId": "p1", "type": "CHAT"
+            }))
+            .unwrap(),
+            provider: mio_model::Provider {
+                id: "p1".into(),
+                name: "p1".into(),
+                provider_type: mio_model::ProviderType::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                path: String::new(),
+                enabled: true,
+                kind: mio_model::ProviderKind::Model,
+                thinking_passback: false,
+                protocol_config: String::new(),
+            },
+            card: mio_prompt::PipelineCard::default(),
+            preset: Some(preset.clone()),
+            processes: kernel.processes.clone(),
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal().clone(),
+            context_views: kernel.context_views().clone(),
+            tool_spills: kernel.tool_spills().clone(),
+            goals: kernel.goals().clone(),
+            tool_descriptions: kernel.tool_descriptions().clone(),
+            interactions: kernel.interactions().clone(),
+            skills: kernel.skills().clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline().clone(),
+            memory: kernel.memory().clone(),
+            trace: kernel.trace().clone(),
+            hooks: kernel.hooks().clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            plugins: kernel.plugins().clone(),
+            plugin_runtime: kernel.plugin_runtime().clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            user_profile: kernel.user_profile().clone(),
+            media_resolver: kernel.media_resolver(),
+            local_tools,
+            knowledge_base_id: None,
+            effective_config: json!({}),
+            workspace_id: None,
+            workenv_id: None,
+            workspace_root: dir.clone(),
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
+            committed_message_id: Arc::new(Mutex::new(None)),
+            turn_cancel: CancellationToken::new(),
+            hook_prompt_additions: Vec::new(),
+            current_reply_id: Arc::new(Mutex::new("rep1".into())),
+            assembled_chain: Arc::new(Mutex::new(Vec::new())),
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+
+        let s1 = kernel.create_session(&NewChatDto::default()).await.unwrap();
+        let msgs_empty = make_ports(&s1.id, vec![]).assemble(0).await.unwrap();
+        let text_empty: String = msgs_empty
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !text_empty.contains("<available_skills>"),
+            "must NOT inject <available_skills> when localTools is empty: {text_empty}"
+        );
+
+        let msgs_on = make_ports(&s1.id, vec!["skill".into()])
+            .assemble(0)
+            .await
+            .unwrap();
+        let text_on: String = msgs_on
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text_on.contains("ONE=<available_skills>"), "skill macro missing: {text_on}");
+        assert!(text_on.contains("TWO=<available_skills>"), "skills alias macro missing: {text_on}");
+        assert!(text_on.contains("skill://bundled/learn"), "bundled learn missing: {text_on}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

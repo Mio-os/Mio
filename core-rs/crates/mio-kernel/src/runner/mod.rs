@@ -14,7 +14,7 @@ pub(crate) use types::encode_stats_json;
 pub(crate) use ext_tools::{
     capture_shadow_checkpoint_best_effort, emit_tool_mutation_invalidate_for,
     enabled_mcp_server_allowlist, filter_enabled_mcp_dtos, is_saved_screenshot_call,
-    resolve_enabled_mcp_server,
+    normalize_mcp_server_id, resolve_enabled_mcp_server,
 };
 pub(crate) use tool_exec::check_headless_schedule_approval_block;
 

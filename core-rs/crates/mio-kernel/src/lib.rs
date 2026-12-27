@@ -48,6 +48,7 @@ mod plugin_host_extra;
 pub mod plugin_host_helpers;
 mod plugin_host_messages;
 mod plugin_host_tools;
+mod project_skill_trust;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
@@ -565,6 +566,7 @@ impl AgentKernel {
         unified_skills::register_unified_skill_tools(
             &mut registry,
             db.clone(),
+            workspaces.clone(),
             skills.clone(),
             plugins.clone(),
             mcp_runtime.clone(),
