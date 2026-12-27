@@ -32,6 +32,9 @@ sealed interface ColorSpec {
     data object LiquidGlassRimTop : ColorSpec
     data object LiquidGlassRimBottom : ColorSpec
     data object LiquidGlassSeparator : ColorSpec
+    data object LiquidGlassShadowIslandPrimary : ColorSpec
+    data object LiquidGlassShadowIslandSecondary : ColorSpec
+    data object LiquidGlassShadowCard : ColorSpec
 
     // 底色与叠色按 fraction 调和：MineSolid 混色配方（tint × 背景）的表达
     @Immutable
@@ -43,7 +46,7 @@ sealed interface ColorSpec {
 
 enum class SchemeColorSlot {
     Background, Surface, SurfaceBright, SurfaceVariant,
-    SurfaceContainer, SurfaceContainerLow, SurfaceContainerHigh, SurfaceContainerHighest,
+    SurfaceContainer, SurfaceContainerLowest, SurfaceContainerLow, SurfaceContainerHigh, SurfaceContainerHighest,
     Primary, PrimaryContainer, SecondaryContainer, TertiaryContainer, Error, OutlineVariant,
 }
 

@@ -1,12 +1,14 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -103,15 +105,20 @@ class SurfaceEnginePackTest {
             styleKit = MioStyleKits.LiquidGlass,
         )
         assertTrue(lgEngine.isGlass)
-        assertTrue(lgEngine.isLiquidGlass)
+        assertTrue(lgEngine.usesChromaticNavLens)
         val lgPill = lgEngine.specFor(SurfaceSlot.Pill, hasGlassBackdrop = true)
         assertTrue(lgPill.effects.any { it is EffectSpec.Glass })
         assertEquals(2, lgPill.outerShadows.size)
+        assertEquals(
+            listOf(ColorSpec.LiquidGlassShadowIslandPrimary, ColorSpec.LiquidGlassShadowIslandSecondary),
+            lgPill.outerShadows.map { it.color },
+        )
         assertEquals(2, lgPill.innerShadows.size)
 
         val lgBubble = lgEngine.specFor(SurfaceSlot.AssistantBubble, hasGlassBackdrop = true)
         assertTrue(lgBubble.effects.none { it is EffectSpec.Glass })
         assertEquals(1, lgBubble.outerShadows.size)
+        assertEquals(ColorSpec.LiquidGlassShadowCard, lgBubble.outerShadows.single().color)
         assertTrue(lgBubble.innerShadows.isEmpty())
     }
 
@@ -187,17 +194,100 @@ class SurfaceEnginePackTest {
         assertEquals("user_imported_crystal_v1", MioStyleKits.resolve("user_imported_crystal_v1").id)
         assertEquals(SurfacePackRecipes.LiquidGlass, SurfacePackRecipes.defaultForStyleKit("user_imported_crystal_v1"))
 
-        // 导航轨透光与水滴折射透镜对所有支持模糊与光学透镜的玻璃基底（Glass 与 LiquidGlass）统一生效，非玻璃基底关闭
+        // 导航轨透光遵循 Route A/B：仅支持模糊且骨相为 LiveContent 时启用玻璃导航轨；折射透镜还要求基底具备光学透镜引脚
         val classicSolid = SurfaceEngine(SurfacePackRecipes.Clean, MioStyleKits.Classic)
         assertFalse(classicSolid.navUsesGlass)
         assertFalse(classicSolid.navUsesChromaticLens)
 
         val floatingGlass = SurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Floating)
-        assertTrue(floatingGlass.navUsesGlass)
-        assertTrue(floatingGlass.navUsesChromaticLens)
+        assertFalse(floatingGlass.navUsesGlass)
+        assertFalse(floatingGlass.navUsesChromaticLens)
 
         val liquidCrystal = SurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.LiquidGlass)
         assertTrue(liquidCrystal.navUsesGlass)
         assertTrue(liquidCrystal.navUsesChromaticLens)
+    }
+
+    @Test
+    fun `Tonal 材质包覆盖全 21 槽且零模糊零颗粒零混色`() {
+        val pack = buildSurfaceSpecPack(SurfacePackRecipes.Tonal, allowGlass = true)
+        assertEquals(pack, mineTonalSpecs())
+        assertEquals(SurfaceSlot.entries.toSet(), pack.slots.keys)
+
+        SurfaceSlot.entries.forEach { slot ->
+            val spec = pack[slot]
+            assertTrue(spec.effects.none { it is EffectSpec.Glass }, "Tonal 槽位 $slot 严禁包含 Glass")
+            assertTrue(spec.effects.none { it is EffectSpec.Grain }, "Tonal 槽位 $slot 严禁包含 Grain")
+            val fill = spec.fill as FillSpec.Solid
+            assertFalse(fill.color is ColorSpec.Blend, "Tonal 槽位 $slot 严禁使用 ColorSpec.Blend")
+            assertEquals(1f, fill.alpha, "Tonal 槽位 $slot 必须保持满不透明")
+            assertNull(spec.stroke, "Tonal 槽位 $slot 严禁发丝描边")
+        }
+
+        val expectedSchemeSlots = mapOf(
+            SurfaceSlot.Card to SchemeColorSlot.SurfaceContainerLowest,
+            SurfaceSlot.CardSelected to SchemeColorSlot.SecondaryContainer,
+            SurfaceSlot.AssistantBubble to SchemeColorSlot.SurfaceContainerHigh,
+            SurfaceSlot.UserBubble to SchemeColorSlot.PrimaryContainer,
+            SurfaceSlot.Composer to SchemeColorSlot.SurfaceContainerHighest,
+            SurfaceSlot.BottomBar to SchemeColorSlot.SurfaceContainerHigh,
+            SurfaceSlot.DialogSurface to SchemeColorSlot.SurfaceContainerHigh,
+            SurfaceSlot.Thinking to SchemeColorSlot.SurfaceContainer,
+            SurfaceSlot.CodeBlock to SchemeColorSlot.SurfaceContainer,
+            SurfaceSlot.ControlInset to SchemeColorSlot.SurfaceContainer,
+            SurfaceSlot.DialogInset to SchemeColorSlot.SurfaceContainer,
+            SurfaceSlot.Badge to SchemeColorSlot.TertiaryContainer,
+        )
+        expectedSchemeSlots.forEach { (slot, expectedColorSlot) ->
+            assertEquals(
+                ColorSpec.Scheme(expectedColorSlot),
+                (pack[slot].fill as FillSpec.Solid).color,
+                "Tonal 槽位 $slot 色槽不匹配",
+            )
+        }
+
+        val allowedContainerSlots = setOf(
+            SchemeColorSlot.SurfaceContainerLow,
+            SchemeColorSlot.SurfaceContainerHigh,
+            SchemeColorSlot.SurfaceContainerLowest,
+        )
+        listOf(
+            SurfaceSlot.Summary,
+            SurfaceSlot.Details,
+            SurfaceSlot.ImageBlock,
+            SurfaceSlot.FoldedBox,
+            SurfaceSlot.FoldedBoxDialog,
+            SurfaceSlot.Pill,
+            SurfaceSlot.ControlRaised,
+        ).forEach { slot ->
+            val color = (pack[slot].fill as FillSpec.Solid).color as ColorSpec.Scheme
+            assertTrue(color.slot in allowedContainerSlots, "Tonal 槽位 $slot 必须使用纯净色调容器色")
+        }
+
+        assertEquals(
+            ColorSpec.Extend(ExtendColorSlot.Green1),
+            (pack[SurfaceSlot.SnackbarSuccess].fill as FillSpec.Solid).color,
+        )
+        assertEquals(
+            ColorSpec.Extend(ExtendColorSlot.Red1),
+            (pack[SurfaceSlot.SnackbarError].fill as FillSpec.Solid).color,
+        )
+    }
+
+    @Test
+    fun `deriveLiquidGlassColors 深浅模式外阴影透明度分层且浅色保留出厂值`() {
+        val sample = Color(0xFF202024)
+        val light = deriveLiquidGlassColors(sample, isDark = false)
+        assertEquals(Color(0x14000000L), light.shadowIslandPrimary)
+        assertEquals(Color(0x0D000000L), light.shadowIslandSecondary)
+        assertEquals(Color(0x0A000000L), light.shadowCard)
+
+        val dark = deriveLiquidGlassColors(sample, isDark = true)
+        assertEquals(Color(0x85000000L), dark.shadowIslandPrimary)
+        assertEquals(Color(0x57000000L), dark.shadowIslandSecondary)
+        assertEquals(Color(0x47000000L), dark.shadowCard)
+        assertTrue(dark.shadowIslandPrimary.alpha >= 0.50f)
+        assertTrue(dark.shadowIslandSecondary.alpha >= 0.30f)
+        assertTrue(dark.shadowCard.alpha >= 0.25f)
     }
 }

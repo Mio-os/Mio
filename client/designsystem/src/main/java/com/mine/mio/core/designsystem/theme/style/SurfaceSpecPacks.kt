@@ -105,8 +105,8 @@ private fun dialogSpec(
 )
 
 /**
- * 单轨唯一材质编译器（内置 5 包与用户自定义材质包完全共用本函数，零双轨特判）：
- * - Monolith / LiquidGlass 基底：分别走 4 通道哑光一体压模与无色光学水晶编译，产出全 21 槽；
+ * 单轨唯一材质编译器（内置 6 包与用户自定义材质包完全共用本函数，零双轨特判）：
+ * - Monolith / LiquidGlass / Tonal 基底：分别走 4 通道哑光一体压模、无色光学水晶与零混色 M3E 色调层级编译，产出全 21 槽；
  * - Solid / Grain 基底：由 `opacity`、`grainOpacity`、`borderOpacity` 统一生成全 21 槽；
  * - Glass 基底：`allowGlass = true` 时按 `blurPx`（输入框按 0.75 比例缩放）与 `opacity`（作为 tintAlpha）生成毛玻璃，
  *   非透光槽与无采样源降级时按同配方混色底 + 颗粒兜底，保证可读性与原版 1:1 对齐。
@@ -126,6 +126,7 @@ private val SPEC_PACK_BUILDERS: Map<SurfaceBaseKind, (SurfacePackRecipe, Boolean
     SurfaceBaseKind.Glass to ::buildStandardSurfaceSpecPack,
     SurfaceBaseKind.Monolith to { r, _ -> buildMonolithSpecPack(r.borderOpacity) },
     SurfaceBaseKind.LiquidGlass to ::buildLiquidGlassSpecPack,
+    SurfaceBaseKind.Tonal to { _, _ -> buildTonalSpecPack() },
 )
 
 private fun buildStandardSurfaceSpecPack(
@@ -310,7 +311,53 @@ private fun buildLiquidGlassSpecPack(
     )
 }
 
-// 内置五包直接经同一编译器产出（纯数据驱动，零重复硬编码）
+private fun buildTonalSpecPack(): SurfaceSpecPack {
+    fun tonal(slot: SchemeColorSlot) = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot), alpha = 1f))
+    val lowest = tonal(SchemeColorSlot.SurfaceContainerLowest)
+    val low = tonal(SchemeColorSlot.SurfaceContainerLow)
+    val container = tonal(SchemeColorSlot.SurfaceContainer)
+    val high = tonal(SchemeColorSlot.SurfaceContainerHigh)
+    val highest = tonal(SchemeColorSlot.SurfaceContainerHighest)
+    return SurfaceSpecPack(
+        mapOf(
+            SurfaceSlot.AssistantBubble to high,
+            SurfaceSlot.UserBubble to tonal(SchemeColorSlot.PrimaryContainer),
+            SurfaceSlot.Composer to highest,
+            SurfaceSlot.Thinking to container,
+            SurfaceSlot.Summary to low,
+            SurfaceSlot.CodeBlock to container,
+            SurfaceSlot.Details to low,
+            SurfaceSlot.ImageBlock to low,
+            SurfaceSlot.SnackbarSuccess to snackbarSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Green1),
+                border = ColorSpec.Extend(ExtendColorSlot.Green2),
+                opacity = 1f,
+                grainAlpha = 0f,
+                borderOpacity = 0f,
+            ),
+            SurfaceSlot.SnackbarError to snackbarSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Red1),
+                border = ColorSpec.Extend(ExtendColorSlot.Red2),
+                opacity = 1f,
+                grainAlpha = 0f,
+                borderOpacity = 0f,
+            ),
+            SurfaceSlot.BottomBar to high,
+            SurfaceSlot.FoldedBox to high,
+            SurfaceSlot.FoldedBoxDialog to high,
+            SurfaceSlot.Pill to high,
+            SurfaceSlot.Card to lowest,
+            SurfaceSlot.CardSelected to tonal(SchemeColorSlot.SecondaryContainer),
+            SurfaceSlot.ControlRaised to lowest,
+            SurfaceSlot.ControlInset to container,
+            SurfaceSlot.DialogSurface to high,
+            SurfaceSlot.DialogInset to container,
+            SurfaceSlot.Badge to tonal(SchemeColorSlot.TertiaryContainer),
+        ),
+    )
+}
+
+// 内置六包直接经同一编译器产出（纯数据驱动，零重复硬编码）
 fun minePlainSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Clean, allowGlass = false)
 
 fun mineTextureSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Grain, allowGlass = false)
@@ -320,3 +367,5 @@ fun mineGlassSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.
 fun mineNeumorphismSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Neumorphism, allowGlass = false)
 
 fun mineLiquidGlassSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.LiquidGlass, allowGlass = true)
+
+fun mineTonalSpecs(): SurfaceSpecPack = buildSurfaceSpecPack(SurfacePackRecipes.Tonal, allowGlass = false)

@@ -61,6 +61,9 @@ data class LiquidGlassColors(
     val glassBorder: Color,
     val rimTop: Color,
     val rimBottom: Color,
+    val shadowIslandPrimary: Color,
+    val shadowIslandSecondary: Color,
+    val shadowCard: Color,
 )
 
 /** 感知亮度（0..1，与 Desktop `srgbPerceptualLuma` 严格同公式）。 */
@@ -137,7 +140,7 @@ fun deriveMonolithColors(
 }
 
 /**
- * iOS 液态玻璃色学派生器：无色清透光学水晶控制层 + 高对比内容卡（暗色 OLED #000000 画布）。
+ * 液态玻璃色学派生器：无色清透光学水晶控制层 + 高对比内容卡（暗色 OLED #000000 画布）。
  */
 fun deriveLiquidGlassColors(
     surfaceContainer: Color,
@@ -153,6 +156,9 @@ fun deriveLiquidGlassColors(
             glassBorder = Color.White.copy(alpha = 0.11f),
             rimTop = Color.White.copy(alpha = 0.18f),
             rimBottom = Color.White.copy(alpha = 0.06f),
+            shadowIslandPrimary = Color(0x85000000L),
+            shadowIslandSecondary = Color(0x57000000L),
+            shadowCard = Color(0x47000000L),
         )
     }
     return LiquidGlassColors(
@@ -164,6 +170,9 @@ fun deriveLiquidGlassColors(
         glassBorder = Color.Black.copy(alpha = 0.065f),
         rimTop = Color.White.copy(alpha = 0.92f),
         rimBottom = Color.White.copy(alpha = 0.44f),
+        shadowIslandPrimary = Color(0x14000000L),
+        shadowIslandSecondary = Color(0x0D000000L),
+        shadowCard = Color(0x0A000000L),
     )
 }
 
