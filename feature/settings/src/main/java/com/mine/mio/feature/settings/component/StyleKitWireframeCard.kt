@@ -163,6 +163,20 @@ private fun PhoneChromeWireframe(kit: MioStyleKit) {
     val cardStyle = previewEngine.surface(SurfaceSlot.Card, null)
     val secondaryCardStyle = previewEngine.surface(SurfaceSlot.ControlInset, null)
 
+    if (kit.pageChrome == MioPageChrome.Expressive) {
+        ExpressivePhoneWireframe(
+            kit = kit,
+            previewEngine = previewEngine,
+            frameShape = frameShape,
+            frameHeight = WireframeHeight,
+            pillWidth = WireframePillWidth,
+            borderWidth = StyleCardIdleBorder,
+            canvasColor = canvasColor,
+            frameBorderColor = frameBorderColor,
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -365,22 +379,18 @@ private fun PhoneChromeWireframe(kit: MioStyleKit) {
 @Composable
 private fun StyleKitWireframeCardPreview() {
     MioTheme {
-        Row(
+        Column(
             modifier = Modifier.padding(Dimens.spacingL),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            StyleKitWireframeCard(
-                kit = MioStyleKits.Original,
-                selected = true,
-                onClick = {},
-                modifier = Modifier.weight(1f),
-            )
-            StyleKitWireframeCard(
-                kit = MioStyleKits.Floating,
-                selected = false,
-                onClick = {},
-                modifier = Modifier.weight(1f),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                StyleKitWireframeCard(MioStyleKits.Original, selected = true, onClick = {}, modifier = Modifier.weight(1f))
+                StyleKitWireframeCard(MioStyleKits.Neumorphism, selected = false, onClick = {}, modifier = Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                StyleKitWireframeCard(MioStyleKits.LiquidGlass, selected = false, onClick = {}, modifier = Modifier.weight(1f))
+                StyleKitWireframeCard(MioStyleKits.M3e, selected = false, onClick = {}, modifier = Modifier.weight(1f))
+            }
         }
     }
 }

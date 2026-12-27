@@ -175,8 +175,9 @@ fun Modifier.liquidGlassNavBar(
     )
 }
 
-// 交互式液态水滴透镜（全走主题槽位，零硬编码黑/白）：
+// 交互式液态水滴透镜（静止底色与阴影走主题槽位，高光与按压光学亮斑走纯白光学高光）：
 // 静止期浅色走 secondaryContainer 柔和同色系胶囊（不叠黑发灰）、深色走 onSurface 低透柔光；
+// 镜面高光与激活态亮斑显式走 liquidGlassHighlightColor(isDark)（纯白 alpha），避免深色 OLED 发灰；
 // API 33+ 按住/拖动期爆发色散折射；API < 33 保持胶囊可见 + 高光微亮，避免滑动指示器消失
 @Composable
 fun Modifier.liquidGlassInteractiveLens(

@@ -60,6 +60,8 @@ import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.resolveSheetMessageAfterSessionChange
 import com.mine.mio.feature.chat.viewstate.SavedScrollStore
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -105,6 +107,7 @@ internal fun ChatScaffoldContent(
     effectiveConfig: SessionConfig? = null,
     configOwner: SessionConfigOwner? = null,
     historyCache: LruMap<String, HistoryPage> = remember { LruMap(12) },
+    messageListChromeHazeState: HazeState? = null,
 ) {
     // 轨迹/统计页缓存由进程级 ChatGenerationHost 寄存，跨 Nav3 压栈保活，节点切换自动清场
     var view by rememberSaveable(configOwner) { mutableStateOf(SessionView.Chat) }
@@ -177,7 +180,15 @@ internal fun ChatScaffoldContent(
                 Box {
                     AnimatedContent(
                         targetState = view,
-                        modifier = Modifier.clipToBounds(),
+                        modifier = Modifier
+                            .clipToBounds()
+                            .then(
+                                if (messageListChromeHazeState != null) {
+                                    Modifier.hazeSource(messageListChromeHazeState, zIndex = 1f)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                         transitionSpec = {
                             val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
                             val enter = fadeIn(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) +

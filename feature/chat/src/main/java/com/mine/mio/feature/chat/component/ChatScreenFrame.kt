@@ -16,21 +16,25 @@ import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.feature.chat.background.ChatBackground
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 
 // ChatScreen 的抽屉宿主框：挤压变换宿主 ChatDrawerHost + 背景层 + 内容插槽；
-// 背景层同步生产静态预模糊纹理（LocalStaticBlurredBackdrop）供同级聊天列表气泡零每帧模糊消费。
+// 背景层同步生产静态预模糊纹理（LocalStaticBlurredBackdrop）供同级聊天列表气泡零每帧模糊消费；
+// Route B（LiveContent）下额外在背景层挂 chromeHazeState（zIndex = 0f），与消息列表（zIndex = 1f）分层合流。
 @Composable
 internal fun ChatScreenFrame(
     chatBackground: ChatBackgroundSettings,
     nodeBackground: NodeBackground = NodeBackground(),
     hazeState: HazeState,
+    backdropHazeState: HazeState? = hazeState,
+    chromeHazeState: HazeState? = null,
     drawerState: DrawerState,
     browserActive: State<Boolean>,
     pushSidebar: Boolean,
     onSessionClick: (String) -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val backdrop = remember(hazeState) { Backdrop(hazeState) }
+    val backdrop = remember(backdropHazeState) { backdropHazeState?.let { Backdrop(it) } }
     val staticBackdrop = rememberStaticBlurredBackdropState()
     Box(Modifier.fillMaxSize()) {
         ChatDrawerHost(
@@ -49,7 +53,15 @@ internal fun ChatScreenFrame(
                         nodeBackground = nodeBackground,
                         hazeState = hazeState,
                         staticBackdrop = staticBackdrop,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (chromeHazeState != null) {
+                                    Modifier.hazeSource(chromeHazeState, zIndex = 0f)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                     )
                     content()
                 }

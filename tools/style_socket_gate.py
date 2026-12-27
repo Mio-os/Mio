@@ -13,10 +13,14 @@ bypassing StyleKits with raw Material3 controls or concrete style branches:
       OutlinedButton / OutlinedTextField.
   - S2 (Concrete Style Branching): Blocks concrete StyleKit IDs or SurfaceBaseKind
     branches (`ID_NEUMORPHISM`, `ID_LIQUID_GLASS`, `ID_CLASSIC`, `ID_FLOATING`,
+    `ID_M3E`, `M3E_STYLE_KIT_ID`, `ID_TONAL`, `ID_ORIGINAL`,
     `.isMonolith`, `.isLiquidGlass`, `.isGlass`, `SurfaceBaseKind.*`) outside
     `@Preview` functions.
   - S3 (Direct solidStyle Bypass): Blocks `solidStyle(...)` outside
     `client/designsystem/` (must consume `LocalSurfaceEngine.current.surface(SurfaceSlot.*, ...)`).
+  - S4 (Clip Before Surface): Blocks `.clip(...)` (with optional `.graphicsLayer(...)` /
+    `.graphicsLayer { ... }`) immediately before `.surface(...)` unless the first
+    argument to `.surface(...)` calls `.withoutOuterShadows()`.
 """
 
 from __future__ import annotations
@@ -73,9 +77,9 @@ FUN_NAME_DECL_RE = re.compile(
     r"^\s*(?:(?:public|private|internal|override|inline)\s+)*fun\b"
 )
 STYLE_LEAK_RE = re.compile(
-    r"\b(?:ID_NEUMORPHISM|ID_LIQUID_GLASS|ID_CLASSIC|ID_FLOATING"
-    r"|NEUMORPHISM_STYLE_KIT_ID|LIQUID_GLASS_STYLE_KIT_ID|FLOATING_STYLE_KIT_ID|CLASSIC_STYLE_KIT_ID"
-    r"|ID_CLEAN|ID_GRAIN|ID_GLASS"
+    r"\b(?:ID_NEUMORPHISM|ID_LIQUID_GLASS|ID_CLASSIC|ID_FLOATING|ID_M3E|ID_ORIGINAL"
+    r"|NEUMORPHISM_STYLE_KIT_ID|LIQUID_GLASS_STYLE_KIT_ID|FLOATING_STYLE_KIT_ID|CLASSIC_STYLE_KIT_ID|M3E_STYLE_KIT_ID"
+    r"|ID_CLEAN|ID_GRAIN|ID_GLASS|ID_TONAL"
     r"|rememberMonolithColors|rememberLiquidGlassColors)\b"
     r"|\.(?:isMonolith|isLiquidGlass|isGlass)\b"
     r"|\bSurfaceBaseKind\.[A-Za-z_][A-Za-z0-9_]*\b"
@@ -84,24 +88,81 @@ SOLID_SURFACE_BYPASS_RE = re.compile(
     r"\bsolidStyle\s*\("
 )
 CLIP_CALL_START_RE = re.compile(r"\.clip\s*\(")
+GRAPHICS_LAYER_START_RE = re.compile(r"^\s*\.graphicsLayer\b")
 FOLLOWING_SURFACE_RE = re.compile(r"^\s*\.surface\s*\(")
+WITHOUT_OUTER_SHADOWS_RE = re.compile(r"\.withoutOuterShadows\s*\(\s*\)")
+
+
+def _skip_balanced(text: str, open_idx: int, open_ch: str, close_ch: str) -> int | None:
+    depth = 1
+    i = open_idx + 1
+    n = len(text)
+    while i < n and depth > 0:
+        ch = text[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+        i += 1
+    return i if depth == 0 else None
+
+
+def _first_call_arg(args: str) -> str:
+    paren = 0
+    brace = 0
+    bracket = 0
+    for idx, ch in enumerate(args):
+        if ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "," and paren == 0 and brace == 0 and bracket == 0:
+            return args[:idx]
+    return args
 
 
 def _find_clip_before_surface_lines(clean: str) -> list[int]:
-    """Return 1-based line numbers where `.clip(...)` (with arbitrarily nested parens) is immediately followed by `.surface(...)`."""
+    """Return 1-based line numbers where `.clip(...)` (plus optional `.graphicsLayer(...)`/`{...}`) precedes `.surface(...)` without `.withoutOuterShadows()` in its first argument."""
     hit_lines: list[int] = []
+    n = len(clean)
     for m in CLIP_CALL_START_RE.finditer(clean):
-        depth = 1
-        i = m.end()
-        n = len(clean)
-        while i < n and depth > 0:
-            ch = clean[i]
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-            i += 1
-        if depth == 0 and FOLLOWING_SURFACE_RE.match(clean[i:]):
+        i = _skip_balanced(clean, m.end() - 1, "(", ")")
+        if i is None:
+            continue
+        while True:
+            gl = GRAPHICS_LAYER_START_RE.match(clean[i:])
+            if not gl:
+                break
+            j = i + gl.end()
+            while j < n and clean[j].isspace():
+                j += 1
+            if j < n and clean[j] == "(":
+                next_i = _skip_balanced(clean, j, "(", ")")
+            elif j < n and clean[j] == "{":
+                next_i = _skip_balanced(clean, j, "{", "}")
+            else:
+                break
+            if next_i is None:
+                i = n
+                break
+            i = next_i
+        surf = FOLLOWING_SURFACE_RE.match(clean[i:])
+        if not surf:
+            continue
+        args_open = i + surf.end() - 1
+        args_end = _skip_balanced(clean, args_open, "(", ")")
+        if args_end is None:
+            continue
+        first_arg = _first_call_arg(clean[args_open + 1 : args_end - 1])
+        if not WITHOUT_OUTER_SHADOWS_RE.search(first_arg):
             hit_lines.append(clean.count("\n", 0, m.start()) + 1)
     return hit_lines
 
