@@ -184,8 +184,13 @@ internal class SessionConfigViewModel(
         val repo = workspaceRepo ?: return null
         if (workspaceId.isBlank() || path.isBlank()) return null
         return try {
-            repo.trustProjectSkill(workspaceId, path, sha256)
-            repo.inspectProjectSkills(workspaceId)
+            val updated = repo.trustProjectSkill(workspaceId, path, sha256)
+            val refreshed = repo.inspectProjectSkills(workspaceId)
+            if ((updated == null || !updated.trusted) && refreshed.any { it.relPath == path && !it.trusted }) {
+                _errors.tryEmit("信任项目技能失败")
+                return null
+            }
+            refreshed
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

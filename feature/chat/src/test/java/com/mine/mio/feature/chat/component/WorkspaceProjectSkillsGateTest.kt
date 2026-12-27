@@ -25,12 +25,15 @@ import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.feature.chat.composer.SessionConfigViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -337,5 +340,131 @@ class WorkspaceProjectSkillsGateTest {
             sawCancel = true
         }
         assertTrue(sawCancel)
+    }
+
+    @Test
+    fun `trustProjectSkill 返回 null 且重查仍未信任时 ViewModel 与弹窗均报错且不误关闭`() {
+        val skill = sampleSkill(name = "stubborn", trusted = false)
+        var failReload = false
+        val repo = object : FakeWorkspaceRepo() {
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> {
+                if (failReload) throw IllegalStateException("刷新超时")
+                return listOf(skill)
+            }
+
+            override suspend fun trustProjectSkill(
+                workspaceId: String,
+                path: String,
+                sha256: String?,
+            ): ProjectSkillStatus? = null
+        }
+        val vm = createViewModel(repo)
+        var emittedError: String? = null
+        val vmResult = runBlocking {
+            val errJob = launch(start = CoroutineStart.UNDISPATCHED) { emittedError = vm.errors.first() }
+            val result = vm.trustProjectSkill("ws-1", skill.relPath, skill.sha256)
+            errJob.join()
+            result
+        }
+        assertNull(vmResult)
+        assertEquals("信任项目技能失败", emittedError)
+
+        val selection = ChatSelection(NoopSelectionStore(), NoopSessionRepo())
+        compose.setContent {
+            MioTheme {
+                WorkspaceProjectSkillsGateHost(
+                    workspaceId = "ws-1",
+                    workspaceRepoOverride = repo,
+                    selectionOverride = selection,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("审核").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("信任此技能").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("信任项目技能失败，该技能仍处于拦截状态").assertIsDisplayed()
+
+        failReload = true
+        compose.onNodeWithText("信任此技能").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("信任失败：刷新超时").assertIsDisplayed()
+    }
+
+    @Test
+    fun `在途 inspectProjectSkills 与 trustProjectSkill 未返回时切节点丢弃过期结果与错误`() {
+        val selection = ChatSelection(NoopSelectionStore(), NoopSessionRepo())
+        val staleInspectGate = CompletableDeferred<Unit>()
+        val localInspectStarted = CompletableDeferred<Unit>()
+        val staleTrustGate = CompletableDeferred<ProjectSkillStatus?>()
+        val trustStarted = CompletableDeferred<Unit>()
+        var blockLocalInspect = false
+        val repo = object : FakeWorkspaceRepo() {
+            override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> {
+                val nodeAtStart = selection.activeNodeId.value
+                return when (nodeAtStart) {
+                    "local" -> {
+                        if (blockLocalInspect) {
+                            localInspectStarted.complete(Unit)
+                            withContext(NonCancellable) { staleInspectGate.await() }
+                        }
+                        listOf(sampleSkill(name = "local-skill"))
+                    }
+                    else -> listOf(sampleSkill(name = "remote-skill"))
+                }
+            }
+
+            override suspend fun trustProjectSkill(
+                workspaceId: String,
+                path: String,
+                sha256: String?,
+            ): ProjectSkillStatus? {
+                trustStarted.complete(Unit)
+                return staleTrustGate.await()
+            }
+        }
+
+        compose.setContent {
+            MioTheme {
+                WorkspaceProjectSkillsGateHost(
+                    workspaceId = "default",
+                    workspaceRepoOverride = repo,
+                    selectionOverride = selection,
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("审核").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("信任此技能").performClick()
+        compose.waitUntil(timeoutMillis = 2_000) { trustStarted.isCompleted }
+
+        // 切换节点至 remote-b 后再释放旧节点的 trust 失败异常：不得污染 remote-b 状态或弹窗
+        selection.reloadFrom(StartupSnapshot(), nodeId = "remote-b")
+        compose.waitForIdle()
+        staleTrustGate.completeExceptionally(IllegalStateException("过期节点错误"))
+        compose.waitForIdle()
+        compose.onNodeWithText("信任失败：过期节点错误").assertDoesNotExist()
+        compose.onNodeWithText("审核").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("remote-skill").assertIsDisplayed()
+        compose.onNodeWithText("local-skill").assertDoesNotExist()
+        compose.onNodeWithText("信任失败：过期节点错误").assertDoesNotExist()
+        compose.onNodeWithText("保持拦截").performClick()
+        compose.waitForIdle()
+
+        // 再验证不可取消的在途 inspectProjectSkills 晚归结果不会覆盖新节点状态
+        blockLocalInspect = true
+        selection.reloadFrom(StartupSnapshot(), nodeId = "local")
+        compose.waitUntil(timeoutMillis = 2_000) { localInspectStarted.isCompleted }
+        selection.reloadFrom(StartupSnapshot(), nodeId = "remote-b")
+        compose.waitForIdle()
+        staleInspectGate.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText("审核").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("remote-skill").assertIsDisplayed()
+        compose.onNodeWithText("local-skill").assertDoesNotExist()
     }
 }

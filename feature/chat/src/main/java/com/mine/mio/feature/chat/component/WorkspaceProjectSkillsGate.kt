@@ -124,18 +124,28 @@ internal fun WorkspaceProjectSkillsGateHost(
                         if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrust) {
                             if (result.isSuccess) {
                                 val updated = result.getOrNull()
-                                val next = if (updated != null) {
-                                    skills.map { if (it.relPath == skill.relPath) updated else it }
+                                if (updated != null && updated.trusted) {
+                                    val next = skills.map { if (it.relPath == skill.relPath) updated else it }
+                                    skills = next
+                                    if (next.none { !it.trusted }) reviewOpen = false
                                 } else {
-                                    runSuspendCatching { workspaceRepo.inspectProjectSkills(wsId) }
+                                    val reload = runSuspendCatching { workspaceRepo.inspectProjectSkills(wsId) }
                                         .onFailure { err ->
                                             MineLog.w("WorkspaceProjectSkillsGate", "刷新项目技能状态失败: ws=$wsId", err)
                                         }
-                                        .getOrDefault(skills)
-                                }
-                                skills = next
-                                if (next.none { !it.trusted }) {
-                                    reviewOpen = false
+                                    if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrust) {
+                                        reload.onSuccess { refreshed ->
+                                            skills = refreshed
+                                            if (refreshed.any { it.relPath == skill.relPath && !it.trusted }) {
+                                                trustError = "信任项目技能失败，该技能仍处于拦截状态"
+                                            } else if (refreshed.none { !it.trusted }) {
+                                                reviewOpen = false
+                                            }
+                                        }.onFailure { err ->
+                                            val detail = err.message?.trim().orEmpty()
+                                            trustError = if (detail.isEmpty()) "信任项目技能失败，请稍后重试" else "信任失败：$detail"
+                                        }
+                                    }
                                 }
                             } else {
                                 val detail = result.exceptionOrNull()?.message?.trim().orEmpty()
