@@ -41,6 +41,8 @@ import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.log.MineLog
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
@@ -71,9 +73,13 @@ internal fun WorkspaceProjectSkillsGateHost(
     var reviewOpen by remember(activeNodeId, wsId) { mutableStateOf(false) }
     var trustingPath by remember(activeNodeId, wsId) { mutableStateOf<String?>(null) }
     var trustError by remember(activeNodeId, wsId) { mutableStateOf<String?>(null) }
+    val workspacesRevision by remember(workspaceRepo) {
+        var rev = 0
+        workspaceRepo.workspaces.drop(1).map { ++rev }
+    }.collectAsStateWithLifecycle(initialValue = 0)
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(activeNodeId, wsId, workspaceRepo) {
+    LaunchedEffect(activeNodeId, wsId, workspaceRepo, workspacesRevision) {
         val loaded = runSuspendCatching {
             workspaceRepo.inspectProjectSkills(wsId)
         }.onFailure { err ->
@@ -136,7 +142,7 @@ internal fun WorkspaceProjectSkillsGateHost(
                                     if (selection?.activeNodeId?.value.orEmpty() == nodeAtTrust) {
                                         reload.onSuccess { refreshed ->
                                             skills = refreshed
-                                            if (refreshed.any { it.relPath == skill.relPath && !it.trusted }) {
+                                            if (refreshed.none { it.relPath == skill.relPath && it.trusted }) {
                                                 trustError = "信任项目技能失败，该技能仍处于拦截状态"
                                             } else if (refreshed.none { !it.trusted }) {
                                                 reviewOpen = false
@@ -365,8 +371,16 @@ private fun ProjectSkillAuditCard(
                     color = MaterialTheme.textColors.tertiary,
                 )
             }
+            val hashUnverifiable = skill.sha256.isBlank() && skill.isTampered
+            if (hashUnverifiable) {
+                Text(
+                    text = "无法校验指纹，请先排查符号链接或异常文件",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.textColors.danger,
+                )
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onTrust, enabled = !anyBusy) {
+                TextButton(onClick = onTrust, enabled = !anyBusy && !hashUnverifiable) {
                     Text(if (busy) "信任中…" else "信任此技能")
                 }
             }

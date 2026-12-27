@@ -119,7 +119,7 @@ internal fun SessionSandboxSection(
                 else -> "未信任 · 已拦截"
             }
             item(
-                headlineContent = { Text("项目技能 · ${skill.name}") },
+                headlineContent = { Text("项目技能 · ${skill.name.ifBlank { skill.dirRelPath }}") },
                 supportingContent = {
                     Text(
                         text = buildString {
@@ -144,7 +144,7 @@ internal fun SessionSandboxSection(
                         }
                     } else {
                         TextButton(onClick = { onTrustProjectSkill(skill) }, enabled = busySkillPath == null) {
-                            Text(text = if (busy) "信任中…" else "信任")
+                            Text(text = if (busy) "信任中…" else "审核信任")
                         }
                     }
                 },

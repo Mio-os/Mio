@@ -146,7 +146,7 @@ export function ProjectSkillDetailPanel({
   }, [client, workspaceId, skill.relPath, scope]);
 
   async function handleTrust() {
-    if (busy) return;
+    if (busy || !skill.sha256) return;
     const run = scope.beginChannel("project-trust");
     if (!run) return;
     setBusy(true);
@@ -157,6 +157,9 @@ export function ProjectSkillDetailPanel({
         skill.sha256,
       );
       if (!run.isCurrent()) return;
+      if (!res.ok) {
+        throw new Error(`信任项目技能「${skill.name}」失败`);
+      }
       const updated: ProjectSkillStatus = res.status ?? {
         ...skill,
         trusted: true,
@@ -261,13 +264,19 @@ export function ProjectSkillDetailPanel({
                 {busy ? "撤销中…" : "撤销信任"}
               </Button>
             ) : (
-              <Button size="sm" variant="primary" disabled={busy} onClick={() => void handleTrust()}>
+              <Button size="sm" variant="primary" disabled={busy || !skill.sha256} onClick={() => void handleTrust()}>
                 {busy ? "信任中…" : "信任此技能"}
               </Button>
             )}
           </div>
         }
       />
+
+      {!skill.sha256 && (
+        <div className="rounded-mio-md border border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 px-3.5 py-2.5 text-mio-sm leading-relaxed text-[var(--mio-danger)]">
+          无法校验整包指纹（可能包含符号链接或异常文件），已禁止信任，请先在本地排查。
+        </div>
+      )}
 
       {skill.description && (
         <div className="text-mio-base leading-relaxed text-[var(--mio-text)]">

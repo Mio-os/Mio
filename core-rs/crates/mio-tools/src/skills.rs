@@ -26,8 +26,8 @@ pub struct ParsedSkillMeta {
 
 pub use crate::skill_ops::{
     compute_skill_dir_bundle_sha256, delete_skill_in_base, edit_skill_file_in_base,
-    list_skill_auxiliary_files, skill_file_sha256, write_skill_file_in_base, SkillDeleteOutcome,
-    SkillMutationOutcome,
+    has_internal_skill_temp_segment, is_internal_skill_temp_name, list_skill_auxiliary_files,
+    skill_file_sha256, write_skill_file_in_base, SkillDeleteOutcome, SkillMutationOutcome,
 };
 
 fn read_text_bounded(path: &Path, max_bytes: usize) -> Option<String> {

@@ -10,12 +10,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.WorkspaceHooksStatus
+import com.mine.mio.feature.chat.component.WorkspaceProjectSkillsReviewDialog
 import com.mine.mio.feature.chat.composer.SessionSandboxSection
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -172,15 +174,18 @@ private fun InjectPageHost(
     val activeNodeId = selection?.activeNodeId?.collectAsStateWithLifecycle()?.value.orEmpty()
     val shown = config ?: fallbackConfig
     val activeWorkspaceId = shown?.workspaceId.orEmpty()
+    val latestWorkspaceId by rememberUpdatedState(activeWorkspaceId)
     var hooksStatus by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<WorkspaceHooksStatus?>(null) }
     var revokingHooks by remember(activeNodeId, activeWorkspaceId) { mutableStateOf(false) }
     var projectSkills by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<List<ProjectSkillStatus>>(emptyList()) }
     var busySkillPath by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<String?>(null) }
+    var pendingReviewSkill by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<ProjectSkillStatus?>(null) }
+    var reviewTrustError by remember(activeNodeId, activeWorkspaceId) { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(activeNodeId, activeWorkspaceId) {
         val loadedHooks = if (activeWorkspaceId.isNotBlank()) vm.inspectWorkspaceHooks(activeWorkspaceId) else null
         val loadedSkills = if (activeWorkspaceId.isNotBlank()) vm.inspectProjectSkills(activeWorkspaceId) else emptyList()
-        if (selection?.activeNodeId?.value.orEmpty() == activeNodeId) {
+        if (selection?.activeNodeId?.value.orEmpty() == activeNodeId && latestWorkspaceId == activeWorkspaceId) {
             hooksStatus = loadedHooks
             projectSkills = loadedSkills
         }
@@ -230,16 +235,21 @@ private fun InjectPageHost(
             onRevokeHooks = {
                 if (activeWorkspaceId.isNotBlank() && !revokingHooks) {
                     val nodeAtRevoke = activeNodeId
+                    val workspaceAtRevoke = activeWorkspaceId
                     scope.launch {
                         revokingHooks = true
                         try {
-                            val nextHooks = vm.revokeWorkspaceHooks(activeWorkspaceId)
-                            if (nextHooks != null && selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke) {
+                            val nextHooks = vm.revokeWorkspaceHooks(workspaceAtRevoke)
+                            val sameCtx = selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke &&
+                                latestWorkspaceId == workspaceAtRevoke
+                            if (nextHooks != null && sameCtx) {
                                 hooksStatus = nextHooks
                                 snackbar.show("已撤销当前工作区钩子信任", AppSnackbarType.Success)
                             }
                         } finally {
-                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke) {
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtRevoke &&
+                                latestWorkspaceId == workspaceAtRevoke
+                            ) {
                                 revokingHooks = false
                             }
                         }
@@ -248,39 +258,79 @@ private fun InjectPageHost(
             },
             onTrustProjectSkill = { skill ->
                 if (activeWorkspaceId.isNotBlank() && busySkillPath == null) {
-                    val nodeAtAction = activeNodeId
-                    scope.launch {
-                        busySkillPath = skill.relPath
-                        try {
-                            val nextSkills = vm.trustProjectSkill(activeWorkspaceId, skill.relPath, skill.sha256)
-                            if (nextSkills != null && selection?.activeNodeId?.value.orEmpty() == nodeAtAction) {
-                                projectSkills = nextSkills
-                                snackbar.show("已信任项目技能 ${skill.name}", AppSnackbarType.Success)
-                            }
-                        } finally {
-                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtAction) busySkillPath = null
-                        }
-                    }
+                    reviewTrustError = null
+                    pendingReviewSkill = skill
                 }
             },
             onRevokeProjectSkill = { skill ->
                 if (activeWorkspaceId.isNotBlank() && busySkillPath == null) {
                     val nodeAtAction = activeNodeId
+                    val workspaceAtAction = activeWorkspaceId
                     scope.launch {
                         busySkillPath = skill.relPath
                         try {
-                            val nextSkills = vm.revokeProjectSkill(activeWorkspaceId, skill.relPath)
-                            if (nextSkills != null && selection?.activeNodeId?.value.orEmpty() == nodeAtAction) {
+                            val nextSkills = vm.revokeProjectSkill(workspaceAtAction, skill.relPath)
+                            val sameCtx = selection?.activeNodeId?.value.orEmpty() == nodeAtAction &&
+                                latestWorkspaceId == workspaceAtAction
+                            if (nextSkills != null && sameCtx) {
                                 projectSkills = nextSkills
-                                snackbar.show("已撤销项目技能 ${skill.name} 的信任", AppSnackbarType.Success)
+                                snackbar.show("已撤销项目技能 ${skill.name.ifBlank { skill.dirRelPath }} 的信任", AppSnackbarType.Success)
                             }
                         } finally {
-                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtAction) busySkillPath = null
+                            if (selection?.activeNodeId?.value.orEmpty() == nodeAtAction &&
+                                latestWorkspaceId == workspaceAtAction
+                            ) {
+                                busySkillPath = null
+                            }
                         }
                     }
                 }
             },
         )
+        pendingReviewSkill?.let { reviewSkill ->
+            WorkspaceProjectSkillsReviewDialog(
+                untrustedSkills = listOf(reviewSkill),
+                trustingPath = busySkillPath,
+                errorMessage = reviewTrustError,
+                onKeepBlocked = {
+                    if (busySkillPath == null) {
+                        pendingReviewSkill = null
+                        reviewTrustError = null
+                    }
+                },
+                onTrustSkill = { skill ->
+                    if (activeWorkspaceId.isNotBlank() && busySkillPath == null) {
+                        val nodeAtAction = activeNodeId
+                        val workspaceAtAction = activeWorkspaceId
+                        scope.launch {
+                            busySkillPath = skill.relPath
+                            reviewTrustError = null
+                            try {
+                                val nextSkills = vm.trustProjectSkill(workspaceAtAction, skill.relPath, skill.sha256)
+                                val sameCtx = selection?.activeNodeId?.value.orEmpty() == nodeAtAction &&
+                                    latestWorkspaceId == workspaceAtAction
+                                if (sameCtx) {
+                                    if (nextSkills != null) {
+                                        projectSkills = nextSkills
+                                        pendingReviewSkill = null
+                                        reviewTrustError = null
+                                        snackbar.show("已信任项目技能 ${skill.name.ifBlank { skill.dirRelPath }}", AppSnackbarType.Success)
+                                    } else {
+                                        reviewTrustError = "信任项目技能失败，该技能仍处于拦截状态"
+                                    }
+                                }
+                            } finally {
+                                if (selection?.activeNodeId?.value.orEmpty() == nodeAtAction &&
+                                    latestWorkspaceId == workspaceAtAction
+                                ) {
+                                    busySkillPath = null
+                                }
+                            }
+                        }
+                    }
+                },
+            )
+        }
     }
 }
 

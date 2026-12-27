@@ -35,10 +35,18 @@ describe("WorkspaceProjectSkillsBanner", () => {
   });
 
   it("returns empty output when workspaceId is null, list is empty, or all skills are trusted", async () => {
+    let resolveEmpty!: (items: ProjectSkillStatus[]) => void;
+    let resolveTrusted!: (items: ProjectSkillStatus[]) => void;
+    const emptyPromise = new Promise<ProjectSkillStatus[]>((r) => {
+      resolveEmpty = r;
+    });
+    const trustedPromise = new Promise<ProjectSkillStatus[]>((r) => {
+      resolveTrusted = r;
+    });
     const getWorkspaceProjectSkills = vi
       .fn()
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([makeProjectSkill({ trusted: true, trustedSha256: "sha256_bundle_alpha_1111" })]);
+      .mockReturnValueOnce(emptyPromise)
+      .mockReturnValueOnce(trustedPromise);
     const mockClient = { getWorkspaceProjectSkills } as unknown as MioBackendClient;
     useNodeStore.setState({ client: mockClient });
 
@@ -47,11 +55,19 @@ describe("WorkspaceProjectSkillsBanner", () => {
     expect(getWorkspaceProjectSkills).not.toHaveBeenCalled();
 
     rerender(<WorkspaceProjectSkillsBanner workspaceId="ws-empty" />);
-    await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledWith("ws-empty"));
+    await act(async () => {
+      resolveEmpty([]);
+      await emptyPromise;
+    });
+    expect(getWorkspaceProjectSkills).toHaveBeenCalledWith("ws-empty");
     expect(container).toBeEmptyDOMElement();
 
     rerender(<WorkspaceProjectSkillsBanner workspaceId="ws-trusted" />);
-    await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledWith("ws-trusted"));
+    await act(async () => {
+      resolveTrusted([makeProjectSkill({ trusted: true, trustedSha256: "sha256_bundle_alpha_1111" })]);
+      await trustedPromise;
+    });
+    expect(getWorkspaceProjectSkills).toHaveBeenCalledWith("ws-trusted");
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -300,5 +316,136 @@ describe("WorkspaceProjectSkillsBanner", () => {
     await waitFor(() =>
       expect(screen.getByText(/内容已变更/)).toBeInTheDocument(),
     );
+  });
+
+  it("discards an in-flight loadSkills fetch that resolves after handleTrust succeeds", async () => {
+    const untrusted = makeProjectSkill({
+      name: "race-skill",
+      relPath: ".agents/skills/race-skill/SKILL.md",
+      dirRelPath: ".agents/skills/race-skill",
+      sha256: "sha_race_1",
+    });
+    const trusted = {
+      ...untrusted,
+      trusted: true,
+      tampered: false,
+      trustedSha256: untrusted.sha256,
+    };
+
+    let resolveStaleLoad!: (items: ProjectSkillStatus[]) => void;
+    const staleLoadPromise = new Promise<ProjectSkillStatus[]>((r) => {
+      resolveStaleLoad = r;
+    });
+
+    const getWorkspaceProjectSkills = vi
+      .fn()
+      .mockResolvedValueOnce([untrusted])
+      .mockReturnValueOnce(staleLoadPromise);
+    const trustWorkspaceProjectSkill = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      path: untrusted.relPath,
+      sha256: untrusted.sha256,
+      status: trusted,
+    });
+
+    useNodeStore.setState({
+      client: { getWorkspaceProjectSkills, trustWorkspaceProjectSkill } as unknown as MioBackendClient,
+      activeNodeId: "node-1",
+    });
+
+    const { container } = render(<WorkspaceProjectSkillsBanner workspaceId="ws-race" inline />);
+    await waitFor(() =>
+      expect(screen.getByText("检测到 1 项未信任的项目技能，默认已拦截")).toBeInTheDocument(),
+    );
+
+    // Kick off an overlapping loadSkills() via event (no status payload) while trust is about to succeed
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("mio:workspace-project-skills-changed", {
+          detail: { nodeId: "node-1", workspaceId: "ws-race" },
+        }),
+      );
+    });
+    expect(getWorkspaceProjectSkills).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "查看并审核" }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "信任此技能" }));
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+
+    // Now the pre-trust in-flight loadSkills() resolves with the stale untrusted list — must be discarded!
+    await act(async () => {
+      resolveStaleLoad([untrusted]);
+      await staleLoadPromise;
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("refuses trust when res.ok is false, disables trust button when sha256 is empty, and reloads unknown relPath status", async () => {
+    const skillNoHash = makeProjectSkill({
+      name: "symlink-skill",
+      relPath: ".agents/skills/symlink-skill/SKILL.md",
+      dirRelPath: ".agents/skills/symlink-skill",
+      tampered: true,
+      sha256: "",
+    });
+    const skillOk = makeProjectSkill({
+      name: "ok-fail-skill",
+      relPath: ".agents/skills/ok-fail-skill/SKILL.md",
+      dirRelPath: ".agents/skills/ok-fail-skill",
+      sha256: "sha_ok_fail",
+    });
+
+    const getWorkspaceProjectSkills = vi
+      .fn()
+      .mockResolvedValueOnce([skillNoHash, skillOk])
+      .mockResolvedValueOnce([skillNoHash, skillOk]);
+    const trustWorkspaceProjectSkill = vi.fn().mockResolvedValueOnce({
+      ok: false,
+      path: skillOk.relPath,
+      sha256: skillOk.sha256,
+      status: { ...skillOk, trusted: true },
+    });
+
+    useNodeStore.setState({
+      client: { getWorkspaceProjectSkills, trustWorkspaceProjectSkill } as unknown as MioBackendClient,
+      activeNodeId: "node-1",
+    });
+
+    render(<WorkspaceProjectSkillsBanner workspaceId="ws-guard" inline />);
+    await waitFor(() =>
+      expect(screen.getByText(/检测到 2 项未信任的项目技能/)).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "查看并审核" }));
+    await waitFor(() => expect(screen.getByRole("dialog")).toBeInTheDocument());
+
+    const buttons = screen.getAllByRole("button", { name: "信任此技能" });
+    expect(buttons[0]).toBeDisabled();
+    expect(buttons[1]).not.toBeDisabled();
+
+    fireEvent.click(buttons[1]);
+    await waitFor(() => expect(trustWorkspaceProjectSkill).toHaveBeenCalledTimes(1));
+    // res.ok === false must NOT hide or mark ok-fail-skill trusted
+    expect(screen.getByText("ok-fail-skill")).toBeInTheDocument();
+
+    // detail.status for an unknown relPath must trigger a fresh loadSkills()
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent("mio:workspace-project-skills-changed", {
+          detail: {
+            nodeId: "node-1",
+            workspaceId: "ws-guard",
+            status: makeProjectSkill({
+              name: "newly-seen",
+              relPath: ".agents/skills/newly-seen/SKILL.md",
+              dirRelPath: ".agents/skills/newly-seen",
+              trusted: false,
+            }),
+          },
+        }),
+      );
+    });
+    await waitFor(() => expect(getWorkspaceProjectSkills).toHaveBeenCalledTimes(2));
   });
 });

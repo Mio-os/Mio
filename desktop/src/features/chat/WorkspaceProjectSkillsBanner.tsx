@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProjectSkillStatus } from "@/api/runtimeTypes";
 import {
   AppIcons,
@@ -43,37 +43,43 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
   const scope = useClientScope(client);
   const scopeRev = useScopeRevision("workspace", "skills");
   const [skills, setSkills] = useState<ProjectSkillStatus[]>([]);
+  const skillsRef = useRef<ProjectSkillStatus[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [busyPath, setBusyPath] = useState<string | null>(null);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
+  const commitSkills = useCallback((next: ProjectSkillStatus[]) => {
+    skillsRef.current = next;
+    setSkills(next);
+  }, []);
+
   useEffect(() => {
-    setSkills([]);
+    commitSkills([]);
     setReviewOpen(false);
     setDismissedKey(null);
     setBusyPath(null);
     scope.invalidateChannel("project-skills");
     scope.invalidateChannel("trust");
-  }, [client, workspaceId, scope]);
+  }, [client, workspaceId, scope, commitSkills]);
 
   const loadSkills = useCallback(async () => {
     if (!workspaceId) {
       scope.invalidateChannel("project-skills");
-      setSkills([]);
+      commitSkills([]);
       return;
     }
     const run = scope.beginChannel("project-skills");
     if (!run) {
-      setSkills([]);
+      commitSkills([]);
       return;
     }
     try {
       const next = await run.client.getWorkspaceProjectSkills(workspaceId);
-      run.apply(() => setSkills(Array.isArray(next) ? next : []));
+      run.apply(() => commitSkills(Array.isArray(next) ? next : []));
     } catch {
-      run.apply(() => setSkills([]));
+      run.apply(() => commitSkills([]));
     }
-  }, [scope, workspaceId]);
+  }, [scope, workspaceId, commitSkills]);
 
   useEffect(() => {
     void loadSkills();
@@ -86,23 +92,26 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
       if (detail?.workspaceId && detail.workspaceId !== workspaceId) return;
       setDismissedKey(null);
       if (Array.isArray(detail?.skills)) {
-        setSkills(detail.skills);
+        scope.invalidateChannel("project-skills");
+        commitSkills(detail.skills);
       } else if (detail?.status) {
         const updated = detail.status;
-        setSkills((prev) => {
-          const idx = prev.findIndex((item) => item.relPath === updated.relPath);
-          if (idx === -1) return prev;
-          const next = prev.slice();
-          next[idx] = updated;
-          return next;
-        });
+        if (skillsRef.current.some((item) => item.relPath === updated.relPath)) {
+          scope.invalidateChannel("project-skills");
+          const next = skillsRef.current.map((item) =>
+            item.relPath === updated.relPath ? updated : item,
+          );
+          commitSkills(next);
+        } else {
+          void loadSkills();
+        }
       } else {
         void loadSkills();
       }
     };
     window.addEventListener("mio:workspace-project-skills-changed", onChanged);
     return () => window.removeEventListener("mio:workspace-project-skills-changed", onChanged);
-  }, [activeNodeId, loadSkills, workspaceId]);
+  }, [activeNodeId, commitSkills, loadSkills, scope, workspaceId]);
 
   const untrusted = useMemo(() => skills.filter((s) => !s.trusted), [skills]);
   const tamperedCount = useMemo(
@@ -128,7 +137,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
   if (dismissedKey === fingerprintKey && !reviewOpen) return null;
 
   async function handleTrust(skill: ProjectSkillStatus) {
-    if (!workspaceId || busyPath !== null) return;
+    if (!workspaceId || busyPath !== null || !skill.sha256) return;
     const run = scope.beginChannel("trust");
     if (!run) return;
     setBusyPath(skill.relPath);
@@ -139,14 +148,18 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
         skill.sha256,
       );
       if (!run.isCurrent()) return;
+      if (!res.ok) {
+        throw new Error(`信任项目技能「${skill.name}」失败`);
+      }
       const updated: ProjectSkillStatus = res.status ?? {
         ...skill,
         trusted: true,
         tampered: false,
         trustedSha256: res.sha256 || skill.sha256,
       };
-      setSkills((prev) =>
-        prev.map((item) => (item.relPath === skill.relPath ? updated : item)),
+      scope.invalidateChannel("project-skills");
+      commitSkills(
+        skillsRef.current.map((item) => (item.relPath === skill.relPath ? updated : item)),
       );
       window.dispatchEvent(
         new CustomEvent<ProjectSkillsChangedDetail>("mio:workspace-project-skills-changed", {
@@ -250,6 +263,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
 
           {untrusted.map((skill) => {
             const isBusy = busyPath === skill.relPath;
+            const hashMissing = !skill.sha256;
             return (
               <div
                 key={skill.relPath}
@@ -280,12 +294,18 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
                   <Button
                     size="sm"
                     variant={skill.tampered ? "danger" : "primary"}
-                    disabled={busyPath !== null}
+                    disabled={busyPath !== null || hashMissing}
                     onClick={() => void handleTrust(skill)}
                   >
                     {isBusy ? "信任中…" : "信任此技能"}
                   </Button>
                 </div>
+
+                {hashMissing && (
+                  <div className="text-mio-2xs text-[var(--mio-danger)]">
+                    无法校验整包指纹（可能包含符号链接或异常文件），已禁止信任，请先在本地排查。
+                  </div>
+                )}
 
                 {skill.description && (
                   <div className="text-mio-xs leading-relaxed text-[var(--mio-text-muted)]">

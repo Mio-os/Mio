@@ -176,6 +176,50 @@ class RemoteWorkspaceProjectSkillsTest {
     }
 
     @Test
+    fun `trustProjectSkill returns null when response ok is false even if status payload is present`() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.executor = Executors.newCachedThreadPool()
+        server.createContext("/api/v1/workspaces") { exchange ->
+            val rawPath = exchange.requestURI.rawPath
+            val bytes = if (rawPath.endsWith("/skills/trust")) {
+                """
+                {
+                  "ok": false,
+                  "path": ".agents/skills/demo/SKILL.md",
+                  "sha256": "abc",
+                  "status": {
+                    "name": "demo",
+                    "relPath": ".agents/skills/demo/SKILL.md",
+                    "dirRelPath": ".agents/skills/demo",
+                    "trusted": true,
+                    "tampered": false,
+                    "sha256": "abc"
+                  }
+                }
+                """.trimIndent()
+            } else {
+                """[]"""
+            }.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+        val client = RemoteHttpClient(
+            ServerNodeProfile(id = "okfalse-node", name = "OkFalseNode", baseUrl = "http://127.0.0.1:${server.address.port}"),
+        )
+        val stream = ServerEventStream(client, autoStart = false)
+        try {
+            val repo = RemoteWorkspaceRepository(client, stream)
+            val result = repo.trustProjectSkill("ws-1", ".agents/skills/demo/SKILL.md", "abc")
+            assertEquals(null, result, "ok=false must never return a trusted status payload")
+        } finally {
+            stream.close()
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `revokeProjectSkill rethrows CancellationException instead of swallowing it`() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.executor = Executors.newCachedThreadPool()

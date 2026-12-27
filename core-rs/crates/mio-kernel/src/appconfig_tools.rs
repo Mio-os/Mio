@@ -354,13 +354,17 @@ impl Tool for ConfigPatchTool {
             }
         }
         if domain == "workspace_config" {
-            if let Some(ref target_ws) = id {
-                if let Some(ref bound_ws) = fallback_ws {
-                    if !bound_ws.trim().is_empty() && target_ws != bound_ws.trim() {
-                        return ToolResult::err(
-                            "安全拦截：workspace_config 仅允许修改当前会话绑定的工作区配置，禁止跨工作区篡改。",
-                        );
-                    }
+            let bound = fallback_ws
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            match (bound, id.as_deref()) {
+                (Some(_), None) => {}
+                (Some(bound_ws), Some(target_ws)) if bound_ws == target_ws.trim() => {}
+                _ => {
+                    return ToolResult::err(
+                        "安全拦截：workspace_config 仅允许修改当前会话绑定的工作区配置，禁止未绑定会话或跨工作区篡改。",
+                    );
                 }
             }
         }

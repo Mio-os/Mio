@@ -607,9 +607,6 @@ async fn scripted_llm_learn_skill_self_authoring_and_plan_mode_denial_e2e() {
     .await;
     assert_eq!(st, StatusCode::CREATED, "session B create failed: {created_b}");
     let sid_b = created_b["id"].as_str().unwrap().to_string();
-    kernel
-        .interactions()
-        .set_permission_direct(&sid_b, SessionPermission::Plan);
 
     let (st, _) = api_json(
         &app,

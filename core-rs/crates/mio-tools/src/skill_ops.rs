@@ -27,6 +27,18 @@ pub struct SkillDeleteOutcome {
 }
 
 const SYMLINK_REJECT_ERR: &str = "安全拦截：技能目录包含符号链接，已拒绝计算信任指纹";
+const INTERNAL_TEMP_REJECT_ERR: &str = "安全拦截：禁止读写或删除技能内部临时文件（.mio_skill_*.tmp）";
+
+/// 判断单个文件名是否为技能原子写入使用的内部临时文件（`.mio_skill_*.tmp`，ASCII 大小写不敏感）。
+pub fn is_internal_skill_temp_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower.starts_with(".mio_skill_") && lower.ends_with(".tmp")
+}
+
+/// 判断相对路径中任意路径段（按 `/` 或 `\` 切分）是否为内部临时文件 `.mio_skill_*.tmp`。
+pub fn has_internal_skill_temp_segment(rel_path: &str) -> bool {
+    rel_path.split(['/', '\\']).any(is_internal_skill_temp_name)
+}
 
 fn is_reparse_or_symlink(meta: &fs::Metadata) -> bool {
     if meta.file_type().is_symlink() {
@@ -177,6 +189,16 @@ fn remove_path_no_follow(target: &Path) -> Result<(), String> {
 }
 
 fn collect_skill_files(skill_dir: &Path, reject_symlinks: bool) -> Result<Vec<(String, PathBuf)>, String> {
+    if reject_symlinks {
+        let root_meta = fs::symlink_metadata(skill_dir)
+            .map_err(|e| format!("无法读取技能目录元数据：{e}"))?;
+        if is_reparse_or_symlink(&root_meta) {
+            return Err(SYMLINK_REJECT_ERR.to_string());
+        }
+        if !root_meta.file_type().is_dir() {
+            return Err("目标技能路径不是目录".to_string());
+        }
+    }
     let canon_dir = fs::canonicalize(skill_dir).map_err(|e| format!("无法规范化技能目录：{e}"))?;
     if !canon_dir.is_dir() {
         return Err("目标技能路径不是目录".to_string());
@@ -225,7 +247,7 @@ fn collect_skill_files(skill_dir: &Path, reject_symlinks: bool) -> Result<Vec<(S
                 }
                 continue;
             }
-            if entry.file_name().to_string_lossy().starts_with('.') {
+            if is_internal_skill_temp_name(&entry.file_name().to_string_lossy()) {
                 continue;
             }
             if meta.file_type().is_dir() {
@@ -266,7 +288,7 @@ pub fn compute_skill_dir_bundle_sha256(skill_dir: &Path) -> Result<(String, Vec<
     Ok((hex_lower(&outer.finalize()), auxiliary_files, total_bytes))
 }
 
-/// 枚举技能目录内的附属文件相对路径（跳过符号链接与隐藏文件，排除 `SKILL.md`），按字典序排序并截断至 `max_entries`。
+/// 枚举技能目录内的附属文件相对路径（跳过符号链接与内部 `.mio_skill_*.tmp` 临时文件，排除 `SKILL.md`），按字典序排序并截断至 `max_entries`。
 pub fn list_skill_auxiliary_files(skill_dir: &Path, max_entries: usize) -> Vec<String> {
     if max_entries == 0 || !skill_dir.is_dir() {
         return Vec::new();
@@ -307,11 +329,17 @@ pub fn write_skill_file_in_base(
     } else {
         rel_path.trim()
     };
+    if has_internal_skill_temp_segment(rel) {
+        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+    }
     let target = resolve_safe_path(&skill_dir, rel)?;
     if target == skill_dir {
         return Err("目标文件路径不能指向技能根目录本身".to_string());
     }
     let norm_rel = normalize_rel_to(&skill_dir, &target, rel);
+    if has_internal_skill_temp_segment(&norm_rel) {
+        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+    }
     let is_skill_md = norm_rel.eq_ignore_ascii_case("SKILL.md");
     if is_skill_md {
         validate_skill_md_content(&safe_name, content)?;
@@ -374,11 +402,17 @@ pub fn edit_skill_file_in_base(
     } else {
         rel_path.trim()
     };
+    if has_internal_skill_temp_segment(rel) {
+        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+    }
     let target = resolve_safe_path(&skill_dir, rel)?;
     if target == skill_dir {
         return Err("目标文件路径不能指向技能根目录本身".to_string());
     }
     let norm_rel = normalize_rel_to(&skill_dir, &target, rel);
+    if has_internal_skill_temp_segment(&norm_rel) {
+        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+    }
     let raw_bytes = read_bytes_checked(&target)?;
     let current_sha256 = sha256_hex(&raw_bytes);
     check_if_sha256_digest(Some(&current_sha256), if_sha256)?;
@@ -431,11 +465,17 @@ pub fn delete_skill_in_base(
     if is_reparse_or_symlink(&skill_meta) || !skill_meta.file_type().is_dir() {
         return Err(format!("技能「{safe_name}」不是有效目录"));
     }
+    if has_internal_skill_temp_segment(rel) {
+        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+    }
     let target = resolve_safe_path(&skill_dir, rel)?;
     if target == skill_dir {
         return Err("禁止通过 file 参数删除整个技能目录；如需删除整项技能请省略 file 参数".to_string());
     }
     let norm_rel = normalize_rel_to(&skill_dir, &target, rel);
+    if has_internal_skill_temp_segment(&norm_rel) {
+        return Err(INTERNAL_TEMP_REJECT_ERR.to_string());
+    }
     if norm_rel.eq_ignore_ascii_case("SKILL.md") {
         return Err("禁止单独删除 SKILL.md；如需删除整项技能请省略 file 参数".to_string());
     }

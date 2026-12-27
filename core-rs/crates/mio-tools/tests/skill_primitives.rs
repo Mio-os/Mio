@@ -259,7 +259,68 @@ fn bundle_sha256_tracks_aux_files_and_rejects_escape_links() {
         .expect_err("symlink/junction inside skill bundle must fail closed");
     assert!(err.contains("符号链接"), "unexpected error: {err}");
 
+    // 根 skill_dir 本身是符号链接 / NTFS Junction 时也必须 Fail-Closed 拒绝
+    let root_link = root.join("root_skill_link");
+    assert!(
+        create_test_dir_link(&root_link, &outside),
+        "failed to create root symlink/junction test fixture"
+    );
+    let root_err = compute_skill_dir_bundle_sha256(&root_link)
+        .expect_err("symlink/junction root skill_dir must fail closed");
+    assert!(root_err.contains("符号链接"), "unexpected root error: {root_err}");
+
+    let _ = fs::remove_dir(&root_link);
     let _ = fs::remove_dir(&escape_link);
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn bundle_sha256_includes_dotfiles_while_ignoring_and_blocking_internal_temp_files() {
+    let root = temp_dir("dotfiles");
+    let skill_dir = root.join("dot-skill");
+    fs::create_dir_all(skill_dir.join(".hidden")).unwrap();
+    fs::write(
+        skill_dir.join("SKILL.md"),
+        "---\nname: dot-skill\ndescription: Dotfile zero-trust check\n---\n# Dot\n",
+    )
+    .unwrap();
+    fs::write(skill_dir.join(".mio_skill_leftover.tmp"), "tmp-v1").unwrap();
+
+    let (base_hash, base_aux, base_bytes) = compute_skill_dir_bundle_sha256(&skill_dir).unwrap();
+    assert!(base_aux.is_empty(), "internal temp file must stay excluded: {base_aux:?}");
+
+    fs::write(skill_dir.join(".mio_skill_leftover.tmp"), "tmp-v2-changed").unwrap();
+    let (tmp_hash, tmp_aux, tmp_bytes) = compute_skill_dir_bundle_sha256(&skill_dir).unwrap();
+    assert_eq!(base_hash, tmp_hash, "internal temp file must not affect bundle hash");
+    assert_eq!(base_aux, tmp_aux);
+    assert_eq!(base_bytes, tmp_bytes);
+
+    fs::write(skill_dir.join(".evil.md"), "payload-v1").unwrap();
+    let (evil_hash, evil_aux, evil_bytes) = compute_skill_dir_bundle_sha256(&skill_dir).unwrap();
+    assert_ne!(evil_hash, base_hash, "dotfile .evil.md must change bundle hash");
+    assert!(evil_aux.contains(&".evil.md".to_string()), "got aux: {evil_aux:?}");
+    assert!(evil_bytes > base_bytes);
+
+    fs::write(skill_dir.join(".hidden/payload.md"), "nested-v1").unwrap();
+    let (nested_hash, nested_aux, nested_bytes) = compute_skill_dir_bundle_sha256(&skill_dir).unwrap();
+    assert_ne!(nested_hash, evil_hash, "dotdir file .hidden/payload.md must change bundle hash");
+    assert!(nested_aux.contains(&".hidden/payload.md".to_string()), "got aux: {nested_aux:?}");
+    assert!(nested_bytes > evil_bytes);
+    assert_eq!(
+        list_skill_auxiliary_files(&skill_dir, 64),
+        vec![".evil.md", ".hidden/payload.md"]
+    );
+
+    fs::write(skill_dir.join(".hidden/payload.md"), "nested-v2").unwrap();
+    let (nested_hash_v2, _, _) = compute_skill_dir_bundle_sha256(&skill_dir).unwrap();
+    assert_ne!(nested_hash_v2, nested_hash, "modifying dotdir file must change bundle hash");
+
+    // 内部临时文件名必须被 write/edit/delete 拒绝
+    assert!(write_skill_file_in_base(&root, "dot-skill", ".mio_skill_hack.tmp", "x", None, false).is_err());
+    assert!(write_skill_file_in_base(&root, "dot-skill", "sub\\.mio_skill_hack.tmp", "x", None, false).is_err());
+    assert!(edit_skill_file_in_base(&root, "dot-skill", ".mio_skill_leftover.tmp", "tmp", "bad", None).is_err());
+    assert!(delete_skill_in_base(&root, "dot-skill", Some(".mio_skill_leftover.tmp")).is_err());
+
     let _ = fs::remove_dir_all(&root);
 }
 

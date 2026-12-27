@@ -746,7 +746,7 @@ fn build_extractor_system_prompt(custom_guidance: Option<&str>) -> String {
     let base = "你是 Mio 后台长期记忆整理器。仅从新增对话窗口中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。scope 路由规则：项目/仓库约定、架构与避坑经验写入 \"workspace\"；跨项目通用的个人事实与偏好写入 \"global\"；省略 scope 时，若绑定了工作区则默认 \"workspace\"，否则默认 \"global\"。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"scope\":\"workspace|global\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"if_version\":\"已有文件的version或新建传new\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
     match custom_guidance.map(str::trim).filter(|s| !s.is_empty()) {
         Some(extra) => format!(
-            "{base}\n\n补充筛选与作用域标准（下文若提及 memory_read/memory_write/memory_edit/memory_delete 等工具调用步骤，仅应通过输出对应的 JSON ops 完成；禁止调用任何工具，只输出严格 JSON）：\n{extra}"
+            "{base}\n\n补充筛选与作用域标准（下文若提及 memory_read/memory_write/memory_edit/memory_delete 等工具调用步骤，仅应通过输出对应的 JSON ops 完成；若下文提及直接回复「无变化」或输出整理总结清单，在此后台任务中必须改为将变更摘要写入对应 op 的 summary 字段、无变更时输出 {{\"ops\":[]}}；严禁输出任何非 JSON 文本或工具调用，禁止调用任何工具，只输出严格 JSON）：\n{extra}"
         ),
         None => base.to_string(),
     }
@@ -788,6 +788,25 @@ mod tests {
         assert!(plain.contains("只输出严格 JSON"));
         let custom = build_extractor_system_prompt(Some("优先记录架构约定"));
         assert!(custom.contains("禁止调用任何工具"));
+    }
+
+    #[test]
+    fn extractor_prompt_overrides_real_memory_discipline_prose_closing() {
+        let preset = mio_prompt::create_memory_preset();
+        let guidance = preset
+            .entries
+            .into_iter()
+            .filter(|e| e.enabled && !e.marker && !e.content.trim().is_empty())
+            .map(|e| e.content.trim().to_string())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let prompt = build_extractor_system_prompt(Some(&guidance));
+        assert!(prompt.contains("# 3. 整理收口"));
+        assert!(prompt.contains("直接回复无变化"));
+        assert!(prompt.contains("将变更摘要写入对应 op 的 summary 字段"));
+        assert!(prompt.contains("无变更时输出 {\"ops\":[]}"));
+        assert!(prompt.contains("严禁输出任何非 JSON 文本或工具调用"));
+        assert!(prompt.contains("只输出严格 JSON"));
     }
 
     #[test]

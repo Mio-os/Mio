@@ -165,7 +165,8 @@ internal class RemoteWorkspaceRepository(
         client.post<TrustProjectSkillRequestDto, TrustProjectSkillResponseDto>(
             "/workspaces/${enc(workspaceId)}/skills/trust",
             TrustProjectSkillRequestDto(path, sha256),
-        ).also { if (it.ok) workspacesFlow.refreshNow() }.status
+        ).also { if (it.ok) workspacesFlow.refreshNow() }
+            .let { if (it.ok) it.status else null }
     override suspend fun revokeProjectSkill(workspaceId: String, path: String): Boolean =
         runSuspendCatching {
             client.post<RevokeProjectSkillRequestDto, BoolResponseDto>(

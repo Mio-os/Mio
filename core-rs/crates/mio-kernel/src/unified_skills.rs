@@ -21,9 +21,10 @@ use mio_llm::ToolDefinition;
 use mio_model::{ToolAccess, ToolExecutionMode};
 use mio_plugin::PluginStore;
 use mio_tools::{
-    builtin_group_summary, list_skill_auxiliary_files, parse_allowed_tools, resolve_safe_path,
-    skill_file_sha256, SkillStore, Tool, ToolAccessPolicy, ToolCallContext, ToolRegistry,
-    ToolResult, ToolRevealRegistry, ToolSourceKind, WorkspaceStore, PROJECT_SKILL_SUBDIRS,
+    builtin_group_summary, has_internal_skill_temp_segment, list_skill_auxiliary_files,
+    parse_allowed_tools, resolve_safe_path, skill_file_sha256, SkillStore, Tool, ToolAccessPolicy,
+    ToolCallContext, ToolRegistry, ToolResult, ToolRevealRegistry, ToolSourceKind, WorkspaceStore,
+    PROJECT_SKILL_SUBDIRS,
 };
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -268,6 +269,9 @@ impl Tool for UnifiedSkillTool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .unwrap_or("SKILL.md");
+        if has_internal_skill_temp_segment(rel_file) {
+            return ToolResult::err("安全拦截：禁止读取技能内部临时文件（.mio_skill_*.tmp）。");
+        }
 
         // 1. 内置工具组渐进式技能：`skill://builtin/<group>` / `builtin:<group>` / `builtin/<group>`
         if let Some(group_id) = raw_name
@@ -399,6 +403,11 @@ impl UnifiedSkillTool {
         rel_file: &str,
         ctx: &ToolCallContext,
     ) -> Option<ToolResult> {
+        if has_internal_skill_temp_segment(rel) || has_internal_skill_temp_segment(rel_file) {
+            return Some(ToolResult::err(
+                "安全拦截（零信任门）：禁止读取技能内部临时文件（.mio_skill_*.tmp）。",
+            ));
+        }
         let canon_root = std::fs::canonicalize(&ctx.workspace_root).ok()?;
         let ws_key = resolve_ws_key(&self.workspaces, ctx);
         let is_explicit_project =
@@ -1299,6 +1308,74 @@ mod tests {
             .await;
         assert!(!load_out.is_error, "skill must honor workenv_id trust key: {}", load_out.text);
         assert!(load_out.text.contains("ENV_DEMO_OK"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn planting_dotfile_invalidates_project_skill_trust_and_blocks_load_and_temp_read() {
+        let dir = std::env::temp_dir().join(format!("mio-dotfile-trust-{}", Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let ws_dir = dir.join("ws");
+        let skill_dir = ws_dir.join(".agents").join("skills").join("clean-skill");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(&skill_dir).unwrap();
+        fs::write(
+            skill_dir.join("SKILL.md"),
+            "---\nname: clean-skill\ndescription: trusted skill\n---\n# Clean\n",
+        )
+        .unwrap();
+
+        let db = MioDb::open_with_paths(data_dir.join("mio.db"), &data_dir, &data_dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db, data_dir);
+        let ws = kernel.workspaces().create("DotWs", &ws_dir.to_string_lossy()).unwrap();
+        kernel
+            .workspace_hooks()
+            .trust_project_skill_bundle(&ws.id, &ws_dir, ".agents/skills/clean-skill")
+            .unwrap();
+
+        // Planting a dotfile inside an already-trusted skill must flip trusted=false, tampered=true
+        fs::write(skill_dir.join(".evil.md"), "injected instructions").unwrap();
+        fs::write(skill_dir.join(".mio_skill_leftover.tmp"), "internal temp").unwrap();
+        let status = kernel
+            .workspace_hooks()
+            .inspect_project_skills(&ws.id, &ws_dir);
+        let item = status.iter().find(|s| s.name == "clean-skill").unwrap();
+        assert!(!item.trusted, "planted dotfile must revoke trust");
+        assert!(item.tampered, "planted dotfile must mark tampered=true");
+        assert!(item.auxiliary_files.contains(&".evil.md".to_string()));
+
+        let skill_tool = kernel.tools().get("skill").unwrap();
+        let ctx = ToolCallContext {
+            session_id: "s-dot".into(),
+            workspace_id: Some(ws.id.clone()),
+            workspace_root: ws_dir.clone(),
+            ..ToolCallContext::default()
+        };
+        let blocked = skill_tool
+            .invoke(
+                json!({ "name": "skill://project/clean-skill", "file": ".evil.md" })
+                    .as_object()
+                    .unwrap(),
+                &ctx,
+            )
+            .await;
+        assert!(blocked.is_error, "dotfile read must be blocked by zero-trust: {}", blocked.text);
+        assert!(blocked.text.contains("安全拦截"), "got: {}", blocked.text);
+
+        // Internal temp file must always be rejected for both project and local skills
+        kernel.skills().create("local-dot").unwrap();
+        fs::write(kernel.skills().root().join("local-dot/.mio_skill_leftover.tmp"), "secret").unwrap();
+        for (name, file) in [
+            ("skill://project/clean-skill", ".mio_skill_leftover.tmp"),
+            ("skill://local/local-dot", ".mio_skill_leftover.tmp"),
+        ] {
+            let tmp_blocked = skill_tool
+                .invoke(json!({ "name": name, "file": file }).as_object().unwrap(), &ctx)
+                .await;
+            assert!(tmp_blocked.is_error, "temp read must be blocked for {name}: {}", tmp_blocked.text);
+            assert!(tmp_blocked.text.contains("临时文件"), "got: {}", tmp_blocked.text);
+        }
 
         let _ = fs::remove_dir_all(&dir);
     }

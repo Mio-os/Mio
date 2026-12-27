@@ -108,8 +108,8 @@ pub use search::{WorkEnvGlobTool, WorkEnvGrepTool};
 pub use search_tools::{CatalogLookup, SearchToolsTool};
 pub use skill_ops::{
     compute_skill_dir_bundle_sha256, delete_skill_in_base, edit_skill_file_in_base,
-    list_skill_auxiliary_files, skill_file_sha256, write_skill_file_in_base, SkillDeleteOutcome,
-    SkillMutationOutcome,
+    has_internal_skill_temp_segment, is_internal_skill_temp_name, list_skill_auxiliary_files,
+    skill_file_sha256, write_skill_file_in_base, SkillDeleteOutcome, SkillMutationOutcome,
 };
 pub use skill_tools::{parse_allowed_tools, SkillAllowedToolLookup, SkillListTool, SkillTool};
 pub use skills::{

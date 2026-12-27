@@ -631,6 +631,22 @@ async fn workspace_config_domain_crud_security_and_invalidations() {
     let unbound_ctx = ToolCallContext { workspace_id: None, ..ctx.clone() };
     let no_ws = call_tool(&kernel, &unbound_ctx, "config_get", json!({ "domain": "workspace_config" })).await;
     assert!(no_ws.is_error && no_ws.text.contains("workspace_config 需要指定工作区"), "{}", no_ws.text);
+    let unbound_patch = call_tool(
+        &kernel,
+        &unbound_ctx,
+        "config_patch",
+        json!({ "domain": "workspace_config", "id": ws.id, "fields": { "regexEnabled": false } }),
+    )
+    .await;
+    assert!(
+        unbound_patch.is_error && unbound_patch.text.contains("安全拦截"),
+        "unbound session must be blocked from patching arbitrary workspace_config: {}",
+        unbound_patch.text
+    );
+    assert!(
+        db.get_workspace_config(&ws.id).unwrap().overrides.get("regexEnabled").is_none(),
+        "blocked unbound patch must leave workspace_config unchanged"
+    );
     for sec in ["localTools", "sandboxMode"] {
         let blk = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "fields": { sec: "evil" } })).await;
         assert!(blk.is_error && blk.text.contains("安全拦截"), "sec={sec}: {}", blk.text);

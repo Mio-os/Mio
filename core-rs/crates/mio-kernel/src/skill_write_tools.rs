@@ -59,18 +59,22 @@ impl SkillToolDeps {
         verb: &str,
     ) -> Result<String, String> {
         let mut trust_note = String::new();
-        if let Some((ws_key, dir_rel)) = project_ctx {
-            let bundle_sha = self
-                .workspace_hooks
-                .trust_project_skill_bundle(ws_key, ws_root, dir_rel)?;
-            trust_note = format!(" · {verb}信任包 {}", &bundle_sha[..12.min(bundle_sha.len())]);
-        }
+        let trust_res = if let Some((ws_key, dir_rel)) = project_ctx {
+            self.workspace_hooks
+                .trust_project_skill_bundle(ws_key, ws_root, dir_rel)
+                .map(|bundle_sha| {
+                    trust_note = format!(" · {verb}信任包 {}", &bundle_sha[..12.min(bundle_sha.len())]);
+                })
+        } else {
+            Ok(())
+        };
         emit_skill_invalidation(
             &self.events_tx,
             scope,
             safe_name,
             project_ctx.map(|(k, _)| k.as_str()),
         );
+        trust_res?;
         Ok(trust_note)
     }
 }
@@ -584,6 +588,7 @@ impl Tool for SkillDeleteTool {
                     let _ = deps.workspace_hooks.revoke_project_skill(ws_key, dir_rel);
                 } else if target.was_trusted {
                     if let Err(e) = deps.workspace_hooks.trust_project_skill_bundle(ws_key, &ws.root, dir_rel) {
+                        emit_skill_invalidation(&deps.events_tx, scope, &safe_name, ws_key_ref);
                         return ToolResult::err(format!("附属文件已删除，但刷新信任失败：{e}"));
                     }
                 }

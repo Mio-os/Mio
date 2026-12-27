@@ -105,6 +105,8 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     const run = scope.beginChannel("load");
     if (!run) return;
     let catalogError: string | null = null;
+    let workspacesError: string | null = null;
+    let projectSkillsError: string | null = null;
     let res: Awaited<ReturnType<typeof run.client.listSkills>>;
     let bList: BundledSkill[];
     let wsList: Workspace[];
@@ -112,7 +114,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       [res, bList, wsList] = await Promise.all([
         run.client.listSkills(),
         run.client.listBundledSkills(),
-        run.client.listWorkspaces().catch(() => [] as Workspace[]),
+        run.client.listWorkspaces().catch((e) => {
+          workspacesError = `工作区列表加载失败：${e instanceof Error ? e.message : String(e)}`;
+          return [] as Workspace[];
+        }),
       ]);
     } catch (e) {
       if (!run.isCurrent()) return;
@@ -131,7 +136,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
         return [] as UnifiedSkillItem[];
       }),
       targetWsId
-        ? run.client.getWorkspaceProjectSkills(targetWsId).catch(() => [] as ProjectSkillStatus[])
+        ? run.client.getWorkspaceProjectSkills(targetWsId).catch((e) => {
+            projectSkillsError = `项目技能加载失败：${e instanceof Error ? e.message : String(e)}`;
+            return [] as ProjectSkillStatus[];
+          })
         : Promise.resolve([] as ProjectSkillStatus[]),
     ]);
     if (!run.isCurrent()) return;
@@ -142,13 +150,15 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setSelectedWorkspaceId(targetWsId);
     setProjectSkills(Array.isArray(pSkills) ? pSkills : []);
     setUnifiedCatalog(catalog);
-    if (res.errorMessage) {
-      setError(res.errorMessage);
-    } else if (catalogError) {
-      setError(catalogError);
-    } else {
-      setError(null);
-    }
+    const combinedError = [
+      res.errorMessage,
+      catalogError,
+      workspacesError,
+      projectSkillsError,
+    ]
+      .filter((msg): msg is string => Boolean(msg))
+      .join("；");
+    setError(combinedError || null);
     const extraCatalog = catalog.filter(
       (item) => item.source === "plugin" || item.source === "mcp",
     );
@@ -197,7 +207,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     } else if (pSkills.length > 0) {
       updateSelection({ kind: "project", skill: pSkills[0], workspaceId: targetWsId });
     } else if (bList.length > 0) {
-      await selectBundled(bList[0], Boolean(res.errorMessage || catalogError));
+      await selectBundled(bList[0], Boolean(combinedError));
     } else if (extraCatalog.length > 0) {
       updateSelection({ kind: "catalog", item: extraCatalog[0] });
     } else {
