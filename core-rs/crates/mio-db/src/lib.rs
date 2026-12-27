@@ -584,6 +584,12 @@ impl MioDb {
     pub fn list_regex_groups(&self) -> Result<Vec<RegexGroup>, DbError> {
         self.with_conn(presets::list_regex_groups)
     }
+    pub fn list_all_regex_groups(&self) -> Result<Vec<RegexGroup>, DbError> {
+        self.with_conn(presets::list_all_regex_groups)
+    }
+    pub fn get_regex_group(&self, id: &str) -> Result<Option<RegexGroup>, DbError> {
+        self.with_conn(|c| presets::get_regex_group(c, id))
+    }
     pub fn create_regex_group(
         &self,
         name: &str,
@@ -599,6 +605,9 @@ impl MioDb {
     }
     pub fn list_global_regex_scripts(&self) -> Result<Vec<RegexScript>, DbError> {
         self.with_conn(presets::list_global_regex_scripts)
+    }
+    pub fn list_scoped_regex_scripts(&self) -> Result<Vec<RegexScript>, DbError> {
+        self.with_conn(presets::list_scoped_regex_scripts)
     }
     pub fn list_regex_scripts_by_group(&self, group_id: &str) -> Result<Vec<RegexScript>, DbError> {
         self.with_conn(|c| presets::list_regex_scripts_by_group(c, group_id))

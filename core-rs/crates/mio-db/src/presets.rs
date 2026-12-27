@@ -229,15 +229,43 @@ pub fn list_regex_groups(conn: &Connection) -> Result<Vec<RegexGroup>, DbError> 
          GROUP BY g.id
          ORDER BY g.created_at ASC, g.name ASC",
     )?;
-    let rows = stmt.query_map([], |r| {
-        Ok(RegexGroup {
-            id: r.get(0)?,
-            name: r.get(1)?,
-            owner_assistant_id: r.get(2)?,
-            script_count: r.get::<_, i64>(3)? as i32,
-        })
-    })?;
+    let rows = stmt.query_map([], map_regex_group)?;
     rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+pub fn list_all_regex_groups(conn: &Connection) -> Result<Vec<RegexGroup>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT g.id, g.name, g.owner_assistant_id, COUNT(s.id)
+         FROM regex_groups g
+         LEFT JOIN regex_scripts s ON s.group_id = g.id
+         GROUP BY g.id
+         ORDER BY g.created_at ASC, g.name ASC",
+    )?;
+    let rows = stmt.query_map([], map_regex_group)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+pub fn get_regex_group(conn: &Connection, id: &str) -> Result<Option<RegexGroup>, DbError> {
+    conn.query_row(
+        "SELECT g.id, g.name, g.owner_assistant_id, COUNT(s.id)
+         FROM regex_groups g
+         LEFT JOIN regex_scripts s ON s.group_id = g.id
+         WHERE g.id = ?1
+         GROUP BY g.id",
+        params![id],
+        map_regex_group,
+    )
+    .optional()
+    .map_err(Into::into)
+}
+
+fn map_regex_group(r: &rusqlite::Row<'_>) -> rusqlite::Result<RegexGroup> {
+    Ok(RegexGroup {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        owner_assistant_id: r.get(2)?,
+        script_count: r.get::<_, i64>(3)? as i32,
+    })
 }
 
 pub fn create_regex_group(
@@ -276,6 +304,20 @@ pub fn list_global_regex_scripts(conn: &Connection) -> Result<Vec<RegexScript>, 
          FROM regex_scripts s
          LEFT JOIN regex_groups g ON s.group_id = g.id
          WHERE g.owner_assistant_id IS NULL
+         ORDER BY s.sort_order ASC, s.created_at ASC",
+    )?;
+    let rows = stmt.query_map([], map_regex_script)?;
+    rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
+}
+
+pub fn list_scoped_regex_scripts(conn: &Connection) -> Result<Vec<RegexScript>, DbError> {
+    let mut stmt = conn.prepare(
+        "SELECT s.id, s.name, g.owner_assistant_id, s.group_id, s.sort_order,
+                s.find_regex, s.replace_string, s.trim_strings_json, s.placement_json,
+                s.disabled, s.min_depth, s.max_depth
+         FROM regex_scripts s
+         INNER JOIN regex_groups g ON s.group_id = g.id
+         WHERE g.owner_assistant_id IS NOT NULL
          ORDER BY s.sort_order ASC, s.created_at ASC",
     )?;
     let rows = stmt.query_map([], map_regex_script)?;

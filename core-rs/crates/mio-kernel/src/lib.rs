@@ -3,6 +3,7 @@
 pub mod actor;
 mod actor_guards;
 pub mod agent_tools;
+mod appconfig_ops;
 pub mod appconfig_tools;
 mod appconfig_validate;
 pub mod automation;
@@ -455,7 +456,12 @@ impl AgentKernel {
         registry.register_dynamic_provider(Arc::new(WebSearchToolProvider::new(
             web_search.clone(),
         )));
-        appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
+        appconfig_tools::register_appconfig_tools(
+            &mut registry,
+            db.clone(),
+            workspaces.clone(),
+            events_tx.clone(),
+        );
         creation::register_creation_tools(
             &mut registry,
             creation.clone(),
