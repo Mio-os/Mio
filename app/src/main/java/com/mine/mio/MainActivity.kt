@@ -155,7 +155,6 @@ class MainActivity : ComponentActivity() {
                 customThemes = themeSettings.customThemes,
                 scrollBounce = effectSettings.scrollBounce,
                 styleKit = styleKit,
-                surfacePack = activeSurfacePack,
             ) {
                 // 根层注入：三层正交表面引擎（面料 × 骨相拓扑）与冷启动首帧就绪回调
                 val markColdStartReady = remember {

@@ -7,7 +7,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -23,10 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
 import com.mine.mio.core.designsystem.theme.style.CanvasThemeMode
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
 import com.mine.mio.core.designsystem.theme.style.MioStyleControls
 import com.mine.mio.core.designsystem.theme.style.MioStyleIcons
@@ -34,6 +38,7 @@ import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
+import com.mine.mio.core.designsystem.theme.style.MioTypographyMode
 import com.mine.mio.core.designsystem.theme.style.deriveLiquidGlassColors
 import com.mine.mio.core.designsystem.theme.style.deriveMonolithColors
 import com.mine.mio.core.designsystem.theme.style.prewarmGrainNoiseSource
@@ -143,7 +148,6 @@ fun MioTheme(
     // 滚动回弹（overscroll）全局一闸：默认关（false = 硬边界无光效无回弹；true = Compose 默认弹性）
     scrollBounce: Boolean = false,
     styleKit: MioStyleKit = LocalMioStyleKit.current,
-    surfacePack: com.mine.mio.core.model.SurfacePackRecipe? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -189,10 +193,14 @@ fun MioTheme(
     // 回弹闸：关 = 提供空效果 factory（provides null 会回落旧配置仍回弹）
     val overscrollFactory = if (scrollBounce) LocalOverscrollFactory.current else NoOverscrollFactory
     val shapes = remember(styleKit.shapes) { styleKit.shapes.toMaterialShapes() }
+    val resolvedTypography = remember(styleKit.typographyMode) {
+        if (styleKit.typographyMode == MioTypographyMode.Expressive) expressiveTypography() else AppTypography
+    }
     val reducedMotion = rememberSystemReducedMotion()
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
         LocalMioStyleKit provides styleKit,
+        LocalMioIconPack provides styleKit.iconPack,
         LocalExtendColors provides extendColors,
         LocalCodeHighlightColors provides codeHighlightColors,
         LocalTextColors provides appTextColors,
@@ -201,12 +209,23 @@ fun MioTheme(
         LocalOverscrollFactory provides overscrollFactory,
         LocalReducedMotion provides reducedMotion,
     ) {
-        MaterialTheme(
-            colorScheme = animated,
-            typography = AppTypography,
-            shapes = shapes,
-            content = content,
-        )
+        if (styleKit.motionMode == MioMotionMode.Expressive) {
+            MaterialExpressiveTheme(
+                colorScheme = animated,
+                motionScheme = MotionScheme.expressive(),
+                typography = resolvedTypography,
+                shapes = shapes,
+                content = content,
+            )
+        } else {
+            MaterialTheme(
+                colorScheme = animated,
+                motionScheme = MotionScheme.standard(),
+                typography = resolvedTypography,
+                shapes = shapes,
+                content = content,
+            )
+        }
     }
 }
 
