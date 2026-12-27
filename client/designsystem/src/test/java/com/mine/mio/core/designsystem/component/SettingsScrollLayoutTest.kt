@@ -309,7 +309,7 @@ class SettingsScrollLayoutTest {
     fun `经典单页滚动折叠大标题不引起整页重组`() {
         var settingsRecompositions = 0
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Classic) {
+            MioTheme(styleKit = MioStyleKits.Neumorphism) {
                 SettingsPage(title = "经典设置", onBack = {}) {
                     SideEffect { settingsRecompositions++ }
                     repeat(12) { i ->

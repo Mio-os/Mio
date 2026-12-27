@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +29,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -79,18 +78,18 @@ fun ModelCard(
             targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
             label = "ModelCardBottomCorner",
         )
-        RoundedCornerShape(
+        shapes.shapeFor(
             topStart = topCorner,
             topEnd = topCorner,
-            bottomStart = bottomCorner,
             bottomEnd = bottomCorner,
+            bottomStart = bottomCorner,
         )
     }
     val cardSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
-    val contentColor = when {
-        selected && kit.controlTheme.skin == ControlSkin.Material -> MaterialTheme.colorScheme.onPrimaryContainer
-        selected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurface
+    val contentColor = if (selected) {
+        kit.controlRenderer.selectedCardContentColor()
+    } else {
+        MaterialTheme.colorScheme.onSurface
     }
     // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 Row clip(shape) 承载点击与涟漪
     Box(
@@ -133,7 +132,7 @@ fun ModelCard(
                     trailing()
                 } else if (onOpenSettings != null) {
                     Icon(
-                        imageVector = AppIcons.More_Vertical,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.MoreVertical),
                         contentDescription = stringResource(R.string.model_card_settings),
                         modifier = Modifier
                             .size(ModelCardSettingsSize)

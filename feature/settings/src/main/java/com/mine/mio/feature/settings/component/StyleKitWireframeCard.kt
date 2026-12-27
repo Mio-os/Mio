@@ -370,7 +370,7 @@ private fun StyleKitWireframeCardPreview() {
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             StyleKitWireframeCard(
-                kit = MioStyleKits.Classic,
+                kit = MioStyleKits.Original,
                 selected = true,
                 onClick = {},
                 modifier = Modifier.weight(1f),

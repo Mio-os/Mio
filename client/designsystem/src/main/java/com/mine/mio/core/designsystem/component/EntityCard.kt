@@ -29,16 +29,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 
@@ -85,14 +83,7 @@ fun EntityCard(
     val engine = LocalSurfaceEngine.current
     val cardShape = rememberEntityCardShape(grouped, isFirst, isLast, interactionSource)
     val cardStyle = if (selected) {
-        if (kit.controlTheme.skin == ControlSkin.Material) {
-            val base = MaterialTheme.colorScheme.surfaceBright
-            val dark = LocalDarkMode.current
-            val highlight = remember(base, dark) { selectedEntityCardColor(base, dark) }
-            SurfaceStyle(fill = SurfaceFill.Solid(highlight))
-        } else {
-            engine.surface(SurfaceSlot.CardSelected, null)
-        }
+        kit.controlRenderer.selectedEntityCardStyle()
     } else {
         engine.surface(SurfaceSlot.Card, null)
     }
@@ -228,7 +219,7 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = AppIcons.More_Vertical,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.MoreVertical),
             contentDescription = stringResource(R.string.common_more),
             modifier = Modifier.size(Dimens.iconMedium),
         )

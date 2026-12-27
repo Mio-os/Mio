@@ -104,14 +104,12 @@ class MioThemeExpressiveIsolationTest {
 
     @Test
     fun builtInStyleKitsExposeExpectedBlurTargetsAndChromeRenderers() {
-        assertEquals(ChromeBlurTarget.None, MioStyleKits.Classic.chromeBlurTarget)
         assertEquals(ChromeBlurTarget.None, MioStyleKits.Neumorphism.chromeBlurTarget)
-        assertEquals(ChromeBlurTarget.BackgroundOnly, MioStyleKits.Floating.chromeBlurTarget)
+        assertEquals(ChromeBlurTarget.BackgroundOnly, MioStyleKits.Original.chromeBlurTarget)
         assertEquals(ChromeBlurTarget.LiveContent, MioStyleKits.LiquidGlass.chromeBlurTarget)
 
-        assertSame(ClassicPageChromeRenderer, MioStyleKits.Classic.chromeRenderer)
         assertSame(ClassicPageChromeRenderer, MioStyleKits.Neumorphism.chromeRenderer)
-        assertSame(FloatingPageChromeRenderer, MioStyleKits.Floating.chromeRenderer)
+        assertSame(FloatingPageChromeRenderer, MioStyleKits.Original.chromeRenderer)
         assertSame(FloatingPageChromeRenderer, MioStyleKits.LiquidGlass.chromeRenderer)
     }
 }

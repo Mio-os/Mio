@@ -14,21 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
-import com.mine.mio.core.designsystem.theme.style.solidColor
-import com.mine.mio.core.designsystem.theme.style.solidStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
@@ -146,7 +139,8 @@ internal fun CardGroupListItem(
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val shapes = LocalMioStyleKit.current.shapes
+    val innerCorner = shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -159,39 +153,48 @@ internal fun CardGroupListItem(
         targetValue = if (isPressed || isLast) outerCorner else innerCorner,
         label = "CardGroupBottomCorner",
     )
+    val shape = shapes.shapeFor(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    ListItem(
-        supportingContent = item.supportingContent,
-        leadingContent = item.leadingContent,
-        trailingContent = item.trailingContent,
+    // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 ListItem clip(shape) 仅裁切点击涟漪
+    Box(
         modifier = item.modifier
             .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    topStart = topCorner,
-                    topEnd = topCorner,
-                    bottomStart = bottomCorner,
-                    bottomEnd = bottomCorner,
-                )
-            )
-            .then(
-                // 点击/长按任一非空即可点：combinedClickable 统一承载（涟漪按压效果与旧 clickable 一致）
-                if (item.onClick != null || item.onLongClick != null) {
-                    Modifier.combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = LocalIndication.current,
-                        onClick = { item.onClick?.invoke() },
-                        onLongClick = item.onLongClick,
-                    )
-                } else Modifier
-            ),
-        colors = ListItemDefaults.colors(containerColor = solidColor(SchemeColorSlot.SurfaceBright)),
+            .surface(cardStyle, shape),
     ) {
-        item.headlineContent()
+        ListItem(
+            supportingContent = item.supportingContent,
+            leadingContent = item.leadingContent,
+            trailingContent = item.trailingContent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .then(
+                    // 点击/长按任一非空即可点：combinedClickable 统一承载（涟漪按压效果与旧 clickable 一致）
+                    if (item.onClick != null || item.onLongClick != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = LocalIndication.current,
+                            onClick = { item.onClick?.invoke() },
+                            onLongClick = item.onLongClick,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        ) {
+            item.headlineContent()
+        }
     }
 }
 
-// 可展开条目：头部行与普通 item 同视觉，整段共用一个 clip 轮廓，
+// 可展开条目：头部行与普通 item 同视觉，整段共用一个表面与 clip 轮廓，
 // 展开面板与头部无缝同气泡
 @Composable
 internal fun CardGroupExpandableListItem(
@@ -200,7 +203,8 @@ internal fun CardGroupExpandableListItem(
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val shapes = LocalMioStyleKit.current.shapes
+    val innerCorner = shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
@@ -212,55 +216,58 @@ internal fun CardGroupExpandableListItem(
         targetValue = if (isPressed || isLast) outerCorner else innerCorner,
         label = "CardGroupExpandableBottomCorner",
     )
+    val shape = shapes.shapeFor(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    Column(
+    // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 Column clip(shape) 承载头部与展开区
+    Box(
         modifier = item.modifier
             .fillMaxWidth()
-            .clip(
-                RoundedCornerShape(
-                    topStart = topCorner,
-                    topEnd = topCorner,
-                    bottomStart = bottomCorner,
-                    bottomEnd = bottomCorner,
-                )
-            ),
+            .surface(cardStyle, shape),
     ) {
-        ListItem(
-            supportingContent = item.supportingContent,
-            leadingContent = item.leadingContent,
-            trailingContent = item.trailingContent,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics {
-                    stateDescription = if (item.expanded) "已展开" else "已收起"
-                    if (item.expanded) {
-                        collapse { item.onExpandedChange(false); true }
-                    } else {
-                        expand { item.onExpandedChange(true); true }
-                    }
-                }
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    onClick = { item.onExpandedChange(!item.expanded) },
-                ),
-            colors = ListItemDefaults.colors(containerColor = solidColor(SchemeColorSlot.SurfaceBright)),
+                .clip(shape),
         ) {
-            item.headlineContent()
-        }
-        AnimatedVisibility(visible = item.expanded) {
-            Box(
+            ListItem(
+                supportingContent = item.supportingContent,
+                leadingContent = item.leadingContent,
+                trailingContent = item.trailingContent,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), RectangleShape),
+                    .semantics {
+                        stateDescription = if (item.expanded) "已展开" else "已收起"
+                        if (item.expanded) {
+                            collapse { item.onExpandedChange(false); true }
+                        } else {
+                            expand { item.onExpandedChange(true); true }
+                        }
+                    }
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = LocalIndication.current,
+                        onClick = { item.onExpandedChange(!item.expanded) },
+                    ),
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             ) {
-                item.expandedContent()
+                item.headlineContent()
+            }
+            AnimatedVisibility(visible = item.expanded) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    item.expandedContent()
+                }
             }
         }
     }
 }
 
-// 气泡内子标题：同背景、次级颜色小标签，上下留白以分区
+// 气泡内子标题：同表面、次级颜色小标签，上下留白以分区
 @Composable
 internal fun CardGroupHeader(
     content: @Composable () -> Unit,
@@ -268,9 +275,17 @@ internal fun CardGroupHeader(
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
 ) {
-    val innerCorner = LocalMioStyleKit.current.shapes.groupInnerCorner
+    val shapes = LocalMioStyleKit.current.shapes
+    val innerCorner = shapes.groupInnerCorner
     val topCorner = if (isFirst) outerCorner else innerCorner
     val bottomCorner = if (isLast) outerCorner else innerCorner
+    val shape = shapes.shapeFor(
+        topStart = topCorner,
+        topEnd = topCorner,
+        bottomEnd = bottomCorner,
+        bottomStart = bottomCorner,
+    )
+    val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
@@ -279,30 +294,28 @@ internal fun CardGroupHeader(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(
-                        RoundedCornerShape(
-                            topStart = topCorner,
-                            topEnd = topCorner,
-                            bottomStart = bottomCorner,
-                            bottomEnd = bottomCorner,
-                        )
-                    )
-                    .surface(solidStyle(SchemeColorSlot.SurfaceBright), RectangleShape)
-                    .padding(
-                        start = Dimens.cardGroupHeaderStart,
-                        top = Dimens.cardGroupHeaderTop,
-                        bottom = Dimens.cardGroupHeaderBottom,
-                    ),
+                    .surface(cardStyle, shape),
             ) {
-                content()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .padding(
+                            start = Dimens.cardGroupHeaderStart,
+                            top = Dimens.cardGroupHeaderTop,
+                            bottom = Dimens.cardGroupHeaderBottom,
+                        ),
+                ) {
+                    content()
+                }
             }
         }
     }
 }
 
 /**
- * 整壳分组卡片容器（供纯新拟态 SingleEtched 与 iOS 液态玻璃 SingleHairlineInset 共用）：
- * - SingleEtched：整组包进单个 `Modifier.surface(FoldedBox)` 外凸母板大卡，内部条目透明底 + 2dp 双线蚀刻凹缝；
+ * 整壳分组卡片容器（供纯新拟态 SingleEtched 与液态玻璃 SingleHairlineInset 共用）：
+ * - SingleEtched：整组包进单个 `Modifier.surface(SurfaceSlot.Card)` 外凸母板大卡，内部条目透明底 + 2dp 双线蚀刻凹缝；
  * - SingleHairlineInset：整组包进超椭圆清爽实底卡，内部条目透明底 + 16dp 左缩进 0.5dp 发丝线。
  */
 @Composable

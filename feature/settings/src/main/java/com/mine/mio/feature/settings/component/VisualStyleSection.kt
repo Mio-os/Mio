@@ -66,7 +66,7 @@ private fun VisualStyleSectionPreview() {
     MioTheme {
         Column(modifier = Modifier.padding(Dimens.spacingL)) {
             VisualStyleSection(
-                styleKitId = MioStyleKits.ID_CLASSIC,
+                styleKitId = MioStyleKits.ID_FLOATING,
                 onStyleKitSelect = {},
             )
         }

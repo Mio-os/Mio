@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -14,16 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.click
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.CanvasThemeMode
@@ -39,15 +39,18 @@ import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.SurfacePackRecipes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CardGroupVariantTest {
 
     @get:Rule
@@ -89,7 +92,44 @@ class CardGroupVariantTest {
 
     @Test
     fun splitVariantRendersHeaderItemAndExpandable() {
-        verifyGroupRendersAndClicks(MioStyleKits.Classic)
+        verifyGroupRendersAndClicks(MioStyleKits.Original)
+    }
+
+    @Test
+    fun splitVariantItemsRenderViaSurfaceSlotCardUnderTonalPack() {
+        var cardSlotColor = Color.Unspecified
+        var surfaceBright = Color.Unspecified
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.Original, darkTheme = true) {
+                val scheme = MaterialTheme.colorScheme
+                cardSlotColor = scheme.surfaceContainerLowest
+                surfaceBright = scheme.surfaceBright
+                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.Original)
+                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
+                    CardGroup {
+                        item(
+                            modifier = Modifier.testTag("split_row"),
+                            headlineContent = { Text("") },
+                        )
+                        expandableItem(
+                            expanded = false,
+                            onExpandedChange = {},
+                            modifier = Modifier.testTag("split_expandable"),
+                            headlineContent = { Text("") },
+                        ) {}
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertNotEquals("Test theme must distinguish Card slot from surfaceBright", surfaceBright, cardSlotColor)
+        listOf("split_row", "split_expandable").forEach { tag ->
+            val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+            val sample = pixels[pixels.width / 2, pixels.height / 2]
+            assertEquals("Split $tag must sample SurfaceSlot.Card color", cardSlotColor.red, sample.red, 0.02f)
+            assertEquals("Split $tag must sample SurfaceSlot.Card color", cardSlotColor.green, sample.green, 0.02f)
+            assertEquals("Split $tag must sample SurfaceSlot.Card color", cardSlotColor.blue, sample.blue, 0.02f)
+        }
     }
 
     @Test
