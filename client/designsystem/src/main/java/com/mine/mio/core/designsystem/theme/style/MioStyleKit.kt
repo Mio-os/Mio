@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.icon.DefaultMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconPack
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.SurfaceBaseKind
@@ -23,6 +25,25 @@ enum class MioPageChrome {
 
     /** 透明悬浮大标题 + 全出血穿行骨架 */
     Floating,
+
+    /** Material 3 Expressive 顶部栏与浮动工具栏骨架 */
+    Expressive,
+}
+
+enum class ChromeBlurTarget {
+    None,
+    BackgroundOnly,
+    LiveContent,
+}
+
+enum class MioMotionMode {
+    Standard,
+    Expressive,
+}
+
+enum class MioTypographyMode {
+    Standard,
+    Expressive,
 }
 
 /** 交互控件物理皮肤协议（主板按此协议渲染开关/分段/按钮/芯片/输入框/滑块，严禁按具体风格 ID 分支）。 */
@@ -224,6 +245,12 @@ data class MioStyleKit(
     val controlTheme: MioControlTheme = MioControlTheme(),
     val surfaceCapabilities: MioStyleSurfaceCapabilities,
     val slotTopology: Map<SurfaceSlot, SurfaceSlotTopology>,
+    val chromeBlurTarget: ChromeBlurTarget = ChromeBlurTarget.None,
+    val motionMode: MioMotionMode = MioMotionMode.Standard,
+    val typographyMode: MioTypographyMode = MioTypographyMode.Standard,
+    val controlRenderer: MioControlRenderer = MaterialControlRenderer,
+    val chromeRenderer: MioPageChromeRenderer = FloatingPageChromeRenderer,
+    val iconPack: MioIconPack = DefaultMioIconPack,
 ) {
     fun topologyFor(slot: SurfaceSlot): SurfaceSlotTopology =
         requireNotNull(slotTopology[slot]) { "骨相槽位拓扑未登记: $slot" }
@@ -371,6 +398,7 @@ object MioStyleKits {
             supportedKinds = AllSurfaceKinds,
         ),
         slotTopology = DefaultSlotTopology,
+        chromeRenderer = ClassicPageChromeRenderer,
     )
 
     val Floating: MioStyleKit = MioStyleKit(
@@ -384,6 +412,8 @@ object MioStyleKits {
             supportedKinds = AllSurfaceKinds,
         ),
         slotTopology = DefaultSlotTopology,
+        chromeBlurTarget = ChromeBlurTarget.BackgroundOnly,
+        chromeRenderer = FloatingPageChromeRenderer,
     )
 
     val Neumorphism: MioStyleKit = MioStyleKit(
@@ -406,6 +436,7 @@ object MioStyleKits {
             supportedKinds = listOf(SurfaceBaseKind.Monolith),
         ),
         slotTopology = NeumorphismSlotTopology,
+        chromeRenderer = ClassicPageChromeRenderer,
     )
 
     val LiquidGlass: MioStyleKit = MioStyleKit(
@@ -427,6 +458,8 @@ object MioStyleKits {
             supportedKinds = LiquidGlassSurfaceKinds,
         ),
         slotTopology = LiquidGlassSlotTopology,
+        chromeBlurTarget = ChromeBlurTarget.LiveContent,
+        chromeRenderer = FloatingPageChromeRenderer,
     )
 
     val Default: MioStyleKit = Classic
