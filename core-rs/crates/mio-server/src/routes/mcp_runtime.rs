@@ -107,6 +107,9 @@ async fn mcp_list_tools(
             state
                 .event_bus
                 .invalidate(invalidate_scopes::TOOL_CATALOG, None);
+            state
+                .event_bus
+                .invalidate(invalidate_scopes::SKILLS, None);
             Json(tools).into_response()
         }
         Err(e) => {
@@ -127,6 +130,9 @@ async fn mcp_check(
     state
         .event_bus
         .invalidate(invalidate_scopes::MCP_RUNTIME, Some(sid));
+    state
+        .event_bus
+        .invalidate(invalidate_scopes::SKILLS, None);
     Json(snap).into_response()
 }
 

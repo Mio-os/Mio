@@ -52,9 +52,14 @@ pub fn workenv_routes() -> Router<Arc<AppState>> {
             "/workspaces/{id}/hooks/trust",
             post(trust_workspace_hooks).delete(revoke_workspace_hooks),
         )
+        .route("/workspaces/{id}/skills", get(inspect_workspace_project_skills))
         .route(
             "/workspaces/{id}/skills/trust",
             post(trust_workspace_project_skill),
+        )
+        .route(
+            "/workspaces/{id}/skills/revoke",
+            post(revoke_workspace_project_skill),
         )
 }
 
@@ -253,9 +258,23 @@ async fn create_skill(
     }
 }
 
-async fn list_unified_skill_catalog(State(state): State<Arc<AppState>>) -> Response {
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SkillCatalogQuery {
+    #[serde(default)]
+    workspace_id: Option<String>,
+}
+
+async fn list_unified_skill_catalog(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<SkillCatalogQuery>,
+) -> Response {
     let kernel = state.kernel.clone();
-    match tokio::task::spawn_blocking(move || kernel.unified_skill_catalog()).await {
+    match tokio::task::spawn_blocking(move || {
+        kernel.unified_skill_catalog_for_workspace(q.workspace_id.as_deref())
+    })
+    .await
+    {
         Ok(catalog) => Json(catalog).into_response(),
         Err(e) => internal_error(e.to_string()),
     }
@@ -633,12 +652,33 @@ async fn revoke_workspace_hooks(
     }
 }
 
+async fn inspect_workspace_project_skills(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Response {
+    let Some(ws) = state.kernel.workspaces().get(&id) else {
+        return not_found(format!("Workspace '{id}' not found"));
+    };
+    let root = std::path::PathBuf::from(&ws.path);
+    let hooks = state.kernel.workspace_hooks().clone();
+    match tokio::task::spawn_blocking(move || hooks.inspect_project_skills(&id, &root)).await {
+        Ok(items) => Json(items).into_response(),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct TrustProjectSkillReq {
     path: String,
     #[serde(default)]
     sha256: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RevokeProjectSkillReq {
+    path: String,
 }
 
 async fn trust_workspace_project_skill(
@@ -653,16 +693,53 @@ async fn trust_workspace_project_skill(
     let hooks = state.kernel.workspace_hooks().clone();
     let target = id.clone();
     match tokio::task::spawn_blocking(move || {
-        hooks.trust_project_skill_file(&target, &root, &req.path, req.sha256.as_deref())
+        let (path, sha256) =
+            hooks.trust_project_skill_file(&target, &root, &req.path, req.sha256.as_deref())?;
+        let status = hooks
+            .inspect_project_skills(&target, &root)
+            .into_iter()
+            .find(|item| item.rel_path == path);
+        Ok::<_, String>((path, sha256, status))
     })
     .await
     {
-        Ok(Ok((path, sha256))) => {
+        Ok(Ok((path, sha256, status))) => {
             state
                 .event_bus
                 .invalidate(invalidate_scopes::WORKSPACE, Some(id));
             state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
-            Json(serde_json::json!({ "ok": true, "path": path, "sha256": sha256 })).into_response()
+            Json(serde_json::json!({
+                "ok": true,
+                "path": path,
+                "sha256": sha256,
+                "status": status,
+            }))
+            .into_response()
+        }
+        Ok(Err(e)) => bad_request(e),
+        Err(e) => internal_error(e.to_string()),
+    }
+}
+
+async fn revoke_workspace_project_skill(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+    Json(req): Json<RevokeProjectSkillReq>,
+) -> Response {
+    if state.kernel.workspaces().get(&id).is_none() {
+        return not_found(format!("Workspace '{id}' not found"));
+    }
+    let hooks = state.kernel.workspace_hooks().clone();
+    let target = id.clone();
+    match tokio::task::spawn_blocking(move || hooks.revoke_project_skill(&target, &req.path)).await {
+        Ok(Ok(ok)) => {
+            if ok {
+                state
+                    .event_bus
+                    .invalidate(invalidate_scopes::WORKSPACE, Some(id));
+                state.event_bus.invalidate(invalidate_scopes::SKILLS, None);
+            }
+            Json(BoolResponseDto { ok }).into_response()
         }
         Ok(Err(e)) => bad_request(e),
         Err(e) => internal_error(e.to_string()),
