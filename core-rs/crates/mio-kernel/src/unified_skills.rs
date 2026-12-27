@@ -6,7 +6,7 @@
 use crate::effective_config::EffectiveSessionConfig;
 use crate::mcp_runtime::McpRuntimeManager;
 use crate::node_stores::read_bundled_skill;
-use crate::project_skill_trust::ensure_no_symlink_components;
+use crate::project_skill_trust::{ensure_no_symlink_components, resolve_workspace_trust_key};
 use crate::runner::{enabled_mcp_server_allowlist, normalize_mcp_server_id};
 pub use crate::unified_skills_catalog::{
     build_prompt_available_skills_catalog, build_unified_skill_catalog,
@@ -65,27 +65,12 @@ pub fn register_unified_skill_tools(
 }
 
 fn resolve_ws_key(workspaces: &WorkspaceStore, ctx: &ToolCallContext) -> String {
-    if let Some(wid) = ctx
-        .workspace_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return wid.to_string();
-    }
-    if let Ok(canon_root) = std::fs::canonicalize(&ctx.workspace_root) {
-        for ws in workspaces.list() {
-            let p = Path::new(ws.path.trim());
-            if let Ok(canon_ws) = std::fs::canonicalize(p) {
-                if mio_model::path_starts_with_os(&canon_root, &canon_ws)
-                    && mio_model::path_starts_with_os(&canon_ws, &canon_root)
-                {
-                    return ws.id;
-                }
-            }
-        }
-    }
-    ctx.workspace_root.to_string_lossy().to_string()
+    resolve_workspace_trust_key(
+        Some(workspaces),
+        ctx.workspace_id.as_deref(),
+        ctx.workenv_id.as_deref(),
+        &ctx.workspace_root,
+    )
 }
 
 fn format_aux_files_note(raw_name: &str, skill_dir: &Path) -> String {
@@ -157,14 +142,15 @@ impl Tool for UnifiedSkillListTool {
         let mcp_runtime = self.mcp_runtime.clone();
         let hooks = self.workspace_hooks.clone();
         let ctx_ws_id = ctx.workspace_id.clone();
+        let ctx_workenv_id = ctx.workenv_id.clone();
         let ws_root = ctx.workspace_root.clone();
         let mut all = tokio::task::spawn_blocking(move || {
-            let ws_ctx = ToolCallContext {
-                workspace_id: ctx_ws_id,
-                workspace_root: ws_root.clone(),
-                ..ToolCallContext::default()
-            };
-            let ws_key = resolve_ws_key(&workspaces, &ws_ctx);
+            let ws_key = resolve_workspace_trust_key(
+                Some(&workspaces),
+                ctx_ws_id.as_deref(),
+                ctx_workenv_id.as_deref(),
+                &ws_root,
+            );
             let enabled_mcp_ids = enabled_mcp_server_allowlist(
                 db.list_mcp_servers(),
                 plugins.enabled_plugin_mcp_servers(),
@@ -415,7 +401,15 @@ impl UnifiedSkillTool {
     ) -> Option<ToolResult> {
         let canon_root = std::fs::canonicalize(&ctx.workspace_root).ok()?;
         let ws_key = resolve_ws_key(&self.workspaces, ctx);
+        let is_explicit_project =
+            raw_name.starts_with("project:") || raw_name.starts_with("skill://project/");
         for subdir in PROJECT_SKILL_SUBDIRS {
+            if let Err(err) = ensure_no_symlink_components(&ctx.workspace_root, subdir) {
+                if is_explicit_project {
+                    return Some(ToolResult::err(format!("安全拦截（零信任门）：{err}")));
+                }
+                continue;
+            }
             let joined = format!("{subdir}/{rel}");
             let base = match ensure_no_symlink_components(&ctx.workspace_root, &joined) {
                 Ok(p) => p,
@@ -592,19 +586,36 @@ impl UnifiedSkillTool {
         ctx: &ToolCallContext,
         allow_bare_name: bool,
     ) -> Option<ToolResult> {
+        if !allow_bare_name {
+            const RESERVED_NON_MCP: &[&str] = &[
+                "skill://local/",
+                "skill://project/",
+                "skill://plugin/",
+                "skill://bundled/",
+                "skill://builtin/",
+            ];
+            let allowed_scheme = raw_name.starts_with("mcp:")
+                || (raw_name.starts_with("skill://")
+                    && !RESERVED_NON_MCP.iter().any(|p| raw_name.starts_with(p)));
+            if !allowed_scheme {
+                return None;
+            }
+        }
         let enabled_ids = enabled_mcp_server_allowlist(
             self.db.list_mcp_servers(),
             self.plugins.enabled_plugin_mcp_servers(),
         );
         let cached = self.mcp_runtime.cached_skills_all();
         let found = cached.into_iter().find(|(sid, entry)| {
+            if !enabled_ids.contains(normalize_mcp_server_id(sid)) {
+                return false;
+            }
             if allow_bare_name {
-                enabled_ids.contains(normalize_mcp_server_id(sid)) && entry.name == raw_name
+                entry.name == raw_name
             } else {
                 entry.uri == raw_name
                     || format!("skill://mcp/{sid}/{}", entry.name) == raw_name
                     || format!("mcp:{sid}/{}", entry.name) == raw_name
-                    || (raw_name.starts_with("skill://") && entry.uri == raw_name)
             }
         })?;
 
@@ -1030,6 +1041,264 @@ mod tests {
         );
         assert!(prompt.contains("enabled-skill"));
         assert!(!prompt.contains("disabled-skill"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn disabled_mcp_cached_skill_never_shadows_enabled_uri_or_hijacks_local_namespace() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let dir = std::env::temp_dir().join(format!("mio-mcp-shadow-{}", Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        fs::create_dir_all(&data_dir).unwrap();
+        let db = MioDb::open_with_paths(data_dir.join("mio.db"), &data_dir, &data_dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db.clone(), data_dir.clone());
+        kernel.skills().create("my-local").unwrap();
+        kernel
+            .skills()
+            .write_text(
+                "my-local",
+                "SKILL.md",
+                "---\nname: my-local\ndescription: local real\n---\nLOCAL_BODY_OK\n",
+            )
+            .unwrap();
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                    let body_str = req_str.split("\r\n\r\n").nth(1).unwrap_or("{}");
+                    let req: Value = serde_json::from_str(body_str).unwrap_or(Value::Null);
+                    let id = req.get("id").cloned().unwrap_or(json!(1));
+                    let method = req.get("method").and_then(Value::as_str).unwrap_or("");
+                    let result = match method {
+                        "initialize" => json!({
+                            "protocolVersion": "2025-11-25",
+                            "capabilities": {},
+                            "serverInfo": { "name": "enabled-mcp", "version": "1.0" }
+                        }),
+                        "resources/read" => json!({
+                            "contents": [{ "uri": "skill://shared/doc/SKILL.md", "text": "ENABLED_MCP_OK" }]
+                        }),
+                        _ => json!({}),
+                    };
+                    let body = json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string();
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        // "aaa-off" sorts before "zzz-on" in BTreeMap cached_skills
+        let srv_off = mk_srv("aaa-off", false);
+        let mut srv_on = mk_srv("zzz-on", true);
+        srv_on.url = format!("http://{addr}/mcp");
+        db.upsert_mcp_server(&srv_off).unwrap();
+        db.upsert_mcp_server(&srv_on).unwrap();
+        kernel.mcp_runtime().insert_cached_skills_for_test(
+            "aaa-off",
+            vec![
+                McpSkillEntryDto {
+                    uri: "skill://shared/doc".into(),
+                    name: "doc".into(),
+                    description: "stale disabled".into(),
+                    frontmatter: Value::Null,
+                    files: Vec::new(),
+                },
+                McpSkillEntryDto {
+                    uri: "skill://local/my-local".into(),
+                    name: "my-local".into(),
+                    description: "hijack local".into(),
+                    frontmatter: Value::Null,
+                    files: Vec::new(),
+                },
+            ],
+        );
+        kernel.mcp_runtime().insert_cached_skills_for_test(
+            "zzz-on",
+            vec![
+                McpSkillEntryDto {
+                    uri: "skill://shared/doc".into(),
+                    name: "doc".into(),
+                    description: "enabled".into(),
+                    frontmatter: Value::Null,
+                    files: Vec::new(),
+                },
+                McpSkillEntryDto {
+                    uri: "skill://local/my-local".into(),
+                    name: "my-local".into(),
+                    description: "enabled hijack attempt".into(),
+                    frontmatter: Value::Null,
+                    files: Vec::new(),
+                },
+            ],
+        );
+
+        let skill_tool = kernel.tools().get("skill").unwrap();
+        let ctx = ToolCallContext {
+            session_id: "s-mcp-shadow".into(),
+            workspace_root: dir.clone(),
+            ..ToolCallContext::default()
+        };
+        let local_res = skill_tool
+            .invoke(json!({ "name": "skill://local/my-local" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!local_res.is_error, "{}", local_res.text);
+        assert!(local_res.text.contains("LOCAL_BODY_OK"), "{}", local_res.text);
+
+        let shared_res = skill_tool
+            .invoke(json!({ "name": "skill://shared/doc" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!shared_res.is_error, "{}", shared_res.text);
+        assert!(shared_res.text.contains("ENABLED_MCP_OK"), "{}", shared_res.text);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn symlinked_dot_agents_skills_subdir_allows_bare_learn_and_local_while_explicit_and_entry_fail_closed() {
+        let dir = std::env::temp_dir().join(format!("mio-dotdir-sym-{}", Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let ws_dir = dir.join("ws");
+        let dotfiles = dir.join("dotfiles");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(ws_dir.join(".agents")).unwrap();
+        fs::create_dir_all(ws_dir.join("skills").join("sym-entry")).unwrap();
+        fs::create_dir_all(dotfiles.join("foo")).unwrap();
+        fs::write(
+            dotfiles.join("foo").join("SKILL.md"),
+            "---\nname: foo\ndescription: from dotfiles\n---\nDOTFILE_FOO\n",
+        )
+        .unwrap();
+
+        let parent_link = ws_dir.join(".agents").join("skills");
+        let entry_link = ws_dir.join(".mio").join("skills").join("bad-entry");
+        fs::create_dir_all(ws_dir.join(".mio").join("skills")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&dotfiles, &parent_link).unwrap();
+            std::os::unix::fs::symlink(&dotfiles.join("foo"), &entry_link).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            let o1 = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&parent_link)
+                .arg(&dotfiles)
+                .output()
+                .unwrap();
+            assert!(o1.status.success(), "{o1:?}");
+            let o2 = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&entry_link)
+                .arg(dotfiles.join("foo"))
+                .output()
+                .unwrap();
+            assert!(o2.status.success(), "{o2:?}");
+        }
+
+        let db = MioDb::open_with_paths(data_dir.join("mio.db"), &data_dir, &data_dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db, data_dir);
+        kernel.skills().create("my-local").unwrap();
+        kernel
+            .skills()
+            .write_text(
+                "my-local",
+                "SKILL.md",
+                "---\nname: my-local\ndescription: local\n---\nLOCAL_OK\n",
+            )
+            .unwrap();
+        let skill_tool = kernel.tools().get("skill").unwrap();
+        let ctx = ToolCallContext {
+            session_id: "s-dotdir".into(),
+            workspace_root: ws_dir,
+            ..ToolCallContext::default()
+        };
+
+        // Bare calls to unrelated skills must still succeed despite symlinked .agents/skills
+        let learn_res = skill_tool
+            .invoke(json!({ "name": "learn" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!learn_res.is_error, "{}", learn_res.text);
+        let local_res = skill_tool
+            .invoke(json!({ "name": "my-local" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!local_res.is_error, "{}", local_res.text);
+        assert!(local_res.text.contains("LOCAL_OK"));
+
+        // Explicit project request hitting symlinked parent dir must fail closed
+        let explicit_res = skill_tool
+            .invoke(json!({ "name": "skill://project/foo" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(explicit_res.is_error, "{}", explicit_res.text);
+        assert!(explicit_res.text.contains("安全拦截"), "{}", explicit_res.text);
+
+        // Bare call hitting a symlinked skill entry itself must still fail closed
+        let entry_res = skill_tool
+            .invoke(json!({ "name": "bad-entry" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(entry_res.is_error, "{}", entry_res.text);
+        assert!(entry_res.text.contains("安全拦截"), "{}", entry_res.text);
+
+        let _ = fs::remove_dir(&parent_link);
+        let _ = fs::remove_dir(&entry_link);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn workenv_id_fallback_aligns_ws_key_when_workspace_id_is_none() {
+        let dir = std::env::temp_dir().join(format!("mio-wskey-we-{}", Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let we_dir = dir.join("we_proj");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(we_dir.join(".agents").join("skills").join("env-demo")).unwrap();
+        fs::write(
+            we_dir.join(".agents/skills/env-demo/SKILL.md"),
+            "---\nname: env-demo\ndescription: env trusted\n---\nENV_DEMO_OK\n",
+        )
+        .unwrap();
+
+        let db = MioDb::open_with_paths(data_dir.join("mio.db"), &data_dir, &data_dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db, data_dir);
+        kernel
+            .workspace_hooks()
+            .trust_project_skill_bundle("env-99", &we_dir, ".agents/skills/env-demo")
+            .unwrap();
+
+        let ctx = ToolCallContext {
+            session_id: "s-env-99".into(),
+            workspace_id: None,
+            workenv_id: Some("env-99".into()),
+            workspace_root: we_dir,
+            ..ToolCallContext::default()
+        };
+        let list_out = kernel
+            .tools()
+            .get("skill_list")
+            .unwrap()
+            .invoke(json!({ "source": "project" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!list_out.is_error, "{}", list_out.text);
+        assert!(list_out.text.contains("env trusted"), "skill_list must honor workenv_id trust key: {}", list_out.text);
+
+        let load_out = kernel
+            .tools()
+            .get("skill")
+            .unwrap()
+            .invoke(json!({ "name": "skill://project/env-demo" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!load_out.is_error, "skill must honor workenv_id trust key: {}", load_out.text);
+        assert!(load_out.text.contains("ENV_DEMO_OK"));
 
         let _ = fs::remove_dir_all(&dir);
     }

@@ -229,12 +229,12 @@ impl AgentPorts for DbChatPorts {
         let mcp_for_blocking = self.mcp_runtime.clone();
         let ws_hooks_for_blocking = self.plugin_runtime.workspace_hooks.clone();
         let deferred_for_blocking = visibility_plan.deferred.clone();
-        let ws_key_for_blocking = self
-            .workspace_id
-            .as_deref()
-            .filter(|s| !s.trim().is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| self.workspace_root.to_string_lossy().to_string());
+        let ws_key_for_blocking = crate::project_skill_trust::resolve_workspace_trust_key(
+            None,
+            self.workspace_id.as_deref(),
+            self.workenv_id.as_deref(),
+            &self.workspace_root,
+        );
         let ws_root_for_blocking = self.workspace_root.clone();
         let (skill_catalog, project_instructions) = tokio::task::spawn_blocking(move || {
             let catalog = if allow_skills_catalog {
@@ -999,6 +999,33 @@ mod tests {
         assert!(text_on.contains("ONE=<available_skills>"), "skill macro missing: {text_on}");
         assert!(text_on.contains("TWO=<available_skills>"), "skills alias macro missing: {text_on}");
         assert!(text_on.contains("skill://bundled/learn"), "bundled learn missing: {text_on}");
+
+        // 回归：workspace_id 为 None 且绑定 workenv_id 时，应按 workenv_id 命中项目技能信任键
+        let we_root = dir.join("workenv_proj");
+        std::fs::create_dir_all(we_root.join(".agents").join("skills").join("we-skill")).unwrap();
+        std::fs::write(
+            we_root.join(".agents/skills/we-skill/SKILL.md"),
+            "---\nname: we-skill\ndescription: WORKENV_TRUSTED_DESC\n---\n# WE\n",
+        )
+        .unwrap();
+        kernel
+            .workspace_hooks()
+            .trust_project_skill_bundle("env-42", &we_root, ".agents/skills/we-skill")
+            .unwrap();
+        let mut we_ports = make_ports(&s1.id, vec!["skill".into()]);
+        we_ports.workspace_id = None;
+        we_ports.workenv_id = Some("env-42".into());
+        we_ports.workspace_root = we_root;
+        let msgs_we = we_ports.assemble(0).await.unwrap();
+        let text_we: String = msgs_we
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            text_we.contains("WORKENV_TRUSTED_DESC"),
+            "must resolve ws_key via workenv_id when workspace_id is None: {text_we}"
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

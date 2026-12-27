@@ -125,6 +125,34 @@ fn skill_file_key(workspace_id: &str, file_rel: &str) -> String {
     format!("skill:{}:{}", workspace_id.trim(), file_rel.trim())
 }
 
+/// 统一解析项目技能与工作区信任键：`workspace_id` -> 规范路径匹配的 `WorkspaceStore` ID -> `workenv_id` -> `workspace_root` 路径串。
+pub(crate) fn resolve_workspace_trust_key(
+    workspaces: Option<&mio_tools::WorkspaceStore>,
+    workspace_id: Option<&str>,
+    workenv_id: Option<&str>,
+    workspace_root: &Path,
+) -> String {
+    if let Some(wid) = workspace_id.map(str::trim).filter(|s| !s.is_empty()) {
+        return wid.to_string();
+    }
+    if let (Some(store), Ok(canon_root)) = (workspaces, fs::canonicalize(workspace_root)) {
+        for ws in store.list() {
+            let p = Path::new(ws.path.trim());
+            if let Ok(canon_ws) = fs::canonicalize(p) {
+                if mio_model::path_starts_with_os(&canon_root, &canon_ws)
+                    && mio_model::path_starts_with_os(&canon_ws, &canon_root)
+                {
+                    return ws.id;
+                }
+            }
+        }
+    }
+    if let Some(eid) = workenv_id.map(str::trim).filter(|s| !s.is_empty()) {
+        return eid.to_string();
+    }
+    workspace_root.to_string_lossy().to_string()
+}
+
 impl WorkspaceHooksManager {
     /// 零信任项目级 `SKILL.md` 单文件指纹校验（保留兼容旧调用方）。
     pub fn is_project_skill_trusted(
