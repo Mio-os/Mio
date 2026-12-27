@@ -251,6 +251,10 @@ pub fn granted_bridge_names(permissions: &[String]) -> BTreeSet<String> {
         (&["automation.read"], &["__mio_automation_list"]),
         (&["automation.write"], &["__mio_automation_upsert", "__mio_automation_delete"]),
         (&["skills.read"], &["__mio_skills_list", "__mio_skills_read"]),
+        (
+            &["skills.write"],
+            &["__mio_skills_create", "__mio_skills_write", "__mio_skills_delete"],
+        ),
         (&["settings.read"], &["__mio_settings_get"]),
         (&["settings.write"], &["__mio_settings_update"]),
         (&["stats.read"], &["__mio_stats_summary", "__mio_stats_storage"]),

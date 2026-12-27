@@ -18,6 +18,8 @@ function makeClient(overrides: Partial<Record<keyof MioBackendClient, unknown>> 
   return {
     listSkills: vi.fn().mockResolvedValue({ summaries: [], errorMessage: null }),
     listBundledSkills: vi.fn().mockResolvedValue([]),
+    listWorkspaces: vi.fn().mockResolvedValue([]),
+    getWorkspaceProjectSkills: vi.fn().mockResolvedValue([]),
     listUnifiedSkillsCatalog: vi.fn().mockResolvedValue([]),
     createSkill: vi.fn().mockResolvedValue(true),
     deleteSkill: vi.fn().mockResolvedValue(true),

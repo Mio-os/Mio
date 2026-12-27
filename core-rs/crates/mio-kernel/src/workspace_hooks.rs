@@ -9,7 +9,7 @@ use async_trait::async_trait;
 use mio_agent::{AgentHook, HookEvent, HookVerdict};
 use mio_db::MioDb;
 use mio_model::SandboxMode;
-use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, WorkspaceStore};
+use mio_tools::{ProcessManager, ProcessStatus, SandboxExecSpec, WorkEnvStore, WorkspaceStore};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -242,11 +242,13 @@ impl WorkspaceHooksManager {
             .trusted
             .lock()
             .map_err(|_| "workspace hooks lock poisoned".to_string())?;
-        let skill_prefix = format!("skill:{}:", workspace_id.trim());
+        let trimmed = workspace_id.trim();
+        let skill_prefix = format!("skill:{trimmed}:");
+        let bundle_prefix = format!("skill_bundle:{trimmed}:");
         let mut next = guard.clone();
         let before = next.len();
         next.remove(workspace_id);
-        next.retain(|k, _| !k.starts_with(&skill_prefix));
+        next.retain(|k, _| !k.starts_with(&skill_prefix) && !k.starts_with(&bundle_prefix));
         if next.len() == before {
             return Ok(false);
         }
@@ -255,90 +257,12 @@ impl WorkspaceHooksManager {
         Ok(true)
     }
 
-    /// 零信任项目级 `SKILL.md` 指纹校验：防止恶意仓库通过未经确认的 `SKILL.md` 注入提示词或解锁工具。
-    pub fn is_project_skill_trusted(
-        &self,
-        workspace_id: &str,
-        rel_path: &str,
-        content: &[u8],
-    ) -> (bool, String) {
-        let hash = sha256_hex(content);
-        let key = format!("skill:{}:{}", workspace_id.trim(), rel_path.trim());
-        let ok = self
-            .trusted
-            .lock()
-            .ok()
-            .and_then(|g| g.get(&key).cloned())
-            .as_deref()
-            == Some(hash.as_str());
-        (ok, hash)
+    pub(crate) fn trust_map(&self) -> &Arc<Mutex<BTreeMap<String, String>>> {
+        &self.trusted
     }
 
-    /// 显式信任指定项目技能文件的当前 SHA-256 指纹。
-    pub fn trust_project_skill(
-        &self,
-        workspace_id: &str,
-        rel_path: &str,
-        content: &[u8],
-    ) -> Result<String, String> {
-        let hash = sha256_hex(content);
-        let key = format!("skill:{}:{}", workspace_id.trim(), rel_path.trim());
-        let mut guard = self
-            .trusted
-            .lock()
-            .map_err(|_| "workspace hooks lock poisoned".to_string())?;
-        let mut next = guard.clone();
-        next.insert(key, hash.clone());
-        self.save(&next)?;
-        *guard = next;
-        Ok(hash)
-    }
-
-    /// 校验工作区技能文件围栏与可选 SHA-256（防 TOCTOU），通过后写入零信任白名单。
-    pub fn trust_project_skill_file(
-        &self,
-        workspace_id: &str,
-        workspace_root: &Path,
-        rel_path: &str,
-        expected_sha256: Option<&str>,
-    ) -> Result<(String, String), String> {
-        const MAX_PROJECT_SKILL_BYTES: usize = 2 * 1024 * 1024;
-        let norm = rel_path.replace('\\', "/");
-        let norm = norm.trim().trim_start_matches('/');
-        if !norm.starts_with(".agents/skills/") && !norm.starts_with("skills/") {
-            return Err("仅允许信任工作区 `.agents/skills/` 或 `skills/` 目录下的技能文件。".to_string());
-        }
-        let target = mio_tools::resolve_safe_path(workspace_root, norm)?;
-        let (canon_root, canon_target) = (
-            fs::canonicalize(workspace_root).map_err(|e| format!("无法解析工作区根目录：{e}"))?,
-            fs::canonicalize(&target).map_err(|e| format!("未找到项目技能文件：{e}"))?,
-        );
-        if !mio_model::path_starts_with_os(&canon_target, &canon_root) || !canon_target.is_file() {
-            return Err("安全拦截：技能文件位于工作区之外或非常规文件。".to_string());
-        }
-        let file = fs::File::open(&canon_target).map_err(|e| format!("读取技能文件失败：{e}"))?;
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(
-            &mut std::io::Read::take(file, (MAX_PROJECT_SKILL_BYTES as u64) + 1),
-            &mut bytes,
-        )
-        .map_err(|e| format!("读取技能文件失败：{e}"))?;
-        if bytes.len() > MAX_PROJECT_SKILL_BYTES {
-            return Err("技能文件体积超过 2 MiB 上限，已拒绝信任。".to_string());
-        }
-        let current_sha = sha256_hex(&bytes);
-        if let Some(exp) = expected_sha256.filter(|s| !s.trim().is_empty()) {
-            if exp.trim() != current_sha {
-                return Err("项目技能文件内容已变更，SHA-256 指纹不匹配，请重新审查后再信任。".to_string());
-            }
-        }
-        let loc = canon_target
-            .strip_prefix(&canon_root)
-            .ok()
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|| norm.to_string());
-        let hash = self.trust_project_skill(workspace_id, &loc, &bytes)?;
-        Ok((loc, hash))
+    pub(crate) fn save_map(&self, map: &BTreeMap<String, String>) -> Result<(), String> {
+        self.save(map)
     }
 }
 
@@ -346,6 +270,7 @@ impl WorkspaceHooksManager {
 pub struct WorkspaceHookRunner {
     db: MioDb,
     workspaces: Arc<WorkspaceStore>,
+    workenvs: Arc<WorkEnvStore>,
     processes: Arc<ProcessManager>,
     manager: WorkspaceHooksManager,
 }
@@ -354,25 +279,41 @@ impl WorkspaceHookRunner {
     pub fn new(
         db: MioDb,
         workspaces: Arc<WorkspaceStore>,
+        workenvs: Arc<WorkEnvStore>,
         processes: Arc<ProcessManager>,
         manager: WorkspaceHooksManager,
     ) -> Self {
         Self {
             db,
             workspaces,
+            workenvs,
             processes,
             manager,
         }
     }
 
-    async fn resolve_session_workspace(&self, session_id: &str) -> (String, PathBuf, SandboxMode) {
+    pub(crate) async fn resolve_session_workspace(
+        &self,
+        session_id: &str,
+    ) -> (String, Option<String>, PathBuf, SandboxMode, bool) {
         let eff = EffectiveSessionConfig::load(&self.db, session_id)
             .await
             .unwrap_or_default();
-        let ws_id = eff.workspace_id().unwrap_or_else(|| "default".to_string());
-        let root = eff.resolve_workspace_root(&self.workspaces, None, self.workspaces.default_dir());
+        let (binding_id, root) = eff.resolve_workspace_binding(
+            &self.workspaces,
+            Some(&self.workenvs),
+            self.workspaces.default_dir(),
+        );
+        let workenv_id = eff.workenv_id();
+        let ws_id = crate::project_skill_trust::resolve_workspace_trust_key(
+            Some(&self.workspaces),
+            (!binding_id.trim().is_empty()).then_some(binding_id.as_str()),
+            workenv_id.as_deref(),
+            &root,
+        );
         let sandbox_mode = eff.resolve_sandbox_mode();
-        (ws_id, root, sandbox_mode)
+        let allow_network = eff.resolve_sandbox_allow_network();
+        (ws_id, workenv_id, root, sandbox_mode, allow_network)
     }
 }
 
@@ -387,7 +328,8 @@ impl AgentHook for WorkspaceHookRunner {
         if sid.is_empty() {
             return HookVerdict::Allow;
         }
-        let (ws_id, root, sandbox_mode) = self.resolve_session_workspace(sid).await;
+        let (ws_id, workenv_id, root, sandbox_mode, allow_network) =
+            self.resolve_session_workspace(sid).await;
         let mgr = self.manager.clone();
         let ws_id_bg = ws_id.clone();
         let root_bg = root.clone();
@@ -434,8 +376,8 @@ impl AgentHook for WorkspaceHookRunner {
                     sandbox_root: root.clone(),
                     cwd: root.clone(),
                     command: rule.command.clone(),
-                    workenv_id: None,
-                    allow_network: false,
+                    workenv_id: workenv_id.clone(),
+                    allow_network,
                     extra_env,
                 };
                 self.processes
@@ -531,7 +473,7 @@ fn encode_bounded_hook_payload(event: &HookEvent) -> String {
     .to_string()
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);
     format!("{:x}", h.finalize())
@@ -612,8 +554,9 @@ mod tests {
         let st = mgr.inspect("default", &default_ws_dir);
         mgr.trust("default", &default_ws_dir, st.sha256.as_deref()).unwrap();
 
+        let we_store = Arc::new(WorkEnvStore::open(&dir, default_ws_dir));
         let processes = Arc::new(ProcessManager::new());
-        let runner = WorkspaceHookRunner::new(db, ws_store, processes, mgr);
+        let runner = WorkspaceHookRunner::new(db, ws_store, we_store, processes, mgr);
         let verdict = runner
             .on_event(&HookEvent::ToolBefore {
                 session_id: "s1".into(),
@@ -751,6 +694,122 @@ mod tests {
         assert!(!mgr.is_project_skill_trusted("ws1", &loc1, body).0);
         assert!(mgr.is_project_skill_trusted("ws2", &loc2, body).0);
         assert!(!mgr.revoke("ws1").unwrap());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn runner_resolves_workenv_host_path_and_honors_sandbox_network() {
+        use mio_tools::{SandboxError, SandboxExecutor, SandboxSpawned};
+
+        type RecordedSandboxCalls = Arc<Mutex<Vec<(PathBuf, Option<String>, bool)>>>;
+        struct RecordingSandbox {
+            seen: RecordedSandboxCalls,
+        }
+
+        #[async_trait]
+        impl SandboxExecutor for RecordingSandbox {
+            fn backend_name(&self) -> &str {
+                "record-sandbox"
+            }
+            fn is_ready(&self) -> bool {
+                true
+            }
+            async fn spawn_sandboxed(
+                &self,
+                spec: &SandboxExecSpec,
+            ) -> Result<SandboxSpawned, SandboxError> {
+                self.seen.lock().unwrap().push((
+                    spec.sandbox_root.clone(),
+                    spec.workenv_id.clone(),
+                    spec.allow_network,
+                ));
+                Err(SandboxError::LaunchFailed("recorded".into()))
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("mio_wshooks_we_{}", uuid::Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let host_dir = dir.join("bound_workenv");
+        let fallback_dir = dir.join("fallback_ws");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::create_dir_all(host_dir.join(".mio")).unwrap();
+        fs::create_dir_all(&fallback_dir).unwrap();
+        fs::write(
+            host_dir.join(".mio").join("hooks.json"),
+            r#"{"hooks":[{"event":"tool.before","command":"echo ok","onError":"deny"}]}"#,
+        )
+        .unwrap();
+
+        let db = MioDb::open_in_memory().unwrap();
+        let ws_store = Arc::new(WorkspaceStore::open(
+            data_dir.join("workspaces.json"),
+            &fallback_dir,
+        ));
+        let we_store = Arc::new(WorkEnvStore::open(&data_dir, fallback_dir.clone()));
+        let env = we_store
+            .create_host("HostEnv", &host_dir.to_string_lossy(), true)
+            .unwrap();
+
+        let mgr = WorkspaceHooksManager::open(&data_dir);
+        let st = mgr.inspect(&env.id, &host_dir);
+        mgr.trust(&env.id, &host_dir, st.sha256.as_deref()).unwrap();
+
+        db.put_session_config(
+            "sess-we-net",
+            &serde_json::json!({
+                "workenvId": env.id,
+                "sandboxMode": "strict",
+                "sandboxNetwork": "inherit"
+            }),
+        )
+        .unwrap();
+
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let processes = Arc::new(ProcessManager::with_sandbox_executor(Some(Arc::new(
+            RecordingSandbox {
+                seen: Arc::clone(&seen),
+            },
+        ))));
+        let runner = WorkspaceHookRunner::new(db.clone(), ws_store, we_store, processes, mgr);
+        let _ = runner
+            .on_event(&HookEvent::ToolBefore {
+                session_id: "sess-we-net".into(),
+                run_id: "r1".into(),
+                call_id: "c1".into(),
+                tool_name: "workenv_read_file".into(),
+                arguments: serde_json::json!({}),
+            })
+            .await;
+
+        let calls = seen.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1, "expected sandboxed hook execution in workenv host_path");
+        assert_eq!(calls[0].0, host_dir, "must resolve bound workenv host_path");
+        assert_eq!(calls[0].1.as_deref(), Some(env.id.as_str()), "must pass workenv_id into SandboxExecSpec");
+        assert!(calls[0].2, "must honor sandboxNetwork=inherit (allow_network=true)");
+
+        db.put_session_config(
+            "sess-we-net",
+            &serde_json::json!({
+                "workenvId": env.id,
+                "sandboxMode": "strict",
+                "sandboxNetwork": "deny"
+            }),
+        )
+        .unwrap();
+        let _ = runner
+            .on_event(&HookEvent::ToolBefore {
+                session_id: "sess-we-net".into(),
+                run_id: "r2".into(),
+                call_id: "c2".into(),
+                tool_name: "workenv_read_file".into(),
+                arguments: serde_json::json!({}),
+            })
+            .await;
+        let calls = seen.lock().unwrap().clone();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(calls[1].1.as_deref(), Some(env.id.as_str()));
+        assert!(!calls[1].2, "must honor sandboxNetwork=deny (allow_network=false)");
 
         let _ = fs::remove_dir_all(&dir);
     }

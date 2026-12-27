@@ -500,6 +500,12 @@ pub fn list_bundled_skills() -> Vec<BundledSkillDto> {
             description: "联网检索、交叉验证信息来源并输出结构化结论。".to_string(),
             source_label: "内置".to_string(),
         },
+        BundledSkillDto {
+            id: "learn".to_string(),
+            name: "经验沉淀与技能学习".to_string(),
+            description: "将排查踩坑、复杂工作流或用户纠正固化为可复用技能（SKILL.md）或长期记忆的标准方法。".to_string(),
+            source_label: "内置".to_string(),
+        },
     ]
 }
 
@@ -511,6 +517,10 @@ pub fn read_bundled_skill(id: &str) -> Option<String> {
         ),
         "research-synthesis" => Some(
             "---\nname: research-synthesis\ndescription: 联网检索、交叉验证信息来源并输出结构化结论。\n---\n\n# 深度调研与综合\n\n1. 拆解核心问题并检索一手文档。\n2. 交叉核对关键事实与版本信息。\n3. 给出简洁清晰的结论与来源引用。\n"
+                .to_string(),
+        ),
+        "learn" => Some(
+            "---\nname: learn\ndescription: 将排查踩坑、复杂工作流或用户纠正固化为可复用技能（SKILL.md）或长期记忆的标准方法。\nallowed-tools: [skill_list, skill, skill_write, skill_edit, skill_delete, memory_read, memory_write, memory_edit]\n---\n\n# 经验沉淀与技能学习\n\n1. **分流准则**：事实/用户偏好/环境参数 → `memory_write` / `memory_edit`；可复用的多步工作流、排查剧本、构建/架构规范 → `skill_write` / `skill_edit`。\n2. **作用域选择**：仅当前仓库/项目有效 → `scope=\"project\"`（写入 `.agents/skills/<name>/SKILL.md`）；跨项目通用方法论 → `scope=\"local\"`。\n3. **先查后写、增量迭代**：写前先调用 `skill_list` 检查是否已有同类技能，优先用 `skill_edit` 精确迭代，避免碎片化建重复技能；写明触发条件、精确命令/坑点与验证步骤。\n"
                 .to_string(),
         ),
         _ => None,

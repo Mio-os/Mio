@@ -3,6 +3,7 @@
 pub mod actor;
 mod actor_guards;
 pub mod agent_tools;
+mod appconfig_ops;
 pub mod appconfig_tools;
 mod appconfig_validate;
 pub mod automation;
@@ -47,9 +48,11 @@ mod plugin_host_extra;
 pub mod plugin_host_helpers;
 mod plugin_host_messages;
 mod plugin_host_tools;
+mod project_skill_trust;
 pub mod r2_media;
 pub mod runner;
 pub mod schedule_tools;
+pub mod skill_write_tools;
 pub mod session_birth;
 mod session_cleanup;
 pub mod subagent;
@@ -429,6 +432,7 @@ impl AgentKernel {
         hooks.register(Arc::new(workspace_hooks::WorkspaceHookRunner::new(
             db.clone(),
             workspaces.clone(),
+            workenvs.clone(),
             processes.clone(),
             plugin_runtime.workspace_hooks.clone(),
         )));
@@ -455,7 +459,12 @@ impl AgentKernel {
         registry.register_dynamic_provider(Arc::new(WebSearchToolProvider::new(
             web_search.clone(),
         )));
-        appconfig_tools::register_appconfig_tools(&mut registry, db.clone(), events_tx.clone());
+        appconfig_tools::register_appconfig_tools(
+            &mut registry,
+            db.clone(),
+            workspaces.clone(),
+            events_tx.clone(),
+        );
         creation::register_creation_tools(
             &mut registry,
             creation.clone(),
@@ -558,12 +567,16 @@ impl AgentKernel {
         unified_skills::register_unified_skill_tools(
             &mut registry,
             db.clone(),
+            workspaces.clone(),
             skills.clone(),
             plugins.clone(),
             mcp_runtime.clone(),
             tool_reveal.clone(),
             plugin_runtime.workspace_hooks.clone(),
             reg_weak.clone(),
+        );
+        skill_write_tools::register_skill_write_tools(
+            &mut registry, skills.clone(), workspaces.clone(), plugin_runtime.workspace_hooks.clone(), events_tx.clone(),
         );
         code_mode_tool::register_code_mode_tool(
             &mut registry,
@@ -576,6 +589,8 @@ impl AgentKernel {
             mcp_runtime.clone(),
             tool_reveal.clone(),
             reg_weak.clone(),
+            hooks.clone(),
+            plugin_runtime.shadow_checkpoints.clone(),
         );
 
         // 零引用环内核升级器：仅持 Weak<ToolRegistry>，供 agent_run / agent_send / agent_interrupt 安全复原 AgentKernel

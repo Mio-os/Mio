@@ -520,3 +520,214 @@ async fn provider_base_url_and_regex_pattern_reject_dirty_inputs_and_accept_vali
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+fn collect_invalidations(
+    rx: &mut tokio::sync::broadcast::Receiver<mio_model::ServerEvent>,
+) -> Vec<(String, Option<String>)> {
+    let mut out = Vec::new();
+    while let Ok(ev) = rx.try_recv() {
+        if let mio_model::ServerEvent::Invalidate { scope, id, .. } = ev {
+            out.push((scope, id));
+        }
+    }
+    out
+}
+
+#[tokio::test]
+async fn session_config_reset_and_null_patch_preserve_workspace_binding() {
+    let (dir, db, kernel, _ctx) = setup_kernel("session-ws");
+    let custom_ws_dir = std::env::temp_dir().join(format!("mio-custom-ws-{}", Uuid::new_v4()));
+    fs::create_dir_all(&custom_ws_dir).expect("mkdir custom ws");
+    let ws = kernel.workspaces().create("CustomWS", &custom_ws_dir.to_string_lossy()).unwrap();
+    for (pid, pname) in [("p-ws", "WS Preset"), ("p-sess", "Sess Preset")] {
+        db.upsert_preset(&mio_model::TavernPreset {
+            id: pid.into(), name: pname.into(), squash_system_messages: false, entries: Vec::new(),
+        }).unwrap();
+    }
+    db.put_workspace_config(&ws.id, &json!({ "presetId": "p-ws", "compressRatio": 1 })).unwrap().unwrap();
+    let sid = "sess-bound-ws";
+    let bound_cwd = custom_ws_dir.to_string_lossy().to_string();
+    db.upsert_session(&ChatSession {
+        id: sid.into(), assistant_id: String::new(), title: "bound".into(),
+        created_at: 1_700_000_000_000, updated_at: 1_700_000_000_000, pinned: false,
+        model_id: None, parent_session_id: None, origin_message_id: None,
+        session_type: SessionType::Main, depth: 0, dispatched_by_automation: false,
+        config: Some(json!({
+            "workspaceId": ws.id, "workspaceCwd": bound_cwd, "workspaceBindingId": "bind-42",
+            "presetId": "p-sess", "compressRatio": 5
+        })),
+    }).unwrap();
+    let ctx = ToolCallContext {
+        session_id: sid.into(), call_id: "call-ws".into(), workspace_root: custom_ws_dir.clone(),
+        workspace_id: Some(ws.id.clone()), cancel: CancellationToken::new(), ..ToolCallContext::default()
+    };
+
+    // 1. Partial null patch reverts compressRatio to workspace default (1) and preserves binding
+    let null_res = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "session_config", "fields": { "compressRatio": null } })).await;
+    assert!(!null_res.is_error, "null patch failed: {}", null_res.text);
+    let after_null = db.get_session_config(sid).unwrap().unwrap();
+    assert_eq!(after_null["compressRatio"], json!(1));
+    assert_eq!(after_null["presetId"], json!("p-sess"));
+    assert_eq!(after_null["workspaceId"], json!(ws.id));
+    assert_eq!(after_null["workspaceCwd"], json!(bound_cwd));
+    assert_eq!(after_null["workspaceBindingId"], json!("bind-42"));
+
+    // 2. reset=true re-materializes workspace defaults without wiping binding or session cols
+    let reset_res = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "session_config", "reset": true })).await;
+    assert!(!reset_res.is_error, "reset failed: {}", reset_res.text);
+    let after_reset = db.get_session_config(sid).unwrap().unwrap();
+    assert_eq!(after_reset["presetId"], json!("p-ws"));
+    assert_eq!(after_reset["compressRatio"], json!(1));
+    assert_eq!(after_reset["workspaceId"], json!(ws.id));
+    assert_eq!(after_reset["workspaceCwd"], json!(bound_cwd));
+    assert_eq!(after_reset["workspaceBindingId"], json!("bind-42"));
+    let reloaded = db.get_session(sid).unwrap().unwrap().config.unwrap();
+    assert_eq!(reloaded["workspaceCwd"], json!(bound_cwd));
+    assert_eq!(reloaded["workspaceBindingId"], json!("bind-42"));
+
+    // 3. reset=true + fields applies fields on top of reset snapshot
+    let reset_plus = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "session_config", "reset": true, "fields": { "compressRatio": 3 } })).await;
+    assert!(!reset_plus.is_error, "reset+fields failed: {}", reset_plus.text);
+    let after_plus = db.get_session_config(sid).unwrap().unwrap();
+    assert_eq!(after_plus["presetId"], json!("p-ws"));
+    assert_eq!(after_plus["compressRatio"], json!(3));
+    assert_eq!(after_plus["workspaceId"], json!(ws.id));
+
+    // 4. Non-existent session id fails on both get and patch
+    let missing_ctx = ToolCallContext { session_id: "sess-missing-404".into(), ..ctx };
+    let miss_get = call_tool(&kernel, &missing_ctx, "config_get", json!({ "domain": "session_config" })).await;
+    assert!(miss_get.is_error && miss_get.text.contains("不存在"), "{}", miss_get.text);
+    let miss_patch = call_tool(&kernel, &missing_ctx, "config_patch", json!({ "domain": "session_config", "fields": { "regexEnabled": false } })).await;
+    assert!(miss_patch.is_error && miss_patch.text.contains("不存在"), "{}", miss_patch.text);
+
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&custom_ws_dir);
+}
+
+#[tokio::test]
+async fn workspace_config_domain_crud_security_and_invalidations() {
+    let (dir, db, kernel, _ctx) = setup_kernel("ws-domain");
+    let custom_ws_dir = std::env::temp_dir().join(format!("mio-ws-domain-{}", Uuid::new_v4()));
+    fs::create_dir_all(&custom_ws_dir).expect("mkdir ws");
+    let ws = kernel.workspaces().create("DomainWS", &custom_ws_dir.to_string_lossy()).unwrap();
+    let ctx = ToolCallContext {
+        session_id: "sess-ws-domain".into(), call_id: "call-ws-domain".into(),
+        workspace_root: custom_ws_dir.clone(), workspace_id: Some(ws.id.clone()),
+        cancel: CancellationToken::new(), ..ToolCallContext::default()
+    };
+    let mut rx = kernel.subscribe_events();
+
+    for n in ["config_schema", "config_get", "config_create", "config_patch", "config_delete"] {
+        assert!(kernel.tools().get(n).is_some(), "missing tool {n}");
+    }
+    let schema = call_tool(&kernel, &ctx, "config_schema", json!({ "domain": "workspace_config" })).await;
+    assert!(!schema.is_error && schema.text.contains("workspace_config"), "{}", schema.text);
+
+    // Cross-workspace, missing ws, and security key guards
+    let xws = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "id": "other-ws", "fields": { "regexEnabled": false } })).await;
+    assert!(xws.is_error && xws.text.contains("安全拦截"), "{}", xws.text);
+    let miss_ws = call_tool(&kernel, &ctx, "config_get", json!({ "domain": "workspace_config", "id": "no-such-ws" })).await;
+    assert!(miss_ws.is_error && miss_ws.text.contains("不存在"), "{}", miss_ws.text);
+    let unbound_ctx = ToolCallContext { workspace_id: None, ..ctx.clone() };
+    let no_ws = call_tool(&kernel, &unbound_ctx, "config_get", json!({ "domain": "workspace_config" })).await;
+    assert!(no_ws.is_error && no_ws.text.contains("workspace_config 需要指定工作区"), "{}", no_ws.text);
+    let unbound_patch = call_tool(
+        &kernel,
+        &unbound_ctx,
+        "config_patch",
+        json!({ "domain": "workspace_config", "id": ws.id, "fields": { "regexEnabled": false } }),
+    )
+    .await;
+    assert!(
+        unbound_patch.is_error && unbound_patch.text.contains("安全拦截"),
+        "unbound session must be blocked from patching arbitrary workspace_config: {}",
+        unbound_patch.text
+    );
+    assert!(
+        db.get_workspace_config(&ws.id).unwrap().overrides.get("regexEnabled").is_none(),
+        "blocked unbound patch must leave workspace_config unchanged"
+    );
+    for sec in ["localTools", "sandboxMode"] {
+        let blk = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "fields": { sec: "evil" } })).await;
+        assert!(blk.is_error && blk.text.contains("安全拦截"), "sec={sec}: {}", blk.text);
+    }
+
+    // Patch fields (including compressRatio: 1) emits WORKSPACE + CONFIG invalidations
+    let patched = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "fields": { "compressRatio": 1, "regexEnabled": false } })).await;
+    assert!(!patched.is_error, "ws patch failed: {}", patched.text);
+    let evs = collect_invalidations(&mut rx);
+    assert!(evs.contains(&(mio_model::invalidate_scopes::WORKSPACE.into(), Some(ws.id.clone()))), "{evs:?}");
+    assert!(evs.contains(&(mio_model::invalidate_scopes::CONFIG.into(), None)), "{evs:?}");
+
+    let got = call_tool(&kernel, &ctx, "config_get", json!({ "domain": "workspace_config" })).await;
+    assert!(!got.is_error, "ws get failed: {}", got.text);
+    let got_json: Value = serde_json::from_str(&got.text).unwrap();
+    assert_eq!(got_json["overrides"]["compressRatio"], json!(1));
+    assert_eq!(got_json["effective"]["workspaceId"], json!(ws.id));
+    assert_eq!(got_json["effective"]["regexEnabled"], json!(false));
+
+    // null clears single workspace override; reset clears all and emits WORKSPACE + CONFIG
+    let clear_one = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "fields": { "regexEnabled": null } })).await;
+    assert!(!clear_one.is_error, "ws null clear failed: {}", clear_one.text);
+    assert!(db.get_workspace_config(&ws.id).unwrap().overrides.get("regexEnabled").is_none());
+    let _ = collect_invalidations(&mut rx);
+    let reset = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "workspace_config", "reset": true })).await;
+    assert!(!reset.is_error, "ws reset failed: {}", reset.text);
+    let evs_reset = collect_invalidations(&mut rx);
+    assert!(evs_reset.contains(&(mio_model::invalidate_scopes::WORKSPACE.into(), Some(ws.id.clone()))), "{evs_reset:?}");
+    assert!(evs_reset.contains(&(mio_model::invalidate_scopes::CONFIG.into(), None)), "{evs_reset:?}");
+    assert_eq!(db.get_workspace_config(&ws.id).unwrap().overrides, json!({}));
+
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&custom_ws_dir);
+}
+
+#[tokio::test]
+async fn assistant_owned_regex_group_lifecycle_and_aligned_invalidations() {
+    let (dir, db, kernel, ctx) = setup_kernel("rx-group-life");
+    let mut rx = kernel.subscribe_events();
+    assert!(!call_tool(&kernel, &ctx, "config_create", json!({ "domain": "assistant", "fields": { "id": "ast-rx-1", "name": "RxOwner" } })).await.is_error);
+    assert!(!call_tool(&kernel, &ctx, "config_create", json!({ "domain": "regex_group", "fields": { "name": "OwnerGrp", "ownerAssistantId": "ast-rx-1" } })).await.is_error);
+    let gid = db.list_all_regex_groups().unwrap().into_iter().find(|g| g.owner_assistant_id.as_deref() == Some("ast-rx-1")).unwrap().id;
+    assert!(db.list_regex_groups().unwrap().into_iter().all(|g| g.id != gid));
+    assert!(!call_tool(&kernel, &ctx, "config_create", json!({ "domain": "regex", "fields": { "name": "ScopedRx", "findRegex": "abc", "ownerAssistantId": "ast-rx-1", "placement": ["AI_OUTPUT"] } })).await.is_error);
+
+    let grp_list: Value = serde_json::from_str(&call_tool(&kernel, &ctx, "config_get", json!({ "domain": "regex_group" })).await.text).unwrap();
+    assert!(grp_list.as_array().unwrap().iter().any(|g| g["id"] == gid));
+    let grp_one = call_tool(&kernel, &ctx, "config_get", json!({ "domain": "regex_group", "id": gid })).await;
+    assert!(!grp_one.is_error && grp_one.text.contains("OwnerGrp"), "{}", grp_one.text);
+    let rx_all: Value = serde_json::from_str(&call_tool(&kernel, &ctx, "config_get", json!({ "domain": "regex" })).await.text).unwrap();
+    assert!(rx_all["groups"].as_array().unwrap().iter().any(|g| g["id"] == gid));
+    assert!(rx_all["scopedScripts"].as_array().unwrap().iter().any(|s| s["name"] == "ScopedRx"));
+
+    let blank_ren = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "regex_group", "id": gid, "fields": { "name": "   " } })).await;
+    assert!(blank_ren.is_error, "blank rename must fail: {}", blank_ren.text);
+    let ren = call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "regex_group", "id": gid, "fields": { "name": "Renamed" } })).await;
+    assert!(!ren.is_error, "{}", ren.text);
+    assert_eq!(db.get_regex_group(&gid).unwrap().unwrap().name, "Renamed");
+    let del = call_tool(&kernel, &ctx, "config_delete", json!({ "domain": "regex_group", "id": gid })).await;
+    assert!(!del.is_error, "{}", del.text);
+    assert!(db.get_regex_group(&gid).unwrap().is_none());
+
+    let _ = collect_invalidations(&mut rx);
+    assert!(!call_tool(&kernel, &ctx, "config_patch", json!({ "domain": "global_config", "fields": { "compressRatio": 1 } })).await.is_error);
+    let gc_evs = collect_invalidations(&mut rx);
+    assert!(gc_evs.contains(&(mio_model::invalidate_scopes::CONFIG.into(), None)), "{gc_evs:?}");
+    assert!(gc_evs.contains(&(mio_model::invalidate_scopes::SESSIONS.into(), None)), "{gc_evs:?}");
+
+    assert!(!call_tool(&kernel, &ctx, "config_create", json!({ "domain": "provider", "fields": { "id": "p-inv", "name": "PInv", "type": "OpenAI" } })).await.is_error);
+    let _ = collect_invalidations(&mut rx);
+    assert!(!call_tool(&kernel, &ctx, "config_delete", json!({ "domain": "provider", "id": "p-inv" })).await.is_error);
+    let p_evs = collect_invalidations(&mut rx);
+    assert!(p_evs.contains(&(mio_model::invalidate_scopes::PROVIDERS.into(), Some("p-inv".into()))), "{p_evs:?}");
+    assert!(p_evs.contains(&(mio_model::invalidate_scopes::MODELS.into(), None)), "{p_evs:?}");
+
+    let _ = collect_invalidations(&mut rx);
+    assert!(!call_tool(&kernel, &ctx, "config_delete", json!({ "domain": "assistant", "id": "ast-rx-1" })).await.is_error);
+    let a_evs = collect_invalidations(&mut rx);
+    assert!(a_evs.contains(&(mio_model::invalidate_scopes::ASSISTANTS.into(), Some("ast-rx-1".into()))), "{a_evs:?}");
+    assert!(a_evs.contains(&(mio_model::invalidate_scopes::SESSIONS.into(), None)), "{a_evs:?}");
+    assert!(a_evs.contains(&(mio_model::invalidate_scopes::REGEX.into(), None)), "{a_evs:?}");
+
+    let _ = fs::remove_dir_all(&dir);
+}

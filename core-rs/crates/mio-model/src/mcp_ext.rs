@@ -193,3 +193,59 @@ pub struct RestoreCheckpointResponseDto {
     pub restored_files: usize,
     pub removed_files: usize,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectSkillStatusDto {
+    pub name: String,
+    pub rel_path: String,
+    pub dir_rel_path: String,
+    pub description: String,
+    pub trusted: bool,
+    pub tampered: bool,
+    pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trusted_sha256: Option<String>,
+    #[serde(default)]
+    pub allowed_tools: Vec<String>,
+    #[serde(default)]
+    pub auxiliary_files: Vec<String>,
+    pub size_bytes: u64,
+    pub content_preview: String,
+    pub content_truncated: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_skill_status_dto_serializes_camel_case() {
+        let dto = ProjectSkillStatusDto {
+            name: "demo".into(),
+            rel_path: ".agents/skills/demo/SKILL.md".into(),
+            dir_rel_path: ".agents/skills/demo".into(),
+            description: "Demo skill".into(),
+            trusted: false,
+            tampered: true,
+            sha256: "abc".into(),
+            trusted_sha256: None,
+            allowed_tools: vec!["memory_read".into()],
+            auxiliary_files: vec!["references/api.md".into()],
+            size_bytes: 42,
+            content_preview: "preview".into(),
+            content_truncated: true,
+        };
+        let v = serde_json::to_value(&dto).unwrap();
+        assert_eq!(v["relPath"], ".agents/skills/demo/SKILL.md");
+        assert_eq!(v["dirRelPath"], ".agents/skills/demo");
+        assert_eq!(v["allowedTools"], serde_json::json!(["memory_read"]));
+        assert_eq!(v["auxiliaryFiles"], serde_json::json!(["references/api.md"]));
+        assert_eq!(v["sizeBytes"], 42);
+        assert_eq!(v["contentPreview"], "preview");
+        assert_eq!(v["contentTruncated"], true);
+        assert!(v.get("trustedSha256").is_none());
+        let rt: ProjectSkillStatusDto = serde_json::from_value(v).unwrap();
+        assert_eq!(rt, dto);
+    }
+}

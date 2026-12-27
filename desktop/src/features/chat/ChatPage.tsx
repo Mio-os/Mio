@@ -26,6 +26,7 @@ import { SessionObserverView } from "./views/SessionObserverView";
 import { SessionStatsView } from "./views/SessionStatsView";
 import { SessionTraceView } from "./views/SessionTraceView";
 import { WorkspaceHooksBanner } from "./WorkspaceHooksBanner";
+import { WorkspaceProjectSkillsBanner } from "./WorkspaceProjectSkillsBanner";
 
 interface ChatPageProps {
   connected: boolean;
@@ -397,10 +398,10 @@ export function ChatPage({
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         {chatViewActive && (
-          <WorkspaceHooksBanner
-            workspaceId={activeWorkspaceId}
-            topOffsetClass="top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))]"
-          />
+          <div className="pointer-events-none absolute left-1/2 top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 flex-col gap-2">
+            <WorkspaceHooksBanner workspaceId={activeWorkspaceId} inline />
+            <WorkspaceProjectSkillsBanner workspaceId={activeWorkspaceId} inline />
+          </div>
         )}
 
         <div

@@ -519,6 +519,20 @@ impl Tool for BrowserCookiesTool {
     fn access(&self) -> ToolAccess {
         ToolAccess::Write
     }
+    fn effective_access(&self, args: &Map<String, Value>) -> ToolAccess {
+        match args.get("action") {
+            None | Some(Value::Null) => ToolAccess::Read,
+            Some(Value::String(s)) => {
+                let act = s.trim().to_ascii_lowercase();
+                if act.is_empty() || act == "list" {
+                    ToolAccess::Read
+                } else {
+                    ToolAccess::Write
+                }
+            }
+            _ => ToolAccess::Write,
+        }
+    }
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),

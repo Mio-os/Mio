@@ -11,6 +11,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -242,12 +243,16 @@ internal fun ChatScaffoldContent(
                             .windowInsetsPadding(WindowInsets.statusBars),
                     )
                     if (view == SessionView.Chat) {
-                        WorkspaceHooksGateHost(
-                            workspaceId = effectiveConfig?.workspaceId,
+                        Column(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
+                                .fillMaxWidth()
                                 .padding(top = statusBarTop + floatingTopBarSpace),
-                        )
+                            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+                        ) {
+                            WorkspaceHooksGateHost(workspaceId = effectiveConfig?.workspaceId)
+                            WorkspaceProjectSkillsGateHost(workspaceId = effectiveConfig?.workspaceId)
+                        }
                     }
                 }
             }

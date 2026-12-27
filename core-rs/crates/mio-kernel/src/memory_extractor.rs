@@ -21,6 +21,8 @@ use uuid::Uuid;
 const MIN_USER_CHARS_FOR_EXTRACT: usize = 4;
 /// 传给后台提炼器的现有记忆全文预算上限（24 KiB）。
 const MAX_EXISTING_MEMORY_PROMPT_BYTES: usize = 24 * 1024;
+/// 绑定工作区时，工作区快照最多占用 14 KiB（为全局记忆保留至少 10 KiB）。
+const MAX_WORKSPACE_MEMORY_PROMPT_BYTES: usize = 14 * 1024;
 /// 首次提炼（无历史游标）最多回看最近消息条数。
 const INITIAL_WINDOW_MESSAGES: usize = 10;
 
@@ -84,6 +86,8 @@ struct ExtractionEnvelope {
 #[derive(Debug, Deserialize)]
 struct MemoryExtractionOp {
     action: String,
+    #[serde(default)]
+    scope: String,
     #[serde(default)]
     category: String,
     name: String,
@@ -269,7 +273,6 @@ impl MemoryAutoExtractor {
                     global.as_ref(),
                     "memoryExtractPresetId",
                 )
-                .filter(|pid| pid != mio_model::MEMORY_PRESET_ID)
                 .and_then(|pid| d.get_preset(&pid).ok().flatten())
                 .map(|preset| {
                     preset
@@ -306,16 +309,13 @@ impl MemoryAutoExtractor {
             return Ok(());
         };
 
-        // 本轮助手已主动调用 memory_write/edit/delete，或新窗口用户有效字数不足 20 字 → 直接推进游标跳过
+        // 本轮助手已主动调用 memory_write/edit/delete，或新窗口用户有效字数不足 4 字 → 直接推进游标跳过
         if already_wrote_memory || transcript.trim().is_empty() || user_chars < MIN_USER_CHARS_FOR_EXTRACT {
             self.advance_cursor(session_id, message_id).await;
             return Ok(());
         }
 
-        let scope = match workspace_id.filter(|s| !s.trim().is_empty()) {
-            Some(wid) => MemoryScope::workspace(wid),
-            None => MemoryScope::global(),
-        };
+        let ws_id = workspace_id.map(str::trim).filter(|s| !s.is_empty());
 
         // 2. 解析提取模型（未单配时沿用当前对话模型）
         let (provider, model) = if let Some(mid) = extract_model_id {
@@ -339,44 +339,63 @@ impl MemoryAutoExtractor {
             (fallback_provider, fallback_model)
         };
 
-        // 3. 读取现有记忆全文与乐观锁 version 快照 + 已遗忘摘要列表
-        let scope_list = scope.clone();
+        // 3. 读取现有记忆全文与乐观锁 version 快照 + 已遗忘摘要列表（工作区绑定时双作用域并列）
+        let ws_id_snap = ws_id.map(ToOwned::to_owned);
         let (existing_full, snapshot_versions, forgotten_lines) = self
             .memory
             .run_blocking(move |m| {
-                let files = m.get_files(&scope_list)?;
-                let mut versions: HashMap<(MemoryCategory, String), String> = HashMap::new();
+                let mut versions: HashMap<(MemoryScope, MemoryCategory, String), String> =
+                    HashMap::new();
                 let mut rendered = String::new();
-                let mut used_bytes = 0usize;
-                for f in files {
-                    versions.insert((f.category, f.name.clone()), f.version.clone());
-                    let body = if f.content.trim().is_empty() {
-                        f.body.trim()
-                    } else {
-                        f.content.trim()
-                    };
-                    let entry = format!(
-                        "<memory_file category=\"{}\" name=\"{}\" version=\"{}\">\n{}\n</memory_file>\n",
-                        f.category.as_db_str(),
-                        f.name,
-                        f.version,
-                        body
-                    );
-                    if used_bytes + entry.len() <= MAX_EXISTING_MEMORY_PROMPT_BYTES {
-                        used_bytes += entry.len();
-                        rendered.push_str(&entry);
-                    } else {
-                        let summary_line = format!(
-                            "- [{}] {} (version={}): {}\n",
-                            f.category.as_db_str(),
-                            f.name,
-                            f.version,
-                            f.body.chars().take(120).collect::<String>()
+                let global_scope = MemoryScope::global();
+                let forgotten = match ws_id_snap.as_deref() {
+                    Some(wid) => {
+                        let ws_scope = MemoryScope::workspace(wid);
+                        let ws_files = m.get_files(&ws_scope)?;
+                        let ws_used = append_scope_snapshot(
+                            ws_files,
+                            &ws_scope,
+                            "workspace",
+                            MAX_WORKSPACE_MEMORY_PROMPT_BYTES,
+                            &mut rendered,
+                            &mut versions,
                         );
-                        rendered.push_str(&summary_line);
+                        let global_budget = MAX_EXISTING_MEMORY_PROMPT_BYTES.saturating_sub(ws_used);
+                        let global_files = m.get_files(&global_scope)?;
+                        append_scope_snapshot(
+                            global_files,
+                            &global_scope,
+                            "global",
+                            global_budget,
+                            &mut rendered,
+                            &mut versions,
+                        );
+                        let mut seen = HashSet::new();
+                        let mut merged = Vec::new();
+                        for line in m
+                            .list_forgotten_summaries(&ws_scope, 15)?
+                            .into_iter()
+                            .chain(m.list_forgotten_summaries(&global_scope, 15)?)
+                        {
+                            if seen.insert(line.clone()) {
+                                merged.push(line);
+                            }
+                        }
+                        merged
                     }
-                }
-                let forgotten = m.list_forgotten_summaries(&scope_list, 30)?;
+                    None => {
+                        let global_files = m.get_files(&global_scope)?;
+                        append_scope_snapshot(
+                            global_files,
+                            &global_scope,
+                            "global",
+                            MAX_EXISTING_MEMORY_PROMPT_BYTES,
+                            &mut rendered,
+                            &mut versions,
+                        );
+                        m.list_forgotten_summaries(&global_scope, 30)?
+                    }
+                };
                 Ok((rendered, versions, forgotten))
             })
             .await
@@ -445,7 +464,7 @@ impl MemoryAutoExtractor {
             return Err("后台记忆提炼返回非 JSON 格式，已跳过本次落盘且保留游标待后续重试".to_string());
         };
         let run_id = Uuid::new_v4().to_string();
-        let mut changed = false;
+        let mut mutated_scope_ids: HashSet<String> = HashSet::new();
         let mut live_versions = snapshot_versions;
 
         for op in env.ops {
@@ -453,6 +472,12 @@ impl MemoryAutoExtractor {
             if name.is_empty() {
                 continue;
             }
+            let op_scope = match ws_id {
+                Some(wid) if !op.scope.trim().eq_ignore_ascii_case("global") => {
+                    MemoryScope::workspace(wid)
+                }
+                _ => MemoryScope::global(),
+            };
             let cat = if op.category.eq_ignore_ascii_case("PROFILE") {
                 MemoryCategory::Profile
             } else {
@@ -465,10 +490,14 @@ impl MemoryAutoExtractor {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(ToOwned::to_owned)
-                .or_else(|| live_versions.get(&(cat, name.clone())).cloned())
+                .or_else(|| {
+                    live_versions
+                        .get(&(op_scope.clone(), cat, name.clone()))
+                        .cloned()
+                })
                 .or_else(|| Some("new".to_string()));
 
-            let sc = scope.clone();
+            let sc = op_scope.clone();
             let rid = run_id.clone();
             let sid_c = session_id.to_string();
             let mid_c = message_id.to_string();
@@ -533,13 +562,13 @@ impl MemoryAutoExtractor {
                 .await
                 .map_err(|e| format!("写入长期记忆失败（保留游标待重试）：{e}"))?;
             if let Some(next_ver) = outcome {
-                changed = true;
+                mutated_scope_ids.insert(op_scope.id.clone());
                 match next_ver {
                     Some(v) => {
-                        live_versions.insert((cat, name), v);
+                        live_versions.insert((op_scope, cat, name), v);
                     }
                     None => {
-                        live_versions.remove(&(cat, name));
+                        live_versions.remove(&(op_scope, cat, name));
                     }
                 }
             }
@@ -548,10 +577,10 @@ impl MemoryAutoExtractor {
         // 4. 仅在成功解析 JSON 后推进会话级 EXTRACT_CURSOR（兼容 JVM MemoryRunDao）
         self.advance_cursor(session_id, message_id).await;
 
-        if changed {
+        for sid in mutated_scope_ids {
             let _ = self.events_tx.send(ServerEvent::Invalidate {
                 scope: invalidate_scopes::MEMORY.to_string(),
-                id: Some(scope.id),
+                id: Some(sid),
                 reply_id: None,
                 message: None,
                 versions: None,
@@ -673,10 +702,52 @@ fn read_str_cfg(
         .map(ToOwned::to_owned)
 }
 
+fn append_scope_snapshot(
+    files: Vec<mio_model::MemoryFile>,
+    scope: &MemoryScope,
+    scope_label: &str,
+    budget_bytes: usize,
+    rendered: &mut String,
+    versions: &mut HashMap<(MemoryScope, MemoryCategory, String), String>,
+) -> usize {
+    let mut used_bytes = 0usize;
+    for f in files {
+        versions.insert((scope.clone(), f.category, f.name.clone()), f.version.clone());
+        let body = if f.content.trim().is_empty() {
+            f.body.trim()
+        } else {
+            f.content.trim()
+        };
+        let entry = format!(
+            "<memory_file scope=\"{scope_label}\" category=\"{}\" name=\"{}\" version=\"{}\">\n{}\n</memory_file>\n",
+            f.category.as_db_str(),
+            f.name,
+            f.version,
+            body
+        );
+        if used_bytes + entry.len() <= budget_bytes {
+            used_bytes += entry.len();
+            rendered.push_str(&entry);
+        } else {
+            let summary_line = format!(
+                "- [{scope_label}/{}] {} (version={}): {}\n",
+                f.category.as_db_str(),
+                f.name,
+                f.version,
+                f.body.chars().take(120).collect::<String>()
+            );
+            rendered.push_str(&summary_line);
+        }
+    }
+    used_bytes
+}
+
 fn build_extractor_system_prompt(custom_guidance: Option<&str>) -> String {
-    let base = "你是 Mio 后台长期记忆整理器。仅从新增对话窗口中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"if_version\":\"已有文件的version或新建传new\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
+    let base = "你是 Mio 后台长期记忆整理器。仅从新增对话窗口中提取值得长期保留的用户偏好、项目约定或关键事实，严禁记录闲聊。scope 路由规则：项目/仓库约定、架构与避坑经验写入 \"workspace\"；跨项目通用的个人事实与偏好写入 \"global\"；省略 scope 时，若绑定了工作区则默认 \"workspace\"，否则默认 \"global\"。只输出严格 JSON：{\"ops\":[{\"action\":\"write|append|replace|delete\",\"scope\":\"workspace|global\",\"category\":\"PROFILE|COMPREHENSIVE\",\"name\":\"文件名\",\"if_version\":\"已有文件的version或新建传new\",\"content\":\"...\",\"line\":\"...\",\"old_str\":\"...\",\"new_str\":\"...\",\"summary\":\"简述\"}]}。若无值得记住的新信息，输出 {\"ops\":[]}。";
     match custom_guidance.map(str::trim).filter(|s| !s.is_empty()) {
-        Some(extra) => format!("{base}\n\n补充筛选偏好（输出格式必须始终严格遵守上方 JSON 结构，禁止调用任何工具）：\n{extra}"),
+        Some(extra) => format!(
+            "{base}\n\n补充筛选与作用域标准（下文若提及 memory_read/memory_write/memory_edit/memory_delete 等工具调用步骤，仅应通过输出对应的 JSON ops 完成；若下文提及直接回复「无变化」或输出整理总结清单，在此后台任务中必须改为将变更摘要写入对应 op 的 summary 字段、无变更时输出 {{\"ops\":[]}}；严禁输出任何非 JSON 文本或工具调用，禁止调用任何工具，只输出严格 JSON）：\n{extra}"
+        ),
         None => base.to_string(),
     }
 }
@@ -717,6 +788,25 @@ mod tests {
         assert!(plain.contains("只输出严格 JSON"));
         let custom = build_extractor_system_prompt(Some("优先记录架构约定"));
         assert!(custom.contains("禁止调用任何工具"));
+    }
+
+    #[test]
+    fn extractor_prompt_overrides_real_memory_discipline_prose_closing() {
+        let preset = mio_prompt::create_memory_preset();
+        let guidance = preset
+            .entries
+            .into_iter()
+            .filter(|e| e.enabled && !e.marker && !e.content.trim().is_empty())
+            .map(|e| e.content.trim().to_string())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let prompt = build_extractor_system_prompt(Some(&guidance));
+        assert!(prompt.contains("# 3. 整理收口"));
+        assert!(prompt.contains("直接回复无变化"));
+        assert!(prompt.contains("将变更摘要写入对应 op 的 summary 字段"));
+        assert!(prompt.contains("无变更时输出 {\"ops\":[]}"));
+        assert!(prompt.contains("严禁输出任何非 JSON 文本或工具调用"));
+        assert!(prompt.contains("只输出严格 JSON"));
     }
 
     #[test]
@@ -915,6 +1005,312 @@ mod tests {
             !db_err.contains("invalid-no-retry") && !db_err.contains("ftp://"),
             "DB error must short-circuit before calling LLM HTTP, got: {db_err}"
         );
+        drop(extractor);
+        drop(memory);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn extractor_routes_dual_scopes_and_applies_builtin_memory_preset() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        // 1. Prompt 与 JSON 解析契约：文档化 scope 路由与 builtin_memory 自定义指引兼容
+        let prompt = build_extractor_system_prompt(Some(
+            "若需要请用 memory_write 记录，优先记录数据库索引约定与个人作息偏好",
+        ));
+        assert!(prompt.contains("\"scope\":\"workspace|global\""));
+        assert!(prompt.contains("workspace"));
+        assert!(prompt.contains("global"));
+        assert!(prompt.contains("禁止调用任何工具"));
+        assert!(prompt.contains("只输出严格 JSON"));
+        assert!(prompt.contains("memory_write"));
+        assert!(prompt.contains("优先记录数据库索引约定与个人作息偏好"));
+
+        let parsed = parse_extraction_json(
+            r#"{"ops":[{"action":"write","scope":"global","category":"PROFILE","name":"bio","if_version":"new","content":"loves tea"}]}"#,
+        )
+        .expect("scope json must parse");
+        assert_eq!(parsed.ops.len(), 1);
+        assert_eq!(parsed.ops[0].scope, "global");
+
+        // 2. 端到端 Mock HTTP LLM：绑定工作区 + 自定义 builtin_memory 预设 + 双作用域现有记忆与遗忘项
+        let dir = std::env::temp_dir().join(format!("mio-memext-dual-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let memory = MemoryStore::open(dir.join("memory.db")).unwrap();
+        let (tx, mut rx) = broadcast::channel(32);
+        let extractor = MemoryAutoExtractor::new(
+            db.clone(),
+            LlmClient::default(),
+            LlmRetryConfig::default(),
+            memory.clone(),
+            tx,
+            FlowTelemetryHub::default(),
+        );
+
+        let ws = MemoryScope::workspace("ws-dual");
+        let g = MemoryScope::global();
+        memory
+            .write_file(
+                &ws,
+                MemoryCategory::Comprehensive,
+                "repo_rules",
+                "工作区既有规范内容-WS",
+                None,
+            )
+            .unwrap();
+        memory
+            .write_file(
+                &g,
+                MemoryCategory::Profile,
+                "user_profile",
+                "全局既有偏好内容-GLB",
+                None,
+            )
+            .unwrap();
+        memory
+            .record_change_with_meta(
+                "f1",
+                &ws,
+                MemoryCategory::Comprehensive,
+                "old_ws",
+                "delete",
+                "共享遗忘条目",
+                "s-old",
+                "",
+                "",
+                true,
+            )
+            .unwrap();
+        memory
+            .record_change_with_meta(
+                "f2",
+                &g,
+                MemoryCategory::Profile,
+                "old_glb",
+                "delete",
+                "全局专属遗忘条目",
+                "s-old",
+                "",
+                "",
+                true,
+            )
+            .unwrap();
+        memory
+            .record_change_with_meta(
+                "f3",
+                &g,
+                MemoryCategory::Comprehensive,
+                "old_ws",
+                "delete",
+                "共享遗忘条目",
+                "s-old",
+                "",
+                "",
+                true,
+            )
+            .unwrap();
+
+        let custom_preset = mio_model::TavernPreset {
+            id: mio_model::MEMORY_PRESET_ID.to_string(),
+            name: "Memory Preset".into(),
+            squash_system_messages: false,
+            entries: vec![mio_model::PresetEntry {
+                entry_index: 0,
+                identifier: "e1".into(),
+                name: "guide".into(),
+                enabled: true,
+                role: "system".into(),
+                content: "CUSTOM_BUILTIN_MEMORY_MARKER：优先记录数据库索引约定，涉及 memory_write 时输出 JSON ops".into(),
+                injection_position: None,
+                injection_depth: None,
+                injection_order: Some(0),
+                system_prompt: true,
+                marker: false,
+                forbid_overrides: false,
+                mounted: true,
+            }],
+        };
+        db.upsert_preset(&custom_preset).unwrap();
+        db.put_global_config(&serde_json::json!({
+            "memoryAutoExtract": true,
+            "memoryExtractPresetId": mio_model::MEMORY_PRESET_ID,
+        }))
+        .unwrap();
+        db.upsert_session(&mio_model::ChatSession {
+            id: "s-dual".into(),
+            title: "dual".into(),
+            assistant_id: String::new(),
+            model_id: None,
+            created_at: 1,
+            updated_at: 1,
+            pinned: false,
+            parent_session_id: None,
+            origin_message_id: None,
+            config: None,
+            session_type: SessionType::Main,
+            depth: 0,
+            dispatched_by_automation: false,
+        })
+        .unwrap();
+        db.append_user(
+            "s-dual",
+            "m-dual-1",
+            &[ChatMessagePart::Text {
+                content: "本项目 SQLite 索引统一前缀 idx_，另外我个人习惯每天早起喝黑咖啡。".into(),
+            }],
+            "user",
+        )
+        .unwrap();
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let captured_srv = captured.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let reply_json = serde_json::json!({
+            "ops": [
+                {
+                    "action": "write",
+                    "scope": "workspace",
+                    "category": "COMPREHENSIVE",
+                    "name": "sqlite_idx",
+                    "if_version": "new",
+                    "content": "SQLite 索引统一前缀 idx_",
+                    "summary": "项目索引命名约定"
+                },
+                {
+                    "action": "write",
+                    "scope": "global",
+                    "category": "PROFILE",
+                    "name": "coffee",
+                    "if_version": "new",
+                    "content": "每天早起喝黑咖啡",
+                    "summary": "个人饮品习惯"
+                }
+            ]
+        })
+        .to_string();
+        let sse_chunk = serde_json::json!({
+            "choices": [{ "delta": { "content": reply_json } }]
+        })
+        .to_string();
+        let sse_body = format!("data: {sse_chunk}\n\ndata: [DONE]\n\n");
+
+        let srv = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 4096];
+            let header_end = loop {
+                let n = sock.read(&mut buf).await.unwrap();
+                if n == 0 {
+                    break None;
+                }
+                raw.extend_from_slice(&buf[..n]);
+                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                    break Some(pos + 4);
+                }
+            };
+            if let Some(end) = header_end {
+                let headers = String::from_utf8_lossy(&raw[..end]);
+                let content_len = headers
+                    .lines()
+                    .find_map(|line| {
+                        let (k, v) = line.split_once(':')?;
+                        k.trim().eq_ignore_ascii_case("content-length").then(|| v.trim().parse::<usize>().ok())?
+                    })
+                    .unwrap_or(0);
+                while raw.len() < end + content_len {
+                    let n = sock.read(&mut buf).await.unwrap();
+                    if n == 0 {
+                        break;
+                    }
+                    raw.extend_from_slice(&buf[..n]);
+                }
+                *captured_srv.lock().unwrap() = String::from_utf8_lossy(&raw[end..]).to_string();
+            }
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                sse_body.len(),
+                sse_body
+            );
+            let _ = sock.write_all(resp.as_bytes()).await;
+        });
+
+        let provider = Provider {
+            id: "p-dual".into(),
+            name: "DualMock".into(),
+            provider_type: mio_model::ProviderType::OpenAI,
+            base_url: format!("http://{addr}/v1"),
+            api_key: "sk-test".into(),
+            path: String::new(),
+            enabled: true,
+            kind: mio_model::ProviderKind::Model,
+            thinking_passback: false,
+            protocol_config: String::new(),
+        };
+        let model = ModelInfo {
+            id: "m-dual".into(),
+            wire_id: "m-dual".into(),
+            name: "Dual".into(),
+            provider_id: "p-dual".into(),
+            provider_name: "DualMock".into(),
+            model_type: mio_model::ModelType::Chat,
+            input_modalities: Default::default(),
+            output_modalities: Default::default(),
+            context_tokens: 8192,
+            temperature: None,
+            top_p: None,
+            thinking: None,
+            capability_config: String::new(),
+            max_output_tokens: None,
+        };
+
+        extractor
+            .run_once("s-dual", "m-dual-1", "user", Some("ws-dual"), provider, model)
+            .await
+            .expect("dual-scope extraction must succeed");
+        let _ = srv.await;
+
+        let req_body = captured.lock().unwrap().clone();
+        assert!(req_body.contains("CUSTOM_BUILTIN_MEMORY_MARKER"), "custom builtin_memory preset must be loaded");
+        assert!(req_body.contains(r#"scope=\"workspace\""#), "workspace snapshot tag missing: {req_body}");
+        assert!(req_body.contains("工作区既有规范内容-WS"));
+        assert!(req_body.contains(r#"scope=\"global\""#), "global snapshot tag missing: {req_body}");
+        assert!(req_body.contains("全局既有偏好内容-GLB"));
+        assert_eq!(
+            req_body.matches("共享遗忘条目").count(),
+            1,
+            "duplicate forgotten summaries across scopes must be deduped"
+        );
+        assert!(req_body.contains("全局专属遗忘条目"));
+
+        let ws_written = memory
+            .get_file(&ws, MemoryCategory::Comprehensive, "sqlite_idx")
+            .unwrap()
+            .expect("workspace memory must be written");
+        assert_eq!(ws_written.content, "SQLite 索引统一前缀 idx_");
+        let glb_written = memory
+            .get_file(&g, MemoryCategory::Profile, "coffee")
+            .unwrap()
+            .expect("global memory must be written");
+        assert_eq!(glb_written.content, "每天早起喝黑咖啡");
+
+        let mut invalidated_ids = HashSet::new();
+        while let Ok(evt) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, id, .. } = evt {
+                if scope == invalidate_scopes::MEMORY {
+                    if let Some(sid) = id {
+                        invalidated_ids.insert(sid);
+                    }
+                }
+            }
+        }
+        assert!(
+            invalidated_ids.contains("ws-dual") && invalidated_ids.contains(""),
+            "must emit Invalidate for both workspace and global scopes, got: {invalidated_ids:?}"
+        );
+
         drop(extractor);
         drop(memory);
         drop(db);

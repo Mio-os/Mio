@@ -33,9 +33,11 @@ import type {
   NodeFileStat,
   NodeFileText,
   PluginRuntimeStatus,
+  ProjectSkillStatus,
   RestoreCheckpointResult,
   SkillFileEntry,
   SweepOrphansResponse,
+  TrustProjectSkillResult,
   TtsSynthesizeRequest,
   UnifiedSkillItem,
   VercelGatewayResponse,
@@ -151,6 +153,13 @@ export interface MioBackendClient {
   getWorkspaceHooks(workspaceId: string): Promise<WorkspaceHooksStatus>;
   trustWorkspaceHooks(workspaceId: string, sha256?: string | null): Promise<WorkspaceHooksStatus>;
   revokeWorkspaceHooks(workspaceId: string): Promise<boolean>;
+  getWorkspaceProjectSkills(workspaceId: string): Promise<ProjectSkillStatus[]>;
+  trustWorkspaceProjectSkill(
+    workspaceId: string,
+    path: string,
+    sha256?: string | null,
+  ): Promise<TrustProjectSkillResult>;
+  revokeWorkspaceProjectSkill(workspaceId: string, path: string): Promise<boolean>;
   listSessions(): Promise<ChatSession[]>;
   getTimeline(sessionId: string): Promise<SessionTimeline>;
   createSession(workspaceId?: string, modelId?: string): Promise<ChatSession>;
@@ -346,7 +355,7 @@ export interface MioBackendClient {
 
   // ── 9. 技能 ──
   listSkills(): Promise<{ summaries: SkillSummary[]; errorMessage?: string | null }>;
-  listUnifiedSkillsCatalog(): Promise<UnifiedSkillItem[]>;
+  listUnifiedSkillsCatalog(workspaceId?: string): Promise<UnifiedSkillItem[]>;
   listBundledSkills(): Promise<BundledSkill[]>;
   readBundledSkill(id: string): Promise<string>;
   createSkill(name: string): Promise<boolean>;

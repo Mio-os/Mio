@@ -28,6 +28,7 @@ import com.mine.mio.core.model.AutomationRun
 import com.mine.mio.core.model.AutomationTarget
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.RegexScript
 import com.mine.mio.core.model.SessionConfig
@@ -54,12 +55,15 @@ import com.mine.mio.core.server.api.CreateRegexGroupDto
 import com.mine.mio.core.server.api.CreateWorkspaceDto
 import com.mine.mio.core.server.api.InvalidateScopes
 import com.mine.mio.core.server.api.NameDto
+import com.mine.mio.core.server.api.RevokeProjectSkillRequestDto
 import com.mine.mio.core.server.api.ServerEvent
 import com.mine.mio.core.server.api.SkillListDto
 import com.mine.mio.core.server.api.SkillPathDto
 import com.mine.mio.core.server.api.HostDirectoryCreateDto
 import com.mine.mio.core.server.api.SkillTextWriteDto
 import com.mine.mio.core.server.api.StringValueDto
+import com.mine.mio.core.server.api.TrustProjectSkillRequestDto
+import com.mine.mio.core.server.api.TrustProjectSkillResponseDto
 import com.mine.mio.core.server.api.TrustWorkspaceHooksRequestDto
 import com.mine.mio.core.server.api.WorkEnvCreateEntryDto
 import com.mine.mio.core.server.api.WorkEnvImportDto
@@ -67,8 +71,11 @@ import com.mine.mio.core.server.api.WorkEnvWriteTextDto
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.update
 
 internal class RemoteWorkEnvRepository(
     private val client: RemoteHttpClient,
@@ -126,7 +133,18 @@ internal class RemoteWorkspaceRepository(
 ) : WorkspaceRepository {
     private val workspacesFlow =
         remoteObservedFlow(stream, InvalidateScopes.WORKSPACE, diskSlot = diskSlot) { client.get<List<Workspace>>("/workspaces") }
+    private val projectSkillRev = MutableStateFlow(0L)
     override val workspaces: Flow<List<Workspace>> = workspacesFlow
+    override val projectSkillsRevision: Flow<Long> = callbackFlow {
+        val handle = stream.registerInvalidationListener(setOf(InvalidateScopes.WORKSPACE, InvalidateScopes.SKILLS)) {
+            projectSkillRev.update { it + 1L }
+        }
+        try {
+            projectSkillRev.collect { send(it) }
+        } finally {
+            handle.close()
+        }
+    }
     override suspend fun getById(id: String): Workspace? = client.getOrNull("/workspaces/${enc(id)}")
     override suspend fun create(name: String, path: String): Workspace =
         client.post<CreateWorkspaceDto, Workspace>("/workspaces", CreateWorkspaceDto(name, path))
@@ -155,6 +173,30 @@ internal class RemoteWorkspaceRepository(
         runSuspendCatching { client.delete<BoolResponseDto>("/workspaces/${enc(workspaceId)}/hooks/trust").ok }
             .getOrDefault(false)
             .also { if (it) workspacesFlow.refreshNow() }
+    override suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> =
+        client.getOrNull<List<ProjectSkillStatus>>("/workspaces/${enc(workspaceId)}/skills").orEmpty()
+    override suspend fun trustProjectSkill(workspaceId: String, path: String, sha256: String?): ProjectSkillStatus? =
+        client.post<TrustProjectSkillRequestDto, TrustProjectSkillResponseDto>(
+            "/workspaces/${enc(workspaceId)}/skills/trust",
+            TrustProjectSkillRequestDto(path, sha256),
+        ).also {
+            if (it.ok) {
+                projectSkillRev.update { rev -> rev + 1L }
+                workspacesFlow.refreshNow()
+            }
+        }.let { if (it.ok) it.status else null }
+    override suspend fun revokeProjectSkill(workspaceId: String, path: String): Boolean =
+        runSuspendCatching {
+            client.post<RevokeProjectSkillRequestDto, BoolResponseDto>(
+                "/workspaces/${enc(workspaceId)}/skills/revoke",
+                RevokeProjectSkillRequestDto(path),
+            ).ok
+        }.getOrDefault(false).also {
+            if (it) {
+                projectSkillRev.update { rev -> rev + 1L }
+                workspacesFlow.refreshNow()
+            }
+        }
 }
 
 internal class RemoteWorkEnvFileRepository(

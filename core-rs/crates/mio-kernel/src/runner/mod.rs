@@ -12,7 +12,9 @@ mod types;
 pub use types::{now_epoch_ms, ActiveReplyState, TurnOutcome, TurnSpec};
 pub(crate) use types::encode_stats_json;
 pub(crate) use ext_tools::{
-    enabled_mcp_server_allowlist, filter_enabled_mcp_dtos, resolve_enabled_mcp_server,
+    capture_shadow_checkpoint_best_effort, emit_tool_mutation_invalidate_for,
+    enabled_mcp_server_allowlist, filter_enabled_mcp_dtos, is_saved_screenshot_call,
+    normalize_mcp_server_id, resolve_enabled_mcp_server,
 };
 pub(crate) use tool_exec::check_headless_schedule_approval_block;
 
@@ -377,6 +379,7 @@ impl ChatTurnRunner {
             effective_config: resolved.effective_config.as_value().clone(),
             workspace_id: resolved.workspace_id.clone(),
             workenv_id: resolved.workenv_id.clone(),
+            workspaces: self.workspaces.clone(),
             workspace_root,
             sandbox_mode: resolved.sandbox_mode,
             sandbox_allow_network: resolved.sandbox_allow_network,

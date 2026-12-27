@@ -16,6 +16,7 @@ import { useScopeRevision } from "@/store/pageCacheStore";
 
 interface WorkspaceHooksBannerProps {
   workspaceId: string | null;
+  inline?: boolean;
   topOffsetClass?: string;
 }
 
@@ -26,6 +27,7 @@ interface WorkspaceHooksBannerProps {
  */
 export const WorkspaceHooksBanner = memo(function WorkspaceHooksBanner({
   workspaceId,
+  inline = false,
   topOffsetClass = "top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))]",
 }: WorkspaceHooksBannerProps) {
   const client = useNodeStore((s) => s.client);
@@ -126,7 +128,11 @@ export const WorkspaceHooksBanner = memo(function WorkspaceHooksBanner({
       <Surface
         slot="float"
         opaque
-        className={`pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 items-center justify-between gap-2.5 rounded-mio-lg px-3.5 py-2 text-mio-sm ${topOffsetClass} ${
+        className={`${
+          inline
+            ? "pointer-events-auto flex w-full"
+            : `pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 ${topOffsetClass}`
+        } items-center justify-between gap-2.5 rounded-mio-lg px-3.5 py-2 text-mio-sm ${
           tampered || hasParseError
             ? "border-[var(--mio-danger)]/45 text-[var(--mio-danger)]"
             : "border-[var(--mio-flow-wait)]/45 text-[var(--mio-text)]"

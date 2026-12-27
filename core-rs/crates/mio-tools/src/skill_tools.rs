@@ -204,14 +204,9 @@ impl SkillTool {
 }
 
 pub fn parse_allowed_tools(raw: &str) -> Vec<String> {
-    let trimmed = raw.trim_start();
-    let Some(rest) = trimmed.strip_prefix("---") else {
+    let Some(block) = crate::skills::extract_frontmatter_block(raw) else {
         return Vec::new();
     };
-    let Some(end) = rest.find("\n---") else {
-        return Vec::new();
-    };
-    let block = &rest[..end];
     let mut out = Vec::new();
     let mut in_list = false;
     for line in block.lines() {

@@ -82,7 +82,7 @@ Use only the component types below. Image, Video, and AudioPlayer are unavailabl
 
 pub const PLUGIN_DEV_TEXT: &str = r#"## Mio Plugin Development Guide (Agent Plugins 1.0.0)
 
-You develop extension plugins for Mio following the open **Agent Plugins 1.0.0** specification (`https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`). When asked to build a plugin, write the complete installable directory inside the user's work environment (`/workspace/<plugin-id>/`) and tell the user it is ready to install — do not merely describe how to build it.
+You develop extension plugins for Mio following the open **Agent Plugins 1.0.0** specification (`https://agent-plugins.org/schemas/1.0.0/plugin.schema.json`). When asked to build a plugin, write the complete installable directory inside the user's work environment (`plugins/<plugin-id>/`, relative to the workspace root) and tell the user it is ready to install — do not merely describe how to build it.
 
 ### 1. Standard Package Layout
 ```text
@@ -139,15 +139,15 @@ Validation rules (violations fail at install time):
 Declare only the permissions actually needed (undeclared namespaces are `undefined` at runtime):
 - **Tier 1 (Standard)**: `http`, `ws`, `runtime`, `agent.send`.
 - **Tier 2 (Privacy notice)**: `sessions.read`, `messages.read`, `assistants.read`, `models.read`, `memory.read`, `knowledge.read`, `presets.read`, `media.read`, `voice`, `workenv.read`, `automation.read`, `skills.read`, `settings.read`, `stats.read`, `llm.complete`, and remote HTTP/SSE entries in `mcp.json`.
-- **Tier 3 (High-risk forced second confirmation)**: `sessions.write`, `messages.write`, `assistants.write`, `tools.invoke`, `memory.write`, `presets.write`, `media.write`, `workenv.write`, `automation.write`, `skills.write`, `sessions.fork`, `settings.write`, `providers.read`, `providers.write`, `mcp.read`, `mcp.write`, `backup.manage`, `storage.clean`, `debug.read`, `device.control`, `agent.hooks`, `agent.run_task`, and local `stdio` entries in `mcp.json`.
+- **Tier 3 (High-risk forced second confirmation)**: `sessions.write`, `messages.write`, `assistants.write`, `tools.invoke`, `memory.write`, `knowledge.write`, `presets.write`, `media.write`, `workenv.write`, `automation.write`, `skills.write`, `sessions.fork`, `settings.write`, `providers.read`, `providers.write`, `mcp.read`, `mcp.write`, `backup.manage`, `storage.clean`, `debug.read`, `device.control`, `agent.hooks`, `agent.run_task`, and local `stdio` entries in `mcp.json`.
 
 ### 3. com.mine.mio/main.js Runtime & Mio Host APIs
 - Every `mio.*` host API is **asynchronous** (returns a `Promise`). Declare tool functions and runtime hooks as `async function` and `await` all `mio.*` calls.
 - Always available (plugin-isolated): `mio.config.get/all`, `mio.kv.get/set/remove/keys/getJson/setJson`, `mio.log.info/warn/error`.
-- Permission-gated async APIs: `http`, `ws`, `sessions.*`, `assistants.*`, `models.*`, `messages.*`, `agent.send`, `agent.runTask`, `llm.complete`, `tools.invoke`, `memory.*`, `knowledge.read`, `presets.*`, `media.read/write`, `voice`, `workenv.*`, `automation.*`, `skills.*`, `settings.*`, `stats.read`, `providers.*`, `mcp.*`, `backup.manage`, `storage.clean`, `debug.read`, `device.control`.
+- Permission-gated async APIs: `http`, `ws`, `sessions.*`, `assistants.*`, `models.*`, `messages.*`, `agent.send`, `agent.runTask`, `llm.complete`, `tools.invoke`, `memory.*`, `knowledge.*`, `presets.*`, `media.read/write`, `voice`, `workenv.*`, `automation.*`, `skills.*`, `settings.*`, `stats.read`, `providers.*`, `mcp.*`, `backup.manage`, `storage.clean`, `debug.read`, `device.control`.
 
 ### 4. Delivery Flow
-Write files into `/workspace/<plugin-id>/plugin.json` (and optional `skills/`, `mcp.json`, `com.mine.mio/extension.json`, `com.mine.mio/main.js`). When complete, tell the user to install or upgrade via `设置 → 工具集合 → 插件 → + → 从工作环境安装`."#;
+Write files into `plugins/<plugin-id>/plugin.json` (and optional `skills/`, `mcp.json`, `com.mine.mio/extension.json`, `com.mine.mio/main.js`). When complete, tell the user to install or upgrade via `设置 → 工具集合 → 插件 → + → 从工作环境安装`."#;
 
 const CODE_MAIN: &str = r#"You are an interactive coding agent working with the user to inspect, design, implement, and verify software changes.
 
@@ -296,4 +296,33 @@ pub fn builtin_seed_presets() -> Vec<TavernPreset> {
         create_zcode_preset(),
         create_memory_preset(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plugin_dev_text_uses_relative_plugins_dir_and_lists_knowledge_write() {
+        assert!(
+            PLUGIN_DEV_TEXT.contains("plugins/<plugin-id>/"),
+            "PLUGIN_DEV_TEXT must instruct relative plugins/<plugin-id>/"
+        );
+        assert!(
+            !PLUGIN_DEV_TEXT.contains("/workspace/<plugin-id>/"),
+            "PLUGIN_DEV_TEXT must not reference nonexistent /workspace/<plugin-id>/"
+        );
+        assert!(
+            PLUGIN_DEV_TEXT.contains("knowledge.write"),
+            "PLUGIN_DEV_TEXT must list knowledge.write in Tier-3 permissions"
+        );
+        assert!(
+            PLUGIN_DEV_TEXT.contains("skills.write"),
+            "PLUGIN_DEV_TEXT must retain skills.write in Tier-3 permissions"
+        );
+        assert!(
+            PLUGIN_DEV_TEXT.contains("knowledge.*"),
+            "PLUGIN_DEV_TEXT must mention knowledge.* in host API list"
+        );
+    }
 }

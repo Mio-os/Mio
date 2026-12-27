@@ -2,6 +2,7 @@ package com.mine.mio.core.server.api
 
 import com.mine.mio.core.model.McpAppUiMeta
 import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.SessionConfig
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -243,6 +244,25 @@ data class McpOAuthCallbackResponseDto(
 @Serializable
 data class TrustWorkspaceHooksRequestDto(
     val sha256: String? = null,
+)
+
+@Serializable
+data class TrustProjectSkillRequestDto(
+    val path: String,
+    val sha256: String? = null,
+)
+
+@Serializable
+data class RevokeProjectSkillRequestDto(
+    val path: String,
+)
+
+@Serializable
+data class TrustProjectSkillResponseDto(
+    val ok: Boolean = false,
+    val path: String = "",
+    val sha256: String = "",
+    val status: ProjectSkillStatus? = null,
 )
 
 @Serializable

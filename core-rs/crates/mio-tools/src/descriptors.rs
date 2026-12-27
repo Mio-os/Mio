@@ -87,6 +87,7 @@ const NO_SCOPES: &[&str] = &[];
 const MEMORY_SCOPES: &[&str] = &[invalidate_scopes::MEMORY];
 const WORKENV_SCOPES: &[&str] = &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE];
 const MEDIA_SCOPES: &[&str] = &[invalidate_scopes::MEDIA];
+const SKILLS_SCOPES: &[&str] = &[invalidate_scopes::SKILLS];
 
 pub const TOOL_GROUPS: &[ToolGroupDescriptor] = &[
     ToolGroupDescriptor { id: g::WEB_SEARCH_API, title: "网络搜索", summary: "通用联网搜索接口" },
@@ -169,7 +170,7 @@ pub const TOOL_DESCRIPTORS: &[ToolDescriptor] = &[
     td("workenv_glob", g::WORKENV, "通配符找文件", C, T_DEF, false, NO_SCOPES),
     td("workenv_grep", g::WORKENV, "全文搜代码", C, T_DEF, false, NO_SCOPES),
     td("workenv_apply_patch", g::WORKENV, "应用 Diff 补丁", D, T_DEF, true, WORKENV_SCOPES),
-    td("workenv_shell", g::WORKENV, "执行终端命令", C, T_LONG, true, NO_SCOPES),
+    td("workenv_shell", g::WORKENV, "执行终端命令", C, T_LONG, true, WORKENV_SCOPES),
     td("workenv_process", g::WORKENV, "管理后台进程", D, T_LONG, false, NO_SCOPES),
     // 4. 图片创作（2 组）
     td("generate_image", g::IMAGE, "生成图片", D, T_LONG, false, MEDIA_SCOPES),
@@ -183,9 +184,12 @@ pub const TOOL_DESCRIPTORS: &[ToolDescriptor] = &[
     td("memory_write", g::MEMORY, "写入记忆", D, T_DEF, false, MEMORY_SCOPES),
     td("memory_edit", g::MEMORY, "局部编辑记忆", D, T_DEF, false, MEMORY_SCOPES),
     td("memory_delete", g::MEMORY, "删除记忆", D, T_DEF, false, MEMORY_SCOPES),
-    // 7. 技能（1 组，Entry 层永不延迟）
+    // 7. 技能（1 组；读入口永不延迟，写三件套按需延迟）
     td("skill_list", g::SKILL, "列出可用技能", E, T_DEF, false, NO_SCOPES),
     td("skill", g::SKILL, "加载技能指令", E, T_DEF, false, NO_SCOPES),
+    td("skill_write", g::SKILL, "写入技能文件", D, T_DEF, false, SKILLS_SCOPES),
+    td("skill_edit", g::SKILL, "局部编辑技能", D, T_DEF, false, SKILLS_SCOPES),
+    td("skill_delete", g::SKILL, "删除技能", D, T_DEF, false, SKILLS_SCOPES),
     // 8. Agent 与任务调度（9 组）
     td("agent_run", g::AGENT, "派遣子代理", D, T_EXEMPT, false, NO_SCOPES),
     td("agent_list", g::AGENT, "列出子代理", D, T_DEF, false, NO_SCOPES),
@@ -448,6 +452,10 @@ mod tests {
             tool_invalidate_scopes("context_export_file"),
             &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE]
         );
+        assert_eq!(
+            tool_invalidate_scopes("workenv_shell"),
+            &[invalidate_scopes::WORKENV, invalidate_scopes::WORKSPACE]
+        );
         assert_eq!(tool_invalidate_scopes("generate_image"), &[invalidate_scopes::MEDIA]);
         assert!(tool_invalidate_scopes("workenv_read_file").is_empty());
         // 占用档位与互斥资源槽单源契约校验（确保硬编码名单零幽灵工具名）
@@ -469,5 +477,13 @@ mod tests {
         assert_eq!(tool_resource_lock("browser_open"), ToolResourceLock::Browser);
         assert_eq!(tool_resource_lock("device_tap"), ToolResourceLock::Device);
         assert_eq!(tool_resource_lock("workenv_read_file"), ToolResourceLock::None);
+        for sw in ["skill_write", "skill_edit", "skill_delete"] {
+            let d = descriptor_for_tool(sw).expect("skill write descriptor must exist");
+            assert_eq!(d.group_id, g::SKILL);
+            assert_eq!(d.exposure_tier, ToolExposureTier::Deferred);
+            assert_eq!(d.invalidate_scopes, &[invalidate_scopes::SKILLS]);
+            assert_eq!(tool_occupancy(sw), ToolOccupancy::ForegroundExclusive);
+            assert_eq!(tool_resource_lock(sw), ToolResourceLock::SessionState);
+        }
     }
 }

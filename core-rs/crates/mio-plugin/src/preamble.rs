@@ -219,6 +219,32 @@ __mio_bind_json("automation", "upsert", "__mio_automation_upsert", (arg) => [JSO
 __mio_bind_bool("automation", "delete", "__mio_automation_delete", (id) => [String(id ?? "")]);
 __mio_bind_json("skills", "list", "__mio_skills_list", () => []);
 __mio_bind_json("skills", "read", "__mio_skills_read", (name) => [String(name ?? "")]);
+__mio_bind_json("skills", "create", "__mio_skills_create", (name) => [String(name ?? "")]);
+if (__mio_has("__mio_skills_write")) {
+  mio.skills = mio.skills || {};
+  mio.skills.write = async (nameOrOpts, relPathOrContent, maybeContent) => {
+    const req = (nameOrOpts && typeof nameOrOpts === "object")
+      ? {
+          name: String(nameOrOpts.name ?? ""),
+          file: nameOrOpts.file == null ? "SKILL.md" : String(nameOrOpts.file),
+          content: typeof nameOrOpts.content === "string" ? nameOrOpts.content : null,
+        }
+      : (maybeContent === undefined
+        ? {
+            name: String(nameOrOpts ?? ""),
+            file: "SKILL.md",
+            content: typeof relPathOrContent === "string" ? relPathOrContent : null,
+          }
+        : {
+            name: String(nameOrOpts ?? ""),
+            file: String(relPathOrContent ?? "SKILL.md"),
+            content: typeof maybeContent === "string" ? maybeContent : null,
+          });
+    const raw = await __mio_call("__mio_skills_write", [JSON.stringify(req)]);
+    return (raw === undefined || raw === null || raw === "") ? null : JSON.parse(raw);
+  };
+}
+__mio_bind_json("skills", "delete", "__mio_skills_delete", (name, relPath) => [String(name ?? ""), relPath ? String(relPath) : ""]);
 __mio_bind_json("settings", "get", "__mio_settings_get", () => []);
 __mio_bind_json("settings", "update", "__mio_settings_update", (arg) => [JSON.stringify(arg || {})]);
 __mio_bind_json("stats", "summary", "__mio_stats_summary", (arg) => [JSON.stringify(arg || {})]);

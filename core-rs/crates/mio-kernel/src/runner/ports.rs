@@ -23,6 +23,7 @@ use mio_prompt::{PipelineCard, PipelineConfig, PromptBuilder};
 use mio_session::{FlowMeta, SessionTraceStore};
 use mio_tools::{
     InteractionHub, SkillStore, ToolDescriptionStore, ToolRegistry, ToolRevealRegistry,
+    WorkspaceStore,
 };
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -68,6 +69,7 @@ pub(super) struct DbChatPorts {
     pub effective_config: serde_json::Value,
     pub workspace_id: Option<String>,
     pub workenv_id: Option<String>,
+    pub workspaces: Arc<WorkspaceStore>,
     pub workspace_root: PathBuf,
     pub sandbox_mode: mio_model::SandboxMode,
     pub sandbox_allow_network: bool,
@@ -186,9 +188,15 @@ impl AgentPorts for DbChatPorts {
         let mut memory_bytes: i64 = 0;
         let mut memory_count: i64 = 0;
         let mem_ws = self.workspace_id.clone();
+        let revealed = self.tool_reveal.revealed(&self.spec.session_id);
+        let policy = mio_tools::ToolAccessPolicy::for_session(self.local_tools.clone(), revealed);
+        let allow_memory_read_hint =
+            compute_allow_memory_read_hint(&policy, &active_tools, &visibility_plan);
         match self
             .memory
-            .run_blocking(move |m| Ok(m.build_prompt_macros(mem_ws.as_deref())))
+            .run_blocking(move |m| {
+                Ok(m.build_prompt_macros_with_options(mem_ws.as_deref(), allow_memory_read_hint))
+            })
             .await
         {
             Ok(mem_macros) => {
@@ -208,18 +216,46 @@ impl AgentPorts for DbChatPorts {
                 );
             }
         }
+        let allow_skills_catalog = policy.is_authorized(
+            mio_tools::ToolSourceKind::Local,
+            "skill",
+            "skill",
+        ) || policy.is_authorized(
+            mio_tools::ToolSourceKind::Local,
+            "skill",
+            "skill_list",
+        ) || !visibility_plan.deferred.is_empty();
+        let db_for_blocking = self.db.clone();
         let skills_for_blocking = Arc::clone(&self.skills);
         let plugins_for_blocking = Arc::clone(&self.plugins);
         let mcp_for_blocking = self.mcp_runtime.clone();
+        let ws_hooks_for_blocking = self.plugin_runtime.workspace_hooks.clone();
         let deferred_for_blocking = visibility_plan.deferred.clone();
+        let ws_key_for_blocking = crate::project_skill_trust::resolve_workspace_trust_key(
+            Some(&self.workspaces),
+            self.workspace_id.as_deref(),
+            self.workenv_id.as_deref(),
+            &self.workspace_root,
+        );
         let ws_root_for_blocking = self.workspace_root.clone();
         let (skill_catalog, project_instructions) = tokio::task::spawn_blocking(move || {
-            let catalog = crate::unified_skills::build_prompt_available_skills_catalog(
-                &skills_for_blocking,
-                &plugins_for_blocking,
-                &mcp_for_blocking,
-                &deferred_for_blocking,
-            );
+            let catalog = if allow_skills_catalog {
+                let enabled_mcp_ids = crate::runner::enabled_mcp_server_allowlist(
+                    db_for_blocking.list_mcp_servers(),
+                    plugins_for_blocking.enabled_plugin_mcp_servers(),
+                );
+                crate::unified_skills::build_prompt_available_skills_catalog(
+                    &skills_for_blocking,
+                    &plugins_for_blocking,
+                    &mcp_for_blocking,
+                    &deferred_for_blocking,
+                    Some((&ws_key_for_blocking, &ws_root_for_blocking)),
+                    Some(&ws_hooks_for_blocking),
+                    &enabled_mcp_ids,
+                )
+            } else {
+                String::new()
+            };
             let proj = read_project_instructions(&ws_root_for_blocking);
             (catalog, proj)
         })
@@ -227,7 +263,8 @@ impl AgentPorts for DbChatPorts {
         .unwrap_or_default();
         let skill_catalog_bytes = skill_catalog.len() as i64;
         if !skill_catalog.is_empty() {
-            extra_macros.insert("skill".to_string(), skill_catalog);
+            extra_macros.insert("skill".to_string(), skill_catalog.clone());
+            extra_macros.insert("skills".to_string(), skill_catalog);
         }
         extra_macros.insert(
             "executionEnvironment".to_string(),
@@ -644,6 +681,22 @@ fn preset_uses_knowledge_retrieval(card: &PipelineCard, preset: Option<&TavernPr
         .any(|e| e.mounted && e.enabled && !e.marker && e.content.contains(NEEDLE))
 }
 
+fn compute_allow_memory_read_hint(
+    policy: &mio_tools::ToolAccessPolicy,
+    active_tools: &[mio_llm::ToolDefinition],
+    visibility_plan: &mio_tools::ToolVisibilityPlan,
+) -> bool {
+    policy.is_authorized(mio_tools::ToolSourceKind::Local, "memory", "memory_read")
+        || policy.is_authorized(mio_tools::ToolSourceKind::Local, "search", "search_tools")
+        || active_tools
+            .iter()
+            .any(|t| t.name.eq_ignore_ascii_case("memory_read"))
+        || visibility_plan
+            .deferred
+            .iter()
+            .any(|d| d.name.eq_ignore_ascii_case("memory_read"))
+}
+
 fn compose_prefix_revision(context_view_rev: u64, tool_reveal_rev: u64) -> u64 {
     (context_view_rev << 32) ^ tool_reveal_rev
 }
@@ -767,6 +820,7 @@ mod tests {
             effective_config: serde_json::json!({}),
             workspace_id: None,
             workenv_id: None,
+            workspaces: kernel.workspaces().clone(),
             workspace_root: dir.clone(),
             sandbox_mode: mio_model::SandboxMode::Off,
             sandbox_allow_network: true,
@@ -815,6 +869,349 @@ mod tests {
         assert_ne!(ports_ok.active_reply_id(), "rep-seg-1");
         let tl = db.get_timeline(&live_sess.id).unwrap();
         assert!(tl.messages.iter().any(|m| m.id == "rep-seg-1"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn runner_ports_gates_available_skills_macro_and_populates_skill_and_skills_aliases() {
+        use super::DbChatPorts;
+        use mio_agent::{AgentPorts, RoundStreamApplier};
+        use mio_model::{ChatMessagePart, NewChatDto};
+        use serde_json::json;
+        use std::sync::{Arc, Mutex};
+        use tokio_util::sync::CancellationToken;
+
+        let dir = std::env::temp_dir().join(format!("mio-ports-skill-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), dir.clone());
+        let preset: mio_model::TavernPreset = serde_json::from_value(json!({
+            "id": "p-skill-macro",
+            "name": "Skill Macro",
+            "entries": [{
+                "entryIndex": 0,
+                "identifier": "e1",
+                "name": "main",
+                "role": "system",
+                "content": "ONE={{skill}}\nTWO={{skills}}",
+                "enabled": true,
+                "mounted": true,
+                "marker": false
+            }]
+        }))
+        .unwrap();
+        db.upsert_preset(&preset).unwrap();
+
+        let make_ports = |sid: &str, local_tools: Vec<String>| DbChatPorts {
+            db: db.clone(),
+            llm: kernel.llm().clone(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(Mutex::new(crate::ActiveReplyState::default())),
+            spec: crate::TurnSpec {
+                session_id: sid.into(),
+                run_id: "r1".into(),
+                reply_id: "rep1".into(),
+                user_message_id: None,
+                user_parts: Some(vec![ChatMessagePart::Text { content: "hi".into() }]),
+                user_source: "user".into(),
+                target_slot_id: None,
+                truncate_after_message_id: None,
+                max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
+            },
+            parent_session_id: None,
+            model: serde_json::from_value(json!({
+                "id": "m1", "wireId": "m1", "name": "m1", "providerId": "p1", "type": "CHAT"
+            }))
+            .unwrap(),
+            provider: mio_model::Provider {
+                id: "p1".into(),
+                name: "p1".into(),
+                provider_type: mio_model::ProviderType::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                path: String::new(),
+                enabled: true,
+                kind: mio_model::ProviderKind::Model,
+                thinking_passback: false,
+                protocol_config: String::new(),
+            },
+            card: mio_prompt::PipelineCard::default(),
+            preset: Some(preset.clone()),
+            processes: kernel.processes.clone(),
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal().clone(),
+            context_views: kernel.context_views().clone(),
+            tool_spills: kernel.tool_spills().clone(),
+            goals: kernel.goals().clone(),
+            tool_descriptions: kernel.tool_descriptions().clone(),
+            interactions: kernel.interactions().clone(),
+            skills: kernel.skills().clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline().clone(),
+            memory: kernel.memory().clone(),
+            trace: kernel.trace().clone(),
+            hooks: kernel.hooks().clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            plugins: kernel.plugins().clone(),
+            plugin_runtime: kernel.plugin_runtime().clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            user_profile: kernel.user_profile().clone(),
+            media_resolver: kernel.media_resolver(),
+            local_tools,
+            knowledge_base_id: None,
+            effective_config: json!({}),
+            workspace_id: None,
+            workenv_id: None,
+            workspaces: kernel.workspaces().clone(),
+            workspace_root: dir.clone(),
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
+            committed_message_id: Arc::new(Mutex::new(None)),
+            turn_cancel: CancellationToken::new(),
+            hook_prompt_additions: Vec::new(),
+            current_reply_id: Arc::new(Mutex::new("rep1".into())),
+            assembled_chain: Arc::new(Mutex::new(Vec::new())),
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+
+        let s1 = kernel.create_session(&NewChatDto::default()).await.unwrap();
+        let msgs_empty = make_ports(&s1.id, vec![]).assemble(0).await.unwrap();
+        let text_empty: String = msgs_empty
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            !text_empty.contains("<available_skills>"),
+            "must NOT inject <available_skills> when localTools is empty: {text_empty}"
+        );
+
+        let msgs_on = make_ports(&s1.id, vec!["skill".into()])
+            .assemble(0)
+            .await
+            .unwrap();
+        let text_on: String = msgs_on
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text_on.contains("ONE=<available_skills>"), "skill macro missing: {text_on}");
+        assert!(text_on.contains("TWO=<available_skills>"), "skills alias macro missing: {text_on}");
+        assert!(text_on.contains("skill://bundled/learn"), "bundled learn missing: {text_on}");
+
+        // 回归：workspace_id 为 None 且绑定 workenv_id 时，应按 workenv_id 命中项目技能信任键
+        let we_root = dir.join("workenv_proj");
+        std::fs::create_dir_all(we_root.join(".agents").join("skills").join("we-skill")).unwrap();
+        std::fs::write(
+            we_root.join(".agents/skills/we-skill/SKILL.md"),
+            "---\nname: we-skill\ndescription: WORKENV_TRUSTED_DESC\n---\n# WE\n",
+        )
+        .unwrap();
+        kernel
+            .workspace_hooks()
+            .trust_project_skill_bundle("env-42", &we_root, ".agents/skills/we-skill")
+            .unwrap();
+        let mut we_ports = make_ports(&s1.id, vec!["skill".into()]);
+        we_ports.workspace_id = None;
+        we_ports.workenv_id = Some("env-42".into());
+        we_ports.workspace_root = we_root;
+        let msgs_we = we_ports.assemble(0).await.unwrap();
+        let text_we: String = msgs_we
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            text_we.contains("WORKENV_TRUSTED_DESC"),
+            "must resolve ws_key via workenv_id when workspace_id is None: {text_we}"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn registered_workspace_path_without_workspace_id_resolves_same_ws_id_across_ports_skills_and_hooks() {
+        use super::DbChatPorts;
+        use mio_agent::{AgentPorts, RoundStreamApplier};
+        use mio_model::{ChatMessagePart, NewChatDto};
+        use serde_json::json;
+        use std::sync::{Arc, Mutex};
+        use tokio_util::sync::CancellationToken;
+
+        let dir = std::env::temp_dir().join(format!("mio-wskey-parity-{}", uuid::Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let reg_ws_dir = dir.join("registered_ws");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::create_dir_all(reg_ws_dir.join(".agents").join("skills").join("shared-ws")).unwrap();
+        std::fs::write(
+            reg_ws_dir.join(".agents/skills/shared-ws/SKILL.md"),
+            "---\nname: shared-ws\ndescription: SHARED_WS_TRUSTED_DESC\n---\nSHARED_WS_BODY\n",
+        )
+        .unwrap();
+
+        let db = mio_db::MioDb::open_with_paths(data_dir.join("mio.db"), &data_dir, &data_dir, None).unwrap();
+        let kernel = crate::AgentKernel::with_data_dir(db.clone(), data_dir.clone());
+        let ws = kernel
+            .workspaces()
+            .create("RegWs", &reg_ws_dir.to_string_lossy())
+            .unwrap();
+        kernel
+            .workspace_hooks()
+            .trust_project_skill_bundle(&ws.id, &reg_ws_dir, ".agents/skills/shared-ws")
+            .unwrap();
+
+        let preset: mio_model::TavernPreset = serde_json::from_value(json!({
+            "id": "p-ws-parity",
+            "name": "WS Parity",
+            "entries": [{
+                "entryIndex": 0,
+                "identifier": "e1",
+                "name": "main",
+                "role": "system",
+                "content": "SKILLS={{skills}}",
+                "enabled": true,
+                "mounted": true,
+                "marker": false
+            }]
+        }))
+        .unwrap();
+        db.upsert_preset(&preset).unwrap();
+
+        let s1 = kernel.create_session(&NewChatDto::default()).await.unwrap();
+        db.put_session_config(
+            &s1.id,
+            &json!({ "workspaceCwd": reg_ws_dir.to_string_lossy() }),
+        )
+        .unwrap();
+
+        // 1. runner/ports.rs (DbChatPorts::assemble)
+        let ports = DbChatPorts {
+            db: db.clone(),
+            llm: kernel.llm().clone(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(Mutex::new(crate::ActiveReplyState::default())),
+            spec: crate::TurnSpec {
+                session_id: s1.id.clone(),
+                run_id: "r1".into(),
+                reply_id: "rep1".into(),
+                user_message_id: None,
+                user_parts: Some(vec![ChatMessagePart::Text { content: "hi".into() }]),
+                user_source: "user".into(),
+                target_slot_id: None,
+                truncate_after_message_id: None,
+                max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
+            },
+            parent_session_id: None,
+            model: serde_json::from_value(json!({
+                "id": "m1", "wireId": "m1", "name": "m1", "providerId": "p1", "type": "CHAT"
+            }))
+            .unwrap(),
+            provider: mio_model::Provider {
+                id: "p1".into(),
+                name: "p1".into(),
+                provider_type: mio_model::ProviderType::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                path: String::new(),
+                enabled: true,
+                kind: mio_model::ProviderKind::Model,
+                thinking_passback: false,
+                protocol_config: String::new(),
+            },
+            card: mio_prompt::PipelineCard::default(),
+            preset: Some(preset),
+            processes: kernel.processes.clone(),
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal().clone(),
+            context_views: kernel.context_views().clone(),
+            tool_spills: kernel.tool_spills().clone(),
+            goals: kernel.goals().clone(),
+            tool_descriptions: kernel.tool_descriptions().clone(),
+            interactions: kernel.interactions().clone(),
+            skills: kernel.skills().clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline().clone(),
+            memory: kernel.memory().clone(),
+            trace: kernel.trace().clone(),
+            hooks: kernel.hooks().clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            plugins: kernel.plugins().clone(),
+            plugin_runtime: kernel.plugin_runtime().clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            user_profile: kernel.user_profile().clone(),
+            media_resolver: kernel.media_resolver(),
+            local_tools: vec!["skill".into()],
+            knowledge_base_id: None,
+            effective_config: json!({}),
+            workspace_id: None,
+            workenv_id: None,
+            workspaces: kernel.workspaces().clone(),
+            workspace_root: reg_ws_dir.clone(),
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
+            committed_message_id: Arc::new(Mutex::new(None)),
+            turn_cancel: CancellationToken::new(),
+            hook_prompt_additions: Vec::new(),
+            current_reply_id: Arc::new(Mutex::new("rep1".into())),
+            assembled_chain: Arc::new(Mutex::new(Vec::new())),
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+        let msgs = ports.assemble(0).await.unwrap();
+        let prompt_text = msgs
+            .iter()
+            .map(|m| m.texts.join("\n"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(
+            prompt_text.contains("SHARED_WS_TRUSTED_DESC"),
+            "runner/ports.rs must resolve ws.id via WorkspaceStore: {prompt_text}"
+        );
+
+        // 2. unified_skills.rs (skill_list & skill)
+        let ctx = mio_tools::ToolCallContext {
+            session_id: s1.id.clone(),
+            workspace_id: None,
+            workenv_id: None,
+            workspace_root: reg_ws_dir.clone(),
+            ..mio_tools::ToolCallContext::default()
+        };
+        let list_out = kernel
+            .tools()
+            .get("skill_list")
+            .unwrap()
+            .invoke(json!({ "source": "project" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(list_out.text.contains("SHARED_WS_TRUSTED_DESC"), "{}", list_out.text);
+        let load_out = kernel
+            .tools()
+            .get("skill")
+            .unwrap()
+            .invoke(json!({ "name": "skill://project/shared-ws" }).as_object().unwrap(), &ctx)
+            .await;
+        assert!(!load_out.is_error, "{}", load_out.text);
+        assert!(load_out.text.contains("SHARED_WS_BODY"), "{}", load_out.text);
+
+        // 3. workspace_hooks.rs (WorkspaceHookRunner::resolve_session_workspace)
+        let hook_runner = crate::workspace_hooks::WorkspaceHookRunner::new(
+            db.clone(),
+            kernel.workspaces().clone(),
+            kernel.workenvs().clone(),
+            kernel.processes.clone(),
+            kernel.workspace_hooks().clone(),
+        );
+        let (hook_ws_id, _, hook_root, _, _) =
+            hook_runner.resolve_session_workspace(&s1.id).await;
+        assert_eq!(hook_ws_id, ws.id, "WorkspaceHookRunner must resolve same ws.id");
+        assert_eq!(hook_root, reg_ws_dir);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -199,9 +199,13 @@ pub(crate) const REGEX_PATCH_FIELDS: &[&str] = &[
 
 pub(crate) const REGEX_GROUP_CREATE_FIELDS: &[&str] = &["name", "ownerAssistantId"];
 
+pub(crate) const REGEX_GROUP_PATCH_FIELDS: &[&str] = &["name"];
+
 pub(crate) fn allowed_fields_for(domain: &str, op: ConfigWriteOp) -> Option<&'static [&'static str]> {
     match (domain, op) {
-        ("global_config" | "session_config", ConfigWriteOp::Patch) => Some(GLOBAL_SESSION_CONFIG_FIELDS),
+        ("global_config" | "workspace_config" | "session_config", ConfigWriteOp::Patch) => {
+            Some(GLOBAL_SESSION_CONFIG_FIELDS)
+        }
         ("provider", ConfigWriteOp::Create) => Some(PROVIDER_CREATE_FIELDS),
         ("provider", ConfigWriteOp::Patch) => Some(PROVIDER_PATCH_FIELDS),
         ("model", ConfigWriteOp::Create) => Some(MODEL_CREATE_FIELDS),
@@ -213,6 +217,7 @@ pub(crate) fn allowed_fields_for(domain: &str, op: ConfigWriteOp) -> Option<&'st
         ("regex", ConfigWriteOp::Create) => Some(REGEX_CREATE_FIELDS),
         ("regex", ConfigWriteOp::Patch) => Some(REGEX_PATCH_FIELDS),
         ("regex_group", ConfigWriteOp::Create) => Some(REGEX_GROUP_CREATE_FIELDS),
+        ("regex_group", ConfigWriteOp::Patch) => Some(REGEX_GROUP_PATCH_FIELDS),
         _ => None,
     }
 }
@@ -238,7 +243,7 @@ pub(crate) fn validate_domain_fields(
     op: ConfigWriteOp,
     fields: &Map<String, Value>,
 ) -> Result<(), String> {
-    if matches!(domain, "global_config" | "session_config") {
+    if matches!(domain, "global_config" | "workspace_config" | "session_config") {
         validate_config_security_keys(fields)?;
     }
     let Some(allowed) = allowed_fields_for(domain, op) else {
@@ -268,7 +273,7 @@ pub(crate) fn validate_domain_fields(
             validate_preset_entries_keys(entries_val)?;
         }
     }
-    if matches!(domain, "global_config" | "session_config") {
+    if matches!(domain, "global_config" | "workspace_config" | "session_config") {
         validate_global_or_session_field_types(fields)?;
     }
 
@@ -343,10 +348,10 @@ fn validate_global_or_session_field_types(fields: &Map<String, Value>) -> Result
                     return Err(format!("字段 '{k}' 必须是整数或 null。"));
                 };
                 let (min, max) = match k.as_str() {
-                    "compressPrecompactPercent" => (0, 90),
-                    "compressTriggerPercent" => (0, 95),
-                    "compressKeepPercent" => (5, 90),
-                    "compressRatio" => (2, 100),
+                    "compressPrecompactPercent" => (0, 100),
+                    "compressTriggerPercent" => (0, 100),
+                    "compressKeepPercent" => (0, 100),
+                    "compressRatio" => (1, 100),
                     _ => unreachable!(),
                 };
                 if !(min..=max).contains(&n) {
@@ -524,8 +529,13 @@ pub(crate) fn domain_schema_doc(domain: &str) -> Option<&'static str> {
             - memoryExtractModelId / memoryExtractPresetId: string\n\
             - 安全字段（localTools / workenvId / workspaceId / workspaceCwd / workspaceBindingId / sandboxMode / sandboxNetwork / enabledHooks / enabledMcpServers / enabledPlugins）禁止经 config_patch 修改，请在设置界面调整。",
         ),
+        "workspace_config" => Some(
+            "workspace_config（单态，get/patch）：工作区默认配置（与 global_config 相同 19 个非安全字段与安全字段禁区；id 省略取当前会话绑定工作区）。\n\
+            - patch 仅允许修改当前会话绑定的工作区，禁止跨工作区篡改；传 null 清除本工作区覆写回归继承全局，传 reset=true 重置工作区默认配置。\n\
+            - 返回 { effective, overrides }（与 HTTP GET /workspaces/{id}/config 一致）。",
+        ),
         "session_config" => Some(
-            "session_config（单态，get/patch）：仅限修改当前会话的非安全覆盖字段（与 global_config 同口径）；禁止跨会话篡改与修改安全字段。传 null 可清除单项覆盖恢复跟随全局，传 reset=true 一键重置。",
+            "session_config（单态，get/patch）：仅限修改当前会话的非安全覆盖字段（与 global_config 同口径）；禁止跨会话篡改与修改安全字段。传 null 可将单项重置为所属工作区默认，传 reset=true 重新物化拷贝所属工作区默认（保留 workspaceId/workspaceCwd/workspaceBindingId）。",
         ),
         "selection" => Some(
             "selection（单态，只读 get）：返回 { modelId: string, assistantId: string, sessionId: string }。",
@@ -555,12 +565,13 @@ pub(crate) fn domain_schema_doc(domain: &str) -> Option<&'static str> {
             "regex（集合，get/create/patch/delete；create 时 id 可省略自动生成 UUID）：\n\
             - 必填：name(string), findRegex(string, 合法裸正则或 /pattern/flags)\n\
             - 可选：id(string, 仅 create 可省略自动生成), replaceString(string, 默认 \"\"), placement((\"USER_INPUT\"|\"AI_OUTPUT\"|\"REASONING\")[], 默认 []), scope(\"GLOBAL\"|\"SCOPED\", 默认 \"GLOBAL\"), disabled(boolean, 默认 false), trimStrings(string[]), ownerAssistantId(string|null), groupId(string|null), minDepth(int|null), maxDepth(int|null), sortOrder(int)\n\
+            - get 不传 id 返回 { groups, globalScripts, scopedScripts }（包含角色私有分组与脚本）\n\
             - create 示例：{\"name\":\"脱敏\",\"findRegex\":\"foo\",\"replaceString\":\"bar\",\"placement\":[\"AI_OUTPUT\"]}",
         ),
         "regex_group" => Some(
-            "regex_group（集合，get/create/delete；create 时 id 自动生成）：\n\
-            - 必填：name(string)\n\
-            - 可选：ownerAssistantId(string|null)",
+            "regex_group（集合，get/create/patch/delete；create 时 id 自动生成）：\n\
+            - create 必填：name(string)，可选：ownerAssistantId(string|null)\n\
+            - patch 必填：id + name(string)，用于重命名分组（含角色私有分组）",
         ),
         _ => None,
     }

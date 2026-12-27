@@ -1,26 +1,34 @@
 import { useEffect, useRef, useState } from "react";
 import type { BundledSkill, SkillSummary } from "@/api/configTypes";
-import type { UnifiedSkillItem } from "@/api/runtimeTypes";
+import type { ProjectSkillStatus, UnifiedSkillItem } from "@/api/runtimeTypes";
+import type { Workspace } from "@/api/types";
 import {
   AppIcons,
-  Badge,
   Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
   FieldLabel,
-  ListRow,
   MasterDetailLayout,
   StatusBanner,
   TextInput,
 } from "@/designsystem";
 import { DisconnectedCard, useClientScope, validateSkillName } from "@/shared";
+import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { useScopeRevision } from "@/store/pageCacheStore";
+import {
+  ProjectSkillDetailPanel,
+  ProjectSkillsListGroup,
+  resolveProjectWorkspaceId,
+} from "./ProjectSkillDetailPanel";
+import { BundledSkillDetailCard, CatalogSkillDetailCard } from "./ReadonlySkillDetailCard";
+import { SkillCatalogGroups } from "./SkillCatalogGroups";
 import { SkillFilesPanel } from "./SkillFilesPanel";
 
 type ActiveSkillSelection =
   | { kind: "custom"; skill: SkillSummary }
+  | { kind: "project"; skill: ProjectSkillStatus; workspaceId: string }
   | {
       kind: "bundled";
       skill: BundledSkill;
@@ -32,24 +40,26 @@ type ActiveSkillSelection =
   | { kind: "create" }
   | null;
 
-const SOURCE_LABELS: Record<string, { label: string; tone: "accent" | "success" | "neutral" }> = {
-  plugin: { label: "插件附带技能", tone: "accent" },
-  mcp: { label: "MCP 远端技能", tone: "success" },
-};
-
 interface SkillsSectionProps {
   createSignal: number;
 }
 
 /**
- * 功能配置 · 技能（独立模块 `features/skill`，主从双栏原位新建/查看内置/多文件编辑，零弹窗）。
+ * 功能配置 · 技能（独立模块 `features/skill`，主从双栏原位新建/查看内置/项目技能零信任审核/多文件编辑，零弹窗）。
  */
 export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const client = useNodeStore((s) => s.client);
-  const scopeRev = useScopeRevision("skills", "plugins", "mcp_runtime");
+  const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const activeWorkspaceId = useChatStore((s) => s.activeWorkspaceId);
+  const scopeRev = useScopeRevision("skills", "plugins", "mcp_runtime", "workspace");
   const [skills, setSkills] = useState<SkillSummary[]>([]);
   const [bundled, setBundled] = useState<BundledSkill[]>([]);
   const [unifiedCatalog, setUnifiedCatalog] = useState<UnifiedSkillItem[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [selectedWorkspaceId, setSelectedWorkspaceId] = useState("");
+  const selectedWorkspaceIdRef = useRef("");
+  selectedWorkspaceIdRef.current = selectedWorkspaceId;
+  const [projectSkills, setProjectSkills] = useState<ProjectSkillStatus[]>([]);
   const [selection, setSelection] = useState<ActiveSkillSelection>(null);
   const selectionRef = useRef<ActiveSkillSelection>(null);
   selectionRef.current = selection;
@@ -91,20 +101,22 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     }
   }
 
-  async function reload() {
+  async function reload(overrideWorkspaceId?: string) {
     const run = scope.beginChannel("load");
     if (!run) return;
     let catalogError: string | null = null;
+    let workspacesError: string | null = null;
+    let projectSkillsError: string | null = null;
     let res: Awaited<ReturnType<typeof run.client.listSkills>>;
     let bList: BundledSkill[];
-    let catalog: UnifiedSkillItem[];
+    let wsList: Workspace[];
     try {
-      [res, bList, catalog] = await Promise.all([
+      [res, bList, wsList] = await Promise.all([
         run.client.listSkills(),
         run.client.listBundledSkills(),
-        run.client.listUnifiedSkillsCatalog().catch((e) => {
-          catalogError = `统一技能目录加载失败：${e instanceof Error ? e.message : String(e)}`;
-          return [] as UnifiedSkillItem[];
+        run.client.listWorkspaces().catch((e) => {
+          workspacesError = `工作区列表加载失败：${e instanceof Error ? e.message : String(e)}`;
+          return [] as Workspace[];
         }),
       ]);
     } catch (e) {
@@ -113,16 +125,40 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       throw e;
     }
     if (!run.isCurrent()) return;
+    const preferredWs = overrideWorkspaceId ?? selectedWorkspaceIdRef.current;
+    const targetWsId = resolveProjectWorkspaceId(wsList, preferredWs, activeWorkspaceId);
+    const [catalog, pSkills] = await Promise.all([
+      (targetWsId
+        ? run.client.listUnifiedSkillsCatalog(targetWsId)
+        : run.client.listUnifiedSkillsCatalog()
+      ).catch((e) => {
+        catalogError = `统一技能目录加载失败：${e instanceof Error ? e.message : String(e)}`;
+        return [] as UnifiedSkillItem[];
+      }),
+      targetWsId
+        ? run.client.getWorkspaceProjectSkills(targetWsId).catch((e) => {
+            projectSkillsError = `项目技能加载失败：${e instanceof Error ? e.message : String(e)}`;
+            return [] as ProjectSkillStatus[];
+          })
+        : Promise.resolve([] as ProjectSkillStatus[]),
+    ]);
+    if (!run.isCurrent()) return;
     setSkills(res.summaries);
     setBundled(bList);
+    setWorkspaces(wsList);
+    selectedWorkspaceIdRef.current = targetWsId;
+    setSelectedWorkspaceId(targetWsId);
+    setProjectSkills(Array.isArray(pSkills) ? pSkills : []);
     setUnifiedCatalog(catalog);
-    if (res.errorMessage) {
-      setError(res.errorMessage);
-    } else if (catalogError) {
-      setError(catalogError);
-    } else {
-      setError(null);
-    }
+    const combinedError = [
+      res.errorMessage,
+      catalogError,
+      workspacesError,
+      projectSkillsError,
+    ]
+      .filter((msg): msg is string => Boolean(msg))
+      .join("；");
+    setError(combinedError || null);
     const extraCatalog = catalog.filter(
       (item) => item.source === "plugin" || item.source === "mcp",
     );
@@ -145,6 +181,15 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
           updateSelection({ kind: "custom", skill: hit });
           return;
         }
+      } else if (cur?.kind === "project") {
+        const hit =
+          cur.workspaceId === targetWsId
+            ? pSkills.find((p) => p.relPath === cur.skill.relPath)
+            : undefined;
+        if (hit) {
+          updateSelection({ kind: "project", skill: hit, workspaceId: targetWsId });
+          return;
+        }
       } else if (cur?.kind === "bundled") {
         if (bList.some((b) => b.id === cur.skill.id)) return;
       } else if (cur?.kind === "catalog") {
@@ -159,8 +204,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setLoadingBundled(false);
     if (res.summaries.length > 0) {
       updateSelection({ kind: "custom", skill: res.summaries[0] });
+    } else if (pSkills.length > 0) {
+      updateSelection({ kind: "project", skill: pSkills[0], workspaceId: targetWsId });
     } else if (bList.length > 0) {
-      await selectBundled(bList[0], Boolean(res.errorMessage || catalogError));
+      await selectBundled(bList[0], Boolean(combinedError));
     } else if (extraCatalog.length > 0) {
       updateSelection({ kind: "catalog", item: extraCatalog[0] });
     } else {
@@ -176,6 +223,10 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
     setSkills([]);
     setBundled([]);
     setUnifiedCatalog([]);
+    setWorkspaces([]);
+    selectedWorkspaceIdRef.current = "";
+    setSelectedWorkspaceId("");
+    setProjectSkills([]);
     updateSelection(null);
     setNewName("");
     setNameError(null);
@@ -200,6 +251,27 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   }, [scopeRev]);
 
   useEffect(() => {
+    const onChanged = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ nodeId?: string; workspaceId?: string }>).detail;
+      if (detail?.nodeId && detail.nodeId !== activeNodeId) return;
+      if (
+        detail?.workspaceId &&
+        selectedWorkspaceIdRef.current &&
+        detail.workspaceId !== selectedWorkspaceIdRef.current
+      ) {
+        return;
+      }
+      const run = scope.begin();
+      if (!run) return;
+      void reload().catch((e) => {
+        run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+      });
+    };
+    window.addEventListener("mio:workspace-project-skills-changed", onChanged);
+    return () => window.removeEventListener("mio:workspace-project-skills-changed", onChanged);
+  }, [activeNodeId, scope]);
+
+  useEffect(() => {
     if (createSignal > lastSignalRef.current) {
       scope.invalidateChannel("select");
       pendingPreferCustomRef.current = null;
@@ -219,6 +291,7 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
   const mcpSkills = unifiedCatalog.filter((x) => x.source === "mcp");
   const totalSkillCount =
     skills.length +
+    projectSkills.length +
     bundled.length +
     pluginSkills.length +
     mcpSkills.length;
@@ -278,106 +351,67 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
       <MasterDetailLayout
         listTitle={`统一技能目录（${totalSkillCount}）`}
         emptyIcon="Skill"
-        listEmpty={totalSkillCount === 0}
+        listEmpty={totalSkillCount === 0 && workspaces.length <= 1}
         detailPending={loadingBundled}
         listContent={
-          <div className="flex flex-col gap-2">
-            {skills.length > 0 && (
-              <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
-                  自定义技能（{skills.length}）
-                </div>
-                {skills.map((s) => (
-                  <ListRow
-                    key={s.name}
-                    appearance="grouped"
-                    active={selection?.kind === "custom" && selection.skill.name === s.name}
-                    onClick={() => {
-                      scope.invalidateChannel("select");
-                      pendingPreferCustomRef.current = null;
-                      setLoadingBundled(false);
-                      setError(null);
-                      setNotice(null);
-                      updateSelection({ kind: "custom", skill: s });
-                    }}
-                    leading={<AppIcons.Skill className="h-4 w-4 text-[var(--mio-accent)]" />}
-                    title={<span className="font-mono">{s.name}</span>}
-                    subtitle={s.description || undefined}
-                  />
-                ))}
-              </div>
-            )}
-            {pluginSkills.length > 0 && (
-              <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
-                  插件附带技能（{pluginSkills.length}）
-                </div>
-                {pluginSkills.map((item) => (
-                  <ListRow
-                    key={item.uri}
-                    appearance="grouped"
-                    active={selection?.kind === "catalog" && selection.item.uri === item.uri}
-                    onClick={() => {
-                      scope.invalidateChannel("select");
-                      pendingPreferCustomRef.current = null;
-                      setLoadingBundled(false);
-                      setError(null);
-                      setNotice(null);
-                      updateSelection({ kind: "catalog", item });
-                    }}
-                    leading={<AppIcons.Layers className="h-4 w-4 text-[var(--mio-accent)]" />}
-                    title={<span className="font-mono">{item.name}</span>}
-                    badge={item.groupOrServer ? <Badge tone="accent">{item.groupOrServer}</Badge> : undefined}
-                    subtitle={item.description || undefined}
-                  />
-                ))}
-              </div>
-            )}
-            {mcpSkills.length > 0 && (
-              <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
-                  MCP 远端技能（{mcpSkills.length}）
-                </div>
-                {mcpSkills.map((item) => (
-                  <ListRow
-                    key={item.uri}
-                    appearance="grouped"
-                    active={selection?.kind === "catalog" && selection.item.uri === item.uri}
-                    onClick={() => {
-                      scope.invalidateChannel("select");
-                      pendingPreferCustomRef.current = null;
-                      setLoadingBundled(false);
-                      setError(null);
-                      setNotice(null);
-                      updateSelection({ kind: "catalog", item });
-                    }}
-                    leading={<AppIcons.Plugin className="h-4 w-4 text-[var(--mio-success)]" />}
-                    title={<span className="font-mono">{item.name}</span>}
-                    badge={item.groupOrServer ? <Badge tone="success">{item.groupOrServer}</Badge> : undefined}
-                    subtitle={item.description || undefined}
-                  />
-                ))}
-              </div>
-            )}
-            {bundled.length > 0 && (
-              <div className="flex flex-col gap-0.5">
-                <div className="px-2.5 pb-0.5 pt-1 text-mio-xs font-medium text-[var(--mio-text-muted)]">
-                  内置技能（{bundled.length}）
-                </div>
-                {bundled.map((b) => (
-                  <ListRow
-                    key={b.id}
-                    appearance="grouped"
-                    active={selection?.kind === "bundled" && selection.skill.id === b.id}
-                    onClick={() => void selectBundled(b)}
-                    leading={<AppIcons.Skill className="h-4 w-4 text-[var(--mio-text-muted)]" />}
-                    title={b.name}
-                    subtitle={b.description || undefined}
-                  />
-                ))}
-              </div>
-            )}
-          </div>
+          <SkillCatalogGroups
+            customSkills={skills}
+            pluginSkills={pluginSkills}
+            mcpSkills={mcpSkills}
+            bundledSkills={bundled}
+            activeCustomName={selection?.kind === "custom" ? selection.skill.name : null}
+            activeCatalogUri={selection?.kind === "catalog" ? selection.item.uri : null}
+            activeBundledId={selection?.kind === "bundled" ? selection.skill.id : null}
+            onSelectCustom={(skill) => {
+              scope.invalidateChannel("select");
+              pendingPreferCustomRef.current = null;
+              setLoadingBundled(false);
+              setError(null);
+              setNotice(null);
+              updateSelection({ kind: "custom", skill });
+            }}
+            onSelectCatalog={(item) => {
+              scope.invalidateChannel("select");
+              pendingPreferCustomRef.current = null;
+              setLoadingBundled(false);
+              setError(null);
+              setNotice(null);
+              updateSelection({ kind: "catalog", item });
+            }}
+            onSelectBundled={(skill) => void selectBundled(skill)}
+            projectGroupSlot={
+              <ProjectSkillsListGroup
+                workspaces={workspaces}
+                selectedWorkspaceId={selectedWorkspaceId}
+                projectSkills={projectSkills}
+                activeRelPath={selection?.kind === "project" ? selection.skill.relPath : null}
+                activeWorkspaceId={selection?.kind === "project" ? selection.workspaceId : null}
+                onChangeWorkspace={(nextWsId) => {
+                  selectedWorkspaceIdRef.current = nextWsId;
+                  setSelectedWorkspaceId(nextWsId);
+                  setProjectSkills([]);
+                  setNotice(null);
+                  setError(null);
+                  if (selectionRef.current?.kind === "project") {
+                    updateSelection(null);
+                  }
+                  const run = scope.begin();
+                  if (!run) return;
+                  void reload(nextWsId).catch((e) => {
+                    run.apply(() => setError(e instanceof Error ? e.message : String(e)));
+                  });
+                }}
+                onSelect={(skill, wsId) => {
+                  scope.invalidateChannel("select");
+                  pendingPreferCustomRef.current = null;
+                  setLoadingBundled(false);
+                  setError(null);
+                  setNotice(null);
+                  updateSelection({ kind: "project", skill, workspaceId: wsId });
+                }}
+              />
+            }
+          />
         }
         detailContent={
           selection?.kind === "create" ? (
@@ -451,85 +485,40 @@ export function SkillsSection({ createSignal }: SkillsSectionProps) {
                 }}
               />
             </CardGroup>
-          ) : selection?.kind === "bundled" ? (
-            <CardGroup bodyClassName="flex flex-col gap-3.5">
-              <DetailPanelHeader
-                leading={<AppIcons.Skill className="h-5 w-5 text-[var(--mio-text-muted)]" />}
-                title={`内置技能 · ${selection.skill.name}`}
-                subtitle={selection.skill.description || "系统只读内置技能"}
-              />
-              {selection.status === "loading" ? (
-                <div className="flex min-h-[160px] items-center justify-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
-                  <AppIcons.Loading className="h-4 w-4 animate-spin text-[var(--mio-accent)]" />
-                  <span>加载内置技能内容中…</span>
-                </div>
-              ) : selection.status === "error" ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-danger)]/30 bg-[var(--mio-danger-soft)]/70 px-3.5 py-3 text-mio-sm text-[var(--mio-danger)]">
-                  <span className="min-w-0 flex-1 break-words">
-                    {selection.loadError || "加载内置技能失败"}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => void selectBundled(selection.skill)}
-                  >
-                    重试
-                  </Button>
-                </div>
-              ) : (
-                <pre className="mio-scroll-reserved max-h-[56dvh] select-text whitespace-pre-wrap rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
-                  {selection.content || "暂无"}
-                </pre>
-              )}
-            </CardGroup>
-          ) : selection?.kind === "catalog" ? (
-            <CardGroup bodyClassName="flex flex-col gap-3.5">
-              <DetailPanelHeader
-                leading={<AppIcons.Skill className="h-5 w-5 text-[var(--mio-accent)]" />}
-                title={<span className="font-mono">{selection.item.name}</span>}
-                subtitle={<span className="font-mono">{selection.item.uri}</span>}
-                actions={
-                  <Badge
-                    tone={SOURCE_LABELS[selection.item.source]?.tone ?? "neutral"}
-                    size="sm"
-                  >
-                    {SOURCE_LABELS[selection.item.source]?.label ?? selection.item.source}
-                  </Badge>
+          ) : selection?.kind === "project" ? (
+            <ProjectSkillDetailPanel
+              skill={selection.skill}
+              workspaceId={selection.workspaceId}
+              workspaceName={workspaces.find((w) => w.id === selection.workspaceId)?.name}
+              onChanged={(msg, updated) => {
+                setError(null);
+                setNotice(msg);
+                if (updated) {
+                  setProjectSkills((prev) =>
+                    prev.map((item) => (item.relPath === updated.relPath ? updated : item)),
+                  );
+                  updateSelection({
+                    kind: "project",
+                    skill: updated,
+                    workspaceId: selection.workspaceId,
+                  });
                 }
-              />
-              {selection.item.description && (
-                <div className="text-mio-base leading-relaxed text-[var(--mio-text)]">
-                  {selection.item.description}
-                </div>
-              )}
-              {selection.item.groupOrServer && (
-                <div className="flex items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
-                  <span>归属来源：</span>
-                  <Badge tone="neutral" mono>
-                    {selection.item.groupOrServer}
-                  </Badge>
-                </div>
-              )}
-              {(selection.item.toolNames?.length ?? 0) > 0 && (
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
-                    按需揭示工具清单（{selection.item.toolNames!.length}）
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {selection.item.toolNames!.map((tool) => (
-                      <Badge key={tool} tone="outline" mono>
-                        {tool}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]">
-                模型在对话中可通过 <span className="font-mono text-[var(--mio-text)]">skill</span>{" "}
-                工具按 URI <span className="font-mono text-[var(--mio-text)]">{selection.item.uri}</span>{" "}
-                渐进式加载完整正文并自动揭示关联工具，避免平时占用上下文 Token。
-              </div>
-            </CardGroup>
+              }}
+              onError={(msg) => {
+                setNotice(null);
+                setError(msg);
+              }}
+            />
+          ) : selection?.kind === "bundled" ? (
+            <BundledSkillDetailCard
+              skill={selection.skill}
+              content={selection.content}
+              status={selection.status}
+              loadError={selection.loadError}
+              onRetry={() => void selectBundled(selection.skill)}
+            />
+          ) : selection?.kind === "catalog" ? (
+            <CatalogSkillDetailCard item={selection.item} />
           ) : null
         }
       />

@@ -12,6 +12,7 @@ import com.mine.mio.core.domain.repository.WorkspaceRepository
 import com.mine.mio.core.domain.session.SessionConfigAccess
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.Assistant
+import com.mine.mio.core.model.ProjectSkillStatus
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.WorkspaceHooksStatus
@@ -158,6 +159,65 @@ internal class SessionConfigViewModel(
         } catch (e: Exception) {
             MineLog.w("SessionConfigViewModel", "撤销工作区钩子失败: $workspaceId", e)
             _errors.tryEmit(e.message?.takeIf { it.isNotBlank() } ?: "撤销钩子信任失败")
+            null
+        }
+    }
+
+    suspend fun inspectProjectSkills(workspaceId: String): List<ProjectSkillStatus> {
+        val repo = workspaceRepo ?: return emptyList()
+        if (workspaceId.isBlank()) return emptyList()
+        return try {
+            repo.inspectProjectSkills(workspaceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("SessionConfigViewModel", "检查工作区项目技能失败: $workspaceId", e)
+            emptyList()
+        }
+    }
+
+    suspend fun trustProjectSkill(
+        workspaceId: String,
+        path: String,
+        sha256: String?,
+    ): List<ProjectSkillStatus>? {
+        val repo = workspaceRepo ?: return null
+        if (workspaceId.isBlank() || path.isBlank()) return null
+        return try {
+            val updated = repo.trustProjectSkill(workspaceId, path, sha256)
+            val refreshed = repo.inspectProjectSkills(workspaceId)
+            if (updated == null || !updated.trusted || refreshed.none { it.relPath == path && it.trusted }) {
+                _errors.tryEmit("信任项目技能失败")
+                return null
+            }
+            refreshed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("SessionConfigViewModel", "信任工作区项目技能失败: $workspaceId $path", e)
+            _errors.tryEmit(e.message?.takeIf { it.isNotBlank() } ?: "信任项目技能失败")
+            null
+        }
+    }
+
+    suspend fun revokeProjectSkill(
+        workspaceId: String,
+        path: String,
+    ): List<ProjectSkillStatus>? {
+        val repo = workspaceRepo ?: return null
+        if (workspaceId.isBlank() || path.isBlank()) return null
+        return try {
+            val ok = repo.revokeProjectSkill(workspaceId, path)
+            if (!ok) {
+                _errors.tryEmit("撤销项目技能信任失败")
+                return null
+            }
+            repo.inspectProjectSkills(workspaceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            MineLog.w("SessionConfigViewModel", "撤销工作区项目技能失败: $workspaceId $path", e)
+            _errors.tryEmit(e.message?.takeIf { it.isNotBlank() } ?: "撤销项目技能信任失败")
             null
         }
     }

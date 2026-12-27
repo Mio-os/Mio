@@ -496,6 +496,92 @@ pub(crate) async fn handle_media_voice_tools_data(
                 .ok_or_else(|| format!("技能 '{}' 不存在", name))?;
             Ok(Some(json!({ "name": name, "content": body }).to_string()))
         }
+        "__mio_skills_create" => {
+            let name = req_arg(args, 0, "name")?;
+            let skills = kernel.skills().clone();
+            let name_bg = name.clone();
+            let created = tokio::task::spawn_blocking(move || skills.create(&name_bg))
+                .await
+                .map_err(|e| format!("创建技能线程异常：{e}"))??;
+            if !created {
+                return Err(format!("技能 '{name}' 已存在"));
+            }
+            Ok(Some(json!({ "ok": true, "name": name }).to_string()))
+        }
+        "__mio_skills_write" => {
+            const MAX_PLUGIN_SKILL_BYTES: usize = 2 * 1024 * 1024;
+            let q: Value = args
+                .first()
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or_else(|| json!({}));
+            let name = q
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| "mio.skills.write 缺少必填参数 name".to_string())?
+                .to_string();
+            let rel = q
+                .get("file")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("SKILL.md")
+                .to_string();
+            let content = q
+                .get("content")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "mio.skills.write 缺少必填字符串参数 content".to_string())?
+                .to_string();
+            if content.len() > MAX_PLUGIN_SKILL_BYTES {
+                return Err(format!(
+                    "技能文件内容超过插件单次安全上限（{} > {MAX_PLUGIN_SKILL_BYTES} 字节，最大 2 MiB）",
+                    content.len()
+                ));
+            }
+            let skills = kernel.skills().clone();
+            let name_bg = name.clone();
+            let outcome = tokio::task::spawn_blocking(move || {
+                mio_tools::write_skill_file_in_base(skills.root(), &name_bg, &rel, &content, None, true)
+            })
+            .await
+            .map_err(|e| format!("写入技能线程异常：{e}"))??;
+            Ok(Some(
+                json!({
+                    "ok": true,
+                    "name": name,
+                    "file": outcome.rel_path,
+                    "created": outcome.created,
+                    "bytes": outcome.bytes,
+                    "sha256": outcome.sha256,
+                })
+                .to_string(),
+            ))
+        }
+        "__mio_skills_delete" => {
+            let name = req_arg(args, 0, "name")?;
+            let opt_rel = args
+                .get(1)
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(ToOwned::to_owned);
+            let skills = kernel.skills().clone();
+            let name_bg = name.clone();
+            let outcome = tokio::task::spawn_blocking(move || {
+                mio_tools::delete_skill_in_base(skills.root(), &name_bg, opt_rel.as_deref())
+            })
+            .await
+            .map_err(|e| format!("删除技能线程异常：{e}"))??;
+            Ok(Some(
+                json!({
+                    "ok": true,
+                    "name": name,
+                    "deletedWholeSkill": outcome.deleted_whole_skill,
+                    "file": outcome.rel_path,
+                })
+                .to_string(),
+            ))
+        }
         "__mio_automation_list" => {
             let list = kernel.automations().list();
             Ok(Some(serde_json::to_string(&list).map_err(|e| e.to_string())?))
@@ -621,6 +707,16 @@ pub(crate) fn emit_plugin_write_invalidate(
         "__mio_automation_upsert" | "__mio_automation_delete" => {
             send(invalidate_scopes::AUTOMATIONS, first_id);
         }
+        "__mio_skills_create" | "__mio_skills_write" | "__mio_skills_delete" => {
+            let id = first_id.or_else(|| {
+                args.first()
+                    .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                    .and_then(|v| v.get("name").and_then(Value::as_str).map(ToOwned::to_owned))
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            });
+            send(invalidate_scopes::SKILLS, id);
+        }
         _ => {}
     }
 }
@@ -713,6 +809,75 @@ mod tests {
         for bad in ["../secret.png", "/etc/passwd", "media_../../evil.png", "mio-video://v1/../../evil"] {
             assert!(resolve_media_file(&kernel, bad).is_err(), "must reject unsafe ref: {bad}");
         }
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn plugin_skills_write_bridge_creates_writes_deletes_and_isolates_read_only_plugins() {
+        let dir = std::env::temp_dir().join(format!("mio-plg-skills-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = mio_db::MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let kernel = AgentKernel::with_data_dir(db, dir.clone());
+        let mut rx = kernel.events_sender().subscribe();
+
+        let script = r##"
+async function probe_read_only() {
+  return {
+    create: typeof (mio.skills && mio.skills.create),
+    write: typeof (mio.skills && mio.skills.write),
+    del: typeof (mio.skills && mio.skills.delete),
+    read: typeof (mio.skills && mio.skills.read),
+  };
+}
+async function run_lifecycle() {
+  const c = await mio.skills.create("plg-skill");
+  const w1 = await mio.skills.write("plg-skill", "---\nname: plg-skill\ndescription: From plugin\n---\nBody\n");
+  const w2 = await mio.skills.write("plg-skill", "references/guide.md", "# Guide");
+  const w3 = await mio.skills.write({ name: "plg-skill", file: "references/obj.md", content: "# Obj" });
+  const d1 = await mio.skills.delete("plg-skill", "references/guide.md");
+  const d2 = await mio.skills.delete("plg-skill");
+  return { c, w1, w2, w3, d1, d2 };
+}
+"##;
+        let read_opts = mio_plugin::PluginInvokeOptions::basic("plg-ro", vec!["skills.read".into()]);
+        let ro_raw = kernel
+            .plugin_runtime()
+            .quickjs
+            .invoke_script_handler(script, "probe_read_only", &Map::new(), &json!({}), &read_opts)
+            .await
+            .expect("read-only plugin script must run");
+        let ro: Value = serde_json::from_str(&ro_raw).unwrap();
+        assert_eq!(ro["read"], "function");
+        assert_eq!(ro["create"], "undefined");
+        assert_eq!(ro["write"], "undefined");
+        assert_eq!(ro["del"], "undefined");
+
+        let write_opts = mio_plugin::PluginInvokeOptions::basic("plg-rw", vec!["skills.write".into()]);
+        let rw_raw = kernel
+            .plugin_runtime()
+            .quickjs
+            .invoke_script_handler(script, "run_lifecycle", &Map::new(), &json!({}), &write_opts)
+            .await
+            .expect("skills.write plugin lifecycle must succeed");
+        let rw: Value = serde_json::from_str(&rw_raw).unwrap();
+        assert_eq!(rw["c"]["ok"], true);
+        assert_eq!(rw["w1"]["file"], "SKILL.md");
+        assert_eq!(rw["w2"]["file"], "references/guide.md");
+        assert_eq!(rw["w3"]["file"], "references/obj.md");
+        assert_eq!(rw["d1"]["deletedWholeSkill"], false);
+        assert_eq!(rw["d2"]["deletedWholeSkill"], true);
+        assert!(!kernel.skills().root().join("plg-skill").exists());
+
+        let mut skill_ev_count = 0usize;
+        while let Ok(ev) = rx.try_recv() {
+            if let ServerEvent::Invalidate { scope, .. } = ev {
+                if scope == invalidate_scopes::SKILLS {
+                    skill_ev_count += 1;
+                }
+            }
+        }
+        assert!(skill_ev_count >= 6, "expected >=6 SKILLS invalidations, got {skill_ev_count}");
 
         let _ = std::fs::remove_dir_all(&dir);
     }

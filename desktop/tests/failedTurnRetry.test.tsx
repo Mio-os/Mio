@@ -47,6 +47,7 @@ function makeFakeClient(overrides: Record<string, unknown> = {}): MioBackendClie
       avatarVersion: "",
     }),
     getWorkspaceHooks: vi.fn().mockResolvedValue({ exists: false, trusted: true, hooks: [] }),
+    getWorkspaceProjectSkills: vi.fn().mockResolvedValue([]),
     regenerateMessage: vi.fn().mockResolvedValue("run-retry-1"),
     updateSelection: vi.fn().mockResolvedValue(undefined),
     chooseModel: vi.fn().mockResolvedValue(undefined),

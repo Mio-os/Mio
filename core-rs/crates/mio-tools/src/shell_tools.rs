@@ -370,6 +370,16 @@ impl Tool for WorkEnvProcessTool {
         ToolAccess::Write
     }
 
+    fn effective_access(&self, args: &Map<String, Value>) -> ToolAccess {
+        match arg_str(args, "action")
+            .map(|s| s.trim().to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("list") | Some("read") => ToolAccess::Read,
+            _ => ToolAccess::Write,
+        }
+    }
+
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: self.name().into(),
@@ -749,5 +759,30 @@ mod tests {
         let bad_sig = json!({ "action": "INPUT", "process_id": "p1", "signal": "SIGFOO" });
         let res_bad = tool.invoke(bad_sig.as_object().unwrap(), &ctx).await;
         assert!(res_bad.is_error && res_bad.text.contains("不支持的 signal"));
+    }
+
+    #[test]
+    fn workenv_process_effective_access_separates_list_read_from_input_stop() {
+        let tool = WorkEnvProcessTool {
+            manager: Arc::new(ProcessManager::new()),
+        };
+        let obj = |v: Value| v.as_object().unwrap().clone();
+        assert_eq!(
+            tool.effective_access(&obj(json!({ "action": " LIST " }))),
+            ToolAccess::Read
+        );
+        assert_eq!(
+            tool.effective_access(&obj(json!({ "action": "read", "process_id": "p1" }))),
+            ToolAccess::Read
+        );
+        assert_eq!(
+            tool.effective_access(&obj(json!({ "action": "input", "process_id": "p1" }))),
+            ToolAccess::Write
+        );
+        assert_eq!(
+            tool.effective_access(&obj(json!({ "action": "stop", "process_id": "p1" }))),
+            ToolAccess::Write
+        );
+        assert_eq!(tool.effective_access(&obj(json!({}))), ToolAccess::Write);
     }
 }

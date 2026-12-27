@@ -59,6 +59,7 @@ struct ExecutedCall {
     tool_result: ToolResult,
     duration_ms: i64,
     final_status: mio_model::ToolCallStatus,
+    saved_screenshot: bool,
 }
 
 /// 后台无人值守定时任务无在线客户端时，对需交互审批的工具快速失败，避免永久死等。
@@ -220,6 +221,7 @@ impl DbChatPorts {
                     tool_result,
                     duration_ms: tool_dur_ms,
                     final_status,
+                    saved_screenshot,
                 } = exec;
                 total_result_bytes += tool_result.text.len() as i64;
                 let mut patches = Vec::new();
@@ -249,7 +251,7 @@ impl DbChatPorts {
                     self.emit_patches(patches);
                 }
 
-                self.emit_tool_mutation_invalidate(&call.name, tool_result.is_error);
+                self.emit_tool_mutation_invalidate(&call.name, saved_screenshot, tool_result.is_error);
                 outcomes.push(ToolOutcome {
                     call_id: call.id.clone(),
                     tool_name: call.name.clone(),
@@ -328,6 +330,7 @@ impl DbChatPorts {
         );
 
         let mut explicit_status: Option<mio_model::ToolCallStatus> = None;
+        let mut saved_screenshot = false;
         let mut tool_result = if !self.is_tool_offered_now(offered, &call.name) {
             explicit_status = Some(mio_model::ToolCallStatus::Denied);
             ToolResult::err(format!(
@@ -371,6 +374,7 @@ impl DbChatPorts {
                         {
                             ToolResult::err(arg_err)
                         } else {
+                        let access = tool.effective_access(&effective_args);
                         let display = tool.approval_display(&effective_args);
                         let remember = tool.remember_pattern(&effective_args);
                         let tool_port = classify_tool_port(&call.name);
@@ -390,14 +394,14 @@ impl DbChatPorts {
                         );
                         let approval = match self.check_headless_approval_block(
                             &call.name,
-                            tool.access(),
+                            access,
                             remember.as_ref(),
                         ) {
                             Err(denied) => Err(denied),
                             Ok(()) => {
                                 let needs_wait = self.interactions.would_wait_for_approval(
                                     &self.spec.session_id,
-                                    tool.access(),
+                                    access,
                                     remember.as_ref(),
                                 );
                                 if needs_wait {
@@ -419,7 +423,7 @@ impl DbChatPorts {
                                     .check_and_approve(
                                         &self.spec.session_id,
                                         &call.name,
-                                        tool.access(),
+                                        access,
                                         display,
                                         remember,
                                         cancel.clone(),
@@ -483,6 +487,7 @@ impl DbChatPorts {
                                     knowledge_base_id: self.knowledge_base_id.clone(),
                                     privileged_files: self.tools.privileged_files(),
                                 };
+                                saved_screenshot = super::is_saved_screenshot_call(&call.name, &effective_args);
                                 self.maybe_capture_turn_checkpoint(step, &call.name).await;
                                 if cancel.is_cancelled() {
                                     return Err(AgentLoopError::Cancelled);
@@ -547,16 +552,7 @@ impl DbChatPorts {
             }),
         );
 
-        self.hooks
-            .emit(HookEvent::ToolAfter {
-                session_id: self.spec.session_id.clone(),
-                run_id: self.spec.run_id.clone(),
-                call_id: call.id.clone(),
-                tool_name: call.name.clone(),
-                is_error: tool_result.is_error,
-                output_preview: tool_result.text.chars().take(240).collect(),
-            })
-            .await;
+        self.emit_tool_after_hooks(&call, &tool_result).await;
 
         let final_status = if let Some(st) = explicit_status {
             st
@@ -577,6 +573,7 @@ impl DbChatPorts {
             tool_result,
             duration_ms,
             final_status,
+            saved_screenshot,
         })
     }
 }

@@ -1,27 +1,38 @@
 //! 统一渐进式技能目录拼装与路径/文本读取工具（从 `unified_skills.rs` 拆出）。
 
 use crate::mcp_runtime::McpRuntimeManager;
+use crate::node_stores::list_bundled_skills;
+use crate::runner::normalize_mcp_server_id;
+use crate::workspace_hooks::WorkspaceHooksManager;
 use mio_model::UnifiedSkillItemDto;
 use mio_plugin::PluginStore;
 use mio_tools::{
     builtin_group_summary, parse_skill_frontmatter, resolve_safe_path, DeferredToolInfo,
     SkillStore, ToolRegistry, ToolSourceKind,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::Read;
+use std::path::Path;
 
 pub(crate) const MAX_SKILL_FRONTMATTER_BYTES: usize = 64 * 1024;
 pub(crate) const MAX_SKILL_FULL_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const UNTRUSTED_PROJECT_SKILL_PROMPT_NOTE: &str =
+    "[未信任项目技能，需用户在界面确认后方可加载]";
+pub(crate) const UNTRUSTED_PROJECT_SKILL_CATALOG_DESC: &str =
+    "[未信任] 需用户在界面确认后方可加载";
 
-/// 拼装 Batch-1 系统提示词中的 `<available_skills>` 统一目录：
-/// 同时呈现本地技能（`skill://local/...`）、已启用插件技能（`skill://plugin/...`）、
-/// 已连接 MCP SEP-2640 远端技能（`skill://mcp/...`）以及因自动延迟暴露折叠的已授权工具组（`skill://builtin/<group>` / 外部延迟工具）。
+/// 拼装 Batch-1 系统提示词中的 `<available_skills>` 统一目录（覆盖 6 大来源）：
+/// 本地 `local`、项目 `project`（未信任技能绝不注入 description，防提示词注入）、官方内置 `bundled`、
+/// 已启用插件 `plugin`、已启用 MCP SEP-2640 远端技能 `mcp` 以及自动延迟暴露的 `builtin` / 外部工具。
 pub fn build_prompt_available_skills_catalog(
     skills: &SkillStore,
     plugins: &PluginStore,
     mcp_runtime: &McpRuntimeManager,
     deferred_tools: &[DeferredToolInfo],
+    workspace: Option<(&str, &Path)>,
+    workspace_hooks: Option<&WorkspaceHooksManager>,
+    enabled_mcp_ids: &HashSet<String>,
 ) -> String {
     let mut entries: Vec<String> = Vec::new();
 
@@ -31,6 +42,33 @@ pub fn build_prompt_available_skills_catalog(
             entries.push(format!("- skill://local/{}", s.name));
         } else {
             entries.push(format!("- skill://local/{}: {desc}", s.name));
+        }
+    }
+
+    if let (Some((ws_id, ws_root)), Some(hooks)) = (workspace, workspace_hooks) {
+        for item in hooks.inspect_project_skills(ws_id, ws_root) {
+            if item.trusted {
+                let desc = item.description.trim();
+                if desc.is_empty() {
+                    entries.push(format!("- skill://project/{}", item.name));
+                } else {
+                    entries.push(format!("- skill://project/{}: {desc}", item.name));
+                }
+            } else {
+                entries.push(format!(
+                    "- skill://project/{} {UNTRUSTED_PROJECT_SKILL_PROMPT_NOTE}",
+                    item.name
+                ));
+            }
+        }
+    }
+
+    for b in list_bundled_skills() {
+        let desc = b.description.trim();
+        if desc.is_empty() {
+            entries.push(format!("- skill://bundled/{}", b.id));
+        } else {
+            entries.push(format!("- skill://bundled/{}: {desc}", b.id));
         }
     }
 
@@ -53,6 +91,9 @@ pub fn build_prompt_available_skills_catalog(
     }
 
     for (server_id, entry) in mcp_runtime.cached_skills_all() {
+        if !enabled_mcp_ids.contains(normalize_mcp_server_id(&server_id)) {
+            continue;
+        }
         let uri = if entry.uri.starts_with("skill://") {
             entry.uri.clone()
         } else {
@@ -121,12 +162,15 @@ pub fn build_prompt_available_skills_catalog(
     lines.join("\n")
 }
 
-/// 汇总 4 大来源的统一渐进式技能目录（供 `GET /api/v1/skills/catalog` 与 `skill_list` 共用）。
+/// 汇总 6 大来源的统一渐进式技能目录（供 `GET /api/v1/skills/catalog` 与 `skill_list` 共用）。
 pub fn build_unified_skill_catalog(
     skills: &SkillStore,
     plugins: &PluginStore,
     mcp_runtime: &McpRuntimeManager,
     registry: Option<&ToolRegistry>,
+    workspace: Option<(&str, &Path)>,
+    workspace_hooks: Option<&WorkspaceHooksManager>,
+    enabled_mcp_ids: &HashSet<String>,
 ) -> Vec<UnifiedSkillItemDto> {
     let mut out = Vec::new();
 
@@ -142,7 +186,38 @@ pub fn build_unified_skill_catalog(
         });
     }
 
-    // 2. 已启用 Agent Plugin 1.0.0 内附技能（`<plugin>/skills/<name>/SKILL.md`）
+    // 2. 项目工作区技能（`.agents/skills` / `skills` / `.mio/skills`，未信任技能隐藏描述与允许工具）
+    if let (Some((ws_id, ws_root)), Some(hooks)) = (workspace, workspace_hooks) {
+        for item in hooks.inspect_project_skills(ws_id, ws_root) {
+            let (description, tool_names) = if item.trusted {
+                (item.description, item.allowed_tools)
+            } else {
+                (UNTRUSTED_PROJECT_SKILL_CATALOG_DESC.to_string(), Vec::new())
+            };
+            out.push(UnifiedSkillItemDto {
+                uri: format!("skill://project/{}", item.name),
+                source: "project".to_string(),
+                name: item.name,
+                description,
+                group_or_server: Some(item.dir_rel_path),
+                tool_names,
+            });
+        }
+    }
+
+    // 3. 官方内置技能（`skill://bundled/<id>`）
+    for b in list_bundled_skills() {
+        out.push(UnifiedSkillItemDto {
+            uri: format!("skill://bundled/{}", b.id),
+            source: "bundled".to_string(),
+            name: b.id,
+            description: b.description,
+            group_or_server: Some("bundled".to_string()),
+            tool_names: Vec::new(),
+        });
+    }
+
+    // 4. 已启用 Agent Plugin 1.0.0 内附技能（`<plugin>/skills/<name>/SKILL.md`）
     for (plugin_id, skill_name, dir) in plugins.enabled_plugin_skill_dirs() {
         let Ok(skill_md) = resolve_safe_path(&dir, "SKILL.md") else {
             continue;
@@ -163,8 +238,11 @@ pub fn build_unified_skill_catalog(
         });
     }
 
-    // 3. 已连接 MCP 服务暴露的 SEP-2640 远端技能
+    // 5. 已启用 MCP 服务暴露的 SEP-2640 远端技能（屏蔽禁用/已删除服务的陈旧缓存）
     for (server_id, entry) in mcp_runtime.cached_skills_all() {
+        if !enabled_mcp_ids.contains(normalize_mcp_server_id(&server_id)) {
+            continue;
+        }
         let uri = if entry.uri.starts_with("skill://") {
             entry.uri.clone()
         } else {
@@ -180,7 +258,7 @@ pub fn build_unified_skill_catalog(
         });
     }
 
-    // 4. 内置 25 组工具合成的渐进式技能（`skill://builtin/<group_id>`）
+    // 6. 内置工具组合成的渐进式技能（`skill://builtin/<group_id>`）
     if let Some(reg) = registry {
         let empty = std::collections::HashMap::new();
         let mut by_group: BTreeMap<String, Vec<String>> = BTreeMap::new();
