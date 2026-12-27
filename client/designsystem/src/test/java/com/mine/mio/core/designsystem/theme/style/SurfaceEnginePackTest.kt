@@ -69,11 +69,12 @@ class SurfaceEnginePackTest {
     }
 
     @Test
-    fun `MioStyleKits 三套内置骨相覆盖全 21 槽且旧 id 与未知 id 回退默认`() {
-        assertEquals(3, MioStyleKits.builtIn.size)
+    fun `MioStyleKits 四套内置骨相覆盖全 21 槽且旧 id 与未知 id 回退默认`() {
+        assertEquals(4, MioStyleKits.builtIn.size)
         assertEquals(MioPageChrome.Floating, MioStyleKits.resolve(MioStyleKits.ID_FLOATING).pageChrome)
         assertEquals(MioPageChrome.Classic, MioStyleKits.resolve(MioStyleKits.ID_NEUMORPHISM).pageChrome)
         assertEquals(MioPageChrome.Floating, MioStyleKits.resolve(MioStyleKits.ID_LIQUID_GLASS).pageChrome)
+        assertEquals(MioPageChrome.Expressive, MioStyleKits.resolve(MioStyleKits.ID_M3E).pageChrome)
         for (kit in MioStyleKits.builtIn) {
             assertEquals(SurfaceSlot.entries.toSet(), kit.slotTopology.keys, "骨相 ${kit.id} 必须覆盖全 21 槽")
         }

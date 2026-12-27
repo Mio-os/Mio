@@ -2,20 +2,27 @@ package com.mine.mio.core.designsystem.motion
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.material3.MotionScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 // Emil Kowalski 强 ease-out 曲线：起手瞬时响应、收尾顺滑克制，用于按压回弹与轻浮层显隐。
 val MioEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+private val ExpressivePressScaleSpec: FiniteAnimationSpec<Float> = MotionScheme.expressive().fastSpatialSpec()
 
 // 默认按压缩放与时长（符合 DESIGN.md §7）。
 const val DefaultPressScale = 0.97f
@@ -75,7 +82,7 @@ private class PressScaleNode(
     private var pressedScale: Float,
     private var durationMs: Int,
     private var enabled: Boolean,
-) : Modifier.Node(), DrawModifierNode {
+) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private val scaleAnim = Animatable(1f)
     private var collectJob: Job? = null
     private var animJob: Job? = null
@@ -158,9 +165,15 @@ private class PressScaleNode(
             if (durationMs == 0) {
                 scaleAnim.snapTo(target)
             } else {
+                val isExpressive = currentValueOf(LocalMioStyleKit).motionMode == MioMotionMode.Expressive
+                val spec: FiniteAnimationSpec<Float> = if (isExpressive) {
+                    ExpressivePressScaleSpec
+                } else {
+                    tween(durationMillis = durationMs, easing = MioEaseOut)
+                }
                 scaleAnim.animateTo(
                     targetValue = target,
-                    animationSpec = tween(durationMillis = durationMs, easing = MioEaseOut),
+                    animationSpec = spec,
                 )
             }
         }

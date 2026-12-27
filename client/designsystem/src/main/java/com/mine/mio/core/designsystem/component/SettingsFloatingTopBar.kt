@@ -35,7 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -176,7 +177,7 @@ private fun SettingsFloatingBackButton(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = AppIcons.Back,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Back),
                 contentDescription = stringResource(R.string.settings_back),
                 modifier = Modifier.size(TopBarBackIconSize),
                 tint = MaterialTheme.colorScheme.onSurface,

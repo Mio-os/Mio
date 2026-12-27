@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +17,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
 import com.mine.mio.core.designsystem.component.WideCapsule
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -91,12 +91,12 @@ internal fun WorkEnvConfigTab(
                             if (uiState.containerInstalling) {
                                 val status = uiState.containerStatus
                                 if (status is LinuxEnvStatus.Downloading && status.percent in 0..100) {
-                                    LinearProgressIndicator(
+                                    MioLinearProgressIndicator(
                                         progress = { status.percent / 100f },
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                 } else {
-                                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                    MioLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                                 }
                             }
                             val hintText = when {

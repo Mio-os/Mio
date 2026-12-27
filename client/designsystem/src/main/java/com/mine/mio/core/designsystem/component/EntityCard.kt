@@ -142,12 +142,15 @@ private fun rememberEntityCardShape(
         return shapes.shapeFor(if (grouped) shapes.groupOuterCorner else shapes.mediumCorner)
     }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val cornerSpec = rememberCardCornerAnimationSpec()
     val topCorner by animateDpAsState(
         targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+        animationSpec = cornerSpec,
         label = "EntityCardTopCorner",
     )
     val bottomCorner by animateDpAsState(
         targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
+        animationSpec = cornerSpec,
         label = "EntityCardBottomCorner",
     )
     return shapes.shapeFor(

@@ -1,7 +1,10 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,9 +41,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 
 private val EtchedDividerHalfHeight = 1.dp
 private val HairlineDividerHeight = 0.5.dp
+private val DefaultCornerSpring: AnimationSpec<Dp> = spring(visibilityThreshold = Dp.VisibilityThreshold)
+
+@Composable
+internal fun rememberCardCornerAnimationSpec(): AnimationSpec<Dp> =
+    if (LocalMioStyleKit.current.motionMode == MioMotionMode.Expressive) {
+        MaterialTheme.motionScheme.fastSpatialSpec()
+    } else {
+        DefaultCornerSpring
+    }
 
 // CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
 // internal = Kotlin 顶层 private 是文件作用域，跨文件即失效；仍不出 designsystem 模块
@@ -145,12 +158,15 @@ internal fun CardGroupListItem(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     // 首条/末条（或跨子标题的边界）用外圆角、中间 item 用骨相内圆角；按下时整条浮起为全圆角
+    val cornerSpec = rememberCardCornerAnimationSpec()
     val topCorner by animateDpAsState(
         targetValue = if (isPressed || isFirst) outerCorner else innerCorner,
+        animationSpec = cornerSpec,
         label = "CardGroupTopCorner",
     )
     val bottomCorner by animateDpAsState(
         targetValue = if (isPressed || isLast) outerCorner else innerCorner,
+        animationSpec = cornerSpec,
         label = "CardGroupBottomCorner",
     )
     val shape = shapes.shapeFor(
@@ -208,12 +224,15 @@ internal fun CardGroupExpandableListItem(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    val cornerSpec = rememberCardCornerAnimationSpec()
     val topCorner by animateDpAsState(
         targetValue = if (isPressed || isFirst) outerCorner else innerCorner,
+        animationSpec = cornerSpec,
         label = "CardGroupExpandableTopCorner",
     )
     val bottomCorner by animateDpAsState(
         targetValue = if (isPressed || isLast) outerCorner else innerCorner,
+        animationSpec = cornerSpec,
         label = "CardGroupExpandableBottomCorner",
     )
     val shape = shapes.shapeFor(

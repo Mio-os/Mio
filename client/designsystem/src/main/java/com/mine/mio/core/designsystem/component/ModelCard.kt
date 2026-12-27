@@ -70,12 +70,15 @@ fun ModelCard(
     val shape = if (kit.controlTheme.flattenGroupedCards) {
         shapes.shapeFor(shapes.groupOuterCorner)
     } else {
+        val cornerSpec = rememberCardCornerAnimationSpec()
         val topCorner by animateDpAsState(
             targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
+            animationSpec = cornerSpec,
             label = "ModelCardTopCorner",
         )
         val bottomCorner by animateDpAsState(
             targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
+            animationSpec = cornerSpec,
             label = "ModelCardBottomCorner",
         )
         shapes.shapeFor(

@@ -1,0 +1,317 @@
+package com.mine.mio.core.designsystem.theme.style.packs.m3e
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
+import com.mine.mio.core.designsystem.component.MioLoadingIndicator
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioSlider
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
+import com.mine.mio.core.designsystem.component.SegmentedMultiChoiceRow
+import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.SettingsTabsPage
+import com.mine.mio.core.designsystem.component.TopLevelPage
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
+import com.mine.mio.core.designsystem.theme.style.CornerCurve
+import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioMotionMode
+import com.mine.mio.core.designsystem.theme.style.MioPageChrome
+import com.mine.mio.core.designsystem.theme.style.MioStyleKits
+import com.mine.mio.core.designsystem.theme.style.MioTypographyMode
+import com.mine.mio.core.designsystem.theme.style.SurfaceElevation
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceTranslucency
+import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.SurfaceBaseKind
+import com.mine.mio.core.model.SurfacePackRecipes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class M3eStylePackLayoutTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun builtInRegistryIncludesM3eInExactTwoByTwoOrderWithContractMetadata() {
+        assertEquals(
+            listOf("mio_floating", "mio_neumorphism", "mio_liquid_glass", "mio_m3e"),
+            MioStyleKits.builtIn.map { it.id },
+        )
+        assertEquals(
+            listOf("Mio 原风", "纯新拟态", "液态玻璃", "Material 3 Expressive"),
+            MioStyleKits.builtIn.map { it.label },
+        )
+        assertEquals(EffectSettings.M3E_STYLE_KIT_ID, MioStyleKits.ID_M3E)
+
+        val m3e = MioStyleKits.M3e
+        assertEquals(MioPageChrome.Expressive, m3e.pageChrome)
+        assertEquals(ChromeBlurTarget.None, m3e.chromeBlurTarget)
+        assertEquals(MioMotionMode.Expressive, m3e.motionMode)
+        assertEquals(MioTypographyMode.Expressive, m3e.typographyMode)
+        assertEquals(SurfacePackRecipes.ID_TONAL, m3e.surfaceCapabilities.defaultPresetId)
+        assertEquals(
+            listOf(SurfaceBaseKind.Tonal, SurfaceBaseKind.Solid),
+            m3e.surfaceCapabilities.supportedKinds,
+        )
+
+        val shapes = m3e.shapes
+        assertEquals(8.dp, shapes.xsCorner)
+        assertEquals(12.dp, shapes.smallCorner)
+        assertEquals(16.dp, shapes.mediumCorner)
+        assertEquals(24.dp, shapes.largeCorner)
+        assertEquals(24.dp, shapes.groupOuterCorner)
+        assertEquals(4.dp, shapes.groupInnerCorner)
+        assertEquals(2.dp, shapes.groupItemSpacing)
+        assertEquals(8.dp, shapes.bubbleTailCorner)
+        assertEquals(GroupCardVariant.Split, shapes.groupCardVariant)
+        assertEquals(CornerCurve.Circular, shapes.cornerCurve)
+
+        assertEquals(SurfaceSlot.entries.toSet(), m3e.slotTopology.keys)
+        for (slot in SurfaceSlot.entries) {
+            val topo = m3e.topologyFor(slot)
+            assertEquals("Slot $slot must be Opaque", SurfaceTranslucency.Opaque, topo.translucency)
+            val expectedElevation = when (slot) {
+                SurfaceSlot.BottomBar -> SurfaceElevation.FloatingBar
+                SurfaceSlot.SnackbarSuccess, SurfaceSlot.SnackbarError -> SurfaceElevation.Raised
+                else -> SurfaceElevation.None
+            }
+            assertEquals("Slot $slot elevation mismatch", expectedElevation, topo.elevation)
+        }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w412dp-h1200dp-xhdpi")
+    fun m3eControlsRenderAndHandleRealClicksWithStateMutation() {
+        var checked by mutableStateOf(false)
+        var chipSelected by mutableStateOf(false)
+        var sliderValue by mutableFloatStateOf(0.4f)
+        var singleChoice by mutableStateOf("Alpha")
+        var multiChoice by mutableStateOf(setOf("One"))
+        var buttonClicks = 0
+        var tonalClicks = 0
+        var outlinedClicks = 0
+        var switchToggles = 0
+        var chipClicks = 0
+        var singleSelects = 0
+        var multiToggles = 0
+
+        // Indeterminate M3E LoadingIndicator / WavyProgressIndicator animate infinitely on frame clock.
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.M3e) {
+                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MioSwitch(
+                            checked = checked,
+                            onCheckedChange = {
+                                checked = it
+                                switchToggles++
+                            },
+                            modifier = Modifier.testTag("m3e_switch"),
+                        )
+                        MioButton(
+                            onClick = { buttonClicks++ },
+                            modifier = Modifier.testTag("m3e_button"),
+                        ) { Text("PrimaryAction") }
+                        MioTonalButton(
+                            onClick = { tonalClicks++ },
+                            modifier = Modifier.testTag("m3e_tonal_button"),
+                        ) { Text("TonalAction") }
+                        MioOutlinedButton(
+                            onClick = { outlinedClicks++ },
+                            modifier = Modifier.testTag("m3e_outlined_button"),
+                        ) { Text("OutlinedAction") }
+                        MioChip(
+                            selected = chipSelected,
+                            onClick = {
+                                chipSelected = !chipSelected
+                                chipClicks++
+                            },
+                            label = { Text("ExpressiveChip") },
+                            modifier = Modifier.testTag("m3e_chip"),
+                        )
+                        MioSlider(
+                            value = sliderValue,
+                            onValueChange = { sliderValue = it },
+                            modifier = Modifier.testTag("m3e_slider"),
+                        )
+                        SegmentedChoiceRow(
+                            options = listOf("Alpha", "Beta", "Gamma"),
+                            selected = singleChoice,
+                            onSelect = {
+                                singleChoice = it
+                                singleSelects++
+                            },
+                            label = { it },
+                        )
+                        SegmentedMultiChoiceRow(
+                            options = listOf("One", "Two"),
+                            selected = multiChoice,
+                            onToggle = { item, on ->
+                                multiChoice = if (on) multiChoice + item else multiChoice - item
+                                multiToggles++
+                            },
+                            label = { it },
+                        )
+                        MioLoadingIndicator(
+                            modifier = Modifier.testTag("m3e_loading_large"),
+                            size = 32.dp,
+                            strokeWidth = 3.dp,
+                        )
+                        MioLoadingIndicator(
+                            modifier = Modifier.testTag("m3e_loading_small"),
+                            size = 20.dp,
+                            strokeWidth = 2.dp,
+                        )
+                        MioLinearProgressIndicator(
+                            progress = { 0.5f },
+                            modifier = Modifier.fillMaxWidth().testTag("m3e_progress_det"),
+                        )
+                        MioLinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth().testTag("m3e_progress_indet"),
+                        )
+                    }
+                }
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+
+        compose.onNodeWithTag("m3e_loading_large").assertIsDisplayed()
+        compose.onNodeWithTag("m3e_loading_small").assertIsDisplayed()
+        compose.onNodeWithTag("m3e_progress_det").assertIsDisplayed()
+        compose.onNodeWithTag("m3e_progress_indet").assertIsDisplayed()
+        compose.onNodeWithTag("m3e_slider").assertIsDisplayed()
+
+        compose.onNodeWithTag("m3e_switch").performClick()
+        compose.mainClock.advanceTimeByFrame()
+        assertTrue(checked)
+        assertEquals(1, switchToggles)
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)).assertIsOn()
+
+        compose.onNodeWithTag("m3e_button").performClick()
+        compose.onNodeWithTag("m3e_tonal_button").performClick()
+        compose.onNodeWithTag("m3e_outlined_button").performClick()
+        compose.onNodeWithTag("m3e_chip").performClick()
+        compose.onNodeWithText("Beta").performClick()
+        compose.onNodeWithText("Two").performClick()
+        compose.mainClock.advanceTimeByFrame()
+
+        assertEquals(1, buttonClicks)
+        assertEquals(1, tonalClicks)
+        assertEquals(1, outlinedClicks)
+        assertEquals(1, chipClicks)
+        assertTrue(chipSelected)
+        assertEquals(1, singleSelects)
+        assertEquals("Beta", singleChoice)
+        assertEquals(1, multiToggles)
+        assertEquals(setOf("One", "Two"), multiChoice)
+    }
+
+    @Test
+    fun m3eSettingsPageRendersAndInvokesBack() {
+        var backClicks = 0
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.M3e) {
+                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
+                    SettingsPage(title = "M3E 设置页", onBack = { backClicks++ }) {
+                        Text("SettingsBody")
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("SettingsBody").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        assertEquals(1, backClicks)
+    }
+
+    @Test
+    fun m3eSettingsTabsPageRendersAndSwitchesTabs() {
+        var selectedTab by mutableIntStateOf(0)
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.M3e) {
+                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
+                    SettingsTabsPage(
+                        title = "M3E 页签页",
+                        onBack = {},
+                        tabs = listOf("基础", "高级"),
+                        selectedTab = selectedTab,
+                        onTabSelect = { selectedTab = it },
+                    ) { tabIndex ->
+                        Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                            Text("TabContent-$tabIndex")
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("TabContent-0").assertIsDisplayed()
+        compose.onNodeWithText("高级").performClick()
+        compose.waitForIdle()
+        assertEquals(1, selectedTab)
+        compose.onNodeWithText("TabContent-1").assertIsDisplayed()
+    }
+
+    @Test
+    fun m3eTopLevelPageRendersContent() {
+        compose.setContent {
+            MioTheme(styleKit = MioStyleKits.M3e) {
+                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
+                    TopLevelPage(title = "M3E 顶层页", bottomOverlayInset = 80.dp) { _, _ ->
+                        Text("TopLevelBody")
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("TopLevelBody").assertIsDisplayed()
+    }
+}
