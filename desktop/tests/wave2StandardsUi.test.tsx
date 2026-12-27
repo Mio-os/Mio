@@ -252,6 +252,8 @@ describe("Wave 1 / Wave 2 标准前端适配回归测试", () => {
     const mockClient = {
       listSkills: vi.fn().mockResolvedValue({ summaries: [] }),
       listBundledSkills: vi.fn().mockResolvedValue([]),
+      listWorkspaces: vi.fn().mockResolvedValue([]),
+      getWorkspaceProjectSkills: vi.fn().mockResolvedValue([]),
       listUnifiedSkillsCatalog: vi.fn().mockResolvedValue([
         {
           uri: "skill://plugin/community.kit/pr-reviewer",
@@ -287,6 +289,94 @@ describe("Wave 1 / Wave 2 标准前端适配回归测试", () => {
     expect(screen.queryByText("workenv")).not.toBeInTheDocument();
     fireEvent.click(screen.getByText("audit"));
     await waitFor(() => expect(screen.getByText("mcp_docs_search")).toBeInTheDocument());
+  });
+
+  it("SkillsSection 展示项目技能状态徽标、只读预览并支持信任与撤销信任", async () => {
+    let projectSkill = {
+      name: "repo-check",
+      relPath: ".agents/skills/repo-check/SKILL.md",
+      dirRelPath: ".agents/skills/repo-check",
+      description: "仓库检查技能",
+      trusted: false,
+      tampered: true,
+      sha256: "sha_proj_new",
+      trustedSha256: "sha_proj_old",
+      allowedTools: ["workenv_shell"],
+      auxiliaryFiles: ["scripts/check.sh"],
+      sizeBytes: 512,
+      contentPreview: "# Repo Check\nVerify build.",
+      contentTruncated: true,
+    };
+
+    const trustWorkspaceProjectSkill = vi.fn().mockImplementation(async () => {
+      projectSkill = {
+        ...projectSkill,
+        trusted: true,
+        tampered: false,
+        trustedSha256: projectSkill.sha256,
+      };
+      return {
+        ok: true,
+        path: projectSkill.relPath,
+        sha256: projectSkill.sha256,
+        status: projectSkill,
+      };
+    });
+    const revokeWorkspaceProjectSkill = vi.fn().mockImplementation(async () => {
+      projectSkill = {
+        ...projectSkill,
+        trusted: false,
+        tampered: false,
+        trustedSha256: null,
+      };
+      return true;
+    });
+
+    const mockClient = {
+      listSkills: vi.fn().mockResolvedValue({ summaries: [] }),
+      listBundledSkills: vi.fn().mockResolvedValue([]),
+      listWorkspaces: vi.fn().mockResolvedValue([
+        { id: "ws-1", name: "主仓库", path: "/repo/main" },
+        { id: "ws-2", name: "实验仓库", path: "/repo/lab" },
+      ]),
+      getWorkspaceProjectSkills: vi
+        .fn()
+        .mockImplementation(async (wsId: string) => (wsId === "ws-1" ? [projectSkill] : [])),
+      listUnifiedSkillsCatalog: vi.fn().mockResolvedValue([]),
+      trustWorkspaceProjectSkill,
+      revokeWorkspaceProjectSkill,
+    } as unknown as MioBackendClient;
+
+    useNodeStore.setState({ client: mockClient, activeNodeId: "node-win" });
+    render(<SkillsSection createSignal={0} />);
+
+    await waitFor(() => expect(screen.getByText("项目技能（1）")).toBeInTheDocument());
+    expect(screen.getByLabelText("项目技能工作区")).toBeInTheDocument();
+    expect(screen.getAllByText("已变更").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/# Repo Check/)).toBeInTheDocument();
+    expect(screen.getByText(/内容已截断/)).toBeInTheDocument();
+    expect(screen.getByText("scripts/check.sh")).toBeInTheDocument();
+    expect(screen.getByText("workenv_shell")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "信任此技能" }));
+    await waitFor(() =>
+      expect(trustWorkspaceProjectSkill).toHaveBeenCalledWith(
+        "ws-1",
+        projectSkill.relPath,
+        "sha_proj_new",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "撤销信任" })).toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "撤销信任" }));
+    await waitFor(() =>
+      expect(revokeWorkspaceProjectSkill).toHaveBeenCalledWith("ws-1", projectSkill.relPath),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "信任此技能" })).toBeInTheDocument(),
+    );
   });
 
   it("SessionCheckpointsDialog 展示快照并在二次确认后触发回滚", async () => {

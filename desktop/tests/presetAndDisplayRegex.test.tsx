@@ -513,6 +513,7 @@ describe("BUG-0034 Chat 渲染端集成：仅换肤展示，绝不篡改原始�
       }),
       listRegexScripts: vi.fn().mockImplementation(async () => remoteScripts),
       getWorkspaceHooks: vi.fn().mockResolvedValue({ exists: false, trusted: false, hooks: [] }),
+      getWorkspaceProjectSkills: vi.fn().mockResolvedValue([]),
     } as unknown as MioBackendClient;
 
     const rawAssistantMessage: ChatMessage = {

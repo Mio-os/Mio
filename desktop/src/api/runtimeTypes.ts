@@ -67,6 +67,29 @@ export interface WorkspaceHooksStatus {
   parseError?: string | null;
 }
 
+export interface ProjectSkillStatus {
+  name: string;
+  relPath: string;
+  dirRelPath: string;
+  description: string;
+  trusted: boolean;
+  tampered: boolean;
+  sha256: string;
+  trustedSha256?: string | null;
+  allowedTools: string[];
+  auxiliaryFiles: string[];
+  sizeBytes: number;
+  contentPreview: string;
+  contentTruncated: boolean;
+}
+
+export interface TrustProjectSkillResult {
+  ok: boolean;
+  path: string;
+  sha256: string;
+  status?: ProjectSkillStatus | null;
+}
+
 export type McpPromptArgument = Generated.McpPromptArgumentDto;
 export type McpPromptItem = Generated.McpPromptDto;
 export type McpPromptMessage = Generated.McpPromptMessageDto;

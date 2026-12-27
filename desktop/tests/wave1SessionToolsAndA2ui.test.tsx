@@ -659,6 +659,7 @@ describe("Round 16 pending enqueue, subagent assistant lookup, thinking error & 
       listImageProfiles: vi.fn().mockResolvedValue([]),
       listVideoProfiles: vi.fn().mockResolvedValue([]),
       getWorkspaceHooks: vi.fn().mockResolvedValue({ exists: false, trusted: false, hooks: [] }),
+      getWorkspaceProjectSkills: vi.fn().mockResolvedValue([]),
     } as unknown as MioBackendClient;
 
     useNodeStore.setState({ client: fakeClient, status: "connected" });

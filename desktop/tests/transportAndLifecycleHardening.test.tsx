@@ -378,6 +378,8 @@ describe("Desktop/Web transport SSE & avatar lifecycle hardening", () => {
     const mockClient = {
       listSkills: vi.fn().mockResolvedValue({ summaries: [], errorMessage: null }),
       listBundledSkills: vi.fn().mockResolvedValue([]),
+      listWorkspaces: vi.fn().mockResolvedValue([]),
+      getWorkspaceProjectSkills: vi.fn().mockResolvedValue([]),
       listUnifiedSkillsCatalog: vi.fn().mockRejectedValue(new Error("mcp catalog timeout")),
     } as unknown as MioBackendClient;
     useNodeStore.setState({ activeNodeId: "node-skill-err", client: mockClient });

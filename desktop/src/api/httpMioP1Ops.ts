@@ -33,9 +33,11 @@ import type {
   NodeFileStat,
   NodeFileText,
   PluginRuntimeStatus,
+  ProjectSkillStatus,
   RestoreCheckpointResult,
   SkillFileEntry,
   SweepOrphansResponse,
+  TrustProjectSkillResult,
   TtsSynthesizeRequest,
   UnifiedSkillItem,
   VercelGatewayResponse,
@@ -453,6 +455,25 @@ export class HttpMioP1OpsClient {
     );
     return Boolean(res?.ok);
   };
+  getWorkspaceProjectSkills = (workspaceId: string): Promise<ProjectSkillStatus[]> =>
+    this.http.getOptionalJson(`/workspaces/${enc(workspaceId)}/skills`, []);
+  trustWorkspaceProjectSkill = (
+    workspaceId: string,
+    path: string,
+    sha256?: string | null,
+  ): Promise<TrustProjectSkillResult> =>
+    this.http.requestJson("POST", `/workspaces/${enc(workspaceId)}/skills/trust`, {
+      path,
+      ...(sha256 ? { sha256 } : {}),
+    });
+  revokeWorkspaceProjectSkill = async (workspaceId: string, path: string): Promise<boolean> => {
+    const res = await this.http.requestJson<{ ok?: boolean }>(
+      "POST",
+      `/workspaces/${enc(workspaceId)}/skills/revoke`,
+      { path },
+    );
+    return Boolean(res?.ok);
+  };
 
   listMcpPrompts = (server: McpServer): Promise<McpPromptItem[]> =>
     this.http.requestJson("POST", "/mcp-runtime/list-prompts", { server });
@@ -484,8 +505,13 @@ export class HttpMioP1OpsClient {
       ...(expectedSha256 ? { expectedSha256 } : {}),
     });
 
-  listUnifiedSkillsCatalog = (): Promise<UnifiedSkillItem[]> =>
-    this.http.getOptionalJson("/skills/catalog", []);
+  listUnifiedSkillsCatalog = (workspaceId?: string): Promise<UnifiedSkillItem[]> => {
+    const ws = workspaceId?.trim();
+    return this.http.getOptionalJson(
+      ws ? `/skills/catalog?workspaceId=${enc(ws)}` : "/skills/catalog",
+      [],
+    );
+  };
 
   listSessionCheckpoints = (sessionId: string, limit = 50): Promise<WorkspaceCheckpoint[]> =>
     this.http.getOptionalJson(
