@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.component.AdvancedTopLevelPage
 import com.mine.mio.core.designsystem.component.DefaultVisibleTabs
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SettingsCollapsibleBody
@@ -37,11 +38,11 @@ import com.mine.mio.core.designsystem.component.SettingsFloatingLargeTitle
 import com.mine.mio.core.designsystem.component.SettingsFloatingScaffold
 import com.mine.mio.core.designsystem.component.SimpleSettingsPage
 import com.mine.mio.core.designsystem.component.SimpleSettingsTabsPage
+import com.mine.mio.core.designsystem.component.SimpleTopLevelPage
 import com.mine.mio.core.designsystem.component.SwipeTabSync
 import com.mine.mio.core.designsystem.component.SwipeableTabsContent
 import com.mine.mio.core.designsystem.component.TabsBottomBar
 import com.mine.mio.core.designsystem.component.TabsDragCommand
-import com.mine.mio.core.designsystem.component.TopLevelPage as ComponentTopLevelPage
 import com.mine.mio.core.designsystem.component.consumeTabsDragCommands
 import com.mine.mio.core.designsystem.component.settingsFloatingLargeTitleHeight
 import com.mine.mio.core.designsystem.icon.MioIconKey
@@ -188,10 +189,9 @@ object ClassicPageChromeRenderer : MioPageChromeRenderer {
         applyHorizontalPadding: Boolean,
         content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
     ) {
-        // Temporary pass-through until SimpleTopLevelPage is made internal in TopLevelPage.kt (Task 3).
-        ComponentTopLevelPage(
+        SimpleTopLevelPage(
             title = title,
-            bottomOverlayInset = bottomOverlayInset,
+            totalBottomInset = bottomOverlayInset + Dimens.pageBottomInset,
             modifier = modifier,
             topBarActions = topBarActions,
             contentScrollable = contentScrollable,
@@ -378,10 +378,9 @@ object FloatingPageChromeRenderer : MioPageChromeRenderer {
         applyHorizontalPadding: Boolean,
         content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
     ) {
-        // Temporary pass-through until AdvancedTopLevelPage is made internal in TopLevelPage.kt (Task 3).
-        ComponentTopLevelPage(
+        AdvancedTopLevelPage(
             title = title,
-            bottomOverlayInset = bottomOverlayInset,
+            totalBottomInset = bottomOverlayInset + Dimens.pageBottomInset,
             modifier = modifier,
             topBarActions = topBarActions,
             contentScrollable = contentScrollable,
