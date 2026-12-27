@@ -205,6 +205,26 @@
     -webkit-backdrop-filter: none;
   }
 
+  /* Route B（background_only）：无自定义壁纸/渐变画布时关闭全部 6 个透光槽实时模糊，并在 ambient 毛玻璃基底叠加静态细颗粒兜底 */
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-panel,
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-card,
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-float,
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-user-bubble,
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-pill {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-panel,
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-card,
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-float,
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-user-bubble,
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-pill {
+    background-image: var(--mio-fallback-grain-img);
+  }
+
   .mio-slot-float.mio-surface-opaque {
     background-color: var(--mio-surface);
     border-color: var(--mio-border);
@@ -414,4 +434,14 @@
   background-size: 100% 0.5px;
   background-repeat: no-repeat;
   background-position: top left;
+}
+
+.mio-group-divided > .mio-setting-row {
+  border-bottom-width: 0;
+}
+
+:root:not([data-group-card="single_etched"]):not([data-group-card="single_hairline_inset"])
+  .mio-group-divided
+  > .mio-setting-row:not(:last-child) {
+  border-bottom: var(--mio-border-hairline) solid var(--mio-hairline);
 }

@@ -145,6 +145,8 @@ export interface SurfaceMaterialPack {
   label: string;
   canvasMode: SurfaceCanvasMode;
   suspendsWallpaper: boolean;
+  /** 可选无壁纸降级细颗粒透明度（由 `glass` 基底声明，供 background_only 骨相无富背景时叠层替代实时模糊） */
+  fallbackGrainOpacity?: number;
   frameBorder: string;
   /** 按基底材质提供的 6 档阴影映射表（缺省回退默认单向微影，合成期零 kit×pack 特判） */
   elevationShadows?: Record<SlotElevation, string>;
@@ -172,6 +174,7 @@ export interface ComposedSurfacePack {
   label: string;
   canvasMode: SurfaceCanvasMode;
   suspendsWallpaper: boolean;
+  fallbackGrainOpacity?: number;
   frameBorder: string;
   userBubbleFg?: string;
   userBubbleUsesAccentFill: boolean;
@@ -322,6 +325,7 @@ export function composeSurfacePack(
     label: materialPack.label,
     canvasMode: materialPack.canvasMode,
     suspendsWallpaper: materialPack.suspendsWallpaper,
+    fallbackGrainOpacity: materialPack.fallbackGrainOpacity,
     frameBorder: materialPack.frameBorder,
     userBubbleFg: materialPack.userBubbleFg,
     userBubbleUsesAccentFill,
@@ -351,6 +355,10 @@ export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<
   });
   const vars: Record<string, string> = {
     "--mio-frame-border": composed.frameBorder,
+    "--mio-fallback-grain-img":
+      composed.fallbackGrainOpacity && composed.fallbackGrainOpacity > 0
+        ? buildSlotGrainImage(composed.fallbackGrainOpacity)
+        : "none",
     "--mio-slot-bg-repeat": hasAnyBevel ? "no-repeat" : "repeat",
     "--mio-slot-bg-size": hasAnyBevel ? "100% 100%" : "140px 140px",
     "--mio-slot-bg-origin": hasAnyBevel ? "border-box" : "padding-box",

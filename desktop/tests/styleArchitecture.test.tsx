@@ -191,7 +191,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(usePreferencesStore.getState().bgMode).toBe("image");
     expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/keep.webp");
 
-    // 切换至 iOS 液态玻璃：派发 DesktopFloatingIslandsFrame，壁纸无缝恢复
+    // 切换至液态玻璃：派发 DesktopFloatingIslandsFrame，壁纸无缝恢复
     useThemeStore.getState().setStyleKitId("mio_liquid_glass");
     view.rerender(
       <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
@@ -208,7 +208,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     const visual = render(<PreferenceVisualPanel />);
     expect(screen.getByText("Mio 流体画框")).toBeTruthy();
     expect(screen.getByText("纯新拟态")).toBeTruthy();
-    expect(screen.getByText("iOS 液态玻璃")).toBeTruthy();
+    expect(screen.getByText("液态玻璃")).toBeTruthy();
     expect(screen.getByText(/已暂挂自定义背景展示/)).toBeTruthy();
     visual.unmount();
 

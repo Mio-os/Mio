@@ -1,9 +1,10 @@
-import { AppIcons, Surface } from "@/designsystem";
+import { AppIcons, resolveStyleKit, Surface } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
+import { useThemeStore } from "@/store/themeStore";
 import { ListAnchorProvider } from "./ListAnchorContext";
 import { EventTriggerCard } from "./EventTriggerCard";
 import { MessageBubble } from "./MessageBubble";
@@ -90,6 +91,8 @@ export function MessageTimeline({
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
+  const styleKitId = useThemeStore((s) => s.styleKitId);
+  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
   const { bgMode, bgSolidColor } = useEffectiveBackground();
 
   const modelMap = useMemo(() => {
@@ -337,14 +340,20 @@ export function MessageTimeline({
 
   if (loading) {
     return (
-      <div className="flex h-full w-full items-center justify-center">
+      <div
+        className={
+          isLiveContentChrome
+            ? "flex h-full w-full items-center justify-center"
+            : "flex min-h-0 w-full flex-1 items-center justify-center"
+        }
+      >
         <AppIcons.Loading className="h-5 w-5 animate-spin text-[var(--mio-accent)]" />
       </div>
     );
   }
 
   if (allItems.length === 0) {
-    return <div className="h-full w-full" />;
+    return <div className={isLiveContentChrome ? "h-full w-full" : "min-h-0 w-full flex-1"} />;
   }
 
   const lastProcessTurn = processTurns[processTurns.length - 1];
@@ -371,7 +380,7 @@ export function MessageTimeline({
   }
 
   const showNavPill = showMessageNav && scroll.userMessageIds.length > 0;
-  const showTopFadeOverlay = bgMode === "default" || bgMode === "solid";
+  const showTopFadeOverlay = !isLiveContentChrome && (bgMode === "default" || bgMode === "solid");
   const topFadeStyle =
     bgMode === "solid" && bgSolidColor
       ? ({ "--mio-top-fade-color": bgSolidColor } as CSSProperties)
@@ -379,7 +388,13 @@ export function MessageTimeline({
 
   return (
     <ListAnchorProvider value={scroll.anchorActions}>
-      <div className="relative flex h-full w-full flex-col pt-[var(--mio-top-bar-inset)]">
+      <div
+        className={
+          isLiveContentChrome
+            ? "relative flex h-full w-full flex-col"
+            : "relative flex min-h-0 w-full flex-1 flex-col pt-[var(--mio-top-bar-inset)]"
+        }
+      >
         {showTopFadeOverlay && (
           <div
             aria-hidden="true"
@@ -395,8 +410,15 @@ export function MessageTimeline({
           onTouchMove={scroll.handleTouchMove}
           onTouchEnd={scroll.handleTouchEnd}
           onTouchCancel={scroll.handleTouchEnd}
-          style={{ paddingBottom: `${bottomInset}px` }}
-          className="mio-scroll-reserved min-h-0 flex-1 pl-4 pr-mio-compact pt-4 sm:pl-6 sm:pr-mio-xl"
+          style={
+            isLiveContentChrome
+              ? {
+                  paddingTop: "calc(var(--mio-top-bar-inset) + var(--mio-space-lg))",
+                  paddingBottom: `${bottomInset}px`,
+                }
+              : { paddingBottom: "var(--mio-space-xl)" }
+          }
+          className={`mio-scroll-reserved min-h-0 flex-1 pl-4 pr-mio-compact sm:pl-6 sm:pr-mio-xl ${isLiveContentChrome ? "" : "pt-4"}`.trim()}
         >
           <div
             ref={scroll.setContentNode}
@@ -504,7 +526,7 @@ export function MessageTimeline({
         </div>
 
         <div
-          style={{ bottom: `${bottomInset}px` }}
+          style={{ bottom: isLiveContentChrome ? `${bottomInset}px` : "var(--mio-space-lg)" }}
           className="pointer-events-none absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
         >
           {showNavPill && (

@@ -4,6 +4,7 @@ import {
   EmptyState,
   EntityCard,
   IconButton,
+  resolveStyleKit,
   SegmentedPill,
   showToast,
   Surface,
@@ -12,6 +13,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
+import { useThemeStore } from "@/store/themeStore";
 import {
   buildTraceTurns,
   filterSessionNetworkLogs,
@@ -35,6 +37,8 @@ export const SessionTraceView = memo(function SessionTraceView({
   visible?: boolean;
 }) {
   const client = useNodeStore((s) => s.client);
+  const styleKitId = useThemeStore((s) => s.styleKitId);
+  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
   const scope = useClientScope(client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId] : undefined));
@@ -122,7 +126,13 @@ export const SessionTraceView = memo(function SessionTraceView({
   }, [turns, filter]);
 
   return (
-    <div className="mio-scroll-reserved mio-scroll-top-fade mt-[var(--mio-top-bar-inset)] flex min-h-0 flex-1 flex-col pl-6 pr-mio-xl pb-8 pt-4">
+    <div
+      className={`mio-scroll-reserved flex min-h-0 flex-1 flex-col pb-8 pl-6 pr-mio-xl ${
+        isLiveContentChrome
+          ? "pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-lg))]"
+          : "mio-scroll-top-fade mt-[var(--mio-top-bar-inset)] pt-4"
+      }`}
+    >
       <div className="mx-auto flex min-h-full w-full max-w-[1060px] flex-1 flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">

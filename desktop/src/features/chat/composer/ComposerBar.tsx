@@ -10,15 +10,9 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import {
-  AppIcons,
-  ImageWithFallback,
-  ModelBrandIcon,
-  resolveModelBrandAsset,
-  showToast,
-  Surface,
-} from "@/designsystem";
+import { AppIcons, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, resolveStyleKit, showToast, Surface } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
+import { useThemeStore } from "@/store/themeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
@@ -105,6 +99,8 @@ export const ComposerBar = memo(function ComposerBar({
   const client = useNodeStore((s) => s.client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
+  const isLiveContentChrome =
+    resolveStyleKit(useThemeStore((s) => s.styleKitId)).chromeBlurTarget === "live_content";
   const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
@@ -341,7 +337,11 @@ export const ComposerBar = memo(function ComposerBar({
   return (
     <div
       ref={wrapperRef}
-      className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
+      className={
+        isLiveContentChrome
+          ? "pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
+          : "relative z-20 shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
+      }
     >
       {onStopAndSendPending && onPromotePending && onDeletePending && (
         <ChatStatusStrip
