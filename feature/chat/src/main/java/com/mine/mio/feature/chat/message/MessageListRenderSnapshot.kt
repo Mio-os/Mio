@@ -4,6 +4,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -17,12 +18,31 @@ import com.mine.mio.feature.chat.pipeline.PreparedMessage
 internal class LiveTurnStatsHolder {
     private var activeTurnHeadId by mutableStateOf<String?>(null)
     private var activeStatsMessage by mutableStateOf<ChatMessage?>(null)
+    // 非快照影子字段：避免 MessageList 在组合期读取 Snapshot MutableState 产生反向写订阅导致 2× 重组。
+    private var committedTurnHeadId: String? = null
+    private var committedStatsMessage: ChatMessage? = null
 
-    fun sync(turnHeadMessageId: String?, statsMessage: ChatMessage?) {
-        if (activeTurnHeadId != turnHeadMessageId) {
+    fun seedInitialIfUnset(turnHeadMessageId: String?, statsMessage: ChatMessage?) {
+        if (committedTurnHeadId == null && turnHeadMessageId != null) {
+            committedTurnHeadId = turnHeadMessageId
+            committedStatsMessage = statsMessage
+            Snapshot.withoutReadObservation {
+                activeTurnHeadId = turnHeadMessageId
+                activeStatsMessage = statsMessage
+            }
+        }
+    }
+
+    fun hasPendingUpdate(turnHeadMessageId: String?, statsMessage: ChatMessage?): Boolean =
+        committedTurnHeadId != turnHeadMessageId || committedStatsMessage != statsMessage
+
+    fun commit(turnHeadMessageId: String?, statsMessage: ChatMessage?) {
+        if (committedTurnHeadId != turnHeadMessageId) {
+            committedTurnHeadId = turnHeadMessageId
             activeTurnHeadId = turnHeadMessageId
         }
-        if (activeStatsMessage != statsMessage) {
+        if (committedStatsMessage != statsMessage) {
+            committedStatsMessage = statsMessage
             activeStatsMessage = statsMessage
         }
     }
@@ -102,12 +122,13 @@ private fun canReuseSnapshotForActiveProcessDelta(
     preparedMessages: Map<String, PreparedMessage>,
     rows: List<ChatTimelineRow>,
 ): Boolean {
-    var bubbleMsgIds: HashSet<String>? = null
+    var contentRowMsgIds: HashSet<String>? = null
     for (i in messages.indices) {
         val cur = messages[i]
         val old = prev.messages[i]
         if (cur === old && samePreparedContent(preparedMessages[cur.id], prev.preparedMessages[cur.id])) continue
         if (cur.id != old.id || cur.role != ChatRole.Assistant || old.role != ChatRole.Assistant) return false
+        if (isSummaryMessage(cur) || isSummaryMessage(old)) return false
         if (
             cur.createdAt != old.createdAt ||
             cur.modelId != old.modelId ||
@@ -116,13 +137,15 @@ private fun canReuseSnapshotForActiveProcessDelta(
         ) {
             return false
         }
-        val bubbles = bubbleMsgIds ?: HashSet<String>().also { set ->
+        val contentRows = contentRowMsgIds ?: HashSet<String>().also { set ->
             for (row in rows) {
-                if (row is ChatTimelineRow.AssistantBubble) set.add(row.messageId)
+                if (row is ChatTimelineRow.AssistantBubble || row is ChatTimelineRow.SummaryCard) {
+                    set.add(row.messageId)
+                }
             }
-            bubbleMsgIds = set
+            contentRowMsgIds = set
         }
-        if (cur.id in bubbles) return false
+        if (cur.id in contentRows) return false
         if (!nonProcessPartsEqual(old.parts, cur.parts)) return false
     }
     return true

@@ -63,6 +63,7 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageHeader
 import com.mine.mio.feature.chat.message.MessageList
+import com.mine.mio.feature.chat.message.resolveMessageListHighFrameRate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.After
@@ -361,6 +362,10 @@ class ChatAnimationCompositionTest {
             "Settled idle feed must release FrameRateCategory.High ($settledModifiers)",
             isHighFrameRate(settledModifiers),
         )
+        // Pure contract guard: scrolling still requests High even when not body-streaming.
+        assertTrue(resolveMessageListHighFrameRate(bodyStreaming = false, isScrollInProgress = true))
+        assertTrue(resolveMessageListHighFrameRate(bodyStreaming = true, isScrollInProgress = false))
+        assertFalse(resolveMessageListHighFrameRate(bodyStreaming = false, isScrollInProgress = false))
     }
 
     private inline fun <reified T : Any> stubInterface(): T =
@@ -455,6 +460,15 @@ class ChatAnimationCompositionTest {
             assertFalse(
                 "ComposerTextInput must NOT sit under ComposerBubbleColumn's Offscreen BlockGraphicsLayerElement ($inputAncestors)",
                 inputAncestors.any { it.startsWith("BlockGraphicsLayerElement:") },
+            )
+
+            // Also verify the decoupled sibling background Box DOES still own BlockGraphicsLayerElement (prevents RF4 pass if Offscreen deleted).
+            val bgModifiers = compose.onNodeWithTag("mio_chat_composer_surface").fetchSemanticsNode()
+                .layoutInfo.getModifierInfo()
+                .map { it.modifier.javaClass.simpleName }
+            assertTrue(
+                "ComposerBubbleColumn must still render its background Offscreen BlockGraphicsLayerElement sibling for drawDecorPillHole ($bgModifiers)",
+                bgModifiers.contains("BlockGraphicsLayerElement"),
             )
 
             // Interactive input & pill remain responsive after decoupling.

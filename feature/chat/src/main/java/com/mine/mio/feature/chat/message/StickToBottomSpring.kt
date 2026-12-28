@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message
 
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -57,22 +58,36 @@ internal class StickToBottomSpring(
             return overhangPx
         }
         val dt = dtSec.coerceIn(MIN_STEP_DT_SEC, MAX_STEP_DT_SEC)
-        val effectiveStiffness: Float
-        val effectiveDamping: Float
-        if (overhangPx > BOOST_THRESHOLD_PX) {
-            effectiveStiffness = (stiffness + BOOST_STIFFNESS_PER_PX * (overhangPx - BOOST_THRESHOLD_PX))
-                .coerceAtMost(BOOST_MAX_STIFFNESS)
-            effectiveDamping = maxOf(damping, OVERDAMPED_TWO_ZETA * sqrt(effectiveStiffness * mass))
-        } else {
-            effectiveStiffness = stiffness
-            effectiveDamping = damping
+        // 高速增压带阻尼率 c/m 最高 ~55 s⁻¹，单步 dt > 18ms 会令显式欧拉发生速度归零锯齿震荡；
+        // 按 <= 8ms 子步做半隐式欧拉积分（c/m * subDt <= 0.44 < 1），掉帧 20~33ms 依然单调平滑无过冲。
+        val substeps = ceil(dt / SUBSTEP_MAX_DT_SEC).toInt().coerceIn(1, MAX_SUBSTEPS)
+        val subDt = dt / substeps
+        var remaining = overhangPx
+        var velocity = velocityPxPerSec
+        var rawStep = 0f
+        var appliedTailFloor = false
+        for (i in 0 until substeps) {
+            if (remaining <= 0f) break
+            val effectiveStiffness: Float
+            val effectiveDamping: Float
+            if (remaining > BOOST_THRESHOLD_PX) {
+                effectiveStiffness = (stiffness + BOOST_STIFFNESS_PER_PX * (remaining - BOOST_THRESHOLD_PX))
+                    .coerceAtMost(BOOST_MAX_STIFFNESS)
+                effectiveDamping = maxOf(damping, OVERDAMPED_TWO_ZETA * sqrt(effectiveStiffness * mass))
+            } else {
+                effectiveStiffness = stiffness
+                effectiveDamping = damping
+            }
+            val force = effectiveStiffness * remaining - effectiveDamping * velocity
+            velocity = (velocity + (force / mass) * subDt).coerceAtLeast(0f)
+            if (remaining <= TAIL_SETTLE_THRESHOLD_PX && velocity < TAIL_SETTLE_MIN_VELOCITY_PX_PER_SEC) {
+                velocity = TAIL_SETTLE_MIN_VELOCITY_PX_PER_SEC
+                appliedTailFloor = true
+            }
+            val subStep = (velocity * subDt).coerceAtMost(remaining)
+            rawStep += subStep
+            remaining = (remaining - subStep).coerceAtLeast(0f)
         }
-        val force = effectiveStiffness * overhangPx - effectiveDamping * velocityPxPerSec
-        var nextVelocity = (velocityPxPerSec + (force / mass) * dt).coerceAtLeast(0f)
-        if (overhangPx <= TAIL_SETTLE_THRESHOLD_PX && nextVelocity < TAIL_SETTLE_MIN_VELOCITY_PX_PER_SEC) {
-            nextVelocity = TAIL_SETTLE_MIN_VELOCITY_PX_PER_SEC
-        }
-        val rawStep = nextVelocity * dt
         accumulatedPx += rawStep
         val emitPx = when {
             accumulatedPx >= overhangPx -> {
@@ -86,10 +101,10 @@ internal class StickToBottomSpring(
             }
             else -> 0f
         }
-        velocityPxPerSec = if (overhangPx - emitPx <= SettleThresholdPx && nextVelocity < REST_VELOCITY_PX_PER_SEC) {
+        velocityPxPerSec = if (overhangPx - emitPx <= SettleThresholdPx && (appliedTailFloor || velocity < REST_VELOCITY_PX_PER_SEC)) {
             0f
         } else {
-            nextVelocity
+            velocity
         }
         return emitPx
     }
@@ -111,5 +126,7 @@ internal class StickToBottomSpring(
         private const val REST_VELOCITY_PX_PER_SEC = RestVelocityPxPerSec
         private const val MIN_STEP_DT_SEC = 0.001f
         private const val MAX_STEP_DT_SEC = 0.033f
+        private const val SUBSTEP_MAX_DT_SEC = 0.008f
+        private const val MAX_SUBSTEPS = 5
     }
 }

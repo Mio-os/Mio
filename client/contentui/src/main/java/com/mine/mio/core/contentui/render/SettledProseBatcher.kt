@@ -191,6 +191,7 @@ private fun flattenProseBlock(
         listLevel: Int,
         quoteBars: FloatArray,
         quoteBarIds: IntArray,
+        quoteBarListDepths: IntArray,
         startDp: Float,
         ancestorBullets: List<String>,
         gapBeforeDp: Float,
@@ -207,6 +208,7 @@ private fun flattenProseBlock(
                         listDepth = listLevel.coerceAtMost(MaxListIndentDepth),
                         quoteBarLevelsDp = quoteBars,
                         quoteBarIds = quoteBarIds,
+                        quoteBarListDepths = quoteBarListDepths,
                         contentStartDp = startDp,
                         ancestorBullets = ancestorBullets,
                         sourceBlockIndex = sourceBlockIndex,
@@ -227,6 +229,7 @@ private fun flattenProseBlock(
                         listDepth = listLevel.coerceAtMost(MaxListIndentDepth),
                         quoteBarLevelsDp = quoteBars,
                         quoteBarIds = quoteBarIds,
+                        quoteBarListDepths = quoteBarListDepths,
                         contentStartDp = startDp,
                         ancestorBullets = ancestorBullets,
                         hasLinks = stats.hasLinks,
@@ -252,6 +255,7 @@ private fun flattenProseBlock(
                         listDepth = listLevel.coerceAtMost(MaxListIndentDepth),
                         quoteBarLevelsDp = quoteBars,
                         quoteBarIds = quoteBarIds,
+                        quoteBarListDepths = quoteBarListDepths,
                         contentStartDp = startDp,
                         ancestorBullets = ancestorBullets,
                         hasLinks = stats.hasLinks,
@@ -270,10 +274,11 @@ private fun flattenProseBlock(
                 val addIndent = quoteDepth < MaxQuoteIndentDepth
                 val nextBars = if (addIndent) quoteBars + startDp else quoteBars
                 val nextBarIds = if (addIndent) quoteBarIds + quoteIds.next() else quoteBarIds
+                val nextBarListDepths = if (addIndent) quoteBarListDepths + ancestorBullets.size else quoteBarListDepths
                 val nextStart = if (addIndent) startDp + ProseQuoteContentInsetDp else startDp
                 for (cIdx in block.children.indices) {
                     val childGap = if (cIdx == 0) gapBeforeDp else ProseBlockGapDp
-                    if (!walkBlock(block.children[cIdx], nextQuoteDepth, listLevel, nextBars, nextBarIds, nextStart, ancestorBullets, childGap, null, true)) {
+                    if (!walkBlock(block.children[cIdx], nextQuoteDepth, listLevel, nextBars, nextBarIds, nextBarListDepths, nextStart, ancestorBullets, childGap, null, true)) {
                         return false
                     }
                 }
@@ -303,10 +308,10 @@ private fun flattenProseBlock(
                         val childGap = if (itemIdx == 0 && isFirstInItem) gapBeforeDp else itemGap
                         val ok = when (child) {
                             is DocumentBlock.ListBlock -> walkBlock(
-                                child, quoteDepth, listLevel + 1, quoteBars, quoteBarIds, startDp, nextAncestorBullets, childGap, null, true,
+                                child, quoteDepth, listLevel + 1, quoteBars, quoteBarIds, quoteBarListDepths, startDp, nextAncestorBullets, childGap, null, true,
                             )
                             else -> walkBlock(
-                                child, quoteDepth, listLevel, quoteBars, quoteBarIds,
+                                child, quoteDepth, listLevel, quoteBars, quoteBarIds, quoteBarListDepths,
                                 startDp,
                                 if (isFirstInItem) ancestorBullets else nextAncestorBullets,
                                 childGap,
@@ -345,7 +350,7 @@ private fun flattenProseBlock(
         }
     }
 
-    val ok = walkBlock(stable.block, 0, 0, EmptyFloatArray, EmptyIntArray, 0f, emptyList(), 0f, null, false)
+    val ok = walkBlock(stable.block, 0, 0, EmptyFloatArray, EmptyIntArray, EmptyIntArray, 0f, emptyList(), 0f, null, false)
     if (!ok || entries.isEmpty()) return null
     return FlattenedBlockResult(entries, totalChars, maxListDepth, maxQuoteDepth)
 }

@@ -60,9 +60,11 @@ internal sealed interface PreparedProseEntry {
     val extraBottomPadDp: Float
     val quoteBarLevelsDp: FloatArray
     val quoteBarIds: IntArray
+    val quoteBarListDepths: IntArray
     val contentStartDp: Float
     val ancestorBullets: List<AnnotatedString>
-    val ancestorBulletStyle: TextStyle
+    val normalBulletStyle: TextStyle
+    val quoteBulletStyle: TextStyle
     val fullWidthBlock: Boolean
 
     class Text(
@@ -78,12 +80,13 @@ internal sealed interface PreparedProseEntry {
         override val extraBottomPadDp: Float = 0f,
         override val quoteBarLevelsDp: FloatArray,
         override val quoteBarIds: IntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
         override val ancestorBullets: List<AnnotatedString> = emptyList(),
+        override val normalBulletStyle: TextStyle = bulletStyle,
+        override val quoteBulletStyle: TextStyle = bulletStyle,
         override val fullWidthBlock: Boolean = false,
-    ) : PreparedProseEntry {
-        override val ancestorBulletStyle: TextStyle get() = bulletStyle
-    }
+    ) : PreparedProseEntry
 
     class Divider(
         override val gapBeforeDp: Float = 0f,
@@ -91,9 +94,11 @@ internal sealed interface PreparedProseEntry {
         override val extraBottomPadDp: Float = 0f,
         override val quoteBarLevelsDp: FloatArray,
         override val quoteBarIds: IntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
         override val ancestorBullets: List<AnnotatedString> = emptyList(),
-        override val ancestorBulletStyle: TextStyle = TextStyle.Default,
+        override val normalBulletStyle: TextStyle = TextStyle.Default,
+        override val quoteBulletStyle: TextStyle = normalBulletStyle,
     ) : PreparedProseEntry {
         override val fullWidthBlock: Boolean get() = true
     }
@@ -293,12 +298,20 @@ private fun SettledProseEntriesLayout(
             val bottomPadPx = entry.extraBottomPadDp.dp.roundToPx()
             y += topPadPx
             val entryTopY = y.toFloat()
-            var ancestorIndentPx = 0
-            if (entry.ancestorBullets.isNotEmpty()) {
-                for (ancestorBullet in entry.ancestorBullets) {
-                    ancestorIndentPx += measureText(ancestorBullet, entry.ancestorBulletStyle, maxW).size.width + bulletGapPx
+            val firstQuoteListDepth = entry.quoteBarListDepths.firstOrNull() ?: Int.MAX_VALUE
+            val ancestorPrefixPx = if (entry.ancestorBullets.isEmpty()) {
+                null
+            } else {
+                IntArray(entry.ancestorBullets.size + 1).also { prefix ->
+                    var acc = 0
+                    for (aIdx in entry.ancestorBullets.indices) {
+                        val bStyle = if (aIdx >= firstQuoteListDepth) entry.quoteBulletStyle else entry.normalBulletStyle
+                        acc += measureText(entry.ancestorBullets[aIdx], bStyle, maxW).size.width + bulletGapPx
+                        prefix[aIdx + 1] = acc
+                    }
                 }
             }
+            val ancestorIndentPx = ancestorPrefixPx?.last() ?: 0
             val startPx = entry.contentStartDp.dp.roundToPx() + ancestorIndentPx
 
             when (entry) {
@@ -365,7 +378,9 @@ private fun SettledProseEntriesLayout(
                 if (existing != null) {
                     existing.bottomY = entryBottomY
                 } else {
-                    val barPx = barDp.dp.toPx() + ancestorIndentPx
+                    val barListDepth = entry.quoteBarListDepths.getOrNull(bIdx) ?: entry.ancestorBullets.size
+                    val barAncestorPx = ancestorPrefixPx?.get(barListDepth.coerceIn(0, ancestorPrefixPx.lastIndex)) ?: 0
+                    val barPx = barDp.dp.toPx() + barAncestorPx
                     val xPx = if (isRtl && maxW != Constraints.Infinity) {
                         (maxW - barPx - barWidthPx).coerceAtLeast(0f)
                     } else {
@@ -462,9 +477,11 @@ internal fun buildPreparedProseRun(
                             extraBottomPadDp = entry.extraBottomPadDp,
                             quoteBarLevelsDp = entry.quoteBarLevelsDp,
                             quoteBarIds = entry.quoteBarIds,
+                            quoteBarListDepths = entry.quoteBarListDepths,
                             contentStartDp = entry.contentStartDp,
                             ancestorBullets = ancestorAnnotated,
-                            ancestorBulletStyle = effectiveBase,
+                            normalBulletStyle = baseStyle,
+                            quoteBulletStyle = quoteBaseStyle,
                         ),
                     )
                 }
@@ -484,8 +501,11 @@ internal fun buildPreparedProseRun(
                             extraBottomPadDp = entry.extraBottomPadDp,
                             quoteBarLevelsDp = entry.quoteBarLevelsDp,
                             quoteBarIds = entry.quoteBarIds,
+                            quoteBarListDepths = entry.quoteBarListDepths,
                             contentStartDp = entry.contentStartDp,
                             ancestorBullets = ancestorAnnotated,
+                            normalBulletStyle = baseStyle,
+                            quoteBulletStyle = quoteBaseStyle,
                             fullWidthBlock = entry.fullWidthBlock,
                         ),
                     )
@@ -523,8 +543,11 @@ internal fun buildPreparedProseRun(
                             extraBottomPadDp = entry.extraBottomPadDp,
                             quoteBarLevelsDp = entry.quoteBarLevelsDp,
                             quoteBarIds = entry.quoteBarIds,
+                            quoteBarListDepths = entry.quoteBarListDepths,
                             contentStartDp = entry.contentStartDp,
                             ancestorBullets = ancestorAnnotated,
+                            normalBulletStyle = baseStyle,
+                            quoteBulletStyle = quoteBaseStyle,
                             fullWidthBlock = entry.fullWidthBlock,
                         ),
                     )

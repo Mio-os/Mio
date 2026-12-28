@@ -6,6 +6,8 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -33,6 +35,8 @@ internal fun codeBlockTextStyle(
 ): TextStyle = TextStyle(
     color = primaryColor,
     fontFamily = FontFamily.Monospace,
+    fontStyle = FontStyle.Normal,
+    fontWeight = FontWeight.Normal,
     fontSize = fontSize,
     lineHeight = lineHeight,
     letterSpacing = CodeBlockLetterSpacing,

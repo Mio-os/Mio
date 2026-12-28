@@ -155,6 +155,31 @@ class StickToBottomSpringTest {
                 "最后 16px 必须在 180ms 内收口，避免 500ms+ 逐像素爬行 (${hz}Hz): elapsedMs=$elapsedMs",
                 elapsedMs <= 180f,
             )
+            assertEquals("收口归零后速度应清零避免无谓空转滑行 (${hz}Hz)", 0f, spring.velocityPxPerSec, 0.01f)
+        }
+    }
+
+    @Test
+    fun boostBandRemainsMonotonicAndSmoothOnDropped25To33MsFrames() {
+        for (dt in listOf(0.025f, 0.033f)) {
+            val spring = StickToBottomSpring()
+            var overhang = 500f
+            var prevStep = -1f
+            var sawZeroVelocityOscillation = false
+            var maxStep = 0f
+            repeat(15) { frame ->
+                val step = spring.step(overhang, dt)
+                if (step > maxStep) maxStep = step
+                assertTrue("零过冲 (dt=$dt frame=$frame): step=$step overhang=$overhang", step <= overhang + 1e-4f)
+                if (overhang > 40f && spring.velocityPxPerSec == 0f) {
+                    sawZeroVelocityOscillation = true
+                }
+                overhang = (overhang - step).coerceAtLeast(0f)
+                prevStep = step
+            }
+            assertTrue("掉帧期间增压带绝不可发生显式欧拉速度归零锯齿震荡 (dt=$dt)", !sawZeroVelocityOscillation)
+            assertTrue("单帧 33ms 从静止追 500px 不得出现整屏瞬移 (dt=$dt maxStep=$maxStep)", maxStep < 220f)
+            assertTrue("15 帧内应显著追近并收敛 (dt=$dt overhang=$overhang prevStep=$prevStep)", overhang < 120f)
         }
     }
 }

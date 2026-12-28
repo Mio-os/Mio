@@ -15,9 +15,10 @@ internal class ChatTimelineRowsCache {
     // 流式收尾原位升格（generating true→false）时维持同一 WholeBatch 行拓扑，避免在途表格/代码块销毁重建闪屏；
     // 切换或重新进入会话后会随 ChatTimelineRowsCache 重建自动清空，历史长文全量按段拍平。
     private val streamedInPlaceIds = HashSet<String>()
-    // 记录本会话期内曾触发流式前缀剥离的批次剥离块数：
-    // 流式收尾原位升格（generating true→false）时保持相同剥离切点与尾块 baseKey，零重建、零闪屏。
-    private val streamedPeelCounts = HashMap<String, Int>()
+    // 记录本会话期内流式批次的头块数与剥离切点：
+    // 首次跨阈值时 baseKey 保留原 WholeBatch 已展示的头块组（零缩高防 LazyColumn 截断 scrollOffset），
+    // 流式收尾原位升格（generating true→false）时保持完全一致的拓扑与 key，零重建、零闪屏。
+    private val streamedPeelStates = HashMap<String, StreamedPeelState>()
     private var lastResolvedRows: List<ChatTimelineRow> = emptyList()
 
     private fun reuseIfEqual(resolved: List<ChatTimelineRow>): List<ChatTimelineRow> {
@@ -60,7 +61,7 @@ internal class ChatTimelineRowsCache {
                     config = config,
                     readOnly = readOnly,
                     keepWholeBatchMessageIds = streamedInPlaceIds,
-                    streamedPeelCounts = streamedPeelCounts,
+                    streamedPeelStates = streamedPeelStates,
                 ),
             )
         }
@@ -105,7 +106,7 @@ internal class ChatTimelineRowsCache {
                 readOnly = readOnly,
                 indexOffset = 0,
                 keepWholeBatchMessageIds = streamedInPlaceIds,
-                streamedPeelCounts = streamedPeelCounts,
+                streamedPeelStates = streamedPeelStates,
             )
             cachedPrefixMessages = prefixMsgs
             cachedPrefixPrepared = prefixPrep
@@ -126,7 +127,7 @@ internal class ChatTimelineRowsCache {
             readOnly = readOnly,
             indexOffset = tailStart,
             keepWholeBatchMessageIds = streamedInPlaceIds,
-            streamedPeelCounts = streamedPeelCounts,
+            streamedPeelStates = streamedPeelStates,
         )
         if (tailRows.isEmpty()) return reuseIfEqual(cachedPrefixRows)
         val out = ArrayList<ChatTimelineRow>(cachedPrefixRows.size + tailRows.size)

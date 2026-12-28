@@ -38,6 +38,7 @@ internal sealed interface FlattenedProseEntry {
     val listDepth: Int
     val quoteBarLevelsDp: FloatArray
     val quoteBarIds: IntArray
+    val quoteBarListDepths: IntArray
     val contentStartDp: Float
     val ancestorBullets: List<String>
     val hasLinks: Boolean
@@ -56,6 +57,7 @@ internal sealed interface FlattenedProseEntry {
         override val listDepth: Int = 0,
         override val quoteBarLevelsDp: FloatArray = EmptyFloatArray,
         override val quoteBarIds: IntArray = EmptyIntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
         override val ancestorBullets: List<String> = emptyList(),
         override val hasLinks: Boolean = false,
@@ -79,7 +81,8 @@ internal sealed interface FlattenedProseEntry {
                 bullet == other.bullet &&
                 inlines == other.inlines &&
                 quoteBarLevelsDp.contentEquals(other.quoteBarLevelsDp) &&
-                quoteBarIds.contentEquals(other.quoteBarIds)
+                quoteBarIds.contentEquals(other.quoteBarIds) &&
+                quoteBarListDepths.contentEquals(other.quoteBarListDepths)
             )
 
         override fun hashCode(): Int {
@@ -91,6 +94,7 @@ internal sealed interface FlattenedProseEntry {
             h = 31 * h + listDepth
             h = 31 * h + quoteBarLevelsDp.contentHashCode()
             h = 31 * h + quoteBarIds.contentHashCode()
+            h = 31 * h + quoteBarListDepths.contentHashCode()
             h = 31 * h + contentStartDp.toRawBits()
             h = 31 * h + ancestorBullets.hashCode()
             h = 31 * h + sourceBlockIndex
@@ -110,6 +114,7 @@ internal sealed interface FlattenedProseEntry {
         override val listDepth: Int = 0,
         override val quoteBarLevelsDp: FloatArray = EmptyFloatArray,
         override val quoteBarIds: IntArray = EmptyIntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
         override val ancestorBullets: List<String> = emptyList(),
         override val hasLinks: Boolean = false,
@@ -134,7 +139,8 @@ internal sealed interface FlattenedProseEntry {
                 bullet == other.bullet &&
                 inlines == other.inlines &&
                 quoteBarLevelsDp.contentEquals(other.quoteBarLevelsDp) &&
-                quoteBarIds.contentEquals(other.quoteBarIds)
+                quoteBarIds.contentEquals(other.quoteBarIds) &&
+                quoteBarListDepths.contentEquals(other.quoteBarListDepths)
             )
 
         override fun hashCode(): Int {
@@ -145,6 +151,7 @@ internal sealed interface FlattenedProseEntry {
             h = 31 * h + gapBeforeDp.toRawBits()
             h = 31 * h + quoteBarLevelsDp.contentHashCode()
             h = 31 * h + quoteBarIds.contentHashCode()
+            h = 31 * h + quoteBarListDepths.contentHashCode()
             h = 31 * h + ancestorBullets.hashCode()
             h = 31 * h + sourceBlockIndex
             return h
@@ -159,6 +166,7 @@ internal sealed interface FlattenedProseEntry {
         override val listDepth: Int = 0,
         override val quoteBarLevelsDp: FloatArray = EmptyFloatArray,
         override val quoteBarIds: IntArray = EmptyIntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
         override val ancestorBullets: List<String> = emptyList(),
         override val sourceBlockIndex: Int = 0,
@@ -179,13 +187,15 @@ internal sealed interface FlattenedProseEntry {
                 ancestorBullets == other.ancestorBullets &&
                 sourceBlockIndex == other.sourceBlockIndex &&
                 quoteBarLevelsDp.contentEquals(other.quoteBarLevelsDp) &&
-                quoteBarIds.contentEquals(other.quoteBarIds)
+                quoteBarIds.contentEquals(other.quoteBarIds) &&
+                quoteBarListDepths.contentEquals(other.quoteBarListDepths)
             )
 
         override fun hashCode(): Int {
             var h = gapBeforeDp.toRawBits()
             h = 31 * h + quoteBarLevelsDp.contentHashCode()
             h = 31 * h + quoteBarIds.contentHashCode()
+            h = 31 * h + quoteBarListDepths.contentHashCode()
             h = 31 * h + ancestorBullets.hashCode()
             h = 31 * h + sourceBlockIndex
             return h
@@ -199,17 +209,17 @@ internal sealed interface FlattenedProseEntry {
     ): FlattenedProseEntry = when (this) {
         is Text -> Text(
             inlines, bullet, charCount, nextGapBeforeDp, nextExtraTopPadDp, nextExtraBottomPadDp,
-            quoteDepth, listDepth, quoteBarLevelsDp, quoteBarIds, contentStartDp, ancestorBullets,
+            quoteDepth, listDepth, quoteBarLevelsDp, quoteBarIds, quoteBarListDepths, contentStartDp, ancestorBullets,
             hasLinks, inlineSignatures, fullWidthBlock, sourceBlockIndex,
         )
         is Heading -> Heading(
             level, inlines, bullet, charCount, nextGapBeforeDp, nextExtraTopPadDp, nextExtraBottomPadDp,
-            quoteDepth, listDepth, quoteBarLevelsDp, quoteBarIds, contentStartDp, ancestorBullets,
+            quoteDepth, listDepth, quoteBarLevelsDp, quoteBarIds, quoteBarListDepths, contentStartDp, ancestorBullets,
             hasLinks, inlineSignatures, fullWidthBlock, sourceBlockIndex,
         )
         is Divider -> Divider(
             nextGapBeforeDp, nextExtraTopPadDp, nextExtraBottomPadDp,
-            quoteDepth, listDepth, quoteBarLevelsDp, quoteBarIds, contentStartDp, ancestorBullets, sourceBlockIndex,
+            quoteDepth, listDepth, quoteBarLevelsDp, quoteBarIds, quoteBarListDepths, contentStartDp, ancestorBullets, sourceBlockIndex,
         )
     }
 }

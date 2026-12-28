@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * 极简拍平 TG 积木行架构端到端回归测试：
@@ -276,26 +278,47 @@ class FlatChatTimelineArchitectureTest {
         for (row in peeledBubbles) {
             assertFalse("Peeled streaming slice ${row.stableKey} must NOT replay alpha=0 reveal fade-in", shouldRevealAssistantBubbleRow(row))
         }
+        val prevTailKey = peeledBubbles.last().stableKey
+        val prevTailIndex = peeledBubbles.lastIndex
+
+        // Subsequent peel (10 -> 16 blocks): previous tail slice's first block keeps exact same key & index,
+        // and all newly peeled / new tail rows append strictly below it (0px anchor jump).
+        val longerText = (1..16).joinToString("\n\n") { "第 $it 段长流式正文内容，用于跨过流式前缀剥离阈值并冻结早期段落，确保较早即可按块剥离而不堆成数千像素单泡。" }
+        val longerMsg = ChatMessage("a-peel", ChatRole.Assistant, listOf(ChatMessagePart.Text(longerText)))
+        val longerMsgs = listOf(shortMsgs[0], longerMsg)
+        val longerArtifact = parseToArtifactCached(longerText, latex = false, cacheResult = false)
+        val longerPrep = mapOf("a-peel" to PreparedMessage(longerMsg, longerMsg.parts, mapOf(0 to longerArtifact), 0, inputs))
+        val longerTurns = computeTurnPresentations(longerMsgs, preparedMessages = longerPrep, generating = true, config = config)
+        val peeledMoreBubbles = cache.resolve(longerMsgs, longerTurns, longerPrep, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+            .filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertTrue("Subsequent peel must append more rows", peeledMoreBubbles.size > peeledBubbles.size)
+        assertEquals(
+            "Previous tail slice key must remain anchored at the exact same index when promoted to peeled row",
+            prevTailKey,
+            peeledMoreBubbles[prevTailIndex].stableKey,
+        )
 
         // Settling in-place keeps the exact same peeled topology and keys
-        val settledArtifact = parseToArtifactCached(longText, latex = false, cacheResult = false)
-        val settledPrep = mapOf("a-peel" to PreparedMessage(longMsg, longMsg.parts, mapOf(0 to settledArtifact), 0, inputs))
-        val settledTurns = computeTurnPresentations(longMsgs, preparedMessages = settledPrep, generating = false, config = config)
-        val settledBubbles = cache.resolve(longMsgs, settledTurns, settledPrep, generating = false, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+        val settledArtifact = parseToArtifactCached(longerText, latex = false, cacheResult = false)
+        val settledPrep = mapOf("a-peel" to PreparedMessage(longerMsg, longerMsg.parts, mapOf(0 to settledArtifact), 0, inputs))
+        val settledTurns = computeTurnPresentations(longerMsgs, preparedMessages = settledPrep, generating = false, config = config)
+        val settledBubbles = cache.resolve(longerMsgs, settledTurns, settledPrep, generating = false, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
             .filterIsInstance<ChatTimelineRow.AssistantBubble>()
-        assertEquals(peeledBubbles.map { it.stableKey }, settledBubbles.map { it.stableKey })
+        assertEquals(peeledMoreBubbles.map { it.stableKey }, settledBubbles.map { it.stableKey })
         assertEquals(prePeelContentType, settledBubbles.first().contentType)
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun streamingPrefixPeelDoesNotShiftDetachedReadingPosition() {
         val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false)
         val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
         fun makeBody(count: Int) = (1..count).joinToString("\n\n") { i ->
-            "第 $i 段阅读锚点测试文本：足够长的内容让每段占据多行高度，用于验证用户上滑停在早期段落阅读时，后续流式剥离推进不会把阅读位置拽飞。补充第二句拉高单段高度以稳定跨越多屏。"
+            "第 $i 段阅读锚点测试文本：足够长的内容让每段在窄屏下占据五行以上高度，用于验证用户上滑停在未剥离气泡中段或尾块内阅读时，首次剥离与后续流式剥离推进都不会把阅读位置拽飞。继续补充第三句拉高单段渲染像素，确保六段即远超一屏。"
         }
         val userMsg = ChatMessage("u-anchor", ChatRole.User, listOf(ChatMessagePart.Text("写一篇长文章")))
-        var currentText by mutableStateOf(makeBody(15))
+        // Start UNPEELED (6 blocks <= StreamingSliceMinBlocks and < 2400 chars -> WholeBatch)
+        var currentText by mutableStateOf(makeBody(6))
 
         compose.setContent {
             MioTheme {
@@ -303,7 +326,7 @@ class FlatChatTimelineArchitectureTest {
                 val msgs = listOf(userMsg, msg)
                 val artifact = parseToArtifactCached(currentText, latex = false, cacheResult = false)
                 val prepared = mapOf("a-anchor" to PreparedMessage(msg, msg.parts, mapOf(0 to artifact), 0, inputs))
-                Box(Modifier.width(393.dp).height(520.dp)) {
+                Box(Modifier.width(320.dp).height(360.dp)) {
                     MessageList(
                         messages = msgs,
                         preparedMessages = prepared,
@@ -317,33 +340,81 @@ class FlatChatTimelineArchitectureTest {
             }
         }
         compose.waitForIdle()
-        // 轻微向上回看（停在气泡中段，确保用户气泡与助手顶栏均已在屏外、首可见项在助手正文内部）
+        // Phase 1: detach (> FollowBandDp) inside UNPEELED WholeBatch (header off-screen), then cross WholeBatch -> peeled (6 -> 11).
         compose.onNodeWithTag(ChatMessageListTestTag).performTouchInput {
-            swipeDown(startY = 180f, endY = 300f, durationMillis = 350L)
+            swipeDown(startY = 80f, endY = 240f, durationMillis = 350L)
         }
         compose.waitForIdle()
+        val headerNodes = compose.onAllNodesWithText("Mio测试头").fetchSemanticsNodes()
         assertTrue(
-            "Precondition: assistant header must be scrolled off-screen so anchor is inside assistant body",
-            compose.onAllNodesWithText("Mio测试头").fetchSemanticsNodes().isEmpty(),
+            "Precondition: assistant header must be scrolled off-screen so anchor is inside unpeeled WholeBatch (headers=${headerNodes.map { it.boundsInRoot }})",
+            headerNodes.all { it.boundsInRoot.bottom <= 0f },
         )
-        // 找到当前停留在视口中段的一段正文作为读位锚点
-        val targetParagraph = (4..14).first { idx ->
+        assertTrue(
+            "Precondition: reader must be detached from bottom follow before testing peel",
+            compose.onAllNodesWithContentDescription("回到底部").fetchSemanticsNodes().isNotEmpty(),
+        )
+        val phase1AnchorIdx = (2..6).firstOrNull { idx ->
             val nodes = compose.onAllNodesWithText("第 $idx 段阅读锚点测试文本", substring = true).fetchSemanticsNodes()
-            nodes.isNotEmpty() && nodes.first().boundsInRoot.top in 20f..400f
-        }
-        val anchorLabel = "第 $targetParagraph 段阅读锚点测试文本"
-        val topBefore = compose.onNodeWithText(anchorLabel, substring = true).fetchSemanticsNode().boundsInRoot.top
+            nodes.isNotEmpty() && nodes.first().boundsInRoot.top in 0f..340f
+        } ?: error("Phase 1: no block in 2..6 visible in viewport")
+        val phase1Label = "第 $phase1AnchorIdx 段阅读锚点测试文本"
+        val phase1TopBefore = compose.onNodeWithText(phase1Label, substring = true).fetchSemanticsNode().boundsInRoot.top
 
-        // 持续流式追加更多段落触发前缀剥离推进（跨过 16 块门槛）
-        compose.runOnIdle { currentText = makeBody(26) }
+        compose.runOnIdle { currentText = makeBody(11) }
         compose.waitForIdle()
-        val afterNodes = compose.onAllNodesWithText(anchorLabel, substring = true).fetchSemanticsNodes()
-        assertTrue("Detached reading anchor ($anchorLabel) must stay on screen after streaming peel", afterNodes.isNotEmpty())
-        val topAfter = afterNodes.first().boundsInRoot.top
+        val phase1NodesAfter = compose.onAllNodesWithText(phase1Label, substring = true).fetchSemanticsNodes()
+        assertTrue("WholeBatch -> peeled anchor ($phase1Label) must remain on screen", phase1NodesAfter.isNotEmpty())
         assertEquals(
-            "Advancing streaming prefix peel must NOT shift detached reader's visible block position",
-            topBefore,
-            topAfter,
+            "First peel (WholeBatch -> peeled) must NOT shift detached reading position",
+            phase1TopBefore,
+            phase1NodesAfter.first().boundsInRoot.top,
+            1.5f,
+        )
+
+        // Phase 2: scroll down so the current tail region (block 10..11) is visible while staying detached (zero-fling drag),
+        // then advance peel (11 -> 18) splitting previous tail slice.
+        var tries = 0
+        while (tries < 12 && compose.onAllNodesWithText("第 10 段阅读锚点测试文本", substring = true)
+                .fetchSemanticsNodes().none { it.boundsInRoot.top in 0f..300f }
+        ) {
+            compose.onNodeWithTag(ChatMessageListTestTag).performTouchInput {
+                swipeUp(startY = 280f, endY = 160f, durationMillis = 800L)
+            }
+            compose.waitForIdle()
+            tries++
+        }
+        // If scrolling down touched the bottom and re-attached, slowly drag down 70px (zero fling) to detach right on block 10/11.
+        if (compose.onAllNodesWithContentDescription("回到底部").fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag(ChatMessageListTestTag).performTouchInput {
+                swipeDown(startY = 120f, endY = 190f, durationMillis = 1_000L)
+            }
+            compose.waitForIdle()
+        }
+        assertTrue(
+            "Precondition: reader must remain detached before Phase 2 peel",
+            compose.onAllNodesWithContentDescription("回到底部").fetchSemanticsNodes().isNotEmpty(),
+        )
+        val tailAnchorIdx = (8..11).firstOrNull { idx ->
+            val nodes = compose.onAllNodesWithText("第 $idx 段阅读锚点测试文本", substring = true).fetchSemanticsNodes()
+            nodes.isNotEmpty() && nodes.first().boundsInRoot.top in 0f..340f
+        } ?: error(
+            "Phase 2: no block in 8..11 visible; visible=" + (1..11).mapNotNull { idx ->
+                compose.onAllNodesWithText("第 $idx 段阅读锚点测试文本", substring = true)
+                    .fetchSemanticsNodes().firstOrNull()?.let { "$idx:${it.boundsInRoot.top}" }
+            },
+        )
+        val tailAnchorLabel = "第 $tailAnchorIdx 段阅读锚点测试文本"
+        val tailTopBefore = compose.onNodeWithText(tailAnchorLabel, substring = true).fetchSemanticsNode().boundsInRoot.top
+
+        compose.runOnIdle { currentText = makeBody(18) }
+        compose.waitForIdle()
+        val tailNodesAfter = compose.onAllNodesWithText(tailAnchorLabel, substring = true).fetchSemanticsNodes()
+        assertTrue("Tail slice block ($tailAnchorLabel) must remain visible after subsequent peel (11 -> 18)", tailNodesAfter.isNotEmpty())
+        assertEquals(
+            "Subsequent peel splitting previous tail slice must NOT teleport viewport",
+            tailTopBefore,
+            tailNodesAfter.first().boundsInRoot.top,
             1.5f,
         )
     }

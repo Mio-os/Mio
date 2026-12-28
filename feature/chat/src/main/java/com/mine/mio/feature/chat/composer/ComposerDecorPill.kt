@@ -69,7 +69,7 @@ internal fun DrawScope.drawDecorPillHole(ring: DecorPillRingGeometry) {
     )
 }
 
-// 胶囊节点的尺寸与密度决定把手和描边几何。等待首字时只更新透明度，接收中才复用单一 Shader + Matrix 原地旋转渐变（零每帧分配）。
+// 胶囊节点的尺寸与密度决定把手和描边几何。等待首字时只更新透明度，接收中才复用单一 Shader + Matrix 旋转渐变（消除每帧 Kotlin Brush/数组分配）。
 internal fun CacheDrawScope.drawDecorPillFace(
     handleColor: Color,
     borderStops: Array<Pair<Float, Color>>,

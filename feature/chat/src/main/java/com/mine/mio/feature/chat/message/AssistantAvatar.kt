@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -60,14 +61,17 @@ internal fun Modifier.rotatingAvatarOutline(): Modifier {
     } else {
         null
     }
-    // 缓存六瓣曲奇 Alpha 遮罩位图（按对角线尺寸留白覆盖 0..360° 全角旋转，零四角漏白）：
+    if (!animate) {
+        return clip(cookie)
+    }
+    // 缓存六瓣曲奇 Alpha 遮罩位图（按对角线尺寸留白 + 2px 抗锯齿余量覆盖 0..360° 全角旋转，零四角漏白）：
     // 每帧以正立绘制内容 + 旋转 DstIn 贴图合成，彻底消除每帧 GPU 贝塞尔 clipPath(Path) 光栅化开销。
     return this
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithCache {
             val w = size.width.roundToInt().coerceAtLeast(1)
             val h = size.height.roundToInt().coerceAtLeast(1)
-            val maskSize = ceil(hypot(w.toDouble(), h.toDouble())).toInt().coerceAtLeast(maxOf(w, h))
+            val maskSize = (ceil(hypot(w.toDouble(), h.toDouble())).toInt() + 2).coerceAtLeast(maxOf(w, h) + 2)
             val padX = (maskSize - w) / 2
             val padY = (maskSize - h) / 2
             val outline = cookie.createOutline(Size(w.toFloat(), h.toFloat()), layoutDirection, this)

@@ -200,7 +200,12 @@ internal fun MessageList(
         newerCount = newerCount,
         tokenStats = config.tokenStats,
     )
-    liveStatsHolder.sync(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)
+    liveStatsHolder.seedInitialIfUnset(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)
+    if (liveStatsHolder.hasPendingUpdate(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)) {
+        SideEffect {
+            liveStatsHolder.commit(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)
+        }
+    }
 
     val snapshotCache = remember(instanceKey) { MessageListRenderSnapshotCache() }
     val renderSnapshot = remember(snapshotCache, messagesRef, preparedRef, rowsRef, generating, newerCount) {

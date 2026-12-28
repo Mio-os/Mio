@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -33,11 +34,13 @@ import com.mine.mio.core.model.ChatRole
 import com.mine.mio.core.model.GenerationStats
 import com.mine.mio.core.model.TokenUsage
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
+import com.mine.mio.feature.chat.pipeline.MarkdownDisplayInputs
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -96,6 +99,7 @@ class ThinkingPhaseZeroChurnLayoutTest {
     fun thinkingDeltasAndLiveStatsCauseZeroBodyRecompositionsWhileSheetStaysLive() {
         compose.mainClock.autoAdvance = false
 
+        var messageListRecomposeCount = 0
         var lazyColumnRecomposeCount = 0
         var followFabRecomposeCount = 0
         var headerRecomposeCount = 0
@@ -106,6 +110,7 @@ class ThinkingPhaseZeroChurnLayoutTest {
                 override fun traceEventEnd() = Unit
                 override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
                     when {
+                        info.startsWith("com.mine.mio.feature.chat.message.MessageList (") -> messageListRecomposeCount++
                         info.startsWith("androidx.compose.foundation.lazy.LazyColumn (") -> lazyColumnRecomposeCount++
                         info.startsWith("com.mine.mio.feature.chat.message.FollowFab (") -> followFabRecomposeCount++
                         info.startsWith("com.mine.mio.feature.chat.message.TurnHeaderRowItem (") -> headerRecomposeCount++
@@ -178,6 +183,7 @@ class ThinkingPhaseZeroChurnLayoutTest {
         assertTrue("Baseline must have recorded at least one FollowFab composition", followFabRecomposeCount > 0)
 
         // Reset counters before feeding 20 pure-thinking + live-stats delta rounds.
+        val messageListBefore = messageListRecomposeCount
         val lazyBefore = lazyColumnRecomposeCount
         val fabBefore = followFabRecomposeCount
         val headerBefore = headerRecomposeCount
@@ -203,10 +209,17 @@ class ThinkingPhaseZeroChurnLayoutTest {
         }
         advanceFrames(6)
 
+        val messageListDelta = messageListRecomposeCount - messageListBefore
         val lazyDelta = lazyColumnRecomposeCount - lazyBefore
         val fabDelta = followFabRecomposeCount - fabBefore
         val headerDelta = headerRecomposeCount - headerBefore
         val footerDelta = footerRecomposeCount - footerBefore
+
+        assertEquals(
+            "MessageList must recompose exactly once per input emission (no 2x backwards-write recomposition from LiveTurnStatsHolder, got $messageListDelta)",
+            20,
+            messageListDelta,
+        )
 
         // Latest live stats (step 20: prompt=100500, completion=8010 => 108.5k tok; model=4500ms, ttft=500ms => 2002.5tok/s)
         compose.onNodeWithText("2002.5tok/s", substring = true).assertIsDisplayed()
@@ -272,13 +285,32 @@ class ThinkingPhaseZeroChurnLayoutTest {
     fun liveTurnStatsUpdateInsideLazyColumnCausesZeroLayoutPasses() {
         compose.mainClock.autoAdvance = false
 
-        var activeMessage by mutableStateOf(buildAssistant(0))
+        val liveStatsHolder = LiveTurnStatsHolder().apply {
+            seedInitialIfUnset("a1", buildAssistant(0))
+        }
+        val stableMsg = buildAssistant(0)
+        val stableFooterRow = ChatTimelineRow.TurnFooter(
+            stableKey = "a1#ftr",
+            messageIndex = 0,
+            messageId = "a1",
+            turnHeadMessageId = "a1",
+            turnActive = true,
+            isGreeting = false,
+            deliverables = emptyList(),
+            copyableText = null,
+            statsMessage = null,
+            liveStatsEnabled = true,
+            gapAfter = ChatRowGap.None,
+        )
         var layoutPasses = 0
 
         compose.setContent {
             MioTheme {
                 val baseDensity = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                CompositionLocalProvider(
+                    LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+                    LocalLiveTurnStats provides liveStatsHolder,
+                ) {
                     val listState = rememberLazyListState()
                     val follow = remember { FollowState(detachBandPx = 48f, attachBandPx = 24f) }
                     val touch = remember { ListTouchFlag() }
@@ -291,19 +323,8 @@ class ThinkingPhaseZeroChurnLayoutTest {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                             item(key = "a1#ftr") {
                                 TurnFooterRowItem(
-                                    row = ChatTimelineRow.TurnFooter(
-                                        stableKey = "a1#ftr",
-                                        messageIndex = 0,
-                                        messageId = "a1",
-                                        turnHeadMessageId = "a1",
-                                        turnActive = true,
-                                        isGreeting = false,
-                                        deliverables = emptyList(),
-                                        copyableText = null,
-                                        statsMessage = activeMessage,
-                                        gapAfter = ChatRowGap.None,
-                                    ),
-                                    message = activeMessage,
+                                    row = stableFooterRow,
+                                    message = stableMsg,
                                     versions = null,
                                     config = MessageDisplayConfig(tokenStats = true),
                                     actions = MessageListActions(),
@@ -324,7 +345,7 @@ class ThinkingPhaseZeroChurnLayoutTest {
 
         val passesBefore = layoutPasses
         for (step in 1..20) {
-            compose.runOnIdle { activeMessage = buildAssistant(step) }
+            compose.runOnIdle { liveStatsHolder.commit("a1", buildAssistant(step)) }
             advanceFrames(3)
         }
         advanceFrames(4)
@@ -334,15 +355,59 @@ class ThinkingPhaseZeroChurnLayoutTest {
         val speedBounds = compose.onNodeWithText("2002.5tok/s", substring = true).getUnclippedBoundsInRoot()
         val tokBounds = compose.onNodeWithText("108.5k tok", substring = true).getUnclippedBoundsInRoot()
         assertEquals(
-            "Streaming MessageStatsLine must keep both blocks on the same single line even at 260dp/1.3x fontScale",
+            "Streaming MessageStatsLine must keep both blocks on the same single line even at 260dp/1.5x fontScale",
             speedBounds.top.value,
             tokBounds.top.value,
             2f,
+        )
+        val renderedLineHeightDp = (speedBounds.bottom - speedBounds.top).value
+        assertTrue(
+            "Streaming MessageStatsLine must scale fixed boundary height for 1.5x fontScale without vertical clipping (got ${renderedLineHeightDp}dp)",
+            renderedLineHeightDp >= 22f,
         )
         assertEquals(
             "Live stats updates during streaming must trigger 0 LazyColumn layoutInfo / MessageFollowEffect passes (got $passesDelta)",
             0,
             passesDelta,
+        )
+    }
+
+    @Test
+    fun snapshotCacheRefreshesWhenSummaryCardPreparedArtifactChangesDuringGeneration() {
+        val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, tokenStats = true)
+        val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
+        val summaryMsg = ChatMessage(
+            id = "sum-1",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Summary("**摘要标题**\n\n已完成分析。", "u0", "a0")),
+        )
+        val liveMsg = buildAssistant(0)
+        val msgs = listOf(summaryMsg, liveMsg)
+
+        val plainPrepared = mapOf(
+            "sum-1" to PreparedMessage.plain(summaryMsg, markdownEnabled = true, latexEnabled = false),
+            "a1" to PreparedMessage.plain(liveMsg, markdownEnabled = true, latexEnabled = false),
+        )
+        val rowsCache = ChatTimelineRowsCache()
+        val turns1 = computeTurnPresentations(msgs, plainPrepared, generating = true, newerCount = 0, config = config)
+        val rows1 = rowsCache.resolve(msgs, turns1, plainPrepared, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+        val snapshotCache = MessageListRenderSnapshotCache()
+        val snap1 = snapshotCache.resolve(msgs, plainPrepared, rows1, generating = true, newerCount = 0)
+
+        // Async Markdown artifact finishes compiling for SummaryCard while assistant turn is still generating.
+        val compiledSummaryArtifact = parseToArtifactCached("**摘要标题**\n\n已完成分析。", latex = false, cacheResult = false)
+        val updatedPrepared = mapOf(
+            "sum-1" to PreparedMessage(summaryMsg, summaryMsg.parts, mapOf(0 to compiledSummaryArtifact), 1, inputs),
+            "a1" to PreparedMessage.plain(liveMsg, markdownEnabled = true, latexEnabled = false),
+        )
+        val turns2 = computeTurnPresentations(msgs, updatedPrepared, generating = true, newerCount = 0, config = config)
+        val rows2 = rowsCache.resolve(msgs, turns2, updatedPrepared, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+        val snap2 = snapshotCache.resolve(msgs, updatedPrepared, rows2, generating = true, newerCount = 0)
+
+        assertNotSame(
+            "SummaryCard receiving compiled MarkdownArtifact during active generation must NOT be swallowed by snapshot cache",
+            snap1.preparedMessages["sum-1"],
+            snap2.preparedMessages["sum-1"],
         )
     }
 }

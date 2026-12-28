@@ -15,6 +15,8 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
 import kotlinx.coroutines.isActive
@@ -172,6 +174,7 @@ internal class ChatScrollJankTicker(
     private val isHighRefreshActive: () -> Boolean = { false },
 ) {
     private var lastNanos = 0L
+    private var lastDeltaMs = 0L
     private val recentDeltasMs = LongArray(RollingFrameWindow)
     private val scratchSorted = LongArray(RollingFrameWindow)
     private var recentCount = 0
@@ -179,6 +182,7 @@ internal class ChatScrollJankTicker(
 
     fun reset() {
         lastNanos = 0L
+        lastDeltaMs = 0L
         recentCount = 0
         recentWriteIdx = 0
     }
@@ -186,10 +190,16 @@ internal class ChatScrollJankTicker(
     fun onFrame(frameTimeNanos: Long) {
         if (lastNanos != 0L) {
             val ms = (frameTimeNanos - lastNanos) / 1_000_000L
-            val medianMs = recentMedianMs()
-            val threshold = resolveJankThresholdMs(isHighRefreshActive(), medianMs)
+            // 需完成完整窗口预热且前一帧仍在高刷区间，防止首帧误激活及 120Hz→60Hz 降档期多帧连续误报。
+            val effectiveMedianMs = if (recentCount >= RollingFrameWindow && lastDeltaMs in 1L..HighRefreshMedianCeilingMs) {
+                recentMedianMs()
+            } else {
+                JankFrameMs
+            }
+            val threshold = resolveJankThresholdMs(isHighRefreshActive(), effectiveMedianMs)
             if (ms > threshold) ChatScrollProbe.jank(slot, ms)
             if (ms > 0L) {
+                lastDeltaMs = ms
                 recentDeltasMs[recentWriteIdx] = ms
                 recentWriteIdx = (recentWriteIdx + 1) % RollingFrameWindow
                 if (recentCount < RollingFrameWindow) recentCount++
@@ -220,7 +230,8 @@ internal fun rememberScrollTraceProbeEnabled(): State<Boolean> {
     return state
 }
 
-// 组合期内挂 jank 心跳：支持运行期动态开关，关闭时立即撤除 VSync 监听（零每帧开销）。
+// 组合期内挂 jank 心跳：支持运行期动态开关，关闭时立即撤除 VSync 监听（零每帧开销），
+// 并在 ON_STOP / ON_START 复位帧基准时间戳，防止退后台再返回产生巨型伪卡帧。
 @Composable
 internal fun ChatScrollJankTickerHost(
     slot: Int,
@@ -230,6 +241,8 @@ internal fun ChatScrollJankTickerHost(
     if (!enabled) return
     val latestHighRefresh = rememberUpdatedState(isHighRefreshActive)
     val ticker = remember(slot) { ChatScrollJankTicker(slot) { latestHighRefresh.value() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ticker.reset() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { ticker.reset() }
     LaunchedEffect(ticker) {
         ticker.reset()
         while (isActive) {

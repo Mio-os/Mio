@@ -115,9 +115,22 @@ class UiProbeControllerTest {
         summary!!
         assertEquals(100, summary.frames)
         assertEquals(10, summary.jankFrames)
+        assertEquals(8.33, summary.targetBudgetMs, 0.1)
         assertTrue(
-            summary.formatLine().contains("掉帧(>"),
-            "Expected formatted summary to report hardware budget: ${summary.formatLine()}",
+            summary.formatLine().contains("掉帧(>8.3ms)=10("),
+            "Expected formatted summary to report computed median budget 8.3ms: ${summary.formatLine()}",
+        )
+
+        // API < 31 / missing deadline (0L) must fall back to 16.67ms instead of flagging every frame as jank.
+        val zeroDeadlines = LongArray(100) { 0L }
+        val fallbackSummary = summarizeFrameMetrics(totals, gpus, count = 100, hasGpu = true, deadlinesNs = zeroDeadlines)
+        assertNotNull(fallbackSummary)
+        fallbackSummary!!
+        assertEquals(0, fallbackSummary.jankFrames)
+        assertEquals(16.67, fallbackSummary.targetBudgetMs, 0.05)
+        assertTrue(
+            fallbackSummary.formatLine().contains("掉帧(>16.7ms)=0("),
+            "Expected fallback 16.7ms label when deadlines are 0L: ${fallbackSummary.formatLine()}",
         )
     }
 }

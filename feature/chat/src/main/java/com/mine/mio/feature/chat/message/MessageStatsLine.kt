@@ -63,6 +63,7 @@ private val StatsRowPadV = 3.dp
 // 统计行尺寸
 private val StatsIconSize = 16.dp
 private val StatsSingleLineHeight = 20.dp
+private val StatsSingleLineVerticalPad = 4.dp
 private val StatsRowPaddingH = 4.dp
 private val StatsItemGap = 4.dp
 private val StatsBlockGap = 16.dp
@@ -123,7 +124,15 @@ fun MessageStatsLine(
     }
 
     if (singleLineFixedHeight) {
-        FixedHeightRelayoutBoundary(height = StatsSingleLineHeight) {
+        val density = LocalDensity.current
+        val labelLineHeight = MaterialTheme.typography.labelSmall.lineHeight
+        val scaledHeight = if (labelLineHeight.isSp) {
+            with(density) { labelLineHeight.toDp() } + StatsSingleLineVerticalPad
+        } else {
+            StatsSingleLineHeight
+        }
+        val boundaryHeight = maxOf(StatsSingleLineHeight, scaledHeight)
+        FixedHeightRelayoutBoundary(height = boundaryHeight) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),

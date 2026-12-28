@@ -24,6 +24,13 @@ internal const val StreamingTailKeepFrozenBlocks = 2
 internal const val StreamingSliceMinChars = 2_400
 internal const val StreamingSliceMinBlocksForChars = 4
 
+// 流式前缀剥离状态：锁定首次触发剥离时 WholeBatch 已展示的头块数量 headBlockCount（归 baseKey 绝不缩高），
+// 与单调递增的剥离边界 peelCount（后续每冻结 1 块即在下方原位升格，零首项偏移截断与尾块瞬移）。
+internal data class StreamedPeelState(
+    val headBlockCount: Int,
+    val peelCount: Int,
+)
+
 // 列表行统一锚点契约：供滚动控制器、位置记忆与分页预取解耦消费。
 internal interface ChatRowAnchor {
     val stableKey: String

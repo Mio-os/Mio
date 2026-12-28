@@ -226,6 +226,7 @@ private fun ComposerBubbleColumn(
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .testTag("mio_chat_composer_surface")
                 .clip(bubbleShape)
                 // 挖 1dp 格线需要离屏合成：Clear 只作用在本背景层（气泡），不会捅穿到窗口根
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }

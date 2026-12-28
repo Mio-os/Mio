@@ -36,7 +36,7 @@ private fun buildSlicesForBatch(
     entry: TurnBatchEntry,
     config: MessageDisplayConfig,
     keepWholeBatch: Boolean,
-    streamedPeelCounts: MutableMap<String, Int>?,
+    streamedPeelStates: MutableMap<String, StreamedPeelState>?,
 ): List<PreparedSlice> {
     val batch = entry.batch
     if (!config.markdownEnabled) {
@@ -44,7 +44,7 @@ private fun buildSlicesForBatch(
     }
 
     if (keepWholeBatch) {
-        buildStreamingPeeledSlices(entry, config, streamedPeelCounts)?.let { return it }
+        buildStreamingPeeledSlices(entry, config, streamedPeelStates)?.let { return it }
         return wholeBatchSlice(entry)
     }
 
@@ -148,13 +148,14 @@ private fun wholeBatchSlice(entry: TurnBatchEntry): List<PreparedSlice> {
 }
 
 // 流式超长文本批次零跳变前缀剥离：
-// - 短回复保持 WholeBatch；
-// - 超过块数/字符门槛后采用「首块保 baseKey（保持与 WholeBatch 一致 contentType）+ 后续冻结块与尾块顺序追加」，
-//   所有新增切片均落在已有锚点下方，杜绝滚入后剥离引发单帧跳屏或破坏用户脱离读位，且定稿原位升格零闪烁。
+// - 短回复保持 WholeBatch，并记录已展示的块数；
+// - 跨过块数/字符门槛后，baseKey 保留原 WholeBatch 已展示的头块组（headBlockCount，绝不缩高截断 LazyColumn scrollOffset），
+//   之后每冻结 1 块即按自身 stableKey 原位升格为独立切片，尾块组以自身首块 stableKey 命名并在下方顺序追加；
+// - 无论脱离读者停在头块组、中段切片还是尾块内，首次剥离、后续剥离与定稿原位升格均 0px 漂移、零闪烁。
 private fun buildStreamingPeeledSlices(
     entry: TurnBatchEntry,
     config: MessageDisplayConfig,
-    streamedPeelCounts: MutableMap<String, Int>?,
+    streamedPeelStates: MutableMap<String, StreamedPeelState>?,
 ): List<PreparedSlice>? {
     val batch = entry.batch
     if (batch.items.size != 1 || batch.replyImage != null) return null
@@ -166,45 +167,78 @@ private fun buildStreamingPeeledSlices(
     if (blocks.size <= 1) return null
 
     val peelKey = "${entry.message.id}#b:${batch.batchKey}"
-    val prevPeel = streamedPeelCounts?.get(peelKey) ?: 0
-    val peelCount = if (entry.isMessageActive) {
+    val prev = streamedPeelStates?.get(peelKey)
+    val prevPeeled = prev?.takeIf { it.peelCount > 0 }
+    val maxPeel = blocks.size - 1
+    val headCount: Int
+    val peelCount: Int
+    if (entry.isMessageActive) {
         val minFrozenToStart = StreamingSliceMinBlocks - StreamingTailKeepFrozenBlocks
         val byBlocks = blocks.size > StreamingSliceMinBlocks && artifact.frozenBlockCount >= minFrozenToStart
         val byChars = textPart.content.length >= StreamingSliceMinChars &&
             blocks.size > StreamingSliceMinBlocksForChars &&
             artifact.frozenBlockCount >= StreamingTailKeepFrozenBlocks
-        val ready = prevPeel > 0 || byBlocks || byChars
-        if (!ready) return null
-        val target = (artifact.frozenBlockCount - StreamingTailKeepFrozenBlocks).coerceAtLeast(1)
-        maxOf(prevPeel, target).coerceAtMost(blocks.size - 1)
+        val ready = prevPeeled != null || byBlocks || byChars
+        if (!ready) {
+            streamedPeelStates?.put(peelKey, StreamedPeelState(headBlockCount = blocks.size, peelCount = 0))
+            return null
+        }
+        val lockedHead = prevPeeled?.headBlockCount
+            ?: (prev?.headBlockCount ?: StreamingSliceMinBlocks).coerceAtMost(StreamingSliceMinBlocks)
+        headCount = lockedHead.coerceIn(1, maxPeel)
+        val prevCount = prevPeeled?.peelCount ?: headCount
+        peelCount = maxOf(prevCount, artifact.frozenBlockCount).coerceIn(headCount, maxPeel)
     } else {
-        if (prevPeel <= 0) return null
-        prevPeel.coerceAtMost(blocks.size - 1)
+        if (prevPeeled == null) return null
+        headCount = prevPeeled.headBlockCount.coerceIn(1, maxPeel)
+        peelCount = prevPeeled.peelCount.coerceIn(headCount, maxPeel)
     }
-    if (peelCount <= 0) return null
-    streamedPeelCounts?.put(peelKey, peelCount)
+    streamedPeelStates?.put(peelKey, StreamedPeelState(headBlockCount = headCount, peelCount = peelCount))
 
-    val out = ArrayList<PreparedSlice>(peelCount + 1)
-    for (i in 0 until peelCount) {
+    val out = ArrayList<PreparedSlice>((peelCount - headCount) + 2)
+    // 首行保持与 WholeBatch 一致的 baseKey、contentType 与已展示块数，杜绝首次剥离缩高截断 scrollOffset 或重建槽位。
+    val headSlice: AssistantBubbleSlice = if (headCount == 1) {
+        AssistantBubbleSlice.MarkdownSegment(
+            partIndex = contentBlock.partIndex,
+            artifact = artifact,
+            segment = MarkdownRenderSegment.Single(0, blocks[0]),
+        )
+    } else {
+        AssistantBubbleSlice.MarkdownBlocks(
+            partIndex = contentBlock.partIndex,
+            artifact = artifact,
+            startIndex = 0,
+            blocks = blocks.subList(0, headCount).toList(),
+        )
+    }
+    out.add(
+        PreparedSlice(
+            suffixKey = null,
+            slice = headSlice,
+            contentType = "assistant_bubble_rich",
+            useBaseKey = true,
+        ),
+    )
+    for (i in headCount until peelCount) {
         val block = blocks[i]
-        val isFirst = i == 0
         out.add(
             PreparedSlice(
-                suffixKey = if (isFirst) null else "p${contentBlock.partIndex}:${block.stableKey}",
+                suffixKey = "p${contentBlock.partIndex}:${block.stableKey}",
                 slice = AssistantBubbleSlice.MarkdownSegment(
                     partIndex = contentBlock.partIndex,
                     artifact = artifact,
                     segment = MarkdownRenderSegment.Single(i, block),
                 ),
-                // 首块保持与 WholeBatch 一致的 baseKey 与 contentType，避免首次剥离时槽位销毁重建。
-                contentType = if (isFirst) "assistant_bubble_rich" else "assistant_slice_block",
-                useBaseKey = isFirst,
+                contentType = "assistant_slice_block",
+                useBaseKey = false,
             ),
         )
     }
+    // 尾块组以首块 stableKey 命名：后续剥离把首块升格为独立切片时保持相同 key 与相同下标，
+    // 新拆出的后续块与新尾块一律顺序追加在下方，无论读者停在头块组、中段还是尾块内都严格 0px 跳变。
     out.add(
         PreparedSlice(
-            suffixKey = "p${contentBlock.partIndex}:tail",
+            suffixKey = "p${contentBlock.partIndex}:${blocks[peelCount].stableKey}",
             slice = AssistantBubbleSlice.MarkdownBlocks(
                 partIndex = contentBlock.partIndex,
                 artifact = artifact,
@@ -232,7 +266,7 @@ internal fun computeChatTimelineRows(
     readOnly: Boolean = false,
     indexOffset: Int = 0,
     keepWholeBatchMessageIds: Set<String> = emptySet(),
-    streamedPeelCounts: MutableMap<String, Int>? = null,
+    streamedPeelStates: MutableMap<String, StreamedPeelState>? = null,
 ): List<ChatTimelineRow> = traceBuildRows("MioBuildRows") {
     if (messages.isEmpty()) return@traceBuildRows emptyList()
     val turns = if (turnPresentations.size == messages.size) {
@@ -406,7 +440,7 @@ internal fun computeChatTimelineRows(
                 entry = entry,
                 config = config,
                 keepWholeBatch = entry.isMessageActive || entry.message.id in keepWholeBatchMessageIds,
-                streamedPeelCounts = streamedPeelCounts,
+                streamedPeelStates = streamedPeelStates,
             )
             val baseKey = "${entry.message.id}#b:${entry.batch.batchKey}"
             slices.forEachIndexed { sliceIdx, preparedSlice ->
