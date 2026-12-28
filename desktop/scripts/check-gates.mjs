@@ -3,16 +3,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   KIT_PURE_ROOT_SELECTOR_RE,
-  classifyStylePurityScope,
-  evaluateStylePackBaseline,
   findDesktopStyleSocketLeaks,
-  findDevPackIsolationLeaks,
   isPackOrKitCss,
   isStylePinTableCss,
-  scanStylePurityForFile,
   stripComments,
   stripCssBlockComments,
 } from "./stylePackGates.mjs";
+import { findDevPackIsolationLeaks } from "./devPackIsolationGate.mjs";
+import {
+  classifyStylePurityScope,
+  evaluateStylePackBaseline,
+  scanStylePurityForFile,
+} from "./stylePurityScanner.mjs";
 
 export {
   KIT_PURE_ROOT_SELECTOR_RE,
@@ -70,7 +72,7 @@ export function findTsxHardcodedSizes(tsxCode) {
   return Array.from(code.matchAll(re), (m) => m[0]);
 }
 
-export function findCssHardcodedSizes(cssText) {
+export function findCssHardcodedSizes(cssText, { allowPrivateVars = true } = {}) {
   const clean = stripCssBlockComments(cssText);
   const hits = [];
   const blockStack = []; // "rule" | "at" | "keyframes"
@@ -89,7 +91,8 @@ export function findCssHardcodedSizes(cssText) {
     const val = decl.slice(colonIdx + 1).trim();
     if (!prop || !val) return;
     if (prop.startsWith("--")) {
-      if (!prop.startsWith("--mio-") && !prop.startsWith("--_") && CSS_NONZERO_LENGTH_RE.test(val)) {
+      const allowed = prop.startsWith("--mio-") || (allowPrivateVars && prop.startsWith("--_"));
+      if (!allowed && CSS_NONZERO_LENGTH_RE.test(val)) {
         hits.push(`${prop}: ${val}`);
       }
       return;
@@ -343,20 +346,22 @@ function walk(dir) {
       if (
         rel !== "designsystem/theme/controls.css" &&
         rel !== "designsystem/theme/lockscreen.css" &&
-        /\bwill-change\s*:/.test(stripComments(cssRaw))
+        /\bwill-change\s*:/.test(stripCssBlockComments(cssRaw))
       ) {
         results.scrollJankLeaks.push(`${rel} (static will-change)`);
       }
       // 22a. 禁止在 controls.css 为全局选项选中态套回 --mio-accent-soft 外层背景框
       if (
         rel === "designsystem/theme/controls.css" &&
-        SELECTED_CSS_ACCENT_BG_RE.test(stripComments(cssRaw))
+        SELECTED_CSS_ACCENT_BG_RE.test(stripCssBlockComments(cssRaw))
       ) {
         results.selectionMenuLeaks.push(`${rel} (selected option accent-soft background)`);
       }
       // 23b. 禁止 CSS 规则属性裸写非零尺寸像素（tokens.css / kits/*.css / packs/**/*.css 仅豁免 --mio-* 变量声明表，组件 CSS 仅豁免 --mio-* / --_*）
       if (rel !== "designsystem/theme/index.css") {
-        const cssHits = findCssHardcodedSizes(cssRaw);
+        const cssHits = findCssHardcodedSizes(cssRaw, {
+          allowPrivateVars: !isStylePinTableCss(rel),
+        });
         if (cssHits.length > 0) {
           results.hardcodedSizeLeaks.push(`${rel} (${cssHits.slice(0, 3).join("; ")})`);
         }

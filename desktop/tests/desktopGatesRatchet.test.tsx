@@ -38,15 +38,25 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(gateApi.isPackOrKitCss!("designsystem/theme/surfaces.css")).toBe(false);
     expect(gateApi.isPackOrKitCss!("designsystem/theme/packs/fluid/index.ts")).toBe(false);
 
-    // Gate #23b：纯 --mio-* 引脚表在 packs/**/*.css 放行，非变量布局尺寸像素必拦
+    // Gate #23b：纯 --mio-* 引脚表在 packs/**/*.css 放行，非变量布局尺寸像素与 pin 表中的 --_* 私有变量必拦
     expect(
       gates.findCssHardcodedSizes(
         ':root[data-style-kit="custom"][data-mode="dark"] { --mio-radius-md: 12px; }',
+        { allowPrivateVars: false },
       ),
     ).toEqual([]);
     expect(
-      gates.findCssHardcodedSizes(':root[data-style-kit="custom"] { padding: 12px; }').length,
+      gates.findCssHardcodedSizes(':root[data-style-kit="custom"] { padding: 12px; }', {
+        allowPrivateVars: false,
+      }).length,
     ).toBeGreaterThan(0);
+    expect(
+      gates.findCssHardcodedSizes(':root[data-style-kit="custom"] { --_private: 12px; }', {
+        allowPrivateVars: false,
+      }).length,
+    ).toBeGreaterThan(0);
+    // Windows 反斜杠路径入参兼容
+    expect(gateApi.isPackOrKitCss!("designsystem\\theme\\packs\\custom\\custom.css")).toBe(true);
   });
 
   it("Gate #24a：kits/*.css 与 packs/**/*.css 放行明暗双态 :root 选择器，严拦非 :root 或无风格域选择器", () => {
@@ -79,6 +89,9 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       ':root[data-mode="dark"] { --mio-canvas-bg: #000; }',
       ':root[data-style-kit="custom"][data-mode="sepia"] { --mio-canvas-bg: #fff; }',
       ':root[data-style-kit="custom"] { --mio-density: 1; .mio-btn-primary { color: red; } }',
+      ':root[data-style-kit="custom"] { color: red; }',
+      ':root[data-style-kit="custom"] { --_private: 12px; }',
+      '@import "./evil.css";\n:root[data-style-kit="custom"] { --mio-density: 1; }',
     ];
 
     for (const css of forbiddenPackCss) {
@@ -106,8 +119,11 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       'const cls = "mio-neu-ctrl";',
       'const cls = "mio-lg-island";',
       'if (id === "mio_neumorphism") return true;',
+      'if (id === `mio_neumorphism`) return true;',
       'if (id === "mio_liquid_glass") return true;',
       'if (recipe.baseKind === "monolith") return null;',
+      'if ("monolith" === recipe.baseKind) return null;',
+      'const a = "x/*"; const leak = "mio_neumorphism"; const b = "*/y";',
       "type Bad = ControlSkin;",
       "type Bad = SurfaceBaseKind;",
       "type Bad = CanvasThemeMode;",
@@ -122,7 +138,13 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       }
     }
 
-    // 注册表白名单仅允许注册内置 3 包，仍严格拦截 --mio-neu-* / --mio-lg-* / baseKind ===
+    // stylePackRegistry.ts 无整文件豁免：写具体风格字符串/反引号/私有变量/baseKind 均必红
+    expect(
+      gates.findDesktopStyleSocketLeaks(
+        "designsystem/theme/stylePackRegistry.ts",
+        'if (id === "mio_neumorphism") return null;',
+      ).length,
+    ).toBeGreaterThan(0);
     expect(
       gates.findDesktopStyleSocketLeaks(
         "designsystem/theme/stylePackRegistry.ts",
@@ -132,11 +154,11 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(
       gates.findDesktopStyleSocketLeaks(
         "designsystem/theme/stylePackRegistry.ts",
-        'if (r.baseKind === "monolith") return null;',
+        'if ("monolith" === r.baseKind) return null;',
       ).length,
     ).toBeGreaterThan(0);
 
-    // 全部非 packs/kits CSS 严禁具体风格变量/类名/data-style-kit= 分支
+    // 全部非 packs/kits CSS 严禁具体风格变量/类名/mio_fluid/data-style-kit= 分支
     for (const cssFile of [
       "designsystem/theme/surfaces.css",
       "designsystem/theme/controls.css",
@@ -152,6 +174,10 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
         gates.findDesktopStyleSocketLeaks(cssFile, ".x { border-color: var(--mio-lg-sep); }")
           .length,
         `${cssFile} 漏放 --mio-lg-*`,
+      ).toBeGreaterThan(0);
+      expect(
+        gates.findDesktopStyleSocketLeaks(cssFile, ".mio_fluid { opacity: 1; }").length,
+        `${cssFile} 漏放 .mio_fluid`,
       ).toBeGreaterThan(0);
       expect(
         gates.findDesktopStyleSocketLeaks(
@@ -183,7 +209,7 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
   });
 
   it("Gate #24c–d：拦截基础组件类名剥离正则回流（含 buttonBase.tsx）与 designsystem/ 魔法 z-index", () => {
-    // 基础组件零类名剥离正则
+    // 基础组件零类名剥离正则（含 match/replace）
     expect(
       gates.findDesktopStyleSocketLeaks(
         "designsystem/components/buttonBase.tsx",
@@ -198,12 +224,18 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     ).toBeGreaterThan(0);
     expect(
       gates.findDesktopStyleSocketLeaks(
+        "designsystem/components/Badge.tsx",
+        'const stripped = className?.replace(/\\bpx-\\d+/g, "");',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      gates.findDesktopStyleSocketLeaks(
         "designsystem/components/EntityIcon.tsx",
         'const isImageUrl = /^(https?:\\/\\/|data:image\\/)/i.test(imgSrc);',
       ),
     ).toEqual([]);
 
-    // designsystem/ 零魔法 z-10..z-50 / z-[...]（仅排除 layers.ts）
+    // designsystem/ 零魔法 z-10..z-50 / -z-10 / !z-20 / z-[...] / 内联 zIndex 字面量（仅排除 layers.ts）
     for (const badZ of [
       '<div className="absolute z-10" />',
       '<div className="sticky top-0 z-20" />',
@@ -212,14 +244,19 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       '<div className="fixed inset-0 z-50" />',
       '<div className="fixed z-[45]" />',
       '<div className="sm:z-20" />',
+      '<div className="!z-20" />',
+      '<div className="z-30!" />',
+      '<div className="-z-10" />',
+      '<div style={{ zIndex: 50 }} />',
+      'el.style.zIndex = "42";',
     ]) {
       expect(
-        gates.findDesktopStyleSocketLeaks("designsystem/components/BadOverlay.tsx", badZ).length,
+        gates.findDesktopStyleSocketLeaks("designsystem\\components\\BadOverlay.tsx", badZ).length,
         `Gate #24 漏放魔法 z-index: ${badZ}`,
       ).toBeGreaterThan(0);
     }
 
-    // 正例：layers.ts 定义允许，其他组件使用 Z_CLASS 或 z-0 允许
+    // 正例：layers.ts、Z_CLASS、Z_LAYER.toast + 10、z-0、zIndex: 0 均放行
     expect(
       gates.findDesktopStyleSocketLeaks(
         "designsystem/theme/layers.ts",
@@ -229,7 +266,13 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(
       gates.findDesktopStyleSocketLeaks(
         "designsystem/components/GoodOverlay.tsx",
-        'import { Z_CLASS } from "../theme/layers"; export const A = () => <div className={`z-0 ${Z_CLASS.floating}`} />;',
+        'import { Z_CLASS, Z_LAYER } from "../theme/layers"; export const A = () => <div style={{ zIndex: Z_LAYER.toast + 10 }} className={`z-0 ${Z_CLASS.floating}`} />;',
+      ),
+    ).toEqual([]);
+    expect(
+      gates.findDesktopStyleSocketLeaks(
+        "designsystem/components/ZeroZ.tsx",
+        "export const Z = () => <div style={{ zIndex: 0 }} />;",
       ),
     ).toEqual([]);
   });
@@ -246,7 +289,7 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
             <p>Don't break AST parsing on apostrophes!</p>
             <div
               style={{ transition: "opacity 200ms ease", fontFamily: "Helvetica, sans-serif" }}
-              className="sm:rounded-full lg:divide-x divide-y-2 hover:duration-200 delay-150 md:ease-out border-s border-[2px] data-[active=true]:border font-['Inter']"
+              className={\`sm:rounded-full data-[state="open"]:rounded-full !rounded-full rounded-full! lg:divide-x divide-y-2 divide-y-[0.5px] hover:duration-200 duration-200! delay-150 md:ease-out border-s border-[2px] border-[0.5px] [&>svg]:border !border data-[active=true]:border font-['Inter']\`}
             />
             <button type="button">raw</button>
             <Button className="mio-pressable">bad button</Button>
@@ -256,15 +299,23 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       }
     `;
 
-    const hits = gateApi.scanStylePurityForFile!("features/chat/PoisonedChatCard.tsx", poisonedTsx);
+    const hits = gateApi.scanStylePurityForFile!("features\\chat\\PoisonedChatCard.tsx", poisonedTsx);
     expect(hits.some((h) => h.includes("sm:rounded-full"))).toBe(true);
+    expect(hits.some((h) => h.includes('data-[state="open"]:rounded-full'))).toBe(true);
+    expect(hits.some((h) => h.includes("!rounded-full"))).toBe(true);
+    expect(hits.some((h) => h.includes("rounded-full!"))).toBe(true);
     expect(hits.some((h) => h.includes("lg:divide-x"))).toBe(true);
     expect(hits.some((h) => h.includes("divide-y-2"))).toBe(true);
+    expect(hits.some((h) => h.includes("divide-y-[0.5px]"))).toBe(true);
     expect(hits.some((h) => h.includes("hover:duration-200"))).toBe(true);
+    expect(hits.some((h) => h.includes("duration-200!"))).toBe(true);
     expect(hits.some((h) => h.includes("delay-150"))).toBe(true);
     expect(hits.some((h) => h.includes("md:ease-out"))).toBe(true);
     expect(hits.some((h) => h.includes("border-s"))).toBe(true);
     expect(hits.some((h) => h.includes("border-[2px]"))).toBe(true);
+    expect(hits.some((h) => h.includes("border-[0.5px]"))).toBe(true);
+    expect(hits.some((h) => h.includes("[&>svg]:border"))).toBe(true);
+    expect(hits.some((h) => h.includes("(!border)"))).toBe(true);
     expect(hits.some((h) => h.includes("data-[active=true]:border"))).toBe(true);
     expect(hits.some((h) => h.includes("font-['Inter']"))).toBe(true);
     expect(hits.some((h) => h.includes("<button>"))).toBe(true);
@@ -273,13 +324,18 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(hits.some((h) => h.includes("200ms"))).toBe(true);
     expect(hits.some((h) => h.includes("Helvetica"))).toBe(true);
 
+    // CSS：省分号、逗号多动画（混入非白名单动画）、前导小数回退 .2s、字体与 1px 边框全部必红
     const poisonedCss = `
-      .a { transition: opacity 160ms ease; }
-      .b { animation: custom-fade 450ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
-      .c { font-family: "Arial", sans-serif; border-bottom: 1px solid var(--mio-border); }
+      .a { transition: opacity 200ms ease }
+      .b { animation: mio-turn-pill-pulse 1.6s ease-in-out infinite, evil-fade 450ms ease forwards }
+      .c { --x: var(--mio-motion-fast, .2s); font-family: "Arial", sans-serif; border-bottom: 1px solid var(--mio-border) }
     `;
-    const cssHits = gateApi.scanStylePurityForFile!("shared/render/markdown.css", poisonedCss);
-    expect(cssHits.length).toBeGreaterThanOrEqual(4);
+    const cssHits = gateApi.scanStylePurityForFile!("shared\\render\\markdown.css", poisonedCss);
+    expect(cssHits.some((h) => h.includes("200ms"))).toBe(true);
+    expect(cssHits.some((h) => h.includes("evil-fade"))).toBe(true);
+    expect(cssHits.some((h) => h.includes(".2s"))).toBe(true);
+    expect(cssHits.some((h) => h.includes("Arial"))).toBe(true);
+    expect(cssHits.some((h) => h.includes("1px"))).toBe(true);
 
     // 正例：合规语义类 + 合法重置类 + 叶子原语白名单必须 0 误报
     const cleanTsx = `
@@ -344,8 +400,18 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       ).ok,
     ).toBe(true);
 
-    // 缺失/损坏基线 fail-closed
+    // 缺失/损坏基线（含 `{ schemaVersion: 1 }` 无 modules 伪绿）fail-closed
     expect(gateApi.evaluateStylePackBaseline!({ tools: 1 }, null).ok).toBe(false);
+    expect(
+      gateApi.evaluateStylePackBaseline!(
+        { tools: 1 },
+        { schemaVersion: 1 } as unknown as Record<string, number>,
+      ).ok,
+    ).toBe(false);
+    expect(
+      gateApi.evaluateStylePackBaseline!({ tools: 1 }, { schemaVersion: 1, modules: {} } as never)
+        .ok,
+    ).toBe(false);
     expect(gateApi.evaluateStylePackBaseline!({ tools: 1 }, { modules: { tools: -1 } }).ok).toBe(
       false,
     );
@@ -423,13 +489,35 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
         'export async function load() { return await import("./packs/" + "dev"); }',
       ).length,
     ).toBeGreaterThan(0);
+    expect(
+      gateApi.findDevPackIsolationLeaks!(
+        "features/debug/Panel.tsx",
+        'export async function load() { return await import(`./packs/${"dev"}`); }',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      gateApi.findDevPackIsolationLeaks!(
+        "features\\debug\\Panel.tsx",
+        'export async function load() { const p = "@/designsystem/theme/packs/dev"; return await import(p); }',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      gateApi.findDevPackIsolationLeaks!(
+        "designsystem/theme/devStylePackBridge.ts",
+        'export async function load() { if (!__MIO_DEV_STYLE_PACKS__) return false; const p = "./packs/dev"; return await import(p); }',
+      ).length,
+    ).toBeGreaterThan(0);
 
-    // 3. packs/dev/ 之外严禁出现试金石字面量
+    // 3. packs/dev/ 之外严禁出现试金石字面量（含 devBrutalist / devEink / data-brutalist- 及字符串伪注释注入）
     for (const badLit of [
       'const id = "dev_brutalist";',
       'const id = "dev_eink";',
       '<div data-testid="dev-brutalist-card" />',
       '<div data-testid="dev-eink-card" />',
+      'const x = "devBrutalist";',
+      'const y = "devEink";',
+      '<div data-brutalist-shell="true" />',
+      'const a = "a/*b"; const leak = "dev_brutalist"; const b = "c*/d";',
       'const v = "var(--mio-pack-brutalist-ink)";',
       'const v = "var(--mio-pack-eink-paper)";',
     ]) {
