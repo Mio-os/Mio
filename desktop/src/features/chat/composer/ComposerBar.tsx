@@ -10,9 +10,8 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import { AppIcons, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, resolveStyleKit, showToast, Surface } from "@/designsystem";
+import { AppIcons, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
-import { useThemeStore } from "@/store/themeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
 import { ChatStatusStrip } from "./ChatStatusStrip";
@@ -99,8 +98,7 @@ export const ComposerBar = memo(function ComposerBar({
   const client = useNodeStore((s) => s.client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
-  const isLiveContentChrome =
-    resolveStyleKit(useThemeStore((s) => s.styleKitId)).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);

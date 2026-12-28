@@ -10,6 +10,7 @@ import {
   transformNeumorphismPalette,
   type MonolithTokens,
 } from "./monolithPalette";
+import { MonolithDesktopShell } from "./MonolithDesktopShell";
 import {
   NEUMORPHISM_CONTROLS,
   NeumorphismButton,
@@ -24,6 +25,7 @@ export {
   compileNeumorphismSurface,
   deriveMonolithPalette,
   MONOLITH_ELEVATION_SHADOW_MAP,
+  MonolithDesktopShell,
   NEUMORPHISM_CONTROLS,
   NEUMORPHISM_TUNING_SCHEMA,
   NeumorphismButton,
@@ -145,5 +147,8 @@ export const neumorphismPack: StylePack = {
   paletteTransform: transformNeumorphismPalette,
   compileSurfaces: compileNeumorphismSurface,
   controls: NEUMORPHISM_CONTROLS,
+  chrome: Object.freeze({
+    DesktopShell: MonolithDesktopShell,
+  }),
   PreviewCard: NeumorphismPreviewCard,
 };

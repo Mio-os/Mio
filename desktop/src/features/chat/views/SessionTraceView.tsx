@@ -4,16 +4,15 @@ import {
   EmptyState,
   EntityCard,
   IconButton,
-  resolveStyleKit,
   SegmentedPill,
   showToast,
   Surface,
+  useActiveStylePack,
 } from "@/designsystem";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
-import { useThemeStore } from "@/store/themeStore";
 import {
   buildTraceTurns,
   filterSessionNetworkLogs,
@@ -37,8 +36,7 @@ export const SessionTraceView = memo(function SessionTraceView({
   visible?: boolean;
 }) {
   const client = useNodeStore((s) => s.client);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const scope = useClientScope(client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId] : undefined));

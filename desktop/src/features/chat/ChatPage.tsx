@@ -1,5 +1,5 @@
 import type { ChatMessagePart } from "@/api/types";
-import { AppIcons, Button, IconButton, resolveStyleKit, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface, useActiveStylePack } from "@/designsystem";
 import { useUserAvatarUrl } from "@/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -14,7 +14,6 @@ import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
-import { useThemeStore } from "@/store/themeStore";
 import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
 import { TurnProcessHost, type InspectorTier } from "./process/TurnProcessHost";
@@ -79,8 +78,7 @@ export function ChatPage({
     })),
   );
   const autoScroll = usePreferencesStore((s) => s.autoScroll);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const [composerHeight, setComposerHeight] = useState(128);

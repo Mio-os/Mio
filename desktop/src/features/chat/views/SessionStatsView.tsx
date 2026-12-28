@@ -1,10 +1,9 @@
 import { memo, useEffect, useMemo } from "react";
 import { effectiveContextWindowTokens } from "@/api/capabilities";
 import type { ChatMessage, ModelInfo } from "@/api/types";
-import { EmptyState, EntityCard, resolveStyleKit } from "@/designsystem";
+import { EmptyState, EntityCard, useActiveStylePack } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
-import { useThemeStore } from "@/store/themeStore";
 
 interface ToolStatRow {
   name: string;
@@ -37,8 +36,7 @@ export const SessionStatsView = memo(function SessionStatsView({
   visible = true,
 }: SessionStatsViewProps) {
   const client = useNodeStore((s) => s.client);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId]?.records : undefined));
   const ensureSessionInsights = usePageCacheStore((s) => s.ensureSessionInsights);

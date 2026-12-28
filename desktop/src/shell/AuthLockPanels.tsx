@@ -6,22 +6,36 @@ import {
   Checkbox,
   ImageWithFallback,
   resolveGradientPreset,
+  Surface,
   TextInput,
+  Z_CLASS,
 } from "@/designsystem";
 import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { readCachedLockWallpaper } from "@/store/wallpaperStorage";
 
-export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | null }) {
+export interface LockscreenBackdropState {
+  readonly activeImageUrl: string;
+  readonly hasWallpaper: boolean;
+  readonly effectiveOpacity: number;
+  readonly effectiveMode: "default" | "solid" | "gradient" | "image";
+  readonly customFillStyle?: { background: string };
+  readonly markServerLockFailed: () => void;
+}
+
+/**
+ * 锁屏壁纸状态解析 Hook（单一真相源）：
+ * - 仅在首屏 status 尚未返回（checking 态 `status === null`）时使用同源上次缓存的锁屏壁纸提示防纯色闪烁；
+ * - `status` 一旦返回（含 `--hide-lock-profile` 或关闭锁屏展示时 `lockWallpaper === null`）严格以服务端为准；
+ * - 当前激活风格声明 `suspendsWallpaper` 时统一暂挂锁屏壁纸展示。
+ */
+export function useLockscreenBackdropState(status: WebAuthStatus | null): LockscreenBackdropState {
   const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
   const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
   const activeGradient = resolveGradientPreset(bg.bgGradientId);
   const [failedLockKey, setFailedLockKey] = useState("");
 
-  // 仅在首屏 status 尚未返回（checking 态 status===null）时使用同源上次缓存的锁屏壁纸提示防纯色闪烁；
-  // status 一旦返回（含 --hide-lock-profile 或关闭锁屏展示时 lockWallpaper===null）严格以服务端为准；
-  // 当前激活材质要求暂挂壁纸（suspendsWallpaper）时统一暂挂锁屏壁纸展示。
   const lockMeta = status === null ? readCachedLockWallpaper() : status.lockWallpaper;
   const viewportSlot = usePreferencesStore((s) => s.viewportSlot);
   const isPortrait = viewportSlot === "portrait";
@@ -55,6 +69,19 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
         ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
 
+  return {
+    activeImageUrl,
+    hasWallpaper: Boolean(activeImageUrl),
+    effectiveOpacity,
+    effectiveMode,
+    customFillStyle,
+    markServerLockFailed: () => {
+      if (serverLockUrl && lockSlotKey) setFailedLockKey(lockSlotKey);
+    },
+  };
+}
+
+export function LockScreenBackdropView({ state }: { state: LockscreenBackdropState }) {
   const ambientOrbs = (
     <div className="mio-lock-ambient-orbs">
       <div className="mio-lock-orb mio-lock-orb-a" />
@@ -65,24 +92,27 @@ export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | nu
   return (
     <div
       aria-hidden="true"
-      style={customFillStyle}
+      style={state.customFillStyle}
       className={`pointer-events-none fixed inset-0 select-none overflow-hidden ${
-        effectiveMode === "default" || effectiveMode === "image" ? "mio-bg-canvas" : ""
+        state.effectiveMode === "default" || state.effectiveMode === "image" ? "mio-bg-canvas" : ""
       }`}
     >
       <ImageWithFallback
-        src={activeImageUrl}
+        src={state.activeImageUrl}
         alt=""
         draggable={false}
-        onError={() => {
-          if (serverLockUrl && lockSlotKey) setFailedLockKey(lockSlotKey);
-        }}
-        style={{ opacity: effectiveOpacity }}
+        onError={state.markServerLockFailed}
+        style={{ opacity: state.effectiveOpacity }}
         className="h-full w-full select-none object-cover"
         fallback={ambientOrbs}
       />
     </div>
   );
+}
+
+export function LockScreenThemeBackdrop({ status }: { status: WebAuthStatus | null }) {
+  const state = useLockscreenBackdropState(status);
+  return <LockScreenBackdropView state={state} />;
 }
 
 export function DefaultUserPortraitAvatar({ className = "h-full w-full" }: { className?: string }) {
@@ -99,6 +129,176 @@ export function DefaultUserPortraitAvatar({ className = "h-full w-full" }: { cla
         style={{ fill: "color-mix(in srgb, var(--mio-text) 20%, var(--mio-accent-soft) 80%)" }}
       />
     </svg>
+  );
+}
+
+export interface LoginChallengeModalProps {
+  displayName: string;
+  nodeName: string;
+  avatarSrc: string | null;
+  username: string;
+  password: string;
+  showPassword: boolean;
+  remember: boolean;
+  submitting: boolean;
+  lockedOut: boolean;
+  retryAfterSeconds: number;
+  activeError: string | null;
+  shaking: boolean;
+  onUsernameChange: (v: string) => void;
+  onPasswordChange: (v: string) => void;
+  onToggleShowPassword: () => void;
+  onRememberChange: (v: boolean) => void;
+  onClose: () => void;
+  onSubmit: (e: FormEvent) => void;
+}
+
+export function LoginChallengeModal({
+  displayName,
+  nodeName,
+  avatarSrc,
+  username,
+  password,
+  showPassword,
+  remember,
+  submitting,
+  lockedOut,
+  retryAfterSeconds,
+  activeError,
+  shaking,
+  onUsernameChange,
+  onPasswordChange,
+  onToggleShowPassword,
+  onRememberChange,
+  onClose,
+  onSubmit,
+}: LoginChallengeModalProps) {
+  const preferAutoFocus =
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function" ||
+    !window.matchMedia("(pointer: coarse)").matches;
+
+  return (
+    <div className="mio-lock-modal-backdrop" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mio-login-title"
+        data-testid="auth-login-modal"
+        onClick={(e) => e.stopPropagation()}
+        className={`mio-lock-modal ${shaking ? "mio-lock-shake" : ""}`}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
+              <ImageWithFallback
+                src={avatarSrc}
+                alt={displayName}
+                className="h-full w-full object-cover"
+                fallback={<DefaultUserPortraitAvatar />}
+              />
+            </div>
+            <div className="min-w-0">
+              <h2 id="mio-login-title" className="truncate text-mio-lg font-semibold text-[var(--mio-text)]">
+                登录 {displayName}
+              </h2>
+              <p className="truncate text-mio-sm text-[var(--mio-text-muted)]">{nodeName}</p>
+            </div>
+          </div>
+
+          <Surface
+            as="button"
+            type="button"
+            slot="pill"
+            radius="pill"
+            aria-label="返回锁屏"
+            disabled={submitting}
+            onClick={onClose}
+            className="mio-tactile inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-[var(--mio-text-muted)]"
+          >
+            <AppIcons.Close className="h-4 w-4" />
+          </Surface>
+        </div>
+
+        <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="mio-lock-username" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
+              用户名
+            </label>
+            <TextInput
+              id="mio-lock-username"
+              autoFocus={preferAutoFocus}
+              autoComplete="username"
+              value={username}
+              disabled={submitting || lockedOut}
+              onChange={(e) => onUsernameChange(e.target.value)}
+              placeholder="输入管理员用户名"
+              className="h-10 rounded-mio-md px-3.5 text-mio-base"
+            />
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="mio-lock-password" className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
+              密码
+            </label>
+            <div className="relative flex items-center">
+              <TextInput
+                id="mio-lock-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                disabled={submitting || lockedOut}
+                onChange={(e) => onPasswordChange(e.target.value)}
+                placeholder="输入管理员登录密码"
+                className="h-10 rounded-mio-md pl-3.5 pr-10 text-mio-base"
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                onClick={onToggleShowPassword}
+                className="mio-tactile absolute right-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+              >
+                {showPassword ? <AppIcons.EyeOff className="h-4 w-4" /> : <AppIcons.Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <label className="flex cursor-pointer items-center gap-2 text-mio-sm text-[var(--mio-text-muted)]">
+            <Checkbox checked={remember} onChange={onRememberChange} />
+            <span>在此浏览器保持登录 30 天</span>
+          </label>
+
+          {(activeError || lockedOut) && (
+            <div
+              role="alert"
+              className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
+            >
+              {lockedOut ? `登录尝试过于频繁，请 ${retryAfterSeconds} 秒后再试` : activeError}
+            </div>
+          )}
+
+          <div className="mt-1 flex items-center justify-end gap-2">
+            <Button type="button" variant="ghost" disabled={submitting} onClick={onClose}>
+              返回锁屏
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!username.trim() || !password || submitting || lockedOut}
+              className="h-10 rounded-full px-5"
+            >
+              {submitting ? (
+                <AppIcons.Loading className="h-4 w-4 animate-spin" />
+              ) : (
+                <AppIcons.Unlock className="h-3.5 w-3.5" />
+              )}
+              <span>{submitting ? "验证中…" : "确认登录"}</span>
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -157,7 +357,7 @@ export function OobeSetupModal({
       aria-modal="true"
       aria-labelledby="mio-oobe-title"
       data-testid="auth-oobe-modal"
-      className={`mio-lock-modal relative z-10 ${shaking ? "mio-lock-shake" : ""}`}
+      className={`mio-lock-modal relative ${Z_CLASS.content} ${shaking ? "mio-lock-shake" : ""}`}
     >
       <div className="min-w-0">
         <span className="text-mio-2xs font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
@@ -324,7 +524,7 @@ export function TotpChallengeModal({
       aria-modal="true"
       aria-labelledby="mio-totp-title"
       data-testid="auth-totp-modal"
-      className={`mio-lock-modal relative z-10 ${shaking ? "mio-lock-shake" : ""}`}
+      className={`mio-lock-modal relative ${Z_CLASS.content} ${shaking ? "mio-lock-shake" : ""}`}
     >
       <div className="min-w-0">
         <span className="text-mio-2xs font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">

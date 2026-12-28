@@ -1,5 +1,11 @@
 import { FRAME_OUTER_RADIUS_PX, TOP_BAR_HEIGHT_PX } from "../../layers";
 import { DEFAULT_PREFERENCE_SUSPENSIONS, type StylePack } from "../../stylePack";
+import {
+  buildClippedCanvasPath,
+  type CanvasClipGeometry,
+  type ClipPillRect,
+} from "./ClippedCanvasBackdrop";
+import { FluidDesktopShell } from "./FluidDesktopShell";
 import { FluidPreviewCard } from "./FluidPreviewCard";
 import {
   compileFluidSurface,
@@ -8,10 +14,14 @@ import {
 } from "./fluidSurface";
 
 export {
+  buildClippedCanvasPath,
   compileFluidSurface,
   FLUID_TUNING_SCHEMA,
+  FluidDesktopShell,
   FluidPreviewCard,
   transformFluidPalette,
+  type CanvasClipGeometry,
+  type ClipPillRect,
 };
 
 /** 内置风格包 #1：Mio 流体画框（唯一毛玻璃原风基调，3 项光学微调）。 */
@@ -112,5 +122,8 @@ export const fluidPack: StylePack = {
   },
   paletteTransform: transformFluidPalette,
   compileSurfaces: compileFluidSurface,
+  chrome: Object.freeze({
+    DesktopShell: FluidDesktopShell,
+  }),
   PreviewCard: FluidPreviewCard,
 };

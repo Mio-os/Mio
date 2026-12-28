@@ -1,13 +1,8 @@
 import { useId, type ReactNode } from "react";
-import {
-  FRAME_OUTER_RADIUS_PX,
-  ImageWithFallback,
-  resolveGradientPreset,
-  TOP_BAR_HEIGHT_PX,
-  Z_CLASS,
-} from "@/designsystem";
-import { useEffectiveBackground } from "@/store/preferencesStore";
-import { useThemeStore } from "@/store/themeStore";
+import { ImageWithFallback } from "../../../components/ImageWithFallback";
+import { resolveGradientPreset } from "../../gradients";
+import { FRAME_OUTER_RADIUS_PX, TOP_BAR_HEIGHT_PX, Z_CLASS } from "../../layers";
+import type { ShellBackgroundState } from "../../shellContracts";
 
 export interface ClipPillRect {
   x: number;
@@ -26,10 +21,6 @@ export interface CanvasClipGeometry {
   outerRadius?: number;
   notchDepth?: number;
   navPills: readonly ClipPillRect[];
-}
-
-function useIsDarkMode(): boolean {
-  return useThemeStore((s) => s.resolvedMode === "dark");
 }
 
 /**
@@ -67,18 +58,16 @@ export function buildClippedCanvasPath(g: CanvasClipGeometry): string {
 }
 
 /**
- * 外框与顶部凹槽槽底（Layer -1）：
+ * 外框与顶部凹槽槽底（Layer -1，纯 Props 视觉层）：
  * - 主题默认 / 纯色模式：严格走当前主题色板 `--mio-folder-trough`；
  * - 渐变 / 本地或网络壁纸模式：拿同一份渐变或壁纸做重度柔光模糊 + 柔和压暗，作为沉浸氛围槽底。
  */
-export function TroughAmbientBackdrop() {
-  const bg = useEffectiveBackground();
-  const isDark = useIsDarkMode();
-  const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = bg.activeImageUrl;
+export function TroughAmbientBackdrop({ background }: { background: ShellBackgroundState }) {
+  const activeGradient = resolveGradientPreset(background.bgGradientId);
+  const activeImageUrl = background.activeImageUrl;
 
-  const isAmbientGradient = bg.bgMode === "gradient";
-  const isAmbientImage = bg.bgMode === "image" && Boolean(activeImageUrl);
+  const isAmbientGradient = background.bgMode === "gradient";
+  const isAmbientImage = background.bgMode === "image" && Boolean(activeImageUrl);
 
   return (
     <div
@@ -89,7 +78,7 @@ export function TroughAmbientBackdrop() {
         <>
           <div
             style={{
-              background: isDark ? activeGradient.darkCss : activeGradient.lightCss,
+              background: background.isDark ? activeGradient.darkCss : activeGradient.lightCss,
               filter: "blur(24px) saturate(130%)",
             }}
             className="absolute inset-0 scale-[1.12]"
@@ -110,7 +99,7 @@ export function TroughAmbientBackdrop() {
             alt=""
             draggable={false}
             style={{
-              opacity: Math.min(1, Math.max(0.28, bg.bgOpacity * 0.92)),
+              opacity: Math.min(1, Math.max(0.28, background.bgOpacity * 0.92)),
               filter: "blur(28px) saturate(138%)",
             }}
             className="h-full w-full scale-[1.15] select-none object-cover"
@@ -130,6 +119,7 @@ export function TroughAmbientBackdrop() {
 
 interface ClippedCanvasStageProps {
   geometry: CanvasClipGeometry;
+  background: ShellBackgroundState;
   children: ReactNode;
 }
 
@@ -180,40 +170,38 @@ function CanvasFillLayer({
 
 /**
  * 全应用统一异形画布舞台（Layer 2 壁纸画布 + Layer 3 全画布内容显示区 + Layer 4 画框外轮廓描边）：
- * - 壁纸与内容区共享同一把主体剪刀（`bodyClipId`，涵盖左上/右上双凸耳与 S 曲线主体）与同一个 CSS Backdrop Root：
- *   1. 内容从 y=0 铺满全窗，向上滚动可自然进入双凸耳显示区并在中间凹槽贴着 S 曲线收口，彻底消灭 54px 水平断头线；
- *   2. 所有毛玻璃卡片与侧边栏与壁纸同属同一 Backdrop Root，`backdrop-filter` 100% 原生采样零失效；
- * - 顶部 5 枚导航胶囊使用独立 `pillsClipId` 透出同源壁纸，自身描边完全归还按钮组件自己控制；
- * - 外框 1px S 曲线描边由 `SurfaceEngine` 经 `--mio-frame-border` 统一派发。
+ * 纯 Props 视觉层，零 store / context 依赖。
  */
-export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStageProps) {
+export function ClippedCanvasStage({
+  geometry,
+  background,
+  children,
+}: ClippedCanvasStageProps) {
   const uid = useId().replace(/:/g, "");
   const bodyClipId = `${uid}-body`;
   const pillsClipId = `${uid}-pills`;
-  const bg = useEffectiveBackground();
-  const isDark = useIsDarkMode();
 
-  const activeGradient = resolveGradientPreset(bg.bgGradientId);
-  const activeImageUrl = bg.activeImageUrl;
+  const activeGradient = resolveGradientPreset(background.bgGradientId);
+  const activeImageUrl = background.activeImageUrl;
 
   const clipPathD = buildClippedCanvasPath(geometry);
   const hasClip = Boolean(clipPathD);
 
   const customFillStyle =
-    bg.bgMode === "solid"
-      ? { background: bg.bgSolidColor }
-      : bg.bgMode === "gradient"
-        ? { background: isDark ? activeGradient.darkCss : activeGradient.lightCss }
+    background.bgMode === "solid"
+      ? { background: background.bgSolidColor }
+      : background.bgMode === "gradient"
+        ? { background: background.isDark ? activeGradient.darkCss : activeGradient.lightCss }
         : undefined;
-  const effectiveBgMode = bg.bgMode;
+  const effectiveBgMode = background.bgMode;
 
   return (
     <>
-      {/* Layer 2A：顶部 5 枚导航胶囊背后透出的同源壁纸剪裁层（纯底图、无描边） */}
+      {/* Layer 2A：顶部导航胶囊背后透出的同源壁纸剪裁层（纯底图、无描边） */}
       {hasClip && geometry.navPills.length > 0 && (
         <CanvasFillLayer
           bgMode={effectiveBgMode}
-          bgOpacity={bg.bgOpacity}
+          bgOpacity={background.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}
           clipPath={`url(#${pillsClipId})`}
@@ -230,15 +218,17 @@ export function ClippedCanvasStage({ geometry, children }: ClippedCanvasStagePro
       >
         <CanvasFillLayer
           bgMode={effectiveBgMode}
-          bgOpacity={bg.bgOpacity}
+          bgOpacity={background.bgOpacity}
           customFillStyle={customFillStyle}
           activeImageUrl={activeImageUrl}
           zClass={Z_CLASS.canvas}
         />
-        <div className={`relative ${Z_CLASS.content} flex h-full w-full min-h-0 min-w-0`}>{children}</div>
+        <div className={`relative ${Z_CLASS.content} flex h-full w-full min-h-0 min-w-0`}>
+          {children}
+        </div>
       </div>
 
-      {/* Layer 4：SVG 剪刀定义 + 画框外壳专属 1px 异形外框描边（由 SurfaceEngine 派发，绝不替导航按钮画线） */}
+      {/* Layer 4：SVG 剪刀定义 + 画框外壳专属 1px 异形外框描边 */}
       {hasClip && (
         <svg
           aria-hidden="true"

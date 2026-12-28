@@ -1,10 +1,9 @@
-import { AppIcons, resolveStyleKit, Surface } from "@/designsystem";
+import { AppIcons, Surface, useActiveStylePack } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
-import { useThemeStore } from "@/store/themeStore";
 import { ListAnchorProvider } from "./ListAnchorContext";
 import { EventTriggerCard } from "./EventTriggerCard";
 import { MessageBubble } from "./MessageBubble";
@@ -91,9 +90,8 @@ export function MessageTimeline({
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const styleKit = resolveStyleKit(styleKitId);
-  const isLiveContentChrome = styleKit.chromeBlurTarget === "live_content";
+  const activeStylePack = useActiveStylePack();
+  const isLiveContentChrome = activeStylePack.chromeMeta.bleedsLiveContent;
   const topInset = (() => {
     if (!isLiveContentChrome) return 0;
     if (typeof window !== "undefined" && typeof getComputedStyle === "function") {
@@ -102,7 +100,7 @@ export function MessageTimeline({
       );
       if (Number.isFinite(parsed)) return parsed;
     }
-    return styleKit.chrome.topBarHeightPx;
+    return activeStylePack.chromeMeta.topBarHeightPx;
   })();
   const { bgMode, bgSolidColor } = useEffectiveBackground();
 

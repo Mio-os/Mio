@@ -382,6 +382,8 @@ export function AppShell() {
       onPrefetchPage={handlePrefetchPage}
       fluid={fluid}
       leftSubtitle={activeWorkspace?.name}
+      drawerOpen={fluid.isMobile ? mobileSidebarOpen : false}
+      onCloseDrawer={() => setMobileSidebarOpen(false)}
       onLockSession={canLockWebSession ? handleLockSession : undefined}
       leftSlot={
         isChat ? (

@@ -85,9 +85,35 @@ export {
   type StylePackProviderProps,
 } from "./theme/stylePackContext";
 
-export { fluidPack, FLUID_TUNING_SCHEMA, FluidPreviewCard } from "./theme/packs/fluid";
+export {
+  type ShellFluidMetrics,
+  type ShellBackgroundMode,
+  type ShellBackgroundState,
+  type ShellNavItem,
+  type WindowControlsSide,
+  type WindowControlsButtonStyle,
+  type WindowControlsIcons,
+  type WindowControlsModel,
+  type ShellWindowChromeActions,
+  type ShellFrameModel,
+  type LockscreenPhase,
+  type LockscreenStatusSnapshot,
+  type LockscreenIcons,
+  type LockscreenModel,
+} from "./theme/shellContracts";
+
+export {
+  fluidPack,
+  FLUID_TUNING_SCHEMA,
+  FluidDesktopShell,
+  FluidPreviewCard,
+  buildClippedCanvasPath,
+  type CanvasClipGeometry,
+  type ClipPillRect,
+} from "./theme/packs/fluid";
 export {
   neumorphismPack,
+  MonolithDesktopShell,
   NEUMORPHISM_CONTROLS,
   NEUMORPHISM_TUNING_SCHEMA,
   NeumorphismPreviewCard,
@@ -97,12 +123,19 @@ export {
 } from "./theme/packs/neumorphism";
 export {
   liquidGlassPack,
+  FloatingIslandsDesktopShell,
   LIQUID_GLASS_TUNING_SCHEMA,
   LiquidGlassPreviewCard,
   deriveLiquidGlassPalette,
   buildLiquidGlassCssVars,
   type LiquidGlassTokens,
 } from "./theme/packs/liquid_glass";
+export {
+  DefaultMobileShell,
+  DefaultLockscreenShell,
+  WindowControlsCluster,
+  type WindowControlsClusterProps,
+} from "./theme/packs/shared";
 
 export {
   DEFAULT_STYLE_KIT_ID,

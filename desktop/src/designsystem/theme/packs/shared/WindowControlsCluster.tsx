@@ -1,27 +1,55 @@
-import { AppIcons, Surface } from "@/designsystem";
+import type { ReactNode } from "react";
+import { Surface } from "../../../components/Surface";
+import type { AppIconSlotProps } from "../../../icons/AppIcons";
+import type { WindowControlsModel } from "../../shellContracts";
 
-export interface WindowControlsClusterProps {
-  side: "left" | "right";
-  showWindowControls: boolean;
-  maximized: boolean;
-  btnSizePx: string;
-  gapPx?: number;
-  /**
-   * 按钮表面槽位模式：
-   * - `"surface-pill"`：每枚圆钮独立认领 `<Surface slot="pill">`（画框凹耳模式）；
-   * - `"control-socket"`：每枚圆钮认领标准次级控件插槽 `.mio-btn-secondary`（平顶母板模式，自动响应斜面外凸与按压内凹）；
-   * - `"bare"`：置于外层悬浮胶囊岛内部，仅保留触感与语义悬停态（分离悬浮岛模式）。
-   */
-  buttonStyle?: "surface-pill" | "control-socket" | "bare";
-  onLockSession?: () => void;
-  onMinimize: () => void;
-  onToggleMaximize: () => void;
-  onClose: () => void;
+export type WindowControlsClusterProps = WindowControlsModel;
+
+function FallbackLockIcon({ className }: AppIconSlotProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={className}>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+function FallbackMinusIcon({ className }: AppIconSlotProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={className}>
+      <path d="M5 12h14" />
+    </svg>
+  );
+}
+
+function FallbackMaximizeIcon({ className }: AppIconSlotProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={className}>
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+    </svg>
+  );
+}
+
+function FallbackRestoreIcon({ className }: AppIconSlotProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={className}>
+      <rect x="8" y="8" width="12" height="12" rx="2" />
+      <path d="M4 16V6a2 2 0 0 1 2-2h10" />
+    </svg>
+  );
+}
+
+function FallbackCloseIcon({ className }: AppIconSlotProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className={className}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
 }
 
 /**
- * 桌面端跨外壳共用窗口控制与锁屏按钮簇：
- * 严格按 `shellCapabilities.windowControlsSide` 排列（macOS 左侧：`关闭 → 最小化 → 最大化 → 锁屏`；
+ * 桌面端跨外壳共用窗口控制与锁屏按钮簇（纯 Props 叶子组件，零 store / context / 派发壳依赖）：
+ * 严格按 `side` 排列（macOS 左侧：`关闭 → 最小化 → 最大化 → 锁屏`；
  * Windows / Linux 右侧：`锁屏 → 最小化 → 最大化 → 关闭`），零具体风格类名硬编码。
  */
 export function WindowControlsCluster({
@@ -31,12 +59,19 @@ export function WindowControlsCluster({
   btnSizePx,
   gapPx,
   buttonStyle = "bare",
+  icons,
   onLockSession,
   onMinimize,
   onToggleMaximize,
   onClose,
-}: WindowControlsClusterProps) {
+}: WindowControlsModel) {
   if (!onLockSession && !showWindowControls) return null;
+
+  const LockIcon = icons?.lock ?? FallbackLockIcon;
+  const MinusIcon = icons?.minimize ?? FallbackMinusIcon;
+  const MaximizeIcon = icons?.maximize ?? FallbackMaximizeIcon;
+  const RestoreIcon = icons?.restore ?? FallbackRestoreIcon;
+  const CloseIcon = icons?.close ?? FallbackCloseIcon;
 
   const sizeStyle = { width: btnSizePx, height: btnSizePx };
   const baseBtnCls =
@@ -47,7 +82,7 @@ export function WindowControlsCluster({
     label: string,
     title: string,
     onClick: () => void,
-    icon: React.ReactNode,
+    icon: ReactNode,
     isClose = false,
   ) => {
     if (buttonStyle === "surface-pill") {
@@ -96,7 +131,7 @@ export function WindowControlsCluster({
         "锁屏",
         "立即锁屏 / 退出登录",
         onLockSession,
-        <AppIcons.Lock className="h-3.5 w-3.5" />,
+        <LockIcon className="h-3.5 w-3.5" />,
       )
     : null;
 
@@ -106,7 +141,7 @@ export function WindowControlsCluster({
         "最小化",
         "最小化",
         onMinimize,
-        <AppIcons.Minus className="h-4 w-4" />,
+        <MinusIcon className="h-4 w-4" />,
       )
     : null;
 
@@ -117,9 +152,9 @@ export function WindowControlsCluster({
         maximized ? "还原" : "最大化 / 全屏",
         onToggleMaximize,
         maximized ? (
-          <AppIcons.WindowRestore className="h-3.5 w-3.5" />
+          <RestoreIcon className="h-3.5 w-3.5" />
         ) : (
-          <AppIcons.WindowMaximize className="h-3.5 w-3.5" />
+          <MaximizeIcon className="h-3.5 w-3.5" />
         ),
       )
     : null;
@@ -130,7 +165,7 @@ export function WindowControlsCluster({
         "关闭窗口",
         "关闭",
         onClose,
-        <AppIcons.Close className="h-4 w-4" />,
+        <CloseIcon className="h-4 w-4" />,
         true,
       )
     : null;

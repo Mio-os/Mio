@@ -12,6 +12,7 @@ import type { SettingsSubTabsProps } from "../components/SettingsSubTabs";
 import type { TactileSwitchProps } from "../components/TactileSwitch";
 import type { AppIconKey, AppIconSlotProps } from "../icons/AppIcons";
 import type { MioPalette } from "./presets";
+import type { LockscreenModel, ShellFrameModel, WindowControlsModel } from "./shellContracts";
 import type {
   CornerCurve,
   GroupCardVariant,
@@ -167,12 +168,12 @@ export interface StylePackControls {
   readonly SettingsSubTabs?: <T extends string>(props: SettingsSubTabsProps<T>) => ReactNode;
 }
 
-/** 预留可选壳体 Renderer 覆盖接口（Task D4 实现） */
+/** 可选壳体 Renderer 覆盖接口（全部纯 Props，零 store/Tauri 依赖，未覆写自动回落默认壳体） */
 export interface StylePackChrome {
-  readonly DesktopShell?: StylePackRendererSlot;
-  readonly MobileShell?: StylePackRendererSlot;
-  readonly LockscreenShell?: StylePackRendererSlot;
-  readonly WindowControls?: StylePackRendererSlot;
+  readonly DesktopShell?: ComponentType<ShellFrameModel>;
+  readonly MobileShell?: ComponentType<ShellFrameModel>;
+  readonly LockscreenShell?: ComponentType<LockscreenModel>;
+  readonly WindowControls?: ComponentType<WindowControlsModel>;
 }
 
 /** 预留可选聊天主舞台 Renderer 覆盖接口（Task D5 实现） */

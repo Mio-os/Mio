@@ -9,6 +9,7 @@ import {
   transformLiquidGlassPalette,
   type LiquidGlassTokens,
 } from "./liquidGlassPalette";
+import { FloatingIslandsDesktopShell } from "./FloatingIslandsDesktopShell";
 import { LiquidGlassPreviewCard } from "./LiquidGlassPreviewCard";
 
 export {
@@ -16,6 +17,7 @@ export {
   buildLiquidGlassSlotSpecs,
   compileLiquidGlassSurface,
   deriveLiquidGlassPalette,
+  FloatingIslandsDesktopShell,
   LIQUID_GLASS_ELEVATION_SHADOW_MAP,
   LIQUID_GLASS_TUNING_SCHEMA,
   LiquidGlassPreviewCard,
@@ -136,5 +138,8 @@ export const liquidGlassPack: StylePack = {
   darkPins: LIQUID_GLASS_MODE_PINS,
   paletteTransform: transformLiquidGlassPalette,
   compileSurfaces: compileLiquidGlassSurface,
+  chrome: Object.freeze({
+    DesktopShell: FloatingIslandsDesktopShell,
+  }),
   PreviewCard: LiquidGlassPreviewCard,
 };
