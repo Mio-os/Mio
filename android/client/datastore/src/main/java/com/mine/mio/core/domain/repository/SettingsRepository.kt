@@ -9,6 +9,7 @@ import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
@@ -75,6 +76,12 @@ interface SettingsRepository : UserProfileRepository, NodeBackgroundRepository {
 
     // 设置全局界面骨相风格 id（切换风格自动载入该风格各自记忆的材质配置）
     suspend fun setStyleKitId(id: String) = Unit
+
+    // 为指定 UI 风格写入单条声明式微调值（即时落盘并同步刷新首帧镜像）
+    suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) = Unit
+
+    // 将指定 UI 风格的声明式微调恢复为出厂默认（即时落盘并同步刷新首帧镜像）
+    suspend fun resetStyleTuning(styleKitId: String) = Unit
 
     // 为当前 UI 风格选择内置表面材质档位（clean / grain / glass）
     suspend fun selectStyleSurfacePreset(presetId: String) = Unit

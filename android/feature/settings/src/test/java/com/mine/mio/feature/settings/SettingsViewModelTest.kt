@@ -9,6 +9,7 @@ import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -49,11 +51,14 @@ class SettingsViewModelTest {
         val themeIdCalls = mutableListOf<String>()
         val customFontGroupsCalls = mutableListOf<List<CustomFontGroup>>()
         val fontGroupIdCalls = mutableListOf<String>()
+        val setStyleTuningCalls = mutableListOf<Triple<String, String, StyleTuningValue>>()
+        val resetStyleTuningCalls = mutableListOf<String>()
         override val themeSettings: Flow<ThemeSettings> get() = theme
         override val fontSettings: Flow<FontSettings> get() = font
         val effect = MutableStateFlow(EffectSettings())
         override val effectSettings: Flow<EffectSettings> get() = effect
-        override val preferenceSettings: Flow<PreferenceSettings> = MutableStateFlow(PreferenceSettings())
+        val preference = MutableStateFlow(PreferenceSettings())
+        override val preferenceSettings: Flow<PreferenceSettings> get() = preference
         override suspend fun createCustomTheme(theme: CustomTheme): Unit = error("unused")
         override suspend fun updateCustomTheme(theme: CustomTheme): Boolean = error("unused")
         override suspend fun deleteCustomTheme(id: String) {
@@ -75,9 +80,10 @@ class SettingsViewModelTest {
             fontGroupIdCalls += id
             font.value = font.value.copy(fontGroupId = id)
         }
-        override fun themeSettingsSnapshot(): ThemeSettings = TODO()
-        override fun effectSettingsSnapshot(): EffectSettings = TODO()
-        override fun preferenceSettingsSnapshot(): PreferenceSettings = TODO()
+        override fun themeSettingsSnapshot(): ThemeSettings = theme.value
+        override fun effectSettingsSnapshot(): EffectSettings = effect.value
+        override fun fontSettingsSnapshot(): FontSettings = font.value
+        override fun preferenceSettingsSnapshot(): PreferenceSettings = preference.value
         override val userProfile: Flow<UserProfile> get() = TODO()
         override fun userProfileSnapshot(): UserProfile = TODO()
         override val crashAutoLogEnabled: Flow<Boolean> get() = TODO()
@@ -89,6 +95,19 @@ class SettingsViewModelTest {
         // 滚动回弹开关写入记账（断言真值靠流回流用）
         var lastScrollBounce: Boolean? = null
         override suspend fun setScrollBounce(enabled: Boolean) { lastScrollBounce = enabled }
+        override suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) {
+            setStyleTuningCalls += Triple(styleKitId, key, value)
+            val current = effect.value
+            val kitId = EffectSettings.normalizeStyleKitId(styleKitId)
+            val updatedKit = current.tuningByStyleKit[kitId].orEmpty() + (key to value)
+            effect.value = current.copy(tuningByStyleKit = current.tuningByStyleKit + (kitId to updatedKit))
+        }
+        override suspend fun resetStyleTuning(styleKitId: String) {
+            resetStyleTuningCalls += styleKitId
+            val current = effect.value
+            val kitId = EffectSettings.normalizeStyleKitId(styleKitId)
+            effect.value = current.copy(tuningByStyleKit = current.tuningByStyleKit - kitId)
+        }
         override suspend fun setAvatarSurge(enabled: Boolean): Unit = TODO()
         override suspend fun setMarkdown(enabled: Boolean): Unit = TODO()
         override suspend fun setLatex(enabled: Boolean): Unit = TODO()
@@ -230,6 +249,76 @@ class SettingsViewModelTest {
         activeState.value = com.mine.mio.core.domain.remote.ActiveServerState()
         advanceUntilIdle()
         assertEquals(false, vm.uiState.value.showNodeSecurity)
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `首帧 uiState 默认 messageAnimation 为 false 且同步继承仓库快照无首帧闪切`() = runTest {
+        assertEquals(false, SettingsUiState().messageAnimation, "SettingsUiState.messageAnimation 默认值必须与 EffectSettings 一致为 false")
+
+        val expectedTuning = mapOf(
+            EffectSettings.LIQUID_GLASS_STYLE_KIT_ID to mapOf(
+                "glass_blur" to StyleTuningValue.FloatVal(24f),
+            ),
+        )
+        val repo = FakeSettingsRepository().apply {
+            theme.value = ThemeSettings(colorMode = ColorMode.Dark, themeId = "amber", dynamicColor = true)
+            effect.value = EffectSettings(
+                avatarSurge = false,
+                messageAnimation = false,
+                styleKitId = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID,
+                tuningByStyleKit = expectedTuning,
+                sidebarMode = SidebarMode.Push,
+                scrollBounce = true,
+            )
+            font.value = FontSettings(fontGroupId = "serif-custom", fontSize = 20, fontWeight = 600)
+            preference.value = PreferenceSettings(mermaid = true, html = true, autoScroll = false)
+        }
+        val vm = SettingsViewModel(repo)
+
+        // 未启动任何 uiState 收集前，首帧即必须与同步快照完全一致
+        val initial = vm.uiState.value
+        assertEquals(false, initial.messageAnimation)
+        assertEquals(false, initial.avatarSurge)
+        assertEquals(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID, initial.styleKitId)
+        assertEquals(expectedTuning, initial.styleTuningByStyleKit)
+        assertEquals(SidebarMode.Push, initial.sidebarMode)
+        assertEquals(true, initial.scrollBounce)
+        assertEquals(ColorMode.Dark, initial.colorMode)
+        assertEquals("amber", initial.themeId)
+        assertEquals(true, initial.dynamicColor)
+        assertEquals("serif-custom", initial.fontGroupId)
+        assertEquals(20, initial.fontSize)
+        assertEquals(600, initial.fontWeight)
+        assertEquals(true, initial.mermaid)
+        assertEquals(true, initial.html)
+        assertEquals(false, initial.autoScroll)
+    }
+
+    @Test
+    fun `onUpdateStyleTuning 与 onResetStyleTuning 按当前激活风格写入仓库并回流 uiState`() = runTest {
+        val repo = FakeSettingsRepository().apply {
+            effect.value = EffectSettings(styleKitId = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID)
+        }
+        val vm = SettingsViewModel(repo)
+        val collectJob = launch { vm.uiState.collect {} }
+        advanceUntilIdle()
+
+        vm.onUpdateStyleTuning("glass_opacity", StyleTuningValue.FloatVal(0.75f))
+        advanceUntilIdle()
+        assertEquals(
+            listOf(Triple(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID, "glass_opacity", StyleTuningValue.FloatVal(0.75f))),
+            repo.setStyleTuningCalls,
+        )
+        assertEquals(
+            StyleTuningValue.FloatVal(0.75f),
+            vm.uiState.value.styleTuningByStyleKit[EffectSettings.LIQUID_GLASS_STYLE_KIT_ID]?.get("glass_opacity"),
+        )
+
+        vm.onResetStyleTuning()
+        advanceUntilIdle()
+        assertEquals(listOf(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID), repo.resetStyleTuningCalls)
+        assertNull(vm.uiState.value.styleTuningByStyleKit[EffectSettings.LIQUID_GLASS_STYLE_KIT_ID])
         collectJob.cancel()
     }
 }

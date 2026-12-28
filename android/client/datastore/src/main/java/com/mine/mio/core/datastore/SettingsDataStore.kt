@@ -1,6 +1,7 @@
 package com.mine.mio.core.datastore
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -14,6 +15,7 @@ import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.core.model.ThemeSettings
@@ -38,6 +40,7 @@ class SettingsDataStore(
     private val keyMessageAnimation = booleanPreferencesKey("message_animation")
     private val keyScrollBounce = booleanPreferencesKey("scroll_bounce")
     private val keyStyleKitId = stringPreferencesKey("style_kit_id")
+    private val keyStyleTuning = stringPreferencesKey("style_tuning_v1")
     private val keySurfaceByStyle = stringPreferencesKey("surface_by_style_v2")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyProfileName = stringPreferencesKey("user_name")
@@ -92,36 +95,55 @@ class SettingsDataStore(
 
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
-    val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
-        val surfaceByStyle = decodeSurfaceByStyle(prefs[keySurfaceByStyle])
-        EffectSettings(
-            avatarSurge = prefs[keyAvatarSurge] ?: true,
-            messageAnimation = prefs[keyMessageAnimation] ?: false,
-            scrollBounce = prefs[keyScrollBounce] ?: false,
-            styleKitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId]),
-            surfaceByStyleKit = surfaceByStyle,
-            sidebarMode = prefs[keySidebarMode]
-                ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
-                ?: SidebarMode.Overlay,
-        )
-    }.onEach { effectMirror.write(it) }
+    val effectSettings: Flow<EffectSettings> = store.data.map(::readEffectSettings)
+        .onEach { effectMirror.write(it) }
 
     fun effectSettingsSnapshot(): EffectSettings = effectMirror.snapshot()
 
     suspend fun setAvatarSurge(enabled: Boolean) {
-        store.edit { prefs -> prefs[keyAvatarSurge] = enabled }
+        editEffectPrefs { prefs -> prefs[keyAvatarSurge] = enabled }
     }
 
     suspend fun setScrollBounce(enabled: Boolean) {
-        store.edit { prefs -> prefs[keyScrollBounce] = enabled }
+        editEffectPrefs { prefs -> prefs[keyScrollBounce] = enabled }
     }
 
     suspend fun setMessageAnimation(enabled: Boolean) {
-        store.edit { prefs -> prefs[keyMessageAnimation] = enabled }
+        editEffectPrefs { prefs -> prefs[keyMessageAnimation] = enabled }
     }
 
     suspend fun setStyleKitId(id: String) {
-        store.edit { prefs -> prefs[keyStyleKitId] = EffectSettings.normalizeStyleKitId(id) }
+        editEffectPrefs { prefs -> prefs[keyStyleKitId] = EffectSettings.normalizeStyleKitId(id) }
+    }
+
+    suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) {
+        val cleanKey = key.trim()
+        if (cleanKey.isEmpty() || !StyleTuningCodec.isValidValue(value)) return
+        val kitId = EffectSettings.normalizeStyleKitId(styleKitId)
+        editEffectPrefs { prefs ->
+            val next = StyleTuningCodec.resolveTuningByStyleKit(
+                rawTuning = prefs[keyStyleTuning],
+                rawLegacySurface = prefs[keySurfaceByStyle],
+            ).toMutableMap()
+            next[kitId] = next[kitId].orEmpty() + (cleanKey to value)
+            prefs[keyStyleTuning] = StyleTuningCodec.encodeTuningByStyleKit(next)
+        }
+    }
+
+    suspend fun resetStyleTuning(styleKitId: String) {
+        val kitId = EffectSettings.normalizeStyleKitId(styleKitId)
+        editEffectPrefs { prefs ->
+            val next = StyleTuningCodec.resolveTuningByStyleKit(
+                rawTuning = prefs[keyStyleTuning],
+                rawLegacySurface = prefs[keySurfaceByStyle],
+            ).toMutableMap()
+            next.remove(kitId)
+            prefs[keyStyleTuning] = StyleTuningCodec.encodeTuningByStyleKit(next)
+            val cleanedLegacy = StyleTuningCodec.removeLegacyStyleKey(prefs[keySurfaceByStyle], kitId)
+            if (cleanedLegacy != null) {
+                prefs[keySurfaceByStyle] = cleanedLegacy
+            }
+        }
     }
 
     suspend fun selectStyleSurfacePreset(presetId: String) {
@@ -130,11 +152,11 @@ class SettingsDataStore(
     }
 
     suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
-        store.edit { prefs ->
+        editEffectPrefs { prefs ->
             val kitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId])
             val defaultRecipe = SurfacePackRecipes.defaultForStyleKit(kitId)
             val normalized = recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
-            val next = decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
+            val next = StyleTuningCodec.decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
             if (normalized.isOpticallyEqual(defaultRecipe)) {
                 next.remove(kitId)
             } else {
@@ -145,25 +167,39 @@ class SettingsDataStore(
     }
 
     suspend fun resetStyleSurface() {
-        store.edit { prefs ->
+        editEffectPrefs { prefs ->
             val kitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId])
-            val next = decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
+            val next = StyleTuningCodec.decodeSurfaceByStyle(prefs[keySurfaceByStyle]).toMutableMap()
             next.remove(kitId)
             prefs[keySurfaceByStyle] = json.encodeToString(next)
         }
     }
 
-    private fun decodeSurfaceByStyle(raw: String?): Map<String, SurfacePackRecipe> =
-        raw?.let {
-            runCatching { json.decodeFromString<Map<String, SurfacePackRecipe>>(it) }.getOrNull()
-        }?.filterKeys { it != EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID }
-            ?.mapValues { (kitId, recipe) ->
-                recipe.copy(id = "$kitId-surface", builtIn = false).normalized("$kitId-surface")
-            } ?: emptyMap()
-
     suspend fun setSidebarMode(mode: SidebarMode) {
-        store.edit { prefs -> prefs[keySidebarMode] = mode.name }
+        editEffectPrefs { prefs -> prefs[keySidebarMode] = mode.name }
     }
+
+    private suspend fun editEffectPrefs(transform: (MutablePreferences) -> Unit) {
+        val updated = store.edit(transform)
+        effectMirror.write(readEffectSettings(updated))
+    }
+
+    @Suppress("DEPRECATION")
+    private fun readEffectSettings(prefs: Preferences): EffectSettings =
+        EffectSettings(
+            avatarSurge = prefs[keyAvatarSurge] ?: true,
+            messageAnimation = prefs[keyMessageAnimation] ?: false,
+            scrollBounce = prefs[keyScrollBounce] ?: false,
+            styleKitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId]),
+            surfaceByStyleKit = StyleTuningCodec.decodeSurfaceByStyle(prefs[keySurfaceByStyle]),
+            sidebarMode = prefs[keySidebarMode]
+                ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
+                ?: SidebarMode.Overlay,
+            tuningByStyleKit = StyleTuningCodec.resolveTuningByStyleKit(
+                rawTuning = prefs[keyStyleTuning],
+                rawLegacySurface = prefs[keySurfaceByStyle],
+            ),
+        )
 
     val userProfile: Flow<UserProfile> = store.data.map { prefs ->
         UserProfile(

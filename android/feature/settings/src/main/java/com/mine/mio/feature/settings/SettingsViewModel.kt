@@ -11,11 +11,15 @@ import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
+import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
+import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.SurfacePackRecipe
+import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.remote.ActiveServerState
 import com.mine.mio.core.domain.remote.ServerNodesController
@@ -85,26 +89,64 @@ class SettingsViewModel(
         nodeStateFlow,
         nodeBackgroundErrorFlow,
     ) { visual, preference, node, nodeBgErr ->
-        val s = visual.theme
-        val effect = visual.effect
-        val font = visual.font
-        SettingsUiState(
-            colorMode = s.colorMode,
-            themeId = s.themeId,
-            dynamicColor = s.dynamicColor,
-            customThemes = s.customThemes,
+        buildUiState(
+            theme = visual.theme,
+            effect = visual.effect,
+            font = visual.font,
+            background = visual.background,
+            nodeBackground = visual.nodeBackground,
+            preference = preference,
+            node = node,
+            nodeBgErr = nodeBgErr,
+        )
+    }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = buildUiState(
+                theme = settingsRepository.themeSettingsSnapshot(),
+                effect = settingsRepository.effectSettingsSnapshot(),
+                font = settingsRepository.fontSettingsSnapshot(),
+                background = settingsRepository.chatBackgroundSettingsSnapshot(),
+                nodeBackground = settingsRepository.nodeBackgroundSnapshot(),
+                preference = settingsRepository.preferenceSettingsSnapshot(),
+                node = nodeStateFlow.value,
+                nodeBgErr = nodeBackgroundErrorFlow.value,
+            ),
+        )
+
+    private fun buildUiState(
+        theme: ThemeSettings,
+        effect: EffectSettings,
+        font: FontSettings,
+        background: ChatBackgroundSettings,
+        nodeBackground: NodeBackground,
+        preference: PreferenceSettings,
+        node: ActiveServerState,
+        nodeBgErr: String?,
+    ): SettingsUiState {
+        @Suppress("DEPRECATION")
+        val activeSurface = effect.activeSurfacePack()
+        @Suppress("DEPRECATION")
+        val surfaceCustomized = effect.isActiveSurfaceCustomized()
+        return SettingsUiState(
+            colorMode = theme.colorMode,
+            themeId = theme.themeId,
+            dynamicColor = theme.dynamicColor,
+            customThemes = theme.customThemes,
             fontGroupId = font.fontGroupId,
             customFontGroups = font.customFontGroups,
             fontSize = font.fontSize,
             fontWeight = font.fontWeight,
-            chatBackground = visual.background,
-            nodeBackground = visual.nodeBackground,
+            chatBackground = background,
+            nodeBackground = nodeBackground,
             nodeBackgroundError = nodeBgErr,
             avatarSurge = effect.avatarSurge,
             messageAnimation = effect.messageAnimation,
             styleKitId = effect.styleKitId,
-            activeSurfaceRecipe = effect.activeSurfacePack(),
-            isSurfaceCustomized = effect.isActiveSurfaceCustomized(),
+            styleTuningByStyleKit = effect.tuningByStyleKit,
+            activeSurfaceRecipe = activeSurface,
+            isSurfaceCustomized = surfaceCustomized,
             sidebarMode = effect.sidebarMode,
             scrollBounce = effect.scrollBounce,
             markdown = preference.markdown,
@@ -131,11 +173,6 @@ class SettingsViewModel(
             showNodeSecurity = node.isRemote,
         )
     }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = SettingsUiState(),
-        )
 
     fun onColorModeSelect(mode: ColorMode) {
         viewModelScope.launch {
@@ -195,6 +232,20 @@ class SettingsViewModel(
     fun onStyleKitSelect(id: String) {
         viewModelScope.launch {
             settingsRepository.setStyleKitId(id)
+        }
+    }
+
+    fun onUpdateStyleTuning(key: String, value: StyleTuningValue) {
+        viewModelScope.launch {
+            val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettings.first().styleKitId)
+            settingsRepository.setStyleTuningValue(kitId, key, value)
+        }
+    }
+
+    fun onResetStyleTuning() {
+        viewModelScope.launch {
+            val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettings.first().styleKitId)
+            settingsRepository.resetStyleTuning(kitId)
         }
     }
 
@@ -466,8 +517,8 @@ class SettingsViewModel(
     }
 
     private data class VisualSlice(
-        val theme: com.mine.mio.core.model.ThemeSettings,
-        val effect: com.mine.mio.core.model.EffectSettings,
+        val theme: ThemeSettings,
+        val effect: EffectSettings,
         val font: FontSettings,
         val background: ChatBackgroundSettings,
         val nodeBackground: NodeBackground = NodeBackground(),

@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.SurfaceBaseKind
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
@@ -18,6 +19,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -237,6 +239,343 @@ class SurfacePackDataStoreTest {
             assertEquals(1f, clamped.opacity)
             assertEquals(0f, clamped.blurPx)
             assertEquals(0f, clamped.grainOpacity)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `老存档含 mio_classic 与跨基底及损坏条目共存时单条容错迁移且不崩溃`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val mixedLegacyJson = """
+                {
+                  "mio_classic": {"baseKind": "Glass", "opacity": 0.65, "blurPx": 12.0, "borderOpacity": 0.3},
+                  "mio_floating": {"baseKind": "Solid", "opacity": 0.9, "blurPx": 0.0, "borderOpacity": 0.4},
+                  "mio_liquid_glass": {"baseKind": "Solid", "opacity": 0.85, "blurPx": 10.0, "borderOpacity": 0.5},
+                  "mio_neumorphism": {"baseKind": "Monolith", "borderOpacity": 0.4},
+                  "mio_m3e": {"baseKind": "Tonal", "opacity": 1.0, "borderOpacity": 0.2},
+                  "mio_corrupt_entry": "not-a-json-object"
+                }
+            """.trimIndent()
+            val mirrorPrefs = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("style_kit_id", EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID)
+                    putString("surface_by_style_v2", mixedLegacyJson)
+                }
+            }
+            val raw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("legacy-mixed-isolate.preferences_pb").toFile()
+            }
+            raw.edit { prefs ->
+                prefs[stringPreferencesKey("style_kit_id")] = EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID
+                prefs[stringPreferencesKey("surface_by_style_v2")] = mixedLegacyJson
+            }
+
+            val ds = SettingsDataStore(raw, mirrorPrefs)
+            val expected = mapOf(
+                EffectSettings.NEUMORPHISM_STYLE_KIT_ID to mapOf(
+                    "bevel_strength" to StyleTuningValue.FloatVal(0.4f),
+                ),
+            )
+
+            // Mirror 首帧快照与 DataStore 流必须给出完全一致的迁移结果
+            val snap = ds.effectSettingsSnapshot()
+            assertEquals(EffectSettings.FLOATING_STYLE_KIT_ID, snap.styleKitId)
+            assertEquals(expected, snap.tuningByStyleKit)
+
+            val loaded = ds.effectSettings.first()
+            assertEquals(EffectSettings.FLOATING_STYLE_KIT_ID, loaded.styleKitId)
+            assertEquals(expected, loaded.tuningByStyleKit)
+
+            // mio_floating 损坏条目 + mio_liquid_glass 跨基底 Glass 与合法 mio_neumorphism 共存
+            val brokenFloatingJson = """
+                {
+                  "mio_floating": {"baseKind": "Glass", "opacity": "corrupt", "blurPx": [1, 2], "borderOpacity": null},
+                  "mio_liquid_glass": {"baseKind": "Glass", "opacity": 0.7, "blurPx": 18.0, "borderOpacity": 0.6},
+                  "mio_neumorphism": {"baseKind": "Monolith", "borderOpacity": 0.4}
+                }
+            """.trimIndent()
+            val mirrorPrefs2 = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("surface_by_style_v2", brokenFloatingJson)
+                }
+            }
+            val raw2 = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("legacy-broken-floating.preferences_pb").toFile()
+            }
+            raw2.edit { prefs ->
+                prefs[stringPreferencesKey("surface_by_style_v2")] = brokenFloatingJson
+            }
+            val ds2 = SettingsDataStore(raw2, mirrorPrefs2)
+            assertEquals(expected, ds2.effectSettingsSnapshot().tuningByStyleKit)
+            assertEquals(expected, ds2.effectSettings.first().tuningByStyleKit)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `同基底老存档迁移映射浮点微调键并过滤非有限数值与跨基底条目`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val validLegacyJson = """
+                {
+                  "mio_floating": {"baseKind": "Glass", "opacity": 0.72, "blurPx": 20.0, "borderOpacity": 0.5},
+                  "mio_liquid_glass": {"baseKind": "LiquidGlass", "opacity": 0.66, "blurPx": 24.0, "borderOpacity": 0.75}
+                }
+            """.trimIndent()
+            val mirrorPrefs = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("surface_by_style_v2", validLegacyJson)
+                }
+            }
+            val raw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("legacy-same-base.preferences_pb").toFile()
+            }
+            raw.edit { prefs ->
+                prefs[stringPreferencesKey("surface_by_style_v2")] = validLegacyJson
+            }
+
+            val expected = mapOf(
+                EffectSettings.FLOATING_STYLE_KIT_ID to mapOf(
+                    "surface_opacity" to StyleTuningValue.FloatVal(0.72f),
+                    "surface_blur" to StyleTuningValue.FloatVal(20f),
+                    "border_strength" to StyleTuningValue.FloatVal(0.5f),
+                ),
+                EffectSettings.LIQUID_GLASS_STYLE_KIT_ID to mapOf(
+                    "glass_opacity" to StyleTuningValue.FloatVal(0.66f),
+                    "glass_blur" to StyleTuningValue.FloatVal(24f),
+                    "rim_strength" to StyleTuningValue.FloatVal(0.75f),
+                ),
+            )
+            val ds = SettingsDataStore(raw, mirrorPrefs)
+            assertEquals(expected, ds.effectSettingsSnapshot().tuningByStyleKit)
+            assertEquals(expected, ds.effectSettings.first().tuningByStyleKit)
+
+            // 非有限数值（1e39 溢出 Infinity / "NaN"）与跨基底（Grain / Solid）过滤
+            val edgeLegacyJson = """
+                {
+                  "mio_floating": {"baseKind": "Glass", "opacity": 1e39, "blurPx": 18.0, "borderOpacity": "NaN"},
+                  "mio_neumorphism": {"baseKind": "Solid", "borderOpacity": 0.5}
+                }
+            """.trimIndent()
+            val edgeMirror = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("surface_by_style_v2", edgeLegacyJson)
+                }
+            }
+            val edgeRaw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("legacy-non-finite.preferences_pb").toFile()
+            }
+            edgeRaw.edit { prefs ->
+                prefs[stringPreferencesKey("surface_by_style_v2")] = edgeLegacyJson
+            }
+            val edgeDs = SettingsDataStore(edgeRaw, edgeMirror)
+            val expectedEdge = mapOf(
+                EffectSettings.FLOATING_STYLE_KIT_ID to mapOf(
+                    "surface_blur" to StyleTuningValue.FloatVal(18f),
+                ),
+            )
+            assertEquals(expectedEdge, edgeDs.effectSettingsSnapshot().tuningByStyleKit)
+            assertEquals(expectedEdge, edgeDs.effectSettings.first().tuningByStyleKit)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `写微调值与重置后不启动 Flow 收集立即同步刷新 EffectMirror 快照且过滤非有限浮点`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val mirrorPrefs = InMemorySyncMirrorPrefs()
+            val raw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("immediate-mirror.preferences_pb").toFile()
+            }
+            val ds = SettingsDataStore(raw, mirrorPrefs)
+
+            // 全程不启动 ds.effectSettings 收集，写完立刻读 snapshot 必须立即可见
+            ds.setStyleTuningValue(
+                EffectSettings.FLOATING_STYLE_KIT_ID,
+                "surface_opacity",
+                StyleTuningValue.FloatVal(0.8f),
+            )
+            ds.setStyleTuningValue(
+                EffectSettings.FLOATING_STYLE_KIT_ID,
+                "enable_bloom",
+                StyleTuningValue.BoolVal(true),
+            )
+            ds.setStyleTuningValue(
+                EffectSettings.FLOATING_STYLE_KIT_ID,
+                "preset_tag",
+                StyleTuningValue.TextVal("frosted"),
+            )
+            // 非有限浮点必须静默忽略且不崩溃、不污染已有键值
+            ds.setStyleTuningValue(
+                EffectSettings.FLOATING_STYLE_KIT_ID,
+                "bad_nan",
+                StyleTuningValue.FloatVal(Float.NaN),
+            )
+            ds.setStyleTuningValue(
+                EffectSettings.FLOATING_STYLE_KIT_ID,
+                "bad_inf",
+                StyleTuningValue.FloatVal(Float.POSITIVE_INFINITY),
+            )
+
+            val expectedFloating = mapOf(
+                "surface_opacity" to StyleTuningValue.FloatVal(0.8f),
+                "enable_bloom" to StyleTuningValue.BoolVal(true),
+                "preset_tag" to StyleTuningValue.TextVal("frosted"),
+            )
+            assertEquals(expectedFloating, ds.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+            assertEquals(expectedFloating, EffectMirror(mirrorPrefs).snapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+
+            // 其它 EffectSettings 写操作同样不依赖 Flow 收集即时同步 Mirror
+            ds.setStyleKitId(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID)
+            assertEquals(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID, ds.effectSettingsSnapshot().styleKitId)
+            ds.setMessageAnimation(true)
+            assertEquals(true, ds.effectSettingsSnapshot().messageAnimation)
+
+            // 重置微调后同样无需 Flow 收集立刻在快照与持久化镜像中清零
+            ds.resetStyleTuning(EffectSettings.FLOATING_STYLE_KIT_ID)
+            assertNull(ds.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+            assertNull(EffectMirror(mirrorPrefs).snapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+            assertNull(ds.effectSettings.first().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `重置老存档迁移出的风格微调后冷重启不会从旧 surface_by_style_v2 复活`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val legacyJson = """
+                {
+                  "mio_floating": {"baseKind": "Glass", "opacity": 0.72, "blurPx": 20.0},
+                  "mio_neumorphism": {"baseKind": "Monolith", "borderOpacity": 0.4}
+                }
+            """.trimIndent()
+            val mirrorPrefs = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("surface_by_style_v2", legacyJson)
+                }
+            }
+            val raw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("reset-migrated.preferences_pb").toFile()
+            }
+            raw.edit { prefs ->
+                prefs[stringPreferencesKey("surface_by_style_v2")] = legacyJson
+            }
+            val ds = SettingsDataStore(raw, mirrorPrefs)
+            assertEquals(
+                StyleTuningValue.FloatVal(0.72f),
+                ds.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID]?.get("surface_opacity"),
+            )
+
+            ds.resetStyleTuning(EffectSettings.FLOATING_STYLE_KIT_ID)
+            assertNull(ds.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+            assertEquals(
+                mapOf("bevel_strength" to StyleTuningValue.FloatVal(0.4f)),
+                ds.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID],
+            )
+
+            // 模拟进程冷重启：全新 SettingsDataStore 与 EffectMirror 均不得复活已重置的 mio_floating
+            val reopened = SettingsDataStore(raw, mirrorPrefs)
+            assertNull(reopened.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+            assertNull(reopened.effectSettings.first().tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID])
+            assertEquals(
+                mapOf("bevel_strength" to StyleTuningValue.FloatVal(0.4f)),
+                reopened.effectSettings.first().tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID],
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `整段损坏 JSON 或 style_tuning_v1 含非法浮点时双路径安全回落不崩溃`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val corruptMirror = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("surface_by_style_v2", "{not valid")
+                    putString("style_tuning_v1", "{not valid")
+                }
+            }
+            val corruptRaw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("corrupt-json.preferences_pb").toFile()
+            }
+            corruptRaw.edit { prefs ->
+                prefs[stringPreferencesKey("surface_by_style_v2")] = "{not valid"
+                prefs[stringPreferencesKey("style_tuning_v1")] = "{not valid"
+            }
+            val corruptDs = SettingsDataStore(corruptRaw, corruptMirror)
+            assertTrue(corruptDs.effectSettingsSnapshot().tuningByStyleKit.isEmpty())
+            assertTrue(corruptDs.effectSettings.first().tuningByStyleKit.isEmpty())
+
+            // style_tuning_v1 已有 mio_floating（含 NaN 与未知项），不应被旧 v2 覆盖；缺失的 mio_neumorphism 仍从 v2 迁移
+            val partialTuningV1 = """
+                {
+                  "mio_floating": {
+                    "surface_opacity": {"type": "float", "value": "NaN"},
+                    "surface_blur": {"type": "float", "value": 18.0},
+                    "broken_key": {"type": "unknown", "value": 1}
+                  }
+                }
+            """.trimIndent()
+            val legacyV2 = """
+                {
+                  "mio_floating": {"baseKind": "Glass", "opacity": 0.55},
+                  "mio_neumorphism": {"baseKind": "Monolith", "borderOpacity": 0.35}
+                }
+            """.trimIndent()
+            val partialMirror = InMemorySyncMirrorPrefs().apply {
+                edit(UI_STARTUP_MIRROR_FILE, commit = true) {
+                    putString("style_tuning_v1", partialTuningV1)
+                    putString("surface_by_style_v2", legacyV2)
+                }
+            }
+            val partialRaw = PreferenceDataStoreFactory.create(scope = scope) {
+                directory.resolve("partial-v1-v2.preferences_pb").toFile()
+            }
+            partialRaw.edit { prefs ->
+                prefs[stringPreferencesKey("style_tuning_v1")] = partialTuningV1
+                prefs[stringPreferencesKey("surface_by_style_v2")] = legacyV2
+            }
+            val partialDs = SettingsDataStore(partialRaw, partialMirror)
+            val expectedPartial = mapOf(
+                EffectSettings.FLOATING_STYLE_KIT_ID to mapOf(
+                    "surface_blur" to StyleTuningValue.FloatVal(18f),
+                ),
+                EffectSettings.NEUMORPHISM_STYLE_KIT_ID to mapOf(
+                    "bevel_strength" to StyleTuningValue.FloatVal(0.35f),
+                ),
+            )
+            assertEquals(expectedPartial, partialDs.effectSettingsSnapshot().tuningByStyleKit)
+            assertEquals(expectedPartial, partialDs.effectSettings.first().tuningByStyleKit)
+
+            // EffectMirror.write 收到程序内构造的 NaN FloatVal 不得抛 JsonEncodingException
+            val nanWritePrefs = InMemorySyncMirrorPrefs()
+            val nanMirror = EffectMirror(nanWritePrefs)
+            nanMirror.write(
+                EffectSettings(
+                    tuningByStyleKit = mapOf(
+                        EffectSettings.FLOATING_STYLE_KIT_ID to mapOf(
+                            "bad_nan" to StyleTuningValue.FloatVal(Float.NaN),
+                            "surface_opacity" to StyleTuningValue.FloatVal(0.6f),
+                        ),
+                    ),
+                ),
+            )
+            assertEquals(
+                mapOf(
+                    EffectSettings.FLOATING_STYLE_KIT_ID to mapOf(
+                        "surface_opacity" to StyleTuningValue.FloatVal(0.6f),
+                    ),
+                ),
+                EffectMirror(nanWritePrefs).snapshot().tuningByStyleKit,
+            )
         } finally {
             scope.cancel()
         }

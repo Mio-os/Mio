@@ -38,6 +38,7 @@ internal class SettingsLayoutRepo(
 
     override fun themeSettingsSnapshot(): ThemeSettings = themeFlow.value
     override fun effectSettingsSnapshot(): EffectSettings = effectFlow.value
+    override fun fontSettingsSnapshot(): FontSettings = fontFlow.value
     override fun preferenceSettingsSnapshot(): PreferenceSettings = preferenceFlow.value
     override fun userProfileSnapshot(): UserProfile = profileFlow.value
 
