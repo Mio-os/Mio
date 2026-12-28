@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -106,6 +107,82 @@ fun MioOutlinedButton(
     )
 }
 
+/** 全站标准文本按钮原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioTextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape? = null,
+    colors: ButtonColors? = null,
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    LocalMioStyleKit.current.controlRenderer.TextButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        contentPadding = contentPadding,
+        content = content,
+    )
+}
+
+/** 全站标准图标按钮原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: IconButtonColors? = null,
+    content: @Composable () -> Unit,
+) {
+    LocalMioStyleKit.current.controlRenderer.IconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = colors,
+        content = content,
+    )
+}
+
+/** 全站标准实底动作图标按钮原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioFilledIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    active: Boolean = enabled,
+    shape: Shape? = null,
+    colors: IconButtonColors? = null,
+    content: @Composable () -> Unit,
+) {
+    LocalMioStyleKit.current.controlRenderer.FilledIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        active = active,
+        shape = shape,
+        colors = colors,
+        content = content,
+    )
+}
+
+/** 全站标准分隔线原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioDivider(
+    modifier: Modifier = Modifier,
+    thickness: Dp = Dp.Unspecified,
+    color: Color = Color.Unspecified,
+) {
+    LocalMioStyleKit.current.controlRenderer.Divider(
+        modifier = modifier,
+        thickness = thickness,
+        color = color,
+    )
+}
+
 /** 全站标准圆形加载指示器插槽，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
 @Composable
 fun MioLoadingIndicator(
@@ -122,6 +199,24 @@ fun MioLoadingIndicator(
     )
 }
 
+/** 全站标准环形进度指示器原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioCircularProgressIndicator(
+    progress: (() -> Float)? = null,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    strokeWidth: Dp = Dp.Unspecified,
+    trackColor: Color = Color.Unspecified,
+) {
+    LocalMioStyleKit.current.controlRenderer.CircularProgressIndicator(
+        progress = progress,
+        modifier = modifier,
+        color = color,
+        strokeWidth = strokeWidth,
+        trackColor = trackColor,
+    )
+}
+
 /** 全站标准线性进度指示器插槽，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
 @Composable
 fun MioLinearProgressIndicator(
@@ -135,5 +230,17 @@ fun MioLinearProgressIndicator(
         modifier = modifier,
         color = color,
         trackColor = trackColor,
+    )
+}
+
+/** 全站标准状态指示点原语（由风格包按需渲染硬件 LED 指示灯，默认风格不绘制）。 */
+@Composable
+fun MioAccentIndicator(
+    color: Color = Color.Unspecified,
+    modifier: Modifier = Modifier,
+) {
+    LocalMioStyleKit.current.controlRenderer.AccentIndicator(
+        color = color,
+        modifier = modifier,
     )
 }

@@ -24,12 +24,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioControlTheme
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismControlRenderer
 import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.deriveMonolithColors
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -184,13 +183,7 @@ class CardGroupVariantTest {
         val syntheticPack = StylePackRegistry.Neumorphism.copy(
             id = "custom_braun_cpu_v5",
             label = "合成第5套CPU",
-            controlTheme = MioControlTheme(
-                skin = ControlSkin.TactileMonolith,
-                accentIndicatorDot = true,
-                pressFlipsToInset = true,
-                flattenGroupedCards = true,
-                fieldUsesInsetWell = true,
-            ),
+            controlRenderer = NeumorphismControlRenderer,
         )
         var switchOn by mutableStateOf(false)
         var selectedMode by mutableStateOf("自动")

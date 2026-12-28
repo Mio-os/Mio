@@ -36,13 +36,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioAccentIndicator
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.GlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceRimStroke
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -64,7 +64,6 @@ private val PillItemGap = 4.dp
 private val PillIconSize = 14.dp
 private val PillBorderWidth = 0.5.dp
 private val PillReducedMotionDotSize = 6.dp
-private val PillLedDotSize = 5.dp
 private const val PillPulseMinAlpha = 0.38f
 private const val PillPulseDurationMs = 900
 private const val PillActiveBorderAlpha = 0.52f
@@ -170,12 +169,9 @@ internal fun TurnProcessPill(
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary),
                 )
-            } else if (LocalMioStyleKit.current.controlTheme.accentIndicatorDot) {
-                Box(
-                    modifier = Modifier
-                        .size(PillLedDotSize)
-                        .clip(CircleShape)
-                        .background(if (timeline.hasFailedStep) MaterialTheme.textColors.danger else MaterialTheme.colorScheme.primary),
+            } else {
+                MioAccentIndicator(
+                    color = if (timeline.hasFailedStep) MaterialTheme.textColors.danger else MaterialTheme.colorScheme.primary,
                 )
             }
             Icon(

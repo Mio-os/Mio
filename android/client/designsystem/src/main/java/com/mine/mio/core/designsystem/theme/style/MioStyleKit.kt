@@ -24,25 +24,11 @@ enum class ChromeBlurTarget { None, BackgroundOnly, LiveContent }
 
 enum class MioMotionMode { Standard, Expressive }
 
-/** 交互控件物理皮肤协议（严禁按具体风格 ID 分支）。 */
-enum class ControlSkin { Material, TactileMonolith, LiquidCrystal }
-
-@Immutable
-data class MioControlTheme(
-    val skin: ControlSkin = ControlSkin.Material,
-    val accentIndicatorDot: Boolean = false,
-    val pressFlipsToInset: Boolean = false,
-    val flattenGroupedCards: Boolean = false,
-    val fieldUsesInsetWell: Boolean = false,
-)
-
 enum class SurfaceTranslucency { Full, Opaque }
 
 enum class SurfaceElevation(val dp: Float) {
     None(0f), Inset(0f), Card(0f), Pill(0f), Raised(3f), FloatingBar(6f),
 }
-
-enum class GroupCardVariant { Split, SingleEtched, SingleHairlineInset }
 
 enum class CornerCurve { Circular, Squircle }
 
@@ -68,7 +54,6 @@ data class MioStyleShapes(
     val groupInnerCorner: Dp,
     val groupItemSpacing: Dp,
     val bubbleTailCorner: Dp = 6.dp,
-    val groupCardVariant: GroupCardVariant = GroupCardVariant.Split,
     val cornerCurve: CornerCurve = CornerCurve.Circular,
 ) {
     fun shapeFor(radius: Dp): CornerBasedShape = cornerShapeFor(cornerCurve, radius)
@@ -137,7 +122,7 @@ data class MioStyleBorders(
  * 4. 完整设计 Token 刻度（tokens：shapes / geometry / spacing / icons / controls / borders / typography / motion）
  * 5. 色板派生函数（paletteTransform）
  * 6. 21 槽单基调表面编译器（surfaceCompiler）
- * 7. 导航模糊与控件物理皮肤引脚（chromeBlurTarget / controlTheme）
+ * 7. 导航模糊引脚（chromeBlurTarget）
  * + 扩展槽 1（iconPack / controlRenderer / chromeRenderer）
  * + 扩展槽 2（previewCard 纯参数缩略图）
  */
@@ -149,7 +134,6 @@ data class StylePack(
     val tuningSchema: StyleTuningSchema = StyleTuningSchema.Empty,
     val suspensions: PreferenceSuspensions = PreferenceSuspensions.None,
     val tokens: StylePackTokens = StylePackTokens(),
-    val controlTheme: MioControlTheme = MioControlTheme(),
     val chromeBlurTarget: ChromeBlurTarget = ChromeBlurTarget.None,
     val iconPack: MioIconPack = DefaultMioIconPack,
     val controlRenderer: MioControlRenderer = MaterialControlRenderer,

@@ -30,6 +30,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider as M3Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
+import androidx.compose.material3.TextButton as M3TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,21 +46,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ControlIosShadowOffsetY
 import com.mine.mio.core.designsystem.component.ControlIosShadowRadius
 import com.mine.mio.core.designsystem.component.DisabledControlAlpha
+import com.mine.mio.core.designsystem.component.HairlineInsetCardGroupDivider
 import com.mine.mio.core.designsystem.component.IosThumbShadowAlpha
 import com.mine.mio.core.designsystem.component.IosTrackUncheckedAlpha
 import com.mine.mio.core.designsystem.component.SocketSegmentItem
 import com.mine.mio.core.designsystem.component.SocketSegmentedTrack
 import com.mine.mio.core.designsystem.component.SwitchTrackHeight
 import com.mine.mio.core.designsystem.component.SwitchTrackWidth
+import com.mine.mio.core.designsystem.component.UnifiedShellCardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioControlRenderer
+import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import kotlin.math.abs
@@ -75,7 +80,7 @@ private const val ChipSelectedTintAlpha = 0.14f
 private const val SliderSyncEpsilon = 1e-4f
 private const val PlaceholderAlpha = 0.6f
 
-object LiquidGlassControlRenderer : MioControlRenderer {
+object LiquidGlassControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun Switch(
         checked: Boolean,
@@ -212,6 +217,46 @@ object LiquidGlassControlRenderer : MioControlRenderer {
     }
 
     @Composable
+    override fun TextButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        shape: Shape?,
+        colors: ButtonColors?,
+        contentPadding: PaddingValues,
+        content: @Composable RowScope.() -> Unit,
+    ) {
+        val kit = LocalMioStyleKit.current
+        M3TextButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
+            colors = colors ?: ButtonDefaults.textButtonColors(),
+            contentPadding = contentPadding,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun CardGroup(
+        modifier: Modifier,
+        title: (@Composable () -> Unit)?,
+        titleAction: (@Composable () -> Unit)?,
+        outerCorner: Dp?,
+        content: CardGroupScope.() -> Unit,
+    ) {
+        UnifiedShellCardGroup(
+            modifier = modifier,
+            title = title,
+            titleAction = titleAction,
+            outerCorner = outerCorner,
+            divider = { HairlineInsetCardGroupDivider() },
+            content = content,
+        )
+    }
+
+    @Composable
     override fun Chip(
         selected: Boolean,
         onClick: () -> Unit,
@@ -328,14 +373,13 @@ object LiquidGlassControlRenderer : MioControlRenderer {
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
-        val accentDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
         SocketSegmentedTrack(modifier = modifier) {
             options.forEach { option ->
                 SocketSegmentItem(
                     text = label(option),
                     active = option == selected,
                     enabled = selectable(option),
-                    showAccentDot = accentDot,
+                    showAccentDot = false,
                     onClick = { onSelect(option) },
                     modifier = Modifier.weight(1f),
                 )
@@ -351,7 +395,6 @@ object LiquidGlassControlRenderer : MioControlRenderer {
         modifier: Modifier,
         label: @Composable (T) -> String,
     ) {
-        val accentDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
         SocketSegmentedTrack(modifier = modifier) {
             options.forEach { option ->
                 val checked = option in selected
@@ -359,7 +402,7 @@ object LiquidGlassControlRenderer : MioControlRenderer {
                     text = label(option),
                     active = checked,
                     enabled = true,
-                    showAccentDot = accentDot,
+                    showAccentDot = false,
                     onClick = { onToggle(option, !checked) },
                     modifier = Modifier.weight(1f),
                 )

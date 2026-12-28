@@ -4,11 +4,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
-import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
-import com.mine.mio.core.designsystem.theme.style.MioControlTheme
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
@@ -40,7 +37,6 @@ private val NeumorphismShapes = MioStyleShapes(
     groupInnerCorner = NeumorphismGroupInnerCorner,
     groupItemSpacing = NeumorphismGroupItemSpacing,
     bubbleTailCorner = NeumorphismBubbleTailCorner,
-    groupCardVariant = GroupCardVariant.SingleEtched,
     cornerCurve = CornerCurve.Circular,
 )
 
@@ -66,13 +62,6 @@ val NeumorphismPack: StylePack = StylePack(
     tuningSchema = NeumorphismTuningSchema,
     suspensions = PreferenceSuspensions(suspendWallpaper = true),
     tokens = NeumorphismTokens,
-    controlTheme = MioControlTheme(
-        skin = ControlSkin.TactileMonolith,
-        accentIndicatorDot = true,
-        pressFlipsToInset = true,
-        flattenGroupedCards = true,
-        fieldUsesInsetWell = true,
-    ),
     chromeBlurTarget = ChromeBlurTarget.None,
     controlRenderer = NeumorphismControlRenderer,
     chromeRenderer = ClassicPageChromeRenderer,

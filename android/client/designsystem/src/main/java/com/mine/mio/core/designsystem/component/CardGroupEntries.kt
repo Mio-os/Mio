@@ -13,26 +13,26 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
@@ -41,10 +41,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 
 private val EtchedDividerHalfHeight = 1.dp
 private val HairlineDividerHeight = 0.5.dp
+private const val HairlineFallbackAlpha = 0.45f
 private val DefaultCornerSpring: AnimationSpec<Dp> = spring(visibilityThreshold = Dp.VisibilityThreshold)
 
 @Composable
@@ -54,9 +58,6 @@ internal fun rememberCardCornerAnimationSpec(): AnimationSpec<Dp> =
     } else {
         DefaultCornerSpring
     }
-
-// CardGroup 的实现件：条目模型 + DSL 收集器 + 三种条目渲染器（公共 API 留在 CardGroup.kt）。
-// internal = Kotlin 顶层 private 是文件作用域，跨文件即失效；仍不出 designsystem 模块
 
 internal data class CardGroupItem(
     val onClick: (() -> Unit)?,
@@ -68,7 +69,6 @@ internal data class CardGroupItem(
     val trailingContent: (@Composable () -> Unit)?,
 )
 
-// 可展开条目：expanded 由调用方持有（组件无状态），expandedContent 是展开面板
 internal data class CardGroupExpandableItem(
     val expanded: Boolean,
     val onExpandedChange: (Boolean) -> Unit,
@@ -80,7 +80,6 @@ internal data class CardGroupExpandableItem(
     val expandedContent: @Composable () -> Unit,
 )
 
-// 气泡内的一条内容：普通 item / 子标题（视觉分区）/ 可展开条目
 internal sealed interface CardGroupEntry {
     data class Row(val item: CardGroupItem) : CardGroupEntry
     data class Header(val content: @Composable () -> Unit) : CardGroupEntry
@@ -101,16 +100,8 @@ internal class CardGroupScopeImpl : CardGroupScope {
     ) {
         entries.add(
             CardGroupEntry.Row(
-                CardGroupItem(
-                    onClick = onClick,
-                    onLongClick = onLongClick,
-                    modifier = modifier,
-                    headlineContent = headlineContent,
-                    supportingContent = supportingContent,
-                    leadingContent = leadingContent,
-                    trailingContent = trailingContent,
-                )
-            )
+                CardGroupItem(onClick, onLongClick, modifier, headlineContent, supportingContent, leadingContent, trailingContent),
+            ),
         )
     }
 
@@ -131,33 +122,139 @@ internal class CardGroupScopeImpl : CardGroupScope {
         entries.add(
             CardGroupEntry.Expandable(
                 CardGroupExpandableItem(
-                    expanded = expanded,
-                    onExpandedChange = onExpandedChange,
-                    modifier = modifier,
-                    headlineContent = headlineContent,
-                    supportingContent = supportingContent,
-                    leadingContent = leadingContent,
-                    trailingContent = trailingContent,
-                    expandedContent = expandedContent,
-                )
-            )
+                    expanded, onExpandedChange, modifier, headlineContent, supportingContent, leadingContent, trailingContent, expandedContent,
+                ),
+            ),
         )
     }
 }
 
 @Composable
-internal fun CardGroupListItem(
-    item: CardGroupItem,
+internal fun CardGroupTitleRow(
+    title: (@Composable () -> Unit)?,
+    titleAction: (@Composable () -> Unit)?,
+) {
+    if (title == null && titleAction == null) return
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+        ProvideTextStyle(MaterialTheme.typography.titleSmall) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Dimens.cardGroupTitleStart,
+                        top = Dimens.cardGroupTitleVertical,
+                        bottom = Dimens.cardGroupTitleVertical,
+                    ),
+            ) {
+                Box(modifier = Modifier.weight(1f)) { title?.invoke() }
+                titleAction?.invoke()
+            }
+        }
+    }
+}
+
+/** 分离拼合卡片分组容器（Mio 原风、Material 3 Expressive 与默认风格包消费）。 */
+@Composable
+internal fun SplitCardGroup(
+    modifier: Modifier,
+    title: (@Composable () -> Unit)?,
+    titleAction: (@Composable () -> Unit)?,
+    outerCorner: Dp?,
+    content: CardGroupScope.() -> Unit,
+) {
+    val kit = LocalMioStyleKit.current
+    val shapes = kit.shapes
+    val scope = CardGroupScopeImpl().apply(content)
+    val resolvedOuter = outerCorner ?: shapes.groupOuterCorner
+    val fixedContainerShape = if (outerCorner == null && kit.tokens.shapes.container !is CornerBasedShape) {
+        kit.tokens.shapes.container
+    } else {
+        null
+    }
+
+    Column(modifier = modifier) {
+        CardGroupTitleRow(title, titleAction)
+        scope.entries.forEachIndexed { index, entry ->
+            val prevIsHeader = index > 0 && scope.entries[index - 1] is CardGroupEntry.Header
+            val nextIsHeader = index < scope.entries.lastIndex && scope.entries[index + 1] is CardGroupEntry.Header
+            val isFirst = index == 0 || prevIsHeader
+            val isLast = index == scope.entries.lastIndex || nextIsHeader
+
+            when (entry) {
+                is CardGroupEntry.Header ->
+                    CardGroupHeader(entry.content, isFirst, isLast, resolvedOuter, fixedContainerShape)
+                is CardGroupEntry.Row ->
+                    CardGroupListItem(entry.item, isFirst, isLast, resolvedOuter, fixedContainerShape)
+                is CardGroupEntry.Expandable ->
+                    CardGroupExpandableListItem(entry.item, isFirst, isLast, resolvedOuter, fixedContainerShape)
+            }
+            if (index != scope.entries.lastIndex && entry !is CardGroupEntry.Header) {
+                Spacer(modifier = Modifier.height(shapes.groupItemSpacing))
+            }
+        }
+    }
+}
+
+/** 整壳分组卡片容器（供纯新拟态 2dp 蚀刻缝与液态玻璃 0.5dp 发丝线分别由各自 controlRenderer 注入分隔线）。 */
+@Composable
+internal fun UnifiedShellCardGroup(
+    modifier: Modifier,
+    title: (@Composable () -> Unit)?,
+    titleAction: (@Composable () -> Unit)?,
+    outerCorner: Dp?,
+    divider: @Composable () -> Unit,
+    content: CardGroupScope.() -> Unit,
+) {
+    val scope = CardGroupScopeImpl().apply(content)
+    Column(modifier = modifier) {
+        CardGroupTitleRow(title, titleAction)
+        UnifiedShellCardGroupBody(
+            entries = scope.entries,
+            outerCorner = outerCorner,
+            divider = divider,
+        )
+    }
+}
+
+@Composable
+internal fun EtchedCardGroupDivider() {
+    val (etchDark, etchLight) = LocalSurfaceEngine.current.etchedDividerColors()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.spacingL),
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(EtchedDividerHalfHeight).background(etchDark))
+        Box(modifier = Modifier.fillMaxWidth().height(EtchedDividerHalfHeight).background(etchLight))
+    }
+}
+
+@Composable
+internal fun HairlineInsetCardGroupDivider() {
+    val hairlineColor = LocalSurfaceEngine.current.dividerColor(
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = HairlineFallbackAlpha),
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = Dimens.spacingL)
+            .height(HairlineDividerHeight)
+            .background(hairlineColor),
+    )
+}
+
+@Composable
+private fun rememberSplitItemShape(
     isFirst: Boolean,
     isLast: Boolean,
-    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
-) {
+    isPressed: Boolean,
+    outerCorner: Dp,
+    fixedShape: Shape?,
+): Shape {
+    if (fixedShape != null) return fixedShape
     val shapes = LocalMioStyleKit.current.shapes
     val innerCorner = shapes.groupInnerCorner
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    // 首条/末条（或跨子标题的边界）用外圆角、中间 item 用骨相内圆角；按下时整条浮起为全圆角
     val cornerSpec = rememberCardCornerAnimationSpec()
     val topCorner by animateDpAsState(
         targetValue = if (isPressed || isFirst) outerCorner else innerCorner,
@@ -169,20 +266,23 @@ internal fun CardGroupListItem(
         animationSpec = cornerSpec,
         label = "CardGroupBottomCorner",
     )
-    val shape = shapes.shapeFor(
-        topStart = topCorner,
-        topEnd = topCorner,
-        bottomEnd = bottomCorner,
-        bottomStart = bottomCorner,
-    )
+    return shapes.shapeFor(topCorner, topCorner, bottomCorner, bottomCorner)
+}
+
+@Composable
+internal fun CardGroupListItem(
+    item: CardGroupItem,
+    isFirst: Boolean,
+    isLast: Boolean,
+    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
+    fixedShape: Shape? = null,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val shape = rememberSplitItemShape(isFirst, isLast, isPressed, outerCorner, fixedShape)
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 ListItem clip(shape) 仅裁切点击涟漪
-    Box(
-        modifier = item.modifier
-            .fillMaxWidth()
-            .surface(cardStyle, shape),
-    ) {
+    Box(modifier = item.modifier.fillMaxWidth().surface(cardStyle, shape)) {
         ListItem(
             supportingContent = item.supportingContent,
             leadingContent = item.leadingContent,
@@ -191,7 +291,6 @@ internal fun CardGroupListItem(
                 .fillMaxWidth()
                 .clip(shape)
                 .then(
-                    // 点击/长按任一非空即可点：combinedClickable 统一承载（涟漪按压效果与旧 clickable 一致）
                     if (item.onClick != null || item.onLongClick != null) {
                         Modifier.combinedClickable(
                             interactionSource = interactionSource,
@@ -210,50 +309,21 @@ internal fun CardGroupListItem(
     }
 }
 
-// 可展开条目：头部行与普通 item 同视觉，整段共用一个表面与 clip 轮廓，
-// 展开面板与头部无缝同气泡
 @Composable
 internal fun CardGroupExpandableListItem(
     item: CardGroupExpandableItem,
     isFirst: Boolean,
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
+    fixedShape: Shape? = null,
 ) {
-    val shapes = LocalMioStyleKit.current.shapes
-    val innerCorner = shapes.groupInnerCorner
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-
-    val cornerSpec = rememberCardCornerAnimationSpec()
-    val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) outerCorner else innerCorner,
-        animationSpec = cornerSpec,
-        label = "CardGroupExpandableTopCorner",
-    )
-    val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) outerCorner else innerCorner,
-        animationSpec = cornerSpec,
-        label = "CardGroupExpandableBottomCorner",
-    )
-    val shape = shapes.shapeFor(
-        topStart = topCorner,
-        topEnd = topCorner,
-        bottomEnd = bottomCorner,
-        bottomStart = bottomCorner,
-    )
+    val shape = rememberSplitItemShape(isFirst, isLast, isPressed, outerCorner, fixedShape)
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 Column clip(shape) 承载头部与展开区
-    Box(
-        modifier = item.modifier
-            .fillMaxWidth()
-            .surface(cardStyle, shape),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape),
-        ) {
+    Box(modifier = item.modifier.fillMaxWidth().surface(cardStyle, shape)) {
+        Column(modifier = Modifier.fillMaxWidth().clip(shape)) {
             ListItem(
                 supportingContent = item.supportingContent,
                 leadingContent = item.leadingContent,
@@ -278,43 +348,32 @@ internal fun CardGroupExpandableListItem(
                 item.headlineContent()
             }
             AnimatedVisibility(visible = item.expanded) {
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    item.expandedContent()
-                }
+                Box(modifier = Modifier.fillMaxWidth()) { item.expandedContent() }
             }
         }
     }
 }
 
-// 气泡内子标题：同表面、次级颜色小标签，上下留白以分区
 @Composable
 internal fun CardGroupHeader(
     content: @Composable () -> Unit,
     isFirst: Boolean,
     isLast: Boolean,
     outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
+    fixedShape: Shape? = null,
 ) {
     val shapes = LocalMioStyleKit.current.shapes
-    val innerCorner = shapes.groupInnerCorner
-    val topCorner = if (isFirst) outerCorner else innerCorner
-    val bottomCorner = if (isLast) outerCorner else innerCorner
-    val shape = shapes.shapeFor(
-        topStart = topCorner,
-        topEnd = topCorner,
-        bottomEnd = bottomCorner,
-        bottomStart = bottomCorner,
-    )
+    val shape = fixedShape ?: run {
+        val inner = shapes.groupInnerCorner
+        val top = if (isFirst) outerCorner else inner
+        val bottom = if (isLast) outerCorner else inner
+        shapes.shapeFor(top, top, bottom, bottom)
+    }
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    CompositionLocalProvider(
-        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-    ) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
         ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .surface(cardStyle, shape),
-            ) {
+            Box(modifier = Modifier.fillMaxWidth().surface(cardStyle, shape)) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -332,28 +391,22 @@ internal fun CardGroupHeader(
     }
 }
 
-/**
- * 整壳分组卡片容器（供纯新拟态 SingleEtched 与液态玻璃 SingleHairlineInset 共用）：
- * - SingleEtched：整组包进单个 `Modifier.surface(SurfaceSlot.Card)` 外凸母板大卡，内部条目透明底 + 2dp 双线蚀刻凹缝；
- * - SingleHairlineInset：整组包进超椭圆清爽实底卡，内部条目透明底 + 16dp 左缩进 0.5dp 发丝线。
- */
 @Composable
-internal fun UnifiedShellCardGroupBody(
+private fun UnifiedShellCardGroupBody(
     entries: List<CardGroupEntry>,
-    variant: GroupCardVariant,
-    outerCorner: Dp,
+    outerCorner: Dp?,
+    divider: @Composable () -> Unit,
 ) {
     if (entries.isEmpty()) return
-    val shapes = LocalMioStyleKit.current.shapes
-    val shellShape = remember(shapes.cornerCurve, outerCorner) { shapes.shapeFor(outerCorner) }
-    val engine = LocalSurfaceEngine.current
-    val shellStyle = when (variant) {
-        GroupCardVariant.SingleEtched, GroupCardVariant.SingleHairlineInset ->
-            engine.surface(SurfaceSlot.Card, hazeState = null)
-        GroupCardVariant.Split -> engine.surface(SurfaceSlot.Card, hazeState = null)
+    val kit = LocalMioStyleKit.current
+    val shapes = kit.shapes
+    val shellShape = if (outerCorner != null) {
+        remember(shapes.cornerCurve, outerCorner) { shapes.shapeFor(outerCorner) }
+    } else {
+        kit.tokens.shapes.container
     }
+    val shellStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, hazeState = null)
 
-    // 若组内含子标题，按子标题切分为若干独立整壳段（子标题本身作柔和段标签）
     val segments = mutableListOf<Pair<(@Composable () -> Unit)?, List<CardGroupEntry>>>()
     var currentHeader: (@Composable () -> Unit)? = null
     var currentRows = mutableListOf<CardGroupEntry>()
@@ -391,26 +444,15 @@ internal fun UnifiedShellCardGroupBody(
             }
         }
         if (rows.isNotEmpty()) {
-            // 外层挂 Modifier.surface（外阴影零裁切），内层 Column clip(shellShape) 仅裁切条目涟漪
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .surface(shellStyle, shellShape),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shellShape),
-                ) {
+            Box(modifier = Modifier.fillMaxWidth().surface(shellStyle, shellShape)) {
+                Column(modifier = Modifier.fillMaxWidth().clip(shellShape)) {
                     rows.forEachIndexed { rowIdx, rowEntry ->
                         when (rowEntry) {
                             is CardGroupEntry.Row -> UnifiedShellListItem(rowEntry.item)
                             is CardGroupEntry.Expandable -> UnifiedShellExpandableItem(rowEntry.item)
                             is CardGroupEntry.Header -> Unit
                         }
-                        if (rowIdx != rows.lastIndex) {
-                            UnifiedShellDivider(variant)
-                        }
+                        if (rowIdx != rows.lastIndex) divider()
                     }
                 }
             }
@@ -476,50 +518,7 @@ private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
             item.headlineContent()
         }
         AnimatedVisibility(visible = item.expanded) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                item.expandedContent()
-            }
+            Box(modifier = Modifier.fillMaxWidth()) { item.expandedContent() }
         }
-    }
-}
-
-@Composable
-private fun UnifiedShellDivider(variant: GroupCardVariant) {
-    val engine = LocalSurfaceEngine.current
-    when (variant) {
-        GroupCardVariant.SingleEtched -> {
-            val (etchDark, etchLight) = engine.etchedDividerColors()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Dimens.spacingL),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(EtchedDividerHalfHeight)
-                        .background(etchDark),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(EtchedDividerHalfHeight)
-                        .background(etchLight),
-                )
-            }
-        }
-        GroupCardVariant.SingleHairlineInset -> {
-            val hairlineColor = engine.dividerColor(
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = Dimens.spacingL)
-                    .height(HairlineDividerHeight)
-                    .background(hairlineColor),
-            )
-        }
-        GroupCardVariant.Split -> Unit
     }
 }

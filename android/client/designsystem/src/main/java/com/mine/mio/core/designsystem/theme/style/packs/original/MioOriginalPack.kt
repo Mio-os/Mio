@@ -6,7 +6,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
 import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.MaterialControlRenderer
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
@@ -53,7 +52,7 @@ val MioOriginalPack: StylePack = StylePack(
     suspensions = PreferenceSuspensions.None,
     tokens = OriginalTokens,
     chromeBlurTarget = ChromeBlurTarget.BackgroundOnly,
-    controlRenderer = MaterialControlRenderer,
+    controlRenderer = OriginalControlRenderer,
     chromeRenderer = FloatingPageChromeRenderer,
     paletteTransform = { baseScheme, extendColors, _, _ ->
         ResolvedPackPalette(colorScheme = baseScheme, extendColors = extendColors)

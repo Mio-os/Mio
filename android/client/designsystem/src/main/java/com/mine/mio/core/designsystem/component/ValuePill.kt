@@ -27,19 +27,28 @@ private val valuePillPadH = 10.dp
 private val valuePillPadV = 4.dp
 private val valuePillDotSize = 4.dp
 
-// 值胶囊：设置类行尾「当前值」的唯一件——统一消费 CPU 插槽 SurfaceSlot.Badge，按协议自动适配新拟态/液态玻璃/经典样式。
+// 值胶囊：设置类行尾「当前值」的唯一件——委托当前 StylePack 的 controlRenderer.ValuePill 渲染。
 @Composable
 fun ValuePill(text: String, modifier: Modifier = Modifier) {
+    LocalMioStyleKit.current.controlRenderer.ValuePill(text = text, modifier = modifier)
+}
+
+@Composable
+internal fun DefaultValuePill(
+    text: String,
+    modifier: Modifier = Modifier,
+    showAccentDot: Boolean = false,
+) {
     val engine = LocalSurfaceEngine.current
-    val showDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         modifier = modifier
-            .surface(engine.surface(SurfaceSlot.Badge, null), CircleShape)
+            .surface(engine.surface(SurfaceSlot.Badge, null), pillShape)
             .padding(horizontal = valuePillPadH, vertical = valuePillPadV),
     ) {
-        if (showDot) {
+        if (showAccentDot) {
             Box(
                 modifier = Modifier
                     .size(valuePillDotSize)

@@ -57,7 +57,6 @@ import com.mine.mio.core.designsystem.theme.lightExtendColors
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.EffectSpec
-import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
@@ -111,7 +110,7 @@ class M3eStylePackLayoutTest {
         assertEquals(4.dp, shapes.groupInnerCorner)
         assertEquals(2.dp, shapes.groupItemSpacing)
         assertEquals(8.dp, shapes.bubbleTailCorner)
-        assertEquals(GroupCardVariant.Split, shapes.groupCardVariant)
+        assertEquals(M3eControlRenderer, m3e.controlRenderer)
         assertEquals(CornerCurve.Circular, shapes.cornerCurve)
 
         val resolved = StyleResolver.resolve(

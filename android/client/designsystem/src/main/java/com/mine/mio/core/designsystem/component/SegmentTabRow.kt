@@ -30,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -47,7 +46,6 @@ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -59,7 +57,7 @@ private const val GlassLensScaleX = 1.12f
 private const val GlassLensScaleY = 1.24f
 private const val GlassLabelScale = 1.06f
 
-// 公共分段页签支持点击、横拖和外部 pager 驱动，玻璃模式使用三层透镜。
+// 公共分段页签支持点击、横拖和外部 pager 驱动，容器与轨道视觉委托当前 StylePack 的 controlRenderer.SegmentTabRow。
 @Composable
 fun SegmentTabRow(
     tabs: List<String>,
@@ -71,6 +69,32 @@ fun SegmentTabRow(
     onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
     onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
     glassBackdrop: Backdrop? = null,
+) {
+    LocalMioStyleKit.current.controlRenderer.SegmentTabRow(
+        tabs = tabs,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+        maxVisible = maxVisible,
+        position = position,
+        onPositionDrag = onPositionDrag,
+        onPositionDragEnd = onPositionDragEnd,
+        glassBackdrop = glassBackdrop,
+    )
+}
+
+@Composable
+internal fun DefaultSegmentTabRow(
+    tabs: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    maxVisible: Int = DefaultVisibleTabs,
+    position: State<Float>? = null,
+    onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
+    onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
+    glassBackdrop: Backdrop? = null,
+    useInsetTrack: Boolean = false,
 ) {
     val count = tabs.size
     if (count == 0) return
@@ -120,32 +144,29 @@ fun SegmentTabRow(
 
     val trackShape = RoundedCornerShape(Dimens.segmentTabCorner)
     val thumbShape = RoundedCornerShape(Dimens.segmentTabButtonCorner)
-    val trackSurfaceMod = if (resolvedBackdrop != null) {
-        val baseGlass = Modifier.liquidGlassNavBar(
-            backdrop = resolvedBackdrop,
-            pressProgress = { if (chromaticLensNav) pressProgress.value else 0f },
-        )
-        if (chromaticLensNav) {
-            baseGlass.liquidGlassTouchGlow(
-                pressProgress = { pressProgress.value },
-                touchPosition = { touchPosition },
+    val trackSurfaceMod = when {
+        resolvedBackdrop != null -> {
+            val baseGlass = Modifier.liquidGlassNavBar(
+                backdrop = resolvedBackdrop,
+                pressProgress = { if (chromaticLensNav) pressProgress.value else 0f },
             )
-        } else {
-            baseGlass
+            if (chromaticLensNav) {
+                baseGlass.liquidGlassTouchGlow(
+                    pressProgress = { pressProgress.value },
+                    touchPosition = { touchPosition },
+                )
+            } else {
+                baseGlass
+            }
         }
-    } else if (LocalMioStyleKit.current.controlTheme.skin == ControlSkin.TactileMonolith) {
-        Modifier.surface(
-            surfaceEngine.surface(SurfaceSlot.ControlInset, null),
-            trackShape,
-        )
-    } else {
-        val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-            .copy(elevation = Dimens.segmentTabElevation)
-        Modifier.surface(barStyle, trackShape)
+        useInsetTrack -> Modifier.surface(surfaceEngine.surface(SurfaceSlot.ControlInset, null), trackShape)
+        else -> {
+            val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
+                .copy(elevation = Dimens.segmentTabElevation)
+            Modifier.surface(barStyle, trackShape)
+        }
     }
 
-    // Initial 立即鼓起水滴，Final 在子项 clickable 写完 expectTarget 后再触发释放，确保滑到位才落平；
-    // finally 兜底保证手势协程被外部取消时绝不遗留 holding = true。
     val touchTrackMod = if (chromaticLensNav) {
         Modifier.pointerInput(lensLift) {
             awaitEachGesture {
@@ -196,11 +217,9 @@ fun SegmentTabRow(
             val span = SegmentTabMath.indicatorSpan(localPos, stridePx, slotPx, direction)
             val hitStart = windowStart.roundToInt().coerceIn(0, count - visible)
 
-            // Layer 1：可见导航栏底座（铺满含内边距的整条药丸轨道）
             Box(modifier = Modifier.fillMaxSize().then(trackSurfaceMod))
 
             if (resolvedBackdrop != null && tabsBackdrop != null && combinedBackdrop != null) {
-                // Layer 2：满尺寸纯绘制门板采样层（与 Layer 1 药丸完全同框；不挂 clickable，防透镜戳穿露出清晰底图）
                 Box(
                     modifier = Modifier
                         .clearAndSetSemantics {}
@@ -234,7 +253,6 @@ fun SegmentTabRow(
                             if (onPositionDragEnd != null) {
                                 onPositionDragEnd(target)
                             } else if (external == null) {
-                                // 先更新 selfTarget 再结束拖拽，避免松手瞬间用旧 selected 触发一次往回弹的动画
                                 selfTarget = target
                                 selfDragging = false
                                 onSelect(target)

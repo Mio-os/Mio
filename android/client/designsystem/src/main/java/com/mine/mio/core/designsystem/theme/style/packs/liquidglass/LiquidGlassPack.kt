@@ -3,12 +3,9 @@ package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
 import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
-import com.mine.mio.core.designsystem.theme.style.MioControlTheme
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
@@ -40,7 +37,6 @@ private val LiquidGlassShapes = MioStyleShapes(
     groupInnerCorner = LiquidGlassGroupInnerCorner,
     groupItemSpacing = LiquidGlassGroupItemSpacing,
     bubbleTailCorner = LiquidGlassBubbleTailCorner,
-    groupCardVariant = GroupCardVariant.SingleHairlineInset,
     cornerCurve = CornerCurve.Squircle,
 )
 
@@ -66,13 +62,6 @@ val LiquidGlassPack: StylePack = StylePack(
     tuningSchema = LiquidGlassTuningSchema,
     suspensions = PreferenceSuspensions.None,
     tokens = LiquidGlassTokens,
-    controlTheme = MioControlTheme(
-        skin = ControlSkin.LiquidCrystal,
-        accentIndicatorDot = false,
-        pressFlipsToInset = false,
-        flattenGroupedCards = false,
-        fieldUsesInsetWell = false,
-    ),
     chromeBlurTarget = ChromeBlurTarget.LiveContent,
     controlRenderer = LiquidGlassControlRenderer,
     chromeRenderer = FloatingPageChromeRenderer,

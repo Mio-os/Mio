@@ -28,6 +28,7 @@ import androidx.compose.material3.Slider as M3Slider
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton as M3TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -43,10 +44,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.SplitCardGroup
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioControlRenderer
+import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 
@@ -54,7 +57,7 @@ private val ExpressiveLoadingThreshold = 24.dp
 private const val PlaceholderAlpha = 0.6f
 private const val ReadOnlyOutlineAlpha = 0.6f
 
-object M3eControlRenderer : MioControlRenderer {
+object M3eControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun Switch(
         checked: Boolean,
@@ -140,6 +143,38 @@ object M3eControlRenderer : MioControlRenderer {
             contentPadding = contentPadding,
             content = content,
         )
+    }
+
+    @Composable
+    override fun TextButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        shape: Shape?,
+        colors: ButtonColors?,
+        contentPadding: PaddingValues,
+        content: @Composable RowScope.() -> Unit,
+    ) {
+        M3TextButton(
+            onClick = onClick,
+            shapes = m3eButtonShapes(shape),
+            modifier = modifier,
+            enabled = enabled,
+            colors = colors ?: ButtonDefaults.textButtonColors(),
+            contentPadding = contentPadding,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun CardGroup(
+        modifier: Modifier,
+        title: (@Composable () -> Unit)?,
+        titleAction: (@Composable () -> Unit)?,
+        outerCorner: Dp?,
+        content: CardGroupScope.() -> Unit,
+    ) {
+        SplitCardGroup(modifier, title, titleAction, outerCorner, content)
     }
 
     @Composable
@@ -241,6 +276,50 @@ object M3eControlRenderer : MioControlRenderer {
             CircularWavyProgressIndicator(
                 modifier = modifier.size(size),
                 color = resolvedColor,
+                stroke = wavyStroke,
+                trackStroke = wavyStroke,
+            )
+        }
+    }
+
+    @Composable
+    override fun CircularProgressIndicator(
+        progress: (() -> Float)?,
+        modifier: Modifier,
+        color: Color,
+        strokeWidth: Dp,
+        trackColor: Color,
+    ) {
+        val resolvedColor = if (color == Color.Unspecified) ProgressIndicatorDefaults.circularColor else color
+        val resolvedStroke = if (strokeWidth != Dp.Unspecified) strokeWidth else ProgressIndicatorDefaults.CircularStrokeWidth
+        val strokePx = with(LocalDensity.current) { resolvedStroke.toPx() }
+        val wavyStroke = remember(strokePx) { Stroke(width = strokePx, cap = StrokeCap.Round) }
+        when {
+            progress != null && trackColor == Color.Unspecified -> CircularWavyProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = resolvedColor,
+                stroke = wavyStroke,
+                trackStroke = wavyStroke,
+            )
+            progress != null -> CircularWavyProgressIndicator(
+                progress = progress,
+                modifier = modifier,
+                color = resolvedColor,
+                trackColor = trackColor,
+                stroke = wavyStroke,
+                trackStroke = wavyStroke,
+            )
+            trackColor == Color.Unspecified -> CircularWavyProgressIndicator(
+                modifier = modifier,
+                color = resolvedColor,
+                stroke = wavyStroke,
+                trackStroke = wavyStroke,
+            )
+            else -> CircularWavyProgressIndicator(
+                modifier = modifier,
+                color = resolvedColor,
+                trackColor = trackColor,
                 stroke = wavyStroke,
                 trackStroke = wavyStroke,
             )

@@ -1,7 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,9 +10,9 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
@@ -32,15 +31,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
-// 配色统一走 editorFieldColors / editorSwitchColors，多行分支委托 CursorFollowTextField
+// 配色与输入框外框统一委托 LocalMioStyleKit.current.controlRenderer，多行分支委托 CursorFollowTextField。
 
 // 多行区行数上限（编辑器统一 12 行，到顶后框内部滚动）
 private const val EditorFieldMaxLines = 12
@@ -62,7 +59,6 @@ fun editorSwitchColors() = SwitchDefaults.colors()
 // 文本输入行（全项目唯一标准）：minLines>1 时为多行区（光标跟随标准框），否则单行；
 // isError/supportingText/maxLines 两分支同口径生效；visualTransformation 仅单行分支
 // （多行走的 OutlinedTextField(state=) 重载无此参数，项目内也无多行遮蔽场景）
-//
 @Composable
 fun EditorTextField(
     label: String?,
@@ -85,7 +81,6 @@ fun EditorTextField(
 ) {
     val resolvedColors = colors ?: if (readOnly) readOnlyEditorFieldColors() else editorFieldColors()
     if (minLines > 1) {
-        // 多行走公共光标跟随框：限高后框内滚 + 光标始终滚进可见区
         CursorFollowTextField(
             value = value,
             onValueChange = onValueChange,
@@ -126,7 +121,7 @@ fun EditorTextField(
     }
 }
 
-// 只读下拉行：ExposedDropdownMenuBox，options 为 (值, 显示文案) 对
+// 只读下拉行：ExposedDropdownMenuBox，options 为 (值, 显示文案) 对；框体容器委托 controlRenderer.TextFieldFrame。
 @Composable
 fun EditorDropdownField(
     label: String,
@@ -137,82 +132,68 @@ fun EditorDropdownField(
     enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val insetWell = LocalMioStyleKit.current.controlTheme.fieldUsesInsetWell
     val fieldShape = editorFieldShape()
     val engine = LocalSurfaceEngine.current
+    val isForeground = LocalNavForeground.current
+    LaunchedEffect(expanded, isForeground) {
+        if (expanded && !isForeground) expanded = false
+    }
 
-    Column(
+    ExposedDropdownMenuBox(
+        expanded = expanded && enabled && isForeground,
+        onExpandedChange = { if (enabled && isForeground) expanded = !expanded },
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
     ) {
-        if (insetWell) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = Dimens.spacingXs),
+        LocalMioStyleKit.current.controlRenderer.TextFieldFrame(
+            modifier = Modifier.fillMaxWidth(),
+            label = label,
+            shape = fieldShape,
+        ) { fieldModifier, inlineLabel, _ ->
+            OutlinedTextField(
+                value = options.firstOrNull { it.first == valueKey }?.second ?: valueKey,
+                onValueChange = {},
+                readOnly = true,
+                enabled = enabled,
+                label = inlineLabel,
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = fieldModifier
+                    .fillMaxWidth()
+                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                shape = fieldShape,
+                colors = editorFieldColors(),
             )
         }
-        val isForeground = LocalNavForeground.current
-        LaunchedEffect(expanded, isForeground) {
-            if (expanded && !isForeground) expanded = false
-        }
-        ExposedDropdownMenuBox(
+        ExposedDropdownMenu(
             expanded = expanded && enabled && isForeground,
-            onExpandedChange = { if (enabled && isForeground) expanded = !expanded },
+            onDismissRequest = { expanded = false },
+            shape = fieldShape,
+            containerColor = engine.dialogContainerColor(MaterialTheme.colorScheme.surfaceContainer),
         ) {
-            val wellMod = if (insetWell) {
-                Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), fieldShape)
-            } else {
-                Modifier
-            }
-            Box(modifier = Modifier.fillMaxWidth().then(wellMod)) {
-                OutlinedTextField(
-                    value = options.firstOrNull { it.first == valueKey }?.second ?: valueKey,
-                    onValueChange = {},
-                    readOnly = true,
-                    enabled = enabled,
-                    label = if (insetWell) null else ({ Text(label) }),
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                    shape = fieldShape,
-                    colors = editorFieldColors(),
-                )
-            }
-            ExposedDropdownMenu(
-                expanded = expanded && enabled && isForeground,
-                onDismissRequest = { expanded = false },
-                shape = fieldShape,
-                containerColor = engine.dialogContainerColor(MaterialTheme.colorScheme.surfaceContainer),
-            ) {
-                options.forEach { (key, text) ->
-                    val selected = key == valueKey
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = text,
-                                color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            options.forEach { (key, text) ->
+                val selected = key == valueKey
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = text,
+                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                        )
+                    },
+                    trailingIcon = if (selected) {
+                        {
+                            Icon(
+                                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
-                        },
-                        trailingIcon = if (selected) {
-                            {
-                                Icon(
-                                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            onValueChange(key)
-                            expanded = false
-                        },
-                    )
-                }
+                        }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        onValueChange(key)
+                        expanded = false
+                    },
+                )
             }
         }
     }

@@ -5,7 +5,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
-import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
@@ -37,7 +36,6 @@ private val M3eShapes = MioStyleShapes(
     groupInnerCorner = M3eGroupInnerCorner,
     groupItemSpacing = M3eGroupItemSpacing,
     bubbleTailCorner = M3eBubbleTailCorner,
-    groupCardVariant = GroupCardVariant.Split,
     cornerCurve = CornerCurve.Circular,
 )
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -62,7 +61,7 @@ fun EntityActionSheet(
                 avatarImage = avatarImage,
                 onAvatarClick = onAvatarClick,
             )
-            HorizontalDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
+            MioDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
             actions.forEach { action ->
                 ListItem(
                     leadingContent = {
