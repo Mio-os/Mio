@@ -48,7 +48,7 @@ private val M3eTokens = StylePackTokens(
     ),
     motion = StyleMotionTokens(
         paradigm = MotionParadigm.Expressive,
-        pressFeedback = PressFeedback.Scale,
+        pressFeedback = PressFeedback.Scale(),
         colorTransitionMs = DefaultColorTransitionMs,
     ),
 )

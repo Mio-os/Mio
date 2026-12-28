@@ -7,6 +7,7 @@ import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.darkExtendColors
 import com.mine.mio.core.designsystem.theme.lightExtendColors
 import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassColorKeys
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.deriveLiquidGlassColors
 import com.mine.mio.core.designsystem.theme.style.packs.m3e.M3ePageChromeRenderer
 import com.mine.mio.core.model.StyleTuningValue
@@ -73,7 +74,7 @@ class SurfaceEnginePackTest {
         assertEquals(4, StylePackRegistry.builtIn.size)
         assertSame(FloatingPageChromeRenderer, StylePackRegistry.resolve(StylePackRegistry.ID_FLOATING).chromeRenderer)
         assertSame(ClassicPageChromeRenderer, StylePackRegistry.resolve(StylePackRegistry.ID_NEUMORPHISM).chromeRenderer)
-        assertSame(FloatingPageChromeRenderer, StylePackRegistry.resolve(StylePackRegistry.ID_LIQUID_GLASS).chromeRenderer)
+        assertSame(LiquidGlassPageChromeRenderer, StylePackRegistry.resolve(StylePackRegistry.ID_LIQUID_GLASS).chromeRenderer)
         assertSame(M3ePageChromeRenderer, StylePackRegistry.resolve(StylePackRegistry.ID_M3E).chromeRenderer)
         for (pack in StylePackRegistry.builtIn) {
             val engine = resolveEngine(pack)

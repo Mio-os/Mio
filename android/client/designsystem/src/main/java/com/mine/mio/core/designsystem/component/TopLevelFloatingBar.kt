@@ -137,7 +137,7 @@ internal fun TopLevelFloatingOverlayBar(
 @Composable
 private fun Modifier.topLevelFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
     val surfaceEngine = LocalSurfaceEngine.current
-    if (surfaceEngine.isGlass) {
+    if (surfaceEngine.navUsesGlass) {
         return this.liquidGlassNavBar(backdrop = glassBackdrop)
     }
     val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)

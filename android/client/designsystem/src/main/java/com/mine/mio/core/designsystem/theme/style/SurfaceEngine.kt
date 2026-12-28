@@ -216,8 +216,8 @@ class SurfaceEngine(
     val navUsesGlass: Boolean
         get() = isGlass && stylePack.chromeBlurTarget == ChromeBlurTarget.LiveContent
 
-    /** 声明式导航轨水滴透镜判据。 */
-    val navUsesChromaticLens: Boolean
+    /** 声明式导航轨水滴透镜判据（仅限 designsystem 内部 LiquidGlassPack 与导航表面原语消费，禁止业务层直读）。 */
+    internal val navUsesChromaticLens: Boolean
         get() = navUsesGlass && usesChromaticNavLens
 
     /** 标准能力引脚：当前风格包是否声明暂挂壁纸展示。 */

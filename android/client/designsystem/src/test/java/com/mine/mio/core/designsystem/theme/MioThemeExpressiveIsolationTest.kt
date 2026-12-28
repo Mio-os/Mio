@@ -20,6 +20,7 @@ import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPageChromeRenderer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
@@ -114,6 +115,6 @@ class MioThemeExpressiveIsolationTest {
 
         assertSame(ClassicPageChromeRenderer, StylePackRegistry.Neumorphism.chromeRenderer)
         assertSame(FloatingPageChromeRenderer, StylePackRegistry.Original.chromeRenderer)
-        assertSame(FloatingPageChromeRenderer, StylePackRegistry.LiquidGlass.chromeRenderer)
+        assertSame(LiquidGlassPageChromeRenderer, StylePackRegistry.LiquidGlass.chromeRenderer)
     }
 }

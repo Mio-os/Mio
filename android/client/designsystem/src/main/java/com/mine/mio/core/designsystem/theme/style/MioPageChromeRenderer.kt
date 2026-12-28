@@ -93,6 +93,102 @@ interface MioPageChromeRenderer {
     }
 }
 
+/**
+ * 可继承的页面壳体委派基类：自定义 [StylePack]（如 [LiquidGlassPageChromeRenderer] 或第三方包）
+ * 只需覆写关心的单槽方法（如 `HomeBottomBar`），其余页面壳体自动转发至 [delegate]，
+ * 避免 Kotlin Compose 编译器对 `@Composable` 接口 `by` 委派的限制。
+ */
+@Immutable
+open class DelegatingPageChromeRenderer(
+    private val delegate: MioPageChromeRenderer = FloatingPageChromeRenderer,
+) : MioPageChromeRenderer {
+    @Composable
+    override fun SettingsPage(
+        title: String,
+        onBack: () -> Unit,
+        bottomBar: (@Composable () -> Unit)?,
+        topBarActions: @Composable RowScope.() -> Unit,
+        contentScrollable: Boolean,
+        collapsible: Boolean,
+        content: @Composable ColumnScope.() -> Unit,
+    ) = delegate.SettingsPage(
+        title = title,
+        onBack = onBack,
+        bottomBar = bottomBar,
+        topBarActions = topBarActions,
+        contentScrollable = contentScrollable,
+        collapsible = collapsible,
+        content = content,
+    )
+
+    @Composable
+    override fun SettingsTabsPage(
+        title: String,
+        onBack: () -> Unit,
+        tabs: List<String>?,
+        selectedTab: Int,
+        onTabSelect: (Int) -> Unit,
+        topBarActions: @Composable RowScope.() -> Unit,
+        bottomBarLeading: (@Composable () -> Unit)?,
+        bottomBarTrailing: (@Composable () -> Unit)?,
+        maxVisibleTabs: Int,
+        contentSwipeEnabled: Boolean,
+        content: @Composable ColumnScope.(Int) -> Unit,
+    ) = delegate.SettingsTabsPage(
+        title = title,
+        onBack = onBack,
+        tabs = tabs,
+        selectedTab = selectedTab,
+        onTabSelect = onTabSelect,
+        topBarActions = topBarActions,
+        bottomBarLeading = bottomBarLeading,
+        bottomBarTrailing = bottomBarTrailing,
+        maxVisibleTabs = maxVisibleTabs,
+        contentSwipeEnabled = contentSwipeEnabled,
+        content = content,
+    )
+
+    @Composable
+    override fun TopLevelPage(
+        title: String,
+        bottomOverlayInset: Dp,
+        modifier: Modifier,
+        topBarActions: @Composable RowScope.() -> Unit,
+        contentScrollable: Boolean,
+        collapsible: Boolean,
+        applyHorizontalPadding: Boolean,
+        content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
+    ) = delegate.TopLevelPage(
+        title = title,
+        bottomOverlayInset = bottomOverlayInset,
+        modifier = modifier,
+        topBarActions = topBarActions,
+        contentScrollable = contentScrollable,
+        collapsible = collapsible,
+        applyHorizontalPadding = applyHorizontalPadding,
+        content = content,
+    )
+
+    @Composable
+    override fun HomeBottomBar(
+        tabs: List<MioHomeNavTabItem>,
+        selectedTabIndex: Int,
+        centerAction: MioHomeNavCenterAction,
+        pagerPosition: (() -> Float)?,
+        glassBackdrop: Backdrop?,
+        modifier: Modifier,
+        defaultContent: @Composable () -> Unit,
+    ) = delegate.HomeBottomBar(
+        tabs = tabs,
+        selectedTabIndex = selectedTabIndex,
+        centerAction = centerAction,
+        pagerPosition = pagerPosition,
+        glassBackdrop = glassBackdrop,
+        modifier = modifier,
+        defaultContent = defaultContent,
+    )
+}
+
 object ClassicPageChromeRenderer : MioPageChromeRenderer {
     @Composable
     override fun SettingsPage(

@@ -1,5 +1,15 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,6 +18,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
@@ -15,6 +26,9 @@ import com.mine.mio.core.designsystem.theme.JetBrainsMono
 private val DefaultShapeSmallCorner = 8.dp
 private val DefaultShapeLargeCorner = 16.dp
 internal const val DefaultColorTransitionMs = 360
+internal const val DefaultPressScaleFactor = 0.97f
+internal val DefaultPressHardOffset = 2.dp
+private const val DefaultNavBackgroundScale = 0.7f
 
 /**
  * 6 语义角色形状契约（支持任意 Compose [Shape]，并可映射至 Material3 [Shapes] 及切片圆角策略）。
@@ -94,17 +108,82 @@ data class StyleTypographyTokens(
 
 enum class MotionParadigm { Smooth, Expressive, Stepped, Instant }
 
-enum class PressFeedback { Scale, FlipInset, HardOffset, InvertFlash, None }
+@Immutable
+sealed interface PressFeedback {
+    @Immutable
+    data class Scale(val factor: Float = DefaultPressScaleFactor) : PressFeedback
+
+    @Immutable
+    data object FlipInset : PressFeedback
+
+    @Immutable
+    data class HardOffset(
+        val dx: Dp = DefaultPressHardOffset,
+        val dy: Dp = DefaultPressHardOffset,
+    ) : PressFeedback
+
+    @Immutable
+    data object InvertFlash : PressFeedback
+
+    @Immutable
+    data object None : PressFeedback
+}
+
+/**
+ * 开放式页面转场契约：
+ * - [push]：前进推栈（新页进入 + 旧页退场）
+ * - [pop]：返回弹栈 / 预测式返回
+ * - [fade]：根页 / 纯淡入淡出
+ */
+@Immutable
+data class StyleNavTransitions(
+    val push: ContentTransform = DefaultPushTransition,
+    val pop: ContentTransform = DefaultPopTransition,
+    val fade: ContentTransform = DefaultFadeTransition,
+) {
+    companion object {
+        val DefaultPushTransition: ContentTransform =
+            slideInHorizontally { it } togetherWith
+                slideOutHorizontally { -it / 2 } + scaleOut(targetScale = DefaultNavBackgroundScale) + fadeOut()
+
+        val DefaultPopTransition: ContentTransform =
+            slideInHorizontally { -it / 2 } + scaleIn(initialScale = DefaultNavBackgroundScale) + fadeIn() togetherWith
+                slideOutHorizontally { it }
+
+        val DefaultFadeTransition: ContentTransform = fadeIn() togetherWith fadeOut()
+
+        val Standard: StyleNavTransitions = StyleNavTransitions()
+
+        val Instant: StyleNavTransitions = StyleNavTransitions(
+            push = EnterTransition.None togetherWith ExitTransition.None,
+            pop = EnterTransition.None togetherWith ExitTransition.None,
+            fade = EnterTransition.None togetherWith ExitTransition.None,
+        )
+    }
+}
 
 @Immutable
 data class StyleMotionTokens(
     val paradigm: MotionParadigm = MotionParadigm.Smooth,
-    val pressFeedback: PressFeedback = PressFeedback.Scale,
+    val pressFeedback: PressFeedback = PressFeedback.Scale(),
     val colorTransitionMs: Int = DefaultColorTransitionMs,
+    val navTransitions: StyleNavTransitions = StyleNavTransitions.Standard,
 ) {
     init {
         require(colorTransitionMs >= 0) { "colorTransitionMs must be >= 0 (was $colorTransitionMs)" }
     }
+
+    /**
+     * 按动效范式与系统减动效偏好解析生效的页面转场规范：
+     * [MotionParadigm.Instant] 或 [reducedMotion] 为 true 时严格返回 [StyleNavTransitions.Instant]
+     * （`EnterTransition.None` / `ExitTransition.None` 零动画直切）。
+     */
+    fun resolveNavTransitions(reducedMotion: Boolean = false): StyleNavTransitions =
+        if (reducedMotion || paradigm == MotionParadigm.Instant) {
+            StyleNavTransitions.Instant
+        } else {
+            navTransitions
+        }
 }
 
 /**

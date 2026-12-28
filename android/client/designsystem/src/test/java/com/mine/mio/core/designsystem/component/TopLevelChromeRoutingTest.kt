@@ -1,0 +1,512 @@
+package com.mine.mio.core.designsystem.component
+
+import android.graphics.Matrix
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop as KyantBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.motion.mioPressFeedback
+import com.mine.mio.core.designsystem.motion.pressScale
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.Backdrop as StyleBackdrop
+import com.mine.mio.core.designsystem.theme.style.DelegatingPageChromeRenderer
+import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
+import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.PressFeedback
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import dev.chrisbanes.haze.rememberHazeState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class TopLevelChromeRoutingTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun collectAncestorModifierNames(node: SemanticsNode): List<String> =
+        generateSequence(node.layoutInfo) { it.parentInfo }
+            .flatMap { info -> info.getModifierInfo().asSequence().map { it.modifier::class.java.name } }
+            .toList()
+
+    private fun hasLiquidGlassBackdropModifier(node: SemanticsNode): Boolean =
+        collectAncestorModifierNames(node).any { it.startsWith("com.kyant.backdrop.") }
+
+    @Test
+    fun t04_topLevelFloatingBarRoutesByNavUsesGlassAndMatchesSettingsFloatingTopBar() {
+        var scenario by mutableIntStateOf(0)
+        var observedIsGlass = false
+        var observedNavUsesGlass = false
+
+        compose.setContent {
+            val pack = if (scenario == 0) StylePackRegistry.Original else StylePackRegistry.LiquidGlass
+            val allowGlass = scenario != 2
+            val titleTop = when (scenario) {
+                0 -> "原风顶层"
+                1 -> "液态顶层"
+                else -> "降级顶层"
+            }
+            val titleSettings = when (scenario) {
+                0 -> "原风设置"
+                1 -> "液态设置"
+                else -> "降级设置"
+            }
+            MioTheme(styleKit = pack, allowGlass = allowGlass) {
+                val haze = rememberHazeState()
+                val engine = LocalSurfaceEngine.current
+                val settingsBackdrop = if (engine.navUsesGlass) {
+                    rememberCanvasBackdrop { drawRect(Color.White) }
+                } else {
+                    null
+                }
+                SideEffect {
+                    observedIsGlass = engine.isGlass
+                    observedNavUsesGlass = engine.navUsesGlass
+                }
+                CompositionLocalProvider(LocalBackdrop provides StyleBackdrop(haze)) {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f)) {
+                            TopLevelPage(title = titleTop) { _, _ ->
+                                Text("内容区")
+                            }
+                        }
+                        SettingsFloatingTopBar(
+                            title = titleSettings,
+                            onBack = {},
+                            collapseProgress = { 1f },
+                            topBarActions = {},
+                            glassBackdrop = settingsBackdrop,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // 场景 0：MioOriginalPack (Route B BackgroundOnly, allowGlass = true + LocalBackdrop)
+        // isGlass == true 但 navUsesGlass == false：TopLevelFloatingBar 绝不得误入 liquidGlassNavBar，须与 SettingsFloatingTopBar 完全一致。
+        assertTrue("MioOriginalPack(allowGlass=true) 应保持 isGlass=true", observedIsGlass)
+        assertFalse("MioOriginalPack(Route B) 必须保持 navUsesGlass=false", observedNavUsesGlass)
+        val origTopLevelFloating = compose.onAllNodesWithText("原风顶层").fetchSemanticsNodes()[1]
+        val origSettingsFloating = compose.onNodeWithText("原风设置").fetchSemanticsNode()
+        assertFalse(
+            "SettingsFloatingTopBar 在 MioOriginalPack 下不得命中 liquidGlassNavBar: ${collectAncestorModifierNames(origSettingsFloating)}",
+            hasLiquidGlassBackdropModifier(origSettingsFloating),
+        )
+        assertFalse(
+            "T04: TopLevelFloatingBar 在 MioOriginalPack(Route B) 下不得误入 liquidGlassNavBar，须与 SettingsFloatingTopBar 一致: ${collectAncestorModifierNames(origTopLevelFloating)}",
+            hasLiquidGlassBackdropModifier(origTopLevelFloating),
+        )
+
+        // 场景 1：LiquidGlassPack (Route A LiveContent, allowGlass = true)
+        // navUsesGlass == true：TopLevelFloatingBar 与 SettingsFloatingTopBar 均应真实命中 liquidGlassNavBar。
+        compose.runOnIdle { scenario = 1 }
+        compose.waitForIdle()
+        assertTrue("LiquidGlassPack(allowGlass=true) 必须满足 navUsesGlass=true", observedNavUsesGlass)
+        val lgTopLevelFloating = compose.onAllNodesWithText("液态顶层").fetchSemanticsNodes()[1]
+        val lgSettingsFloating = compose.onNodeWithText("液态设置").fetchSemanticsNode()
+        assertTrue(
+            "LiquidGlassPack 下 TopLevelFloatingBar 必须命中 liquidGlassNavBar: ${collectAncestorModifierNames(lgTopLevelFloating)}",
+            hasLiquidGlassBackdropModifier(lgTopLevelFloating),
+        )
+        assertTrue(
+            "LiquidGlassPack 下 SettingsFloatingTopBar 必须命中 liquidGlassNavBar: ${collectAncestorModifierNames(lgSettingsFloating)}",
+            hasLiquidGlassBackdropModifier(lgSettingsFloating),
+        )
+
+        // 场景 2：LiquidGlassPack (allowGlass = false) -> navUsesGlass == false，退回普通 surface。
+        compose.runOnIdle { scenario = 2 }
+        compose.waitForIdle()
+        assertFalse("LiquidGlassPack(allowGlass=false) 必须满足 navUsesGlass=false", observedNavUsesGlass)
+        val lgNoGlassFloating = compose.onAllNodesWithText("降级顶层").fetchSemanticsNodes()[1]
+        assertFalse(
+            "LiquidGlassPack(allowGlass=false) 不得进入 liquidGlassNavBar: ${collectAncestorModifierNames(lgNoGlassFloating)}",
+            hasLiquidGlassBackdropModifier(lgNoGlassFloating),
+        )
+    }
+
+    @Test
+    fun styleNavTransitionsReturnsNoneForInstantAndReducedMotionAndNonEmptyForStandard() {
+        val instant = StyleMotionTokens(paradigm = MotionParadigm.Instant)
+            .resolveNavTransitions(reducedMotion = false)
+        assertEquals(EnterTransition.None, instant.push.targetContentEnter)
+        assertEquals(ExitTransition.None, instant.push.initialContentExit)
+        assertEquals(EnterTransition.None, instant.pop.targetContentEnter)
+        assertEquals(ExitTransition.None, instant.pop.initialContentExit)
+        assertEquals(EnterTransition.None, instant.fade.targetContentEnter)
+        assertEquals(ExitTransition.None, instant.fade.initialContentExit)
+
+        val smoothReduced = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+            .resolveNavTransitions(reducedMotion = true)
+        assertEquals(EnterTransition.None, smoothReduced.push.targetContentEnter)
+        assertEquals(ExitTransition.None, smoothReduced.push.initialContentExit)
+        assertEquals(EnterTransition.None, smoothReduced.pop.targetContentEnter)
+        assertEquals(ExitTransition.None, smoothReduced.pop.initialContentExit)
+        assertEquals(EnterTransition.None, smoothReduced.fade.targetContentEnter)
+        assertEquals(ExitTransition.None, smoothReduced.fade.initialContentExit)
+
+        val expressiveReduced = StyleMotionTokens(paradigm = MotionParadigm.Expressive)
+            .resolveNavTransitions(reducedMotion = true)
+        assertEquals(EnterTransition.None, expressiveReduced.push.targetContentEnter)
+        assertEquals(ExitTransition.None, expressiveReduced.push.initialContentExit)
+
+        val smooth = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+            .resolveNavTransitions(reducedMotion = false)
+        assertNotEquals(EnterTransition.None, smooth.push.targetContentEnter)
+        assertNotEquals(ExitTransition.None, smooth.push.initialContentExit)
+        assertNotEquals(EnterTransition.None, smooth.pop.targetContentEnter)
+        assertNotEquals(ExitTransition.None, smooth.pop.initialContentExit)
+        assertNotEquals(EnterTransition.None, smooth.fade.targetContentEnter)
+        assertNotEquals(ExitTransition.None, smooth.fade.initialContentExit)
+
+        val expressive = StyleMotionTokens(paradigm = MotionParadigm.Expressive)
+            .resolveNavTransitions(reducedMotion = false)
+        assertNotEquals(EnterTransition.None, expressive.push.targetContentEnter)
+        assertNotEquals(ExitTransition.None, expressive.pop.initialContentExit)
+
+        val customFade = fadeIn() togetherWith fadeOut()
+        val customPackMotion = StyleMotionTokens(
+            paradigm = MotionParadigm.Smooth,
+            navTransitions = StyleNavTransitions(push = customFade, pop = customFade, fade = customFade),
+        )
+        assertEquals(customFade, customPackMotion.resolveNavTransitions(reducedMotion = false).push)
+        assertEquals(EnterTransition.None, customPackMotion.resolveNavTransitions(reducedMotion = true).push.targetContentEnter)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun mioPressFeedbackSupportsAllFiveProtocolsAndReducedMotion() {
+        val source = MutableInteractionSource()
+        var activeFeedback by mutableStateOf<PressFeedback>(PressFeedback.Scale(0.92f))
+        var reducedMotion by mutableStateOf(false)
+        var lastScaleX = Float.NaN
+        var lastScaleY = Float.NaN
+        var lastTransX = Float.NaN
+        var lastTransY = Float.NaN
+        var expectedDxPx = 0f
+        var expectedDyPx = 0f
+        val matrix = Matrix()
+        val values = FloatArray(9)
+
+        compose.setContent {
+            val density = LocalDensity.current
+            expectedDxPx = with(density) { 4.dp.toPx() }
+            expectedDyPx = with(density) { 6.dp.toPx() }
+            val pack = StylePackRegistry.Original.copy(
+                id = "test_press_feedback_pack",
+                tokens = StylePackRegistry.Original.tokens.copy(
+                    motion = StyleMotionTokens(
+                        paradigm = MotionParadigm.Smooth,
+                        pressFeedback = activeFeedback,
+                    ),
+                ),
+            )
+            MioTheme(styleKit = pack) {
+                CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                    Box(
+                        modifier = Modifier
+                            .testTag("press-feedback-target")
+                            .size(48.dp)
+                            .mioPressFeedback(interactionSource = source, durationMs = 120)
+                            .drawWithContent {
+                                drawContext.canvas.nativeCanvas.getMatrix(matrix)
+                                matrix.getValues(values)
+                                lastScaleX = values[Matrix.MSCALE_X]
+                                lastScaleY = values[Matrix.MSCALE_Y]
+                                lastTransX = values[Matrix.MTRANS_X]
+                                lastTransY = values[Matrix.MTRANS_Y]
+                                drawContent()
+                            }
+                            .background(Color.White),
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        val baselineTransX = lastTransX
+        val baselineTransY = lastTransY
+        assertEquals(1f, lastScaleX, 0.001f)
+        assertEquals(1f, lastScaleY, 0.001f)
+
+        // 1) PressFeedback.Scale(0.92f)
+        val p1 = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p1) }
+        compose.mainClock.advanceTimeBy(180)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("Scale(0.92f) 应缩放到 0.92x", 0.92f, lastScaleX, 0.01f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p1)) }
+        compose.mainClock.advanceTimeBy(180)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("Scale 松手后应归位 1.0x", 1f, lastScaleX, 0.005f)
+
+        // 2) PressFeedback.FlipInset
+        compose.runOnIdle { activeFeedback = PressFeedback.FlipInset }
+        compose.waitForIdle()
+        val p2 = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p2) }
+        compose.mainClock.advanceTimeBy(180)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertTrue("FlipInset 按压态应产生微沉形变 (scale=$lastScaleX, dy=${lastTransY - baselineTransY})", lastScaleX < 0.998f || lastTransY > baselineTransY + 0.1f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p2)) }
+        compose.mainClock.advanceTimeBy(180)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals(1f, lastScaleX, 0.005f)
+
+        // 3) PressFeedback.HardOffset(4.dp, 6.dp) — 0ms 瞬时硬偏移、零缩放
+        compose.runOnIdle { activeFeedback = PressFeedback.HardOffset(dx = 4.dp, dy = 6.dp) }
+        compose.waitForIdle()
+        val p3 = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p3) }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("HardOffset 不得缩放", 1f, lastScaleX, 0.001f)
+        assertEquals("HardOffset X 偏移应等于 4.dp", expectedDxPx, lastTransX - baselineTransX, 0.5f)
+        assertEquals("HardOffset Y 偏移应等于 6.dp", expectedDyPx, lastTransY - baselineTransY, 0.5f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p3)) }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("HardOffset 松手应瞬时复位 X", baselineTransX, lastTransX, 0.5f)
+        assertEquals("HardOffset 松手应瞬时复位 Y", baselineTransY, lastTransY, 0.5f)
+
+        // 4) PressFeedback.InvertFlash — 0ms 反相闪烁、零缩放零位移
+        compose.runOnIdle { activeFeedback = PressFeedback.InvertFlash }
+        compose.waitForIdle()
+        val idlePixels = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
+        val idleCenter = idlePixels[idlePixels.width / 2, idlePixels.height / 2]
+        assertTrue("InvertFlash 静止态白块应保持高亮 (idle=$idleCenter)", idleCenter.red > 0.8f && idleCenter.green > 0.8f && idleCenter.blue > 0.8f)
+        val p4 = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p4) }
+        compose.waitForIdle()
+        val pressedPixels = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
+        val pressedCenter = pressedPixels[pressedPixels.width / 2, pressedPixels.height / 2]
+        assertEquals("InvertFlash 不得缩放", 1f, lastScaleX, 0.001f)
+        assertEquals("InvertFlash 不得位移 X", baselineTransX, lastTransX, 0.5f)
+        assertEquals("InvertFlash 不得位移 Y", baselineTransY, lastTransY, 0.5f)
+        assertTrue("InvertFlash 按压态白块应反相为深色 (pressed=$pressedCenter)", pressedCenter.red < 0.2f && pressedCenter.green < 0.2f && pressedCenter.blue < 0.2f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p4)) }
+        compose.waitForIdle()
+
+        // 5) PressFeedback.None — 零缩放零位移
+        compose.runOnIdle { activeFeedback = PressFeedback.None }
+        compose.waitForIdle()
+        val p5 = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p5) }
+        compose.mainClock.advanceTimeBy(180)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("None 必须保持 1.0x", 1f, lastScaleX, 0.001f)
+        assertEquals("None 必须保持 0 位移 X", baselineTransX, lastTransX, 0.5f)
+        assertEquals("None 必须保持 0 位移 Y", baselineTransY, lastTransY, 0.5f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p5)) }
+        compose.waitForIdle()
+
+        // 6) LocalReducedMotion = true — 强制覆盖 HardOffset / Scale 为零形变
+        compose.runOnIdle {
+            activeFeedback = PressFeedback.HardOffset(dx = 4.dp, dy = 6.dp)
+            reducedMotion = true
+        }
+        compose.waitForIdle()
+        val p6 = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p6) }
+        compose.mainClock.advanceTimeBy(180)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("ReducedMotion=true 必须保持 1.0x", 1f, lastScaleX, 0.001f)
+        assertEquals("ReducedMotion=true 必须保持 0 位移 X", baselineTransX, lastTransX, 0.5f)
+        assertEquals("ReducedMotion=true 必须保持 0 位移 Y", baselineTransY, lastTransY, 0.5f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p6)) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun legacyPressScaleDelegatesToActiveStylePackPressFeedback() {
+        val source = MutableInteractionSource()
+        var lastScaleX = Float.NaN
+        var lastTransX = Float.NaN
+        var expectedDxPx = 0f
+        val matrix = Matrix()
+        val values = FloatArray(9)
+
+        compose.setContent {
+            expectedDxPx = with(LocalDensity.current) { 5.dp.toPx() }
+            val brutalPack = StylePackRegistry.Original.copy(
+                id = "test_brutal_press_scale_compat",
+                tokens = StylePackRegistry.Original.tokens.copy(
+                    motion = StyleMotionTokens(
+                        paradigm = MotionParadigm.Instant,
+                        pressFeedback = PressFeedback.HardOffset(dx = 5.dp, dy = 0.dp),
+                    ),
+                ),
+            )
+            MioTheme(styleKit = brutalPack) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .pressScale(interactionSource = source)
+                        .drawWithContent {
+                            drawContext.canvas.nativeCanvas.getMatrix(matrix)
+                            matrix.getValues(values)
+                            lastScaleX = values[Matrix.MSCALE_X]
+                            lastTransX = values[Matrix.MTRANS_X]
+                            drawContent()
+                        },
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        val baselineTransX = lastTransX
+
+        val press = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(press) }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("pressScale 兼容签名在 HardOffset 风格包下应委派到 mioPressFeedback（零缩放）", 1f, lastScaleX, 0.001f)
+        assertEquals("pressScale 兼容签名在 HardOffset 风格包下应产出确定 X 偏移", expectedDxPx, lastTransX - baselineTransX, 0.5f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(press)) }
+    }
+
+    @Test
+    fun liquidGlassChromeRendererOwnsChromaticHomeBottomBarAndCustomChromeReplacesShell() {
+        var scenario by mutableIntStateOf(0)
+        var homeClicks = 0
+        var settingsClicks = 0
+        var chatClicks = 0
+
+        val customChrome = object : DelegatingPageChromeRenderer(FloatingPageChromeRenderer) {
+            @Composable
+            override fun HomeBottomBar(
+                tabs: List<MioHomeNavTabItem>,
+                selectedTabIndex: Int,
+                centerAction: MioHomeNavCenterAction,
+                pagerPosition: (() -> Float)?,
+                glassBackdrop: KyantBackdrop?,
+                modifier: Modifier,
+                defaultContent: @Composable () -> Unit,
+            ) {
+                Text("自定义底栏壳体", modifier = Modifier.testTag("custom_chrome_home_bar"))
+            }
+        }
+        val customPack = StylePackRegistry.Original.copy(
+            id = "test_custom_chrome_home_bar_pack",
+            chromeRenderer = customChrome,
+        )
+
+        compose.setContent {
+            val activePack = when (scenario) {
+                0, 1 -> StylePackRegistry.LiquidGlass
+                else -> customPack
+            }
+            val allowGlass = scenario != 1
+            MioTheme(styleKit = activePack, allowGlass = allowGlass) {
+                val backdrop = if (allowGlass) rememberCanvasBackdrop { drawRect(Color.White) } else null
+                val tabs = listOf(
+                    MioHomeNavTabItem("Home", MioIconKey.HomeTab, "主页", "mio_home_tab_home") { homeClicks++ },
+                    MioHomeNavTabItem("Pets", MioIconKey.HomePets, "桌宠", "mio_home_tab_pets") {},
+                    MioHomeNavTabItem("Creation", MioIconKey.HomeCreation, "创作", "mio_home_tab_creation") {},
+                    MioHomeNavTabItem("Settings", MioIconKey.HomeSettings, "设置", "mio_home_tab_settings") { settingsClicks++ },
+                )
+                val center = MioHomeNavCenterAction(MioIconKey.ChatText, "聊天", "mio_home_tab_chat") { chatClicks++ }
+                LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
+                    tabs = tabs,
+                    selectedTabIndex = 0,
+                    centerAction = center,
+                    glassBackdrop = backdrop,
+                ) {
+                    Text("默认底栏兜底", modifier = Modifier.testTag("default_home_bar_fallback"))
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // 场景 0：LiquidGlassPack(allowGlass=true) -> LiquidGlassPageChromeRenderer 接管渲染，不回落 defaultContent
+        assertTrue(
+            "LiquidGlassPack.chromeRenderer 必须接管色差透镜底栏，不得落入 defaultContent",
+            compose.onAllNodesWithText("默认底栏兜底").fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithTag("mio_liquid_glass_home_lens").assertIsDisplayed()
+        compose.onNodeWithTag("mio_home_tab_home").assertIsDisplayed()
+        compose.onNodeWithTag("mio_home_tab_chat").assertIsDisplayed()
+        assertTrue(
+            "LiquidGlass 底栏必须挂接液态玻璃 backdrop 修饰符",
+            hasLiquidGlassBackdropModifier(compose.onNodeWithTag("mio_home_tab_home").fetchSemanticsNode()),
+        )
+        compose.onNodeWithTag("mio_home_tab_home").performClick()
+        compose.onNodeWithTag("mio_home_tab_settings").performClick()
+        compose.onNodeWithTag("mio_home_tab_chat").performClick()
+        compose.waitForIdle()
+        assertEquals(1, homeClicks)
+        assertEquals(1, settingsClicks)
+        assertEquals(1, chatClicks)
+
+        // 场景 1：LiquidGlassPack(allowGlass=false) -> 优雅回落 defaultContent
+        compose.runOnIdle { scenario = 1 }
+        compose.waitForIdle()
+        compose.onNodeWithTag("default_home_bar_fallback").assertIsDisplayed()
+
+        // 场景 2：自定义 StylePack.chromeRenderer 完整替换底栏壳体
+        compose.runOnIdle { scenario = 2 }
+        compose.waitForIdle()
+        compose.onNodeWithTag("custom_chrome_home_bar").assertIsDisplayed()
+        assertTrue(compose.onAllNodesWithText("默认底栏兜底").fetchSemanticsNodes().isEmpty())
+    }
+}

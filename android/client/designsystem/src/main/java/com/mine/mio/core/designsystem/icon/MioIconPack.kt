@@ -5,22 +5,97 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 
 enum class MioIconKey {
+    // 顶栏 / 导航 / 菜单 / 展开收起
     Back,
     Close,
-    Check,
+    Menu,
     MoreVertical,
-    Add,
-    Search,
+    MoreHorizontal,
+    ChevronRight,
+    ChevronLeft,
     ChevronDown,
-    Clear,
-    Copy,
-    Visibility,
-    VisibilityOff,
+    Expand,
+    Collapse,
+    Restore,
+    OpenExternal,
+    Layout,
+    DragHandle,
+    ScrollToBottom,
+
+    // 底部与首页核心导航
     HomeTab,
     HomePets,
     HomeCreation,
     HomeSettings,
     ChatText,
+    Tools,
+
+    // 通用高频操作
+    Add,
+    Search,
+    Check,
+    Clear,
+    Clean,
+    Copy,
+    Delete,
+    Edit,
+    SettingsEdit,
+    Save,
+    Refresh,
+    Retry,
+    History,
+    Export,
+    Import,
+    Visibility,
+    VisibilityOff,
+
+    // 聊天与输入区
+    Send,
+    Stop,
+    NewChat,
+    AttachFile,
+    AttachImage,
+    AttachCamera,
+    AiAgent,
+    Thinking,
+    ChatTask,
+    ChatGauge,
+    ChatDuration,
+    ContextCompress,
+
+    // 状态、安全与信息
+    Info,
+    Security,
+    Warning,
+
+    // 外观、主题、字体与壁纸
+    Theme,
+    AppearanceUi,
+    Font,
+    Wallpaper,
+    Sun,
+    Moon,
+
+    // 设置与工作环境高频入口
+    SettingsConfig,
+    SettingsModel,
+    SettingsAssistant,
+    SettingsPreset,
+    SettingsMcp,
+    SettingsKnowledge,
+    SettingsWorkEnv,
+    SettingsMemory,
+    SettingsSkill,
+    SettingsVoice,
+    SettingsServer,
+    SettingsDeveloper,
+    SettingsFeature,
+    SettingsDataUsage,
+    Folder,
+    File,
+    Shell,
+    CharacterCard,
+    TavernBinding,
 }
 
 @Immutable
@@ -28,27 +103,112 @@ interface MioIconPack {
     fun resolve(key: MioIconKey): ImageVector
 }
 
+/**
+ * 可继承图标包基类：自定义 [StylePack] 只需覆写需要替换的 [MioIconKey]，其余键自动委派给 [delegate]。
+ */
+@Immutable
+open class DelegatingMioIconPack(
+    private val delegate: MioIconPack = DefaultMioIconPack,
+) : MioIconPack {
+    override fun resolve(key: MioIconKey): ImageVector = delegate.resolve(key)
+}
+
 object DefaultMioIconPack : MioIconPack {
     override fun resolve(key: MioIconKey): ImageVector = when (key) {
+        // 顶栏 / 导航 / 菜单 / 展开收起
         MioIconKey.Back -> AppIcons.Back
         MioIconKey.Close -> AppIcons.Close
-        MioIconKey.Check -> AppIcons.Settings_Check
+        MioIconKey.Menu -> AppIcons.Chat_Menu
         MioIconKey.MoreVertical -> AppIcons.More_Vertical
-        MioIconKey.Add -> AppIcons.Add
-        MioIconKey.Search -> AppIcons.Search
+        MioIconKey.MoreHorizontal -> AppIcons.Chat_More
+        MioIconKey.ChevronRight -> AppIcons.Chevron_Right
+        MioIconKey.ChevronLeft -> AppIcons.Chevron_Left
         // AppIcons has no dedicated downward chevron; callers rotate 90° (matching DrawerWorkspaceBar) or override via iconPack.
         MioIconKey.ChevronDown -> AppIcons.Chevron_Right
-        // AppIcons.Clean is a broom icon for clearing logs; input clear buttons use Close.
-        MioIconKey.Clear -> AppIcons.Close
-        MioIconKey.Copy -> AppIcons.Chat_CopyOutline
-        // AppIcons currently lacks dedicated eye/eye-off glyphs; temporary fallbacks until SVGs are added or overridden.
-        MioIconKey.Visibility -> AppIcons.Settings_Render
-        MioIconKey.VisibilityOff -> AppIcons.Close
+        MioIconKey.Expand -> AppIcons.Chat_Expand
+        MioIconKey.Collapse -> AppIcons.Browser_Minimize
+        MioIconKey.Restore -> AppIcons.Browser_Restore
+        MioIconKey.OpenExternal -> AppIcons.Open_External
+        MioIconKey.Layout -> AppIcons.Layout
+        MioIconKey.DragHandle -> AppIcons.Provider_Drag
+        MioIconKey.ScrollToBottom -> AppIcons.Chat_ScrollToBottom
+
+        // 底部与首页核心导航
         MioIconKey.HomeTab -> AppIcons.Home_Tab
         MioIconKey.HomePets -> AppIcons.Home_Pets
         MioIconKey.HomeCreation -> AppIcons.Home_Generation
         MioIconKey.HomeSettings -> AppIcons.Settings_Preference
         MioIconKey.ChatText -> AppIcons.Chat_Text
+        MioIconKey.Tools -> AppIcons.Settings_Tools
+
+        // 通用高频操作
+        MioIconKey.Add -> AppIcons.Add
+        MioIconKey.Search -> AppIcons.Search
+        MioIconKey.Check -> AppIcons.Settings_Check
+        // AppIcons.Clean is a broom icon for clearing logs; input clear buttons use Close.
+        MioIconKey.Clear -> AppIcons.Close
+        MioIconKey.Clean -> AppIcons.Clean
+        MioIconKey.Copy -> AppIcons.Chat_CopyOutline
+        MioIconKey.Delete -> AppIcons.Settings_Delete
+        MioIconKey.Edit -> AppIcons.Chat_Edit
+        MioIconKey.SettingsEdit -> AppIcons.Settings_Edit
+        MioIconKey.Save -> AppIcons.Save
+        MioIconKey.Refresh -> AppIcons.Refresh
+        MioIconKey.Retry -> AppIcons.Chat_Retry
+        MioIconKey.History -> AppIcons.History
+        MioIconKey.Export -> AppIcons.Export
+        MioIconKey.Import -> AppIcons.Datamanage_Import
+        // AppIcons currently lacks dedicated eye/eye-off glyphs; temporary fallbacks until SVGs are added or overridden.
+        MioIconKey.Visibility -> AppIcons.Settings_Render
+        MioIconKey.VisibilityOff -> AppIcons.Close
+
+        // 聊天与输入区
+        MioIconKey.Send -> AppIcons.Chat_Send
+        MioIconKey.Stop -> AppIcons.Chat_Stop
+        MioIconKey.NewChat -> AppIcons.Chat_New
+        MioIconKey.AttachFile -> AppIcons.Composer_File
+        MioIconKey.AttachImage -> AppIcons.Composer_Image
+        MioIconKey.AttachCamera -> AppIcons.Composer_Camera
+        MioIconKey.AiAgent -> AppIcons.Agent
+        MioIconKey.Thinking -> AppIcons.Model_Thinking
+        MioIconKey.ChatTask -> AppIcons.Chat_Task
+        MioIconKey.ChatGauge -> AppIcons.Chat_Gauge
+        MioIconKey.ChatDuration -> AppIcons.Chat_Duration
+        MioIconKey.ContextCompress -> AppIcons.Settings_ContextCompress
+
+        // 状态、安全与信息
+        MioIconKey.Info -> AppIcons.Workenv_Info
+        MioIconKey.Security -> AppIcons.Chat_Permission
+        MioIconKey.Warning -> AppIcons.Chat_Permission
+
+        // 外观、主题、字体与壁纸
+        MioIconKey.Theme -> AppIcons.Settings_Theme
+        MioIconKey.AppearanceUi -> AppIcons.Settings_Ui
+        MioIconKey.Font -> AppIcons.Settings_Render
+        MioIconKey.Wallpaper -> AppIcons.Composer_Image
+        MioIconKey.Sun -> AppIcons.Settings_Sun
+        MioIconKey.Moon -> AppIcons.Settings_Moon
+
+        // 设置与工作环境高频入口
+        MioIconKey.SettingsConfig -> AppIcons.Settings_Config
+        MioIconKey.SettingsModel -> AppIcons.Settings_Model
+        MioIconKey.SettingsAssistant -> AppIcons.Settings_Assistant
+        MioIconKey.SettingsPreset -> AppIcons.Settings_Preset
+        MioIconKey.SettingsMcp -> AppIcons.Settings_Mcp
+        MioIconKey.SettingsKnowledge -> AppIcons.Settings_Knowledge
+        MioIconKey.SettingsWorkEnv -> AppIcons.Settings_WorkEnv
+        MioIconKey.SettingsMemory -> AppIcons.Settings_Memory
+        MioIconKey.SettingsSkill -> AppIcons.Settings_Skill
+        MioIconKey.SettingsVoice -> AppIcons.Settings_Voice
+        MioIconKey.SettingsServer -> AppIcons.Settings_Server
+        MioIconKey.SettingsDeveloper -> AppIcons.Settings_Developer
+        MioIconKey.SettingsFeature -> AppIcons.Settings_Feature
+        MioIconKey.SettingsDataUsage -> AppIcons.Settings_DataUsage
+        MioIconKey.Folder -> AppIcons.Workenv_Folder
+        MioIconKey.File -> AppIcons.Workenv_File
+        MioIconKey.Shell -> AppIcons.Workenv_Shell
+        MioIconKey.CharacterCard -> AppIcons.Assistant_CharacterCard
+        MioIconKey.TavernBinding -> AppIcons.Assistant_TavernBinding
     }
 }
 

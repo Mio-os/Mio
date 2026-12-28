@@ -5,7 +5,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
-import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
@@ -50,7 +49,7 @@ private val LiquidGlassTokens = StylePackTokens(
     ),
     motion = StyleMotionTokens(
         paradigm = MotionParadigm.Smooth,
-        pressFeedback = PressFeedback.Scale,
+        pressFeedback = PressFeedback.Scale(),
         colorTransitionMs = DefaultColorTransitionMs,
     ),
 )
@@ -64,7 +63,7 @@ val LiquidGlassPack: StylePack = StylePack(
     tokens = LiquidGlassTokens,
     chromeBlurTarget = ChromeBlurTarget.LiveContent,
     controlRenderer = LiquidGlassControlRenderer,
-    chromeRenderer = FloatingPageChromeRenderer,
+    chromeRenderer = LiquidGlassPageChromeRenderer,
     paletteTransform = ::transformLiquidGlassPalette,
     surfaceCompiler = ::compileLiquidGlassSurfaces,
     previewCard = { palette, isDark -> LiquidGlassPreviewCard(palette, isDark) },

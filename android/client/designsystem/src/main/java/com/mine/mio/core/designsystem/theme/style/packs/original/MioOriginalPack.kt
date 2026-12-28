@@ -39,7 +39,7 @@ private val OriginalTokens = StylePackTokens(
     ),
     motion = StyleMotionTokens(
         paradigm = MotionParadigm.Smooth,
-        pressFeedback = PressFeedback.Scale,
+        pressFeedback = PressFeedback.Scale(),
         colorTransitionMs = DefaultColorTransitionMs,
     ),
 )

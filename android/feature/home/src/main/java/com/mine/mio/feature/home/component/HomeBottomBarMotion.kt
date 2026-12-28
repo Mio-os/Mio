@@ -32,8 +32,10 @@ import com.mine.mio.core.designsystem.component.GlassDragFollower
 import com.mine.mio.core.designsystem.component.GlassLensLiftState
 import com.mine.mio.core.designsystem.component.TabPagerScrollSpec
 import com.mine.mio.core.designsystem.component.rememberGlassDragFollower
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.feature.home.HomeTab
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -218,8 +220,12 @@ internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchSt
         derivedStateOf { pagerState.currentPage + pagerState.currentPageOffsetFraction }
     }
     val selectedTab = pendingTab ?: HomeTab.entries[pagerState.currentPage]
+    val activeStyleKit = LocalMioStyleKit.current
+    val reducedMotion = LocalReducedMotion.current
+    val instantCut = reducedMotion || activeStyleKit.tokens.motion.paradigm == MotionParadigm.Instant
+    val currentInstantCut by rememberUpdatedState(instantCut)
     val barAnimSpec: AnimationSpec<Float> =
-        if (LocalMioStyleKit.current.motionMode == MioMotionMode.Expressive) {
+        if (activeStyleKit.motionMode == MioMotionMode.Expressive) {
             MaterialTheme.motionScheme.fastSpatialSpec()
         } else {
             TabPagerScrollSpec
@@ -247,19 +253,29 @@ internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchSt
             barJob?.cancel()
             barJob = scope.launch {
                 try {
-                    barPos.snapTo(startPos)
-                    barPos.animateTo(tab.ordinal.toFloat(), currentBarAnimSpec)
+                    if (currentInstantCut) {
+                        barPos.snapTo(tab.ordinal.toFloat())
+                    } else {
+                        barPos.snapTo(startPos)
+                        barPos.animateTo(tab.ordinal.toFloat(), currentBarAnimSpec)
+                    }
                 } finally {
                     if (barGen == bGen) barAnimating = false
                 }
             }
             pageJob?.cancel()
             pageJob = scope.launch {
-                val outMs = (homeTabFadeOutMillis * contentAlpha.value).roundToInt().coerceAtLeast(1)
-                contentAlpha.animateTo(0f, tween(outMs, easing = FastOutSlowInEasing))
-                pagerState.scrollToPage(tab.ordinal)
-                if (pageGen == pGen) pendingTab = null
-                contentAlpha.animateTo(1f, tween(homeTabFadeInMillis, easing = FastOutSlowInEasing))
+                if (currentInstantCut) {
+                    contentAlpha.snapTo(1f)
+                    pagerState.scrollToPage(tab.ordinal)
+                    if (pageGen == pGen) pendingTab = null
+                } else {
+                    val outMs = (homeTabFadeOutMillis * contentAlpha.value).roundToInt().coerceAtLeast(1)
+                    contentAlpha.animateTo(0f, tween(outMs, easing = FastOutSlowInEasing))
+                    pagerState.scrollToPage(tab.ordinal)
+                    if (pageGen == pGen) pendingTab = null
+                    contentAlpha.animateTo(1f, tween(homeTabFadeInMillis, easing = FastOutSlowInEasing))
+                }
             }
         }
     }
