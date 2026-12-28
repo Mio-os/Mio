@@ -13,7 +13,16 @@ NAMED_STYLE_ARG_RE = re.compile(r"^style\s*=")
 WITHOUT_OUTER_SHADOWS_RE = re.compile(r"\.withoutOuterShadows\s*\(\s*\)")
 
 SIMPLE_BACKTICK_IDENT_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)`")
-FUN_KEYWORD_RE = re.compile(r"(?<![A-Za-z0-9_.])fun\b")
+KOTLIN_HARD_KEYWORDS = frozenset(
+    {
+        "as", "break", "class", "continue", "do", "else", "false", "for", "fun",
+        "if", "import", "in", "interface", "is", "null", "object", "package",
+        "return", "super", "this", "throw", "true", "try", "typealias", "typeof",
+        "val", "var", "when", "where", "while",
+    }
+)
+FUN_KEYWORD_RE = re.compile(r"(?<![A-Za-z0-9_.`])fun(?![A-Za-z0-9_`])")
+_EXPR_BEFORE_FUN_CHARS = frozenset("=(,:+-*/&|?>")
 IDENT_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`")
 
 PREVIEW_ANNOT_RE = re.compile(r"@Preview\b")
@@ -172,15 +181,22 @@ def strip_kotlin_comments_only(src: str) -> str:
 
 
 def unwrap_simple_backtick_idents(clean: str) -> str:
-    """Unwrap simple backticked Kotlin identifiers (`` `Button` `` -> ``Button``) while preserving newlines."""
-    return SIMPLE_BACKTICK_IDENT_RE.sub(r"\1", clean)
+    """Unwrap simple non-keyword backticked Kotlin identifiers (`` `Button` `` -> ``Button``) while preserving hard keywords."""
+    return SIMPLE_BACKTICK_IDENT_RE.sub(
+        lambda m: m.group(0) if m.group(1) in KOTLIN_HARD_KEYWORDS else m.group(1),
+        clean,
+    )
 
 
 def skip_balanced(text: str, open_idx: int, open_ch: str, close_ch: str) -> int | None:
     depth = 1
     i = open_idx + 1
     n = len(text)
+    is_angle = open_ch == "<" and close_ch == ">"
     while i < n and depth > 0:
+        if is_angle and text[i] == "-" and i + 1 < n and text[i + 1] == ">":
+            i += 2
+            continue
         ch = text[i]
         if ch == open_ch:
             depth += 1
@@ -199,6 +215,11 @@ def mask_fun_decl_names(clean: str) -> str:
     chars = list(clean)
     n = len(clean)
     for m in FUN_KEYWORD_RE.finditer(clean):
+        prev = m.start() - 1
+        while prev >= 0 and clean[prev].isspace():
+            prev -= 1
+        if prev >= 0 and clean[prev] in _EXPR_BEFORE_FUN_CHARS:
+            continue
         k = m.end()
         while k < n and clean[k].isspace():
             k += 1

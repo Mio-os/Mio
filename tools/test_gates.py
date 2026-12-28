@@ -1431,6 +1431,23 @@ fun BadS6(show: Boolean) {
         self.assertEqual(sum("[S6 s6_shapes]" in h for h in hits), 2, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 6, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 1, f"hits={hits}")
+
+        # 4) N1: Backticked hard keywords (`fun`/`package`/`import`) must NOT unwrap into real keywords
+        keyword_backtick_bypass = (
+            "package demo\n"
+            "import androidx.compose.material3.Button\n"
+            "@Composable\n"
+            "fun KeywordBacktick() {\n"
+            "    val a = `fun`\n"
+            "    Button(onClick = {}) {}\n"
+            "    val b = Unit `fun` Button(onClick = {}) {}\n"
+            "    `package` == CircleShape\n"
+            "    `import` == Button(onClick = {}) {}\n"
+            "}\n"
+        )
+        kw_hits = ssg.scan_kotlin_source(keyword_backtick_bypass, "android/feature/chat/src/main/java/KwBacktick.kt")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in kw_hits), 3, f"expected 3 Button hits despite backtick keywords: {kw_hits}")
+        self.assertEqual(sum("[S6 s6_shapes]" in h for h in kw_hits), 1, f"expected CircleShape hit despite `package`: {kw_hits}")
         self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits), 4, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in hits), 2, f"hits={hits}")
 
@@ -1769,6 +1786,23 @@ fun SneakyBacktick() {
         self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 1, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 1, f"hits={hits}")
 
+        # 4) N1: Backticked hard keywords (`fun`/`package`/`import`) must NOT unwrap into real keywords
+        keyword_backtick_bypass = (
+            "package demo\n"
+            "import androidx.compose.material3.Button\n"
+            "@Composable\n"
+            "fun KeywordBacktick() {\n"
+            "    val a = `fun`\n"
+            "    Button(onClick = {}) {}\n"
+            "    val b = Unit `fun` Button(onClick = {}) {}\n"
+            "    `package` == CircleShape\n"
+            "    `import` == Button(onClick = {}) {}\n"
+            "}\n"
+        )
+        kw_hits = ssg.scan_kotlin_source(keyword_backtick_bypass, "android/feature/chat/src/main/java/KwBacktick.kt")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in kw_hits), 3, f"expected 3 Button hits despite backtick keywords: {kw_hits}")
+        self.assertEqual(sum("[S6 s6_shapes]" in h for h in kw_hits), 1, f"expected CircleShape hit despite `package`: {kw_hits}")
+
     def test_c3_s2_and_s5_block_concrete_pack_props_refs_and_string_id_literals(self) -> None:
         bad_s2_packs = """
 package demo
@@ -1828,13 +1862,31 @@ fun badPacks(kit: Any, kitId: String) {
                 "        return x\n"
                 "    }\n"
                 "    @Composable\n"
+                "    fun RenderList(): List<@Composable () -> Unit> = emptyList()\n"
+                "    @Composable\n"
+                "    fun <T : () -> Unit> RenderGeneric(f: T) { f() }\n"
+                "    @Composable\n"
+                "    fun RenderMap(): Map<String, () -> Unit> { return emptyMap() }\n"
+                "    @Composable\n"
+                "    fun ReceiverFnRet(): RowScope.() -> Unit = {}\n"
+                "    @Composable\n"
+                "    fun SuspendFnRet(): suspend () -> Unit = {}\n"
+                "    @Composable\n"
+                "    fun (() -> Unit).FnReceiver() { Unit }\n"
+                "    @Composable\n"
                 "    fun LegitAbstract(x: Int): String\n"
+                "}\n"
+                "interface MarkerOnly\n"
+                "open class BaseRenderer {\n"
+                "    @Composable\n"
+                "    fun NormalClassImpl() { Unit }\n"
                 "}\n",
             )
             errs = ssg.run_style_socket_gate(root)
             i1_hits = [e for e in errs if "[S5 composable-interface-default-body]" in e and "CustomSlots.kt" in e]
-            self.assertEqual(len(i1_hits), 6, f"expected all 6 I1 bypasses caught, got: {errs}")
+            self.assertEqual(len(i1_hits), 12, f"expected all 12 I1 bypasses caught (0 false positive on BaseRenderer), got: {errs}")
             self.assertFalse(any("LegitAbstract" in e for e in i1_hits))
+            self.assertFalse(any("NormalClassImpl" in e for e in i1_hits))
             (root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/CustomSlots.kt").unlink()
 
             # I3: theme/ direct files (Theme.kt, ProvideMioStyleHost.kt) must be scanned by S5
@@ -1883,6 +1935,20 @@ fun BadI2() {
         self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 3, f"expected static import + alias import + multiline AppIcons hit: {hits}")
         self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits), 3, f"expected static import + Companion.SansSerif + Cursive hit: {hits}")
         self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 2, f"expected 2 StyleMotionTokens( hits: {hits}")
+
+        # Wildcard & FontFamily.Companion alias imports must be blocked; plain FontFamily class import stays allowed
+        wildcard_i2 = (
+            "package demo\n"
+            "import com.mine.mio.core.designsystem.icon.AppIcons.*\n"
+            "import androidx.compose.ui.text.font.FontFamily.*\n"
+            "import androidx.compose.ui.text.font.FontFamily.Companion.*\n"
+            "import androidx.compose.ui.text.font.FontFamily.Companion as FFC\n"
+            "import androidx.compose.ui.text.font.FontFamily\n"
+            "fun ok(f: FontFamily) = f\n"
+        )
+        wc_hits = ssg.scan_kotlin_source(wildcard_i2, "android/feature/chat/src/main/java/WildcardI2.kt")
+        self.assertEqual(sum("[S6 s6_icons]" in h for h in wc_hits), 1, f"expected AppIcons.* caught: {wc_hits}")
+        self.assertEqual(sum("[S6 s6_fonts]" in h for h in wc_hits), 3, f"expected FontFamily.* + Companion.* + Companion as FFC caught (plain FontFamily allowed): {wc_hits}")
 
     def test_i4_s7_and_s7b_hardened_stub_all_non_debug_variants_and_test_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1983,6 +2049,7 @@ fun BadI2() {
             # 3) Strict Ratchet baseline schema checks: version=true, rogue top-level key, bool count, missing dim, extra dim
             for label, payload in [
                 ("bool-version", {"version": True, "dimensions": list(ssg.RATCHET_DIMENSIONS), "modules": {}}),
+                ("float-version", {"version": 1.0, "dimensions": list(ssg.RATCHET_DIMENSIONS), "modules": {}}),
                 ("rogue-key", {"version": 1, "dimensions": list(ssg.RATCHET_DIMENSIONS), "modules": {}, "rogue_key": 1}),
                 (
                     "bool-count",

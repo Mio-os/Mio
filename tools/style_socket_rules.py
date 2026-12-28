@@ -164,13 +164,13 @@ S6_ANON_MOTION_RE = re.compile(r"\bStyleMotionTokens\s*\(")
 S6_INFINITE_REPEATABLE_RE = re.compile(r"\binfiniteRepeatable\s*(?:<[^>]+>\s*)?\(")
 S6_ICONS_RE = re.compile(r"\bAppIcons\s*\.\s*[A-Za-z_][A-Za-z0-9_]*")
 S6_IMPORT_ICON_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*AppIcons(?:\.(?:\*|[A-Za-z_][A-Za-z0-9_]*)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)\b"
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*AppIcons(?:\.(?:\*|[A-Za-z_][A-Za-z0-9_]*)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])"
 )
 S6_FONTS_RE = re.compile(
     r"\bFontFamily\s*(?:\.\s*Companion)?\s*\.\s*(?:Monospace|SansSerif|Serif|Default|Cursive)\b"
 )
 S6_IMPORT_FONT_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*FontFamily(?:\.(?:Companion\.)?(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)\b"
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*FontFamily(?:\.(?:Companion(?:\.(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?|\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])"
 )
 S6_ANIMATED_VISIBILITY_RE = re.compile(r"(?<![A-Za-z0-9_])AnimatedVisibility\s*\(")
 S6_ENTER_ARG_RE = re.compile(r"^enter\s*=")
@@ -458,6 +458,8 @@ def _skip_kotlin_type(text: str, k: int) -> int:
                 end_p = skip_balanced(text, k_ws, "(", ")")
                 k = end_p if end_p is not None else k_ws + 1
             k = _skip_ws(text, k)
+        if text.startswith("suspend", k) and (k + 7 == n or not (text[k + 7].isalnum() or text[k + 7] == "_")):
+            k = _skip_ws(text, k + 7)
         if k >= n:
             return k
         if text[k] == "(":
@@ -477,6 +479,9 @@ def _skip_kotlin_type(text: str, k: int) -> int:
                         return k
                     k = end_lt
                 elif text[k] == ".":
+                    dot_next = _skip_ws(text, k + 1)
+                    if dot_next < n and text[dot_next] == "(":
+                        break
                     k += 1
                     im2 = IDENT_OR_BACKTICK_RE.match(text, k)
                     if not im2:
@@ -525,7 +530,7 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
             if ch in ";}" or (
                 ch == "\n"
                 and re.match(
-                    r"\s*(?:@|package\b|import\b|class\b|interface\b|object\b|fun\b|val\b|var\b|typealias\b|private\b|internal\b|public\b|sealed\b|data\b|enum\b)",
+                    r"\s*(?:@|package\b|import\b|class\b|interface\b|object\b|fun\b|val\b|var\b|typealias\b|private\b|internal\b|public\b|open\b|abstract\b|final\b|sealed\b|data\b|enum\b|expect\b|actual\b)",
                     clean[j + 1 :],
                 )
             ):
@@ -566,11 +571,20 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
                                 pos = cm.end()
                                 continue
                             k = _skip_ws(body, end_lt)
-                        # Scan optional receiver (`RowScope.`) and function name up to `(`.
+                        # Scan optional receiver (`RowScope.` or `(() -> Unit).`) and function name up to `(`.
                         fn_name = "<anonymous>"
-                        while k < n and body[k] != "(":
+                        while k < n:
                             if body[k].isspace():
                                 k += 1
+                            elif body[k] == "(":
+                                if fn_name == "<anonymous>":
+                                    p_end = skip_balanced(body, k, "(", ")")
+                                    if p_end is not None:
+                                        after_p = _skip_ws(body, p_end)
+                                        if after_p < n and (body[after_p : after_p + 2] == "->" or body[after_p] == "."):
+                                            k = p_end
+                                            continue
+                                break
                             elif body[k] == "<":
                                 end_lt = skip_balanced(body, k, "<", ">")
                                 if end_lt is None:
@@ -578,6 +592,8 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
                                 k = end_lt
                             elif body[k] in ".?":
                                 k += 1
+                            elif body[k : k + 2] == "->":
+                                k += 2
                             else:
                                 im = IDENT_OR_BACKTICK_RE.match(body, k)
                                 if not im:

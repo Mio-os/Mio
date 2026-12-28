@@ -12,16 +12,18 @@ Enforces Mio's StylePack socket architecture across Android modules:
   - S3 (`solidStyle(` Bypass): zero tolerance outside `android/client/designsystem/`.
   - S4 (`.clip` Before `.surface`): zero tolerance across business modules AND
     `designsystem/component/` AND `theme/style/packs/` (including `src/debug/.../packs/`).
-  - S5 (Style Core Purity): zero tolerance in `theme/style/` (excluding `packs/`) for
-    concrete style IDs/palettes/pack refs (minimal exact allowlist for `StylePackRegistry.kt`
-    and `MioStyleKit.kt`), retired pseudo-capability enums, and `@Composable` interface
-    default method bodies in `Mio*Renderer.kt`.
+  - S5 (Style Core Purity): zero tolerance in `theme/style/` (excluding `packs/`) and
+    `theme/*.kt` for concrete style IDs/palettes/pack refs (minimal exact allowlist for
+    `StylePackRegistry.kt` and `MioStyleKit.kt`), retired pseudo-capability enums, and
+    `@Composable` interface default method bodies across all style-core files.
   - S6 (Visual Primitive Purity): zero tolerance in main-path 8 modules (including
     `designsystem/component/`), per-dimension Ratchet baseline in non-main-path modules:
       * `s6_shapes`, `s6_motion`, `s6_icons`, `s6_fonts`, `s6_animated_visibility`.
   - S7 & S7b (Release 0-Byte Physical Isolation & Variant Test Safety): zero tolerance for
-    touchstone pack references in `src/main/`, `src/release/`, `src/test/`, Release stub
-    integrity check, and `designsystem/src/debug/` strict containment under `packs/debug/`.
+    touchstone pack references across all non-debug production sourceSets (`src/main/`,
+    `src/release/`, `src/baseline/`, etc.) and shared/release test sourceSets (`src/test/`,
+    `src/testRelease/`), Release stub integrity check, and `designsystem/src/debug/` strict
+    containment under `packs/debug/`.
 """
 
 from __future__ import annotations
@@ -151,7 +153,7 @@ def load_and_validate_baseline(root: Path) -> tuple[dict[str, dict[str, int]] | 
         )
 
     version = data.get("version")
-    if isinstance(version, bool) or version != 1:
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
         errors.append(f"styleSocketGate[ratchet]: `{BASELINE_REL}` 缺少或非法 version（必须为整数 1，实际={version!r}）")
 
     dims = data.get("dimensions")
