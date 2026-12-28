@@ -54,15 +54,18 @@ private val BrutalistHairlineDp = 2.dp
 private val BrutalistStrongBorderDp = 3.dp
 private val BrutalistPressOffsetDp = 3.dp
 
-private val BrutalistYellow = Color(0xFFFFE600)
+internal val BrutalistYellow = Color(0xFFFFE600)
+internal val BrutalistFailedBg = Color(0xFFC40000)
+private val BrutalistYellowDim = Color(0xFFE6CE00)
 private val BrutalistCreamBg = Color(0xFFFFF8D6)
 private val BrutalistLightSurfaceLow = Color(0xFFFFFBE6)
 private val BrutalistLightSurfaceHigh = Color(0xFFFFF199)
 private val BrutalistLightVariant = Color(0xFFF3F0DC)
 private val BrutalistLightSecondaryText = Color(0xFF1A1A1A)
-private val BrutalistLightError = Color(0xFFD50000)
-private val BrutalistLightErrorContainer = Color(0xFFFFCDD2)
-private val BrutalistAccentRed = Color(0xFFFF3B00)
+private val BrutalistLightError = Color(0xFFC40000)
+private val BrutalistLightErrorContainer = Color(0xFFFFD6D6)
+private val BrutalistLightSuccess = Color(0xFF006B1D)
+private val BrutalistAccentRed = Color(0xFFC42B00)
 
 private val BrutalistDarkBg = Color(0xFF0E0E0E)
 private val BrutalistDarkSurface = Color(0xFF161616)
@@ -70,8 +73,10 @@ private val BrutalistDarkSurfaceHigh = Color(0xFF222222)
 private val BrutalistDarkSurfaceHighest = Color(0xFF302D00)
 private val BrutalistDarkVariant = Color(0xFF1F1F1F)
 private val BrutalistDarkSecondaryText = Color(0xFFE6E6E6)
-private val BrutalistDarkError = Color(0xFFFF5252)
+private val BrutalistDarkError = Color(0xFFFF6B6B)
 private val BrutalistDarkErrorContainer = Color(0xFF5A0000)
+private val BrutalistDarkSuccess = Color(0xFF4ADE80)
+private val BrutalistDarkDimAccent = Color(0xFF2B2B2B)
 
 internal object BrutalistColorKeys {
     const val BORDER = "brutalist.border"
@@ -189,6 +194,7 @@ internal fun transformBrutalistPalette(
             onErrorContainer = Color.White,
             outline = BrutalistYellow,
             outlineVariant = Color.White,
+            scrim = Color.Black,
             surfaceBright = BrutalistDarkSurfaceHigh,
             surfaceDim = Color.Black,
             surfaceContainerLowest = Color.Black,
@@ -196,11 +202,23 @@ internal fun transformBrutalistPalette(
             surfaceContainer = BrutalistDarkSurface,
             surfaceContainerHigh = BrutalistDarkSurfaceHigh,
             surfaceContainerHighest = BrutalistDarkSurfaceHighest,
+            primaryFixed = BrutalistYellow,
+            primaryFixedDim = BrutalistYellowDim,
+            onPrimaryFixed = Color.Black,
+            onPrimaryFixedVariant = BrutalistLightSecondaryText,
+            secondaryFixed = BrutalistLightSurfaceHigh,
+            secondaryFixedDim = BrutalistYellowDim,
+            onSecondaryFixed = Color.Black,
+            onSecondaryFixedVariant = BrutalistLightSecondaryText,
+            tertiaryFixed = BrutalistDarkDimAccent,
+            tertiaryFixedDim = BrutalistDarkSurfaceHigh,
+            onTertiaryFixed = Color.White,
+            onTertiaryFixedVariant = BrutalistDarkSecondaryText,
         )
     } else {
         baseScheme.copy(
-            primary = BrutalistYellow,
-            onPrimary = Color.Black,
+            primary = Color.Black,
+            onPrimary = BrutalistYellow,
             primaryContainer = BrutalistYellow,
             onPrimaryContainer = Color.Black,
             inversePrimary = BrutalistYellow,
@@ -227,6 +245,7 @@ internal fun transformBrutalistPalette(
             onErrorContainer = Color.Black,
             outline = Color.Black,
             outlineVariant = Color.Black,
+            scrim = Color.Black,
             surfaceBright = Color.White,
             surfaceDim = BrutalistLightVariant,
             surfaceContainerLowest = Color.White,
@@ -234,24 +253,37 @@ internal fun transformBrutalistPalette(
             surfaceContainer = Color.White,
             surfaceContainerHigh = BrutalistLightSurfaceHigh,
             surfaceContainerHighest = BrutalistYellow,
+            primaryFixed = BrutalistYellow,
+            primaryFixedDim = BrutalistYellowDim,
+            onPrimaryFixed = Color.Black,
+            onPrimaryFixedVariant = BrutalistLightSecondaryText,
+            secondaryFixed = BrutalistLightSurfaceHigh,
+            secondaryFixedDim = BrutalistYellowDim,
+            onSecondaryFixed = Color.Black,
+            onSecondaryFixedVariant = BrutalistLightSecondaryText,
+            tertiaryFixed = BrutalistLightErrorContainer,
+            tertiaryFixedDim = BrutalistLightVariant,
+            onTertiaryFixed = Color.Black,
+            onTertiaryFixedVariant = BrutalistLightSecondaryText,
         )
+    }
+    val adjustedExtend = if (isDark) {
+        extendColors.copy(green7 = BrutalistDarkSuccess, green9 = BrutalistDarkSuccess, red6 = BrutalistDarkError)
+    } else {
+        extendColors.copy(green7 = BrutalistLightSuccess, green9 = BrutalistLightSuccess, red6 = BrutalistLightError)
     }
     val named = mapOf(
         BrutalistColorKeys.BORDER to if (isDark) BrutalistYellow else Color.Black,
         BrutalistColorKeys.SHADOW to if (isDark) BrutalistYellow else Color.Black,
         BrutalistColorKeys.ACCENT to BrutalistYellow,
-        BrutalistColorKeys.BADGE_CONTENT to scheme.onPrimaryContainer,
+        BrutalistColorKeys.BADGE_CONTENT to scheme.onPrimary,
     )
-    return ResolvedPackPalette(
-        colorScheme = scheme,
-        extendColors = extendColors,
-        namedColors = named,
-    )
+    return ResolvedPackPalette(colorScheme = scheme, extendColors = adjustedExtend, namedColors = named)
 }
 
 internal fun compileBrutalistSurfaces(
     @Suppress("UNUSED_PARAMETER") palette: ResolvedPackPalette,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    isDark: Boolean,
     tuning: Map<String, StyleTuningValue>,
     @Suppress("UNUSED_PARAMETER") allowGlass: Boolean,
 ): CompiledSurfacePack {
@@ -293,24 +325,25 @@ internal fun compileBrutalistSurfaces(
         stroke = borderSpec,
     )
 
+    val cardSelectedSlot = if (isDark) SchemeColorSlot.SecondaryContainer else SchemeColorSlot.PrimaryContainer
     val slots = SurfaceSpecPack(
         mapOf(
             SurfaceSlot.AssistantBubble to raisedSlot(SchemeColorSlot.Surface),
-            SurfaceSlot.UserBubble to raisedSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.UserBubble to raisedSlot(SchemeColorSlot.PrimaryContainer),
             SurfaceSlot.Composer to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.Thinking to flatSlot(SchemeColorSlot.SurfaceVariant),
             SurfaceSlot.Summary to flatSlot(SchemeColorSlot.SurfaceContainerHigh),
             SurfaceSlot.CodeBlock to flatSlot(SchemeColorSlot.SurfaceVariant),
             SurfaceSlot.Details to flatSlot(SchemeColorSlot.SurfaceContainerLow),
             SurfaceSlot.ImageBlock to raisedSlot(SchemeColorSlot.Surface),
-            SurfaceSlot.SnackbarSuccess to raisedSlot(SchemeColorSlot.Primary),
-            SurfaceSlot.SnackbarError to raisedSlot(SchemeColorSlot.Error),
+            SurfaceSlot.SnackbarSuccess to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.SnackbarError to raisedSlot(SchemeColorSlot.SurfaceContainerLow),
             SurfaceSlot.BottomBar to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.FoldedBox to flatSlot(SchemeColorSlot.SurfaceVariant),
             SurfaceSlot.FoldedBoxDialog to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.Pill to raisedSlot(SchemeColorSlot.PrimaryContainer),
             SurfaceSlot.Card to raisedSlot(SchemeColorSlot.Surface),
-            SurfaceSlot.CardSelected to raisedSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.CardSelected to raisedSlot(cardSelectedSlot),
             SurfaceSlot.ControlRaised to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.ControlInset to flatSlot(SchemeColorSlot.SurfaceVariant),
             SurfaceSlot.DialogSurface to raisedSlot(SchemeColorSlot.Surface),
@@ -338,7 +371,7 @@ internal fun compileBrutalistSurfaces(
 
 /**
  * 开发态极端试金石 1（仅 Debug 编入）：新粗野主义（Neo-Brutalism）。
- * 0dp 绝对直角、可调纯黑硬描边、0-blur 硬偏移阴影、阶梯动效、等宽字体与文档流硬框聊天舞台。
+ * 0dp 绝对直角、可调纯硬描边、0-blur 硬偏移阴影、阶梯动效、等宽字体与文档流硬框聊天舞台。
  */
 val DevBrutalistPack: StylePack = StylePack(
     id = DevBrutalistId,

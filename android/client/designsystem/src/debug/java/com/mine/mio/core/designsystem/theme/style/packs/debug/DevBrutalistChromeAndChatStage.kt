@@ -11,16 +11,17 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,9 +29,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -51,13 +56,18 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import dev.chrisbanes.haze.HazeState
 
-private val BrutalistTopBarHeight = 52.dp
+private val BrutalistTopBarControlHeight = 52.dp
 private val BrutalistBarSidePad = 12.dp
 private val BrutalistBarTopPad = 6.dp
+private val BrutalistTopBarShadowClearance = 8.dp
+private val BrutalistTopBarTotalHeight = BrutalistTopBarControlHeight + BrutalistBarTopPad + BrutalistTopBarShadowClearance
 private val BrutalistMessagePadH = 12.dp
 private val BrutalistMessagePadV = 8.dp
 private val BrutalistUserStripeWidth = 4.dp
@@ -66,16 +76,18 @@ private val BrutalistPillMinHeight = 32.dp
 private val BrutalistPillPadH = 10.dp
 private val BrutalistPillPadV = 6.dp
 private val BrutalistPillIconSize = 14.dp
+private val BrutalistStatusSquareSize = 6.dp
 private val BrutalistHomeBarMarginH = 12.dp
 private val BrutalistHomeBarMarginBottom = 10.dp
 private val BrutalistHomeBarHeight = 58.dp
 private val BrutalistHomeIconSize = 22.dp
 private val BrutalistCenterBtnSize = 44.dp
 private const val BrutalistDrawerWidthFraction = 0.82f
+private const val ExpandedChevronRotationDeg = 90f
 
 @Immutable
 internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(StandardChatStageRenderer) {
-    override val topBarHeight: Dp = BrutalistTopBarHeight
+    override val topBarHeight: Dp = BrutalistTopBarTotalHeight
 
     @Composable
     override fun TopBar(
@@ -95,7 +107,7 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
                     end = BrutalistBarSidePad,
                     top = topInsetHeight + BrutalistBarTopPad,
                 )
-                .height(BrutalistTopBarHeight)
+                .height(BrutalistTopBarControlHeight)
                 .surface(barStyle, RectangleShape, hazeState = null)
                 .padding(horizontal = Dimens.spacingS),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -127,28 +139,39 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         val engine = LocalSurfaceEngine.current
         val borderWidth = currentBrutalistBorderWidth()
         val borderColor = engine.dividerColor(MaterialTheme.colorScheme.outline)
-        val stripeColor = if (isUser) MaterialTheme.colorScheme.primary else borderColor
+        val stripeColor = if (isUser) BrutalistYellow else borderColor
+        val frameStyle = SurfaceStyle(
+            fill = SurfaceFill.Solid(MaterialTheme.colorScheme.surface),
+            stroke = SurfaceStroke(borderWidth, borderColor),
+        )
         val frameModifier = if (isSliced) modifier.fillMaxWidth() else modifier
-        Row(
+        Box(
             modifier = frameModifier
-                .background(MaterialTheme.colorScheme.surface, RectangleShape)
-                .border(borderWidth, borderColor, RectangleShape),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(BrutalistUserStripeWidth)
-                    .heightIn(min = BrutalistPillMinHeight)
-                    .background(stripeColor),
-            )
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f, fill = isSliced)
-                        .padding(horizontal = BrutalistMessagePadH, vertical = BrutalistMessagePadV),
-                ) {
-                    content()
+                .surface(
+                    style = frameStyle,
+                    shape = RectangleShape,
+                    hazeState = null,
+                    openTop = openTop,
+                    openBottom = openBottom,
+                )
+                .drawWithContent {
+                    drawContent()
+                    val stripePx = BrutalistUserStripeWidth.toPx()
+                    drawRect(
+                        color = stripeColor,
+                        topLeft = Offset.Zero,
+                        size = Size(stripePx, size.height),
+                    )
                 }
+                .padding(
+                    start = BrutalistUserStripeWidth + BrutalistMessagePadH,
+                    end = BrutalistMessagePadH,
+                    top = if (openTop) 0.dp else BrutalistMessagePadV,
+                    bottom = if (openBottom) 0.dp else BrutalistMessagePadV,
+                ),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                content()
             }
         }
     }
@@ -187,13 +210,20 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         content: @Composable ColumnScope.() -> Unit,
     ) {
         val style = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, null)
-        Column(
+        Surface(
             modifier = modifier
                 .fillMaxWidth(BrutalistDrawerWidthFraction)
                 .fillMaxHeight()
                 .surface(style, RectangleShape, hazeState = null),
-            content = content,
-        )
+            shape = RectangleShape,
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                content = content,
+            )
+        }
     }
 
     @Composable
@@ -208,8 +238,17 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         leadingIcon: ImageVector?,
     ) {
         val interaction = remember { MutableInteractionSource() }
-        val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
-        val fg = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
+        val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
+        val style = when {
+            failed -> baseStyle.copy(fill = SurfaceFill.Solid(BrutalistFailedBg))
+            expanded -> baseStyle.copy(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.inverseSurface))
+            else -> baseStyle
+        }
+        val fg = when {
+            failed -> Color.White
+            expanded -> MaterialTheme.colorScheme.inverseOnSurface
+            else -> MaterialTheme.colorScheme.onPrimaryContainer
+        }
         Row(
             modifier = modifier
                 .heightIn(min = BrutalistPillMinHeight)
@@ -220,8 +259,12 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(BrutalistPillIconSize))
+            if (running) {
+                Box(modifier = Modifier.size(BrutalistStatusSquareSize).background(fg, RectangleShape))
+            }
+            val resolvedIcon = leadingIcon ?: if (failed) LocalMioIconPack.current.resolve(MioIconKey.Warning) else null
+            if (resolvedIcon != null) {
+                Icon(resolvedIcon, contentDescription = null, tint = fg, modifier = Modifier.size(BrutalistPillIconSize))
             }
             Text(
                 text = label,
@@ -234,7 +277,9 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
                 tint = fg,
-                modifier = Modifier.size(BrutalistPillIconSize),
+                modifier = Modifier
+                    .size(BrutalistPillIconSize)
+                    .graphicsLayer { rotationZ = if (expanded) ExpandedChevronRotationDeg else 0f },
             )
         }
     }
@@ -283,7 +328,7 @@ internal object DevBrutalistPageChromeRenderer : DelegatingPageChromeRenderer(Cl
                             .size(BrutalistCenterBtnSize)
                             .testTag(centerAction.testTag)
                             .mioPressFeedback(centerInteraction)
-                            .background(MaterialTheme.colorScheme.primary, RectangleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer, RectangleShape)
                             .border(borderWidth, borderColor, RectangleShape)
                             .clickable(
                                 interactionSource = centerInteraction,
@@ -296,7 +341,7 @@ internal object DevBrutalistPageChromeRenderer : DelegatingPageChromeRenderer(Cl
                         Icon(
                             imageVector = LocalMioIconPack.current.resolve(centerAction.iconKey),
                             contentDescription = centerAction.contentDescription,
-                            tint = MaterialTheme.colorScheme.onPrimary,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(BrutalistHomeIconSize),
                         )
                     }
@@ -317,8 +362,8 @@ private fun RowScope.BrutalistNavTab(
     borderColor: Color,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val bg = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Box(
         modifier = Modifier
             .weight(1f)

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -49,6 +52,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import dev.chrisbanes.haze.HazeState
@@ -60,10 +64,12 @@ private val EinkPillMinHeight = 30.dp
 private val EinkPillPadH = 10.dp
 private val EinkPillPadV = 5.dp
 private val EinkPillIconSize = 14.dp
+private val EinkStatusSquareSize = 6.dp
 private val EinkHomeBarHeight = 56.dp
 private val EinkHomeIconSize = 22.dp
 private val EinkCenterBtnSize = 42.dp
 private const val EinkDrawerWidthFraction = 0.8f
+private const val EinkExpandedChevronDeg = 90f
 
 @Immutable
 internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardChatStageRenderer) {
@@ -118,8 +124,19 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
         val frameModifier = if (isSliced) modifier.fillMaxWidth() else modifier
         Box(
             modifier = frameModifier
-                .surface(style, RectangleShape, hazeState = null)
-                .padding(horizontal = EinkFramePadH, vertical = EinkFramePadV),
+                .surface(
+                    style = style,
+                    shape = RectangleShape,
+                    hazeState = null,
+                    openTop = openTop,
+                    openBottom = openBottom,
+                )
+                .padding(
+                    start = EinkFramePadH,
+                    end = EinkFramePadH,
+                    top = if (openTop) 0.dp else EinkFramePadV,
+                    bottom = if (openBottom) 0.dp else EinkFramePadV,
+                ),
         ) {
             CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                 content()
@@ -160,13 +177,20 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
         content: @Composable ColumnScope.() -> Unit,
     ) {
         val style = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, null)
-        Column(
+        Surface(
             modifier = modifier
                 .fillMaxWidth(EinkDrawerWidthFraction)
                 .fillMaxHeight()
                 .surface(style, RectangleShape, hazeState = null),
-            content = content,
-        )
+            shape = RectangleShape,
+            color = Color.Transparent,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                content = content,
+            )
+        }
     }
 
     @Composable
@@ -181,8 +205,14 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
         leadingIcon: ImageVector?,
     ) {
         val interaction = remember { MutableInteractionSource() }
-        val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
-        val fg = MaterialTheme.colorScheme.onSurface
+        val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
+        val inverted = failed || expanded
+        val style = if (inverted) {
+            baseStyle.copy(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.onSurface))
+        } else {
+            baseStyle
+        }
+        val fg = if (inverted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
         Row(
             modifier = modifier
                 .heightIn(min = EinkPillMinHeight)
@@ -193,8 +223,12 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (leadingIcon != null) {
-                Icon(leadingIcon, contentDescription = null, tint = fg, modifier = Modifier.size(EinkPillIconSize))
+            if (running) {
+                Box(modifier = Modifier.size(EinkStatusSquareSize).background(fg, RectangleShape))
+            }
+            val resolvedIcon = leadingIcon ?: if (failed) LocalMioIconPack.current.resolve(MioIconKey.Warning) else null
+            if (resolvedIcon != null) {
+                Icon(resolvedIcon, contentDescription = null, tint = fg, modifier = Modifier.size(EinkPillIconSize))
             }
             Text(
                 text = label,
@@ -207,7 +241,9 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
                 tint = fg,
-                modifier = Modifier.size(EinkPillIconSize),
+                modifier = Modifier
+                    .size(EinkPillIconSize)
+                    .graphicsLayer { rotationZ = if (expanded) EinkExpandedChevronDeg else 0f },
             )
         }
     }

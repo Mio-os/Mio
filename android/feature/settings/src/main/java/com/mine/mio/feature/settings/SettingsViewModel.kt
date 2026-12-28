@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.diagnostics.UiProbeController
 import com.mine.mio.core.designsystem.diagnostics.UiProbeState
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
@@ -227,14 +228,14 @@ class SettingsViewModel(
     }
 
     fun onUpdateStyleTuning(key: String, value: StyleTuningValue) {
-        val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettingsSnapshot().styleKitId)
+        val kitId = StylePackRegistry.resolve(settingsRepository.effectSettingsSnapshot().styleKitId).id
         viewModelScope.launch {
             settingsRepository.setStyleTuningValue(kitId, key, value)
         }
     }
 
     fun onResetStyleTuning() {
-        val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettingsSnapshot().styleKitId)
+        val kitId = StylePackRegistry.resolve(settingsRepository.effectSettingsSnapshot().styleKitId).id
         viewModelScope.launch {
             settingsRepository.resetStyleTuning(kitId)
         }

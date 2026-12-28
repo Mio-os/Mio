@@ -46,15 +46,18 @@ import com.mine.mio.core.designsystem.component.SwitchTrackWidth
 import com.mine.mio.core.designsystem.component.UnifiedShellCardGroup
 import com.mine.mio.core.designsystem.motion.mioPressFeedback
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.floatTuning
 import com.mine.mio.core.designsystem.theme.style.surface
 
 private val BrutalistButtonMinHeight = 40.dp
-private val BrutalistSwitchPad = 3.dp
-private val BrutalistSwitchThumbSize = 20.dp
+private val BrutalistSwitchBorderGap = 2.dp
+private val BrutalistSwitchMinThumbSize = 14.dp
 private val BrutalistPreviewHeight = 104.dp
 private val BrutalistPreviewBorder = 2.dp
 private val BrutalistPreviewShadow = 3.dp
@@ -86,9 +89,11 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         val engine = LocalSurfaceEngine.current
         val borderWidth = currentBrutalistBorderWidth()
         val borderColor = engine.dividerColor(MaterialTheme.colorScheme.outline)
-        val trackColor = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-        val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-        val travel = SwitchTrackWidth - BrutalistSwitchPad * 2 - BrutalistSwitchThumbSize
+        val trackColor = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+        val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        val innerPad = borderWidth + BrutalistSwitchBorderGap
+        val thumbSize = (SwitchTrackHeight - innerPad * 2).coerceAtLeast(BrutalistSwitchMinThumbSize)
+        val travel = (SwitchTrackWidth - innerPad * 2 - thumbSize).coerceAtLeast(0.dp)
         val interaction = remember { MutableInteractionSource() }
         val toggleMod = if (onCheckedChange != null) {
             Modifier.toggleable(
@@ -111,13 +116,13 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
                 .background(trackColor, RectangleShape)
                 .border(borderWidth, borderColor, RectangleShape)
                 .then(toggleMod)
-                .padding(BrutalistSwitchPad),
+                .padding(innerPad),
             contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
                     .offset(x = if (checked) travel else 0.dp)
-                    .size(BrutalistSwitchThumbSize)
+                    .size(thumbSize)
                     .background(thumbColor, RectangleShape),
             )
         }
@@ -133,11 +138,14 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val fg = colors?.contentColor?.takeOrElse { MaterialTheme.colorScheme.onPrimary }
-            ?: MaterialTheme.colorScheme.onPrimary
+        val scheme = MaterialTheme.colorScheme
+        val container = resolveButtonContainer(colors, enabled, fallback = scheme.primaryContainer)
+        val contentColor = resolveButtonContent(colors, enabled, fallback = scheme.onPrimaryContainer)
         BrutalistSurfaceButton(
-            slot = SurfaceSlot.CardSelected,
-            contentColor = fg,
+            slot = SurfaceSlot.ControlRaised,
+            containerColor = container,
+            contentColor = contentColor,
+            borderOverride = null,
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
@@ -157,11 +165,14 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val fg = colors?.contentColor?.takeOrElse { MaterialTheme.colorScheme.onSurface }
-            ?: MaterialTheme.colorScheme.onSurface
+        val scheme = MaterialTheme.colorScheme
+        val container = resolveButtonContainer(colors, enabled, fallback = scheme.surfaceContainerHigh)
+        val contentColor = resolveButtonContent(colors, enabled, fallback = scheme.onSurface)
         BrutalistSurfaceButton(
             slot = SurfaceSlot.ControlRaised,
-            contentColor = fg,
+            containerColor = container,
+            contentColor = contentColor,
+            borderOverride = null,
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
@@ -182,11 +193,14 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val fg = colors?.contentColor?.takeOrElse { MaterialTheme.colorScheme.onSurface }
-            ?: MaterialTheme.colorScheme.onSurface
+        val scheme = MaterialTheme.colorScheme
+        val container = resolveButtonContainer(colors, enabled, fallback = scheme.surface)
+        val contentColor = resolveButtonContent(colors, enabled, fallback = scheme.onSurface)
         BrutalistSurfaceButton(
             slot = SurfaceSlot.Card,
-            contentColor = fg,
+            containerColor = container,
+            contentColor = contentColor,
+            borderOverride = border,
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
@@ -232,12 +246,44 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         isLast: Boolean,
         isPressed: Boolean,
     ): Shape = RectangleShape
+
+    @Composable
+    override fun selectedCardContentColor(): Color =
+        if (LocalDarkMode.current) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
+
+    @Composable
+    override fun selectedEntityCardStyle(): SurfaceStyle =
+        LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
+}
+
+private fun resolveButtonContainer(
+    colors: ButtonColors?,
+    enabled: Boolean,
+    fallback: Color,
+): Color {
+    val raw = if (enabled) colors?.containerColor else colors?.disabledContainerColor
+    return raw?.takeOrElse { fallback } ?: fallback
+}
+
+private fun resolveButtonContent(
+    colors: ButtonColors?,
+    enabled: Boolean,
+    fallback: Color,
+): Color {
+    val raw = if (enabled) colors?.contentColor else colors?.disabledContentColor
+    return raw?.takeOrElse { fallback } ?: fallback
 }
 
 @Composable
 private fun BrutalistSurfaceButton(
     slot: SurfaceSlot,
+    containerColor: Color,
     contentColor: Color,
+    borderOverride: BorderStroke?,
     onClick: () -> Unit,
     modifier: Modifier,
     enabled: Boolean,
@@ -247,13 +293,19 @@ private fun BrutalistSurfaceButton(
 ) {
     val engine = LocalSurfaceEngine.current
     val interaction = remember { MutableInteractionSource() }
-    val style = engine.surface(slot, null)
+    val baseStyle = engine.surface(slot, null).copy(fill = SurfaceFill.Solid(containerColor))
+    val style = if (borderOverride != null) {
+        baseStyle.copy(stroke = null, rimStroke = null)
+    } else {
+        baseStyle
+    }
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
             .defaultMinSize(minHeight = BrutalistButtonMinHeight)
             .mioPressFeedback(interaction, enabled = enabled)
             .surface(style, shape, hazeState = null)
+            .then(if (borderOverride != null) Modifier.border(borderOverride, shape) else Modifier)
             .clickable(
                 interactionSource = interaction,
                 indication = null,

@@ -3,7 +3,14 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+import com.android.build.api.variant.HostTestBuilder
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        variant.hostTests[HostTestBuilder.UNIT_TEST_TYPE]?.enable = true
+    }
+}
 
 android {
     namespace = "com.mine.mio.core.designsystem"

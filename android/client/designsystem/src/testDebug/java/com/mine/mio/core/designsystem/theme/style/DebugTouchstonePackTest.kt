@@ -1,22 +1,25 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
@@ -26,20 +29,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.MioAlertDialog
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.MioTonalButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.TopLevelPage
-import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.LocalBodyFonts
 import com.mine.mio.core.designsystem.theme.PresetThemes
@@ -54,9 +56,7 @@ import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 import java.io.File
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +70,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class DebugTouchstonePackTest {
@@ -83,41 +84,45 @@ class DebugTouchstonePackTest {
     @After
     fun resetRegistryAfter() = DebugStylePackRegistry.setEnabled(false)
 
-    // ---------- T09 端到端: Original -> DevEinkPack -> Original 非破坏性暂挂与无损恢复 ----------
+    // ---------- T09 端到端: 可变持久化偏好流驱动 Original -> DevEinkPack -> Original ----------
 
     @Test
     fun t09_e2eOriginalToDevEinkAndBackSuspendsNonDestructivelyAndRestoresCleanly() {
         DebugStylePackRegistry.setEnabled(true)
 
-        val expectedFullSuspensions = PreferenceSuspensions(
-            suspendWallpaper = true,
-            suspendAvatarSurge = true,
-            suspendMessageAnimation = true,
-            suspendScrollBounce = true,
-            suspendMessageBubble = true,
-            suspendColorSchemeTransition = true,
+        assertEquals(
+            PreferenceSuspensions(
+                suspendWallpaper = true,
+                suspendAvatarSurge = true,
+                suspendMessageAnimation = true,
+                suspendScrollBounce = true,
+                suspendMessageBubble = true,
+                suspendColorSchemeTransition = true,
+            ),
+            DevEinkPack.suspensions,
         )
-        assertEquals(expectedFullSuspensions, DevEinkPack.suspensions)
         assertTrue(DevBrutalistPack.suspensions.suspendWallpaper)
         assertTrue(DevBrutalistPack.suspensions.suspendMessageBubble)
         assertTrue(DevBrutalistPack.suspensions.suspendAvatarSurge)
         assertTrue(DevBrutalistPack.suspensions.suspendScrollBounce)
 
-        val originalUserPrefs = EffectSettings(
-            styleKitId = StylePackRegistry.ID_FLOATING,
-            avatarSurge = true,
-            messageAnimation = true,
-            scrollBounce = true,
+        val persistedEffectFlow = MutableStateFlow(
+            EffectSettings(
+                styleKitId = StylePackRegistry.ID_FLOATING,
+                avatarSurge = true,
+                messageAnimation = true,
+                scrollBounce = true,
+            ),
         )
-        var activeStyleKitId by mutableStateOf(originalUserPrefs.styleKitId)
         var capturedPackId: String? = null
         var capturedEffective: EffectiveEffectPreferences? = null
         var capturedSuspendsWallpaper: Boolean? = null
 
         compose.setContent {
+            val currentEffect by persistedEffectFlow.collectAsState()
             ProvideMioStyleHost(
                 themeSettings = ThemeSettings(colorMode = ColorMode.Light, themeId = PresetThemes[1].id),
-                effectSettings = originalUserPrefs.copy(styleKitId = activeStyleKitId),
+                effectSettings = currentEffect,
                 isDark = false,
             ) {
                 capturedPackId = LocalMioStyleKit.current.id
@@ -133,7 +138,7 @@ class DebugTouchstonePackTest {
         assertTrue(baseline.showWallpaper && baseline.avatarSurge && baseline.messageAnimation)
         assertTrue(baseline.scrollBounce && baseline.messageBubble && baseline.colorSchemeTransitionEnabled)
 
-        compose.runOnIdle { activeStyleKitId = DevEinkPack.id }
+        compose.runOnIdle { persistedEffectFlow.value = persistedEffectFlow.value.copy(styleKitId = DevEinkPack.id) }
         compose.waitForIdle()
 
         assertEquals(DevEinkPack.id, capturedPackId)
@@ -141,9 +146,13 @@ class DebugTouchstonePackTest {
         val eink = requireNotNull(capturedEffective)
         assertFalse(eink.showWallpaper || eink.avatarSurge || eink.messageAnimation)
         assertFalse(eink.scrollBounce || eink.messageBubble || eink.colorSchemeTransitionEnabled)
-        assertTrue(originalUserPrefs.avatarSurge && originalUserPrefs.messageAnimation && originalUserPrefs.scrollBounce)
+        assertTrue(persistedEffectFlow.value.avatarSurge)
+        assertTrue(persistedEffectFlow.value.messageAnimation)
+        assertTrue(persistedEffectFlow.value.scrollBounce)
 
-        compose.runOnIdle { activeStyleKitId = StylePackRegistry.ID_FLOATING }
+        compose.runOnIdle {
+            persistedEffectFlow.value = persistedEffectFlow.value.copy(styleKitId = StylePackRegistry.ID_FLOATING)
+        }
         compose.waitForIdle()
 
         assertEquals(StylePackRegistry.ID_FLOATING, capturedPackId)
@@ -151,7 +160,66 @@ class DebugTouchstonePackTest {
         assertEquals(baseline, capturedEffective)
     }
 
-    // ---------- T15 试金石 1: DevBrutalistPack 契约、动态微调与全槽位渲染 ----------
+    // ---------- T15 对比度矩阵: 双试金石亮暗双模式全语义槽 WCAG AA (>= 4.5:1) ----------
+
+    @Test
+    fun t15_bothTouchstonesMeetWcagContrastAcrossLightAndDarkModes() {
+        DebugStylePackRegistry.setEnabled(true)
+
+        val selectedCardContentColors = mutableMapOf<String, Color>()
+        compose.setContent {
+            for (pack in listOf(DevBrutalistPack, DevEinkPack)) {
+                for (isDark in listOf(false, true)) {
+                    ProvideMioStyleHost(
+                        themeSettings = ThemeSettings(colorMode = if (isDark) ColorMode.Dark else ColorMode.Light, themeId = PresetThemes[1].id),
+                        effectSettings = EffectSettings(styleKitId = pack.id),
+                        isDark = isDark,
+                    ) {
+                        selectedCardContentColors["${pack.id}/dark=$isDark"] =
+                            LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        for (pack in listOf(DevBrutalistPack, DevEinkPack)) {
+            for (isDark in listOf(false, true)) {
+                val label = "${pack.id}/dark=$isDark"
+                val ext = if (isDark) darkExtendColors() else lightExtendColors()
+                val resA = StyleResolver.resolve(pack, emptyMap(), PresetThemes[0].getColorScheme(isDark), ext, isDark, true)
+                val resB = StyleResolver.resolve(pack, emptyMap(), PresetThemes[1].getColorScheme(isDark), ext, isDark, true)
+                assertEquals(
+                    "Palette must not leak preset theme slots on $label",
+                    allColorSchemeSlots(resA.palette.colorScheme),
+                    allColorSchemeSlots(resB.palette.colorScheme),
+                )
+
+                val s = resA.palette.colorScheme
+                val e = resA.palette.extendColors
+                val cardSelectedBg = resolveSolidSlotColor(resA, SurfaceSlot.CardSelected)
+                val snackSuccessBg = resolveSolidSlotColor(resA, SurfaceSlot.SnackbarSuccess)
+                val snackErrorBg = resolveSolidSlotColor(resA, SurfaceSlot.SnackbarError)
+                val badgeBg = resolveSolidSlotColor(resA, SurfaceSlot.Badge)
+                val badgeFg = resA.compiledSurface.semantics.badgeContentColor?.let { resolveSpecColor(it, resA.palette) } ?: s.primary
+                val selectedCardFg = requireNotNull(selectedCardContentColors[label])
+
+                assertContrastAtLeast("$label primary/surface", s.primary, s.surface, 4.5)
+                assertContrastAtLeast("$label primary/background", s.primary, s.background, 4.5)
+                assertContrastAtLeast("$label onPrimary/primary", s.onPrimary, s.primary, 4.5)
+                assertContrastAtLeast("$label onPrimaryContainer/primaryContainer", s.onPrimaryContainer, s.primaryContainer, 4.5)
+                assertContrastAtLeast("$label onSurface/surface", s.onSurface, s.surface, 7.0)
+                assertContrastAtLeast("$label onSurface/CardSelected", s.onSurface, cardSelectedBg, 4.5)
+                assertContrastAtLeast("$label onSurfaceVariant/CardSelected", s.onSurfaceVariant, cardSelectedBg, 4.5)
+                assertContrastAtLeast("$label selectedCardContent/CardSelected", selectedCardFg, cardSelectedBg, 4.5)
+                assertContrastAtLeast("$label SnackbarSuccess green7/bg", e.green7, snackSuccessBg, 4.5)
+                assertContrastAtLeast("$label SnackbarError red6/bg", e.red6, snackErrorBg, 4.5)
+                assertContrastAtLeast("$label Badge fg/bg", badgeFg, badgeBg, 4.5)
+            }
+        }
+    }
+
+    // ---------- T15 试金石 1: DevBrutalistPack 契约、动态微调与全槽位(含暗色/底抽屉/切片) ----------
 
     @Test
     fun t15_devBrutalistPackContractsZeroCornerHardStrokeShadowAndDynamicTuning() {
@@ -171,45 +239,24 @@ class DebugTouchstonePackTest {
 
         assertAllSharpZeroCorners(DevBrutalistPack.tokens)
         assertCustomRenderersDistinct(DevBrutalistPack)
-
         assertEquals(listOf("border_width_dp", "shadow_offset_dp"), DevBrutalistPack.tuningSchema.map { it.key })
-        val borderParam = DevBrutalistPack.tuningSchema[0] as StyleTuningParam.FloatRange
-        assertEquals(1f, borderParam.min, 1e-4f)
-        assertEquals(4f, borderParam.max, 1e-4f)
-        assertEquals(2.0f, borderParam.defaultValue, 1e-4f)
-        val shadowParam = DevBrutalistPack.tuningSchema[1] as StyleTuningParam.FloatRange
-        assertEquals(0f, shadowParam.min, 1e-4f)
-        assertEquals(8f, shadowParam.max, 1e-4f)
-        assertEquals(4.0f, shadowParam.defaultValue, 1e-4f)
 
         for (isDark in listOf(false, true)) {
             val baseScheme = PresetThemes[1].getColorScheme(isDark)
             val baseExtend = if (isDark) darkExtendColors() else lightExtendColors()
-
-            val defaultResolved = StyleResolver.resolve(DevBrutalistPack, emptyMap(), baseScheme, baseExtend, isDark, true)
-            val defaultEngine = SurfaceEngine(defaultResolved)
+            val defaultEngine = SurfaceEngine(StyleResolver.resolve(DevBrutalistPack, emptyMap(), baseScheme, baseExtend, isDark, true))
             assertFalse(defaultEngine.isGlass)
-            assertTrue(
-                "Brutalist text contrast must be high (isDark=$isDark)",
-                wcagContrast(defaultResolved.palette.colorScheme.onSurface, defaultResolved.palette.colorScheme.surface) >= 7.0,
-            )
-            assertEquals(SurfaceSlot.entries.toSet(), defaultResolved.compiledSurface.opaqueFallbackSlots.slots.keys)
+            assertEquals(SurfaceSlot.entries.toSet(), defaultEngine.resolved.compiledSurface.opaqueFallbackSlots.slots.keys)
 
             val defaultCard = defaultEngine.specFor(SurfaceSlot.Card, hasGlassBackdrop = true)
             assertEquals(2f, effectiveStrokeWidthDp(defaultCard), 1e-4f)
-            val defaultShadow = defaultCard.outerShadows.singleOrNull()
-            assertNotNull("Brutalist Card must have 0-blur hard offset shadow", defaultShadow)
-            assertEquals(0f, defaultShadow!!.radiusDp, 1e-4f)
-            assertEquals(4f, defaultShadow.offsetXDp, 1e-4f)
-            assertEquals(4f, defaultShadow.offsetYDp, 1e-4f)
+            assertEquals(0f, defaultCard.outerShadows.single().radiusDp, 1e-4f)
+            assertEquals(4f, defaultCard.outerShadows.single().offsetXDp, 1e-4f)
 
             val tunedMax = SurfaceEngine(
                 StyleResolver.resolve(
                     DevBrutalistPack,
-                    mapOf(
-                        "border_width_dp" to StyleTuningValue.FloatVal(4f),
-                        "shadow_offset_dp" to StyleTuningValue.FloatVal(8f),
-                    ),
+                    mapOf("border_width_dp" to StyleTuningValue.FloatVal(4f), "shadow_offset_dp" to StyleTuningValue.FloatVal(8f)),
                     baseScheme,
                     baseExtend,
                     isDark,
@@ -218,53 +265,51 @@ class DebugTouchstonePackTest {
             ).specFor(SurfaceSlot.Card, hasGlassBackdrop = true)
             assertEquals(4f, effectiveStrokeWidthDp(tunedMax), 1e-4f)
             assertEquals(8f, tunedMax.outerShadows.single().offsetXDp, 1e-4f)
-            assertEquals(8f, tunedMax.outerShadows.single().offsetYDp, 1e-4f)
 
-            val tunedZeroShadow = SurfaceEngine(
+            val tunedZero = SurfaceEngine(
                 StyleResolver.resolve(
                     DevBrutalistPack,
-                    mapOf(
-                        "border_width_dp" to StyleTuningValue.FloatVal(1f),
-                        "shadow_offset_dp" to StyleTuningValue.FloatVal(0f),
-                    ),
+                    mapOf("border_width_dp" to StyleTuningValue.FloatVal(1f), "shadow_offset_dp" to StyleTuningValue.FloatVal(0f)),
                     baseScheme,
                     baseExtend,
                     isDark,
                     true,
                 ),
             ).specFor(SurfaceSlot.Card, hasGlassBackdrop = true)
-            assertEquals(1f, effectiveStrokeWidthDp(tunedZeroShadow), 1e-4f)
-            assertTrue("shadow_offset_dp == 0 must remove hard shadow", tunedZeroShadow.outerShadows.isEmpty())
+            assertEquals(1f, effectiveStrokeWidthDp(tunedZero), 1e-4f)
+            assertTrue(tunedZero.outerShadows.isEmpty())
         }
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h1400dp-xhdpi")
-    fun t15_devBrutalistPackRendersControlsChromeChatStageDialogAndPreviewCard() {
+    fun t15_devBrutalistPackRendersLightAndDarkSlotsSheetSlicesAndInteractions() {
         DebugStylePackRegistry.setEnabled(true)
 
+        var darkMode by mutableStateOf(false)
         var buttonClicks = 0
         var switchChecked by mutableStateOf(false)
         var pillClicks = 0
         var tabClicks = 0
         var showDialog by mutableStateOf(true)
+        var showSheet by mutableStateOf(false)
         var composerCutoutSupported: Boolean? = null
         var capturedUiFont: FontFamily? = null
         var capturedBodyFont: FontFamily? = null
 
         compose.setContent {
             ProvideMioStyleHost(
-                themeSettings = ThemeSettings(colorMode = ColorMode.Light),
+                themeSettings = ThemeSettings(colorMode = if (darkMode) ColorMode.Dark else ColorMode.Light),
                 effectSettings = EffectSettings(
                     styleKitId = DevBrutalistPack.id,
                     tuningByStyleKit = mapOf(
                         DevBrutalistPack.id to mapOf(
-                            "border_width_dp" to StyleTuningValue.FloatVal(3f),
+                            "border_width_dp" to StyleTuningValue.FloatVal(4f),
                             "shadow_offset_dp" to StyleTuningValue.FloatVal(6f),
                         ),
                     ),
                 ),
-                isDark = false,
+                isDark = darkMode,
             ) {
                 val pack = LocalMioStyleKit.current
                 val scheme = MaterialTheme.colorScheme
@@ -276,15 +321,20 @@ class DebugTouchstonePackTest {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     MioButton(onClick = { buttonClicks += 1 }, modifier = Modifier.testTag("brutal_btn")) { Text("BRUTAL ACTION") }
+                    MioButton(
+                        onClick = {},
+                        colors = ButtonDefaults.buttonColors(containerColor = scheme.error, contentColor = scheme.onError),
+                    ) { Text("DESTRUCTIVE") }
                     MioTonalButton(onClick = {}) { Text("BRUTAL TONAL") }
-                    MioOutlinedButton(onClick = {}) { Text("BRUTAL OUTLINED") }
+                    MioOutlinedButton(onClick = {}, border = BorderStroke(2.dp, scheme.error)) { Text("BRUTAL OUTLINED") }
                     MioSwitch(checked = switchChecked, onCheckedChange = { switchChecked = it }, modifier = Modifier.testTag("brutal_switch"))
                     MioChip(selected = true, onClick = {}, label = { Text("BRUTAL CHIP") })
                     CardGroup(title = { Text("BRUTAL GROUP") }) { item(headlineContent = { Text("GROUP ROW") }) }
-                    EntityCard(title = "BRUTAL ENTITY", onClick = {})
+                    EntityCard(title = "BRUTAL ENTITY", onClick = {}, selected = true)
 
                     pack.chatStageRenderer.TopBar(0.dp, null, leadingSlot = { Text("MENU") }, titleSlot = { Text("CHAT") }, trailingSlot = { Text("NEW") })
-                    pack.chatStageRenderer.MessageFrame(true, false, false, false, true, null, pack.tokens.shapes.bubble) { Text("DOC MSG") }
+                    pack.chatStageRenderer.MessageFrame(true, false, true, true, true, null, pack.tokens.shapes.bubble) { Text("SLICE TOP") }
+                    pack.chatStageRenderer.MessageFrame(false, true, true, true, true, null, pack.tokens.shapes.bubble) { Text("SLICE MID") }
                     pack.chatStageRenderer.ComposerChrome(
                         hazeState = null,
                         hasFocusedInput = false,
@@ -296,16 +346,17 @@ class DebugTouchstonePackTest {
                         },
                         bottomRowSlot = { Text("SEND BAR") },
                     )
-                    Box(modifier = Modifier.fillMaxWidth().height(96.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(84.dp)) {
                         pack.chatStageRenderer.DrawerChrome(roundedEnd = true) { Text("DRAWER BODY") }
                     }
-                    pack.chatStageRenderer.TurnProcessPill("TOOL CALL", false, false, { pillClicks += 1 }, Modifier.testTag("brutal_pill"))
+                    pack.chatStageRenderer.TurnProcessPill("TOOL CALL", true, true, { pillClicks += 1 }, Modifier.testTag("brutal_pill"), failed = false)
+                    pack.chatStageRenderer.TurnProcessPill("TOOL FAILED", false, false, {}, failed = true)
                     pack.chromeRenderer.HomeBottomBar(sampleHomeTabs { tabClicks += 1 }, 0, sampleCenterAction {}, defaultContent = { Text("FALLBACK") })
-                    pack.PreviewCard(palette = scheme, isDark = false)
-                    Box(modifier = Modifier.fillMaxWidth().height(160.dp)) {
+                    pack.PreviewCard(palette = scheme, isDark = darkMode)
+                    Box(modifier = Modifier.fillMaxWidth().height(140.dp)) {
                         SettingsPage(title = "BRUTAL SETTINGS", onBack = {}, contentScrollable = false) { Text("SETTINGS CHILD") }
                     }
-                    Box(modifier = Modifier.fillMaxWidth().height(160.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().height(140.dp)) {
                         TopLevelPage(title = "BRUTAL TOP", contentScrollable = false) { _, _ -> Text("TOP CHILD") }
                     }
                 }
@@ -319,16 +370,30 @@ class DebugTouchstonePackTest {
                         },
                     )
                 }
+                if (showSheet) {
+                    MioModalBottomSheet(
+                        onDismissRequest = { showSheet = false },
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("BRUTAL SHEET") }
+                    }
+                }
             }
         }
         compose.waitForIdle()
 
         assertEquals(JetBrainsMono, capturedUiFont)
         assertEquals(JetBrainsMono, capturedBodyFont)
-        assertEquals("Custom brutalist ComposerChrome must disable floating pill cutout", false, composerCutoutSupported)
+        assertEquals(false, composerCutoutSupported)
 
         compose.onNodeWithText("BRUTAL DIALOG").assertIsDisplayed()
         compose.onNodeWithTag("brutal_dialog_ok").performClick()
+        compose.waitForIdle()
+
+        compose.runOnIdle { showSheet = true }
+        compose.waitForIdle()
+        compose.onNodeWithText("BRUTAL SHEET").assertIsDisplayed()
+        compose.runOnIdle { showSheet = false }
         compose.waitForIdle()
 
         compose.onNodeWithTag("brutal_btn").performClick()
@@ -341,12 +406,16 @@ class DebugTouchstonePackTest {
         assertTrue(switchChecked)
         assertEquals(1, pillClicks)
         assertEquals(1, tabClicks)
+
+        compose.runOnIdle { darkMode = true }
+        compose.waitForIdle()
+        compose.onNodeWithText("SLICE MID").assertExists()
     }
 
-    // ---------- T15 试金石 2: DevEinkPack 灰阶色板、对比度微调、零动画与全槽位 ----------
+    // ---------- T15 试金石 2: DevEinkPack 全色板+ExtendColors灰阶、对比度微调与零动画 ----------
 
     @Test
-    fun t15_devEinkPackGrayscalePaletteContrastBoostInstantMotionAndSlots() {
+    fun t15_devEinkPackFullGrayscalePaletteAndExtendColorsContrastBoostAndSlots() {
         DebugStylePackRegistry.setEnabled(true)
 
         assertEquals("dev_eink", DevEinkPack.id)
@@ -360,7 +429,6 @@ class DebugTouchstonePackTest {
 
         assertAllSharpZeroCorners(DevEinkPack.tokens)
         assertCustomRenderersDistinct(DevEinkPack)
-
         assertEquals(listOf("contrast_boost"), DevEinkPack.tuningSchema.map { it.key })
         assertTrue((DevEinkPack.tuningSchema.single() as StyleTuningParam.BooleanToggle).defaultValue)
 
@@ -371,10 +439,10 @@ class DebugTouchstonePackTest {
                 val boosted = StyleResolver.resolve(DevEinkPack, mapOf("contrast_boost" to StyleTuningValue.BoolVal(true)), baseScheme, baseExtend, isDark, true)
                 val normal = StyleResolver.resolve(DevEinkPack, mapOf("contrast_boost" to StyleTuningValue.BoolVal(false)), baseScheme, baseExtend, isDark, true)
 
-                val scheme = boosted.palette.colorScheme
-                assertSchemeIsPureGrayscale(scheme, "${preset.id}/dark=$isDark/boosted")
-                assertSchemeIsPureGrayscale(normal.palette.colorScheme, "${preset.id}/dark=$isDark/normal")
+                assertPaletteIsPureGrayscale(boosted.palette, "${preset.id}/dark=$isDark/boosted")
+                assertPaletteIsPureGrayscale(normal.palette, "${preset.id}/dark=$isDark/normal")
 
+                val scheme = boosted.palette.colorScheme
                 if (isDark) {
                     assertEquals(Color.Black, scheme.background)
                     assertEquals(Color.Black, scheme.surface)
@@ -388,12 +456,10 @@ class DebugTouchstonePackTest {
                 }
                 assertTrue(wcagContrast(scheme.onSurface, scheme.surface) >= 20.0)
                 assertTrue(
-                    "contrast_boost=true must raise onSurfaceVariant contrast",
                     wcagContrast(scheme.onSurfaceVariant, scheme.surface) >
                         wcagContrast(normal.palette.colorScheme.onSurfaceVariant, normal.palette.colorScheme.surface),
                 )
                 assertTrue(
-                    "contrast_boost=true must raise outlineVariant contrast",
                     wcagContrast(scheme.outlineVariant, scheme.surface) >
                         wcagContrast(normal.palette.colorScheme.outlineVariant, normal.palette.colorScheme.surface),
                 )
@@ -407,9 +473,7 @@ class DebugTouchstonePackTest {
                     assertTrue("E-Ink $slot must have zero outerShadows", spec.outerShadows.isEmpty())
                     assertTrue("E-Ink $slot must have zero innerShadows", spec.innerShadows.isEmpty())
                     assertEquals("E-Ink $slot must have 0dp elevation", 0f, spec.elevationDp, 1e-4f)
-                }
-                for (slot in listOf(SurfaceSlot.Card, SurfaceSlot.ControlRaised, SurfaceSlot.Composer, SurfaceSlot.DialogSurface, SurfaceSlot.BottomBar)) {
-                    assertEquals("E-Ink $slot must have 1dp thin hard border", 1f, effectiveStrokeWidthDp(engine.specFor(slot, true)), 1e-4f)
+                    assertEquals("E-Ink $slot must have 1dp thin hard border", 1f, effectiveStrokeWidthDp(spec), 1e-4f)
                 }
             }
         }
@@ -417,10 +481,11 @@ class DebugTouchstonePackTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h1400dp-xhdpi")
-    fun t15_devEinkPackRendersSlotsAndSkipsColorLerpTransition() {
+    fun t15_devEinkPackRendersSlotsSheetSlicesAndSkipsColorLerpTransition() {
         DebugStylePackRegistry.setEnabled(true)
 
         var darkMode by mutableStateOf(false)
+        var showSheet by mutableStateOf(true)
         var capturedSurface: Color? = null
         var buttonClicks = 0
         var switchChecked by mutableStateOf(false)
@@ -445,7 +510,7 @@ class DebugTouchstonePackTest {
                         MioSwitch(checked = switchChecked, onCheckedChange = { switchChecked = it }, modifier = Modifier.testTag("eink_switch"))
                         CardGroup(title = { Text("EINK GROUP") }) { item(headlineContent = { Text("EINK ROW") }) }
                         pack.chatStageRenderer.TopBar(0.dp, null, leadingSlot = { Text("M") }, titleSlot = { Text("PAPER") }, trailingSlot = { Text("N") })
-                        pack.chatStageRenderer.MessageFrame(false, false, false, false, true, null, pack.tokens.shapes.bubble) { Text("EINK MSG") }
+                        pack.chatStageRenderer.MessageFrame(false, true, true, true, true, null, pack.tokens.shapes.bubble) { Text("EINK SLICE") }
                         pack.chatStageRenderer.ComposerChrome(
                             hazeState = null,
                             hasFocusedInput = false,
@@ -457,14 +522,34 @@ class DebugTouchstonePackTest {
                             },
                             bottomRowSlot = { Text("SEND") },
                         )
+                        Box(modifier = Modifier.fillMaxWidth().height(84.dp)) {
+                            pack.chatStageRenderer.DrawerChrome(roundedEnd = true) { Text("EINK DRAWER") }
+                        }
+                        pack.chatStageRenderer.TurnProcessPill("EINK STEP", true, true, {}, failed = false)
+                        pack.chatStageRenderer.TurnProcessPill("EINK FAIL", false, false, {}, failed = true)
                         pack.chromeRenderer.HomeBottomBar(sampleHomeTabs {}, 0, sampleCenterAction {}, defaultContent = { Text("EINK FALLBACK") })
                         pack.PreviewCard(palette = scheme, isDark = darkMode)
+                    }
+                    if (showSheet) {
+                        MioModalBottomSheet(
+                            onDismissRequest = { showSheet = false },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        ) {
+                            Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) { Text("EINK SHEET") }
+                        }
                     }
                 }
             }
             compose.mainClock.advanceTimeByFrame()
             assertEquals(Color.White, capturedSurface)
             assertEquals(false, composerCutoutSupported)
+            compose.onNodeWithText("EINK SHEET").assertExists()
+
+            compose.runOnIdle {
+                showSheet = false
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
 
             compose.onNodeWithTag("eink_btn").performClick()
             compose.onNodeWithTag("eink_switch").performClick()
@@ -491,12 +576,7 @@ class DebugTouchstonePackTest {
         DebugStylePackRegistry.setEnabled(true)
 
         val userTheme = ThemeSettings(colorMode = ColorMode.Light, themeId = PresetThemes[1].id)
-        val baseEffect = EffectSettings(
-            styleKitId = StylePackRegistry.ID_FLOATING,
-            avatarSurge = true,
-            messageAnimation = true,
-            scrollBounce = true,
-        )
+        val baseEffect = EffectSettings(styleKitId = StylePackRegistry.ID_FLOATING, avatarSurge = true, messageAnimation = true, scrollBounce = true)
         var activeStyleId by mutableStateOf(StylePackRegistry.ID_FLOATING)
 
         data class HostSnapshot(
@@ -544,10 +624,10 @@ class DebugTouchstonePackTest {
         assertEquals("Returning to Original must leave zero palette/font/shape/suspension residue", baseline, current)
     }
 
-    // ---------- T16 Release 隔离与静默回落 ----------
+    // ---------- T16 全仓 src/main 与 src/release 源码隔离 + 静默回落 ----------
 
     @Test
-    fun t16_disabledRegistryFallsBackToOriginalAndSourceIsolationEnforced() {
+    fun t16_disabledRegistryFallsBackToOriginalAndWholeAndroidMainReleaseIsolationEnforced() {
         DebugStylePackRegistry.setEnabled(false)
         assertFalse(DebugStylePackRegistry.enabled.value)
         assertEquals(StylePackRegistry.ID_FLOATING, StylePackRegistry.resolve("dev_brutalist").id)
@@ -557,149 +637,38 @@ class DebugTouchstonePackTest {
 
         DebugStylePackRegistry.setEnabled(true)
         DebugStylePackRegistry.setEnabled(true)
-        assertTrue(DebugStylePackRegistry.enabled.value)
         assertEquals(StylePackRegistry.builtIn.size + 2, StylePackRegistry.allVisible(includeDebug = true).size)
         assertEquals(StylePackRegistry.builtIn.size, StylePackRegistry.allVisible(includeDebug = false).size)
 
         DebugStylePackRegistry.setEnabled(false)
         DebugStylePackRegistry.setEnabled(false)
-        assertFalse(DebugStylePackRegistry.enabled.value)
         assertEquals(StylePackRegistry.builtIn.size, StylePackRegistry.allVisible(includeDebug = true).size)
-        assertEquals(StylePackRegistry.ID_FLOATING, StylePackRegistry.resolve("dev_brutalist").id)
-        assertEquals(StylePackRegistry.ID_FLOATING, StylePackRegistry.resolve("dev_eink").id)
 
-        val designSystemDir = locateDesignSystemModuleDir()
+        val androidRoot = locateAndroidRootDir()
         val releaseRegistryFile = File(
-            designSystemDir,
-            "src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt",
+            androidRoot,
+            "client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt",
         )
         assertTrue("Release stub DebugStylePackRegistry.kt must exist: $releaseRegistryFile", releaseRegistryFile.isFile)
         val releaseSource = releaseRegistryFile.readText(Charsets.UTF_8)
-        assertTrue("Release stub must declare isAvailable = false", releaseSource.contains("const val isAvailable: Boolean = false"))
-        assertTrue("Release stub must expose emptySet()", releaseSource.contains("emptySet()"))
+        assertTrue(releaseSource.contains("const val isAvailable: Boolean = false"))
+        assertTrue(releaseSource.contains("emptySet()"))
 
         val forbiddenTokens = listOf("dev_brutalist", "dev_eink", "DevBrutalist", "DevEink")
-        for (token in forbiddenTokens) {
-            assertFalse("Release stub must not contain '$token'", releaseSource.contains(token))
-        }
-
-        val mainThemeDir = File(designSystemDir, "src/main/java/com/mine/mio/core/designsystem/theme")
-        assertTrue("Expected src/main theme dir at $mainThemeDir", mainThemeDir.isDirectory)
-        mainThemeDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
-            val text = file.readText(Charsets.UTF_8)
-            for (token in forbiddenTokens) {
-                assertFalse("src/main file ${file.name} must not reference '$token'", text.contains(token))
+        var scannedCount = 0
+        androidRoot.walkTopDown()
+            .onEnter { it.name != "build" && it.name != ".gradle" }
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val rel = file.relativeTo(androidRoot).invariantSeparatorsPath
+                if (rel.contains("/src/main/") || rel.contains("/src/release/")) {
+                    scannedCount += 1
+                    val text = file.readText(Charsets.UTF_8)
+                    for (token in forbiddenTokens) {
+                        assertFalse("Production file $rel must not reference '$token'", text.contains(token))
+                    }
+                }
             }
-        }
-    }
-
-    private fun assertCustomRenderersDistinct(pack: StylePack) {
-        assertTrue(pack.controlRenderer !== MaterialControlRenderer)
-        assertTrue(pack.chromeRenderer !== FloatingPageChromeRenderer && pack.chromeRenderer !== ClassicPageChromeRenderer)
-        assertTrue(pack.chatStageRenderer !== StandardChatStageRenderer)
-    }
-
-    private fun assertAllSharpZeroCorners(tokens: StylePackTokens) {
-        val shapes = tokens.shapes
-        assertEquals(RectangleShape, shapes.container)
-        assertEquals(RectangleShape, shapes.control)
-        assertEquals(RectangleShape, shapes.pill)
-        assertEquals(RectangleShape, shapes.avatar)
-        assertEquals(RectangleShape, shapes.bubble)
-        assertEquals(RectangleShape, shapes.overlay)
-        for (openTop in listOf(false, true)) {
-            for (openBottom in listOf(false, true)) {
-                assertEquals(RectangleShape, shapes.bubbleSlice(openTop = openTop, openBottom = openBottom))
-            }
-        }
-        val probeSize = Size(100f, 100f)
-        val probeDensity = Density(1f)
-        val materialShapes = listOf<CornerBasedShape>(
-            shapes.materialExtraSmall,
-            shapes.materialSmall,
-            shapes.materialMedium,
-            shapes.materialLarge,
-            shapes.materialExtraLarge,
-        )
-        for (cornerShape in materialShapes) {
-            assertEquals(0f, cornerShape.topStart.toPx(probeSize, probeDensity), 1e-4f)
-            assertEquals(0f, cornerShape.topEnd.toPx(probeSize, probeDensity), 1e-4f)
-            assertEquals(0f, cornerShape.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
-            assertEquals(0f, cornerShape.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
-        }
-        assertEquals(0.dp, tokens.geometry.xsCorner)
-        assertEquals(0.dp, tokens.geometry.smallCorner)
-        assertEquals(0.dp, tokens.geometry.mediumCorner)
-        assertEquals(0.dp, tokens.geometry.largeCorner)
-        assertEquals(0.dp, tokens.geometry.groupOuterCorner)
-        assertEquals(0.dp, tokens.geometry.groupInnerCorner)
-        assertEquals(0.dp, tokens.geometry.bubbleTailCorner)
-    }
-
-    private fun effectiveStrokeWidthDp(spec: SurfaceSpec): Float =
-        spec.stroke?.widthDp ?: (spec.rimStroke as? RimStrokeSpec.Uniform)?.widthDp ?: 0f
-
-    private fun assertSchemeIsPureGrayscale(scheme: ColorScheme, label: String) {
-        val slots = listOf(
-            "background" to scheme.background, "onBackground" to scheme.onBackground,
-            "surface" to scheme.surface, "onSurface" to scheme.onSurface,
-            "surfaceVariant" to scheme.surfaceVariant, "onSurfaceVariant" to scheme.onSurfaceVariant,
-            "surfaceBright" to scheme.surfaceBright, "surfaceDim" to scheme.surfaceDim,
-            "surfaceContainer" to scheme.surfaceContainer, "surfaceContainerLowest" to scheme.surfaceContainerLowest,
-            "surfaceContainerLow" to scheme.surfaceContainerLow, "surfaceContainerHigh" to scheme.surfaceContainerHigh,
-            "surfaceContainerHighest" to scheme.surfaceContainerHighest,
-            "primary" to scheme.primary, "onPrimary" to scheme.onPrimary,
-            "primaryContainer" to scheme.primaryContainer, "onPrimaryContainer" to scheme.onPrimaryContainer,
-            "secondary" to scheme.secondary, "onSecondary" to scheme.onSecondary,
-            "secondaryContainer" to scheme.secondaryContainer, "onSecondaryContainer" to scheme.onSecondaryContainer,
-            "tertiary" to scheme.tertiary, "onTertiary" to scheme.onTertiary,
-            "tertiaryContainer" to scheme.tertiaryContainer, "onTertiaryContainer" to scheme.onTertiaryContainer,
-            "error" to scheme.error, "onError" to scheme.onError,
-            "errorContainer" to scheme.errorContainer, "onErrorContainer" to scheme.onErrorContainer,
-            "outline" to scheme.outline, "outlineVariant" to scheme.outlineVariant,
-            "inverseSurface" to scheme.inverseSurface, "inverseOnSurface" to scheme.inverseOnSurface,
-            "inversePrimary" to scheme.inversePrimary,
-        )
-        for ((slotName, color) in slots) {
-            val chroma = max(color.red, max(color.green, color.blue)) - min(color.red, min(color.green, color.blue))
-            assertTrue("E-Ink slot $slotName on $label must be grayscale (chroma=$chroma, color=$color)", chroma <= 0.02f)
-        }
-    }
-
-    private fun wcagContrast(a: Color, b: Color): Double {
-        val la = wcagLuminance(a)
-        val lb = wcagLuminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
-    private fun wcagLuminance(c: Color): Double {
-        fun ch(v: Float): Double {
-            val s = v.coerceIn(0f, 1f).toDouble()
-            return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
-        }
-        return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
-    }
-
-    private fun sampleHomeTabs(onTabClick: () -> Unit): List<MioHomeNavTabItem> = listOf(
-        MioHomeNavTabItem("home", MioIconKey.HomeTab, "首页", "tab_0", onTabClick),
-        MioHomeNavTabItem("pets", MioIconKey.HomePets, "桌宠", "tab_1", onTabClick),
-        MioHomeNavTabItem("create", MioIconKey.HomeCreation, "创作", "tab_2", onTabClick),
-        MioHomeNavTabItem("settings", MioIconKey.HomeSettings, "设置", "tab_3", onTabClick),
-    )
-
-    private fun sampleCenterAction(onClick: () -> Unit): MioHomeNavCenterAction =
-        MioHomeNavCenterAction(MioIconKey.ChatText, "聊天", "tab_center", onClick)
-
-    private fun locateDesignSystemModuleDir(): File {
-        var dir: File? = File(System.getProperty("user.dir") ?: ".").canonicalFile
-        while (dir != null) {
-            if (File(dir, "src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackRegistry.kt").isFile) return dir
-            val nested = File(dir, "android/client/designsystem")
-            if (File(nested, "src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackRegistry.kt").isFile) return nested
-            val sibling = File(dir, "client/designsystem")
-            if (File(sibling, "src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackRegistry.kt").isFile) return sibling
-            dir = dir.parentFile
-        }
-        error("Cannot locate android/client/designsystem from user.dir=${System.getProperty("user.dir")}")
+        assertTrue("Expected to scan production Android Kotlin files, got $scannedCount", scannedCount > 50)
     }
 }

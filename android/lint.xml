@@ -11,6 +11,8 @@
     -->
     <issue id="ViewModelConstructorInComposable">
         <ignore path="**/src/test/**" />
+        <ignore path="**/src/testDebug/**" />
+        <ignore path="**/src/testRelease/**" />
         <ignore path="**/src/androidTest/**" />
     </issue>
     <!--
