@@ -338,6 +338,25 @@ pub trait HostFsBackend: Send + Sync {
     async fn resolve_default_dir(&self, raw_path: &str) -> Result<Option<String>, String>;
 }
 
+/// 宿主机文件系统 OS 原语插槽（桌面/云端由 `core/platforms/desktop` 注入；
+/// Android 经 `PlatformAdapters.host_fs` 完整接管目录浏览，保持 `None`）。
+pub trait HostOsFsEnv: Send + Sync {
+    /// 面向前端展示的宿主机 OS 名称（如 `"Windows"` / `"macOS"` / `"Linux"`）。
+    fn os_display_name(&self) -> &'static str;
+    /// 当前用户主目录（Windows 读 `USERPROFILE` 回落 `HOME`；Unix 读 `HOME`）。
+    fn home_dir(&self) -> Option<PathBuf>;
+    /// 操作系统级顶级根入口（Windows 枚举可达盘符 `A:/..Z:/`；Unix 返回 `/`）。
+    fn system_roots(&self) -> Vec<mio_model::HostDirectoryRoot>;
+    /// 宿主机路径裸盘符归一化（Windows `"C:"` → `"C:\\"`；Unix 原样返回）。
+    fn normalize_bare_drive(&self, trimmed: &str) -> String {
+        trimmed.to_string()
+    }
+    /// 宿主机根目录去重是否忽略 ASCII 大小写（Windows `true`；Unix `false`）。
+    fn path_eq_ignore_case(&self) -> bool {
+        false
+    }
+}
+
 /// 跨 UID 特权文件目录项（供 Android Shizuku/Root 文件桥透明返回）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -412,6 +431,7 @@ pub struct PlatformAdapters {
     pub sandbox_executor: Option<Arc<dyn SandboxExecutor>>,
     pub linux_env: Option<Arc<dyn LinuxEnvBackend>>,
     pub host_fs: Option<Arc<dyn HostFsBackend>>,
+    pub host_os_fs: Option<Arc<dyn HostOsFsEnv>>,
     pub privileged_files: Option<Arc<dyn PrivilegedFileBackend>>,
     pub media_codec: Option<Arc<dyn HostMediaCodecBackend>>,
     pub web_grab: Option<Arc<dyn WebGrabBackend>>,

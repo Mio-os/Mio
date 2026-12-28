@@ -9,10 +9,12 @@ pub mod cdp_cursor;
 pub mod cdp_guard;
 pub mod cdp_ops;
 pub mod cdp_process;
+pub mod host_os_fs;
 pub mod unix_sandbox;
 
 pub use cdp_browser::CdpBrowserBackend;
 pub use cdp_process::detect_chrome_binary;
+pub use host_os_fs::DesktopHostOsFsEnv;
 pub use unix_sandbox::{
     build_bwrap_args, build_seatbelt_profile, LinuxBwrapSandboxExecutor,
     MacOsSeatbeltSandboxExecutor,
@@ -104,6 +106,7 @@ pub fn desktop_adapters_with_data_dir(data_dir: &Path) -> PlatformAdapters {
         sandbox_executor: default_sandbox_executor_with_data_dir(Some(data_dir)),
         linux_env: None,
         host_fs: None,
+        host_os_fs: Some(Arc::new(DesktopHostOsFsEnv)),
         ..PlatformAdapters::default()
     }
 }
@@ -123,6 +126,7 @@ pub fn desktop_adapters() -> PlatformAdapters {
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
+        host_os_fs: Some(Arc::new(DesktopHostOsFsEnv)),
         ..PlatformAdapters::default()
     }
 }
@@ -136,6 +140,7 @@ pub fn desktop_adapters_with_cdp_url(debug_base_url: impl Into<String>) -> Platf
         sandbox_executor: default_sandbox_executor(),
         linux_env: None,
         host_fs: None,
+        host_os_fs: Some(Arc::new(DesktopHostOsFsEnv)),
         ..PlatformAdapters::default()
     }
 }
@@ -149,5 +154,6 @@ mod tests {
         let adapters = desktop_adapters();
         assert!(adapters.platform_name.starts_with("desktop-"));
         assert!(adapters.sandbox_executor.is_some());
+        assert!(adapters.host_os_fs.is_some());
     }
 }

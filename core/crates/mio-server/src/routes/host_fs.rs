@@ -7,6 +7,7 @@ use mio_model::{
     HostDirectoryCreateDto, HostDirectoryEntry, HostDirectoryListing, HostDirectoryRoot,
     HostDirectoryRoots, StringValueDto,
 };
+use mio_tools::HostOsFsEnv;
 use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -66,9 +67,17 @@ async fn browse_roots(
     let default_dir = resolve_base_dir(&state, &query.workenv_id);
     let workspaces = state.kernel.workspaces().list();
     let workenv_id = query.workenv_id;
+    let os_fs = state.kernel.platform().host_os_fs.clone();
+    let fallback_os_name = state.kernel.platform().platform_name.clone();
     match tokio::task::spawn_blocking(move || {
         let _ = fs::create_dir_all(&default_dir);
-        build_host_roots(&default_dir, &workenv_id, &workspaces)
+        build_host_roots(
+            &default_dir,
+            &workenv_id,
+            &workspaces,
+            os_fs.as_deref(),
+            &fallback_os_name,
+        )
     })
     .await
     {
@@ -81,7 +90,10 @@ async fn list_directories(
     State(state): State<Arc<AppState>>,
     Query(query): Query<DirsQuery>,
 ) -> Response {
-    if !query.path.trim().is_empty() && parse_safe_host_fs_path(&query.path).is_none() {
+    let os_fs = state.kernel.platform().host_os_fs.clone();
+    if !query.path.trim().is_empty()
+        && parse_safe_host_fs_path(&query.path, os_fs.as_deref()).is_none()
+    {
         return Json(HostDirectoryListing {
             current_path: query.path,
             parent_path: None,
@@ -112,7 +124,7 @@ async fn list_directories(
     let include_files = query.include_files;
     let listing = tokio::task::spawn_blocking(move || {
         let _ = fs::create_dir_all(&default_dir);
-        build_directory_listing(&default_dir, &raw_path, include_files)
+        build_directory_listing(&default_dir, &raw_path, include_files, os_fs.as_deref())
     })
     .await
     .unwrap_or_else(|e| HostDirectoryListing {
@@ -129,10 +141,13 @@ async fn create_directory(
     State(state): State<Arc<AppState>>,
     Json(body): Json<HostDirectoryCreateDto>,
 ) -> Response {
+    let os_fs = state.kernel.platform().host_os_fs.clone();
     if is_safe_host_dir_name(&body.name).is_none() {
         return Json(StringValueDto::none()).into_response();
     }
-    if !body.parent_path.trim().is_empty() && parse_safe_host_fs_path(&body.parent_path).is_none() {
+    if !body.parent_path.trim().is_empty()
+        && parse_safe_host_fs_path(&body.parent_path, os_fs.as_deref()).is_none()
+    {
         return Json(StringValueDto::none()).into_response();
     }
     if let Some(host_fs) = state.kernel.platform().host_fs.clone() {
@@ -147,7 +162,7 @@ async fn create_directory(
     let default_dir = resolve_base_dir(&state, &body.workenv_id);
     let created = tokio::task::spawn_blocking(move || {
         let _ = fs::create_dir_all(&default_dir);
-        create_host_directory(&default_dir, &body.parent_path, &body.name)
+        create_host_directory(&default_dir, &body.parent_path, &body.name, os_fs.as_deref())
     })
     .await
     .ok()
@@ -162,11 +177,12 @@ async fn resolve_default_dir(
     State(state): State<Arc<AppState>>,
     Query(query): Query<ResolveDirQuery>,
 ) -> Response {
+    let os_fs = state.kernel.platform().host_os_fs.clone();
     let trimmed = query.path.trim();
     let parsed_path = if trimmed.is_empty() {
         None
     } else {
-        let Some(safe) = parse_safe_host_fs_path(trimmed) else {
+        let Some(safe) = parse_safe_host_fs_path(trimmed, os_fs.as_deref()) else {
             return Json(StringValueDto::none()).into_response();
         };
         Some(safe)
@@ -212,8 +228,19 @@ fn build_host_roots(
     default_dir: &Path,
     workenv_id: &str,
     workspaces: &[mio_model::Workspace],
+    os_fs: Option<&dyn HostOsFsEnv>,
+    fallback_os_name: &str,
 ) -> HostDirectoryRoots {
-    let os_name = host_os_display_name().to_string();
+    let os_name = os_fs
+        .map(|env| env.os_display_name().to_string())
+        .unwrap_or_else(|| {
+            if fallback_os_name.trim().is_empty() {
+                "Unknown".to_string()
+            } else {
+                fallback_os_name.to_string()
+            }
+        });
+    let ignore_case = os_fs.is_some_and(HostOsFsEnv::path_eq_ignore_case);
     let default_path = canonical_or_normalized(default_dir);
     let mut roots = Vec::new();
 
@@ -234,66 +261,34 @@ fn build_host_roots(
         accessible: true,
     });
 
-    // 用户主目录快捷入口（Windows / macOS / Linux 通用）
-    if let Some(home) = detect_home_dir() {
-        if home.is_dir() {
-            let home_display = canonical_or_normalized(&home);
-            push_unique_root(
-                &mut roots,
-                HostDirectoryRoot {
-                    id: "host_home".to_string(),
-                    label: "用户主目录".to_string(),
-                    path: home_display,
-                    is_default: false,
-                    is_workspace: false,
-                    accessible: true,
-                },
-            );
-        }
-    }
-
-    // Windows 枚举全部可达盘符（C:/、D:/ ...）；Unix 补充系统根 /
-    #[cfg(target_os = "windows")]
-    {
-        for letter in b'A'..=b'Z' {
-            let drive = format!("{}:\\", letter as char);
-            let p = Path::new(&drive);
-            if p.is_dir() && fs::read_dir(p).is_ok() {
-                let display = format!("{}:/", letter as char);
-                let label = format!("{}:", letter as char);
+    // 用户主目录与 OS 顶级根入口统一由平台插槽 HostOsFsEnv 提供（公共路由零 OS 分支）
+    if let Some(env) = os_fs {
+        if let Some(home) = env.home_dir() {
+            if home.is_dir() {
+                let home_display = canonical_or_normalized(&home);
                 push_unique_root(
                     &mut roots,
                     HostDirectoryRoot {
-                        id: format!("drive_{label}"),
-                        label,
-                        path: display,
+                        id: "host_home".to_string(),
+                        label: "用户主目录".to_string(),
+                        path: home_display,
                         is_default: false,
                         is_workspace: false,
                         accessible: true,
                     },
+                    ignore_case,
                 );
             }
         }
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        push_unique_root(
-            &mut roots,
-            HostDirectoryRoot {
-                id: "host_root".to_string(),
-                label: "根目录 (/)".to_string(),
-                path: "/".to_string(),
-                is_default: false,
-                is_workspace: false,
-                accessible: true,
-            },
-        );
+        for sys_root in env.system_roots() {
+            push_unique_root(&mut roots, sys_root, ignore_case);
+        }
     }
 
     // 已建工作区快捷入口
     if workenv_id.trim().is_empty() {
         for ws in workspaces {
-            let Some(p) = parse_safe_host_fs_path(&ws.path) else {
+            let Some(p) = parse_safe_host_fs_path(&ws.path, os_fs) else {
                 continue;
             };
             if p.is_dir() {
@@ -308,6 +303,7 @@ fn build_host_roots(
                         is_workspace: true,
                         accessible: true,
                     },
+                    ignore_case,
                 );
             }
         }
@@ -334,12 +330,13 @@ fn build_directory_listing(
     default_dir: &Path,
     raw_path: &str,
     include_files: bool,
+    os_fs: Option<&dyn HostOsFsEnv>,
 ) -> HostDirectoryListing {
     let trimmed = raw_path.trim();
     let target = if trimmed.is_empty() {
         default_dir.to_path_buf()
     } else {
-        let Some(p) = parse_safe_host_fs_path(trimmed) else {
+        let Some(p) = parse_safe_host_fs_path(trimmed, os_fs) else {
             return HostDirectoryListing {
                 current_path: trimmed.to_string(),
                 parent_path: None,
@@ -482,14 +479,19 @@ fn build_directory_listing(
     }
 }
 
-fn create_host_directory(default_dir: &Path, parent_path: &str, name: &str) -> Option<String> {
+fn create_host_directory(
+    default_dir: &Path,
+    parent_path: &str,
+    name: &str,
+    os_fs: Option<&dyn HostOsFsEnv>,
+) -> Option<String> {
     let trimmed_name = is_safe_host_dir_name(name)?;
 
     let parent_trimmed = parent_path.trim();
     let parent = if parent_trimmed.is_empty() {
         default_dir.to_path_buf()
     } else {
-        let p = parse_safe_host_fs_path(parent_trimmed)?;
+        let p = parse_safe_host_fs_path(parent_trimmed, os_fs)?;
         if p.is_absolute() {
             p
         } else {
@@ -510,7 +512,7 @@ fn create_host_directory(default_dir: &Path, parent_path: &str, name: &str) -> O
     Some(canonical_or_normalized(&new_dir))
 }
 
-fn parse_safe_host_fs_path(raw: &str) -> Option<PathBuf> {
+fn parse_safe_host_fs_path(raw: &str, os_fs: Option<&dyn HostOsFsEnv>) -> Option<PathBuf> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
         return None;
@@ -525,9 +527,11 @@ fn parse_safe_host_fs_path(raw: &str) -> Option<PathBuf> {
         return None;
     }
     let safe = mio_kernel::parse_safe_local_file_path(trimmed)?;
-    #[cfg(target_os = "windows")]
-    if b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
-        return Some(PathBuf::from(format!("{trimmed}\\")));
+    if let Some(env) = os_fs {
+        let normalized = env.normalize_bare_drive(trimmed);
+        if normalized != trimmed {
+            return Some(PathBuf::from(normalized));
+        }
     }
     Some(safe)
 }
@@ -588,42 +592,20 @@ fn is_windows_reserved_device_name(name: &str) -> bool {
     )
 }
 
-fn push_unique_root(list: &mut Vec<HostDirectoryRoot>, candidate: HostDirectoryRoot) {
+fn push_unique_root(
+    list: &mut Vec<HostDirectoryRoot>,
+    candidate: HostDirectoryRoot,
+    ignore_case: bool,
+) {
     let exists = list.iter().any(|existing| {
-        #[cfg(target_os = "windows")]
-        {
+        if ignore_case {
             existing.path.eq_ignore_ascii_case(&candidate.path)
-        }
-        #[cfg(not(target_os = "windows"))]
-        {
+        } else {
             existing.path == candidate.path
         }
     });
     if !exists {
         list.push(candidate);
-    }
-}
-
-fn detect_home_dir() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    {
-        std::env::var_os("USERPROFILE")
-            .or_else(|| std::env::var_os("HOME"))
-            .map(PathBuf::from)
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        std::env::var_os("HOME").map(PathBuf::from)
-    }
-}
-
-fn host_os_display_name() -> &'static str {
-    match std::env::consts::OS {
-        "windows" => "Windows",
-        "macos" => "macOS",
-        "linux" => "Linux",
-        "android" => "Android",
-        other => other,
     }
 }
 
@@ -675,14 +657,21 @@ mod tests {
         fs::create_dir_all(temp_root.join(".hidden_dir")).unwrap();
         fs::write(temp_root.join("readme.txt"), "hello").unwrap();
 
+        let data_dir = temp_root.join("data");
+        #[cfg(not(target_os = "android"))]
+        let kernel = AgentKernel::with_adapters(
+            MioDb::open_in_memory().unwrap(),
+            data_dir.clone(),
+            mio_platform_desktop::desktop_adapters_with_data_dir(&data_dir),
+        );
+        #[cfg(target_os = "android")]
+        let kernel = AgentKernel::with_data_dir(MioDb::open_in_memory().unwrap(), data_dir);
+
         let state = Arc::new(AppState {
             node_id: "node-fs-test".to_string(),
             node_name: "FS Test".to_string(),
             auth: ServerAuth::new("fs-tok"),
-            kernel: AgentKernel::with_data_dir(
-                MioDb::open_in_memory().unwrap(),
-                temp_root.join("data"),
-            ),
+            kernel,
             event_bus: ServerEventBus::new(),
         });
         let app = build_router(state);
@@ -707,11 +696,18 @@ mod tests {
         assert!(!roots.os_name.is_empty());
         assert!(!roots.default_path.is_empty());
         assert!(roots.roots.iter().any(|r| r.is_default));
-        #[cfg(target_os = "windows")]
-        assert!(
-            roots.roots.iter().any(|r| r.id.starts_with("drive_")),
-            "Windows node must expose drive roots"
-        );
+        #[cfg(not(target_os = "android"))]
+        {
+            let env = mio_platform_desktop::DesktopHostOsFsEnv;
+            assert_eq!(roots.os_name, env.os_display_name());
+            for expected_root in env.system_roots() {
+                assert!(
+                    roots.roots.iter().any(|r| r.id == expected_root.id),
+                    "desktop adapter must expose OS root {:?}",
+                    expected_root.id
+                );
+            }
+        }
 
         // 2. GET /workenvs/fs/dirs (includeFiles=false vs true)
         let dir_str = normalize_display_path(&temp_root);
@@ -884,7 +880,7 @@ mod tests {
             &format!("{dir_str}:Zone.Identifier"),
         ] {
             assert!(
-                parse_safe_host_fs_path(bad_path).is_none(),
+                parse_safe_host_fs_path(bad_path, None).is_none(),
                 "expected pre-canonicalization reject for {bad_path}"
             );
             let enc = crate::percent_encode_query(bad_path);
@@ -1002,6 +998,74 @@ mod tests {
                 "mkdir must reject reserved/invalid name {bad_name:?}: {json}"
             );
         }
+
+        let _ = fs::remove_dir_all(&temp_root);
+    }
+
+    #[tokio::test]
+    async fn host_fs_headless_minimal_adapters_omit_os_drive_roots_while_preserving_workspace_and_security() {
+        let temp_root =
+            std::env::temp_dir().join(format!("mio-host-fs-headless-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&temp_root).unwrap();
+
+        let kernel = AgentKernel::with_adapters(
+            MioDb::open_in_memory().unwrap(),
+            temp_root.join("data"),
+            mio_tools::PlatformAdapters::minimal("Headless"),
+        );
+        let state = Arc::new(AppState {
+            node_id: "node-fs-headless".to_string(),
+            node_name: "FS Headless".to_string(),
+            auth: ServerAuth::new("fs-hl-tok"),
+            kernel,
+            event_bus: ServerEventBus::new(),
+        });
+        let app = build_router(state);
+
+        let roots_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/v1/workenvs/fs/roots?workenvId=")
+                    .header(AUTHORIZATION, "Bearer fs-hl-tok")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(roots_resp.status(), StatusCode::OK);
+        let roots: HostDirectoryRoots = serde_json::from_slice(
+            &roots_resp.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+
+        assert_eq!(roots.os_name, "Headless");
+        assert!(roots.roots.iter().any(|r| r.is_default));
+        assert!(
+            !roots
+                .roots
+                .iter()
+                .any(|r| r.id.starts_with("drive_") || r.id == "host_root" || r.id == "host_home"),
+            "headless adapters without HostOsFsEnv must not probe OS drive/home/root entries, got: {:?}",
+            roots.roots
+        );
+
+        let enc = crate::percent_encode_query(r"\\attacker\share\secret");
+        let dirs_resp = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/workenvs/fs/dirs?path={enc}"))
+                    .header(AUTHORIZATION, "Bearer fs-hl-tok")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let listing: HostDirectoryListing = serde_json::from_slice(
+            &dirs_resp.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        assert!(listing.error.is_some());
 
         let _ = fs::remove_dir_all(&temp_root);
     }
