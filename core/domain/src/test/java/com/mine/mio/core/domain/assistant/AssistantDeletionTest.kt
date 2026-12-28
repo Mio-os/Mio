@@ -5,7 +5,6 @@ import com.mine.mio.core.domain.repository.AssistantRepository
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.SessionConfig
@@ -162,14 +161,11 @@ class AssistantDeletionTest {
     // 装配用例，持有 selection 供断言读 currentAssistantId。
     private fun build(
         assistants: FakeAssistantRepo,
-        memory: FakeMemoryRepo,
         sessions: FakeSessions = FakeSessions(),
-        automation: FakeAutomationRepo = FakeAutomationRepo(),
-        todos: TodoListStore = TodoListStore(),
         selectedId: String,
     ): Pair<AssistantDeletion, ChatSelection> {
         val selection = ChatSelection(FakeStore(StartupSnapshot(assistantId = selectedId)), sessions)
-        return AssistantDeletion(assistants, memory, sessions, automation, todos, selection) to selection
+        return AssistantDeletion(assistants, selection) to selection
     }
 
     @Test
@@ -178,7 +174,7 @@ class AssistantDeletionTest {
         assistants.upsert(assistant("a1"))
         assistants.upsert(assistant("a2"))
         val memory = FakeMemoryRepo()
-        val (deletion, selection) = build(assistants, memory, selectedId = "a2")
+        val (deletion, selection) = build(assistants, selectedId = "a2")
 
         deletion.delete("a2")
 
@@ -193,7 +189,7 @@ class AssistantDeletionTest {
         assistants.upsert(assistant("a1"))
         assistants.upsert(assistant("a2"))
         val memory = FakeMemoryRepo()
-        val (deletion, selection) = build(assistants, memory, selectedId = "a1")
+        val (deletion, selection) = build(assistants, selectedId = "a1")
 
         deletion.delete("a2")
 
@@ -207,7 +203,7 @@ class AssistantDeletionTest {
         val assistants = FakeAssistantRepo()
         assistants.upsert(assistant("a2"))
         val memory = FakeMemoryRepo()
-        val (deletion, selection) = build(assistants, memory, selectedId = "a2")
+        val (deletion, selection) = build(assistants, selectedId = "a2")
 
         deletion.delete("a2")
 
@@ -227,16 +223,13 @@ class AssistantDeletionTest {
         sessions.upsert(ChatSession(id = "s2", title = "乙", assistantId = "a2"))
         sessions.upsert(ChatSession(id = "s3", title = "别人的", assistantId = "a1"))
         val automation = FakeAutomationRepo()
-        val todos = TodoListStore()
-        todos.replace("s1", listOf(TodoItem("买牛奶", TodoStatus.PENDING)))
-        val (deletion, _) = build(assistants, memory, sessions, automation, todos, selectedId = "a1")
+        val (deletion, _) = build(assistants, sessions, selectedId = "a1")
 
         deletion.delete("a2")
 
         // 角色卡可选挂载：删除助手不再级联清除会话、记忆、自动化或任务清单
         assertTrue(memory.deletedScopes.isEmpty())
         assertTrue(automation.deletedAnchors.isEmpty())
-        assertEquals(1, todos.list("s1").value.size)
         assertEquals("s1", sessions.getById("s1")?.id)
         assertEquals("s3", sessions.getById("s3")?.id)
     }

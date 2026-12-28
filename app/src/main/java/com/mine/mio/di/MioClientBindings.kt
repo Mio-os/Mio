@@ -217,9 +217,9 @@ private fun registerBuiltinClientSlashCommands(
                     models.getById(id)?.let { "${it.name} (`${it.wireId}`)" } ?: "`$id`"
                 } ?: "未选择"
                 val permState = permissions.observe(ctx.sessionId).first()
-                val msgCount = ctx.turn?.history?.invoke()?.size ?: messages.getTimeline(ctx.sessionId).messages.size
+                val msgCount = messages.getTimeline(ctx.sessionId).messages.size
                 val cmdCount = registry.listAll().size
-                val assistantName = ctx.turn?.assistant?.name?.ifBlank { ctx.assistantId } ?: ctx.assistantId.ifBlank { "未知" }
+                val assistantName = ctx.assistantId.ifBlank { "未知" }
                 SlashCommandResult.Reply(
                     buildString {
                         appendLine("### 会话状态")

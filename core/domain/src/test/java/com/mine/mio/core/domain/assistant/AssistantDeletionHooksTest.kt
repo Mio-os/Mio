@@ -9,7 +9,6 @@ import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.MemoryScope
 import com.mine.mio.core.model.StartupSnapshot
-import com.mine.mio.core.domain.tool.TodoListStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -158,16 +157,7 @@ class AssistantDeletionHooksTest {
         sessions.upsert(ChatSession(id = "s1", title = "甲", assistantId = "a2"))
         val events = mutableListOf<String>()
         val selection = ChatSelection(FakeStore(), sessions)
-        val deletion = AssistantDeletion(
-            assistants, FakeMemoryRepo(), sessions, FakeAutomationRepo(), TodoListStore(), selection,
-            withCascadeStopped = { ids, cascade ->
-                events += "before:$ids"
-                assertTrue(assistants.getById("a2") != null)
-                cascade()
-                events += "after:$ids"
-                assertNull(assistants.getById("a2"))
-            },
-        )
+        val deletion = AssistantDeletion(assistants, selection)
 
         deletion.delete("a2")
 
@@ -185,9 +175,7 @@ class AssistantDeletionHooksTest {
         val memory = FakeMemoryRepo()
         val sessions = FakeSessions()
         sessions.upsert(ChatSession(id = "s9", title = "乙", assistantId = "a2"))
-        val deletion = AssistantDeletion(
-            assistants, memory, sessions, FakeAutomationRepo(), TodoListStore(), ChatSelection(FakeStore(), sessions),
-        )
+        val deletion = AssistantDeletion(assistants, ChatSelection(FakeStore(), sessions))
 
         deletion.delete("a2")
 

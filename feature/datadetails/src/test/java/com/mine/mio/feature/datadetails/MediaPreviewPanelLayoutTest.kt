@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.domain.attachment.writeMediaBase64
 import com.mine.mio.core.domain.repository.MediaImageInfo
 import com.mine.mio.core.domain.repository.MediaLink
 import com.mine.mio.core.domain.repository.MediaRepository
@@ -169,7 +168,9 @@ class MediaPreviewPanelLayoutTest {
         )
         override suspend fun saveLocal(reference: String) = original
         override suspend fun exportBase64(reference: String, destination: OutputStream) {
-            original.inputStream().use { writeMediaBase64(it, destination) }
+            original.inputStream().use { input ->
+                Base64.getEncoder().wrap(destination).use { wrapped -> input.copyTo(wrapped) }
+            }
         }
     }
 

@@ -239,8 +239,5 @@ class CompressionBudgetTest {
             CompressionBudget.estimateMessagesTokens(listOf(plain)),
             CompressionBudget.estimateMessagesTokens(listOf(withNative)),
         )
-        val rendered = renderHistory(listOf(withNative))
-        assertEquals("[Assistant]: 你好", rendered)
-        assertFalse(rendered.contains("NATIVE_SECRET_NEVER_LEAK"))
     }
 }

@@ -409,7 +409,6 @@ def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
         ("Rust MAX_SUBAGENT_DEPTH", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_SUBAGENT_DEPTH:\s*i32\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
         ("Rust MAX_CONCURRENT_SUBAGENTS_PER_PARENT", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_CONCURRENT_SUBAGENTS_PER_PARENT:\s*usize\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
         ("Rust MAX_PINNED_MEMORY_INJECTION_BYTES", "core-rs/crates/mio-knowledge/src/memory_format.rs", r"MAX_PINNED_MEMORY_INJECTION_BYTES:\s*usize\s*=\s*([0-9_*\s]+);", limits["pinnedMemoryTotalBudgetBytes"]),
-        ("Kotlin MAX_PINNED_MEMORY_INJECTION_BYTES", "core/domain/src/main/java/com/mine/mio/core/domain/prompt/memory/MemoryPoolBuilder.kt", r"const val MAX_PINNED_MEMORY_INJECTION_BYTES\s*=\s*([0-9_*\s]+)", limits["pinnedMemoryTotalBudgetBytes"]),
         ("Rust DEFAULT_FIRST_BYTE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_FIRST_BYTE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmFirstByteTimeoutSecs"]),
         ("Rust DEFAULT_STREAM_IDLE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_STREAM_IDLE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmStreamIdleTimeoutSecs"]),
         ("Rust RetryPolicy.max_retries", "core-rs/crates/mio-llm/src/retry.rs", r"max_retries:\s*([0-9_]+),", limits["llmMaxRetries"]),

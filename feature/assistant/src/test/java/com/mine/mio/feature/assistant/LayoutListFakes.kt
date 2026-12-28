@@ -6,7 +6,6 @@ import com.mine.mio.core.domain.assistant.AssistantDeletion
 import com.mine.mio.core.domain.repository.MemoryRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.core.model.MemoryCategory
@@ -142,10 +141,6 @@ internal fun layoutListViewModel(seed: List<Assistant> = emptyList()): Assistant
         cardImport = AssistantCardImport(assistantRepo, regexRepo),
         deletion = AssistantDeletion(
             assistantRepo = assistantRepo,
-            memoryRepo = LayoutMemoryRepository(),
-            sessionRepo = LayoutSessionRepository(),
-            automation = LayoutAutomationRepository(),
-            todos = TodoListStore(),
             selection = ChatSelection(LayoutSelectionStore(), LayoutSessionRepository()),
         ),
     )

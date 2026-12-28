@@ -10,13 +10,9 @@ import com.mine.mio.core.domain.repository.KnowledgeBaseRepository
 import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.WorkEnvRepository
 import com.mine.mio.core.domain.repository.WorkspaceRepository
-import com.mine.mio.core.domain.repository.PresetRepository
 import com.mine.mio.core.domain.tool.PermissionEnvironment
 import com.mine.mio.core.domain.tool.PermissionEnvironmentSource
 import com.mine.mio.core.domain.workspace.WorkspaceInstructionNotice
-import com.mine.mio.core.domain.workspace.WorkspacePrompt
-import com.mine.mio.core.domain.workspace.WorkspaceSource
-import com.mine.mio.core.domain.workspace.WorkspaceSkillSource
 import com.mine.mio.core.domain.workspace.WorkspaceSourcesInspector
 import com.mine.mio.core.domain.workspace.WorkspaceRebinder
 import com.mine.mio.core.designsystem.component.AppSnackbarNotice
@@ -58,9 +54,6 @@ class SessionLocalToolsViewModel(
     modelRepo: ModelRepository,
     permissionEnvironments: PermissionEnvironmentSource,
     private val workspaceRebinder: WorkspaceRebinder? = null,
-    private val workspaceSource: WorkspaceSource? = null,
-    private val workspaceSkills: WorkspaceSkillSource? = null,
-    private val presets: PresetRepository? = null,
     private val workspaceSourcesInspector: WorkspaceSourcesInspector? = null,
     private val workspaceRepo: WorkspaceRepository? = null,
 ) : ViewModel() {
@@ -135,18 +128,9 @@ class SessionLocalToolsViewModel(
         val sid = owner.sessionId.orEmpty()
         viewModelScope.launch {
             try {
-                val sources = if (workspaceSourcesInspector != null) {
-                    val snap = workspaceSourcesInspector.inspect(sid, current) ?: return@launch
-                    WorkspaceSources(snap.instructions, snap.skills, snap.notices)
-                } else {
-                    val run = workspaceSource?.open(sid, current) ?: return@launch
-                    val preset = current.presetId.takeIf { it.isNotBlank() }?.let { presets?.getById(it) }
-                    val families = preset?.let(WorkspacePrompt::instructionFamilies).orEmpty()
-                    val inspection = run.inspectRoot()
-                    val instructions = inspection.documents
-                        .groupBy { it.file.path }.map { (path, docs) -> path to docs.any { it.family in families } }
-                    WorkspaceSources(instructions, workspaceSkills?.list(run).orEmpty().map { it.id }, inspection.notices)
-                }
+                val inspector = workspaceSourcesInspector ?: return@launch
+                val snap = inspector.inspect(sid, current) ?: return@launch
+                val sources = WorkspaceSources(snap.instructions, snap.skills, snap.notices)
                 if (selection.activeNodeId.value == boundNodeId && config.value == current) {
                     _workspaceSources.value = sources
                 }

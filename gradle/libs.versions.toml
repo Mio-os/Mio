@@ -28,8 +28,6 @@ androidxWebkit = "1.17.1"
 junitJupiter = "6.1.3"
 junitPlatform = "6.1.3"
 kotestProperty = "6.2.7"
-pitestPlugin = "1.19.0"
-pitestKotlin = "0.4.0"
 # Baseline Profile 基建：app/baselineprofile 已激活接入 :app 依赖，产物并入 release ART profile 合并链
 junitVersion = "1.3.0"
 # androidx.test:runner 与 ext:junit 1.3.0 / espresso 3.7.0 同发布列车（2025-06），版本必须成套升
@@ -95,7 +93,6 @@ junit-jupiter-api = { group = "org.junit.jupiter", name = "junit-jupiter-api", v
 junit-jupiter-engine = { group = "org.junit.jupiter", name = "junit-jupiter-engine", version.ref = "junitJupiter" }
 junit-platform-launcher = { group = "org.junit.platform", name = "junit-platform-launcher", version.ref = "junitPlatform" }
 kotest-property-jvm = { group = "io.kotest", name = "kotest-property-jvm", version.ref = "kotestProperty" }
-pitest-kotlin-plugin = { group = "io.github.dan323", name = "pitest-kotlin-plugin", version.ref = "pitestKotlin" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
 androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
@@ -126,4 +123,3 @@ kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", versi
 kotlin-ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 android-test = { id = "com.android.test", version.ref = "agp" }
 baselineprofile = { id = "androidx.baselineprofile", version.ref = "baselineprofile" }
-pitest = { id = "info.solidsoft.pitest", version.ref = "pitestPlugin" }

@@ -27,11 +27,7 @@ class PresetMapperBehaviorTest {
         """)
         val preset = StPresetMapper.map(json, "p1")
         assertEquals(listOf(0, 1), preset.entries.map { it.entryIndex })
-        val r = PresetExpander.expand(preset.entries, emptyList())
-        assertEquals(
-            listOf(Triple(0, "main", "OK role=system 2字符"),
-                Triple(1, "nsfw", PresetExpander.SKIP_EMPTY)),
-            r.trace.map { Triple(it.idx, it.identifier, it.result) })
+        assertEquals(listOf("main", "nsfw"), preset.entries.map { it.identifier })
     }
 
     @Test
@@ -45,9 +41,7 @@ class PresetMapperBehaviorTest {
         val e = StPresetMapper.map(json, "p2").entries.single()
         assertEquals("system", e.role)
         assertEquals("x", e.name) // name 缺省 = identifier
-        val r = PresetExpander.expand(listOf(e), emptyList())
-        assertEquals("OK role=system 3字符", r.trace.single().result)
-        assertEquals("system", r.msgs.single().role)
+        assertEquals("abc", e.content)
     }
 
     @Test
@@ -58,11 +52,6 @@ class PresetMapperBehaviorTest {
         """)
         val preset = StPresetMapper.map(json, "p3")
         assertEquals(false, preset.entries.single().enabled)
-        assertEquals(PresetExpander.SKIP_DISABLED,
-            PresetExpander.expand(preset.entries, emptyList())
-                .trace.single().result)
-        assertEquals(1, PresetExpander.expand(
-            preset.entries, emptyList(), onlyEnabled = false).msgs.size)
     }
 
     @Test
@@ -103,8 +92,8 @@ class PresetMapperBehaviorTest {
              {"identifier":"x","content":"第二份"}],
              "prompt_order":[{"order":[{"identifier":"x","enabled":true}]}]}
         """)
-        val r = PresetExpander.expand(StPresetMapper.map(json, "p7").entries, emptyList())
-        assertEquals("第二份", r.msgs.single().content)
+        val entry = StPresetMapper.map(json, "p7").entries.single()
+        assertEquals("第二份", entry.content)
     }
 
     @Test

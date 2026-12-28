@@ -1,7 +1,6 @@
 package com.mine.mio.core.domain.prompt.card
 
 import com.mine.mio.core.domain.prompt.macro.MacroContext
-import com.mine.mio.core.domain.prompt.pipeline.PipelineCard
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.UserProfile
 
@@ -42,16 +41,6 @@ object AssistantCardMapper {
         firstMessage = assistant.firstMessage,
         mesExamples = assistant.mesExamples,
         alternateGreetings = assistant.alternateGreetings,
-    )
-
-    // 助手 → 管线卡视图（PromptBuilder 的 card 段）
-    fun pipelineCardOf(assistant: Assistant): PipelineCard = PipelineCard(
-        name = assistant.name,
-        description = assistant.description,
-        personality = assistant.personality,
-        scenario = assistant.scenario,
-        firstMes = assistant.firstMessage,
-        mesExample = assistant.mesExamples,
     )
 
     // 助手 + 用户档案 → 宏上下文（开场白播种用）

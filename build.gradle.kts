@@ -7,7 +7,6 @@ plugins {
     alias(libs.plugins.kotlin.ksp) apply false
     alias(libs.plugins.android.test) apply false
     alias(libs.plugins.baselineprofile) apply false
-    alias(libs.plugins.pitest) apply false
 }
 
 /**

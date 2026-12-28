@@ -2,40 +2,16 @@ package com.mine.mio.core.domain.automation
 
 import com.mine.mio.core.domain.repository.AutomationCreateResult
 import com.mine.mio.core.domain.repository.AutomationRepository
-import com.mine.mio.core.domain.tool.TurnIdentity
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.AutomationAction
-import com.mine.mio.core.model.AutomationEvent
 import com.mine.mio.core.model.AutomationTask
-import com.mine.mio.core.model.ChatMessage
-import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatSession
-import com.mine.mio.core.model.RunContext
-import com.mine.mio.core.model.RunSource
 import com.mine.mio.core.model.STORY_PRESET_ID
-import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.appliesTo
 import com.mine.mio.core.model.isSupportedSetup
 import java.util.UUID
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.flow.first
 
-// 自动化领域端口与配置/动作辅助收口。
-
-interface AutomationEventPort {
-    fun emit(event: String, payload: String? = null)
-
-    fun turnCommitted(sessionId: String, replyId: String) = emit(AutomationEvent.TURN_FINISHED, sessionId)
-}
-
-// Only successful reply writes are allowed to trigger end-of-turn automation.
-class CompletedReplySource(
-    val source: RunSource?,
-    val context: RunContext = RunContext(),
-) : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<CompletedReplySource>
-}
+// 自动化领域配置/动作辅助收口。
 
 enum class AutomationDraftError { TITLE_REQUIRED, TRIGGER_REQUIRED, EXECUTION_INCOMPATIBLE, SCOPE_REQUIRED }
 
@@ -86,29 +62,3 @@ fun isStorySession(session: ChatSession, rules: List<AutomationTask>): Boolean {
         it.action == AutomationAction.STORY_SCENE && it.presetId == preset && it.appliesTo(session.id, session.assistantId)
     })
 }
-
-interface RoundAutomation {
-    suspend fun before(
-        identity: TurnIdentity,
-        assistant: Assistant,
-        config: SessionConfig,
-        modelId: String,
-        history: List<ChatMessage>,
-        input: List<ChatMessagePart>,
-        onActivity: (String) -> Unit = {},
-    ): RoundAutomationResult
-
-    fun after(
-        sessionId: String,
-        replyId: String,
-        source: RunSource?,
-        context: RunContext = RunContext(),
-        onAttached: suspend () -> Unit,
-    )
-}
-
-data class RoundAutomationResult(
-    val text: String = "",
-    val attachments: List<ChatMessagePart> = emptyList(),
-    val modelImages: List<String> = emptyList(),
-)

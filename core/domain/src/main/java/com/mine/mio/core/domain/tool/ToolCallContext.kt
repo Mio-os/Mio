@@ -21,7 +21,6 @@ data class ToolCallContext(
     val permission: com.mine.mio.core.model.SessionPermission = com.mine.mio.core.model.SessionPermission.GUARDED,
     val permissionEnvironment: PermissionEnvironment? = null,
     val context: com.mine.mio.core.model.RunContext = com.mine.mio.core.model.RunContext(),
-    val workspace: com.mine.mio.core.domain.workspace.WorkspaceRun? = null,
     val workspaceConfig: com.mine.mio.core.model.SessionConfig? = null,
 
     val toolRound: Int? = null,

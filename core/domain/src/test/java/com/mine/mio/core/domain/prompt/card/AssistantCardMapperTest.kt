@@ -74,17 +74,6 @@ class AssistantCardMapperTest {
     }
 
     @Test
-    fun `pipelineCardOf maps card fields`() {
-        val card = AssistantCardMapper.pipelineCardOf(local)
-        assertEquals(local.name, card.name)
-        assertEquals(local.description, card.description)
-        assertEquals(local.personality, card.personality)
-        assertEquals(local.scenario, card.scenario)
-        assertEquals(local.firstMessage, card.firstMes)
-        assertEquals(local.mesExamples, card.mesExample)
-    }
-
-    @Test
     fun `macroContextOf maps card fields`() {
         val ctx = AssistantCardMapper.macroContextOf(local, profile)
         assertEquals(profile.name, ctx.user)

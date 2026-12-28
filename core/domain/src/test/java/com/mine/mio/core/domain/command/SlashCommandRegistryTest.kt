@@ -1,17 +1,8 @@
 package com.mine.mio.core.domain.command
 
-import com.mine.mio.core.domain.lifecycle.TurnBeforeContext
-import com.mine.mio.core.domain.lifecycle.TurnBeforeResult
-import com.mine.mio.core.domain.lifecycle.TurnLifecycleContext
-import com.mine.mio.core.domain.lifecycle.TurnLifecyclePipeline
 import com.mine.mio.core.domain.repository.BundledSkill
 import com.mine.mio.core.domain.repository.ListSkillResult
 import com.mine.mio.core.domain.repository.SkillRepository
-import com.mine.mio.core.domain.tool.TurnIdentity
-import com.mine.mio.core.model.Assistant
-import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.RunSource
-import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SkillFileEntry
 import com.mine.mio.core.model.SkillSummary
 import kotlinx.coroutines.test.runTest
@@ -21,20 +12,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 class SlashCommandRegistryTest {
-
-    private fun turnCtx(
-        text: String,
-        source: RunSource = RunSource.USER,
-    ) = TurnLifecycleContext(
-        runId = "r-1",
-        sessionId = "s-1",
-        replyId = "rep-1",
-        identity = TurnIdentity(sessionId = "s-1", runSource = source),
-        assistant = Assistant(id = "a-1", name = "A", avatar = ""),
-        config = SessionConfig(),
-        input = listOf(ChatMessagePart.Text(text)),
-        modelId = "m-1",
-    )
 
     @Test
     fun `parseSlashInput distinguishes valid commands from unix paths and ordinary text`() {
@@ -79,48 +56,6 @@ class SlashCommandRegistryTest {
     }
 
     @Test
-    fun `SlashCommandTurnHook short-circuits Reply, expands ExpandPrompt, and passes unknown or paths`() = runTest {
-        val registry = SlashCommandRegistry()
-        registry.register(
-            SlashCommand("ping", "ping", source = SlashCommandSource.BUILTIN) { ctx ->
-                SlashCommandResult.Reply("pong:${ctx.args}")
-            },
-        )
-        registry.register(
-            SlashCommand("review", "review", source = SlashCommandSource.PLUGIN) { ctx ->
-                SlashCommandResult.ExpandPrompt(
-                    inputText = "请审查：${ctx.args}",
-                    promptAdditions = listOf("遵循安全审查规范"),
-                )
-            },
-        )
-        val pipeline = TurnLifecyclePipeline(listOf(SlashCommandTurnHook(registry)))
-
-        // 1. Reply 短路
-        val replyOut = pipeline.runBeforeTurn(turnCtx("/ping 123"))
-        assertEquals("pong:123", (replyOut.shortCircuitReply?.single() as? ChatMessagePart.Text)?.content)
-
-        // 2. ExpandPrompt 展开
-        val expandOut = pipeline.runBeforeTurn(turnCtx("/review Main.kt"))
-        assertNull(expandOut.shortCircuitReply)
-        assertEquals("请审查：Main.kt", expandOut.overrideInputText)
-        assertEquals(listOf("遵循安全审查规范"), expandOut.promptAdditions)
-
-        // 3. 未注册命令与路径原样放行
-        val unknownOut = pipeline.runBeforeTurn(turnCtx("/not_registered foo"))
-        assertNull(unknownOut.shortCircuitReply)
-        assertNull(unknownOut.overrideInputText)
-
-        val pathOut = pipeline.runBeforeTurn(turnCtx("/usr/bin/python3 app.py"))
-        assertNull(pathOut.shortCircuitReply)
-        assertNull(pathOut.overrideInputText)
-
-        // 4. 子代理不触发斜杠命令拦截
-        val subOut = pipeline.runBeforeTurn(turnCtx("/ping 123", source = RunSource.SUBAGENT))
-        assertNull(subOut.shortCircuitReply)
-    }
-
-    @Test
     fun `SkillSlashCommandProvider dynamically resolves user and bundled skills`() = runTest {
         val userSkills = mutableMapOf("code-review" to "# Review Guide\nCheck null safety.")
         val bundled = listOf(BundledSkill("plugin:p1:lint", "lint", "静态检查", "插件「Linter」"))
@@ -146,11 +81,11 @@ class SlashCommandRegistryTest {
         registry.registerProvider(SkillSlashCommandProvider(fakeRepo))
 
         assertEquals(listOf("code-review", "lint"), registry.listAll().map { it.name })
-        val hook = SlashCommandTurnHook(registry)
-        val res = hook.beforeTurn(TurnBeforeContext(turnCtx("/code-review Auth.kt"), emptyList(), emptyList(), emptyList(), emptyList()))
-        assertTrue(res is TurnBeforeResult.Continue)
-        res as TurnBeforeResult.Continue
-        assertEquals("Auth.kt", res.overrideInputText)
+        val cmd = requireNotNull(registry.resolve("code-review"))
+        val res = cmd.execute(SlashCommandContext(sessionId = "s-1", args = "Auth.kt", rawInput = "/code-review Auth.kt"))
+        assertTrue(res is SlashCommandResult.ExpandPrompt)
+        res as SlashCommandResult.ExpandPrompt
+        assertEquals("Auth.kt", res.inputText)
         assertTrue(res.promptAdditions.single().contains("<skill_command name=\"code-review\">"))
         assertTrue(res.promptAdditions.single().contains("Check null safety."))
 

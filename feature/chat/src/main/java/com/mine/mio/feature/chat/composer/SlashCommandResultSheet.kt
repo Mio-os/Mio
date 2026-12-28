@@ -168,7 +168,6 @@ internal fun rememberSlashCommandHostState(
                             modelId = latestModelId,
                             args = trimmedArgs,
                             rawInput = rawInput,
-                            turn = null,
                         )
                         val result = try {
                             withContext(Dispatchers.IO) { command.execute(ctx) }

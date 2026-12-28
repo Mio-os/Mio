@@ -1,7 +1,5 @@
 package com.mine.mio.core.domain.command
 
-import com.mine.mio.core.domain.lifecycle.TurnLifecycleContext
-
 // 统一斜杠命令来源（内置 / 插件 / 技能）。
 enum class SlashCommandSource {
     BUILTIN,
@@ -9,14 +7,13 @@ enum class SlashCommandSource {
     SKILL,
 }
 
-// 斜杠命令执行上下文：覆盖当前会话、助手、模型、参数与可选轮次上下文。
+// 斜杠命令执行上下文：覆盖当前会话、助手、模型与参数。
 data class SlashCommandContext(
     val sessionId: String,
     val assistantId: String = "",
     val modelId: String = "",
     val args: String = "",
     val rawInput: String = "",
-    val turn: TurnLifecycleContext? = null,
 )
 
 // 斜杠命令执行结果：

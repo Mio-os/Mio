@@ -11,7 +11,6 @@ import com.mine.mio.core.domain.repository.ModelRepository
 import com.mine.mio.core.domain.repository.RegexRepository
 import com.mine.mio.core.domain.repository.SelectionStore
 import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.tool.TodoListStore
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.DEFAULT_ASSISTANT_ID
 import com.mine.mio.core.model.ChatSession
@@ -170,9 +169,8 @@ class AssistantViewModelTest {
         regexRepo: FakeRegexRepository = FakeRegexRepository(),
     ): AssistantViewModel {
         val deletion = AssistantDeletion(
-            assistantRepo, FakeMemoryRepository(), FakeSessionRepository(),
-            LayoutAutomationRepository(), TodoListStore(),
-            ChatSelection(FakeSelectionStore(), FakeSessionRepository()),
+            assistantRepo = assistantRepo,
+            selection = ChatSelection(FakeSelectionStore(), FakeSessionRepository()),
         )
         val cardImport = AssistantCardImport(assistantRepo, regexRepo)
         return AssistantViewModel(assistantRepo, regexRepo, cardImport, deletion)
