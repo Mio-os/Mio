@@ -391,32 +391,110 @@ class HygieneGateTests(unittest.TestCase):
             # 3) Heavy dep or unauthorized path dep in desktop/src-tauri/Cargo.toml -> blocked
             tauri_toml = root / "desktop/src-tauri/Cargo.toml"
             orig_tauri_toml = tauri_toml.read_text(encoding="utf-8")
-            tauri_toml.write_text(
-                orig_tauri_toml + 'tokio = "1"\nmio-kernel = { path = "../../core/crates/mio-kernel" }\n',
-                encoding="utf-8",
-            )
-            errs3 = hg.run_hygiene_gate(root)
-            self.assertTrue(any("H21" in e and "tokio" in e for e in errs3), f"got: {errs3}")
-            self.assertTrue(any("H21" in e and "mio-kernel" in e for e in errs3), f"got: {errs3}")
+            for label, payload, must_match in [
+                (
+                    "subtable [dependencies.tokio]",
+                    orig_tauri_toml + '\n[dependencies.tokio]\nversion = "1"\n',
+                    "tokio",
+                ),
+                (
+                    "target subtable rusqlite",
+                    orig_tauri_toml + "\n[target.'cfg(windows)'.dependencies.rusqlite]\nversion = \"0.44\"\n",
+                    "rusqlite",
+                ),
+                (
+                    "package rename smuggling",
+                    orig_tauri_toml.replace(
+                        'serde = { version = "1", features = ["derive"] }',
+                        'serde = { package = "tokio", version = "1" }',
+                    ),
+                    "package =",
+                ),
+                (
+                    "single-quoted path tamper on whitelisted mio-desktop-host",
+                    orig_tauri_toml.replace(
+                        'path = "../../core/platforms/desktop-host"',
+                        "path = '../../core/crates/mio-kernel'",
+                    ),
+                    "../../core/platforms/desktop-host",
+                ),
+                (
+                    "build-dependencies heavy crate",
+                    orig_tauri_toml + '\n[build-dependencies]\nmio-kernel = { path = "../../core/crates/mio-kernel" }\n',
+                    "mio-kernel",
+                ),
+                (
+                    "dev-dependencies smuggling",
+                    orig_tauri_toml + '\n[dev-dependencies]\ntokio = "1"\n',
+                    "tokio",
+                ),
+                (
+                    "patch.crates-io hijack",
+                    orig_tauri_toml + '\n[patch.crates-io]\nserde = { path = "../../core/crates/mio-kernel" }\n',
+                    "[patch]",
+                ),
+                (
+                    "custom [lib].path escape",
+                    orig_tauri_toml + '\n[lib]\npath = "biz/lib.rs"\n',
+                    "[lib].path",
+                ),
+            ]:
+                tauri_toml.write_text(payload, encoding="utf-8")
+                errs_t = hg.run_hygiene_gate(root)
+                self.assertTrue(
+                    any("H21" in e and must_match in e for e in errs_t),
+                    f"H21 missed `{label}`, got: {errs_t}",
+                )
             tauri_toml.write_text(orig_tauri_toml, encoding="utf-8")
 
-            # 4) Heavy dep / tauri / mio-* in core/platforms/desktop-host/Cargo.toml -> blocked
+            # 4) Source-level escapes: #[path = ...], include!(...), forbidden crate after early #[cfg(test)] fn or // #[cfg(test)] comment
+            lib_rs = root / "desktop/src-tauri/src/lib.rs"
+            orig_lib_rs = lib_rs.read_text(encoding="utf-8")
+            lib_rs.write_text('#[path = "../biz/evil.rs"]\nmod evil;\n', encoding="utf-8")
+            errs_path = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e and "include" in e for e in errs_path), f"got: {errs_path}")
+
+            lib_rs.write_text('include!("../biz/evil.rs");\n', encoding="utf-8")
+            errs_inc = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e and "include" in e for e in errs_inc), f"got: {errs_inc}")
+
+            lib_rs.write_text(
+                "// #[cfg(test)] comment must NOT blind scanner\n"
+                "#[cfg(test)]\nfn test_helper() { let _ = tokio::runtime::Runtime::new(); }\n"
+                "pub fn prod_after_helper() { let _ = mio_agent::AgentLoop::new(); }\n",
+                encoding="utf-8",
+            )
+            errs_blind = hg.run_hygiene_gate(root)
+            self.assertTrue(
+                any("H21" in e and "mio_agent" in e for e in errs_blind),
+                f"H21 must still catch forbidden crate after early #[cfg(test)] fn / comment, got: {errs_blind}",
+            )
+            self.assertFalse(
+                any("tokio" in e for e in errs_blind),
+                f"H21 must ignore #[cfg(test)] helper body itself, got: {errs_blind}",
+            )
+            lib_rs.write_text(orig_lib_rs, encoding="utf-8")
+
+            # 5) Heavy dep / subtable / package rename / tauri in core/platforms/desktop-host/Cargo.toml -> blocked
             host_toml = root / "core/platforms/desktop-host/Cargo.toml"
             orig_host_toml = host_toml.read_text(encoding="utf-8")
             host_toml.write_text(
-                orig_host_toml + 'tauri = "2"\ntokio = "1"\nmio-model = { workspace = true }\n',
+                orig_host_toml + '\n[dependencies.tauri]\nversion = "2"\n[dependencies.mio-model]\nworkspace = true\n',
                 encoding="utf-8",
             )
             errs4 = hg.run_hygiene_gate(root)
             self.assertTrue(any("H21" in e and "tauri" in e for e in errs4), f"got: {errs4}")
-            self.assertTrue(any("H21" in e and "tokio" in e for e in errs4), f"got: {errs4}")
             self.assertTrue(any("H21" in e and "mio-model" in e for e in errs4), f"got: {errs4}")
             host_toml.write_text(orig_host_toml, encoding="utf-8")
 
-            # 5) Missing desktop/src-tauri or core/platforms/desktop-host -> fail closed
+            # 6) Missing desktop-host Cargo.toml, tauri Cargo.toml, or tauri src dir -> fail closed
             host_toml.unlink()
-            errs5 = hg.run_hygiene_gate(root)
-            self.assertTrue(any("H21" in e for e in errs5), f"got: {errs5}")
+            self.assertTrue(any("H21" in e and "desktop-host" in e for e in hg.run_hygiene_gate(root)))
+            host_toml.write_text(orig_host_toml, encoding="utf-8")
+            tauri_toml.unlink()
+            self.assertTrue(any("H21" in e and "src-tauri/Cargo.toml" in e for e in hg.run_hygiene_gate(root)))
+            tauri_toml.write_text(orig_tauri_toml, encoding="utf-8")
+            self.assertEqual(hg.run_hygiene_gate(root), [])
 
     def test_run_hygiene_gate_real_entrypoint_catches_h4_h7_h9_h20_under_new_android_roots(self) -> None:
         # Also place repo inside a parent folder named `build` to verify relative-path filtering!
@@ -1064,12 +1142,14 @@ class ProviderCatalogGateWiringTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    import test_doc_gate
     import test_release_version
 
     loader = unittest.defaultTestLoader
     suite = unittest.TestSuite(
         [
             loader.loadTestsFromModule(sys.modules[__name__]),
+            loader.loadTestsFromModule(test_doc_gate),
             loader.loadTestsFromModule(test_release_version),
         ]
     )

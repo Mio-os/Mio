@@ -34,6 +34,7 @@ LEGACY_CORE_REF_RE = re.compile(
     r"(?<![A-Za-z0-9_-])" + re.escape(LEGACY_CORE_DIR) + r"(?:/|\\|(?![A-Za-z0-9_-]))",
     re.IGNORECASE,
 )
+LEGACY_FROZEN_ADR_RE = re.compile(r"^00(?:0[1-9]|10)-.*\.md$")
 LEGACY_SCAN_SKIP_DIRS = {
     ".git",
     ".gradle",
@@ -41,11 +42,14 @@ LEGACY_SCAN_SKIP_DIRS = {
     ".kotlin",
     "__pycache__",
     "build",
-    "dist",
-    "gen",
     "node_modules",
     "out",
     "target",
+}
+LEGACY_SCAN_SKIP_REL_DIRS = {
+    "desktop/dist",
+    "desktop/src-tauri/gen",
+    "website/dist",
 }
 LEGACY_SCAN_BINARY_EXTS = {
     ".a",
@@ -191,10 +195,21 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     return errors
 
 
-def _check_no_legacy_core_rs(root: Path, errors: list[str]) -> None:
-    if (root / LEGACY_CORE_DIR).exists():
-        errors.append(f"docGate: 旧目录 `{LEGACY_CORE_DIR}/` 已统一收正为 `core/`，不允许复辟")
+def _decode_text_for_legacy_scan(raw: bytes) -> str | None:
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            return raw.decode("utf-16", errors="replace")
+    if b"\x00" in raw:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", errors="replace")
 
+
+def _check_no_legacy_core_rs(root: Path, errors: list[str]) -> None:
     def _walk(dir_path: Path) -> None:
         try:
             entries = sorted(dir_path.iterdir(), key=lambda p: p.name)
@@ -202,13 +217,16 @@ def _check_no_legacy_core_rs(root: Path, errors: list[str]) -> None:
             return
         for entry in entries:
             name = entry.name
+            rel = entry.relative_to(root).as_posix()
+            if name.lower() == LEGACY_CORE_DIR and (entry.is_dir() or entry.is_symlink()):
+                errors.append(
+                    f"docGate: 旧目录/链接 `{rel}` 已统一收正为 `core/`，不允许复辟"
+                )
+                continue
             if entry.is_symlink():
                 continue
             if entry.is_dir():
-                if name in LEGACY_SCAN_SKIP_DIRS or name == LEGACY_CORE_DIR:
-                    continue
-                rel_dir = entry.relative_to(root).as_posix()
-                if rel_dir == "docs/adr":
+                if name in LEGACY_SCAN_SKIP_DIRS or rel in LEGACY_SCAN_SKIP_REL_DIRS:
                     continue
                 _walk(entry)
                 continue
@@ -216,12 +234,15 @@ def _check_no_legacy_core_rs(root: Path, errors: list[str]) -> None:
                 continue
             if entry.suffix.lower() in LEGACY_SCAN_BINARY_EXTS:
                 continue
-            rel = entry.relative_to(root).as_posix()
-            if rel.startswith("docs/adr/"):
-                continue
+            if rel.startswith("docs/adr/") and "/" not in rel[len("docs/adr/") :]:
+                if LEGACY_FROZEN_ADR_RE.match(name):
+                    continue
             try:
-                text = entry.read_text(encoding="utf-8")
-            except (UnicodeDecodeError, OSError):
+                raw = entry.read_bytes()
+            except OSError:
+                continue
+            text = _decode_text_for_legacy_scan(raw)
+            if text is None:
                 continue
             for idx, line in enumerate(text.splitlines(), start=1):
                 if LEGACY_CORE_REF_RE.search(line):
