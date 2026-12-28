@@ -1,17 +1,67 @@
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react";
-import {
-  MessageProcessor,
-  type ActionPayload,
-  type Catalog,
-  type SurfaceModel,
-} from "@a2ui/web_core";
-import { basicCatalog as basicCatalogV09 } from "@a2ui/web_core/v0_9/basic_catalog";
-import { basicCatalog as basicCatalogV1 } from "@a2ui/web_core/catalogs/basic/v1";
-import { AppIcons, ContentReveal, Surface } from "@/designsystem";
+import { MessageProcessor, type ActionPayload, type SurfaceModel } from "@a2ui/web_core";
+import { AppIcons, Button, ContentReveal, Surface } from "@/designsystem";
+import { MIO_A2UI_CATALOG_V09, MIO_A2UI_CATALOG_V1 } from "./a2uiMioCatalog";
 
 const OPEN_TAG = "<a2ui-json>";
 const CLOSE_TAG = "</a2ui-json>";
+
+/** 将未覆写的 `@a2ui/web_core` Web Components 样式变量全量映射至 Mio 主题 Token。 */
+const A2UI_MIO_THEME_VARS = {
+  "--a2ui-color-background": "var(--mio-bg)",
+  "--a2ui-color-on-background": "var(--mio-text)",
+  "--a2ui-color-surface": "var(--mio-surface)",
+  "--a2ui-color-on-surface": "var(--mio-text)",
+  "--a2ui-color-primary": "var(--mio-accent)",
+  "--a2ui-color-primary-hover": "var(--mio-accent)",
+  "--a2ui-color-on-primary": "var(--mio-accent-fg)",
+  "--a2ui-color-secondary": "var(--mio-surface-container)",
+  "--a2ui-color-secondary-hover": "var(--mio-hover-fill-strong)",
+  "--a2ui-color-on-secondary": "var(--mio-text)",
+  "--a2ui-color-border": "var(--mio-hairline)",
+  "--a2ui-border-width": "var(--mio-border-hairline)",
+  "--a2ui-border": "var(--mio-border-hairline) solid var(--mio-hairline)",
+  "--a2ui-border-radius": "var(--mio-radius-sm)",
+  "--a2ui-color-input": "var(--mio-field-bg)",
+  "--a2ui-color-on-input": "var(--mio-text)",
+  "--a2ui-font-family-title": "var(--mio-font-ui)",
+  "--a2ui-font-family-monospace": "var(--mio-font-mono)",
+  "--a2ui-font-size": "var(--mio-text-base)",
+  "--a2ui-font-size-xs": "var(--mio-text-xs)",
+  "--a2ui-font-size-s": "var(--mio-text-sm)",
+  "--a2ui-font-size-m": "var(--mio-text-base)",
+  "--a2ui-font-size-l": "var(--mio-text-lg)",
+  "--a2ui-font-size-xl": "var(--mio-text-xl)",
+  "--a2ui-font-size-2xl": "var(--mio-text-2xl)",
+  "--a2ui-spacing-xs": "var(--mio-space-xs)",
+  "--a2ui-spacing-s": "var(--mio-space-sm)",
+  "--a2ui-spacing-m": "var(--mio-space-md)",
+  "--a2ui-spacing-l": "var(--mio-space-base)",
+  "--a2ui-spacing-xl": "var(--mio-space-lg)",
+  "--a2ui-text-color": "var(--mio-text)",
+  "--a2ui-text-color-text": "var(--mio-text)",
+  "--a2ui-text-caption-color": "var(--mio-text-muted)",
+  "--a2ui-text-a-color": "var(--mio-accent)",
+  "--a2ui-icon-color": "var(--mio-text)",
+  "--a2ui-image-border-radius": "var(--mio-radius-sm)",
+  "--a2ui-video-border-radius": "var(--mio-radius-sm)",
+  "--a2ui-audioplayer-background": "var(--mio-surface-container)",
+  "--a2ui-audioplayer-border-radius": "var(--mio-radius-md)",
+  "--a2ui-audioplayer-description-color": "var(--mio-text-muted)",
+  "--a2ui-datetimeinput-background": "var(--mio-field-bg)",
+  "--a2ui-datetimeinput-border": "var(--mio-border-hairline) solid var(--mio-hairline)",
+  "--a2ui-datetimeinput-border-radius": "var(--mio-radius-sm)",
+  "--a2ui-datetimeinput-color": "var(--mio-text)",
+  "--a2ui-datetimeinput-color-error": "var(--mio-danger)",
+  "--a2ui-modal-backdrop-bg": "var(--mio-scrim)",
+  "--a2ui-modal-background": "var(--mio-modal-bg)",
+  "--a2ui-modal-border-radius": "var(--mio-radius-lg)",
+  "--a2ui-modal-box-shadow": "var(--mio-modal-shadow)",
+  "--a2ui-card-box-shadow": "var(--mio-shadow-card)",
+  "--a2ui-slider-thumb-color": "var(--mio-slider-thumb-bg)",
+  "--a2ui-slider-track-color": "var(--mio-slider-track-bg)",
+} as CSSProperties;
 
 /** 载荷安全上限：缓解不可信深层/超大 JSON 触发 `@a2ui/web_core` 传递依赖 `zod` 递归校验 DoS（CVE-2023-54404）。 */
 export const A2UI_MAX_PAYLOAD_BYTES = 256 * 1024;
@@ -149,10 +199,7 @@ export const A2uiCard = memo(function A2uiCard({
     let sub2: { unsubscribe: () => void } | null = null;
     try {
       const processor = new MessageProcessor(
-        [
-          basicCatalogV09 as unknown as Catalog<ReactCatalogComponent>,
-          basicCatalogV1 as unknown as Catalog<ReactCatalogComponent>,
-        ],
+        [MIO_A2UI_CATALOG_V09, MIO_A2UI_CATALOG_V1],
         (payload: ActionPayload) => {
           if (!onAction) return;
           const serialized = JSON.stringify({
@@ -196,24 +243,25 @@ export const A2uiCard = memo(function A2uiCard({
     <Surface
       slot="inset"
       radius="md"
+      style={A2UI_MIO_THEME_VARS}
       onFocusCapture={() => onEnterReading?.()}
       className="my-2.5 overflow-hidden"
     >
-      <div className="flex select-none items-center justify-between border-b border-[var(--mio-hairline)] px-3.5 py-2 text-mio-sm text-[var(--mio-text-muted)]">
+      <div className="flex select-none items-center justify-between border-b-mio-hairline border-[var(--mio-hairline)] px-3.5 py-2 text-mio-sm text-[var(--mio-text-muted)]">
         <span className="flex items-center gap-1.5 font-medium text-[var(--mio-text)]">
           <AppIcons.Layers className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
           <span>A2UI 交互卡</span>
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
           onClick={() => {
             if (!showRaw) onEnterReading?.();
             setShowRaw((v) => !v);
           }}
-          className="cursor-pointer rounded-mio-xs px-2 py-0.5 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
         >
           {showRaw ? "收起原文" : "查看原文"}
-        </button>
+        </Button>
       </div>
 
       <div className="overflow-x-auto p-3.5">
@@ -235,7 +283,7 @@ export const A2uiCard = memo(function A2uiCard({
         )}
 
         <ContentReveal visible={showRaw} releaseWhenClosed>
-          <Surface as="pre" slot="codeBlock" className="mt-3 max-h-60 overflow-auto rounded-[var(--mio-radius-sm)] p-2.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+          <Surface as="pre" slot="codeBlock" radius="sm" className="mt-3 max-h-60 overflow-auto p-2.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
             {raw}
           </Surface>
         </ContentReveal>

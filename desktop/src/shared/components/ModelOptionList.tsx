@@ -4,9 +4,11 @@ import {
   AppIcons,
   EmptyState,
   EntityIcon,
+  IconButton,
   ModelBrandIcon,
   OptionRow,
   OptionSectionHeader,
+  TextInput,
   type SelectOption,
 } from "@/designsystem";
 
@@ -162,25 +164,26 @@ export function ModelOptionList({
       )}
 
       {showSearch && (
-        <div className="mb-1 flex min-w-0 items-center gap-2 border-b border-[var(--mio-hairline)] px-2.5 pb-1.5 pt-0.5">
+        <div className="mb-1 flex min-w-0 items-center gap-2 border-b-mio-hairline border-[var(--mio-hairline)] px-2.5 pb-1.5 pt-0.5">
           <AppIcons.Search className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
-          <input
+          <TextInput
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="搜索模型或提供商…"
             aria-label="搜索模型或提供商"
-            className="min-w-0 flex-1 w-full border-0 bg-transparent text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
+            className="min-w-0 flex-1 w-full border-0 bg-transparent px-0 py-0 text-mio-sm shadow-none focus:shadow-none"
           />
           {query && (
-            <button
-              type="button"
-              aria-label="清空搜索"
+            <IconButton
+              label="清空搜索"
+              size="sm"
+              shape="circle"
               onClick={() => setQuery("")}
-              className="mio-icon-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+              className="h-7 w-7 shrink-0"
             >
               <AppIcons.Close className="h-3.5 w-3.5" />
-            </button>
+            </IconButton>
           )}
         </div>
       )}

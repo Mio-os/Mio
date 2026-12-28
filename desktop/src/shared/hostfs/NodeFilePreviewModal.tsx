@@ -138,7 +138,7 @@ function NodeFilePreviewModalContent({
       onClose={onClose}
       maxWidthClass="max-w-[min(780px,100%)]"
     >
-      <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 py-2 pl-4 pr-3 sm:pl-5">
+      <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/70 py-2 pl-4 pr-3 sm:pl-5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
             {title || stat?.name || path.split(/[\\/]/).pop() || "文件预览"}
@@ -199,7 +199,7 @@ function NodeFilePreviewModalContent({
           )}
 
           {error && (
-            <div className="rounded-mio-md border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-danger)]">
+            <div className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-danger)]">
               {error}
             </div>
           )}
