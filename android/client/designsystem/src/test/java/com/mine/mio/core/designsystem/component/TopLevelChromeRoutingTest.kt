@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +22,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +32,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -60,6 +65,7 @@ import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import dev.chrisbanes.haze.rememberHazeState
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -85,6 +91,15 @@ class TopLevelChromeRoutingTest {
 
     private fun hasLiquidGlassBackdropModifier(node: SemanticsNode): Boolean =
         collectAncestorModifierNames(node).any { it.startsWith("com.kyant.backdrop.") }
+
+    private fun assertColorNear(label: String, expected: Color, actual: Color, tolerance: Float = 0.03f) {
+        assertTrue(
+            "$label: expected=$expected actual=$actual",
+            abs(expected.red - actual.red) <= tolerance &&
+                abs(expected.green - actual.green) <= tolerance &&
+                abs(expected.blue - actual.blue) <= tolerance,
+        )
+    }
 
     @Test
     fun t04_topLevelFloatingBarRoutesByNavUsesGlassAndMatchesSettingsFloatingTopBar() {
@@ -138,7 +153,6 @@ class TopLevelChromeRoutingTest {
         compose.waitForIdle()
 
         // 场景 0：MioOriginalPack (Route B BackgroundOnly, allowGlass = true + LocalBackdrop)
-        // isGlass == true 但 navUsesGlass == false：TopLevelFloatingBar 绝不得误入 liquidGlassNavBar，须与 SettingsFloatingTopBar 完全一致。
         assertTrue("MioOriginalPack(allowGlass=true) 应保持 isGlass=true", observedIsGlass)
         assertFalse("MioOriginalPack(Route B) 必须保持 navUsesGlass=false", observedNavUsesGlass)
         val origTopLevelFloating = compose.onAllNodesWithText("原风顶层").fetchSemanticsNodes()[1]
@@ -153,7 +167,6 @@ class TopLevelChromeRoutingTest {
         )
 
         // 场景 1：LiquidGlassPack (Route A LiveContent, allowGlass = true)
-        // navUsesGlass == true：TopLevelFloatingBar 与 SettingsFloatingTopBar 均应真实命中 liquidGlassNavBar。
         compose.runOnIdle { scenario = 1 }
         compose.waitForIdle()
         assertTrue("LiquidGlassPack(allowGlass=true) 必须满足 navUsesGlass=true", observedNavUsesGlass)
@@ -229,8 +242,9 @@ class TopLevelChromeRoutingTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun mioPressFeedbackSupportsAllFiveProtocolsAndReducedMotion() {
+    fun mioPressFeedbackSupportsAllFiveProtocolsRoundedAlphaSafetyAndReducedMotion() {
         val source = MutableInteractionSource()
+        val parentBg = Color(0xFFCCE8FF)
         var activeFeedback by mutableStateOf<PressFeedback>(PressFeedback.Scale(0.92f))
         var reducedMotion by mutableStateOf(false)
         var lastScaleX = Float.NaN
@@ -259,20 +273,27 @@ class TopLevelChromeRoutingTest {
                 CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
                     Box(
                         modifier = Modifier
-                            .testTag("press-feedback-target")
-                            .size(48.dp)
-                            .mioPressFeedback(interactionSource = source, durationMs = 120)
-                            .drawWithContent {
-                                drawContext.canvas.nativeCanvas.getMatrix(matrix)
-                                matrix.getValues(values)
-                                lastScaleX = values[Matrix.MSCALE_X]
-                                lastScaleY = values[Matrix.MSCALE_Y]
-                                lastTransX = values[Matrix.MTRANS_X]
-                                lastTransY = values[Matrix.MTRANS_Y]
-                                drawContent()
-                            }
-                            .background(Color.White),
-                    )
+                            .size(80.dp)
+                            .background(parentBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .testTag("press-feedback-target")
+                                .size(48.dp)
+                                .mioPressFeedback(interactionSource = source, durationMs = 120)
+                                .drawWithContent {
+                                    drawContext.canvas.nativeCanvas.getMatrix(matrix)
+                                    matrix.getValues(values)
+                                    lastScaleX = values[Matrix.MSCALE_X]
+                                    lastScaleY = values[Matrix.MSCALE_Y]
+                                    lastTransX = values[Matrix.MTRANS_X]
+                                    lastTransY = values[Matrix.MTRANS_Y]
+                                    drawContent()
+                                }
+                                .background(Color.White, RoundedCornerShape(16.dp)),
+                        )
+                    }
                 }
             }
         }
@@ -296,22 +317,32 @@ class TopLevelChromeRoutingTest {
         compose.onRoot().captureToImage()
         assertEquals("Scale 松手后应归位 1.0x", 1f, lastScaleX, 0.005f)
 
-        // 2) PressFeedback.FlipInset
+        // 2) PressFeedback.FlipInset：内部轻微压暗 + 下沉微缩，圆角外透明角严格保留父背景色零黑框外溢
         compose.runOnIdle { activeFeedback = PressFeedback.FlipInset }
         compose.waitForIdle()
         val p2 = PressInteraction.Press(Offset.Zero)
         compose.runOnUiThread { source.tryEmit(p2) }
         compose.mainClock.advanceTimeBy(180)
         compose.waitForIdle()
-        compose.onRoot().captureToImage()
-        assertTrue("FlipInset 按压态应产生微沉形变 (scale=$lastScaleX, dy=${lastTransY - baselineTransY})", lastScaleX < 0.998f || lastTransY > baselineTransY + 0.1f)
+        val flipPixels = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
+        val flipCenter = flipPixels[flipPixels.width / 2, flipPixels.height / 2]
+        val flipCorner = flipPixels[1, 1]
+        assertTrue(
+            "FlipInset 按压态应产生微沉形变 (scale=$lastScaleX, dy=${lastTransY - baselineTransY})",
+            lastScaleX < 0.998f && lastTransY > baselineTransY + 0.1f,
+        )
+        assertTrue(
+            "FlipInset 圆角内部白块应按矩阵轻微压暗 (center=$flipCenter)",
+            flipCenter.red in 0.85f..0.97f && flipCenter.green in 0.85f..0.97f && flipCenter.blue in 0.85f..0.97f,
+        )
+        assertColorNear("FlipInset 圆角外透明角严禁黑框外溢", parentBg, flipCorner)
         compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p2)) }
         compose.mainClock.advanceTimeBy(180)
         compose.waitForIdle()
         compose.onRoot().captureToImage()
         assertEquals(1f, lastScaleX, 0.005f)
 
-        // 3) PressFeedback.HardOffset(4.dp, 6.dp) — 0ms 瞬时硬偏移、零缩放
+        // 3) PressFeedback.HardOffset(4.dp, 6.dp) — 0ms 瞬时硬偏移、零缩放，Release 与 Cancel 均立即复位
         compose.runOnIdle { activeFeedback = PressFeedback.HardOffset(dx = 4.dp, dy = 6.dp) }
         compose.waitForIdle()
         val p3 = PressInteraction.Press(Offset.Zero)
@@ -327,23 +358,51 @@ class TopLevelChromeRoutingTest {
         assertEquals("HardOffset 松手应瞬时复位 X", baselineTransX, lastTransX, 0.5f)
         assertEquals("HardOffset 松手应瞬时复位 Y", baselineTransY, lastTransY, 0.5f)
 
-        // 4) PressFeedback.InvertFlash — 0ms 反相闪烁、零缩放零位移
+        val p3Cancel = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p3Cancel) }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals(expectedDxPx, lastTransX - baselineTransX, 0.5f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Cancel(p3Cancel)) }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("HardOffset Cancel 应瞬时复位 X", baselineTransX, lastTransX, 0.5f)
+        assertEquals("HardOffset Cancel 应瞬时复位 Y", baselineTransY, lastTransY, 0.5f)
+
+        // 4) PressFeedback.InvertFlash — 0ms 保留 Alpha 通道反相、圆角外透明角零反相方块，Release/Cancel 均复原
         compose.runOnIdle { activeFeedback = PressFeedback.InvertFlash }
         compose.waitForIdle()
         val idlePixels = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
-        val idleCenter = idlePixels[idlePixels.width / 2, idlePixels.height / 2]
-        assertTrue("InvertFlash 静止态白块应保持高亮 (idle=$idleCenter)", idleCenter.red > 0.8f && idleCenter.green > 0.8f && idleCenter.blue > 0.8f)
+        assertColorNear("InvertFlash 静止态中心应为白", Color.White, idlePixels[idlePixels.width / 2, idlePixels.height / 2])
+        assertColorNear("InvertFlash 静止态透明角应为父背景", parentBg, idlePixels[1, 1])
+
         val p4 = PressInteraction.Press(Offset.Zero)
         compose.runOnUiThread { source.tryEmit(p4) }
         compose.waitForIdle()
         val pressedPixels = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
         val pressedCenter = pressedPixels[pressedPixels.width / 2, pressedPixels.height / 2]
+        val pressedCorner = pressedPixels[1, 1]
         assertEquals("InvertFlash 不得缩放", 1f, lastScaleX, 0.001f)
         assertEquals("InvertFlash 不得位移 X", baselineTransX, lastTransX, 0.5f)
         assertEquals("InvertFlash 不得位移 Y", baselineTransY, lastTransY, 0.5f)
-        assertTrue("InvertFlash 按压态白块应反相为深色 (pressed=$pressedCenter)", pressedCenter.red < 0.2f && pressedCenter.green < 0.2f && pressedCenter.blue < 0.2f)
+        assertColorNear("InvertFlash 按压态圆角内部白块应反相为纯黑", Color.Black, pressedCenter, tolerance = 0.05f)
+        assertColorNear("InvertFlash 圆角外透明角严禁反相方块外溢", parentBg, pressedCorner)
+
         compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p4)) }
         compose.waitForIdle()
+        val releasedPixels = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
+        assertColorNear("InvertFlash Release 后中心应复原为白", Color.White, releasedPixels[releasedPixels.width / 2, releasedPixels.height / 2])
+        assertColorNear("InvertFlash Release 后透明角仍为父背景", parentBg, releasedPixels[1, 1])
+
+        val p4Cancel = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(p4Cancel) }
+        compose.waitForIdle()
+        val cancelledBefore = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
+        assertColorNear("InvertFlash 再次按压应反相为黑", Color.Black, cancelledBefore[cancelledBefore.width / 2, cancelledBefore.height / 2], tolerance = 0.05f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Cancel(p4Cancel)) }
+        compose.waitForIdle()
+        val cancelledAfter = compose.onNodeWithTag("press-feedback-target").captureToImage().toPixelMap()
+        assertColorNear("InvertFlash Cancel 后中心应复原为白", Color.White, cancelledAfter[cancelledAfter.width / 2, cancelledAfter.height / 2])
 
         // 5) PressFeedback.None — 零缩放零位移
         compose.runOnIdle { activeFeedback = PressFeedback.None }
@@ -359,7 +418,7 @@ class TopLevelChromeRoutingTest {
         compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p5)) }
         compose.waitForIdle()
 
-        // 6) LocalReducedMotion = true — 强制覆盖 HardOffset / Scale 为零形变
+        // 6) LocalReducedMotion = true — 强制覆盖 HardOffset 为零形变
         compose.runOnIdle {
             activeFeedback = PressFeedback.HardOffset(dx = 4.dp, dy = 6.dp)
             reducedMotion = true
@@ -374,6 +433,112 @@ class TopLevelChromeRoutingTest {
         assertEquals("ReducedMotion=true 必须保持 0 位移 X", baselineTransX, lastTransX, 0.5f)
         assertEquals("ReducedMotion=true 必须保持 0 位移 Y", baselineTransY, lastTransY, 0.5f)
         compose.runOnUiThread { source.tryEmit(PressInteraction.Release(p6)) }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun mioPressFeedbackDynamicOverrideUpdatesMidPressAndMidReleaseImmediately() {
+        val source = MutableInteractionSource()
+        var overrideFeedback by mutableStateOf<PressFeedback>(PressFeedback.Scale(0.90f))
+        var lastScaleX = Float.NaN
+        var lastTransX = Float.NaN
+        var lastTransY = Float.NaN
+        var expectedDxPx = 0f
+        var expectedDyPx = 0f
+        val matrix = Matrix()
+        val values = FloatArray(9)
+
+        compose.setContent {
+            val density = LocalDensity.current
+            expectedDxPx = with(density) { 4.dp.toPx() }
+            expectedDyPx = with(density) { 6.dp.toPx() }
+            MioTheme(styleKit = StylePackRegistry.Original) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .mioPressFeedback(
+                            interactionSource = source,
+                            durationMs = 200,
+                            feedbackOverride = overrideFeedback,
+                        )
+                        .drawWithContent {
+                            drawContext.canvas.nativeCanvas.getMatrix(matrix)
+                            matrix.getValues(values)
+                            lastScaleX = values[Matrix.MSCALE_X]
+                            lastTransX = values[Matrix.MTRANS_X]
+                            lastTransY = values[Matrix.MTRANS_Y]
+                            drawContent()
+                        },
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        val baselineTransX = lastTransX
+        val baselineTransY = lastTransY
+
+        // 1) 按住期间从 Scale(0.90f) 动态切换至 HardOffset(4.dp, 6.dp)，无需松手立即重绘生效
+        val holdPress = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(holdPress) }
+        compose.mainClock.advanceTimeBy(260)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals(0.90f, lastScaleX, 0.01f)
+
+        compose.runOnIdle { overrideFeedback = PressFeedback.HardOffset(dx = 4.dp, dy = 6.dp) }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals("按住期间切至 HardOffset 应立即取消缩放", 1f, lastScaleX, 0.001f)
+        assertEquals("按住期间切至 HardOffset 应立即生效 X 偏移", expectedDxPx, lastTransX - baselineTransX, 0.5f)
+        assertEquals("按住期间切至 HardOffset 应立即生效 Y 偏移", expectedDyPx, lastTransY - baselineTransY, 0.5f)
+
+        // 2) 按住期间继续切至 None，立即归零
+        compose.runOnIdle { overrideFeedback = PressFeedback.None }
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals(1f, lastScaleX, 0.001f)
+        assertEquals(baselineTransX, lastTransX, 0.5f)
+        assertEquals(baselineTransY, lastTransY, 0.5f)
+        compose.runOnUiThread { source.tryEmit(PressInteraction.Release(holdPress)) }
+        compose.waitForIdle()
+
+        // 3) 松手回弹途中切为 PressFeedback.None，progressAnim 必须立即归零而不拖尾
+        compose.runOnIdle { overrideFeedback = PressFeedback.Scale(0.88f) }
+        compose.waitForIdle()
+        val tailPress = PressInteraction.Press(Offset.Zero)
+        compose.runOnUiThread { source.tryEmit(tailPress) }
+        compose.mainClock.advanceTimeBy(260)
+        compose.waitForIdle()
+        compose.onRoot().captureToImage()
+        assertEquals(0.88f, lastScaleX, 0.01f)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnUiThread { source.tryEmit(PressInteraction.Release(tailPress)) }
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeBy(16)
+            compose.onRoot().captureToImage()
+            assertTrue("松手 32ms 时应仍处于回弹途中 (scale=$lastScaleX)", lastScaleX < 0.995f)
+
+            compose.runOnIdle {
+                overrideFeedback = PressFeedback.None
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.onRoot().captureToImage()
+            assertEquals("回弹途中切为 PressFeedback.None 必须立即归零到 1.0x", 1f, lastScaleX, 0.001f)
+
+            // 切回 Scale(0.88f)（不重新按压），验证 progressAnim 本身已真实归零而非被 None 掩盖
+            compose.runOnIdle {
+                overrideFeedback = PressFeedback.Scale(0.88f)
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.onRoot().captureToImage()
+            assertEquals("progressAnim 已真实归零，切回 Scale 不得闪回缩小态", 1f, lastScaleX, 0.001f)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test
@@ -443,7 +608,7 @@ class TopLevelChromeRoutingTest {
                 modifier: Modifier,
                 defaultContent: @Composable () -> Unit,
             ) {
-                Text("自定义底栏壳体", modifier = Modifier.testTag("custom_chrome_home_bar"))
+                Text("自定义底栏壳体", modifier = modifier.testTag("custom_chrome_home_bar"))
             }
         }
         val customPack = StylePackRegistry.Original.copy(
@@ -484,11 +649,12 @@ class TopLevelChromeRoutingTest {
             compose.onAllNodesWithText("默认底栏兜底").fetchSemanticsNodes().isEmpty(),
         )
         compose.onNodeWithTag("mio_liquid_glass_home_lens").assertIsDisplayed()
-        compose.onNodeWithTag("mio_home_tab_home").assertIsDisplayed()
+        val homeTabNode = compose.onNodeWithTag("mio_home_tab_home").fetchSemanticsNode()
+        assertEquals(Role.Tab, homeTabNode.config[SemanticsProperties.Role])
         compose.onNodeWithTag("mio_home_tab_chat").assertIsDisplayed()
         assertTrue(
             "LiquidGlass 底栏必须挂接液态玻璃 backdrop 修饰符",
-            hasLiquidGlassBackdropModifier(compose.onNodeWithTag("mio_home_tab_home").fetchSemanticsNode()),
+            hasLiquidGlassBackdropModifier(homeTabNode),
         )
         compose.onNodeWithTag("mio_home_tab_home").performClick()
         compose.onNodeWithTag("mio_home_tab_settings").performClick()

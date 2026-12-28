@@ -15,8 +15,8 @@ class MioIconPackTest {
     @Test
     fun allIconKeysResolveCleanlyInDefaultPack() {
         assertTrue(
-            "Expected expanded MioIconKey catalog (>= 50 keys, got ${MioIconKey.entries.size})",
-            MioIconKey.entries.size >= 50,
+            "Expected expanded MioIconKey catalog (>= 80 keys, got ${MioIconKey.entries.size})",
+            MioIconKey.entries.size >= 80,
         )
         for (key in MioIconKey.entries) {
             val vector = DefaultMioIconPack.resolve(key)
@@ -36,7 +36,7 @@ class MioIconPackTest {
         assertEquals(AppIcons.Settings_Preference, DefaultMioIconPack.resolve(MioIconKey.HomeSettings))
         assertEquals(AppIcons.Chat_Text, DefaultMioIconPack.resolve(MioIconKey.ChatText))
 
-        // 扩充主路径壳体 / 聊天 / 附件 / 设置 / 状态 / 主题高频键映射
+        // 扩充主路径壳体 / 聊天 / 附件 / 设置 / 状态 / 主题 / 工具高频键映射
         assertEquals(AppIcons.Chat_Menu, DefaultMioIconPack.resolve(MioIconKey.Menu))
         assertEquals(AppIcons.Chat_More, DefaultMioIconPack.resolve(MioIconKey.MoreHorizontal))
         assertEquals(AppIcons.Chevron_Right, DefaultMioIconPack.resolve(MioIconKey.ChevronRight))
@@ -67,6 +67,7 @@ class MioIconPackTest {
         assertEquals(AppIcons.Composer_Camera, DefaultMioIconPack.resolve(MioIconKey.AttachCamera))
         assertEquals(AppIcons.Agent, DefaultMioIconPack.resolve(MioIconKey.AiAgent))
         assertEquals(AppIcons.Model_Thinking, DefaultMioIconPack.resolve(MioIconKey.Thinking))
+        assertEquals(AppIcons.Model_TagArrow, DefaultMioIconPack.resolve(MioIconKey.ModelTagArrow))
         assertEquals(AppIcons.Chat_Task, DefaultMioIconPack.resolve(MioIconKey.ChatTask))
         assertEquals(AppIcons.Chat_Gauge, DefaultMioIconPack.resolve(MioIconKey.ChatGauge))
         assertEquals(AppIcons.Chat_Duration, DefaultMioIconPack.resolve(MioIconKey.ChatDuration))
@@ -76,14 +77,18 @@ class MioIconPackTest {
         assertEquals(AppIcons.Chat_Permission, DefaultMioIconPack.resolve(MioIconKey.Warning))
         assertEquals(AppIcons.Settings_Theme, DefaultMioIconPack.resolve(MioIconKey.Theme))
         assertEquals(AppIcons.Settings_Ui, DefaultMioIconPack.resolve(MioIconKey.AppearanceUi))
+        assertEquals(AppIcons.Settings_Render, DefaultMioIconPack.resolve(MioIconKey.SettingsRender))
         assertEquals(AppIcons.Settings_Render, DefaultMioIconPack.resolve(MioIconKey.Font))
         assertEquals(AppIcons.Composer_Image, DefaultMioIconPack.resolve(MioIconKey.Wallpaper))
         assertEquals(AppIcons.Settings_Sun, DefaultMioIconPack.resolve(MioIconKey.Sun))
         assertEquals(AppIcons.Settings_Moon, DefaultMioIconPack.resolve(MioIconKey.Moon))
+        assertEquals(AppIcons.Time_Sun, DefaultMioIconPack.resolve(MioIconKey.TimeSun))
+        assertEquals(AppIcons.Time_Moon, DefaultMioIconPack.resolve(MioIconKey.TimeMoon))
         assertEquals(AppIcons.Settings_Config, DefaultMioIconPack.resolve(MioIconKey.SettingsConfig))
         assertEquals(AppIcons.Settings_Model, DefaultMioIconPack.resolve(MioIconKey.SettingsModel))
         assertEquals(AppIcons.Settings_Assistant, DefaultMioIconPack.resolve(MioIconKey.SettingsAssistant))
         assertEquals(AppIcons.Settings_Preset, DefaultMioIconPack.resolve(MioIconKey.SettingsPreset))
+        assertEquals(AppIcons.Settings_Regex, DefaultMioIconPack.resolve(MioIconKey.SettingsRegex))
         assertEquals(AppIcons.Settings_Mcp, DefaultMioIconPack.resolve(MioIconKey.SettingsMcp))
         assertEquals(AppIcons.Settings_Knowledge, DefaultMioIconPack.resolve(MioIconKey.SettingsKnowledge))
         assertEquals(AppIcons.Settings_WorkEnv, DefaultMioIconPack.resolve(MioIconKey.SettingsWorkEnv))
@@ -91,9 +96,13 @@ class MioIconPackTest {
         assertEquals(AppIcons.Settings_Skill, DefaultMioIconPack.resolve(MioIconKey.SettingsSkill))
         assertEquals(AppIcons.Settings_Voice, DefaultMioIconPack.resolve(MioIconKey.SettingsVoice))
         assertEquals(AppIcons.Settings_Server, DefaultMioIconPack.resolve(MioIconKey.SettingsServer))
+        assertEquals(AppIcons.Settings_Netcapture, DefaultMioIconPack.resolve(MioIconKey.SettingsNetcapture))
+        assertEquals(AppIcons.Settings_MediaRelay, DefaultMioIconPack.resolve(MioIconKey.SettingsMediaRelay))
+        assertEquals(AppIcons.Settings_Logcat, DefaultMioIconPack.resolve(MioIconKey.SettingsLogcat))
         assertEquals(AppIcons.Settings_Developer, DefaultMioIconPack.resolve(MioIconKey.SettingsDeveloper))
         assertEquals(AppIcons.Settings_Feature, DefaultMioIconPack.resolve(MioIconKey.SettingsFeature))
         assertEquals(AppIcons.Settings_DataUsage, DefaultMioIconPack.resolve(MioIconKey.SettingsDataUsage))
+        assertEquals(AppIcons.Tool_Video, DefaultMioIconPack.resolve(MioIconKey.ToolVideo))
         assertEquals(AppIcons.Workenv_Folder, DefaultMioIconPack.resolve(MioIconKey.Folder))
         assertEquals(AppIcons.Workenv_File, DefaultMioIconPack.resolve(MioIconKey.File))
         assertEquals(AppIcons.Workenv_Shell, DefaultMioIconPack.resolve(MioIconKey.Shell))

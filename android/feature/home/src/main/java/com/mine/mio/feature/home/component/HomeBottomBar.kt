@@ -1,12 +1,8 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -23,12 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -41,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
-import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.motion.mioPressFeedback
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -56,14 +50,16 @@ import com.mine.mio.feature.home.homeBottomBarHeight
 import kotlin.math.roundToInt
 
 private val barHorizontalMargin = 16.dp
-internal val homeBarInnerPadding = 8.dp
-internal val homeSlotIconSize = 23.dp
-internal val homeChatOrbSize = 46.dp
-internal val homeIndicatorHeight = 44.dp
-internal val homeIndicatorHorizontalInset = 6.dp
+private val homeBarInnerPadding = 8.dp
+private val homeSlotIconSize = 23.dp
+private val homeChatOrbSize = 46.dp
+private val homeIndicatorHeight = 44.dp
+private val homeIndicatorHorizontalInset = 6.dp
 private val chatOrbIconSize = 22.dp
 private const val pressScaleOrb = 0.86f
 private const val pressScaleTab = 0.88f
+
+internal const val DEFAULT_HOME_INDICATOR_TAG = "mio_home_bar_indicator"
 
 @Composable
 internal fun HomeBottomBar(
@@ -114,7 +110,7 @@ internal fun HomeBottomBar(
         onClick = onPlusClick,
     )
     // 100% 交由当前风格包的 chromeRenderer.HomeBottomBar 驱动；
-    // 默认路径零材质/光学特判（液态玻璃色差透镜由 LiquidGlassPack.chromeRenderer 自持）。
+    // 外部 modifier 由 chromeRenderer 单次承接，defaultContent 不再重复挂载外层 modifier。
     LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
         tabs = tabs,
         selectedTabIndex = selectedTab.ordinal,
@@ -124,7 +120,7 @@ internal fun HomeBottomBar(
         modifier = modifier,
     ) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
@@ -144,7 +140,7 @@ internal fun HomeBottomBar(
 }
 
 // 默认通用底栏：单条 SurfaceSlot.BottomBar 底座 + SurfaceSlot.ControlRaised 连续滑动指示块 + 中央聊天球，
-// 零具体材质或光学特判，点击/内容滑页/横拖均连续平滑滑动。
+// 零具体材质或光学特判，点击/内容滑页/横拖均服从当前风格包动效范式与按压反馈协议。
 @Composable
 private fun NormalHomeBottomBar(
     selectedTab: HomeTab,
@@ -180,7 +176,6 @@ private fun NormalHomeBottomBar(
                 displaySlot = displaySlot,
                 selectedTab = selectedTab,
                 onSelectSlot = selectSlot,
-                handleTap = false,
                 pass = PointerEventPass.Initial,
             ),
         contentAlignment = Alignment.CenterStart,
@@ -191,6 +186,7 @@ private fun NormalHomeBottomBar(
         Box(
             modifier = Modifier
                 .offset { IntOffset((slotWidth.toPx() * displaySlot + indicatorInset.toPx()).roundToInt(), 0) }
+                .testTag(DEFAULT_HOME_INDICATOR_TAG)
                 .width(indicatorWidth)
                 .height(homeIndicatorHeight)
                 .surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape),
@@ -235,26 +231,22 @@ private fun NormalHomeBottomBar(
 }
 
 @Composable
-internal fun RowScope.ChatOrb(
+private fun RowScope.ChatOrb(
     onClick: () -> Unit,
     contentDescription: String,
-    icon: ImageVector = LocalMioIconPack.current.resolve(MioIconKey.ChatText),
-    testTag: String = "mio_home_tab_chat",
+    icon: ImageVector,
+    testTag: String,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val reducedMotion = LocalReducedMotion.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !reducedMotion) pressScaleOrb else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "chatOrbScale",
-    )
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(homeChatOrbSize)
                 .testTag(testTag)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .mioPressFeedback(
+                    interactionSource = interaction,
+                    pressedScaleOverride = pressScaleOrb,
+                )
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
@@ -279,20 +271,16 @@ private fun RowScope.NormalTabSlot(
     tag: String,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val reducedMotion = LocalReducedMotion.current
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && !reducedMotion) pressScaleTab else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "tabScale",
-    )
     val tint = lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.primary, emphasis)
     Box(
         modifier = Modifier
             .weight(1f)
             .height(homeChatOrbSize)
             .testTag(tag)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .mioPressFeedback(
+                interactionSource = interaction,
+                pressedScaleOverride = pressScaleTab,
+            )
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

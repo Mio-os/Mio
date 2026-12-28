@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
@@ -89,7 +90,9 @@ interface MioPageChromeRenderer {
         modifier: Modifier = Modifier,
         defaultContent: @Composable () -> Unit,
     ) {
-        defaultContent()
+        Box(modifier = modifier) {
+            defaultContent()
+        }
     }
 }
 

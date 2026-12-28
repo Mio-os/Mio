@@ -58,6 +58,7 @@ enum class MioIconKey {
     AttachCamera,
     AiAgent,
     Thinking,
+    ModelTagArrow,
     ChatTask,
     ChatGauge,
     ChatDuration,
@@ -68,19 +69,23 @@ enum class MioIconKey {
     Security,
     Warning,
 
-    // 外观、主题、字体与壁纸
+    // 外观、主题、字体、壁纸与日夜
     Theme,
     AppearanceUi,
+    SettingsRender,
     Font,
     Wallpaper,
     Sun,
     Moon,
+    TimeSun,
+    TimeMoon,
 
-    // 设置与工作环境高频入口
+    // 设置、工具与工作环境高频入口
     SettingsConfig,
     SettingsModel,
     SettingsAssistant,
     SettingsPreset,
+    SettingsRegex,
     SettingsMcp,
     SettingsKnowledge,
     SettingsWorkEnv,
@@ -88,9 +93,13 @@ enum class MioIconKey {
     SettingsSkill,
     SettingsVoice,
     SettingsServer,
+    SettingsNetcapture,
+    SettingsMediaRelay,
+    SettingsLogcat,
     SettingsDeveloper,
     SettingsFeature,
     SettingsDataUsage,
+    ToolVideo,
     Folder,
     File,
     Shell,
@@ -171,6 +180,7 @@ object DefaultMioIconPack : MioIconPack {
         MioIconKey.AttachCamera -> AppIcons.Composer_Camera
         MioIconKey.AiAgent -> AppIcons.Agent
         MioIconKey.Thinking -> AppIcons.Model_Thinking
+        MioIconKey.ModelTagArrow -> AppIcons.Model_TagArrow
         MioIconKey.ChatTask -> AppIcons.Chat_Task
         MioIconKey.ChatGauge -> AppIcons.Chat_Gauge
         MioIconKey.ChatDuration -> AppIcons.Chat_Duration
@@ -179,21 +189,28 @@ object DefaultMioIconPack : MioIconPack {
         // 状态、安全与信息
         MioIconKey.Info -> AppIcons.Workenv_Info
         MioIconKey.Security -> AppIcons.Chat_Permission
+        // AppIcons 暂无独立感叹号三角警告 SVG，暂回退至安全盾牌图标；自定义 StylePack 可经 MioIconPack 覆写。
         MioIconKey.Warning -> AppIcons.Chat_Permission
 
-        // 外观、主题、字体与壁纸
+        // 外观、主题、字体、壁纸与日夜
         MioIconKey.Theme -> AppIcons.Settings_Theme
         MioIconKey.AppearanceUi -> AppIcons.Settings_Ui
+        MioIconKey.SettingsRender -> AppIcons.Settings_Render
+        // AppIcons 暂无独立字体字形 SVG，暂回退至渲染图标；自定义 StylePack 可经 MioIconPack 覆写。
         MioIconKey.Font -> AppIcons.Settings_Render
+        // AppIcons 暂无独立壁纸 SVG，暂回退至图片图标；自定义 StylePack 可经 MioIconPack 覆写。
         MioIconKey.Wallpaper -> AppIcons.Composer_Image
         MioIconKey.Sun -> AppIcons.Settings_Sun
         MioIconKey.Moon -> AppIcons.Settings_Moon
+        MioIconKey.TimeSun -> AppIcons.Time_Sun
+        MioIconKey.TimeMoon -> AppIcons.Time_Moon
 
-        // 设置与工作环境高频入口
+        // 设置、工具与工作环境高频入口
         MioIconKey.SettingsConfig -> AppIcons.Settings_Config
         MioIconKey.SettingsModel -> AppIcons.Settings_Model
         MioIconKey.SettingsAssistant -> AppIcons.Settings_Assistant
         MioIconKey.SettingsPreset -> AppIcons.Settings_Preset
+        MioIconKey.SettingsRegex -> AppIcons.Settings_Regex
         MioIconKey.SettingsMcp -> AppIcons.Settings_Mcp
         MioIconKey.SettingsKnowledge -> AppIcons.Settings_Knowledge
         MioIconKey.SettingsWorkEnv -> AppIcons.Settings_WorkEnv
@@ -201,9 +218,13 @@ object DefaultMioIconPack : MioIconPack {
         MioIconKey.SettingsSkill -> AppIcons.Settings_Skill
         MioIconKey.SettingsVoice -> AppIcons.Settings_Voice
         MioIconKey.SettingsServer -> AppIcons.Settings_Server
+        MioIconKey.SettingsNetcapture -> AppIcons.Settings_Netcapture
+        MioIconKey.SettingsMediaRelay -> AppIcons.Settings_MediaRelay
+        MioIconKey.SettingsLogcat -> AppIcons.Settings_Logcat
         MioIconKey.SettingsDeveloper -> AppIcons.Settings_Developer
         MioIconKey.SettingsFeature -> AppIcons.Settings_Feature
         MioIconKey.SettingsDataUsage -> AppIcons.Settings_DataUsage
+        MioIconKey.ToolVideo -> AppIcons.Tool_Video
         MioIconKey.Folder -> AppIcons.Workenv_Folder
         MioIconKey.File -> AppIcons.Workenv_File
         MioIconKey.Shell -> AppIcons.Workenv_Shell

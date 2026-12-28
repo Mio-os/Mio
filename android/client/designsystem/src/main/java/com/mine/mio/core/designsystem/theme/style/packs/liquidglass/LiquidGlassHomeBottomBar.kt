@@ -44,6 +44,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -339,6 +341,7 @@ private fun RowScope.LiquidGlassIconCell(
         modifier = Modifier
             .weight(1f)
             .height(HomeBarChatOrbSize)
+            .semantics { role = Role.Tab }
             .testTag(tab.testTag)
             .graphicsLayer {
                 val s = iconScale()
@@ -403,7 +406,7 @@ private fun slotToTabIndex(slot: Int, centerSlot: Int, tabCount: Int): Int? = wh
 }
 
 private fun pagePositionToSlot(pos: Float, centerSlot: Int, tabCount: Int): Float {
-    if (tabCount <= 1) return 0f
+    if (tabCount <= 1) return tabIndexToSlot(0, centerSlot).toFloat()
     val clamped = pos.coerceIn(0f, (tabCount - 1).toFloat())
     val leftLast = (centerSlot - 1).toFloat()
     return when {

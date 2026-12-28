@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.kyant.backdrop.Backdrop
@@ -36,7 +37,9 @@ object LiquidGlassPageChromeRenderer : DelegatingPageChromeRenderer(FloatingPage
                 modifier = modifier,
             )
         } else {
-            defaultContent()
+            Box(modifier = modifier) {
+                defaultContent()
+            }
         }
     }
 }

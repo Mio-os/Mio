@@ -1,5 +1,9 @@
 package com.mine.mio.feature.home
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -9,6 +13,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -31,8 +37,12 @@ import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.PressFeedback
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.feature.home.component.DEFAULT_HOME_INDICATOR_TAG
 import com.mine.mio.feature.home.component.HomeBottomBar
 import com.mine.mio.feature.home.component.HomeTabSwitchState
 import com.mine.mio.feature.home.component.rememberHomeTabSwitchState
@@ -232,24 +242,32 @@ class HomeBottomBarM3eTest {
             }
             MioTheme(styleKit = pack, allowGlass = true) {
                 val backdrop = rememberCanvasBackdrop { drawRect(Color.White) }
-                HomeBottomBar(
-                    selectedTab = HomeTab.Home,
-                    onHomeClick = { homeClicks++ },
-                    onPetsClick = {},
-                    onPlusClick = { chatClicks++ },
-                    onCreationClick = {},
-                    onSettingsClick = { settingsClicks++ },
-                    glassBackdrop = backdrop,
-                )
+                Box(modifier = Modifier.size(360.dp, 400.dp)) {
+                    HomeBottomBar(
+                        selectedTab = HomeTab.Home,
+                        onHomeClick = { homeClicks++ },
+                        onPetsClick = {},
+                        onPlusClick = { chatClicks++ },
+                        onCreationClick = {},
+                        onSettingsClick = { settingsClicks++ },
+                        glassBackdrop = backdrop,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
             }
         }
         compose.waitForIdle()
 
         // 场景 0：即使 pack 声明了 navUsesChromaticLens，只要 chromeRenderer 未接管，
-        // HomeBottomBar 默认路径绝不得含 navUsesChromaticLens / liquidGlass 旁路！
+        // HomeBottomBar 默认路径绝不得含 navUsesChromaticLens / liquidGlass 旁路，且外部 Alignment.BottomCenter 单次生效。
         assertFalse(
             "HomeBottomBar 默认路径严禁包含 navUsesChromaticLens/liquidGlass 旁路",
             hasBackdropModifier(compose.onNodeWithTag("mio_home_tab_home").fetchSemanticsNode()),
+        )
+        val defaultBarBottom = compose.onNodeWithTag(DEFAULT_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().bottom
+        assertTrue(
+            "HomeBottomBar 默认路径应由 chromeRenderer 单次承接 Alignment.BottomCenter 贴底 (bottom=$defaultBarBottom)",
+            defaultBarBottom > 300.dp,
         )
 
         // 场景 1：LiquidGlassPack 通过自身 LiquidGlassPageChromeRenderer 接管液态玻璃透镜底栏
@@ -273,6 +291,107 @@ class HomeBottomBarM3eTest {
         compose.waitForIdle()
         compose.onNodeWithTag("custom_home_bottom_bar").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithTag("mio_home_tab_home").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun instantParadigmSnapsHomeBottomBarIndicatorAndTabSwitchWithZeroSpring() {
+        val instantPack = StylePackRegistry.Original.copy(
+            id = "test_home_bar_instant_pack",
+            tokens = StylePackRegistry.Original.tokens.copy(
+                motion = StyleMotionTokens(
+                    paradigm = MotionParadigm.Instant,
+                    pressFeedback = PressFeedback.None,
+                    colorTransitionMs = 0,
+                ),
+            ),
+        )
+        var selectedTab by mutableStateOf(HomeTab.Home)
+        var orbClicks = 0
+        var settingsClicks = 0
+        lateinit var switchState: HomeTabSwitchState
+        lateinit var capturedPagerState: androidx.compose.foundation.pager.PagerState
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                MioTheme(styleKit = instantPack, allowGlass = false) {
+                    val pagerState = rememberPagerState(initialPage = 0, pageCount = { HomeTab.entries.size })
+                    capturedPagerState = pagerState
+                    switchState = rememberHomeTabSwitchState(pagerState)
+                    Column {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.size(360.dp, 120.dp),
+                        ) { page ->
+                            Text("instant_page_$page")
+                        }
+                        HomeBottomBar(
+                            selectedTab = selectedTab,
+                            onHomeClick = { selectedTab = HomeTab.Home },
+                            onPetsClick = { selectedTab = HomeTab.Pets },
+                            onPlusClick = { orbClicks++ },
+                            onCreationClick = { selectedTab = HomeTab.Creation },
+                            onSettingsClick = {
+                                selectedTab = HomeTab.Settings
+                                settingsClicks++
+                            },
+                            pagerPosition = null,
+                        )
+                    }
+                }
+            }
+            compose.mainClock.advanceTimeByFrame()
+
+            val startLeft = compose.onNodeWithTag(DEFAULT_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().left
+
+            // 1) 无外部 pagerPosition 时切换 selectedTab，Instant 范式必须首帧直落终点，零 tween/spring 拖尾
+            compose.runOnIdle {
+                selectedTab = HomeTab.Settings
+                Snapshot.sendApplyNotifications()
+            }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val afterOneFrameLeft = compose.onNodeWithTag(DEFAULT_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().left
+            compose.mainClock.advanceTimeBy(400)
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            val settledLeft = compose.onNodeWithTag(DEFAULT_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().left
+            assertTrue(
+                "Instant 切换至 Settings 后指示器应右移至末槽 (start=$startLeft, oneFrame=$afterOneFrameLeft)",
+                afterOneFrameLeft > startLeft + 100.dp,
+            )
+            assertEquals(
+                "Instant 范式下首帧即应完全到位，后续 400ms 不得再移动",
+                settledLeft.value,
+                afterOneFrameLeft.value,
+                0.5f,
+            )
+
+            // 2) rememberHomeTabSwitchState 在 Instant 范式下切页零淡出、零超调、无 3f->0f->3f 回跳且真实翻页
+            compose.runOnIdle {
+                switchState.selectTab(HomeTab.Settings)
+                Snapshot.sendApplyNotifications()
+            }
+            compose.waitForIdle()
+            assertEquals(3f, switchState.barPosition(), 0.001f)
+            assertEquals(1f, switchState.contentAlpha(), 0.001f)
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            assertEquals(HomeTab.Settings.ordinal, capturedPagerState.currentPage)
+            assertEquals(HomeTab.Settings, switchState.selectedTab)
+            assertEquals(3f, switchState.barPosition(), 0.001f)
+            assertEquals(1f, switchState.contentAlpha(), 0.001f)
+
+            // 3) 统一走 mioPressFeedback 的槽位与中央球交互保持完整可用
+            compose.onNodeWithTag("mio_home_tab_chat").performClick()
+            compose.onNodeWithTag("mio_home_tab_settings").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals(1, orbClicks)
+            assertEquals(1, settingsClicks)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     private fun hasBackdropModifier(node: SemanticsNode): Boolean =
