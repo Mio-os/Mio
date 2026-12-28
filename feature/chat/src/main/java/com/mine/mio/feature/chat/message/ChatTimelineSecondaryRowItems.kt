@@ -113,26 +113,55 @@ internal fun TurnFooterRowItem(
                     }
                 }
             }
-            val statsMessage = row.statsMessage
-            if (config.tokenStats && statsMessage != null) {
-                val hasStats = statsMessage.usage != null || statsMessage.stats != null
-                if (!animateChrome.value) {
-                    if (hasStats) DisableSelection { MessageStatsLine(statsMessage) }
+            if (config.tokenStats) {
+                if (row.liveStatsEnabled || (row.turnActive && row.statsMessage != null)) {
+                    if (!animateChrome.value) {
+                        DisableSelection { LiveTurnStatsSlot(row.turnHeadMessageId, row.statsMessage) }
+                    } else {
+                        val statsVisibility = remember { MutableTransitionState(true) }
+                        statsVisibility.targetState = true
+                        AnimatedVisibility(
+                            visibleState = statsVisibility,
+                            enter = expandVertically(tween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
+                                fadeIn(tween(SecondaryChromeEnterMillis)),
+                            exit = shrinkVertically(tween(SecondaryChromeExitMillis)) + fadeOut(tween(SecondaryChromeExitMillis)),
+                        ) {
+                            DisableSelection { LiveTurnStatsSlot(row.turnHeadMessageId, row.statsMessage) }
+                        }
+                    }
                 } else {
-                    val statsVisibility = remember { MutableTransitionState(hasStats) }
-                    statsVisibility.targetState = hasStats
-                    AnimatedVisibility(
-                        visibleState = statsVisibility,
-                        enter = expandVertically(tween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
-                            fadeIn(tween(SecondaryChromeEnterMillis)),
-                        exit = shrinkVertically(tween(SecondaryChromeExitMillis)) + fadeOut(tween(SecondaryChromeExitMillis)),
-                    ) {
-                        DisableSelection { MessageStatsLine(statsMessage) }
+                    val statsMessage = row.statsMessage
+                    if (statsMessage != null) {
+                        val hasStats = statsMessage.usage != null || statsMessage.stats != null
+                        if (!animateChrome.value) {
+                            if (hasStats) DisableSelection { MessageStatsLine(statsMessage, singleLineFixedHeight = false) }
+                        } else {
+                            val statsVisibility = remember { MutableTransitionState(hasStats) }
+                            statsVisibility.targetState = hasStats
+                            AnimatedVisibility(
+                                visibleState = statsVisibility,
+                                enter = expandVertically(tween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
+                                    fadeIn(tween(SecondaryChromeEnterMillis)),
+                                exit = shrinkVertically(tween(SecondaryChromeExitMillis)) + fadeOut(tween(SecondaryChromeExitMillis)),
+                            ) {
+                                DisableSelection { MessageStatsLine(statsMessage, singleLineFixedHeight = false) }
+                            }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+// 活跃回合实时统计叶子读点：仅本函数订阅 LiveTurnStatsHolder，避免 150ms 统计刷新牵连 TurnFooterRowItem 重组。
+@Composable
+private fun LiveTurnStatsSlot(
+    turnHeadMessageId: String,
+    fallbackMessage: ChatMessage?,
+) {
+    val statsMessage = LocalLiveTurnStats.current?.statsFor(turnHeadMessageId) ?: fallbackMessage ?: return
+    MessageStatsLine(statsMessage, singleLineFixedHeight = true)
 }
 
 // 4. 用户气泡行（用户正文 + 附件 + 快捷操作行；置顶舞台时整行即为锚点）。

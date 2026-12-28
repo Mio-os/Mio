@@ -8,8 +8,9 @@ import com.mine.mio.core.contentui.render.stableSegmentKey
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.feature.chat.message.parts.AssistantProcessTimeline
+import com.mine.mio.feature.chat.message.parts.TurnProcessPillSummary
 import com.mine.mio.feature.chat.message.parts.isReplyImage
+import com.mine.mio.feature.chat.message.parts.toPillSummary
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 
@@ -288,7 +289,7 @@ internal fun computeChatTimelineRows(
                             messageId = msg.id,
                             isUser = true,
                             turnHeadMessageId = msg.id,
-                            turnTimeline = AssistantProcessTimeline.Empty,
+                            pillSummary = TurnProcessPillSummary.Empty,
                             surging = false,
                             turnActive = false,
                             pureProcessTurn = false,
@@ -377,7 +378,7 @@ internal fun computeChatTimelineRows(
                     messageId = headMsg.id,
                     isUser = false,
                     turnHeadMessageId = headMsg.id,
-                    turnTimeline = headPres.turnTimeline,
+                    pillSummary = headPres.turnTimeline.toPillSummary(),
                     surging = headPres.turnSurging,
                     turnActive = turnActive,
                     pureProcessTurn = pureProcess,
@@ -443,7 +444,8 @@ internal fun computeChatTimelineRows(
                     isGreeting = isGreeting,
                     deliverables = deliverables,
                     copyableText = tailPres.turnCopyableText,
-                    statsMessage = statsMessage,
+                    statsMessage = if (turnActive) null else statsMessage,
+                    liveStatsEnabled = turnActive && hasStats,
                     gapAfter = ChatRowGap.TurnGap,
                 ),
             )

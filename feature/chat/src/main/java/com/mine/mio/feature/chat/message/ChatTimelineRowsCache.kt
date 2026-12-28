@@ -18,6 +18,13 @@ internal class ChatTimelineRowsCache {
     // 记录本会话期内曾触发流式前缀剥离的批次剥离块数：
     // 流式收尾原位升格（generating true→false）时保持相同剥离切点与尾块 baseKey，零重建、零闪屏。
     private val streamedPeelCounts = HashMap<String, Int>()
+    private var lastResolvedRows: List<ChatTimelineRow> = emptyList()
+
+    private fun reuseIfEqual(resolved: List<ChatTimelineRow>): List<ChatTimelineRow> {
+        if (resolved == lastResolvedRows) return lastResolvedRows
+        lastResolvedRows = resolved
+        return resolved
+    }
 
     fun resolve(
         messages: List<ChatMessage>,
@@ -29,7 +36,7 @@ internal class ChatTimelineRowsCache {
         config: MessageDisplayConfig,
         readOnly: Boolean,
     ): List<ChatTimelineRow> {
-        if (messages.isEmpty()) return emptyList()
+        if (messages.isEmpty()) return reuseIfEqual(emptyList())
         if (generating && newerCount == 0) {
             val tail = messages.last()
             if (tail.role == ChatRole.Assistant && !isSummaryMessage(tail)) {
@@ -42,17 +49,19 @@ internal class ChatTimelineRowsCache {
         }
         val tailStart = lastHard + 1
         if (tailStart <= 0 || turnPresentations.size != messages.size) {
-            return computeChatTimelineRows(
-                messages = messages,
-                turnPresentations = turnPresentations,
-                preparedMessages = preparedMessages,
-                generating = generating,
-                newerCount = newerCount,
-                hasUserMessage = hasUserMessage,
-                config = config,
-                readOnly = readOnly,
-                keepWholeBatchMessageIds = streamedInPlaceIds,
-                streamedPeelCounts = streamedPeelCounts,
+            return reuseIfEqual(
+                computeChatTimelineRows(
+                    messages = messages,
+                    turnPresentations = turnPresentations,
+                    preparedMessages = preparedMessages,
+                    generating = generating,
+                    newerCount = newerCount,
+                    hasUserMessage = hasUserMessage,
+                    config = config,
+                    readOnly = readOnly,
+                    keepWholeBatchMessageIds = streamedInPlaceIds,
+                    streamedPeelCounts = streamedPeelCounts,
+                ),
             )
         }
         val configKey = listOf(
@@ -103,7 +112,7 @@ internal class ChatTimelineRowsCache {
             cachedPrefixTurns = prefixTurns
             cachedConfigKey = configKey
         }
-        if (tailStart >= messages.size) return cachedPrefixRows
+        if (tailStart >= messages.size) return reuseIfEqual(cachedPrefixRows)
         val tailRows = computeChatTimelineRows(
             messages = messages.subList(tailStart, messages.size),
             turnPresentations = turnPresentations.subList(tailStart, turnPresentations.size).map { pres ->
@@ -119,7 +128,7 @@ internal class ChatTimelineRowsCache {
             keepWholeBatchMessageIds = streamedInPlaceIds,
             streamedPeelCounts = streamedPeelCounts,
         )
-        if (tailRows.isEmpty()) return cachedPrefixRows
+        if (tailRows.isEmpty()) return reuseIfEqual(cachedPrefixRows)
         val out = ArrayList<ChatTimelineRow>(cachedPrefixRows.size + tailRows.size)
         if (cachedPrefixRows.isNotEmpty()) {
             for (i in 0 until cachedPrefixRows.lastIndex) {
@@ -128,7 +137,7 @@ internal class ChatTimelineRowsCache {
             out.add(cachedPrefixRows.last().withGapAfter(ChatRowGap.TurnGap))
         }
         out.addAll(tailRows)
-        return out
+        return reuseIfEqual(out)
     }
 }
 

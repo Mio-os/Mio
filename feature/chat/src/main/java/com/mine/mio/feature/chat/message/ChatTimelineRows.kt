@@ -6,8 +6,8 @@ import com.mine.mio.core.contentui.render.MarkdownRenderSegment
 import com.mine.mio.core.contentui.render.StableMarkdownBlock
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.feature.chat.message.parts.AssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.MediaTaskCardKind
+import com.mine.mio.feature.chat.message.parts.TurnProcessPillSummary
 import com.mine.mio.feature.chat.message.parts.isCompletedMediaTaskTool
 import com.mine.mio.feature.chat.message.parts.isVisibleAssistantBlock
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
@@ -116,7 +116,7 @@ internal sealed interface ChatTimelineRow : ChatRowAnchor {
         override val messageId: String,
         val isUser: Boolean,
         val turnHeadMessageId: String,
-        val turnTimeline: AssistantProcessTimeline,
+        val pillSummary: TurnProcessPillSummary,
         val surging: Boolean,
         val turnActive: Boolean,
         val pureProcessTurn: Boolean,
@@ -152,6 +152,7 @@ internal sealed interface ChatTimelineRow : ChatRowAnchor {
         val deliverables: List<ChatMessagePart.Deliverable>,
         val copyableText: String?,
         val statsMessage: ChatMessage?,
+        val liveStatsEnabled: Boolean = false,
         override val gapAfter: ChatRowGap,
     ) : ChatTimelineRow {
         override val contentType: String get() = "assistant_footer"
