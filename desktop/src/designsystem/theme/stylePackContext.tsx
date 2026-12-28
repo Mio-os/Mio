@@ -9,6 +9,7 @@ import {
 import type { AppIconKey, AppIconSlotProps } from "../icons/AppIcons";
 import type {
   StylePack,
+  StylePackChatStage,
   StylePackControls,
   StylePackId,
   StylePackMotionTokens,
@@ -131,6 +132,19 @@ export function useStylePackControl<K extends keyof StylePackControls>(
     () => getActiveAppliedStylePack().controls?.[name],
   );
   return ctx ? ctx.pack.controls?.[name] : applied;
+}
+
+/** 窄订阅单个聊天主舞台覆盖槽位：仅在该槽位组件引用变化时重渲染，避免内置风格互切触发 60Hz 时间线全量重绘。 */
+export function useStylePackChatStage<K extends keyof StylePackChatStage>(
+  slot: K,
+): StylePackChatStage[K] {
+  const ctx = useContext(StylePackContext);
+  const applied = useSyncExternalStore(
+    ctx ? noopSubscribe : subscribeActiveStylePack,
+    () => getActiveAppliedStylePack().chatStage?.[slot],
+    () => getActiveAppliedStylePack().chatStage?.[slot],
+  );
+  return ctx ? ctx.pack.chatStage?.[slot] : applied;
 }
 
 /** 窄订阅当前风格包动效协议令牌。 */

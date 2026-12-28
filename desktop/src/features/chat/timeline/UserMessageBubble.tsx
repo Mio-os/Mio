@@ -7,7 +7,7 @@ import {
   ImageWithFallback,
   Surface,
   TextArea,
-  useActiveStylePack,
+  useStylePackChatStage,
 } from "@/designsystem";
 import { memo, useMemo, useState, type CSSProperties } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
@@ -70,7 +70,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
 }: UserMessageBubbleProps) {
   const anchor = useListAnchor();
   const MessageFrame =
-    useActiveStylePack().chatStage?.MessageFrame ?? DefaultChatMessageFrame;
+    useStylePackChatStage("MessageFrame") ?? DefaultChatMessageFrame;
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);

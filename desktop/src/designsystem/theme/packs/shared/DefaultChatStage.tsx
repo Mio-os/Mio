@@ -188,7 +188,7 @@ export function DefaultChatTurnProcessChrome({
           {hasNextStep && (
             <div
               data-step-connector="true"
-              className="my-1 w-0.5 flex-1 rounded-full bg-[var(--mio-border)]/75"
+              className="my-1 w-0.5 flex-1 rounded-mio-pill bg-[var(--mio-border)]/75"
             />
           )}
         </div>

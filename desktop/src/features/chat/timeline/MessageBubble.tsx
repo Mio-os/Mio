@@ -10,7 +10,7 @@ import {
   IconButton,
   showToast,
   Surface,
-  useActiveStylePack,
+  useStylePackChatStage,
 } from "@/designsystem";
 import {
   copyTextToClipboard,
@@ -135,7 +135,7 @@ function MessageBubbleContent({
   const showTokenStats = usePreferencesStore((s) => s.showTokenStats);
   const { showMessageBubble, avatarSurge } = useEffectiveMessageVisualPrefs();
   const MessageFrame =
-    useActiveStylePack().chatStage?.MessageFrame ?? DefaultChatMessageFrame;
+    useStylePackChatStage("MessageFrame") ?? DefaultChatMessageFrame;
 
   const isUser = message.role === "User";
   const isOptimistic = message.id.startsWith("optimistic-");

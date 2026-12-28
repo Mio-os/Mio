@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type ClipboardEvent } from "react";
+import { memo, useCallback, useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type {
   ChatMessagePart,
@@ -10,7 +10,7 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import { AppIcons, DefaultChatComposerChrome, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack } from "@/designsystem";
+import { AppIcons, DefaultChatComposerChrome, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack, useStylePackChatStage } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
@@ -98,12 +98,13 @@ export const ComposerBar = memo(function ComposerBar({
   const client = useNodeStore((s) => s.client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
-  const activeStylePack = useActiveStylePack();
-  const isLiveContentChrome = activeStylePack.chromeMeta.bleedsLiveContent;
-  const ComposerChrome = activeStylePack.chatStage?.ComposerChrome ?? DefaultChatComposerChrome;
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
+  const ComposerChrome = useStylePackChatStage("ComposerChrome") ?? DefaultChatComposerChrome;
   const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
+  const [wrapperEl, setWrapperEl] = useState<HTMLDivElement | null>(null);
+  const [textareaEl, setTextareaEl] = useState<HTMLTextAreaElement | null>(null);
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -112,10 +113,14 @@ export const ComposerBar = memo(function ComposerBar({
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [inAppModalOpen, setInAppModalOpen] = useState(false);
   const recorderRef = useRef<ActiveVoiceRecorder | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const handleWrapperRef = useCallback((node: HTMLDivElement | null) => setWrapperEl(node), []);
+  const handleTextareaRef = useCallback((node: HTMLTextAreaElement | null) => {
+    textareaRef.current = node;
+    setTextareaEl(node);
+  }, []);
   const prevNodeIdRef = useRef(activeNodeId);
   const activeSessionIdRef = useRef(activeSessionId);
   const clientRef = useRef(client);
@@ -168,11 +173,18 @@ export const ComposerBar = memo(function ComposerBar({
   }, [visible]);
 
   useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el || !onHeightChange) return;
+    setFocused(
+      typeof document !== "undefined" &&
+        textareaRef.current !== null &&
+        document.activeElement === textareaRef.current,
+    );
+  }, [ComposerChrome, textareaEl]);
+
+  useEffect(() => {
+    if (!wrapperEl || !onHeightChange) return;
     let lastH = 0;
     const notify = () => {
-      const h = Math.ceil(el.getBoundingClientRect().height);
+      const h = Math.ceil(wrapperEl.getBoundingClientRect().height);
       if (h > 0 && h !== lastH) {
         lastH = h;
         onHeightChange(h);
@@ -188,19 +200,19 @@ export const ComposerBar = memo(function ComposerBar({
         notify();
       });
     });
-    ro.observe(el);
+    ro.observe(wrapperEl);
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [onHeightChange]);
+  }, [wrapperEl, onHeightChange]);
 
   const chatModels = models.filter((m) => m.type === "CHAT");
   const modelList = chatModels.length > 0 ? chatModels : models;
   const activeModel = modelList.find((m) => m.id === selectedModelId) ?? null;
   const hasModelBrandAsset = Boolean(resolveModelBrandAsset(activeModel?.wireId, activeModel?.name));
 
-  useAutoResizeTextarea(textareaRef, draft, 190);
+  useAutoResizeTextarea(textareaRef, draft, 190, textareaEl);
 
   async function addFiles(files: File[]) {
     if (files.length === 0) return;
@@ -342,7 +354,7 @@ export const ComposerBar = memo(function ComposerBar({
         focused={focused}
         draggingOver={false}
         disabled={disabled}
-        containerRef={wrapperRef}
+        containerRef={handleWrapperRef}
         topSlot={
           <>
             {onStopAndSendPending && onPromotePending && onDeletePending && (
@@ -421,7 +433,7 @@ export const ComposerBar = memo(function ComposerBar({
         inputSlot={
           <>
             <textarea
-              ref={textareaRef}
+              ref={handleTextareaRef}
               data-chat-composer="true"
               rows={1}
               value={draft}

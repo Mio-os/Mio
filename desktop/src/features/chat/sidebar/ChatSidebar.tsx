@@ -10,7 +10,7 @@ import {
   pushEscapeHandler,
   ResizeHandle,
   Surface,
-  useActiveStylePack,
+  useStylePackChatStage,
   VIEWPORT_EDGE_GAP_PX,
   Z_CLASS,
 } from "@/designsystem";
@@ -331,7 +331,8 @@ export function ChatSidebar({
   }
 
   const appliedWidth = widthOverride ?? sidebarWidth;
-  const SidebarFrame = useActiveStylePack().chatStage?.ChatSidebarFrame ?? DefaultChatSidebarFrame;
+  const SidebarFrame =
+    useStylePackChatStage("ChatSidebarFrame") ?? DefaultChatSidebarFrame;
 
   return (
     <>

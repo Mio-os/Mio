@@ -8,6 +8,7 @@ import type { SurfaceSlot } from "./surfaceEngine";
  * - 全部 4 个槽位实现必须为模块级稳定组件引用，严禁在 render 内动态构造组件破坏 `React.memo`。
  */
 
+/** 消息角色（`"System"` 为预留契约字段，供未来系统/事件卡片统一走 `MessageFrame` 扩展）。 */
 export type ChatMessageRole = "User" | "Assistant" | "System";
 export type ChatMessageBatchPosition = "solo" | "first" | "middle" | "last";
 
@@ -27,10 +28,17 @@ export interface ChatMessageFrameProps {
   readonly children?: ReactNode;
 }
 
+/**
+ * 聊天输入舱纯 Props 视觉外壳契约：
+ * - **必须**在同时包裹 `inputSlot` 与 `actionsSlot` 的外层输入舱容器上声明 `data-chat-composer="true"`
+ *   （供移动端软键盘焦点避让、布局穿透检测与端到端契约定位，绝不可仅依赖内层 `<textarea>` 自身属性）；
+ * - 必须将 `containerRef` 透传至最外层根节点，确保热切风格包后高度 `ResizeObserver` 及时重绑。
+ */
 export interface ChatComposerChromeProps {
   /** 是否允许聊天滚动内容穿透输入舱底部区域（如液态玻璃悬浮底栏） */
   readonly bleedsLiveContent: boolean;
   readonly focused?: boolean;
+  /** 预留契约字段：文件拖拽悬停高亮态（供后续拖拽上传能力接入） */
   readonly draggingOver?: boolean;
   readonly disabled?: boolean;
   /** 外层容器 DOM ref（供 ComposerBar 测量输入舱总高度同步时间线 bottomInset） */
@@ -39,9 +47,9 @@ export interface ChatComposerChromeProps {
   readonly topSlot?: ReactNode;
   /** 已暂存附件预览条 */
   readonly attachmentsSlot?: ReactNode;
-  /** 主文本输入控件与隐藏文件选择器（自定义实现须保留 `data-chat-composer="true"` 契约） */
+  /** 主文本输入控件与隐藏文件选择器（必须与 `actionsSlot` 一并包裹于 `data-chat-composer="true"` 容器内） */
   readonly inputSlot: ReactNode;
-  /** 底部左右操作按钮组 */
+  /** 底部左右操作按钮组（必须与 `inputSlot` 一并包裹于 `data-chat-composer="true"` 容器内） */
   readonly actionsSlot: ReactNode;
   /** 输入舱下方扩展区 */
   readonly bottomSlot?: ReactNode;
@@ -49,6 +57,7 @@ export interface ChatComposerChromeProps {
 }
 
 export interface ChatSidebarFrameProps {
+  /** 预留契约字段：侧栏收起/窄轨态标志（供后续桌面端可折叠侧轨接入） */
   readonly collapsed?: boolean;
   readonly mobile?: boolean;
   readonly floating?: boolean;

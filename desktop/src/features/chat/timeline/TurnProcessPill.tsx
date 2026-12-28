@@ -2,7 +2,7 @@ import { memo, useCallback } from "react";
 import {
   AppIcons,
   DefaultChatTurnProcessChrome,
-  useActiveStylePack,
+  useStylePackChatStage,
 } from "@/designsystem";
 import {
   formatTurnPillLabel,
@@ -38,7 +38,7 @@ export const TurnProcessPill = memo(function TurnProcessPill({
   onOpenProcess,
 }: TurnProcessPillProps) {
   const TurnProcessChrome =
-    useActiveStylePack().chatStage?.TurnProcessChrome ?? DefaultChatTurnProcessChrome;
+    useStylePackChatStage("TurnProcessChrome") ?? DefaultChatTurnProcessChrome;
   const label = formatTurnPillLabel(timeline);
   const LeadingIcon = resolveLeadingIcon(timeline);
   const isRunning = timeline.hasRunningStep;

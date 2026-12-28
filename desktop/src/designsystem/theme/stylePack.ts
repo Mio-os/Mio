@@ -156,9 +156,6 @@ export type StylePackIconPack = Readonly<
   Partial<Record<AppIconKey, ComponentType<AppIconSlotProps>>>
 >;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 预留壳体/聊天舞台扩展渲染槽，具体 Props 契约由 Task D4/D5 收口
-export type StylePackRendererSlot<P = any> = ComponentType<P>;
-
 /** 可选控件 Renderer 覆盖表（全部可选，未覆写自动回落 designsystem 默认组件实现） */
 export interface StylePackControls {
   readonly Button?: ComponentType<ButtonProps>;

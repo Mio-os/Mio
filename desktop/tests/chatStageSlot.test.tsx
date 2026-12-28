@@ -48,9 +48,7 @@ function DocFlowMessageFrame({
   children,
 }: ChatMessageFrameProps) {
   useEffect(() => {
-    if (messageId === "live-stream-d5") {
-      liveFrameMountCount += 1;
-    }
+    if (messageId === "live-stream-d5") liveFrameMountCount += 1;
   }, [messageId]);
 
   return (
@@ -94,7 +92,10 @@ function DocFlowComposerChrome({
       className="relative shrink-0 border-t border-[var(--mio-border)] px-4 py-3"
     >
       {topSlot}
-      <div data-chat-composer="true" className="mx-auto w-full max-w-[var(--mio-chat-column)] rounded-none border border-[var(--mio-border)] p-3">
+      <div
+        data-chat-composer="true"
+        className="mx-auto w-full max-w-[var(--mio-chat-column)] rounded-none border border-[var(--mio-border)] p-3"
+      >
         {attachmentsSlot}
         {inputSlot}
         {actionsSlot}
@@ -215,13 +216,21 @@ function makeTrackedMsg(id: string, role: "User" | "Assistant", text: string) {
       return parts;
     },
   });
-  return {
-    msg,
-    getReads: () => partsReadCount,
-    resetReads: () => {
-      partsReadCount = 0;
-    },
-  };
+  return { msg, getReads: () => partsReadCount, resetReads: () => { partsReadCount = 0; } };
+}
+
+/** 非安慰剂校验：发送/停止按钮的最近 data-chat-composer="true" 祖先必须存在、非 textarea 自身且同时包裹 textarea。 */
+function expectUnifiedComposerShell(root: HTMLElement) {
+  const actionBtn =
+    root.querySelector<HTMLButtonElement>('button[aria-label="发送"]') ??
+    root.querySelector<HTMLButtonElement>('button[aria-label="停止"]');
+  const textarea = root.querySelector<HTMLTextAreaElement>("textarea");
+  expect(actionBtn).not.toBeNull();
+  expect(textarea).not.toBeNull();
+  const shell = actionBtn!.closest('[data-chat-composer="true"]');
+  expect(shell).not.toBeNull();
+  expect(shell).not.toBe(textarea);
+  expect(shell!.contains(textarea!)).toBe(true);
 }
 
 const noopTimelineHandlers = {
@@ -232,6 +241,17 @@ const noopTimelineHandlers = {
   onDelete: () => {},
   onSelectVersion: () => {},
   onA2uiAction: () => {},
+};
+
+const noopSidebarHandlers = {
+  onSelectWorkspace: () => {},
+  onCreateWorkspace: async () => null,
+  onRenameWorkspace: () => {},
+  onDeleteWorkspace: () => {},
+  onSelectSession: () => {},
+  onRenameSession: () => {},
+  onTogglePin: () => {},
+  onDeleteSession: () => {},
 };
 
 const sampleTimeline: AssistantProcessTimeline = {
@@ -252,18 +272,13 @@ const sampleTimeline: AssistantProcessTimeline = {
     {
       kind: "step",
       key: "think-0",
-      part: {
-        type: "thinking",
-        content: "验证自定义过程外壳",
-        createdAt: 1_000,
-        finishedAt: 3_400,
-      },
+      part: { type: "thinking", content: "验证自定义过程外壳", createdAt: 1_000, finishedAt: 3_400 },
       pairedImages: [],
     },
   ],
 };
 
-describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo、4 条 DOM 契约与热注销回退", () => {
+describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz 窄订阅、DOM 契约与热切换重绑", () => {
   const registeredIds: string[] = [];
 
   function registerTempPack(pack: StylePack) {
@@ -287,55 +302,43 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
   afterEach(() => {
     cleanup();
     clearAllSavedScrolls();
-    while (registeredIds.length > 0) {
-      unregisterStylePack(registeredIds.pop()!);
-    }
+    while (registeredIds.length > 0) unregisterStylePack(registeredIds.pop()!);
     useThemeStore.getState().setStyleKitId("mio_fluid");
     vi.restoreAllMocks();
   });
 
-  it("1. 自定义文档流 StylePack.chatStage 全 4 槽换骨：真实命中 MessageFrame / ComposerChrome / ChatSidebarFrame / TurnProcessChrome", async () => {
+  it("1. 自定义文档流 StylePack.chatStage 全 4 槽换骨（含等待气泡、移动抽屉侧栏与 TurnProcessHost）", () => {
     const customPack = makeDocFlowPack("custom_docflow_slots_d5");
     registerTempPack(customPack);
     act(() => {
-      applyResolvedStylePackToDocument(
-        customPack,
-        THEME_PRESETS.claude.light,
-        false,
-        null,
-        "standard",
-      );
+      applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
     });
 
     const onOpenProcess = vi.fn();
     const onSend = vi.fn(async () => true);
     const onSelectSession = vi.fn();
+    const onCloseDrawer = vi.fn();
     const onToggleStep = vi.fn();
 
     const userMsg = makeMsg("u-doc-1", "User", "请用文档流风格回答");
     const assistantMsg = makeMsg("a-doc-1", "Assistant", "", [
       { type: "thinking", content: "先整理结构", createdAt: 1_000, finishedAt: 2_500 },
       { type: "text", content: "第一段文档流正文" },
-      {
-        type: "tool",
-        name: "read_file",
-        arguments: '{"path":"a.ts"}',
-        content: "ok",
-        running: false,
-        status: "SUCCEEDED",
-      },
+      { type: "tool", name: "read_file", arguments: '{"path":"a.ts"}', content: "ok", running: false, status: "SUCCEEDED" },
       { type: "text", content: "第二段文档流正文" },
     ]);
+    const userWaitMsg = makeMsg("u-doc-2", "User", "下一轮等待响应");
 
     const view = render(
       <div>
         <div data-testid="stage-timeline">
           <MessageTimeline
             sessionId="s-docflow"
-            messages={[userMsg, assistantMsg]}
+            messages={[userMsg, assistantMsg, userWaitMsg]}
             models={[]}
             versions={{}}
-            liveReply={null}
+            liveReply={{ replyId: "live-wait-d5", startedAt: 1_700_000_001_000, parts: [] }}
+            sessionBusy={true}
             loading={false}
             autoFollow={true}
             inspectedTurnHeadId="a-doc-1"
@@ -343,7 +346,6 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
             {...noopTimelineHandlers}
           />
         </div>
-
         <div data-testid="stage-composer">
           <ComposerBar
             models={[]}
@@ -355,7 +357,6 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
             onStop={async () => {}}
           />
         </div>
-
         <div data-testid="stage-sidebar">
           <ChatSidebar
             workspaces={[{ id: "ws-1", name: "默认工作区", path: "/tmp" }]}
@@ -365,43 +366,33 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
             activePage="chat"
             generatingSessions={{}}
             connected={true}
-            onSelectWorkspace={() => {}}
-            onCreateWorkspace={async () => null}
-            onRenameWorkspace={() => {}}
-            onDeleteWorkspace={() => {}}
+            {...noopSidebarHandlers}
             onSelectSession={onSelectSession}
-            onRenameSession={() => {}}
-            onTogglePin={() => {}}
-            onDeleteSession={() => {}}
           />
         </div>
-
+        <div data-testid="stage-sidebar-mobile">
+          <ChatSidebar
+            workspaces={[{ id: "ws-1", name: "默认工作区", path: "/tmp" }]}
+            activeWorkspaceId="ws-1"
+            sessions={[{ id: "s-mob", title: "移动抽屉会话", updatedAt: Date.now(), pinned: false }]}
+            activeSessionId="s-mob"
+            activePage="chat"
+            generatingSessions={{}}
+            connected={true}
+            opaque={true}
+            onCloseDrawer={onCloseDrawer}
+            {...noopSidebarHandlers}
+          />
+        </div>
         <div data-testid="stage-process-standalone">
-          <TurnProcessPill
-            timeline={sampleTimeline}
-            turnHeadMessageId="a-standalone"
-            inspected={false}
-            onOpenProcess={onOpenProcess}
-          />
-          <TurnProcessStepRow
-            entry={sampleTimeline.entries[0]}
-            expanded={true}
-            onToggle={onToggleStep}
-            hasPrevStep={false}
-            hasNextStep={false}
-            isLiveStreaming={false}
-            isMobile={false}
-          />
+          <TurnProcessPill timeline={sampleTimeline} turnHeadMessageId="a-standalone" inspected={false} onOpenProcess={onOpenProcess} />
+          <TurnProcessStepRow entry={sampleTimeline.entries[0]} expanded={true} onToggle={onToggleStep} hasPrevStep={false} hasNextStep={false} isLiveStreaming={false} isMobile={false} />
           <TurnProcessHost
             open={true}
             visible={true}
             tier="docked"
             viewportWidth={1280}
-            turn={{
-              turnHeadMessageId: "a-doc-1",
-              isLiveStreaming: false,
-              timeline: sampleTimeline,
-            }}
+            turn={{ turnHeadMessageId: "a-doc-1", isLiveStreaming: false, timeline: sampleTimeline }}
             turnIndex={0}
             turnCount={1}
             followLive={true}
@@ -413,21 +404,26 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
       </div>,
     );
 
-    // 1) MessageFrame：用户消息与助手双批次均命中 0px 硬框文档流，零默认气泡类
+    // 1) MessageFrame：用户消息 + 助手双批次 + 等待气泡全部命中 0px 硬框，零默认气泡类
     const timelineEl = screen.getByTestId("stage-timeline");
     const frames = timelineEl.querySelectorAll('[data-testid="docflow-message-frame"]');
-    expect(frames).toHaveLength(3);
+    expect(frames).toHaveLength(5);
     expect(frames[0].getAttribute("data-frame-role")).toBe("User");
     expect(frames[1].getAttribute("data-frame-role")).toBe("Assistant");
     expect(frames[1].getAttribute("data-prose-anchor")).toBe("a-doc-1:batch:0");
     expect(frames[2].getAttribute("data-frame-role")).toBe("Assistant");
     expect(frames[2].getAttribute("data-prose-anchor")).toBe("a-doc-1:batch:1");
+    expect(frames[3].getAttribute("data-frame-role")).toBe("User");
+    expect(frames[4].getAttribute("data-frame-role")).toBe("Assistant");
+    expect(frames[4].getAttribute("data-frame-message-id")).toBe("live-wait-d5");
+    expect(frames[4].getAttribute("data-frame-streaming")).toBe("true");
+    expect(frames[4].textContent).toContain("等待模型响应…");
     expect(timelineEl.querySelector(".mio-slot-assistant-bubble")).toBeNull();
     expect(timelineEl.querySelector(".mio-slot-user-bubble")).toBeNull();
 
-    // 2) ComposerChrome：真实命中并保持 focus 态与发送链路
+    // 2) ComposerChrome：非安慰剂外层 data-chat-composer="true" 契约 + focus 态与发送链路
     const composerChrome = screen.getByTestId("docflow-composer-chrome");
-    expect(composerChrome.querySelector('[data-chat-composer="true"]')).not.toBeNull();
+    expectUnifiedComposerShell(composerChrome);
     const textarea = composerChrome.querySelector("textarea") as HTMLTextAreaElement;
     fireEvent.focus(textarea);
     expect(composerChrome.getAttribute("data-focused")).toBe("true");
@@ -435,13 +431,20 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
     fireEvent.click(screen.getByRole("button", { name: "发送" }));
     expect(onSend).toHaveBeenCalledWith("测试发送", []);
 
-    // 3) ChatSidebarFrame：真实命中并保持会话选择交互
-    const sidebarFrame = screen.getByTestId("docflow-sidebar-frame");
-    expect(sidebarFrame.tagName).toBe("ASIDE");
+    // 3) ChatSidebarFrame：桌面与移动抽屉双态命中
+    const desktopSidebar = screen.getByTestId("stage-sidebar").querySelector('[data-testid="docflow-sidebar-frame"]')!;
+    expect(desktopSidebar.tagName).toBe("ASIDE");
+    expect(desktopSidebar.getAttribute("data-mobile")).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "文档流会话" }));
     expect(onSelectSession).toHaveBeenCalledWith("s-docflow");
 
-    // 4) TurnProcessChrome：时间线内胶囊 + 独立胶囊 + 步骤行均真实命中
+    const mobileSidebar = screen.getByTestId("stage-sidebar-mobile").querySelector('[data-testid="docflow-sidebar-frame"]')!;
+    expect(mobileSidebar.getAttribute("data-mobile")).toBe("true");
+    expect(mobileSidebar.getAttribute("data-floating")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "关闭会话列表" }));
+    expect(onCloseDrawer).toHaveBeenCalledTimes(1);
+
+    // 4) TurnProcessChrome：时间线内胶囊 + 独立胶囊 + 步骤行 + TurnProcessHost 均真实命中
     const inlinePill = screen.getByTestId("turn-process-pill:a-doc-1");
     expect(inlinePill.closest('[data-docflow-process="pill"]')).not.toBeNull();
     fireEvent.click(inlinePill);
@@ -452,39 +455,27 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
     fireEvent.click(standalonePill);
     expect(onOpenProcess).toHaveBeenCalledWith("a-standalone");
 
-    const stepChrome = screen
-      .getByTestId("stage-process-standalone")
-      .querySelector('[data-docflow-process="step"]') as HTMLElement;
+    const stepChrome = screen.getByTestId("stage-process-standalone").querySelector('[data-docflow-process="step"]') as HTMLElement;
     expect(stepChrome).not.toBeNull();
     expect(stepChrome.textContent).toContain("验证自定义过程外壳");
     fireEvent.click(stepChrome.querySelector("button")!);
     expect(onToggleStep).toHaveBeenCalledTimes(1);
-
-    // TurnProcessHost 停靠面板内的步骤同样通过 TurnProcessChrome 渲染
-    const dockedHost = screen.getByTestId("turn-process-docked");
-    expect(dockedHost.querySelector('[data-docflow-process="step"]')).not.toBeNull();
+    expect(screen.getByTestId("turn-process-docked").querySelector('[data-docflow-process="step"]')).not.toBeNull();
 
     view.unmount();
   });
 
-  it("2. 自定义 chatStage 下 20 帧流式推进：历史 .parts 零重读、4 条 DOM 契约全在位且 ComposerBar 无 before:hidden 残留", () => {
+  it("2. 自定义 chatStage 下 20 帧流式推进：历史 .parts 零重读、4 条 DOM 契约全在位且无 before:hidden 残留", () => {
     const customPack = makeDocFlowPack("custom_docflow_perf_d5");
     registerTempPack(customPack);
     act(() => {
-      applyResolvedStylePackToDocument(
-        customPack,
-        THEME_PRESETS.claude.light,
-        false,
-        null,
-        "standard",
-      );
+      applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
     });
 
     const h1 = makeTrackedMsg("hist-u1", "User", "历史提问一");
     const h2 = makeTrackedMsg("hist-a1", "Assistant", "历史回答一");
     const h3 = makeTrackedMsg("hist-a2", "Assistant", "历史回答二");
     const historyMsgs = [h1.msg, h2.msg, h3.msg];
-
     const onSelectModel = () => {};
     const onSend = async () => true;
     const onStop = async () => {};
@@ -496,24 +487,12 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
           messages={historyMsgs}
           models={[]}
           versions={{}}
-          liveReply={{
-            replyId: "live-stream-d5",
-            startedAt: 1_700_000_000_000,
-            parts: [{ type: "text", content: `流式增量分片 #${chunkIdx}` }],
-          }}
+          liveReply={{ replyId: "live-stream-d5", startedAt: 1_700_000_000_000, parts: [{ type: "text", content: `流式增量分片 #${chunkIdx}` }] }}
           loading={false}
           autoFollow={true}
           {...noopTimelineHandlers}
         />
-        <ComposerBar
-          models={[]}
-          selectedModelId=""
-          generating={true}
-          disabled={false}
-          onSelectModel={onSelectModel}
-          onSend={onSend}
-          onStop={onStop}
-        />
+        <ComposerBar models={[]} selectedModelId="" generating={true} disabled={false} onSelectModel={onSelectModel} onSend={onSend} onStop={onStop} />
       </div>
     );
 
@@ -522,62 +501,38 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
     expect(h2.getReads()).toBeGreaterThan(0);
     expect(h3.getReads()).toBeGreaterThan(0);
     expect(liveFrameMountCount).toBe(1);
-
     h1.resetReads();
     h2.resetReads();
     h3.resetReads();
 
-    // 连续推进 20 帧流式增量
-    for (let frame = 2; frame <= 21; frame++) {
-      view.rerender(renderScene(frame));
-    }
+    for (let frame = 2; frame <= 21; frame++) view.rerender(renderScene(frame));
 
-    // 60Hz React.memo 硬契约：历史消息 .parts 读取增量严格为 0，且流式帧稳定复用零卸载重建
     expect(h1.getReads()).toBe(0);
     expect(h2.getReads()).toBe(0);
     expect(h3.getReads()).toBe(0);
     expect(liveFrameMountCount).toBe(1);
 
-    // 4 条聊天滚动 DOM 硬契约：
-    // (1) .mio-message-row 必须保留直接子 <div>
     const rows = Array.from(view.container.querySelectorAll<HTMLElement>(".mio-message-row"));
     expect(rows.length).toBeGreaterThanOrEqual(4);
     for (const row of rows) {
       expect(row.firstElementChild?.tagName).toBe("DIV");
-      // (2) data-message-id 在位
       expect(row.getAttribute("data-message-id")).toBeTruthy();
     }
-    expect(view.container.querySelector('[data-message-id="hist-u1"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-message-id="hist-a1"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-message-id="hist-a2"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-message-id="live-stream-d5"]')).not.toBeNull();
-
-    // (3) data-prose-anchor 在位（历史与实时流式批次均完整保留）
     expect(view.container.querySelector('[data-prose-anchor="hist-a1:batch:0"]')).not.toBeNull();
     expect(view.container.querySelector('[data-prose-anchor="hist-a2:batch:0"]')).not.toBeNull();
-    expect(
-      view.container.querySelector('[data-prose-anchor="live-stream-d5:batch:0"]'),
-    ).not.toBeNull();
+    expect(view.container.querySelector('[data-prose-anchor="live-stream-d5:batch:0"]')).not.toBeNull();
+    expectUnifiedComposerShell(view.container);
+    expect(view.container.querySelector('button[aria-label="回到底部"]')).not.toBeNull();
 
-    // (4) data-chat-composer="true" 在位且回底按钮常驻 DOM（不因隐藏而条件卸载）
-    expect(view.container.querySelector('[data-chat-composer="true"]')).not.toBeNull();
-    const jumpBottomBtn = view.container.querySelector('button[aria-label="回到底部"]');
-    expect(jumpBottomBtn).not.toBeNull();
-
-    // ComposerBar.tsx 彻底清除遗留 before:hidden 硬补丁
-    const composerSrc = fs.readFileSync(
-      path.resolve(__dirname, "../src/features/chat/composer/ComposerBar.tsx"),
-      "utf8",
-    );
+    const composerSrc = fs.readFileSync(path.resolve(__dirname, "../src/features/chat/composer/ComposerBar.tsx"), "utf8");
     expect(composerSrc).not.toContain("before:hidden");
 
     view.unmount();
   });
 
-  it("3. 动态注册激活与热注销切换：全 4 槽实时响应并在热注销后无损回退 DefaultChatStage", () => {
+  it("3. 动态注册激活与热注销切换：全 4 槽实时响应、非安慰剂 Composer 外壳校验并无损回退 DefaultChatStage", () => {
     const customPack = makeDocFlowPack("custom_docflow_hot_toggle_d5");
     registerTempPack(customPack);
-
     const messages = [
       makeMsg("ht-u1", "User", "切换测试问题"),
       makeMsg("ht-a1", "Assistant", "", [
@@ -588,26 +543,8 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
 
     const view = render(
       <div>
-        <MessageTimeline
-          sessionId="s-hot"
-          messages={messages}
-          models={[]}
-          versions={{}}
-          liveReply={null}
-          loading={false}
-          autoFollow={true}
-          onOpenProcess={() => {}}
-          {...noopTimelineHandlers}
-        />
-        <ComposerBar
-          models={[]}
-          selectedModelId=""
-          generating={false}
-          disabled={false}
-          onSelectModel={() => {}}
-          onSend={async () => true}
-          onStop={async () => {}}
-        />
+        <MessageTimeline sessionId="s-hot" messages={messages} models={[]} versions={{}} liveReply={null} loading={false} autoFollow={true} onOpenProcess={() => {}} {...noopTimelineHandlers} />
+        <ComposerBar models={[]} selectedModelId="" generating={false} disabled={false} onSelectModel={() => {}} onSend={async () => true} onStop={async () => {}} />
         <ChatSidebar
           workspaces={[{ id: "ws-1", name: "工作区", path: "/tmp" }]}
           activeWorkspaceId="ws-1"
@@ -616,69 +553,40 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
           activePage="chat"
           generatingSessions={{}}
           connected={true}
-          onSelectWorkspace={() => {}}
-          onCreateWorkspace={async () => null}
-          onRenameWorkspace={() => {}}
-          onDeleteWorkspace={() => {}}
-          onSelectSession={() => {}}
-          onRenameSession={() => {}}
-          onTogglePin={() => {}}
-          onDeleteSession={() => {}}
+          {...noopSidebarHandlers}
         />
-        <TurnProcessStepRow
-          entry={sampleTimeline.entries[0]}
-          expanded={false}
-          onToggle={() => {}}
-          hasPrevStep={false}
-          hasNextStep={false}
-          isLiveStreaming={false}
-          isMobile={false}
-        />
+        <TurnProcessStepRow entry={sampleTimeline.entries[0]} expanded={false} onToggle={() => {}} hasPrevStep={false} hasNextStep={false} isLiveStreaming={false} isMobile={false} />
       </div>,
     );
 
-    // 初始 mio_fluid -> 全部命中 DefaultChatStage（验证 4 个默认模块级稳定引用已导出）
     expect(DefaultChatMessageFrame).toBeTypeOf("function");
     expect(DefaultChatComposerChrome).toBeTypeOf("function");
     expect(DefaultChatSidebarFrame).toBeTypeOf("function");
     expect(DefaultChatTurnProcessChrome).toBeTypeOf("function");
     expect(view.container.querySelector('[data-testid="docflow-message-frame"]')).toBeNull();
-    expect(view.container.querySelector('[data-testid="docflow-composer-chrome"]')).toBeNull();
-    expect(view.container.querySelector('[data-testid="docflow-sidebar-frame"]')).toBeNull();
-    expect(view.container.querySelector('[data-testid="docflow-turn-process-chrome"]')).toBeNull();
     expect(view.container.querySelector(".mio-slot-assistant-bubble")).not.toBeNull();
     expect(view.container.querySelector(".mio-slot-user-bubble")).not.toBeNull();
     expect(view.container.querySelector(".mio-turn-process-pill")).not.toBeNull();
     expect(view.container.querySelector('[data-process-entry="step"]')).not.toBeNull();
+    expectUnifiedComposerShell(view.container);
 
-    // 在输入框内保留草稿，验证热切换/热注销不破坏用户态与关键 DOM 契约
     const textareaBefore = view.container.querySelector("textarea") as HTMLTextAreaElement;
     fireEvent.change(textareaBefore, { target: { value: "保活草稿" } });
-    expect(textareaBefore.value).toBe("保活草稿");
 
-    // 热激活自定义 chatStage 包
     act(() => {
-      applyResolvedStylePackToDocument(
-        customPack,
-        THEME_PRESETS.claude.light,
-        false,
-        null,
-        "standard",
-      );
+      applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
     });
-
     expect(view.container.querySelectorAll('[data-testid="docflow-message-frame"]')).toHaveLength(2);
     expect(view.container.querySelector('[data-testid="docflow-composer-chrome"]')).not.toBeNull();
     expect(view.container.querySelector('[data-testid="docflow-sidebar-frame"]')).not.toBeNull();
     expect(view.container.querySelector('[data-docflow-process="pill"]')).not.toBeNull();
     expect(view.container.querySelector('[data-docflow-process="step"]')).not.toBeNull();
+    expectUnifiedComposerShell(view.container);
     expect((view.container.querySelector("textarea") as HTMLTextAreaElement).value).toBe("保活草稿");
 
-    // 热注销自定义包 -> 无损回退 DefaultChatStage
     act(() => {
       unregisterStylePack(customPack.id);
     });
-
     expect(view.container.querySelector('[data-testid="docflow-message-frame"]')).toBeNull();
     expect(view.container.querySelector('[data-testid="docflow-composer-chrome"]')).toBeNull();
     expect(view.container.querySelector('[data-testid="docflow-sidebar-frame"]')).toBeNull();
@@ -688,8 +596,179 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz React.memo�
     expect(view.container.querySelector(".mio-turn-process-pill")).not.toBeNull();
     expect(view.container.querySelector('[data-process-entry="step"]')).not.toBeNull();
     expect(view.container.querySelector('[data-prose-anchor="ht-a1:batch:0"]')).not.toBeNull();
-    expect(view.container.querySelector('[data-chat-composer="true"]')).not.toBeNull();
+    expectUnifiedComposerShell(view.container);
     expect((view.container.querySelector("textarea") as HTMLTextAreaElement).value).toBe("保活草稿");
+
+    view.unmount();
+  });
+
+  it("4. ComposerChrome 热切换/热注销后：ResizeObserver 自动重绑新节点、多行草稿高度即刻同步且不残留陈旧 focused", () => {
+    const customPack = makeDocFlowPack("custom_docflow_rebind_d5");
+    registerTempPack(customPack);
+
+    const prevRO = window.ResizeObserver;
+    const scrollHeightDesc = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "scrollHeight");
+    const observedMap = new Map<Element, ResizeObserverCallback>();
+    let currentWrapperHeight = 120;
+    let currentScrollHeight = 96;
+
+    class TrackedResizeObserver {
+      private cb: ResizeObserverCallback;
+      private targets = new Set<Element>();
+      constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+      observe(target: Element) {
+        this.targets.add(target);
+        observedMap.set(target, this.cb);
+      }
+      unobserve(target: Element) {
+        this.targets.delete(target);
+        if (observedMap.get(target) === this.cb) observedMap.delete(target);
+      }
+      disconnect() {
+        for (const t of this.targets) {
+          if (observedMap.get(t) === this.cb) observedMap.delete(t);
+        }
+        this.targets.clear();
+      }
+    }
+
+    window.ResizeObserver = TrackedResizeObserver as unknown as typeof ResizeObserver;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { cb(16); return 1; });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", {
+      configurable: true,
+      get() { return this.value.includes("\n") ? currentScrollHeight : 24; },
+    });
+    const origGetRect = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (this.querySelector?.('[data-chat-composer="true"]') && !this.hasAttribute("data-chat-composer")) {
+        return { top: 0, bottom: currentWrapperHeight, left: 0, right: 720, width: 720, height: currentWrapperHeight, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      }
+      return origGetRect.call(this);
+    });
+
+    try {
+      const onHeightChange = vi.fn();
+      const view = render(
+        <ComposerBar
+          models={[]}
+          selectedModelId=""
+          generating={false}
+          disabled={false}
+          onHeightChange={onHeightChange}
+          onSelectModel={() => {}}
+          onSend={async () => true}
+          onStop={async () => {}}
+        />,
+      );
+
+      const defaultWrapper = view.container.firstElementChild as HTMLDivElement;
+      const defaultTextarea = view.container.querySelector("textarea") as HTMLTextAreaElement;
+      expect(onHeightChange).toHaveBeenLastCalledWith(120);
+      expect(observedMap.has(defaultWrapper)).toBe(true);
+      expect(observedMap.has(defaultTextarea)).toBe(true);
+
+      fireEvent.change(defaultTextarea, { target: { value: "第一行\n第二行\n第三行" } });
+      expect(defaultTextarea.style.height).toBe("96px");
+      defaultTextarea.focus();
+      fireEvent.focus(defaultTextarea);
+      expect(defaultWrapper.getAttribute("data-composer-focused")).toBe("true");
+
+      // 热切自定义 ComposerChrome：旧节点断开观测，新节点立即重绑并校准高度与焦点
+      currentWrapperHeight = 168;
+      act(() => {
+        applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
+      });
+
+      const customWrapper = screen.getByTestId("docflow-composer-chrome");
+      const customTextarea = customWrapper.querySelector("textarea") as HTMLTextAreaElement;
+      expect(customWrapper).not.toBe(defaultWrapper);
+      expect(customTextarea).not.toBe(defaultTextarea);
+      expect(observedMap.has(defaultWrapper)).toBe(false);
+      expect(observedMap.has(defaultTextarea)).toBe(false);
+      expect(observedMap.has(customWrapper)).toBe(true);
+      expect(observedMap.has(customTextarea)).toBe(true);
+      expect(onHeightChange).toHaveBeenLastCalledWith(168);
+      expect(customTextarea.style.height).toBe("96px");
+      expect(customWrapper.getAttribute("data-focused")).toBe("false");
+
+      // 触发新节点 ResizeObserver：高度回调与宽度重测持续生效
+      currentWrapperHeight = 204;
+      act(() => { observedMap.get(customWrapper)?.([], {} as ResizeObserver); });
+      expect(onHeightChange).toHaveBeenLastCalledWith(204);
+
+      currentScrollHeight = 132;
+      act(() => {
+        observedMap.get(customTextarea)?.([{ contentRect: { width: 420 } } as ResizeObserverEntry], {} as ResizeObserver);
+      });
+      expect(customTextarea.style.height).toBe("132px");
+
+      // 聚焦新 textarea 后热注销回退默认壳：新默认节点同样重绑且清除陈旧 focused
+      customTextarea.focus();
+      fireEvent.focus(customTextarea);
+      expect(customWrapper.getAttribute("data-focused")).toBe("true");
+
+      currentWrapperHeight = 144;
+      act(() => { unregisterStylePack(customPack.id); });
+
+      const fallbackWrapper = view.container.firstElementChild as HTMLDivElement;
+      const fallbackTextarea = view.container.querySelector("textarea") as HTMLTextAreaElement;
+      expect(observedMap.has(customWrapper)).toBe(false);
+      expect(observedMap.has(fallbackWrapper)).toBe(true);
+      expect(observedMap.has(fallbackTextarea)).toBe(true);
+      expect(onHeightChange).toHaveBeenLastCalledWith(144);
+      expect(fallbackTextarea.style.height).toBe("132px");
+      expect(fallbackWrapper.getAttribute("data-composer-focused")).toBeNull();
+
+      currentWrapperHeight = 188;
+      act(() => { observedMap.get(fallbackWrapper)?.([], {} as ResizeObserver); });
+      expect(onHeightChange).toHaveBeenLastCalledWith(188);
+
+      view.unmount();
+    } finally {
+      window.ResizeObserver = prevRO;
+      if (scrollHeightDesc) Object.defineProperty(HTMLTextAreaElement.prototype, "scrollHeight", scrollHeightDesc);
+      else delete (HTMLTextAreaElement.prototype as { scrollHeight?: unknown }).scrollHeight;
+    }
+  });
+
+  it("5. useStylePackChatStage 窄订阅隔离：微调滑杆与 mio_fluid <-> mio_neumorphism 互切期间历史 .parts 读取增量为 0", () => {
+    const h1 = makeTrackedMsg("narrow-u1", "User", "窄订阅历史提问");
+    const h2 = makeTrackedMsg("narrow-a1", "Assistant", "窄订阅历史回答一");
+    const h3 = makeTrackedMsg("narrow-a2", "Assistant", "窄订阅历史回答二");
+
+    const view = render(
+      <MessageTimeline
+        sessionId="s-narrow-d5"
+        messages={[h1.msg, h2.msg, h3.msg]}
+        models={[]}
+        versions={{}}
+        liveReply={null}
+        loading={false}
+        autoFollow={true}
+        {...noopTimelineHandlers}
+      />,
+    );
+
+    expect(h1.getReads()).toBeGreaterThan(0);
+    expect(h2.getReads()).toBeGreaterThan(0);
+    expect(h3.getReads()).toBeGreaterThan(0);
+    h1.resetReads();
+    h2.resetReads();
+    h3.resetReads();
+
+    // 调整微调参数滑杆 + 在未覆写 chatStage 的内置风格间反复互切
+    act(() => {
+      useThemeStore.getState().setStyleTuningValue("surface_opacity", 0.72);
+      useThemeStore.getState().setStyleTuningValue("surface_blur", 18);
+      useThemeStore.getState().setStyleKitId("mio_neumorphism");
+      useThemeStore.getState().setStyleKitId("mio_fluid");
+      useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    });
+
+    expect(h1.getReads()).toBe(0);
+    expect(h2.getReads()).toBe(0);
+    expect(h3.getReads()).toBe(0);
 
     view.unmount();
   });

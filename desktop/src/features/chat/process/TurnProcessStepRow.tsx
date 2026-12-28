@@ -5,7 +5,7 @@ import {
   ContentReveal,
   DefaultChatTurnProcessChrome,
   Surface,
-  useActiveStylePack,
+  useStylePackChatStage,
 } from "@/designsystem";
 import { eventTriggerTitle } from "../timeline/EventTriggerCard";
 import { MessageImageAttachment } from "../timeline/MessageAttachmentView";
@@ -236,7 +236,7 @@ export const TurnProcessStepRow = memo(function TurnProcessStepRow({
   onJumpToProse,
 }: TurnProcessStepRowProps) {
   const TurnProcessChrome =
-    useActiveStylePack().chatStage?.TurnProcessChrome ?? DefaultChatTurnProcessChrome;
+    useStylePackChatStage("TurnProcessChrome") ?? DefaultChatTurnProcessChrome;
 
   if (entry.kind === "prose_marker") {
     return (

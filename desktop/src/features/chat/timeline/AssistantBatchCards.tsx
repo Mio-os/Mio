@@ -4,7 +4,7 @@ import {
   AppIcons,
   DefaultChatMessageFrame,
   Surface,
-  useActiveStylePack,
+  useStylePackChatStage,
 } from "@/designsystem";
 import { A2uiCard, MarkdownRenderer } from "@/shared";
 import { McpAppCard } from "./McpAppCard";
@@ -47,7 +47,7 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
   onEnterReading,
 }: AssistantBatchCardsProps) {
   const MessageFrame =
-    useActiveStylePack().chatStage?.MessageFrame ?? DefaultChatMessageFrame;
+    useStylePackChatStage("MessageFrame") ?? DefaultChatMessageFrame;
 
   if (batches.length === 0) return null;
 

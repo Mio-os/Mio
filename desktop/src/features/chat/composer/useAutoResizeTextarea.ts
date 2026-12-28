@@ -21,20 +21,21 @@ export function syncAutoResizeTextareaHeight(
 
 /**
  * 聊天输入框自适应高度钩子：
- * - 草稿内容变化时立即重测；
+ * - 草稿内容变化或换壳重挂（`rebindKey` 变化）时立即重测；
  * - 经轻量 `ResizeObserver` 监听宽度变化（含 `display: none` 0px → 可见正宽度切换与窗口缩窄换行），
- *   切回可见态时立即按真实宽度重测，且仅宽度变动才触发以避免高度自激循环。
+ *   切回可见态或重绑新 `<textarea>` 时立即按真实宽度重测，且仅宽度变动才触发以避免高度自激循环。
  */
 export function useAutoResizeTextarea(
   ref: RefObject<HTMLTextAreaElement | null>,
   value: string,
   maxHeightPx = 190,
+  rebindKey?: unknown,
 ): void {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     syncAutoResizeTextareaHeight(el, maxHeightPx);
-  }, [ref, value, maxHeightPx]);
+  }, [ref, value, maxHeightPx, rebindKey]);
 
   useEffect(() => {
     const el = ref.current;
@@ -59,5 +60,5 @@ export function useAutoResizeTextarea(
       if (rafId) window.cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [ref, maxHeightPx]);
+  }, [ref, maxHeightPx, rebindKey]);
 }
