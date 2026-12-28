@@ -3,10 +3,8 @@ package com.mine.mio.feature.datamanage.component
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,6 +18,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 @Composable
 fun ExportConfirmDialog(
@@ -41,12 +41,12 @@ fun ExportConfirmDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            MioTextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.datamanage_export_action))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.datamanage_cancel)) }
+            MioTextButton(onClick = onDismiss) { Text(stringResource(R.string.datamanage_cancel)) }
         },
     )
 }
@@ -79,10 +79,10 @@ fun ImportPreviewDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm) { Text(stringResource(R.string.datamanage_confirm), color = MaterialTheme.textColors.danger) }
+            MioTextButton(onClick = onConfirm) { Text(stringResource(R.string.datamanage_confirm), color = MaterialTheme.textColors.danger) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.datamanage_cancel)) }
+            MioTextButton(onClick = onDismiss) { Text(stringResource(R.string.datamanage_cancel)) }
         },
     )
 }
@@ -113,7 +113,7 @@ fun ProgressDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
                 Text(label)
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                MioLinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
                     text = stringResource(R.string.datamanage_maintenance_desc),
                     style = MaterialTheme.typography.bodySmall,
@@ -124,7 +124,7 @@ fun ProgressDialog(
         confirmButton = {},
         dismissButton = {
             if (canCancel) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.datamanage_cancel)) }
+                MioTextButton(onClick = onCancel) { Text(stringResource(R.string.datamanage_cancel)) }
             }
         },
     )
@@ -141,7 +141,7 @@ fun RestartDialog(
         title = { Text(stringResource(R.string.datamanage_restart_title)) },
         text = { Text(message ?: stringResource(R.string.datamanage_restart_message)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            MioTextButton(onClick = onConfirm) {
                 Text(if (canRestartLocalApp) stringResource(R.string.datamanage_restart_action) else stringResource(R.string.datamanage_confirm))
             }
         },

@@ -1,6 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -15,11 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
@@ -36,18 +32,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.comfy.WorkflowImport
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
-import com.mine.mio.core.designsystem.theme.mioBorders
-import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val MinimapCloseButtonSize = 22.dp
 private val MinimapCanvasCorner = 8.dp
@@ -76,7 +72,7 @@ internal fun ComfyMinimap(
         MinimapTogglePill(onClick = { state.minimapExpanded = true }, modifier = modifier)
         return
     }
-    val minimapShape = LocalMioStyleKit.current.shapes.shapeFor(MinimapCorner)
+    val minimapShape = MaterialTheme.mioShapes.shapeFor(MinimapCorner)
     Box(
         modifier = modifier
             .width(MinimapWidth)
@@ -99,12 +95,12 @@ internal fun ComfyMinimap(
                 Box(
                     modifier = Modifier
                         .size(MinimapCloseButtonSize)
-                        .clip(CircleShape)
+                        .clip(MaterialTheme.mioShapes.pill)
                         .clickable(role = Role.Button) { state.minimapExpanded = false },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = AppIcons.Close,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                         contentDescription = "收起小地图",
                         tint = MaterialTheme.textColors.secondary,
                         modifier = Modifier.size(MinimapCloseIcon),
@@ -119,20 +115,21 @@ internal fun ComfyMinimap(
 @Composable
 private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val pillShape = MaterialTheme.mioShapes.pill
     Box(
         modifier = modifier
             .size(MinimapButtonSize)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill), CircleShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill), pillShape),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .clip(pillShape)
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = AppIcons.Layout,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Layout),
                 contentDescription = "展开小地图",
                 tint = colors.onSurface,
                 modifier = Modifier.size(MinimapButtonIcon),

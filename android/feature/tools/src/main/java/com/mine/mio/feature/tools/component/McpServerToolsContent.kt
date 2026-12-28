@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,6 +19,7 @@ import com.mine.mio.core.designsystem.component.CenteredScrollableBox
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.mioShapes
@@ -107,7 +107,7 @@ private fun CenteredToolsStatus(
         ) {
             EmptyStateHint(text = text)
             if (actionLabel != null && onAction != null) {
-                TextButton(onClick = onAction) { Text(actionLabel) }
+                MioTextButton(onClick = onAction) { Text(actionLabel) }
             }
         }
     }

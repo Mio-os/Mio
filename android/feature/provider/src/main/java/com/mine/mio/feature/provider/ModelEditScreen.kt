@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -85,7 +85,7 @@ fun ModelEditScreen(
         selectedTab = selectedTab,
         onTabSelect = { selectedTab = it },
         topBarActions = {
-            TextButton(
+            MioTextButton(
                 onClick = { viewModel.save(leave) },
                 enabled = state.canSave,
             ) {
@@ -147,7 +147,7 @@ private fun ModelEditLoadError(
             color = MaterialTheme.colorScheme.error,
             textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onRetry) {
+        MioTextButton(onClick = onRetry) {
             Text(stringResource(R.string.model_picker_retry))
         }
     }

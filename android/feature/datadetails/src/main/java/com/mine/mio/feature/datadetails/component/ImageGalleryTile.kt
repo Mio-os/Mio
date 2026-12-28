@@ -11,10 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,8 +33,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioCheckbox
 import com.mine.mio.core.designsystem.component.ShimmerBox
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.textColors
@@ -135,11 +135,18 @@ internal fun ImageGalleryTile(
             }
             if (failed || image.deleted) {
                 val description = if (failed) stringResource(R.string.image_gallery_image_load_failed) else null
-                Icon(AppIcons.Composer_Image, description, Modifier.size(Dimens.iconMedium))
+                Icon(
+                    LocalMioIconPack.current.resolve(MioIconKey.AttachImage),
+                    description,
+                    Modifier.size(Dimens.iconMedium),
+                )
             }
             if (selected != null) {
-                Checkbox(selected, onCheckedChange = null,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(Dimens.spacingM))
+                MioCheckbox(
+                    checked = selected,
+                    onCheckedChange = null,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(Dimens.spacingM),
+                )
             }
             val titleColor = if (hasImageScrim) MaterialTheme.extendColors.onScrim else MaterialTheme.textColors.primary
             val dateColor = if (hasImageScrim) {

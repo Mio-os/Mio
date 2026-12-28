@@ -1,9 +1,7 @@
 package com.mine.mio.feature.browser
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,19 +19,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -45,20 +41,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.browser.BrowserTabInfo
 import com.mine.mio.core.browser.BrowserTabPreview
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.designsystem.theme.style.surface
 
-private val ActiveBorderWidth = 2.dp
 private val SwitcherTopBarHeight = 48.dp
 private val SwitcherNewTabHeight = 34.dp
 private val SwitcherDividerThickness = 0.5.dp
@@ -85,63 +83,71 @@ internal fun BrowserTabSwitcher(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(
-        modifier = modifier.fillMaxSize(),
-        color = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface),
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface)
+    val iconPack = LocalMioIconPack.current
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .surface(pageCanvasSurface(pageBg), RectangleShape),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = SwitcherTopBarHeight)
-                    .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                MioTonalButton(
-                    onClick = onNewTab,
-                    contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = 0.dp),
-                    modifier = Modifier.height(SwitcherNewTabHeight),
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = SwitcherTopBarHeight)
+                        .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
-                    Icon(AppIcons.Add, null, Modifier.size(MaterialTheme.mioIcons.sm))
+                    MioTonalButton(
+                        onClick = onNewTab,
+                        contentPadding = PaddingValues(horizontal = Dimens.spacingM, vertical = 0.dp),
+                        modifier = Modifier.height(SwitcherNewTabHeight),
+                    ) {
+                        Icon(iconPack.resolve(MioIconKey.Add), null, Modifier.size(MaterialTheme.mioIcons.sm))
+                        Text(
+                            text = stringResource(R.string.browser_new_tab),
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(start = Dimens.spacingXs),
+                        )
+                    }
                     Text(
-                        text = stringResource(R.string.browser_new_tab),
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(start = Dimens.spacingXs),
+                        text = stringResource(R.string.browser_tabs_title, tabs.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    MioIconButton(onClick = onDone, modifier = Modifier.size(MaterialTheme.mioControls.heightMd)) {
+                        Icon(
+                            imageVector = iconPack.resolve(MioIconKey.Close),
+                            contentDescription = stringResource(R.string.browser_page),
+                            modifier = Modifier.size(BrowserWindowDimens.smallIcon),
+                        )
+                    }
                 }
-                Text(
-                    text = stringResource(R.string.browser_tabs_title, tabs.size),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                MioDivider(
+                    thickness = SwitcherDividerThickness,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
-                IconButton(onClick = onDone, modifier = Modifier.size(MaterialTheme.mioControls.heightMd)) {
-                    Icon(
-                        imageVector = AppIcons.Close,
-                        contentDescription = stringResource(R.string.browser_page),
-                        modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-                    )
-                }
-            }
-            HorizontalDivider(thickness = SwitcherDividerThickness, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(Dimens.spacingM),
-                horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
-                verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
-            ) {
-                items(tabs, key = { it.id }) { tab ->
-                    ChromeTabGridCard(
-                        tab = tab,
-                        preview = tabPreviews[tab.id],
-                        active = tab.id == activeTabId,
-                        onClick = { onSelectTab(tab.id) },
-                        onClose = { onCloseTab(tab.id) },
-                    )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(Dimens.spacingM),
+                    horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.compact),
+                ) {
+                    items(tabs, key = { it.id }) { tab ->
+                        ChromeTabGridCard(
+                            tab = tab,
+                            preview = tabPreviews[tab.id],
+                            active = tab.id == activeTabId,
+                            onClick = { onSelectTab(tab.id) },
+                            onClose = { onCloseTab(tab.id) },
+                        )
+                    }
                 }
             }
         }
@@ -158,16 +164,19 @@ private fun ChromeTabGridCard(
 ) {
     val host = formatDisplayAddress(tab.url)
     val title = tab.title.ifBlank { host.ifBlank { stringResource(R.string.browser_tab_untitled) } }
-    val cardShape = LocalMioStyleKit.current.shapes.shapeFor(BrowserWindowDimens.tabCardCorner)
-    val cardStyle = LocalSurfaceEngine.current.surface(
+    val engine = LocalSurfaceEngine.current
+    val iconPack = LocalMioIconPack.current
+    val cardShape = MaterialTheme.mioShapes.shapeFor(BrowserWindowDimens.tabCardCorner)
+    val cardStyle = engine.surface(
         if (active) SurfaceSlot.CardSelected else SurfaceSlot.Card,
     )
-    val thumbShape = LocalMioStyleKit.current.shapes.shapeFor(
+    val thumbShape = MaterialTheme.mioShapes.shapeFor(
         topStart = BrowserWindowDimens.tabThumbTopCorner,
         topEnd = BrowserWindowDimens.tabThumbTopCorner,
         bottomStart = BrowserWindowDimens.tabThumbBottomCorner,
         bottomEnd = BrowserWindowDimens.tabThumbBottomCorner,
     )
+    val thumbBg = engine.pageCanvasColor(MaterialTheme.colorScheme.surface)
 
     Box(
         modifier = Modifier
@@ -197,9 +206,9 @@ private fun ChromeTabGridCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onClose, modifier = Modifier.size(CloseButtonSize)) {
+                MioIconButton(onClick = onClose, modifier = Modifier.size(CloseButtonSize)) {
                     Icon(
-                        imageVector = AppIcons.Close,
+                        imageVector = iconPack.resolve(MioIconKey.Close),
                         contentDescription = stringResource(R.string.browser_tab_close),
                         modifier = Modifier.size(MaterialTheme.mioIcons.xs),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -211,8 +220,8 @@ private fun ChromeTabGridCard(
                     .fillMaxWidth()
                     .padding(start = MaterialTheme.mioSpacing.sm, end = MaterialTheme.mioSpacing.sm, bottom = MaterialTheme.mioSpacing.sm)
                     .aspectRatio(0.86f)
-                    .clip(thumbShape)
-                    .background(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface)),
+                    .surface(pageCanvasSurface(thumbBg), thumbShape)
+                    .clip(thumbShape),
                 contentAlignment = Alignment.Center,
             ) {
                 val thumb = preview?.thumbnail
@@ -232,7 +241,7 @@ private fun ChromeTabGridCard(
                         verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xs),
                     ) {
                         Icon(
-                            imageVector = AppIcons.Tool_Browser,
+                            imageVector = iconPack.resolve(MioIconKey.ToolBrowser),
                             contentDescription = null,
                             modifier = Modifier.size(SwitcherEmptyIconSize),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
@@ -255,6 +264,7 @@ private fun ChromeTabGridCard(
 
 @Composable
 internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier = Modifier) {
+    val badgeShape = MaterialTheme.mioShapes.avatar
     if (favicon != null) {
         val imageBitmap = remember(favicon) { favicon.asImageBitmap() }
         Image(
@@ -263,22 +273,26 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
             contentScale = ContentScale.Crop,
             modifier = modifier
                 .size(FaviconSize)
-                .clip(CircleShape),
+                .clip(badgeShape),
         )
     } else {
-        val badgeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge)
+        val engine = LocalSurfaceEngine.current
+        val badgeStyle = engine.surface(SurfaceSlot.Badge)
         val initial = host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
         if (initial != null) {
             Box(
                 modifier = modifier
                     .defaultMinSize(minWidth = FaviconSize, minHeight = FaviconSize)
-                    .surface(badgeStyle, CircleShape)
+                    .surface(badgeStyle, badgeShape)
                     .padding(horizontal = FaviconBadgePadH, vertical = FaviconBadgePadV),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = initial.toString(),
-                    style = compactBadgeTextStyle(FaviconInitialFontSize, MaterialTheme.colorScheme.primary),
+                    style = compactBadgeTextStyle(
+                        FaviconInitialFontSize,
+                        engine.badgeContentColor(MaterialTheme.colorScheme.primary),
+                    ),
                     maxLines = 1,
                 )
             }
@@ -286,11 +300,11 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
             Box(
                 modifier = modifier
                     .size(FaviconSize)
-                    .surface(badgeStyle, CircleShape),
+                    .surface(badgeStyle, badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = AppIcons.Tool_Browser,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.ToolBrowser),
                     contentDescription = null,
                     modifier = Modifier.size(FaviconFallbackIconSize),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,

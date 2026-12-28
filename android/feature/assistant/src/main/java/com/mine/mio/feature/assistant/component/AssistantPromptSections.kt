@@ -13,7 +13,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.assistant.R
@@ -62,11 +63,12 @@ internal fun PromptBubbleFieldsGroup(
     onAltGreetingsClick: () -> Unit,
     advancedContent: @Composable () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup {
         item(
             onClick = onAltGreetingsClick,
             leadingContent = {
-                Icon(AppIcons.Settings_Feature, null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
+                Icon(iconPack.resolve(MioIconKey.SettingsFeature), null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
             },
             headlineContent = { Text(stringResource(R.string.card_alternate_greetings)) },
             supportingContent = {
@@ -78,14 +80,14 @@ internal fun PromptBubbleFieldsGroup(
             expanded = expanded,
             onExpandedChange = onExpandedChange,
             leadingContent = {
-                Icon(AppIcons.Settings_Feature, null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
+                Icon(iconPack.resolve(MioIconKey.SettingsFeature), null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
             },
             headlineContent = { Text(stringResource(R.string.card_more_fields)) },
             supportingContent = { Text(stringResource(R.string.card_more_fields_desc)) },
             trailingContent = {
-                // 展开↑ / 收起↓：Chevron_Right 旋转近似
+                // 展开↑ / 收起↓：ChevronRight 旋转近似
                 Icon(
-                    AppIcons.Chevron_Right, null,
+                    iconPack.resolve(MioIconKey.ChevronRight), null,
                     Modifier.size(CardEntryIconSize).rotate(if (expanded) -90f else 90f),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -139,7 +141,7 @@ internal fun PromptAdvancedFields(
 @Composable
 private fun ArrowTrailing() {
     Icon(
-        imageVector = AppIcons.Chevron_Right,
+        imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(CardEntryIconSize),

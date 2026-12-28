@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,14 +19,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
 import org.koin.androidx.compose.koinViewModel
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 记忆文件编辑页（整页路由宿主：全局/工作区两级）：四字段 + 保存直写（改名 = 重命名文件）。
 // 保存 = 标题栏右上角动作；删除只走列表行三点（本页无删除入口）；
@@ -68,7 +68,7 @@ fun MemoryFileEditScreen(
 // 保存动作（标题栏右上角，两个宿主同款）
 @Composable
 private fun RowScope.MemoryFileEditSaveAction(onSave: () -> Unit) {
-    TextButton(onClick = onSave) {
+    MioTextButton(onClick = onSave) {
         Text(stringResource(R.string.memory_edit_save))
     }
 }

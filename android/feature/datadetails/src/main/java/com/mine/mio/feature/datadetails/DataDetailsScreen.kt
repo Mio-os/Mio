@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,8 +22,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
 import com.mine.mio.core.designsystem.component.SettingsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.AssistantUsage
@@ -103,7 +104,7 @@ private fun DataDetailsScreenContent(
 @Composable
 private fun DataLoadingIndicator() {
     Box(Modifier.fillMaxWidth().padding(vertical = DataLoadingPaddingV), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator()
+        MioCircularProgressIndicator()
     }
 }
 
@@ -133,33 +134,34 @@ private fun DataStatsGroup(
     onScanOrphans: () -> Unit,
     onRequestClean: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     val stats = uiState.stats
     val textColor = storageTextColor()
     val imageColor = storageImageColor()
     val documentColor = storageDocumentColor()
     CardGroup {
         item(
-            leadingContent = { CategoryIcon(AppIcons.Chat_Text, textColor) },
+            leadingContent = { CategoryIcon(iconPack.resolve(MioIconKey.ChatText), textColor) },
             headlineContent = { Text(stringResource(R.string.datadetails_text)) },
             supportingContent = { Text(stringResource(R.string.datadetails_text_count, stats.textCharCount)) },
             trailingContent = { Text(formatBytes(stats.textBytes)) },
         )
         item(
-            leadingContent = { CategoryIcon(AppIcons.Composer_Image, imageColor) },
+            leadingContent = { CategoryIcon(iconPack.resolve(MioIconKey.AttachImage), imageColor) },
             onClick = onImagesClick,
             headlineContent = { Text(stringResource(R.string.datadetails_image)) },
             supportingContent = { Text(stringResource(R.string.datadetails_image_count, stats.imageCount)) },
             trailingContent = { Text(formatBytes(stats.imageBytes)) },
         )
         item(
-            leadingContent = { CategoryIcon(AppIcons.Composer_File, documentColor) },
+            leadingContent = { CategoryIcon(iconPack.resolve(MioIconKey.AttachFile), documentColor) },
             headlineContent = { Text(stringResource(R.string.datadetails_document)) },
             supportingContent = { Text(stringResource(R.string.datadetails_document_count, stats.documentCount)) },
             trailingContent = { Text(formatBytes(stats.documentBytes)) },
         )
         item(
             onClick = onAssistantUsageClick,
-            leadingContent = { CategoryIcon(AppIcons.Settings_Assistant, MaterialTheme.colorScheme.primary) },
+            leadingContent = { CategoryIcon(iconPack.resolve(MioIconKey.SettingsAssistant), MaterialTheme.colorScheme.primary) },
             headlineContent = { Text(stringResource(R.string.datadetails_assistant_usage)) },
             supportingContent = {
                 Text(stringResource(R.string.datadetails_assistant_count, stats.assistantUsages.size))

@@ -10,7 +10,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.TextInputDialog
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.RegexGroup
 import com.mine.mio.feature.regex.R
@@ -24,21 +25,22 @@ internal fun RegexGroupActionSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     EntityActionSheet(
         title = group.name,
         actions = listOf(
             SheetAction(
-                icon = AppIcons.Settings_Edit,
+                icon = iconPack.resolve(MioIconKey.SettingsEdit),
                 label = stringResource(R.string.regex_group_rename),
                 onClick = onRename,
             ),
             SheetAction(
-                icon = AppIcons.Export,
+                icon = iconPack.resolve(MioIconKey.Export),
                 label = stringResource(R.string.regex_group_export),
                 onClick = onExport,
             ),
             SheetAction(
-                icon = AppIcons.Settings_Delete,
+                icon = iconPack.resolve(MioIconKey.Delete),
                 label = stringResource(R.string.regex_group_delete),
                 destructive = true,
                 onClick = onDelete,

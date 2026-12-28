@@ -3,7 +3,6 @@ package com.mine.mio.feature.netcapture.component
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
@@ -12,8 +11,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.core.model.log.MineLog
@@ -59,9 +60,9 @@ internal fun NetworkLogExportAction(
     ) { output ->
         if (response) output.write(entry.responseBody.orEmpty().toByteArray()) else request.exportTo(output)
     }
-    IconButton(onClick = launch, enabled = enabled) {
+    MioIconButton(onClick = launch, enabled = enabled) {
         Icon(
-            imageVector = AppIcons.Netcapture_Export,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.NetcaptureExport),
             contentDescription = stringResource(
                 if (target == ExportTarget.Request) R.string.netcapture_export else R.string.netcapture_export_response_body,
             ),

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -17,6 +16,7 @@ import com.mine.mio.core.comfyeditor.ComfyProfileEditorScreen
 import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.ProfileChoiceRow
 import com.mine.mio.core.designsystem.component.ProfileConnectionSection
 import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
@@ -107,10 +107,10 @@ private fun ImageProfileEditorScaffold(
         title = profile.name,
         onBack = onBack,
         topBarActions = {
-            TextButton(enabled = !busy, onClick = { onTest(name, url, path, secret, wire, ratio) }) {
+            MioTextButton(enabled = !busy, onClick = { onTest(name, url, path, secret, wire, ratio) }) {
                 Text(if (testing) "测试中…" else "测试")
             }
-            TextButton(enabled = !busy && name.isNotBlank(), onClick = { onSave(name, url, path, secret, wire, ratio) }) {
+            MioTextButton(enabled = !busy && name.isNotBlank(), onClick = { onSave(name, url, path, secret, wire, ratio) }) {
                 Text("保存")
             }
         },

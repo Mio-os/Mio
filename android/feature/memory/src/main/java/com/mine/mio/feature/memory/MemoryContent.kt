@@ -2,7 +2,6 @@ package com.mine.mio.feature.memory
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,8 +10,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.MemoryCategory
 import com.mine.mio.core.model.MemoryFile
@@ -58,18 +59,19 @@ internal fun AssistantMemoryContent(
         selectedTab = tab,
         onTabSelect = onTabSelect,
         topBarActions = {
+            val iconPack = LocalMioIconPack.current
             if (extractionSettings != null) {
-                IconButton(onClick = { showExtractionSettings = true }) {
+                MioIconButton(onClick = { showExtractionSettings = true }) {
                     Icon(
-                        AppIcons.Settings_Config,
+                        iconPack.resolve(MioIconKey.SettingsConfig),
                         contentDescription = stringResource(R.string.memory_extract_title),
                         modifier = Modifier.size(Dimens.iconMedium),
                     )
                 }
             }
-            IconButton(onClick = onAddFile) {
+            MioIconButton(onClick = onAddFile) {
                 Icon(
-                    AppIcons.Add,
+                    iconPack.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.memory_tab_add_file),
                     modifier = Modifier.size(Dimens.iconMedium),
                 )

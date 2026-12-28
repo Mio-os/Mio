@@ -25,7 +25,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.netcapture.NetcaptureDimens
@@ -175,7 +176,7 @@ private fun SseEventHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             tint = muted,
             modifier = Modifier

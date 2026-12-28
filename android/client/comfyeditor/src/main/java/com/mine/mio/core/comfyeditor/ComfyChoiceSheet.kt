@@ -7,7 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,10 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -40,20 +37,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.mioBorders
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val ChoiceOptionPadV = 11.dp
 
@@ -79,7 +77,7 @@ internal fun ComfyChoiceField(
 ) {
     var open by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val shape = LocalMioStyleKit.current.shapes.shapeFor(ChoiceFieldCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(ChoiceFieldCorner)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -109,7 +107,7 @@ internal fun ComfyChoiceField(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = AppIcons.Chevron_Right,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                     contentDescription = null,
                     tint = MaterialTheme.textColors.secondary,
                     modifier = Modifier.size(ChoiceChevronSize),
@@ -230,7 +228,7 @@ private fun ComfyChoicePickerSheet(
 @Composable
 private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = LocalMioStyleKit.current.shapes.shapeFor(ChoiceOptionCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(ChoiceOptionCorner)
     val style = LocalSurfaceEngine.current.surface(
         if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,
     )
@@ -259,7 +257,7 @@ private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit
             )
             if (selected) {
                 Icon(
-                    imageVector = AppIcons.Settings_Check,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
                     tint = colors.primary,
                     modifier = Modifier.size(ChoiceCheckSize),

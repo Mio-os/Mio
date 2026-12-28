@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +25,7 @@ import com.mine.mio.core.plugin.PluginRuntimeSpec
 import com.mine.mio.core.plugin.PluginToolSpec
 import com.mine.mio.core.plugin.StagedPlugin
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 授权安装弹窗（D6 安装门 + 三档 Harness 围栏）：
 // 一级无警告一次安装；二级显式提醒一次安装；含任意三级（HIGH_RISK）权限时，点「安装」后强制弹二次确认。
@@ -64,7 +64,7 @@ internal fun PluginInstallDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { onConfirm(true) }) {
+                MioTextButton(onClick = { onConfirm(true) }) {
                     Text(
                         text = stringResource(R.string.tools_plugin_high_risk_confirm_action),
                         color = MaterialTheme.colorScheme.error,
@@ -72,7 +72,7 @@ internal fun PluginInstallDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmingHighRisk = false }) {
+                MioTextButton(onClick = { confirmingHighRisk = false }) {
                     Text(stringResource(R.string.tools_plugin_cancel))
                 }
             },
@@ -87,14 +87,14 @@ internal fun PluginInstallDialog(
             PluginInstallDialogContent(staged = staged)
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 onClick = {
                     if (highRiskReasons.isNotEmpty()) confirmingHighRisk = true else onConfirm(false)
                 },
             ) { Text(stringResource(R.string.tools_plugin_install_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.tools_plugin_cancel)) }
+            MioTextButton(onClick = onCancel) { Text(stringResource(R.string.tools_plugin_cancel)) }
         },
     )
 }

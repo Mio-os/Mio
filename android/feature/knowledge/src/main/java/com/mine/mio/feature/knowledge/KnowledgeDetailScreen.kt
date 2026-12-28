@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,9 +15,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.KnowledgeBase
@@ -132,8 +133,8 @@ private fun KnowledgeDetailContent(
         onBack = onBack,
         topBarActions = {
             if (uiState.tab == 0) {
-                IconButton(onClick = onAddFileClick) {
-                    Icon(AppIcons.Add, contentDescription = stringResource(R.string.knowledge_add_file))
+                MioIconButton(onClick = onAddFileClick) {
+                    Icon(LocalMioIconPack.current.resolve(MioIconKey.Add), contentDescription = stringResource(R.string.knowledge_add_file))
                 }
             }
         },

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,9 +17,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.KnowledgeBase
@@ -70,9 +71,9 @@ private fun KnowledgeBaseScreenContent(
         title = stringResource(R.string.knowledge_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onCreateClick) {
+            MioIconButton(onClick = onCreateClick) {
                 Icon(
-                    imageVector = AppIcons.Add,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.knowledge_create_title),
                 )
             }

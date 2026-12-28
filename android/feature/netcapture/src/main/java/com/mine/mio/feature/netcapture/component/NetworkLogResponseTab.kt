@@ -18,10 +18,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.feature.netcapture.R
@@ -157,7 +157,7 @@ private fun ResponseSummary(entry: NetworkLogEntry, eventCount: Int) {
         Text(
             text = meta,
             style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = MaterialTheme.mioCodeFontFamily,
             color = MaterialTheme.textColors.secondary,
         )
         if (entry.responseBodyTruncated) {

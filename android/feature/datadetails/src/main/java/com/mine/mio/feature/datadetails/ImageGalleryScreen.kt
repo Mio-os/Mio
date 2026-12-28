@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -23,9 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +37,9 @@ import com.mine.mio.core.designsystem.component.CenteredScrollableBox
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberVibrator
 import com.mine.mio.core.designsystem.component.sharedBoundsTransition
@@ -197,18 +197,20 @@ private fun ImageGalleryContent(
                 state.failed -> CenteredScrollableBox(Modifier.fillMaxSize()) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.image_gallery_error))
-                        TextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
+                        MioTextButton(onClick = onRetry) { Text(stringResource(R.string.image_gallery_retry)) }
                     }
                 }
                 entries == null -> com.mine.mio.core.designsystem.component.LoadableContent(
                     loaded = false,
                     modifier = Modifier.fillMaxSize(),
-                    placeholder = { CenteredScrollableBox(Modifier.fillMaxSize()) { CircularProgressIndicator() } },
+                    placeholder = { CenteredScrollableBox(Modifier.fillMaxSize()) { MioCircularProgressIndicator() } },
                 ) {}
                 else -> EmptyStateHint(stringResource(R.string.image_gallery_empty), Modifier.fillMaxSize())
             }
             if (operation.busy) {
-                LinearProgressIndicator(Modifier.align(Alignment.TopCenter).padding(top = contentTop).fillMaxWidth())
+                MioLinearProgressIndicator(
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = contentTop).fillMaxWidth(),
+                )
             }
         }
     }

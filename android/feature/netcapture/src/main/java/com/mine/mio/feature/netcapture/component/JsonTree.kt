@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.netcapture.R
 import com.mine.mio.feature.netcapture.RequestBodySession
 import com.mine.mio.feature.netcapture.RequestBodyState
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val BodyCardTopGap = 8.dp
@@ -74,7 +74,7 @@ internal fun RequestBodyTabContent(session: RequestBodySession, bytes: Long?, se
         RequestBodyState.Unavailable -> SheetEmptyHint(stringResource(R.string.netcapture_body_unavailable))
         else -> CenteredScrollableBox(Modifier.fillMaxSize()) {
             if (com.mine.mio.core.designsystem.component.rememberDelayedLoading(selected)) {
-                CircularProgressIndicator()
+                MioCircularProgressIndicator()
             }
         }
     }

@@ -2,7 +2,6 @@ package com.mine.mio.feature.datadetails.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.textColors
 
 // 圆环图专属尺寸（仅本文件使用，私有集中）
@@ -49,9 +49,10 @@ internal fun StorageDonutChart(
     val total = segments.sumOf { it.bytes }
     val emptyRingColor = MaterialTheme.colorScheme.surfaceContainerHigh
     // 入场动画：进度 0→1，乘进每段扫角实现整环展开
+    val entranceSpec = mioTween<Float>(DonutEntranceDurationMs, easing = FastOutSlowInEasing)
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        progress.animateTo(1f, tween(DonutEntranceDurationMs, easing = FastOutSlowInEasing))
+        progress.animateTo(1f, entranceSpec)
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {

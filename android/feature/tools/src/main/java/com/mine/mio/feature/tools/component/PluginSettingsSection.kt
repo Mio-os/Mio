@@ -1,6 +1,7 @@
 package com.mine.mio.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -27,21 +27,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.plugin.PluginSettingSpec
 import com.mine.mio.core.plugin.PluginSettingType
 import com.mine.mio.feature.tools.PluginPickerOption
 import com.mine.mio.feature.tools.R
-import com.mine.mio.core.designsystem.component.MioSwitch
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val PickerChevronSize = 18.dp
 private val PickerValueMaxWidth = 140.dp
@@ -81,15 +82,16 @@ private fun PluginTextSettingsCard(
     onSettingChange: (String, String, Boolean) -> Unit,
 ) {
     val shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupOuterCorner)
-    Surface(
-        shape = shape,
-        color = Color.Transparent,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
     ) {
         Column(
-            modifier = Modifier.padding(Dimens.spacingL),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         ) {
             specs.forEach { spec ->
@@ -186,7 +188,7 @@ private fun PickerValueTrailing(label: String?) {
             modifier = Modifier.widthIn(max = PickerValueMaxWidth),
         )
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             modifier = Modifier.size(PickerChevronSize),
             tint = MaterialTheme.colorScheme.outline,

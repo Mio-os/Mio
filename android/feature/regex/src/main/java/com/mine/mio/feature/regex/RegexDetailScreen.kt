@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +14,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -102,11 +102,11 @@ private fun RegexDetailContent(
         onBack = onBack,
         topBarActions = {
             if (uiState.hasSaveError || uiState.isCreateMode) {
-                TextButton(onClick = onDiscard, enabled = !uiState.saving) {
+                MioTextButton(onClick = onDiscard, enabled = !uiState.saving) {
                     Text(stringResource(R.string.regex_discard))
                 }
             }
-            TextButton(onClick = onSave, enabled = !uiState.saving) {
+            MioTextButton(onClick = onSave, enabled = !uiState.saving) {
                 Text(stringResource(R.string.regex_save))
             }
         },

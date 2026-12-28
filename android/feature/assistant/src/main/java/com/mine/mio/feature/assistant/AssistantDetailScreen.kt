@@ -33,7 +33,8 @@ import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.component.sharedBoundsTransition
 import com.mine.mio.core.designsystem.component.sharedElementTransition
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -162,16 +163,17 @@ private fun PromptEngineeringGroup(
     onCardClick: (String) -> Unit,
     onRegexClick: (String) -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup(title = { Text(stringResource(R.string.assistant_prompt_section)) }) {
         item(
             onClick = id?.let { i -> { onCardClick(i) } },
-            leadingContent = { DetailItemIcon(AppIcons.Assistant_CharacterCard) },
+            leadingContent = { DetailItemIcon(iconPack.resolve(MioIconKey.CharacterCard)) },
             headlineContent = { Text(stringResource(R.string.assistant_card_entry)) },
             supportingContent = { Text(stringResource(R.string.assistant_card_desc)) },
         )
         item(
             onClick = id?.let { i -> { onRegexClick(i) } },
-            leadingContent = { DetailItemIcon(AppIcons.Settings_Regex) },
+            leadingContent = { DetailItemIcon(iconPack.resolve(MioIconKey.SettingsRegex)) },
             headlineContent = { Text(stringResource(R.string.assistant_regex)) },
             supportingContent = { Text(stringResource(R.string.assistant_regex_desc)) },
         )

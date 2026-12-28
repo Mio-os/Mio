@@ -1,6 +1,5 @@
 package com.mine.mio.feature.browser
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -37,19 +32,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioControls
-import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 
-private val OverflowMenuElevation = 8.dp
 private val OverflowMenuMinWidth = 212.dp
 private val OverflowItemPadH = 14.dp
 private val OverflowCheckboxBorder = 1.5.dp
@@ -84,6 +81,7 @@ internal fun BrowserOverflowMenu(
     val isLoading = state.status == BrowserStatus.Loading && state.progress in 1..99
     val menuAlign = if (barPosition == BrowserBarPosition.Top) Alignment.TopEnd else Alignment.BottomEnd
     val targetCount = state.snapshot?.elements?.size ?: 0
+    val iconPack = LocalMioIconPack.current
 
     Box(
         modifier = modifier
@@ -92,7 +90,7 @@ internal fun BrowserOverflowMenu(
             .padding(Dimens.spacingS),
         contentAlignment = menuAlign,
     ) {
-        val menuShape = LocalMioStyleKit.current.shapes.shapeFor(BrowserWindowDimens.overflowMenuCorner)
+        val menuShape = MaterialTheme.mioShapes.shapeFor(BrowserWindowDimens.overflowMenuCorner)
         Box(
             modifier = Modifier
                 .widthIn(min = OverflowMenuMinWidth, max = BrowserWindowDimens.overflowMenuWidth)
@@ -101,6 +99,7 @@ internal fun BrowserOverflowMenu(
         ) {
             Column(
                 modifier = Modifier
+                    .clip(menuShape)
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = MaterialTheme.mioSpacing.xs),
             ) {
@@ -118,7 +117,7 @@ internal fun BrowserOverflowMenu(
                 )
                 MenuDivider()
                 MenuRowItem(
-                    icon = AppIcons.Add,
+                    icon = iconPack.resolve(MioIconKey.Add),
                     label = stringResource(R.string.browser_new_tab),
                     onClick = {
                         onDismiss()
@@ -127,7 +126,7 @@ internal fun BrowserOverflowMenu(
                     },
                 )
                 MenuRowItem(
-                    icon = AppIcons.Tool_Device,
+                    icon = iconPack.resolve(MioIconKey.ToolDevice),
                     label = stringResource(R.string.browser_desktop_mode),
                     trailing = { ChromeCheckMark(checked = state.desktopMode) },
                     onClick = {
@@ -136,7 +135,7 @@ internal fun BrowserOverflowMenu(
                     },
                 )
                 MenuRowItem(
-                    icon = AppIcons.Layout,
+                    icon = iconPack.resolve(MioIconKey.Layout),
                     label = stringResource(
                         if (barPosition == BrowserBarPosition.Top) R.string.browser_bar_to_bottom
                         else R.string.browser_bar_to_top,
@@ -157,7 +156,7 @@ internal fun BrowserOverflowMenu(
                 }
                 MenuDivider()
                 MenuRowItem(
-                    icon = AppIcons.Agent,
+                    icon = iconPack.resolve(MioIconKey.AiAgent),
                     label = stringResource(
                         if (state.manual) R.string.browser_release_control else R.string.browser_take_over,
                     ),
@@ -168,7 +167,7 @@ internal fun BrowserOverflowMenu(
                 )
                 if (!state.manual) {
                     MenuRowItem(
-                        icon = AppIcons.Chat_Text,
+                        icon = iconPack.resolve(MioIconKey.ChatText),
                         label = stringResource(R.string.browser_numbers),
                         trailing = { ChromeCheckMark(checked = state.numbers) },
                         onClick = {
@@ -179,7 +178,7 @@ internal fun BrowserOverflowMenu(
                 }
                 if (!state.manual && state.snapshot != null) {
                     MenuRowItem(
-                        icon = AppIcons.Tool_Goal,
+                        icon = iconPack.resolve(MioIconKey.ToolGoal),
                         label = stringResource(if (state.picking) R.string.browser_pick_active else R.string.browser_pick),
                         tint = if (state.picking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         onClick = {
@@ -190,7 +189,7 @@ internal fun BrowserOverflowMenu(
                 }
                 if (state.snapshot != null) {
                     MenuRowItem(
-                        icon = AppIcons.Chat_Task,
+                        icon = iconPack.resolve(MioIconKey.ChatTask),
                         label = stringResource(R.string.browser_targets),
                         trailing = {
                             Text(
@@ -207,7 +206,7 @@ internal fun BrowserOverflowMenu(
                 }
                 MenuDivider()
                 MenuRowItem(
-                    icon = AppIcons.Browser_Minimize,
+                    icon = iconPack.resolve(MioIconKey.Collapse),
                     label = stringResource(R.string.browser_window_minimize),
                     onClick = {
                         onDismiss()
@@ -215,7 +214,7 @@ internal fun BrowserOverflowMenu(
                     },
                 )
                 MenuRowItem(
-                    icon = AppIcons.Close,
+                    icon = iconPack.resolve(MioIconKey.Close),
                     label = stringResource(R.string.browser_close),
                     tint = MaterialTheme.colorScheme.error,
                     onClick = {
@@ -241,6 +240,7 @@ private fun TopIconActionStrip(
     onCopyUrl: () -> Unit,
     onToggleMaximize: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -249,25 +249,25 @@ private fun TopIconActionStrip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
-        IconButton(onClick = onBack, enabled = canGoBack, modifier = Modifier.weight(1f)) {
-            Icon(AppIcons.Back, stringResource(R.string.browser_back), Modifier.size(BrowserWindowDimens.icon))
+        MioIconButton(onClick = onBack, enabled = canGoBack, modifier = Modifier.weight(1f)) {
+            Icon(iconPack.resolve(MioIconKey.Back), stringResource(R.string.browser_back), Modifier.size(BrowserWindowDimens.icon))
         }
-        IconButton(onClick = onForward, enabled = canGoForward, modifier = Modifier.weight(1f)) {
-            Icon(AppIcons.Chevron_Right, stringResource(R.string.browser_forward), Modifier.size(BrowserWindowDimens.icon))
+        MioIconButton(onClick = onForward, enabled = canGoForward, modifier = Modifier.weight(1f)) {
+            Icon(iconPack.resolve(MioIconKey.ChevronRight), stringResource(R.string.browser_forward), Modifier.size(BrowserWindowDimens.icon))
         }
-        IconButton(onClick = onReloadOrStop, enabled = hasUrl, modifier = Modifier.weight(1f)) {
+        MioIconButton(onClick = onReloadOrStop, enabled = hasUrl, modifier = Modifier.weight(1f)) {
             Icon(
-                imageVector = if (isLoading) AppIcons.Close else AppIcons.Refresh,
+                imageVector = iconPack.resolve(if (isLoading) MioIconKey.Close else MioIconKey.Refresh),
                 contentDescription = stringResource(if (isLoading) R.string.browser_stop else R.string.browser_reload),
                 modifier = Modifier.size(BrowserWindowDimens.icon),
             )
         }
-        IconButton(onClick = onCopyUrl, enabled = hasUrl, modifier = Modifier.weight(1f)) {
-            Icon(AppIcons.Chat_CopyOutline, stringResource(R.string.browser_copy_url), Modifier.size(BrowserWindowDimens.smallIcon))
+        MioIconButton(onClick = onCopyUrl, enabled = hasUrl, modifier = Modifier.weight(1f)) {
+            Icon(iconPack.resolve(MioIconKey.Copy), stringResource(R.string.browser_copy_url), Modifier.size(BrowserWindowDimens.smallIcon))
         }
-        IconButton(onClick = onToggleMaximize, modifier = Modifier.weight(1f)) {
+        MioIconButton(onClick = onToggleMaximize, modifier = Modifier.weight(1f)) {
             Icon(
-                imageVector = if (maximized) AppIcons.Browser_Restore else AppIcons.Chat_Expand,
+                imageVector = iconPack.resolve(if (maximized) MioIconKey.Restore else MioIconKey.Expand),
                 contentDescription = stringResource(if (maximized) R.string.browser_window_restore else R.string.browser_window_maximize),
                 modifier = Modifier.size(BrowserWindowDimens.smallIcon),
             )
@@ -316,21 +316,28 @@ private fun MenuRowItem(
 
 @Composable
 private fun ChromeCheckMark(checked: Boolean) {
-    Surface(
-        modifier = Modifier.size(CheckboxSize),
-        shape = RoundedCornerShape(MaterialTheme.mioShapes.groupInnerCorner),
-        color = if (checked) MaterialTheme.colorScheme.primary else Color.Transparent,
-        border = if (checked) null else BorderStroke(OverflowCheckboxBorder, MaterialTheme.colorScheme.onSurfaceVariant),
+    val checkShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupInnerCorner)
+    val checkStyle = if (checked) {
+        colorSwatchSurface(color = MaterialTheme.colorScheme.primary)
+    } else {
+        outlinedTransparentSurface(
+            borderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            borderWidth = OverflowCheckboxBorder,
+        )
+    }
+    Box(
+        modifier = Modifier
+            .size(CheckboxSize)
+            .surface(checkStyle, checkShape),
+        contentAlignment = Alignment.Center,
     ) {
         if (checked) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = AppIcons.Settings_Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(OverflowCheckboxIconSize),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
+            Icon(
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
+                contentDescription = null,
+                modifier = Modifier.size(OverflowCheckboxIconSize),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
         }
     }
 }
@@ -348,7 +355,7 @@ private fun FloatingAspectRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val engine = LocalSurfaceEngine.current
-        val pillShape = LocalMioStyleKit.current.shapes.shapeFor(AspectPillCorner)
+        val pillShape = MaterialTheme.mioShapes.shapeFor(AspectPillCorner)
         BrowserWindowAspect.entries.forEach { aspect ->
             val active = aspect == selected
             val slot = if (active) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
@@ -384,7 +391,7 @@ private fun FloatingAspectRow(
 
 @Composable
 private fun MenuDivider() {
-    HorizontalDivider(
+    MioDivider(
         modifier = Modifier.padding(vertical = MaterialTheme.mioSpacing.xs),
         thickness = OverflowDividerThickness,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),

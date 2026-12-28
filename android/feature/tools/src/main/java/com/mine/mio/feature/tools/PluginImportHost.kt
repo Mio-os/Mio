@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,8 +20,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityOptionRow
+import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.readStreamBounded
@@ -34,7 +36,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.mine.mio.core.designsystem.component.MioAlertDialog
 
 private const val MAX_PLUGIN_ZIP_BYTES = 32 * 1024 * 1024
 private const val PLUGIN_IMPORT_TAG = "PluginImportHost"
@@ -80,11 +81,12 @@ internal fun PluginImportHost(
     }
 
     if (sheetVisible) {
+        val iconPack = LocalMioIconPack.current
         EntityActionSheet(
             title = stringResource(R.string.tools_plugin_import),
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Add,
+                    icon = iconPack.resolve(MioIconKey.Add),
                     label = stringResource(R.string.tools_plugin_import_zip),
                     onClick = {
                         zipPicker.launch(arrayOf("application/zip", "application/octet-stream"))
@@ -92,7 +94,7 @@ internal fun PluginImportHost(
                     },
                 ),
                 SheetAction(
-                    icon = AppIcons.Settings_Knowledge,
+                    icon = iconPack.resolve(MioIconKey.SettingsKnowledge),
                     label = stringResource(R.string.tools_plugin_install_dev),
                     onClick = {
                         viewModel.scanDevPlugins()
@@ -129,7 +131,7 @@ internal fun PluginImportHost(
             title = { Text(stringResource(R.string.tools_plugin_error_title)) },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = viewModel::dismissError) {
+                MioTextButton(onClick = viewModel::dismissError) {
                     Text(stringResource(R.string.tools_plugin_cancel))
                 }
             },
@@ -167,7 +169,7 @@ private fun PluginDevPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.tools_plugin_cancel)) }
+            MioTextButton(onClick = onDismiss) { Text(stringResource(R.string.tools_plugin_cancel)) }
         },
     )
 }

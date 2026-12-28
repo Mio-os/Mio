@@ -2,14 +2,15 @@ package com.mine.mio.feature.datadetails.component
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.feature.datadetails.GalleryDeleteConfirmation
 import com.mine.mio.feature.datadetails.R
@@ -25,20 +26,28 @@ internal fun GalleryActions(
     onDelete: () -> Unit,
     onSelectUnused: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     if (selecting) {
-        TextButton(onClick = onSelectUnused, enabled = hasImages && !busy) {
+        MioTextButton(onClick = onSelectUnused, enabled = hasImages && !busy) {
             Text(stringResource(R.string.image_gallery_select_unused))
         }
-        TextButton(onClick = onToggleSelection, enabled = !busy) {
+        MioTextButton(onClick = onToggleSelection, enabled = !busy) {
             Text(stringResource(R.string.image_gallery_cancel))
         }
-        IconButton(onClick = onDelete, enabled = selectionCount > 0 && !busy) {
-            Icon(AppIcons.Settings_Delete, stringResource(R.string.image_gallery_delete_count, selectionCount),
-                Modifier.size(Dimens.iconMedium))
+        MioIconButton(onClick = onDelete, enabled = selectionCount > 0 && !busy) {
+            Icon(
+                iconPack.resolve(MioIconKey.Delete),
+                stringResource(R.string.image_gallery_delete_count, selectionCount),
+                Modifier.size(Dimens.iconMedium),
+            )
         }
     } else {
-        IconButton(onClick = onAdd, enabled = !busy) {
-            Icon(AppIcons.Add, stringResource(R.string.image_gallery_add), Modifier.size(Dimens.iconMedium))
+        MioIconButton(onClick = onAdd, enabled = !busy) {
+            Icon(
+                iconPack.resolve(MioIconKey.Add),
+                stringResource(R.string.image_gallery_add),
+                Modifier.size(Dimens.iconMedium),
+            )
         }
     }
 }

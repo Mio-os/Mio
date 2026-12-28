@@ -2,7 +2,6 @@ package com.mine.mio.feature.automation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -107,7 +107,7 @@ private fun AutomationCreatePage(
         title = stringResource(R.string.automation_create),
         onBack = onBack,
         topBarActions = {
-            TextButton(enabled = canSave, onClick = onSave) { Text(stringResource(R.string.automation_save)) }
+            MioTextButton(enabled = canSave, onClick = onSave) { Text(stringResource(R.string.automation_save)) }
         },
     ) { content() }
 }

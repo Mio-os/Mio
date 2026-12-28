@@ -13,12 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +31,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -148,7 +146,7 @@ private fun RowScope.EditorTopBarActions(
         )
     }
     if (onSave != null && !readOnly) {
-        TextButton(onClick = onSave, enabled = canSave) {
+        MioTextButton(onClick = onSave, enabled = canSave) {
             Text(
                 text = if (saving) {
                     stringResource(R.string.editor_saving)
@@ -245,7 +243,7 @@ internal fun EditorHint(text: String) {
 // 底部状态栏：行数 · 字符数 · 编码 · 只读原因
 @Composable
 private fun EditorStatusBar(state: AdvancedEditorUiState) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+    MioDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
     Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -1,7 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -16,17 +14,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,46 +32,62 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.center
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.AppSnackbarHost
+import com.mine.mio.core.designsystem.component.AppSnackbarPlacement
+import com.mine.mio.core.designsystem.component.AppSnackbarState
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.LocalAppSnackbarState
 import com.mine.mio.core.designsystem.component.graphPortGestures
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import kotlin.math.roundToInt
-import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.designsystem.theme.style.surface
+import kotlin.math.roundToInt
 
 private val ToolbarHeight = 40.dp
 private val ToolbarButtonSize = 36.dp
 private val ToolbarIconSize = 18.dp
-private val ToolbarElevation = 4.dp
 private val ZoomTextMinWidth = 42.dp
 
 @Composable
 internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val current by rememberUpdatedState(layout)
     val density = LocalDensity.current.density
-    val topInset = LocalSettingsTabsTopInset.current
+    val globalSnackbar = LocalAppSnackbarState.current
+    val localSnackbar = remember { AppSnackbarState() }
+    val snackbar = globalSnackbar ?: localSnackbar
+    val canvasColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
     fun world(px: Offset) = state.world(px / density)
     fun hit(px: Offset) = current.hit(world(px), 23f / state.zoom, state::position)
+
+    LaunchedEffect(state.error, snackbar) {
+        if (state.error.isNotEmpty()) {
+            snackbar.show(state.error, AppSnackbarType.Error)
+            state.error = ""
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow))
+            .surface(pageCanvasSurface(canvasColor), RectangleShape)
             .onSizeChanged { state.resize(Size(it.width / density, it.height / density)) },
     ) {
         LaunchedEffect(state.viewport, state.centerOnOpen, layout) {
@@ -103,17 +114,12 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
                 GraphCards(state, layout)
             }
         }
-        if (state.error.isNotEmpty()) {
-            Snackbar(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(start = Dimens.pageSideInset, end = Dimens.pageSideInset, top = topInset + Dimens.spacingS),
-                action = { TextButton(onClick = { state.error = "" }) { Text("关闭") } },
-            ) { Text(state.error) }
-            LaunchedEffect(state.error) {
-                kotlinx.coroutines.delay(5000)
-                state.error = ""
-            }
+        if (globalSnackbar == null) {
+            AppSnackbarHost(
+                state = localSnackbar,
+                modifier = Modifier.align(Alignment.TopCenter),
+                placement = AppSnackbarPlacement.Top,
+            )
         }
         CanvasToolbar(
             state = state,
@@ -135,10 +141,12 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
 @Composable
 private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
+    val pillShape = MaterialTheme.mioShapes.pill
+    val icons = LocalMioIconPack.current
     Box(
         modifier = modifier
             .heightIn(min = ToolbarHeight)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), pillShape),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.xs),
@@ -150,7 +158,7 @@ private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, mod
                 modifier = Modifier
                     .heightIn(min = ToolbarButtonSize)
                     .widthIn(min = ZoomTextMinWidth)
-                    .clip(CircleShape)
+                    .clip(pillShape)
                     .clickable(role = Role.Button) {
                         if (!state.viewport.isEmpty() && state.zoom > 0f) {
                             state.transform(state.viewport.center, Offset.Zero, 1f / state.zoom)
@@ -167,8 +175,8 @@ private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, mod
                 )
             }
             ToolbarTextAction("+", "放大") { state.transform(state.viewport.center, Offset.Zero, 1.25f) }
-            ToolbarIconAction(AppIcons.Browser_Restore, "适配全图") { state.fit(layout) }
-            ToolbarIconAction(AppIcons.Add, "添加节点") {
+            ToolbarIconAction(icons.resolve(MioIconKey.Restore), "适配全图") { state.fit(layout) }
+            ToolbarIconAction(icons.resolve(MioIconKey.Add), "添加节点") {
                 val target = if (state.viewport.isEmpty()) Offset.Zero else state.world(state.viewport.center)
                 state.addingAt = target
             }
@@ -181,7 +189,7 @@ private fun ToolbarTextAction(label: String, desc: String, onClick: () -> Unit) 
     Box(
         modifier = Modifier
             .size(ToolbarButtonSize)
-            .clip(CircleShape)
+            .clip(MaterialTheme.mioShapes.pill)
             .clickable(role = Role.Button, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -194,7 +202,7 @@ private fun ToolbarIconAction(icon: ImageVector, desc: String, onClick: () -> Un
     Box(
         modifier = Modifier
             .size(ToolbarButtonSize)
-            .clip(CircleShape)
+            .clip(MaterialTheme.mioShapes.pill)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

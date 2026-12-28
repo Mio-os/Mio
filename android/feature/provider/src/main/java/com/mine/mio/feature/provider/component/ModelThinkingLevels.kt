@@ -1,7 +1,6 @@
 package com.mine.mio.feature.provider.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,17 +27,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CompactTextField
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ThinkingLevel
 import com.mine.mio.feature.provider.R
 import kotlinx.coroutines.launch
-import com.mine.mio.core.designsystem.component.MioOutlinedButton
 
 // 档位行私有尺寸（集中声明）
 private val LevelRowCorner = 12.dp
@@ -68,6 +68,7 @@ internal fun ThinkingLevelsSection(
 ) {
     val scope = rememberCoroutineScope()
     val shake = remember { Animatable(0f) }
+    val shakeSpec = mioTween<Float>(ShakeStepMillis)
     var shakeIndex by remember { mutableIntStateOf(-1) }
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
@@ -91,7 +92,7 @@ internal fun ThinkingLevelsSection(
                             shakeIndex = i
                             scope.launch {
                                 shake.snapTo(0f)
-                                ShakeOffsets.forEach { shake.animateTo(it, tween(ShakeStepMillis)) }
+                                ShakeOffsets.forEach { shake.animateTo(it, shakeSpec) }
                             }
                         } else {
                             onDelete(i)
@@ -103,7 +104,7 @@ internal fun ThinkingLevelsSection(
         MioOutlinedButton(
             onClick = onAdd,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(LevelRowCorner),
+            shape = MaterialTheme.mioShapes.shapeFor(LevelRowCorner),
         ) {
             Text(stringResource(R.string.model_thinking_level_add))
         }
@@ -201,9 +202,9 @@ private fun LevelFields(
 
 @Composable
 private fun LevelDeleteButton(onDelete: () -> Unit) {
-    IconButton(onClick = onDelete, modifier = Modifier.size(LevelDeleteButtonSize)) {
+    MioIconButton(onClick = onDelete, modifier = Modifier.size(LevelDeleteButtonSize)) {
         Icon(
-            imageVector = AppIcons.Close,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
             contentDescription = stringResource(R.string.model_thinking_level_delete),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(LevelDeleteIconSize),

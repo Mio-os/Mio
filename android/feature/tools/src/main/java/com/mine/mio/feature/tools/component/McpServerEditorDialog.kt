@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,8 +28,9 @@ import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.feature.tools.MCP_URL_LABEL
 import com.mine.mio.feature.tools.R
 import com.mine.mio.feature.tools.mcpSingleLine
-import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 服务器新建/编辑弹窗：传输方式二选一（HTTP / SSE）+ 名称 + 地址（实时 URL 校验）+ 启用开关；编辑态可携删除按钮。
 @Composable
@@ -180,9 +180,9 @@ private fun McpEditorConfirmButton(
     canSave: Boolean,
     onSave: (McpServer) -> Unit,
 ) {
-    TextButton(
+    MioTextButton(
         onClick = {
-            if (!canSave) return@TextButton
+            if (!canSave) return@MioTextButton
             onSave(
                 initial.copy(
                     name = name.trim(),
@@ -207,14 +207,14 @@ private fun McpEditorDismissButtons(
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
         if (onDelete != null) {
-            TextButton(onClick = onDelete, enabled = !saving) {
+            MioTextButton(onClick = onDelete, enabled = !saving) {
                 Text(
                     text = stringResource(R.string.tools_mcp_delete),
                     color = MaterialTheme.textColors.danger,
                 )
             }
         }
-        TextButton(onClick = onDismiss, enabled = !saving) {
+        MioTextButton(onClick = onDismiss, enabled = !saving) {
             Text(stringResource(R.string.tools_mcp_cancel))
         }
     }

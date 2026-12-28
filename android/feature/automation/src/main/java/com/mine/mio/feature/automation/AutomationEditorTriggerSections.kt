@@ -2,7 +2,6 @@ package com.mine.mio.feature.automation
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 @Composable
 internal fun TriggerSections(
@@ -60,19 +60,19 @@ private fun TriggerTypeDialog(
                 if (timed.isNotEmpty()) {
                     Text(stringResource(R.string.automation_trigger_group_time))
                     timed.forEach { kind ->
-                        TextButton(onClick = { onPick(kind) }) { Text(kindLabel(kind)) }
+                        MioTextButton(onClick = { onPick(kind) }) { Text(kindLabel(kind)) }
                     }
                 }
                 if (TriggerKind.ROUNDS in available) {
                     Text(stringResource(R.string.automation_trigger_group_rounds))
-                    TextButton(onClick = { onPick(TriggerKind.ROUNDS) }) {
+                    MioTextButton(onClick = { onPick(TriggerKind.ROUNDS) }) {
                         Text(kindLabel(TriggerKind.ROUNDS))
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
+            MioTextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
         },
     )
 }

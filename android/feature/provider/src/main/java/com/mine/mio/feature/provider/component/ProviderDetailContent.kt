@@ -12,7 +12,8 @@ import com.mine.mio.core.designsystem.component.ModelSelectMenu
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
@@ -60,7 +61,7 @@ internal fun ProviderDetailContent(
             } else {
                 SegmentTabAction(
                     // 带缺口对号圆：缺口给数字角标让位
-                    icon = AppIcons.Model_Get,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.ModelGet),
                     contentDescription = stringResource(R.string.provider_fetch_models),
                     onClick = onOpenModelPicker,
                     loading = uiState.availableModelsLoading,
@@ -70,15 +71,16 @@ internal fun ProviderDetailContent(
             }
         },
         bottomBarTrailing = {
+            val iconPack = LocalMioIconPack.current
             if (tab == 0) {
                 SegmentTabAction(
-                    icon = AppIcons.Save,
+                    icon = iconPack.resolve(MioIconKey.Save),
                     contentDescription = stringResource(R.string.provider_save),
                     onClick = onSave,
                 )
             } else {
                 SegmentTabAction(
-                    icon = AppIcons.Add,
+                    icon = iconPack.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.provider_add_model),
                     onClick = onAddModelClick,
                 )
@@ -126,7 +128,7 @@ private fun ProviderTestAction(uiState: ProviderDetailUiState, onTest: (String?)
     val popover = rememberAppPopoverState()
     AppPopover(state = popover) {
         SegmentTabAction(
-            icon = AppIcons.Model_Test,
+            icon = LocalMioIconPack.current.resolve(MioIconKey.ModelTest),
             contentDescription = stringResource(R.string.provider_test_connection),
             onClick = { if (models.isEmpty()) onTest(null) else popover.toggle() },
             enabled = !uiState.testing,

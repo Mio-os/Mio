@@ -1,8 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,9 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -26,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -37,14 +33,15 @@ import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.theme.ExtendColors
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
-import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val NodeHeaderGap = 7.dp
 private val PortHighlightBorder = 2.5.dp
@@ -54,10 +51,6 @@ private val CardCorner = 12.dp
 private val HeaderSidePadding = 10.dp
 private val StatusDotSize = 8.dp
 private val PortDotSize = 9.dp
-private val SelectedElevation = 8.dp
-private val DefaultElevation = 3.dp
-private val SelectedBorderWidth = 1.5.dp
-private val DefaultBorderWidth = 1.dp
 
 internal fun socketColor(type: String, colors: ExtendColors): Color = when (type) {
     "MODEL" -> colors.comfyModel
@@ -76,7 +69,7 @@ internal fun ComfyNodeCard(card: GraphCard, wired: Set<Socket>, state: ComfyEdit
     val ext = MaterialTheme.extendColors
     val selected = card.id == state.selected
     val isOutput = state.doc.output == card.id
-    val shape = LocalMioStyleKit.current.shapes.shapeFor(CardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(CardCorner)
     val nodeStyle = LocalSurfaceEngine.current.surface(
         if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,
     )
@@ -115,6 +108,7 @@ private fun NodeHeader(
     state: ComfyEditorState,
 ) {
     val colors = MaterialTheme.colorScheme
+    val engine = LocalSurfaceEngine.current
     val divider = colors.outlineVariant.copy(alpha = 0.55f)
     val dotColor = when {
         isOutput -> outputDotColor
@@ -125,7 +119,7 @@ private fun NodeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .height(card.headerHeight.dp)
-            .background(colors.surfaceContainerHighest)
+            .surface(pageCanvasSurface(engine.insetContainerColor(colors.surfaceContainerHighest)), RectangleShape)
             .drawBehind {
                 drawLine(divider, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
             }
@@ -134,7 +128,11 @@ private fun NodeHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NodeHeaderGap),
     ) {
-        Box(Modifier.size(StatusDotSize).clip(CircleShape).background(dotColor))
+        Box(
+            Modifier
+                .size(StatusDotSize)
+                .surface(colorSwatchSurface(dotColor), CircleShape), // geometric-primitive: ComfyUI node status dot
+        )
         Text(
             text = card.title,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
@@ -144,13 +142,13 @@ private fun NodeHeader(
             modifier = Modifier.weight(1f),
         )
         if (isOutput) {
+            val badgeShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.xsCorner)
             Text(
                 text = "输出",
                 style = MaterialTheme.typography.labelSmall,
-                color = outputDotColor,
+                color = engine.badgeContentColor(outputDotColor),
                 modifier = Modifier
-                    .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.xsCorner))
-                    .background(outputDotColor.copy(alpha = 0.14f))
+                    .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
                     .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
             )
         }
@@ -170,12 +168,13 @@ private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorSt
         Box(
             modifier = Modifier
                 .size(PortDotSize)
-                .clip(CircleShape)
-                .background(fill)
-                .border(
-                    width = if (highlight) PortHighlightBorder else PortNormalBorder,
-                    color = if (highlight) MaterialTheme.colorScheme.primary else tint,
-                    shape = CircleShape,
+                .surface(
+                    colorSwatchSurface(
+                        color = fill,
+                        borderColor = if (highlight) MaterialTheme.colorScheme.primary else tint,
+                        borderWidth = if (highlight) PortHighlightBorder else PortNormalBorder,
+                    ),
+                    CircleShape, // geometric-primitive: ComfyUI circular node port socket
                 ),
         )
     }
@@ -212,7 +211,7 @@ private fun ComfyNodeCardPreview() {
     val layout = remember { ComfyGraphLayout(graph, JsonObject(emptyMap())) }
     val state = remember { ComfyEditorState(graph) }
     MioTheme(darkTheme = true) {
-        Box(Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow).padding(16.dp)) {
+        Box(Modifier.surface(pageCanvasSurface(MaterialTheme.colorScheme.surfaceContainerLow), RectangleShape).padding(16.dp)) {
             ComfyNodeCard(layout.cards.getValue("1"), layout.wired, state)
         }
     }

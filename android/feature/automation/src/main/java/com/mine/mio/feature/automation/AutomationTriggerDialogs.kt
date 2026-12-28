@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import java.time.LocalDateTime
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +19,7 @@ import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 详情页触发参数弹层：按档分发（一次性 = 形态 + 时刻/延迟；每周 = 时刻 + 星期；每 N 轮 = 滚轮）。
 // 确认即写（整组触发器重算落库），取消不动。
@@ -123,7 +123,7 @@ private fun OnceParamDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 enabled = if (byClock) dateTime > LocalDateTime.now()
                 else delay.toLongOrNull()?.let { it in 1..(Long.MAX_VALUE / 60_000) } == true,
                 onClick = {
@@ -136,7 +136,7 @@ private fun OnceParamDialog(
             ) { Text(stringResource(R.string.automation_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
+            MioTextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
         },
     )
 }
@@ -156,7 +156,7 @@ private fun WeeklyParamDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
                 AutomationTimeField(time, onChange = { time = it })
-                TextButton(onClick = { days = EveryWeekday }) {
+                MioTextButton(onClick = { days = EveryWeekday }) {
                     Text(stringResource(R.string.automation_trigger_daily))
                 }
                 Row(
@@ -174,7 +174,7 @@ private fun WeeklyParamDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 enabled = days.isNotEmpty(),
                 onClick = {
                     onConfirm(form.copy(weeklyTime = time.format(TIME_FORMAT), weeklyWeekdays = days))
@@ -183,7 +183,7 @@ private fun WeeklyParamDialog(
             ) { Text(stringResource(R.string.automation_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
+            MioTextButton(onClick = onDismiss) { Text(stringResource(R.string.automation_cancel)) }
         },
     )
 }

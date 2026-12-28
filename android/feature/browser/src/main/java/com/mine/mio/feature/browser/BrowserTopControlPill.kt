@@ -8,23 +8,17 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,15 +38,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -62,7 +63,9 @@ private val PillDotMinGap = 2.dp
 private val DefaultBreathingDotRadius = 2.dp
 private val DefaultBreathingDotGap = 3.dp
 private val BreathingDotsCanvasPad = 4.dp
-private val ControlPillElevation = 6.dp
+
+private const val DotsAlphaTransitionMillis = 160
+private const val DotsSpreadTransitionMillis = 140
 
 private val HandleTouchWidth = 68.dp
 private val MenuActionSize = 34.dp
@@ -184,9 +187,18 @@ private fun FramelessThreeDots(
     modifier: Modifier = Modifier,
 ) {
     val reducedMotion = LocalReducedMotion.current
-    val animatedAlphaState = animateFloatAsState(visual.alpha, tween(160), label = "Dots alpha")
-    val dragSpreadState = animateFloatAsState(if (dragging) 1f else 0f, tween(140), label = "Dots spread")
-    val wavePhaseState = if (isWorking && !reducedMotion && LocalNavForeground.current) {
+    val instantMotion = reducedMotion || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
+    val animatedAlphaState = animateFloatAsState(
+        visual.alpha,
+        mioTween(DotsAlphaTransitionMillis),
+        label = "Dots alpha",
+    )
+    val dragSpreadState = animateFloatAsState(
+        if (dragging) 1f else 0f,
+        mioTween(DotsSpreadTransitionMillis),
+        label = "Dots spread",
+    )
+    val wavePhaseState = if (isWorking && !instantMotion && LocalNavForeground.current) {
         rememberInfiniteTransition(label = "BrowserDotsWave").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -253,8 +265,9 @@ internal fun SequentialBreathingDots(
     dotGap: Dp = DefaultBreathingDotGap,
 ) {
     val reducedMotion = LocalReducedMotion.current
+    val instantMotion = reducedMotion || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
     val primaryColor = MaterialTheme.colorScheme.primary
-    val phaseState = if (!reducedMotion && LocalNavForeground.current) {
+    val phaseState = if (!instantMotion && LocalNavForeground.current) {
         rememberInfiniteTransition(label = "MiniDotsWave").animateFloat(
             initialValue = 0f,
             targetValue = 1f,
@@ -291,25 +304,26 @@ private fun BrowserTopActionBar(
     onClose: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Box(
         modifier = Modifier
             .padding(top = Dimens.spacingXs)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), MaterialTheme.mioShapes.pill),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = Dimens.spacingXs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onMaximize, modifier = Modifier.size(MenuActionSize)) {
-                Icon(AppIcons.Chat_Expand, stringResource(R.string.browser_window_maximize), Modifier.size(BrowserWindowDimens.smallIcon))
+            MioIconButton(onClick = onMaximize, modifier = Modifier.size(MenuActionSize)) {
+                Icon(iconPack.resolve(MioIconKey.Expand), stringResource(R.string.browser_window_maximize), Modifier.size(BrowserWindowDimens.smallIcon))
             }
-            IconButton(onClick = onMinimize, modifier = Modifier.size(MenuActionSize)) {
-                Icon(AppIcons.Browser_Minimize, stringResource(R.string.browser_window_minimize), Modifier.size(BrowserWindowDimens.smallIcon))
+            MioIconButton(onClick = onMinimize, modifier = Modifier.size(MenuActionSize)) {
+                Icon(iconPack.resolve(MioIconKey.Collapse), stringResource(R.string.browser_window_minimize), Modifier.size(BrowserWindowDimens.smallIcon))
             }
-            IconButton(onClick = onClose, modifier = Modifier.size(MenuActionSize)) {
-                Icon(AppIcons.Close, stringResource(R.string.browser_close), Modifier.size(BrowserWindowDimens.smallIcon), tint = MaterialTheme.colorScheme.error)
+            MioIconButton(onClick = onClose, modifier = Modifier.size(MenuActionSize)) {
+                Icon(iconPack.resolve(MioIconKey.Close), stringResource(R.string.browser_close), Modifier.size(BrowserWindowDimens.smallIcon), tint = MaterialTheme.colorScheme.error)
             }
-            TextButton(
+            MioTextButton(
                 onClick = onCancel,
                 contentPadding = PaddingValues(horizontal = Dimens.spacingS, vertical = 0.dp),
                 modifier = Modifier.height(MenuActionSize),

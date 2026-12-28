@@ -1,6 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,8 +19,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -32,16 +27,23 @@ import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EmptyStateHint
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val InspectorMaxHeight = 560.dp
 private val InspectorPortDotSize = 10.dp
@@ -99,7 +101,7 @@ private fun InspectorHeader(
     isOutput: Boolean,
     onDelete: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val engine = LocalSurfaceEngine.current
     val outputColor = MaterialTheme.extendColors.green6
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -116,13 +118,13 @@ private fun InspectorHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (isOutput) {
+                    val badgeShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.xsCorner)
                     Text(
                         text = "最终输出",
                         style = MaterialTheme.typography.labelSmall,
-                        color = outputColor,
+                        color = engine.badgeContentColor(outputColor),
                         modifier = Modifier
-                            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.xsCorner))
-                            .background(outputColor.copy(alpha = 0.14f))
+                            .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
                             .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
                     )
                 }
@@ -130,15 +132,15 @@ private fun InspectorHeader(
             Text(
                 text = "${card.type} · #${card.id}",
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = MaterialTheme.mioCodeFontFamily,
                 color = MaterialTheme.textColors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDelete) {
+        MioIconButton(onClick = onDelete) {
             Icon(
-                imageVector = AppIcons.Settings_Delete,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                 contentDescription = "删除节点",
                 tint = MaterialTheme.textColors.danger,
                 modifier = Modifier.size(InspectorActionIconSize),
@@ -163,8 +165,10 @@ private fun InspectorConnectionsSection(
                     Box(
                         Modifier
                             .size(InspectorPortDotSize)
-                            .clip(CircleShape)
-                            .background(socketColor(port.type, ext)),
+                            .surface(
+                                colorSwatchSurface(socketColor(port.type, ext)),
+                                CircleShape, // geometric-primitive: ComfyUI node port socket dot
+                            ),
                     )
                 },
                 headlineContent = { Text(ComfyCatalogMeta.portDisplayName(port.name)) },
@@ -181,9 +185,9 @@ private fun InspectorConnectionsSection(
                 },
                 trailingContent = edge?.let {
                     {
-                        IconButton(onClick = { onDisconnect(port.name) }) {
+                        MioIconButton(onClick = { onDisconnect(port.name) }) {
                             Icon(
-                                imageVector = AppIcons.Close,
+                                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                                 contentDescription = "断开连接",
                                 tint = MaterialTheme.textColors.secondary,
                                 modifier = Modifier.size(InspectorDisconnectIconSize),

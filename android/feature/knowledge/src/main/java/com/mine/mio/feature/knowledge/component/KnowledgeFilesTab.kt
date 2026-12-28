@@ -2,6 +2,7 @@ package com.mine.mio.feature.knowledge.component
 
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,18 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.layout.Box
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,9 +26,15 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.KnowledgeDocument
 import com.mine.mio.core.model.KnowledgeDocumentStatus
@@ -171,7 +168,7 @@ private fun StaleNotice(staleCount: Int, onRebuildClick: () -> Unit) {
                 color = MaterialTheme.textColors.secondary,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onRebuildClick) {
+            MioTextButton(onClick = onRebuildClick) {
                 Text(stringResource(R.string.knowledge_rebuild))
             }
         }
@@ -192,7 +189,7 @@ private fun KnowledgeDocumentCard(
         onClick = onOpen,
         trailing = {
             if (doc.status == KnowledgeDocumentStatus.PENDING || doc.status == KnowledgeDocumentStatus.INDEXING) {
-                CircularProgressIndicator(
+                MioCircularProgressIndicator(
                     modifier = Modifier.size(docIndexingIndicatorSize),
                     strokeWidth = docIndexingStrokeWidth,
                 )

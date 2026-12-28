@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -20,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -34,7 +32,9 @@ import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.compose.SubcomposeAsyncImage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.mioBorders
 
@@ -114,7 +114,7 @@ internal fun ZoomablePreviewImage(
 private fun PreviewImageError() {
     PreviewPlaceholder {
         Icon(
-            imageVector = AppIcons.Composer_Image,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.AttachImage),
             contentDescription = null,
             modifier = Modifier.size(PreviewErrorIconSize),
             tint = MaterialTheme.extendColors.onScrim.copy(alpha = 0.7f),
@@ -128,7 +128,7 @@ private fun LoadingPreviewImage(placeholder: Painter?, contentScale: ContentScal
         Image(placeholder, contentDescription = null, Modifier.fillMaxSize(), contentScale = contentScale)
     } else {
         PreviewPlaceholder {
-            CircularProgressIndicator(
+            MioCircularProgressIndicator(
                 modifier = Modifier.size(PreviewProgressSize),
                 color = MaterialTheme.extendColors.onScrim,
                 strokeWidth = MaterialTheme.mioBorders.strong,

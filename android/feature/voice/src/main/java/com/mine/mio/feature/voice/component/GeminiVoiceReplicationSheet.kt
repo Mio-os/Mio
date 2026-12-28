@@ -7,7 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +22,7 @@ import com.mine.mio.core.audio.*
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.feature.voice.*
 
@@ -78,8 +82,8 @@ private fun SampleInput(kind: VoiceSampleKind, draft: VoiceSampleDraft, busy: Bo
             if (wav != null) Text("%.1f 秒".format((wav.size - VoiceSampleFormat.Header) / (2.0 * VoiceSampleFormat.Rate)),
                 style = MaterialTheme.typography.bodySmall)
         }
-        TextButton(enabled = enabled, onClick = { pick.launch(arrayOf("audio/*")) }) { Text("选文件") }
-        TextButton(enabled = enabled || recording, onClick = {
+        MioTextButton(enabled = enabled, onClick = { pick.launch(arrayOf("audio/*")) }) { Text("选文件") }
+        MioTextButton(enabled = enabled || recording, onClick = {
             when {
                 recording -> draft.stop()
                 context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> draft.record(kind)

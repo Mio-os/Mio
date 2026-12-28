@@ -14,7 +14,8 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CreateImportDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.model.BUILTIN_PRESET_IDS
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.readStreamBounded
@@ -36,19 +37,20 @@ internal fun PresetActionSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     EntityActionSheet(
         title = preset.name,
         actions = buildList {
             add(
                 SheetAction(
-                    icon = AppIcons.Chat_CopyOutline,
+                    icon = iconPack.resolve(MioIconKey.Copy),
                     label = stringResource(R.string.preset_copy),
                     onClick = onCopy,
                 ),
             )
             add(
                 SheetAction(
-                    icon = AppIcons.Export,
+                    icon = iconPack.resolve(MioIconKey.Export),
                     label = stringResource(R.string.preset_export),
                     onClick = onExport,
                 ),
@@ -56,7 +58,7 @@ internal fun PresetActionSheet(
             if (preset.id !in BUILTIN_PRESET_IDS) {
                 add(
                     SheetAction(
-                        icon = AppIcons.Settings_Delete,
+                        icon = iconPack.resolve(MioIconKey.Delete),
                         label = stringResource(R.string.preset_delete),
                         destructive = true,
                         onClick = onDelete,

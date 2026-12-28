@@ -12,7 +12,8 @@ import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.EntityIconSpec
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.Assistant
@@ -53,7 +54,11 @@ internal fun AutomationScopeSection(
             headlineContent = { Text(stringResource(scopeTargetLabel(state))) },
             supportingContent = { Text(target) },
             trailingContent = onChoose?.let { {
-                Icon(AppIcons.Chevron_Right, contentDescription = null, modifier = Modifier.size(Dimens.entityIconSize))
+                Icon(
+                    LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
+                    contentDescription = null,
+                    modifier = Modifier.size(Dimens.entityIconSize),
+                )
             } },
         )
     }

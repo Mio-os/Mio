@@ -1,11 +1,9 @@
 package com.mine.mio.feature.datadetails.component
 
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -14,7 +12,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -44,7 +45,7 @@ internal fun CardGroupScope.orphanCleanupItem(
     item(
         leadingContent = {
             Icon(
-                imageVector = AppIcons.Clean,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Clean),
                 contentDescription = null,
                 modifier = Modifier.size(Dimens.iconMedium),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -95,17 +96,17 @@ private fun CleanupTrailingAction(
     onRequestClean: () -> Unit,
 ) {
     when {
-        busy -> CircularProgressIndicator(
+        busy -> MioCircularProgressIndicator(
             modifier = Modifier.size(CleanupProgressSize),
             strokeWidth = CleanupProgressStroke,
         )
-        hasOrphans -> TextButton(onClick = onRequestClean) {
+        hasOrphans -> MioTextButton(onClick = onRequestClean) {
             Text(
                 text = stringResource(R.string.datadetails_cleanup_delete_button),
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        else -> TextButton(onClick = onScan) {
+        else -> MioTextButton(onClick = onScan) {
             Text(stringResource(R.string.datadetails_cleanup_scan_button))
         }
     }

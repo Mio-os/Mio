@@ -3,7 +3,6 @@ package com.mine.mio.feature.workenv
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,10 +14,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.LoadableListContent
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.formatFileSize
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.LinuxEnvStatus
@@ -70,9 +71,9 @@ private fun WorkEnvScreenContent(
         title = stringResource(R.string.workenv_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onCreateClick) {
+            MioIconButton(onClick = onCreateClick) {
                 Icon(
-                    imageVector = AppIcons.Add,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.workenv_create_title),
                 )
             }

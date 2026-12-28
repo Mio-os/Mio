@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
@@ -23,6 +22,7 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.logcat.LogcatPhase
 import com.mine.mio.feature.logcat.LogcatUiState
@@ -80,7 +80,7 @@ private fun LogcatLine(line: String) {
     Text(
         text = line,
         style = MaterialTheme.typography.bodySmall,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = MaterialTheme.mioCodeFontFamily,
         color = when (level) {
             "W" -> MaterialTheme.extendColors.orange6
             "E", "F" -> MaterialTheme.textColors.danger

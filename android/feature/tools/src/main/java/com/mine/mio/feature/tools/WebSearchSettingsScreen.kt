@@ -1,18 +1,18 @@
 package com.mine.mio.feature.tools
 
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.component.PlainToggleRow
-import androidx.compose.ui.res.stringResource
-import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.component.PlainToggleRow
+import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.WebSearchConnection
@@ -52,14 +52,14 @@ private fun WebSearchSettingsContent(
         title = service?.connection?.engine?.label ?: "搜索服务",
         onBack = onBack,
         topBarActions = {
-            TextButton(onClick = onSave, enabled = service != null && !state.busy) {
+            MioTextButton(onClick = onSave, enabled = service != null && !state.busy) {
                 Text(stringResource(R.string.tools_web_search_save))
             }
         },
     ) {
         if (service != null) {
             SearchServiceFields(service, state.creating, state.busy, onEdit)
-            TextButton(onClick = onTest, enabled = !state.busy && service.connection.configured) {
+            MioTextButton(onClick = onTest, enabled = !state.busy && service.connection.configured) {
                 Text("测试连接（可能计费）")
             }
             PlainToggleRow(

@@ -2,7 +2,6 @@ package com.mine.mio.feature.automation
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -12,8 +11,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.AutomationTask
@@ -46,8 +47,11 @@ fun AutomationScreen(
         onBack = onBack,
         topBarActions = {
             if (anchorSessionId == null || session != null) {
-                IconButton(onClick = onCreateTask) {
-                    Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.automation_create))
+                MioIconButton(onClick = onCreateTask) {
+                    Icon(
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
+                        contentDescription = stringResource(R.string.automation_create),
+                    )
                 }
             }
         },

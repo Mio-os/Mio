@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.PlainToggleRow
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.component.SegmentedMultiChoiceRow
@@ -32,7 +32,8 @@ import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.component.modalityLabel
 import com.mine.mio.core.designsystem.component.modelTypeLabel
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DEFAULT_CONTEXT_TOKENS
@@ -177,7 +178,7 @@ private fun ModelIdField(
         readOnly = locked,
         trailingIcon = if (locked && wireId.isNotBlank()) {
             {
-                IconButton(
+                MioIconButton(
                     onClick = {
                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         cm.setPrimaryClip(ClipData.newPlainText("model_id", wireId))
@@ -185,7 +186,7 @@ private fun ModelIdField(
                     },
                 ) {
                     Icon(
-                        imageVector = AppIcons.Chat_CopyOutline,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Copy),
                         contentDescription = stringResource(R.string.model_id_copy),
                         modifier = Modifier.size(CopyIconSize),
                     )
@@ -378,7 +379,7 @@ private fun VideoInputSelector(
 
 @Composable
 private fun SectionSubDivider() {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SubDividerAlpha))
+    MioDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SubDividerAlpha))
 }
 
 @Composable

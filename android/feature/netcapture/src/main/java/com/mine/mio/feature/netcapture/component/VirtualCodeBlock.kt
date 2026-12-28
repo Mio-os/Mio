@@ -18,10 +18,10 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -37,16 +37,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.format.codeSpanStyleFor
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.highlight.CodeHighlighter
@@ -61,11 +62,14 @@ private val CodeBodyPadV = 8.dp
 private val CodeFontSize = 12.sp
 private val CodeLineHeight = 18.sp
 
-internal val VirtualCodeTextStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontSize = CodeFontSize,
-    lineHeight = CodeLineHeight,
-)
+internal val VirtualCodeTextStyle: TextStyle
+    @Composable
+    @ReadOnlyComposable
+    get() = TextStyle(
+        fontFamily = MaterialTheme.mioCodeFontFamily,
+        fontSize = CodeFontSize,
+        lineHeight = CodeLineHeight,
+    )
 
 // 共享水平滚动状态：垂直由 LazyColumn 虚拟化，水平由所有可见行同步平移并支持惯性 Fling。
 // 当滚至最左/最右边界时不再消费多余 delta，自动透传给外层 HorizontalPager 切页签。
@@ -142,7 +146,7 @@ internal fun VirtualCodeBlockCard(
             Text(
                 text = badge,
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = MaterialTheme.mioCodeFontFamily,
                 color = MaterialTheme.textColors.secondary,
             )
             Row(
@@ -151,7 +155,7 @@ internal fun VirtualCodeBlockCard(
                 content = headerActions,
             )
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        MioDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
         SelectionContainer(
             modifier = Modifier
                 .weight(1f)

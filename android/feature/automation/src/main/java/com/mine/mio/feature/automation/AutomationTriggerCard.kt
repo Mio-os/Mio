@@ -1,12 +1,12 @@
 package com.mine.mio.feature.automation
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // 新建与详情共用的触发条件列表。
@@ -22,7 +22,7 @@ internal fun TriggerCard(
         title = { Text(stringResource(R.string.automation_trigger_label)) },
         titleAction = {
             if (onAdd != null) {
-                TextButton(onClick = onAdd) { Text(stringResource(R.string.automation_trigger_new)) }
+                MioTextButton(onClick = onAdd) { Text(stringResource(R.string.automation_trigger_new)) }
             }
         },
     ) {
@@ -31,7 +31,7 @@ internal fun TriggerCard(
                 onClick = { onParam(kind) },
                 headlineContent = { Text(kindLabel(kind)) },
                 trailingContent = {
-                    TextButton(onClick = { onRemove(kind) }) {
+                    MioTextButton(onClick = { onRemove(kind) }) {
                         Text(stringResource(R.string.automation_trigger_remove))
                     }
                 },

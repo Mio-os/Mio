@@ -1,7 +1,6 @@
 package com.mine.mio.feature.browser
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,14 +12,16 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeContent
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -43,8 +44,11 @@ import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -207,7 +211,12 @@ private fun OuterFloatingFrame(
     content: @Composable () -> Unit,
 ) {
     val shape = MaterialTheme.mioShapes.shapeFor(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
-    val border = if (maximized) null else BorderStroke(BrowserWindowDimens.border, MaterialTheme.colorScheme.outlineVariant)
+    val engine = LocalSurfaceEngine.current
+    val windowSurface = if (maximized) {
+        pageCanvasSurface(engine.pageCanvasColor(MaterialTheme.colorScheme.surface))
+    } else {
+        engine.surface(SurfaceSlot.DialogSurface, null)
+    }
     val cardW = placement.width.roundToInt().coerceAtLeast(1)
     val cardH = placement.height.roundToInt().coerceAtLeast(1)
     val totalH = (cardH + overhangPx.roundToInt()).coerceAtLeast(cardH)
@@ -224,39 +233,39 @@ private fun OuterFloatingFrame(
     Layout(
         modifier = hostMod,
         content = {
-            Surface(
-                shape = shape,
-                color = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface),
-                border = border,
-                shadowElevation = if (maximized) 0.dp else BrowserWindowDimens.shadow,
+            Box(
+                modifier = Modifier.surface(windowSurface, shape, hazeState = null),
+                propagateMinConstraints = true,
             ) {
-                Box(Modifier.fillMaxSize()) {
-                    content()
-                    if (!maximized) {
-                        FloatingCornerArcHint(left = true, modifier = Modifier.align(Alignment.BottomStart))
-                        FloatingCornerArcHint(left = false, modifier = Modifier.align(Alignment.BottomEnd))
-                    }
-                    if (!maximized && window.topMenuExpanded) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .clickable(remember { MutableInteractionSource() }, indication = null) {
-                                    window.topMenuExpanded = false
-                                },
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    Box(Modifier.fillMaxSize().clip(shape)) {
+                        content()
+                        if (!maximized) {
+                            FloatingCornerArcHint(left = true, modifier = Modifier.align(Alignment.BottomStart))
+                            FloatingCornerArcHint(left = false, modifier = Modifier.align(Alignment.BottomEnd))
+                        }
+                        if (!maximized && window.topMenuExpanded) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .clickable(remember { MutableInteractionSource() }, indication = null) {
+                                        window.topMenuExpanded = false
+                                    },
+                            )
+                        }
+                        BrowserTopControlPill(
+                            state = state,
+                            window = window,
+                            area = area,
+                            scale = placement.scale,
+                            maximized = maximized,
+                            onToggleMaximize = onToggleMaximize,
+                            onMinimize = onMinimize,
+                            onClose = onClose,
+                            onMoveFrom = onMoveFrom,
+                            modifier = Modifier.align(Alignment.TopCenter),
                         )
                     }
-                    BrowserTopControlPill(
-                        state = state,
-                        window = window,
-                        area = area,
-                        scale = placement.scale,
-                        maximized = maximized,
-                        onToggleMaximize = onToggleMaximize,
-                        onMinimize = onMinimize,
-                        onClose = onClose,
-                        onMoveFrom = onMoveFrom,
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
                 }
             }
             if (!maximized) {

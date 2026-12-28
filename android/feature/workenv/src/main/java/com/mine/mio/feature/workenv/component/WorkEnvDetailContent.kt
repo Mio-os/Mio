@@ -3,7 +3,6 @@ package com.mine.mio.feature.workenv.component
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,10 +12,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.FileBrowser
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.NewEntryDialog
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.WorkEnvFileEntry
@@ -46,6 +47,7 @@ internal fun WorkEnvDetailContent(
     onInstallUrlChange: (String) -> Unit = {},
     onInstallConfirm: () -> Unit = {},
 ) {
+    val iconPack = LocalMioIconPack.current
     // 页面内局部态：三点弹层目标 / 详情弹层 / 新建弹窗
     var fileMenuFor by remember { mutableStateOf<WorkEnvFileEntry?>(null) }
     var showInfoSheet by remember { mutableStateOf(false) }
@@ -63,13 +65,13 @@ internal fun WorkEnvDetailContent(
         bottomBarLeading = {
             if (uiState.tab == 0) {
                 SegmentTabAction(
-                    icon = AppIcons.Workenv_Info,
+                    icon = iconPack.resolve(MioIconKey.Info),
                     contentDescription = stringResource(R.string.workenv_action_info),
                     onClick = { showInfoSheet = true },
                 )
             } else {
                 SegmentTabAction(
-                    icon = AppIcons.Back,
+                    icon = iconPack.resolve(MioIconKey.Back),
                     contentDescription = stringResource(R.string.workenv_action_navigate_up),
                     onClick = onNavigateUp,
                     // 容器根没有上一级：圆保留而禁用，不闪藏避免布局跳
@@ -80,14 +82,14 @@ internal fun WorkEnvDetailContent(
         bottomBarTrailing = {
             if (uiState.tab == 0) {
                 SegmentTabAction(
-                    // 分享图标 = Web「用其他应用打开」同款（Open_External）
-                    icon = AppIcons.Open_External,
+                    // 分享图标 = Web「用其他应用打开」同款（OpenExternal）
+                    icon = iconPack.resolve(MioIconKey.OpenExternal),
                     contentDescription = stringResource(R.string.workenv_action_export),
                     onClick = onExportClick,
                 )
             } else {
                 SegmentTabAction(
-                    icon = AppIcons.Add,
+                    icon = iconPack.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.workenv_action_new),
                     onClick = { showNewEntryDialog = true },
                 )
@@ -146,9 +148,9 @@ internal fun WorkEnvDetailContent(
 @Composable
 private fun WorkEnvImportAction(visible: Boolean, onClick: () -> Unit) {
     if (visible) {
-        IconButton(onClick = onClick) {
+        MioIconButton(onClick = onClick) {
             Icon(
-                imageVector = AppIcons.Workenv_Import,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.WorkenvImport),
                 contentDescription = stringResource(R.string.workenv_import_files),
                 modifier = Modifier.size(Dimens.iconMedium),
             )

@@ -1,6 +1,5 @@
 package com.mine.mio.core.editor.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,32 +7,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.editor.R
 import com.mine.mio.core.editor.format.FileKind
-import com.mine.mio.core.model.text.WindowedTextSource
 
 // 只读浏览页（M1.5）：**不把文件读进内存**，随时间滚动窗口读盘，可看至 200MB。
 //
@@ -116,7 +113,10 @@ private fun PageBlock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface))
+                .surface(
+                    pageCanvasSurface(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface)),
+                    RectangleShape,
+                )
                 .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),
         ) {
             Text(
@@ -131,7 +131,11 @@ private fun PageBlock(
         text = lines.joinToString("\n"),
         // 显式给样式与颜色：不写字色会落 Compose 默认黑（深色主题下不可读，编辑页踩过同一个坑）
         style = MaterialTheme.typography.bodySmall.copy(
-            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+            fontFamily = if (monospace) {
+                MaterialTheme.mioCodeFontFamily
+            } else {
+                LocalMioStyleKit.current.tokens.typography.fontFamily
+            },
             color = MaterialTheme.colorScheme.onSurface,
         ),
         modifier = Modifier
@@ -143,7 +147,7 @@ private fun PageBlock(
 // 底部状态栏：行数 · 编码 · 只读原因（必须让用户知道为什么不能改）
 @Composable
 private fun ReadOnlyStatusBar(state: ReadOnlyViewerUiState) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+    MioDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
     androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()

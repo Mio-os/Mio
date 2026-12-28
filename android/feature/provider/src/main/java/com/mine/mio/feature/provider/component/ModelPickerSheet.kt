@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,15 +32,17 @@ import com.mine.mio.core.designsystem.component.CenteredLoadingIndicator
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LoadableContent
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.component.MioTonalButton
 import com.mine.mio.core.designsystem.component.ModelCard
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.provider.R
-import com.mine.mio.core.designsystem.component.MioTonalButton
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 行卡连点窗口：同一行在此窗口内的第二击并入上一次意图（系统双击超时 300ms）。
 private const val ModelPickerRepeatGuardMs = 300L
@@ -132,7 +133,7 @@ private fun ModelPickerSelectAllRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
-        TextButton(
+        MioTextButton(
             onClick = onToggleAll,
             enabled = enabled,
         ) {
@@ -258,7 +259,7 @@ private fun ModelPickerErrorState(
 @Composable
 private fun ModelPickerActionIcon(added: Boolean) {
     Icon(
-        imageVector = if (added) AppIcons.Settings_Check else AppIcons.Add,
+        imageVector = LocalMioIconPack.current.resolve(if (added) MioIconKey.Check else MioIconKey.Add),
         contentDescription = stringResource(if (added) R.string.model_picker_added else R.string.model_picker_add),
         tint = if (added) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(Dimens.iconMedium),

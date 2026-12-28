@@ -6,7 +6,8 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.ConfigurationValue
 import com.mine.mio.core.designsystem.component.WideCapsule
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.component.rememberModelBinding
 import com.mine.mio.core.model.AutomationTask
 import com.mine.mio.core.model.ModelInfo
@@ -22,6 +23,7 @@ internal fun ConfigSection(
     onOpenTools: () -> Unit,
     onOpenBindings: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     val none = stringResource(R.string.automation_none_selected)
     val modelRow = rememberModelBinding(
         title = stringResource(R.string.automation_model_label),
@@ -43,7 +45,7 @@ internal fun ConfigSection(
             headlineContent = { Text(stringResource(R.string.automation_bindings)) },
             supportingContent = {
                 ConfigurationValue(stringResource(R.string.automation_preset_label)) {
-                    WideCapsule(text = presetName, noneText = none, leadingIcon = AppIcons.Settings_Preset)
+                    WideCapsule(text = presetName, noneText = none, leadingIcon = iconPack.resolve(MioIconKey.SettingsPreset))
                 }
             },
         )
@@ -52,7 +54,7 @@ internal fun ConfigSection(
             headlineContent = { Text(stringResource(R.string.automation_tools_label)) },
             supportingContent = {
                 ConfigurationValue(stringResource(R.string.automation_tools_desc)) {
-                    WideCapsule(text = toolsValue, noneText = none, leadingIcon = AppIcons.Settings_Tools)
+                    WideCapsule(text = toolsValue, noneText = none, leadingIcon = iconPack.resolve(MioIconKey.Tools))
                 }
             },
         )

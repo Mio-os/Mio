@@ -18,12 +18,12 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.editor.doc.EditorDocument
 
 internal data class BlockFocusRequest(
@@ -153,7 +153,11 @@ private fun BlockFocusEffect(
 // 写 Color.Unspecified 会落到 Compose 文本默认黑（深色主题下直接不可读，用户报「文字是黑色」）。
 @Composable
 internal fun editorTextStyle(monospace: Boolean, fontSizeSp: Float): TextStyle = TextStyle(
-    fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+    fontFamily = if (monospace) {
+        MaterialTheme.mioCodeFontFamily
+    } else {
+        LocalMioStyleKit.current.tokens.typography.fontFamily
+    },
     fontSize = fontSizeSp.sp,
     lineHeight = (fontSizeSp * 1.5f).sp,
     color = MaterialTheme.colorScheme.onSurface,

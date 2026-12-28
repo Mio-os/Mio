@@ -4,7 +4,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -168,9 +168,9 @@ private fun McpServerDetailContent(
         onTabSelect = onTabSelect,
         topBarActions = {
             if (selectedTab == 0) {
-                TextButton(onClick = onSave, enabled = !uiState.saving) { Text(stringResource(R.string.tools_mcp_save)) }
+                MioTextButton(onClick = onSave, enabled = !uiState.saving) { Text(stringResource(R.string.tools_mcp_save)) }
             } else if (uiState.enabled) {
-                TextButton(
+                MioTextButton(
                     onClick = onRefresh,
                     enabled = if (selectedTab == 2) !extrasLoading else connectionState != McpConnectionState.Checking,
                 ) { Text(stringResource(R.string.tools_mcp_refresh)) }

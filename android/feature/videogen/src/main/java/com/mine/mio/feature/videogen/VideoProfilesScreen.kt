@@ -20,7 +20,8 @@ import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.component.resolveProviderIconName
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.generation.VideoProfile
 import com.mine.mio.core.model.generation.VideoProtocol
@@ -41,7 +42,7 @@ fun VideoProfilesScreen(onEdit: (String) -> Unit, vm: VideoProfilesViewModel = k
             title = target.name,
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     label = stringResource(DesignR.string.common_delete),
                     destructive = true,
                     onClick = { menuFor = null; deleteFor = target },

@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,28 +18,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.ReadOnlyFieldRow
 import com.mine.mio.core.designsystem.component.SectionLabel
+import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.SheetDetailSection
-import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SkillSummary
 import com.mine.mio.core.model.UnifiedSkillItem
 import com.mine.mio.feature.skill.component.SkillCreateDialog
 import org.koin.androidx.compose.koinViewModel
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 // 技能列表页薄壳：注入 + 收集 + 转交；右上角加号 → 创建新技能；卡片三点 → 删除
 @Composable
@@ -89,9 +90,9 @@ private fun SkillListScreenContent(
         title = stringResource(R.string.skill_title),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onCreateClick) {
+            MioIconButton(onClick = onCreateClick) {
                 Icon(
-                    imageVector = AppIcons.Add,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.skill_create_title),
                 )
             }
@@ -116,7 +117,7 @@ private fun SkillListScreenContent(
             onDismiss = { catalogMenuFor = null },
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Skill,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.SettingsSkill),
                     label = "查看详情",
                     onClick = {
                         inspectCatalog = target
@@ -133,7 +134,7 @@ private fun SkillListScreenContent(
             onDismiss = { menuFor = null },
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     label = stringResource(R.string.skill_delete),
                     destructive = true,
                     onClick = {
@@ -280,7 +281,7 @@ private fun CatalogSkillDetailSheet(
                     Text(
                         text = item.toolNames.joinToString(", "),
                         style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = MaterialTheme.mioCodeFontFamily,
                         color = MaterialTheme.textColors.secondary,
                     )
                 }

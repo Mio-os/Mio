@@ -8,10 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,13 +22,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
+import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.designsystem.theme.style.surface
 
 // 通用沙箱 WebView Compose 容器壳：负责按生命周期创建/释放受控 WebView、热同步 Mio 主题 CSS 变量，
 // 并在渲染进程崩溃时提供可读兜底与一键重载；具体业务加载与桥命令绑定由调用方经回调注入。
@@ -93,8 +98,14 @@ private fun SandboxCrashFallback(
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    val canvasColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.background)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .surface(pageCanvasSurface(canvasColor), RectangleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("页面渲染已中断", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Dimens.spacingM))

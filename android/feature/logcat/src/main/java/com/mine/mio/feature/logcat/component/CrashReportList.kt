@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.logcat.CrashExportKind
@@ -50,9 +51,9 @@ internal fun CrashReportList(
                     headlineContent = { Text(formatCrashStamp(report.id)) },
                     supportingContent = { Text(crashFileBadges(report)) },
                     trailingContent = {
-                        IconButton(onClick = { onDelete(report.id) }) {
+                        MioIconButton(onClick = { onDelete(report.id) }) {
                             Icon(
-                                imageVector = AppIcons.Settings_Delete,
+                                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                                 contentDescription = stringResource(R.string.crash_report_delete),
                             )
                         }
@@ -64,16 +65,16 @@ internal fun CrashReportList(
                             .padding(start = Dimens.spacingS, end = Dimens.spacingS, bottom = Dimens.spacingS),
                         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                     ) {
-                        TextButton(onClick = { onExportFile(report.id, CrashExportKind.Stack) }) {
+                        MioTextButton(onClick = { onExportFile(report.id, CrashExportKind.Stack) }) {
                             Text(stringResource(R.string.crash_export_stack))
                         }
                         if (report.hasSessionLog) {
-                            TextButton(onClick = { onExportFile(report.id, CrashExportKind.SessionLog) }) {
+                            MioTextButton(onClick = { onExportFile(report.id, CrashExportKind.SessionLog) }) {
                                 Text(stringResource(R.string.crash_export_session))
                             }
                         }
                         if (report.hasDumpLog) {
-                            TextButton(onClick = { onExportFile(report.id, CrashExportKind.DumpLog) }) {
+                            MioTextButton(onClick = { onExportFile(report.id, CrashExportKind.DumpLog) }) {
                                 Text(stringResource(R.string.crash_export_dump))
                             }
                         }

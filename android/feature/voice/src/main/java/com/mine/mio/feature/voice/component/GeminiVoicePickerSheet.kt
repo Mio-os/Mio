@@ -3,13 +3,20 @@ package com.mine.mio.feature.voice.component
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import com.mine.mio.core.designsystem.icon.AppIcons
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.component.EntityOptionRow
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.repository.GeminiVoice
 import com.mine.mio.core.model.VoiceProfile
@@ -25,16 +32,16 @@ internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryS
         Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.spacingL)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("音色", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                IconButton(enabled = !state.busy && !state.needsRefresh && profile.apiKey.isNotBlank(),
+                MioIconButton(enabled = !state.busy && !state.needsRefresh && profile.apiKey.isNotBlank(),
                     onClick = { library.open(VoicePanel.Replication) }) {
-                    Icon(AppIcons.Add, "复刻音色", Modifier.size(Dimens.iconMedium))
+                    Icon(LocalMioIconPack.current.resolve(MioIconKey.Add), "复刻音色", Modifier.size(Dimens.iconMedium))
                 }
             }
             LazyColumn {
                 item(key = "section_mine") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("我的音色", Modifier.weight(1f))
-                        TextButton(enabled = !state.busy, onClick = library::refresh) {
+                        MioTextButton(enabled = !state.busy, onClick = library::refresh) {
                             Text(if (state.busy) "处理中…" else "获取云端音色")
                         }
                     }

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,15 +18,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
-import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.plugin.InstalledPlugin
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.model.McpServer
-import com.mine.mio.feature.tools.component.McpServerEditorDialog
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.McpServer
+import com.mine.mio.core.plugin.InstalledPlugin
+import com.mine.mio.feature.tools.component.McpServerEditorDialog
 import org.koin.androidx.compose.koinViewModel
 import java.util.UUID
 
@@ -87,6 +87,7 @@ fun ToolsHubScreen(
         )
     }
 
+    val iconPack = LocalMioIconPack.current
     SettingsTabsPage(
         title = stringResource(R.string.tools_hub_title),
         onBack = onBack,
@@ -95,14 +96,20 @@ fun ToolsHubScreen(
         onTabSelect = { tab = it },
         topBarActions = {
             when (tab) {
-                1 -> IconButton(onClick = {
+                1 -> MioIconButton(onClick = {
                     mcpViewModel.clearEditorError()
                     createDraft = McpServer(id = UUID.randomUUID().toString(), name = "")
                 }) {
-                    Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_mcp_add))
+                    Icon(
+                        imageVector = iconPack.resolve(MioIconKey.Add),
+                        contentDescription = stringResource(R.string.tools_mcp_add),
+                    )
                 }
-                2 -> if (showPluginsTab) IconButton(onClick = { showPluginImport = true }) {
-                    Icon(imageVector = AppIcons.Add, contentDescription = stringResource(R.string.tools_plugin_import))
+                2 -> if (showPluginsTab) MioIconButton(onClick = { showPluginImport = true }) {
+                    Icon(
+                        imageVector = iconPack.resolve(MioIconKey.Add),
+                        contentDescription = stringResource(R.string.tools_plugin_import),
+                    )
                 }
             }
         },
@@ -163,7 +170,7 @@ fun ToolsHubScreen(
             title = server.name,
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = iconPack.resolve(MioIconKey.Delete),
                     label = stringResource(R.string.tools_mcp_delete),
                     destructive = true,
                     onClick = {
@@ -194,7 +201,7 @@ fun ToolsHubScreen(
             title = plugin.manifest.name,
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = iconPack.resolve(MioIconKey.Delete),
                     label = stringResource(R.string.tools_plugin_uninstall),
                     destructive = true,
                     onClick = {

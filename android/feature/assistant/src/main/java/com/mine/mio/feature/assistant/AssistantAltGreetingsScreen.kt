@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,9 +29,11 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -70,9 +71,9 @@ fun AssistantAltGreetingsScreen(
         title = stringResource(R.string.card_alternate_greetings),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = { viewModel.onAddAlternateGreeting() }) {
+            MioIconButton(onClick = { viewModel.onAddAlternateGreeting() }) {
                 Icon(
-                    imageVector = AppIcons.Add,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.card_greetings_add),
                 )
             }
@@ -156,7 +157,7 @@ private fun GreetingCard(
                 )
                 Spacer(Modifier.weight(1f))
                 Icon(
-                    imageVector = AppIcons.Settings_Delete,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     contentDescription = stringResource(R.string.card_greetings_delete),
                     tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier

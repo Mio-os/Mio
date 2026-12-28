@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -18,8 +16,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.PresetEntry
@@ -70,18 +71,18 @@ internal fun PresetDetailContent(
         onBack = onBack,
         topBarActions = {
             if (uiState.errorMessage != null) {
-                TextButton(onClick = onDiscard) {
+                MioTextButton(onClick = onDiscard) {
                     Text(stringResource(R.string.preset_discard))
                 }
             }
             // 「+」仅条目页签显示
             if (selectedTab == 0) {
-                IconButton(onClick = {
+                MioIconButton(onClick = {
                     pendingRevealIndex = mountedCount + 1
                     onCreateEntry()
                 }) {
                     Icon(
-                        imageVector = AppIcons.Add,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                         contentDescription = stringResource(R.string.preset_add_entry),
                     )
                 }

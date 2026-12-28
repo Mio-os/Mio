@@ -4,7 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.feature.knowledge.KnowledgeSummary
 import com.mine.mio.feature.knowledge.R
 
@@ -19,7 +20,7 @@ internal fun KnowledgeActionSheet(
         title = summary.knowledgeBase.name,
         actions = listOf(
             SheetAction(
-                icon = AppIcons.Settings_Delete,
+                icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                 label = stringResource(R.string.knowledge_delete),
                 destructive = true,
                 onClick = onDelete,

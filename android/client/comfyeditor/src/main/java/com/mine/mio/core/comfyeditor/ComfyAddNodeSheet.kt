@@ -1,7 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,9 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,27 +26,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioChip
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
-
-private val CatalogCardBorderWidth = 0.8.dp
 
 private val CatalogCardCorner = 12.dp
 private val CatalogListMaxHeight = 420.dp
@@ -135,7 +130,7 @@ internal fun ComfyAddNodeSheet(
 private fun AddNodeCard(item: ComfyCatalogItem, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val ext = MaterialTheme.extendColors
-    val shape = LocalMioStyleKit.current.shapes.shapeFor(CatalogCardCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(CatalogCardCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -162,7 +157,7 @@ private fun AddNodeCard(item: ComfyCatalogItem, onClick: () -> Unit) {
                 Text(
                     text = item.type,
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = MaterialTheme.mioCodeFontFamily,
                     color = MaterialTheme.textColors.secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -189,13 +184,21 @@ private fun PortTypeSummaryDots(
         horizontalArrangement = Arrangement.spacedBy(CatalogDotSpacing),
     ) {
         inputTypes.take(4).forEach { type ->
-            Box(Modifier.size(CatalogDotSize).clip(CircleShape).background(colorOf(type)))
+            Box(
+                Modifier
+                    .size(CatalogDotSize)
+                    .surface(colorSwatchSurface(colorOf(type)), CircleShape), // geometric-primitive: ComfyUI node input port type dot
+            )
         }
         if (inputTypes.isNotEmpty() && outputTypes.isNotEmpty()) {
             Text("→", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.textColors.tertiary)
         }
         outputTypes.take(3).forEach { type ->
-            Box(Modifier.size(CatalogDotSize).clip(CircleShape).background(colorOf(type)))
+            Box(
+                Modifier
+                    .size(CatalogDotSize)
+                    .surface(colorSwatchSurface(colorOf(type)), CircleShape), // geometric-primitive: ComfyUI node output port type dot
+            )
         }
     }
 }

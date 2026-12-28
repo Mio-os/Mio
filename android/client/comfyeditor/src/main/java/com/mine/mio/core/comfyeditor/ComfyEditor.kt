@@ -2,10 +2,6 @@ package com.mine.mio.core.comfyeditor
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,15 +10,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.comfy.canvasJson
 import com.mine.mio.core.designsystem.component.AppPopover
+import com.mine.mio.core.designsystem.component.MioDropdownMenu
+import com.mine.mio.core.designsystem.component.MioDropdownMenuItem
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
-import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.model.readStreamBounded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -77,42 +73,35 @@ internal fun ComfyEditorActions(state: ComfyEditorState, definitions: JsonObject
     }
     AppPopover(state = menu) {
         SegmentTabAction(
-            icon = AppIcons.More_Vertical,
+            icon = LocalMioIconPack.current.resolve(MioIconKey.MoreVertical),
             contentDescription = "更多工作流操作",
             onClick = menu::toggle,
         )
-        DropdownMenu(
+        MioDropdownMenu(
             expanded = menu.expanded,
             onDismissRequest = menu::dismiss,
-            shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
-            containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
-            properties = PopupProperties(
-                focusable = false,
-                dismissOnClickOutside = false,
-                dismissOnBackPress = false,
-            ),
         ) {
-            DropdownMenuItem(
+            MioDropdownMenuItem(
                 text = { Text("导入 JSON") },
                 onClick = { menu.dismiss(); pairing = false; picker.launch(arrayOf("*/*")) },
             )
             if (state.doc.issues.isNotEmpty()) {
-                DropdownMenuItem(
+                MioDropdownMenuItem(
                     text = { Text("补充 API 导出") },
                     onClick = { menu.dismiss(); pairing = true; picker.launch(arrayOf("*/*")) },
                 )
             }
-            DropdownMenuItem(
+            MioDropdownMenuItem(
                 text = { Text("导出画布") },
                 onClick = { menu.dismiss(); exportingApi = false; export.launch("workflow.json") },
             )
-            DropdownMenuItem(
+            MioDropdownMenuItem(
                 text = { Text("导出 API") },
                 enabled = state.doc.issues.isEmpty(),
                 onClick = { menu.dismiss(); exportingApi = true; export.launch("workflow_api.json") },
             )
             state.undo?.let { prev ->
-                DropdownMenuItem(
+                MioDropdownMenuItem(
                     text = { Text("撤销上次导入或删除") },
                     onClick = { menu.dismiss(); state.replace(prev); state.undo = null },
                 )

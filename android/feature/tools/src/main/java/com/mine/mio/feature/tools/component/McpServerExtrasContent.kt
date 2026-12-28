@@ -4,19 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,7 +23,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.R as DesignR
@@ -35,12 +30,17 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioChip
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -56,9 +56,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import com.mine.mio.core.designsystem.component.MioChip
-import com.mine.mio.core.designsystem.component.MioAlertDialog
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val PreviewBoxCorner = 10.dp
 private val PreviewBoxPad = 10.dp
@@ -222,7 +219,7 @@ internal fun McpServerExtrasContent(
                     Text(
                         text = previewText,
                         style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = MaterialTheme.mioCodeFontFamily,
                         color = MaterialTheme.textColors.primary,
                     )
                 }
@@ -342,7 +339,7 @@ private fun McpPromptRenderDialog(
                         Text(
                             text = text,
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = MaterialTheme.mioCodeFontFamily,
                             modifier = Modifier.padding(PreviewBoxPad),
                         )
                     }
@@ -350,10 +347,10 @@ private fun McpPromptRenderDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 enabled = !rendering,
                 onClick = {
-                    if (rendering) return@TextButton
+                    if (rendering) return@MioTextButton
                     rendering = true
                     errText = null
                     scope.launch {
@@ -380,7 +377,7 @@ private fun McpPromptRenderDialog(
                 },
             ) { Text(if (rendering) "渲染中…" else "试渲染") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = { MioTextButton(onClick = onDismiss) { Text("关闭") } },
     )
 }
 

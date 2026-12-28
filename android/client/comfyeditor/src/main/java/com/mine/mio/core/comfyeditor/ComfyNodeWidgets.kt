@@ -1,7 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,19 +18,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 
-private val WidgetBorderWidth = 0.8.dp
 private val WidgetMicroGap = 3.dp
 private val WidgetInlineGap = 5.dp
 
@@ -61,28 +64,32 @@ internal fun NodeWidgetsColumn(widgets: List<CardWidget>, textScale: Float) {
 @Composable
 private fun CapsuleWidgetRow(widget: CardWidget) {
     val colors = MaterialTheme.colorScheme
-    val widgetBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
     val shape = MaterialTheme.mioShapes.shapeFor(CapsuleCorner)
+    val widgetSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
+    val icons = LocalMioIconPack.current
     val shownValue = if (widget.isRandomSeed) "随机" else widget.value.ifBlank { "未选择" }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(widget.height.dp)
+            .surface(widgetSurface, shape)
             .clip(shape)
-            .background(widgetBg)
-            .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = MaterialTheme.mioSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = AppIcons.Chevron_Left,
+            imageVector = icons.resolve(MioIconKey.ChevronLeft),
             contentDescription = null,
             tint = MaterialTheme.textColors.tertiary,
             modifier = Modifier.size(ChevronIconSize),
         )
         Spacer(Modifier.width(WidgetMicroGap))
         if (widget.exposedKey != null) {
-            Box(Modifier.size(ExposedDotSize).clip(CircleShape).background(colors.primary))
+            Box(
+                Modifier
+                    .size(ExposedDotSize)
+                    .surface(colorSwatchSurface(colors.primary), CircleShape), // geometric-primitive: ComfyUI exposed parameter indicator dot
+            )
             Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
         }
         Text(
@@ -108,7 +115,7 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
         )
         Spacer(Modifier.width(WidgetMicroGap))
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = icons.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             tint = MaterialTheme.textColors.tertiary,
             modifier = Modifier.size(ChevronIconSize),
@@ -119,21 +126,24 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
 @Composable
 private fun BooleanWidgetRow(widget: CardWidget) {
     val colors = MaterialTheme.colorScheme
-    val widgetBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
     val shape = MaterialTheme.mioShapes.shapeFor(CapsuleCorner)
+    val widgetSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
     val enabled = widget.value == "开启"
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(widget.height.dp)
+            .surface(widgetSurface, shape)
             .clip(shape)
-            .background(widgetBg)
-            .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = MaterialTheme.mioSpacing.compact),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (widget.exposedKey != null) {
-            Box(Modifier.size(ExposedDotSize).clip(CircleShape).background(colors.primary))
+            Box(
+                Modifier
+                    .size(ExposedDotSize)
+                    .surface(colorSwatchSurface(colors.primary), CircleShape), // geometric-primitive: ComfyUI exposed parameter indicator dot
+            )
             Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
         }
         Text(
@@ -154,21 +164,24 @@ private fun BooleanWidgetRow(widget: CardWidget) {
 @Composable
 private fun MultilineWidgetBox(widget: CardWidget) {
     val colors = MaterialTheme.colorScheme
-    val widgetBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
     val shape = MaterialTheme.mioShapes.shapeFor(MultilineCorner)
+    val widgetSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(widget.height.dp)
+            .surface(widgetSurface, shape)
             .clip(shape)
-            .background(widgetBg)
-            .border(WidgetBorderWidth, colors.outlineVariant.copy(alpha = 0.5f), shape)
             .padding(horizontal = MaterialTheme.mioSpacing.s, vertical = MaterialTheme.mioSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(WidgetMicroGap),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(WidgetInlineGap)) {
             if (widget.exposedKey != null) {
-                Box(Modifier.size(ExposedDotSize).clip(CircleShape).background(colors.primary))
+                Box(
+                    Modifier
+                        .size(ExposedDotSize)
+                        .surface(colorSwatchSurface(colors.primary), CircleShape), // geometric-primitive: ComfyUI exposed parameter indicator dot
+                )
             }
             Text(
                 text = widget.exposedKey?.let { "${widget.label} · $it" } ?: widget.label,
@@ -192,7 +205,7 @@ private fun MultilineWidgetBox(widget: CardWidget) {
 @Composable
 private fun NodeWidgetsPreview() {
     MioTheme(darkTheme = true) {
-        Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp)) {
+        Column(Modifier.surface(pageCanvasSurface(MaterialTheme.colorScheme.surfaceContainerHigh), RectangleShape).padding(12.dp)) {
             NodeWidgetsColumn(
                 widgets = listOf(
                     CardWidget("steps", "步数", "20", WidgetKind.CAPSULE, null, false, 0f, 26f),

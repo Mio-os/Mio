@@ -1,6 +1,5 @@
 package com.mine.mio.feature.browser
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -34,13 +32,16 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
 import com.mine.mio.core.browser.BrowserTabInfo
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.roundToInt
-import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val CapsuleFaviconSize = 22.dp
 private val CapsuleStatusDotSize = 7.dp
@@ -62,6 +63,7 @@ internal fun BrowserWindowCapsule(
     val countSuffix = if (state.tabs.size > 1) " · ${state.tabs.size}" else ""
     val activeFavicon = state.tabPreviews[state.activeTabId]?.favicon
     val isWorking = state.status == BrowserStatus.Working
+    val pillShape = MaterialTheme.mioShapes.pill
 
     Box(
         modifier = Modifier
@@ -70,13 +72,13 @@ internal fun BrowserWindowCapsule(
             .browserWindowDrag(window) { delta ->
                 window.geometry = window.geometry.moveCapsule(delta.x, delta.y, safe, capsule)
             }
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), CircleShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar), pillShape),
     ) {
         CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape)
+                    .clip(pillShape)
                     .semantics { contentDescription = description }
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.browser_window_restore)) {
                         window.geometry = window.geometry.restore()
@@ -91,7 +93,7 @@ internal fun BrowserWindowCapsule(
                         Box(
                             modifier = Modifier
                                 .size(CapsuleStatusDotSize)
-                                .background(colors.primary, CircleShape),
+                                .surface(dataTrackSurface(colors.primary), pillShape),
                         )
                     }
                 }
@@ -115,7 +117,7 @@ internal fun BrowserWindowCapsule(
                     )
                 }
                 Icon(
-                    imageVector = AppIcons.Chat_Expand,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Expand),
                     contentDescription = null,
                     modifier = Modifier.size(BrowserWindowDimens.smallIcon),
                     tint = colors.onSurfaceVariant,

@@ -1,6 +1,5 @@
 package com.mine.mio.core.comfyeditor
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,15 +26,21 @@ import com.mine.mio.core.comfy.ComfyParameter
 import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlin.math.round
-import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val ParameterKeyPattern = Regex("[a-zA-Z_][a-zA-Z0-9_]*")
 private val StepButtonSize = 36.dp
@@ -80,7 +82,7 @@ internal fun ExposeParameterInlineEditor(
     val canSave = keyName.matches(ParameterKeyPattern) && (same == null || same.type == kind)
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        MioDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         EditorTextField(label = "调用参数名", value = keyName, onValueChange = { keyName = it })
         EditorTextField(label = "参数说明", value = desc, onValueChange = { desc = it })
         Row(
@@ -93,11 +95,11 @@ internal fun ExposeParameterInlineEditor(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (exposed != null) {
-                TextButton(onClick = { onSave(doc.copy(parameters = without())) }) {
+                MioTextButton(onClick = { onSave(doc.copy(parameters = without())) }) {
                     Text("取消暴露", color = MaterialTheme.textColors.danger)
                 }
             }
-            TextButton(
+            MioTextButton(
                 enabled = canSave,
                 onClick = {
                     val param = ComfyParameter(
@@ -144,11 +146,12 @@ internal fun NumericParamEditor(
 @Composable
 private fun StepCircleButton(label: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.mioShapes.pill
     Box(
         modifier = Modifier
             .size(StepButtonSize)
-            .clip(CircleShape)
-            .background(colors.surfaceContainerHighest)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), shape)
+            .clip(shape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

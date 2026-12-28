@@ -4,19 +4,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityActionSheet
-import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.feature.assistant.R
+import com.mine.mio.core.designsystem.component.MioAlertDialog
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
-import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.component.SheetAction
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.feature.assistant.R
 
 // 列表三点操作：复制 / 导出 / 删除；默认助手不显示删除。
 @Composable
@@ -27,22 +28,23 @@ internal fun AssistantActionSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     EntityActionSheet(
         title = assistant.name,
         actions = listOfNotNull(
             SheetAction(
-                icon = AppIcons.Chat_CopyOutline,
+                icon = iconPack.resolve(MioIconKey.Copy),
                 label = stringResource(R.string.assistant_copy),
                 onClick = onCopy,
             ),
             SheetAction(
-                icon = AppIcons.Export,
+                icon = iconPack.resolve(MioIconKey.Export),
                 label = stringResource(R.string.assistant_export),
                 onClick = onExport,
             ),
             if (!assistant.isDefault) {
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = iconPack.resolve(MioIconKey.Delete),
                     label = stringResource(R.string.assistant_delete),
                     destructive = true,
                     onClick = onDelete,
@@ -88,12 +90,12 @@ internal fun AssistantCreateDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = name.isNotBlank()) {
+            MioTextButton(onClick = onConfirm, enabled = name.isNotBlank()) {
                 Text(stringResource(R.string.assistant_create_confirm))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.assistant_cancel))
             }
         },

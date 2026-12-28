@@ -6,10 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,9 +17,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.logcat.component.LogcatEmptyHint
@@ -126,22 +127,22 @@ private fun LogcatTopBarActions(
     onClearClick: () -> Unit,
 ) {
     when (phase) {
-        LogcatPhase.Idle -> TextButton(onClick = onStartClick) {
+        LogcatPhase.Idle -> MioTextButton(onClick = onStartClick) {
             Text(stringResource(R.string.logcat_start))
         }
-        LogcatPhase.Recording -> TextButton(onClick = onStopClick) {
+        LogcatPhase.Recording -> MioTextButton(onClick = onStopClick) {
             Text(stringResource(R.string.logcat_stop))
         }
         LogcatPhase.Stopped -> {
-            TextButton(onClick = onStartClick) {
+            MioTextButton(onClick = onStartClick) {
                 Text(stringResource(R.string.logcat_start))
             }
-            TextButton(onClick = { onExportClick(exportFileName ?: FallbackExportFileName) }) {
+            MioTextButton(onClick = { onExportClick(exportFileName ?: FallbackExportFileName) }) {
                 Text(stringResource(R.string.logcat_export))
             }
-            IconButton(onClick = onClearClick) {
+            MioIconButton(onClick = onClearClick) {
                 Icon(
-                    imageVector = AppIcons.Clean,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Clean),
                     contentDescription = stringResource(R.string.logcat_clear),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(Dimens.iconMedium),

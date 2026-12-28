@@ -1,6 +1,7 @@
 package com.mine.mio.feature.provider.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,26 +9,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.Color
-import com.mine.mio.core.designsystem.theme.style.surface
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.ThinkingLevelSlider
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.feature.provider.R
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.feature.provider.R
 
 // 思考字段私有尺寸（集中声明）
 private val MonoFontSize = 13.sp
@@ -57,7 +57,7 @@ internal fun ThinkingSectionTitle(
             modifier = Modifier.weight(1f),
         )
         if (actionLabel != null) {
-            TextButton(onClick = onAction, contentPadding = ResetButtonContentPadding) {
+            MioTextButton(onClick = onAction, contentPadding = ResetButtonContentPadding) {
                 Text(actionLabel, style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -69,15 +69,16 @@ internal fun ThinkingSectionTitle(
 internal fun ThinkingSectionCard(content: @Composable ColumnScope.() -> Unit) {
     // 填充归 surface 收口（surfaceBright 纯色槽）
     val cardShape = MaterialTheme.mioShapes.shapeFor(Dimens.cardGroupCorner)
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), cardShape),
-        shape = cardShape,
-        color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(Dimens.spacingM),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(cardShape)
+                .padding(Dimens.spacingM),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             content = content,
         )
@@ -117,7 +118,7 @@ internal fun ThinkingTemplateSection(
             minLines = 3,
             maxLines = 10,
             textStyle = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = MaterialTheme.mioCodeFontFamily,
                 fontSize = MonoFontSize,
             ),
         )
@@ -136,7 +137,7 @@ internal fun ThinkingPreviewSection(body: String) {
         Text(
             text = body,
             style = MaterialTheme.typography.bodyMedium.copy(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = MaterialTheme.mioCodeFontFamily,
                 fontSize = MonoFontSize,
             ),
             color = MaterialTheme.textColors.primary,

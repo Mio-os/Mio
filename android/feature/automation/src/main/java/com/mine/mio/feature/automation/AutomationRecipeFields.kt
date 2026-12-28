@@ -1,7 +1,6 @@
 package com.mine.mio.feature.automation
 
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.domain.api.MioApi
 import org.koin.compose.koinInject
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.model.*
 
@@ -54,7 +54,7 @@ internal fun AutomationRecipeFields(
         val name = if (recipe.timerSessionId.isBlank()) "选择" else remember(recipe.timerSessionId) {
             sessions.observeById(recipe.timerSessionId)
         }.collectAsStateWithLifecycle(null).value?.title ?: "会话不可用"
-        TextButton(onClick = pickTimerSession) { Text("定时宿主会话 · $name") }
-        if (recipe.timerSessionId.isNotEmpty()) TextButton(onClick = { update { it.copy(timerSessionId = "") } }) { Text("清除定时宿主") }
+        MioTextButton(onClick = pickTimerSession) { Text("定时宿主会话 · $name") }
+        if (recipe.timerSessionId.isNotEmpty()) MioTextButton(onClick = { update { it.copy(timerSessionId = "") } }) { Text("清除定时宿主") }
     }
 }

@@ -9,7 +9,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,20 +28,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageInfo
 import com.mine.mio.core.domain.repository.MediaImageTime
 import com.mine.mio.core.domain.repository.MediaLink
@@ -82,7 +83,11 @@ internal fun MediaPreviewPanel(
         }
         val scrim = MaterialTheme.colorScheme.scrim
         val onScrim = MaterialTheme.extendColors.onScrim
-        Box(Modifier.matchParentSize().background(scrim.copy(alpha = if (blur) 0.72f else 0.84f)))
+        Box(
+            Modifier
+                .matchParentSize()
+                .surface(mediaScrimSurface(scrim.copy(alpha = if (blur) 0.72f else 0.84f)), RectangleShape),
+        )
         CompositionLocalProvider(LocalContentColor provides onScrim) {
             Column(Modifier.padding(Dimens.spacingM)) {
                 Text(
@@ -131,7 +136,7 @@ private fun PreviewDetails(info: MediaImageInfo?, link: MediaLink?, recoveryActi
         if (it.length > HashPrefixLength) "${it.take(HashPrefixLength)}…" else it
     }
     Column {
-        HorizontalDivider(Modifier.padding(bottom = Dimens.spacingS), color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.18f))
+        MioDivider(Modifier.padding(bottom = Dimens.spacingS), color = MaterialTheme.extendColors.onScrim.copy(alpha = 0.18f))
         Column(
             Modifier.heightIn(max = PreviewDetailsHeight).verticalScroll(rememberScrollState()),
         ) {

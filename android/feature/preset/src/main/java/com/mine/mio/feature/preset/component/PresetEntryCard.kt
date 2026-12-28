@@ -5,20 +5,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,16 +20,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EntityCard
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.SwipeCardAction
+import com.mine.mio.core.designsystem.component.SwipeDeleteCard
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.feature.preset.R
-import kotlinx.coroutines.launch
-import com.mine.mio.core.designsystem.component.MioSwitch
 
 // 拖拽中的卡片缩放比与挂载动作钮尺寸
 private val DraggingScale = 0.95f
@@ -84,7 +79,7 @@ internal fun MountedEntryCard(
             },
             leading = {
                 Icon(
-                    imageVector = AppIcons.Provider_Drag,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.DragHandle),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = dragHandleModifier,
@@ -123,20 +118,21 @@ internal fun UnmountedEntryCard(
             subtitle = stringResource(categoryLabelRes(entry)),
             onClick = onClick,
             trailing = {
+                val buttonShape = MaterialTheme.mioShapes.pill
                 Box(
                     modifier = Modifier
                         .size(MountActionButtonSize)
-                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), CircleShape),
+                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), buttonShape),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(CircleShape)
+                            .clip(buttonShape)
                             .clickable(role = Role.Button, onClick = onMount),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = AppIcons.Add,
+                            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                             contentDescription = stringResource(R.string.preset_mount),
                             tint = MaterialTheme.colorScheme.primary,
                         )
@@ -160,51 +156,21 @@ private fun EntrySwipeActions(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val swipeState = rememberSwipeToDismissBoxState()
-    val scope = rememberCoroutineScope()
-
-    SwipeToDismissBox(
-        state = swipeState,
-        backgroundContent = {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(Dimens.spacingS),
-                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { scope.launch { swipeState.reset() } }) {
-                    Icon(AppIcons.Close, contentDescription = stringResource(R.string.preset_cancel))
-                }
-                if (onUnmount != null) {
-                    FilledIconButton(
-                        onClick = {
-                            onUnmount()
-                            scope.launch { swipeState.reset() }
-                        },
-                    ) {
-                        Icon(AppIcons.Close, contentDescription = stringResource(R.string.preset_unmount))
-                    }
-                }
-                FilledIconButton(
-                    onClick = {
-                        onDelete()
-                        scope.launch { swipeState.reset() }
-                    },
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
-                    ),
-                ) {
-                    Icon(AppIcons.Settings_Delete, contentDescription = stringResource(R.string.preset_delete))
-                }
-            }
-        },
-        enableDismissFromStartToEnd = false,
+    val unmountDescription = stringResource(R.string.preset_unmount)
+    SwipeDeleteCard(
+        onDelete = onDelete,
         modifier = modifier,
-    ) {
-        content()
-    }
+        secondaryAction = onUnmount?.let { unmount ->
+            SwipeCardAction(
+                iconKey = MioIconKey.Close,
+                contentDescription = unmountDescription,
+                onClick = unmount,
+            )
+        },
+        deleteContentDescription = stringResource(R.string.preset_delete),
+        cancelContentDescription = stringResource(R.string.preset_cancel),
+        content = content,
+    )
 }
 
 @Preview(showBackground = true)

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,12 +20,14 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.WebSearchEngine
@@ -65,8 +66,8 @@ private fun WebSearchListContent(
         onBack = onBack,
         contentScrollable = services.isNotEmpty(),
         topBarActions = {
-            IconButton(onClick = { add = true }, enabled = settings != null) {
-                Icon(AppIcons.Add, addLabel, Modifier.size(Dimens.iconMedium))
+            MioIconButton(onClick = { add = true }, enabled = settings != null) {
+                Icon(LocalMioIconPack.current.resolve(MioIconKey.Add), addLabel, Modifier.size(Dimens.iconMedium))
             }
         },
     ) {
@@ -139,7 +140,7 @@ private fun SearchServiceActions(
             avatarText = menuService.displayName,
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     label = stringResource(R.string.tools_web_search_delete),
                     destructive = true,
                     onClick = { onRequestDelete(menuService.id) },

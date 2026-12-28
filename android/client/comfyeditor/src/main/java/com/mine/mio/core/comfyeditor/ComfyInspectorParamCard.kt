@@ -7,8 +7,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -37,14 +33,17 @@ import com.mine.mio.core.comfy.ComfyField
 import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -55,15 +54,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioSwitch
 
-private val ParamHighlightBorder = 1.5.dp
-private val ParamNormalBorder = 0.8.dp
 private val ParamExposePadH = 9.dp
-
 private val ParamCardCorner = 12.dp
-private val ExposePillCorner = 999.dp
 private const val ExposeExpandTransitionMillis = 180
 
 @Composable
@@ -175,7 +168,7 @@ private fun ParamCardHeader(
                 Text(
                     text = fieldName,
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = MaterialTheme.mioCodeFontFamily,
                     color = MaterialTheme.textColors.tertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -183,10 +176,15 @@ private fun ParamCardHeader(
             }
         }
         val active = exposedKey != null || expanded
+        val pillShape = MaterialTheme.mioShapes.pill
+        val pillStyle = LocalSurfaceEngine.current.surface(
+            if (active) SurfaceSlot.CardSelected else SurfaceSlot.ControlInset,
+            null,
+        )
         Box(
             modifier = Modifier
-                .clip(MaterialTheme.mioShapes.shapeFor(ExposePillCorner))
-                .background(if (active) colors.primaryContainer else colors.surfaceContainerHighest)
+                .surface(pillStyle, pillShape)
+                .clip(pillShape)
                 .clickable(role = Role.Button, onClick = onToggleExpose)
                 .padding(horizontal = ParamExposePadH, vertical = MaterialTheme.mioSpacing.xs),
         ) {

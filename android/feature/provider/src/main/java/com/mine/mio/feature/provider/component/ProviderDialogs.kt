@@ -5,7 +5,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.Provider
 import com.mine.mio.core.model.ProviderType
@@ -32,7 +33,7 @@ internal fun ProviderActionSheet(
         title = provider.name,
         actions = listOf(
             SheetAction(
-                icon = AppIcons.Settings_Delete,
+                icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                 label = stringResource(R.string.provider_delete),
                 destructive = true,
                 onClick = onDelete,

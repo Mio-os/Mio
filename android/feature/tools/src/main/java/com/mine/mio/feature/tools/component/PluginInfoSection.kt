@@ -1,23 +1,27 @@
 package com.mine.mio.feature.tools.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
@@ -133,23 +137,26 @@ private fun PluginPermissionsCard(permissions: List<Pair<String, PluginPermissio
 
 @Composable
 private fun PermissionTierPill(label: String, tier: PluginPermissionTier) {
-    val (bg, fg) = when (tier) {
+    val engine = LocalSurfaceEngine.current
+    val (slot, fg) = when (tier) {
         PluginPermissionTier.HIGH_RISK ->
-            MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+            SurfaceSlot.SnackbarError to MaterialTheme.textColors.danger
         PluginPermissionTier.PRIVACY ->
-            MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+            SurfaceSlot.Badge to engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer)
         PluginPermissionTier.STANDARD ->
-            MaterialTheme.colorScheme.surfaceContainerHigh to MaterialTheme.colorScheme.onSurfaceVariant
+            SurfaceSlot.ControlInset to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(
-        shape = MaterialTheme.mioShapes.shapeFor(PermissionChipCorner),
-        color = bg,
+    val shape = MaterialTheme.mioShapes.shapeFor(PermissionChipCorner)
+    Box(
+        modifier = Modifier.surface(engine.surface(slot, null), shape),
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             color = fg,
-            modifier = Modifier.padding(horizontal = PermissionChipPaddingH, vertical = PermissionChipPaddingV),
+            modifier = Modifier
+                .clip(shape)
+                .padding(horizontal = PermissionChipPaddingH, vertical = PermissionChipPaddingV),
         )
     }
 }

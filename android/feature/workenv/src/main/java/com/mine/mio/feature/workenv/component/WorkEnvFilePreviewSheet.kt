@@ -13,11 +13,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.workenv.R
 import com.mine.mio.feature.workenv.WorkEnvPreview
@@ -78,7 +78,7 @@ internal fun WorkEnvFilePreviewSheet(
                 Text(
                     text = shownText,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = MaterialTheme.mioCodeFontFamily,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = previewBodyMaxHeight)

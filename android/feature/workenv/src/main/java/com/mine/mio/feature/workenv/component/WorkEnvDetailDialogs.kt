@@ -6,7 +6,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.WorkEnvFileEntry
 import com.mine.mio.core.model.WorkEnvStats
@@ -20,11 +21,12 @@ internal fun WorkEnvFileActionSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     EntityActionSheet(
         title = entry.name,
         actions = listOf(
             SheetAction(
-                icon = AppIcons.Settings_Delete,
+                icon = iconPack.resolve(MioIconKey.Delete),
                 label = stringResource(R.string.workenv_delete),
                 destructive = true,
                 onClick = onDelete,

@@ -4,7 +4,6 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,9 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,14 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.mine.mio.core.designsystem.theme.style.mioShapes
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -53,8 +47,14 @@ import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioDialog
+import com.mine.mio.core.designsystem.component.MioSlider
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +62,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
-import com.mine.mio.core.designsystem.component.MioSlider
 
 private val VideoDialogCorner = 16.dp
 private val VideoSurfaceCorner = 12.dp
@@ -134,7 +133,7 @@ fun MediaVideoPreview(file: File, close: () -> Unit) {
         }
     }
 
-    Dialog(
+    MioDialog(
         onDismissRequest = close,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -173,7 +172,7 @@ fun MediaVideoPreview(file: File, close: () -> Unit) {
                     )
                 } else {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = close) { Text("关闭") }
+                        MioTextButton(onClick = close) { Text("关闭") }
                     }
                 }
             }
@@ -189,13 +188,14 @@ private fun VideoViewport(
     aspectRatio: Float,
     onTogglePlay: () -> Unit,
 ) {
+    val viewportShape = MaterialTheme.mioShapes.shapeFor(VideoSurfaceCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = VideoMaxHeight)
             .aspectRatio(aspectRatio, matchHeightConstraintsFirst = false)
-            .clip(MaterialTheme.mioShapes.shapeFor(VideoSurfaceCorner))
-            .background(MaterialTheme.colorScheme.scrim)
+            .surface(mediaScrimSurface(MaterialTheme.colorScheme.scrim), viewportShape)
+            .clip(viewportShape)
             .clickable(enabled = !failed, onClick = onTogglePlay),
         contentAlignment = Alignment.Center,
     ) {
@@ -242,10 +242,10 @@ private fun VideoControlsBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onTogglePlay) {
+            MioTextButton(onClick = onTogglePlay) {
                 Text(when { isEnded -> "重播"; isPlaying -> "暂停"; else -> "播放" })
             }
-            TextButton(onClick = onClose) { Text("关闭") }
+            MioTextButton(onClick = onClose) { Text("关闭") }
         }
     }
 }

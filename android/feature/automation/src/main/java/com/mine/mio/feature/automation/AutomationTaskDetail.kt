@@ -2,7 +2,6 @@ package com.mine.mio.feature.automation
 
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.automation.ManualAutomation
@@ -131,7 +131,7 @@ private fun RunSessionTask(task: AutomationTask, sessionId: String, onOpenChild:
     val snackbar = rememberAppSnackbarState()
     val dispatchFailed = stringResource(R.string.automation_dispatch_failed)
     var starting by remember(task.id, sessionId) { mutableStateOf(false) }
-    TextButton(enabled = !starting && task.isSupportedSetup(), onClick = {
+    MioTextButton(enabled = !starting && task.isSupportedSetup(), onClick = {
         starting = true
         scope.launch {
             try {

@@ -4,11 +4,11 @@ import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -16,14 +16,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.mio.core.comfy.*
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.ProfileChoiceRow
 import com.mine.mio.core.designsystem.component.ProfileConnectionSection
 import com.mine.mio.core.designsystem.component.ProfileTemplatePath
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.SheetDetailSection
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.generation.*
 import com.mine.mio.core.model.log.MineLog
@@ -42,7 +45,7 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
     var showTestDialog by remember { mutableStateOf(false) }
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
-    val label = MaterialTheme.typography.labelMedium.copy(fontFamily=FontFamily.Monospace)
+    val label = MaterialTheme.typography.labelMedium.copy(fontFamily = MaterialTheme.mioCodeFontFamily)
     val layout = remember(editor.doc.nodes, editor.doc.original, editor.doc.parameters, editor.doc.randomSeeds, definitions, density, label, measure) {
         ComfyGraphLayout(editor.doc, definitions, density.fontScale.coerceAtLeast(1f)) { name ->
             measure.measure(name, style=label, maxLines=1).size.width / density.density
@@ -53,11 +56,11 @@ fun ComfyProfileEditorScreen(id: String, title: String, base: String?, storedKey
         selectedTab = draft.tab, onTabSelect = draft::selectTab, contentSwipeEnabled = false,
         bottomBarLeading = {
             if (draft.tab == 0) ComfyEditorActions(editor, definitions)
-            else SegmentTabAction(AppIcons.Model_Test, "测试", { showTestDialog = true },
+            else SegmentTabAction(LocalMioIconPack.current.resolve(MioIconKey.ModelTest), "测试", { showTestDialog = true },
                 enabled = draft.url.isNotBlank() && editor.doc.output.isNotEmpty())
         },
         bottomBarTrailing = {
-            SegmentTabAction(AppIcons.Save, "保存", { save(id, draft.name, draft.url, draft.secret, editor.doc) },
+            SegmentTabAction(LocalMioIconPack.current.resolve(MioIconKey.Save), "保存", { save(id, draft.name, draft.url, draft.secret, editor.doc) },
                 enabled = !busy && draft.name.isNotBlank())
         },
     ) { page ->
@@ -96,7 +99,7 @@ private fun ComfyConnectionSettings(requestPath: String, url: String,editUrl: (S
                 keyboardType = KeyboardType.Password, visualTransformation = PasswordVisualTransformation())
         },
         actions = {
-            TextButton(enabled=url.isNotBlank(),onClick={
+            MioTextButton(enabled=url.isNotBlank(),onClick={
                 request?.cancel()
                 request=scope.launch {
                     try {
@@ -134,7 +137,7 @@ private fun ComfyOutputSettings(editor: ComfyEditorState,video: Boolean) {
         },keyboardType=KeyboardType.Number)
         if(doc.issues.isNotEmpty()) Text(doc.issues.values.joinToString("\n"))
         for(p in doc.parameters) if(p.targets.any { !doc.mapped(it) }) {
-            TextButton(onClick={
+            MioTextButton(onClick={
                 editor.doc=doc.copy(parameters=doc.parameters.mapNotNull { item ->
                     if(item.key!=p.key) item else item.targets.filter(doc::mapped).takeIf { it.isNotEmpty() }?.let { item.copy(targets=it) }
                 })
@@ -172,7 +175,7 @@ private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, vid
             }
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 enabled = !running,
                 onClick = {
                     scope.launch {
@@ -189,7 +192,7 @@ private fun ComfyTestDialog(doc: ComfyWorkflow, url: String, secret: String, vid
             ) { Text(if (running) "测试中…" else "提交测试") }
         },
         dismissButton = {
-            TextButton(enabled = !running, onClick = onDismiss) { Text("关闭") }
+            MioTextButton(enabled = !running, onClick = onDismiss) { Text("关闭") }
         },
     )
 }

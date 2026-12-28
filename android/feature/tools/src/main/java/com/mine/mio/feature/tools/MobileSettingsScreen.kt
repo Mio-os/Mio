@@ -15,7 +15,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SettingsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MobileAdbState
@@ -111,7 +112,7 @@ private fun MobileSettingsContent(
                 supportingContent = { Text(stringResource(R.string.tools_mobile_settings_open_permissions_desc)) },
                 trailingContent = {
                     Icon(
-                        imageVector = AppIcons.Chevron_Right,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                         contentDescription = null,
                         modifier = Modifier.size(TrailingChevronSize),
                         tint = MaterialTheme.colorScheme.outline,

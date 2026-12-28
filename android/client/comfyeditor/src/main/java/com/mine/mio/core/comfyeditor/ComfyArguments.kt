@@ -2,7 +2,6 @@ package com.mine.mio.core.comfyeditor
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,10 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,11 +28,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
@@ -47,9 +47,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
-import com.mine.mio.core.designsystem.theme.mioBorders
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.component.MioSwitch
 
 private val ImagePickerCorner = 12.dp
 private val ImagePickerIconSize = 18.dp
@@ -129,7 +126,7 @@ fun ComfyArguments(
 @Composable
 private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val shape = LocalMioStyleKit.current.shapes.shapeFor(ImagePickerCorner)
+    val shape = MaterialTheme.mioShapes.shapeFor(ImagePickerCorner)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -145,7 +142,7 @@ private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Uni
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             Icon(
-                imageVector = AppIcons.Composer_Image,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.AttachImage),
                 contentDescription = null,
                 tint = colors.primary,
                 modifier = Modifier.size(ImagePickerIconSize),

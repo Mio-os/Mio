@@ -19,7 +19,8 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
 import com.mine.mio.core.designsystem.component.WideCapsule
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -40,6 +41,7 @@ internal fun WorkEnvConfigTab(
     onReinstallClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val iconPack = LocalMioIconPack.current
     val topInset = LocalSettingsTabsTopInset.current
     Column(
         modifier = modifier
@@ -85,7 +87,7 @@ internal fun WorkEnvConfigTab(
                                     containerStatusText(uiState.containerStatus)
                                 },
                                 noneText = stringResource(R.string.workenv_config_install),
-                                leadingIcon = AppIcons.Workenv_Shell,
+                                leadingIcon = iconPack.resolve(MioIconKey.Shell),
                                 modifier = capsuleModifier,
                             )
                             if (uiState.containerInstalling) {
@@ -122,7 +124,7 @@ internal fun WorkEnvConfigTab(
                         WideCapsule(
                             text = uiState.containerPath.takeIf { it.isNotBlank() && it != "-" },
                             noneText = stringResource(R.string.workenv_config_not_created),
-                            leadingIcon = AppIcons.Settings_WorkEnv,
+                            leadingIcon = iconPack.resolve(MioIconKey.SettingsWorkEnv),
                         )
                     },
                 )

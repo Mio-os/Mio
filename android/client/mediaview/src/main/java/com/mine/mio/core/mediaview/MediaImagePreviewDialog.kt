@@ -2,7 +2,6 @@ package com.mine.mio.core.mediaview
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,17 +23,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioDialog
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaLink
@@ -54,10 +55,13 @@ fun MediaImagePreviewDialog(
     repository: MediaRepository, reference: String, onDismiss: () -> Unit, showActions: Boolean = true,
     initialImageSize: MediaImageSize? = null,
 ) {
-    if (!LocalNavForeground.current) return
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(
-        usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
-    )) {
+    MioDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
         MediaImagePreviewContent(repository, reference, onDismiss, Modifier.fillMaxSize(),
             showActions = showActions, initialImageSize = initialImageSize)
     }
@@ -215,18 +219,18 @@ private fun MediaPreviewFrame(
 ) {
     val scrim = MaterialTheme.colorScheme.scrim
     val onScrim = MaterialTheme.extendColors.onScrim
-    Box(modifier.background(scrim)) {
+    Box(modifier.surface(mediaScrimSurface(scrim), RectangleShape)) {
         if (failed) {
             Text(stringResource(R.string.media_image_unavailable), color = onScrim,
                 modifier = Modifier.align(Alignment.Center))
         } else {
             image()
         }
-        IconButton(
+        MioIconButton(
             onClick = onDismiss,
             modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(Dimens.spacingS),
         ) {
-            Icon(AppIcons.Close, stringResource(R.string.media_close), Modifier.size(Dimens.iconMedium),
+            Icon(LocalMioIconPack.current.resolve(MioIconKey.Close), stringResource(R.string.media_close), Modifier.size(Dimens.iconMedium),
                 tint = onScrim)
         }
         Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(Dimens.spacingM)) { panel() }

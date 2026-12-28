@@ -1,7 +1,6 @@
 package com.mine.mio.feature.tools
 
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
@@ -9,6 +8,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
 import org.koin.androidx.compose.koinViewModel
@@ -31,7 +31,7 @@ private fun VercelSettingsContent(
         title = stringResource(R.string.tools_vercel_title),
         onBack = onBack,
         topBarActions = {
-            TextButton(onClick = onSave, enabled = state.canSave) {
+            MioTextButton(onClick = onSave, enabled = state.canSave) {
                 Text(stringResource(R.string.tools_vercel_save))
             }
         },
@@ -43,7 +43,7 @@ private fun VercelSettingsContent(
             enabled = state.editable,
             visualTransformation = PasswordVisualTransformation(),
         )
-        TextButton(onClick = onTest, enabled = state.canTest) {
+        MioTextButton(onClick = onTest, enabled = state.canTest) {
             Text(stringResource(R.string.tools_vercel_test))
         }
         state.status?.let { Text(stringResource(it)) }

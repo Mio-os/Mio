@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +26,8 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.WorkEnv
 import com.mine.mio.feature.tools.R
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioCheckbox
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 只列真实工作区。会话可同时设置项目上下文，再一起应用。
 @Composable
@@ -78,7 +78,11 @@ internal fun WorkEnvBindDialog(
                 }
                 if (onContextSelect != null && selected.isNotBlank()) {
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                        Checkbox(contextEnabled, { contextEnabled = it }, enabled = !changing)
+                        MioCheckbox(
+                            checked = contextEnabled,
+                            onCheckedChange = { contextEnabled = it },
+                            enabled = !changing,
+                        )
                         Text(stringResource(R.string.tools_workspace_context))
                     }
                 }
@@ -94,7 +98,7 @@ internal fun WorkEnvBindDialog(
         },
         confirmButton = {
             if (onContextSelect != null) {
-                TextButton(
+                MioTextButton(
                     enabled = !changing && workEnvs.any { it.id == selected },
                     onClick = { onContextSelect(selected, contextEnabled) },
                 ) {
@@ -103,7 +107,7 @@ internal fun WorkEnvBindDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !changing) {
+            MioTextButton(onClick = onDismiss, enabled = !changing) {
                 Text(stringResource(R.string.tools_assistant_workenv_bind_cancel))
             }
         },

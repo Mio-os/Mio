@@ -8,15 +8,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
 // MCP 图标两态：实心（启用且已连接）/ 描边（否则），着色跟随 primary。
 @Composable
 internal fun McpStatusIcon(connected: Boolean) {
+    val iconPack = LocalMioIconPack.current
     Icon(
-        imageVector = if (connected) AppIcons.Settings_Mcp else AppIcons.Settings_Mcp_Outline,
+        imageVector = iconPack.resolve(
+            if (connected) MioIconKey.SettingsMcp else MioIconKey.SettingsMcpOutline,
+        ),
         contentDescription = null,
         modifier = Modifier.size(Dimens.iconMedium),
         tint = MaterialTheme.colorScheme.primary,

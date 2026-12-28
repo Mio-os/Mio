@@ -23,7 +23,8 @@ import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.AutomationKind
 import com.mine.mio.core.model.AutomationTask
@@ -142,12 +143,13 @@ private fun TaskActionSheet(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     EntityActionSheet(
         title = task.title,
         actions = buildList {
             add(
                 SheetAction(
-                    icon = AppIcons.Tool_Schedule,
+                    icon = iconPack.resolve(MioIconKey.ToolSchedule),
                     label = "查看详情",
                     onClick = {
                         onDismiss()
@@ -158,7 +160,7 @@ private fun TaskActionSheet(
             if (allowMutate) {
                 add(
                     SheetAction(
-                        icon = AppIcons.Chat_CopyOutline,
+                        icon = iconPack.resolve(MioIconKey.Copy),
                         label = stringResource(R.string.automation_copy),
                         onClick = {
                             onDismiss()
@@ -168,7 +170,7 @@ private fun TaskActionSheet(
                 )
                 add(
                     SheetAction(
-                        icon = AppIcons.Settings_Delete,
+                        icon = iconPack.resolve(MioIconKey.Delete),
                         label = stringResource(R.string.automation_delete),
                         destructive = true,
                         onClick = {
