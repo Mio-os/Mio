@@ -375,7 +375,7 @@ class RustServerWireContractTest {
     private fun findRepoRoot(): File? {
         var cur: File? = File(System.getProperty("user.dir")).absoluteFile
         while (cur != null) {
-            if (File(cur, "settings.gradle.kts").isFile && File(cur, "core-rs").isDirectory) {
+            if (File(cur, "android/settings.gradle.kts").isFile && File(cur, "core-rs/Cargo.toml").isFile) {
                 return cur
             }
             cur = cur.parentFile
