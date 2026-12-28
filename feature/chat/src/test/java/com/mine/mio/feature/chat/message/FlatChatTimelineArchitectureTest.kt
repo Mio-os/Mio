@@ -279,10 +279,11 @@ class FlatChatTimelineArchitectureTest {
             assertFalse("Peeled streaming slice ${row.stableKey} must NOT replay alpha=0 reveal fade-in", shouldRevealAssistantBubbleRow(row))
         }
         val prevTailKey = peeledBubbles.last().stableKey
+        val prevTailContentType = peeledBubbles.last().contentType
         val prevTailIndex = peeledBubbles.lastIndex
 
-        // Subsequent peel (10 -> 16 blocks): previous tail slice's first block keeps exact same key & index,
-        // and all newly peeled / new tail rows append strictly below it (0px anchor jump).
+        // Subsequent peel (10 -> 16 blocks): previous tail slice's first block keeps exact same key, contentType,
+        // MarkdownBlocks slice type & index so visible tables/code blocks never recreate their Compose subtree.
         val longerText = (1..16).joinToString("\n\n") { "第 $it 段长流式正文内容，用于跨过流式前缀剥离阈值并冻结早期段落，确保较早即可按块剥离而不堆成数千像素单泡。" }
         val longerMsg = ChatMessage("a-peel", ChatRole.Assistant, listOf(ChatMessagePart.Text(longerText)))
         val longerMsgs = listOf(shortMsgs[0], longerMsg)
@@ -296,6 +297,51 @@ class FlatChatTimelineArchitectureTest {
             "Previous tail slice key must remain anchored at the exact same index when promoted to peeled row",
             prevTailKey,
             peeledMoreBubbles[prevTailIndex].stableKey,
+        )
+        assertEquals(
+            "Promoted tail slice must keep identical contentType to prevent slot recreation",
+            prevTailContentType,
+            peeledMoreBubbles[prevTailIndex].contentType,
+        )
+        assertTrue(
+            "Promoted tail slice must remain MarkdownBlocks to preserve inner Compose subtree identity",
+            peeledMoreBubbles[prevTailIndex].slice is AssistantBubbleSlice.MarkdownBlocks,
+        )
+
+        // Settling in-place (including blank Text separator removal shifting raw partIndex 2 -> 1) keeps exact same keys
+        val liveWithBlank = ChatMessage(
+            "a-peel-blank",
+            ChatRole.Assistant,
+            listOf(
+                ChatMessagePart.Text("\n"),
+                ChatMessagePart.Tool("shell", "ok", arguments = "{}", running = false, toolCallId = "t1"),
+                ChatMessagePart.Text(longerText),
+            ),
+        )
+        val blankCache = ChatTimelineRowsCache()
+        val liveBlankMsgs = listOf(shortMsgs[0], liveWithBlank)
+        val liveBlankPrep = mapOf("a-peel-blank" to PreparedMessage(liveWithBlank, liveWithBlank.parts, mapOf(2 to longerArtifact), 0, inputs))
+        val liveBlankTurns = computeTurnPresentations(liveBlankMsgs, preparedMessages = liveBlankPrep, generating = true, config = config)
+        val liveBlankBubbles = blankCache.resolve(liveBlankMsgs, liveBlankTurns, liveBlankPrep, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+            .filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        val persistedNoBlank = ChatMessage(
+            "a-peel-blank",
+            ChatRole.Assistant,
+            listOf(
+                ChatMessagePart.Tool("shell", "ok", arguments = "{}", running = false, toolCallId = "t1"),
+                ChatMessagePart.Text(longerText),
+            ),
+        )
+        val persistedMsgs = listOf(shortMsgs[0], persistedNoBlank)
+        val persistedPrep = mapOf("a-peel-blank" to PreparedMessage(persistedNoBlank, persistedNoBlank.parts, mapOf(1 to longerArtifact), 0, inputs))
+        val persistedTurns = computeTurnPresentations(persistedMsgs, preparedMessages = persistedPrep, generating = false, config = config)
+        val persistedBubbles = blankCache.resolve(persistedMsgs, persistedTurns, persistedPrep, generating = false, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
+            .filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertTrue("Multi-part streaming reply should peel", liveBlankBubbles.size >= 2)
+        assertEquals(
+            "Stripping blank Text parts on persistence must NOT shift peeled slice stableKeys",
+            liveBlankBubbles.map { it.stableKey },
+            persistedBubbles.map { it.stableKey },
         )
 
         // Settling in-place keeps the exact same peeled topology and keys

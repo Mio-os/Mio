@@ -109,7 +109,7 @@ private fun buildSlicesForBatch(
             }
             out.add(
                 PreparedSlice(
-                    suffixKey = "p${block.partIndex}:${seg.stableSegmentKey()}",
+                    suffixKey = "e${block.entryKey}:${seg.stableSegmentKey()}",
                     slice = AssistantBubbleSlice.MarkdownSegment(block.partIndex, artifact, seg),
                     contentType = segType,
                 ),
@@ -197,48 +197,42 @@ private fun buildStreamingPeeledSlices(
 
     val out = ArrayList<PreparedSlice>((peelCount - headCount) + 2)
     // 首行保持与 WholeBatch 一致的 baseKey、contentType 与已展示块数，杜绝首次剥离缩高截断 scrollOffset 或重建槽位。
-    val headSlice: AssistantBubbleSlice = if (headCount == 1) {
-        AssistantBubbleSlice.MarkdownSegment(
-            partIndex = contentBlock.partIndex,
-            artifact = artifact,
-            segment = MarkdownRenderSegment.Single(0, blocks[0]),
-        )
-    } else {
-        AssistantBubbleSlice.MarkdownBlocks(
-            partIndex = contentBlock.partIndex,
-            artifact = artifact,
-            startIndex = 0,
-            blocks = blocks.subList(0, headCount).toList(),
-        )
-    }
     out.add(
         PreparedSlice(
             suffixKey = null,
-            slice = headSlice,
+            slice = AssistantBubbleSlice.MarkdownBlocks(
+                partIndex = contentBlock.partIndex,
+                artifact = artifact,
+                startIndex = 0,
+                blocks = blocks.subList(0, headCount).toList(),
+            ),
             contentType = "assistant_bubble_rich",
             useBaseKey = true,
         ),
     )
+    // 剥离单块与尾块组统一使用 entryKey（抗落库剔除空白 Text 导致的 partIndex 前移）与 MarkdownBlocks + assistant_bubble_rich，
+    // 确保尾块首块（如表格/代码块）冻结升格为独立切片或落库原位升格时 key、contentType 与组合子树均零销毁重建。
     for (i in headCount until peelCount) {
         val block = blocks[i]
         out.add(
             PreparedSlice(
-                suffixKey = "p${contentBlock.partIndex}:${block.stableKey}",
-                slice = AssistantBubbleSlice.MarkdownSegment(
+                suffixKey = "e${contentBlock.entryKey}:${block.stableKey}",
+                slice = AssistantBubbleSlice.MarkdownBlocks(
                     partIndex = contentBlock.partIndex,
                     artifact = artifact,
-                    segment = MarkdownRenderSegment.Single(i, block),
+                    startIndex = i,
+                    blocks = listOf(block),
                 ),
-                contentType = "assistant_slice_block",
+                contentType = "assistant_bubble_rich",
                 useBaseKey = false,
             ),
         )
     }
-    // 尾块组以首块 stableKey 命名：后续剥离把首块升格为独立切片时保持相同 key 与相同下标，
-    // 新拆出的后续块与新尾块一律顺序追加在下方，无论读者停在头块组、中段还是尾块内都严格 0px 跳变。
+    // 尾块组以首块 stableKey + entryKey 命名：后续剥离把首块升格为独立切片时保持相同 key、contentType 与下标，
+    // 新拆出的后续块与新尾块一律顺序追加在下方，无论读者停在头块组、中段还是尾块内都严格 0px 跳变、零重建。
     out.add(
         PreparedSlice(
-            suffixKey = "p${contentBlock.partIndex}:${blocks[peelCount].stableKey}",
+            suffixKey = "e${contentBlock.entryKey}:${blocks[peelCount].stableKey}",
             slice = AssistantBubbleSlice.MarkdownBlocks(
                 partIndex = contentBlock.partIndex,
                 artifact = artifact,
