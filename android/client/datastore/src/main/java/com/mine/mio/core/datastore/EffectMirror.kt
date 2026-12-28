@@ -24,6 +24,11 @@ internal object StyleTuningCodec {
         allowSpecialFloatingPointValues = true
         isLenient = true
     }
+    private val strictTuningValueJson = Json {
+        ignoreUnknownKeys = true
+        allowSpecialFloatingPointValues = true
+        isLenient = false
+    }
     private val strictJson = Json {
         ignoreUnknownKeys = true
     }
@@ -97,6 +102,10 @@ internal object StyleTuningCodec {
         rawLegacySurface: String?,
     ): Map<String, Map<String, StyleTuningValue>> =
         resolveTuningWithExplicit(rawTuning, rawLegacySurface).values
+
+    /** 仅解码新键 `style_tuning_v1`（供权威标记已落盘的 `EffectMirror` 直接读取，不再触发旧键二次迁移）。 */
+    fun decodeTuningV1Values(rawTuning: String?): Map<String, Map<String, StyleTuningValue>> =
+        decodeTuningV1(rawTuning).values
 
     /** 按单条 `JsonObject` 容错读取旧 `surface_by_style_v2`（过渡期保留，单条损坏不拖垮其余风格）。 */
     fun decodeSurfaceByStyle(raw: String?): Map<String, SurfacePackRecipe> {
@@ -176,9 +185,15 @@ internal object StyleTuningCodec {
             for ((rawKey, valueElement) in styleObj) {
                 val key = rawKey.trim()
                 if (key.isEmpty()) continue
-                val decoded = runCatching { decodeJson.decodeFromJsonElement<StyleTuningValue>(valueElement) }
-                    .getOrNull()
-                    ?: continue
+                val valueObj = valueElement as? JsonObject ?: continue
+                val typeTag = (valueObj["type"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                if (typeTag == "float" || typeTag == "bool") {
+                    val primitiveVal = valueObj["value"] as? JsonPrimitive ?: continue
+                    if (primitiveVal.isString) continue
+                }
+                val decoded = runCatching {
+                    strictTuningValueJson.decodeFromJsonElement<StyleTuningValue>(valueObj)
+                }.getOrNull() ?: continue
                 if (!isValidValue(decoded)) continue
                 entries[key] = decoded
             }
@@ -260,12 +275,13 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
         )
         synchronized(lock) {
             val current = synced ?: readFromPrefs().also { synced = it }
-            if (current == normalized) return
+            if (current == normalized && prefs.getBoolean(FILE_NAME, KEY_STYLE_TUNING_AUTHORITATIVE, false)) return
             prefs.edit(FILE_NAME) {
                 putBoolean(KEY_AVATAR_SURGE, normalized.avatarSurge)
                 putBoolean(KEY_MESSAGE_ANIMATION, normalized.messageAnimation)
                 putString(KEY_STYLE_KIT_ID, normalized.styleKitId)
                 putString(KEY_STYLE_TUNING, StyleTuningCodec.encodeTuningByStyleKit(normalized.tuningByStyleKit))
+                putBoolean(KEY_STYLE_TUNING_AUTHORITATIVE, true)
                 putString(KEY_SURFACE_BY_STYLE, json.encodeToString(normalized.surfaceByStyleKit))
                 putString(KEY_SIDEBAR_MODE, normalized.sidebarMode.name)
                 putBoolean(KEY_SCROLL_BOUNCE, normalized.scrollBounce)
@@ -281,6 +297,15 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
     private fun readFromPrefs(): EffectSettings {
         val rawTuning = prefs.getString(FILE_NAME, KEY_STYLE_TUNING, null)
         val rawLegacySurface = prefs.getString(FILE_NAME, KEY_SURFACE_BY_STYLE, null)
+        val tuningAuthoritative = prefs.getBoolean(FILE_NAME, KEY_STYLE_TUNING_AUTHORITATIVE, false)
+        val tuningByStyleKit = if (tuningAuthoritative) {
+            StyleTuningCodec.decodeTuningV1Values(rawTuning)
+        } else {
+            StyleTuningCodec.resolveTuningByStyleKit(
+                rawTuning = rawTuning,
+                rawLegacySurface = rawLegacySurface,
+            )
+        }
         return EffectSettings(
             avatarSurge = prefs.getBoolean(FILE_NAME, KEY_AVATAR_SURGE, true),
             messageAnimation = prefs.getBoolean(FILE_NAME, KEY_MESSAGE_ANIMATION, false),
@@ -290,10 +315,7 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
                 ?.let { runCatching { SidebarMode.valueOf(it) }.getOrNull() }
                 ?: SidebarMode.Overlay,
             scrollBounce = prefs.getBoolean(FILE_NAME, KEY_SCROLL_BOUNCE, false),
-            tuningByStyleKit = StyleTuningCodec.resolveTuningByStyleKit(
-                rawTuning = rawTuning,
-                rawLegacySurface = rawLegacySurface,
-            ),
+            tuningByStyleKit = tuningByStyleKit,
         )
     }
 
@@ -303,6 +325,7 @@ internal class EffectMirror(private val prefs: SyncMirrorPrefs) {
         const val KEY_MESSAGE_ANIMATION = "message_animation"
         const val KEY_STYLE_KIT_ID = "style_kit_id"
         const val KEY_STYLE_TUNING = "style_tuning_v1"
+        const val KEY_STYLE_TUNING_AUTHORITATIVE = "style_tuning_v1_authoritative"
         const val KEY_SURFACE_BY_STYLE = "surface_by_style_v2"
         const val KEY_SIDEBAR_MODE = "sidebar_mode"
         const val KEY_SCROLL_BOUNCE = "scroll_bounce"
