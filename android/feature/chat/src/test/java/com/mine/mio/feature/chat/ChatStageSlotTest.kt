@@ -59,6 +59,7 @@ import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalInsideGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -627,6 +628,7 @@ class ChatStageSlotTest {
         val codeMsg = ChatMessage("a-code-inner", ChatRole.Assistant, listOf(ChatMessagePart.Text("```kotlin\nval keptBorder = true\n```")))
         val prepared = mapOf("a-code-inner" to PreparedMessage.plain(codeMsg, markdownEnabled = true, latexEnabled = false))
         val anchor = ChatStageTestHarness.singleAnchorStore("s-inner-surface", "a-code-inner")
+        var lastProjectedConfig: MessageDisplayConfig? = null
 
         compose.setContent {
             val renderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
@@ -661,11 +663,18 @@ class ChatStageSlotTest {
                 },
             )
             MioTheme(styleKit = pack, darkTheme = false) {
+                // 严格走真实 ChatScreen.kt 生产投影链：applyEffectivePreferences 会把 messageBubble 投影为 false，
+                // 但必须保留 userMessageBubblePreference 让自绘硬框舞台继续绘制已编译 CodeBlock 表面
+                val projected = applyEffectivePreferences(
+                    MessageDisplayConfig(assistantName = "Mio", markdownEnabled = true, latexEnabled = false, avatarSurge = false, messageBubble = userBubblePref),
+                    LocalEffectiveEffectPreferences.current,
+                )
+                SideEffect { lastProjectedConfig = projected }
                 Box(Modifier.width(393.dp).height(480.dp)) {
                     MessageList(
                         messages = listOf(codeMsg),
                         preparedMessages = prepared,
-                        config = MessageDisplayConfig(assistantName = "Mio", markdownEnabled = true, latexEnabled = false, avatarSurge = false, messageBubble = userBubblePref),
+                        config = projected,
                         innerPadding = PaddingValues(bottom = 16.dp),
                         sessionId = "s-inner-surface",
                         savedScroll = anchor,
@@ -678,8 +687,10 @@ class ChatStageSlotTest {
             compose.onAllNodesWithText("val keptBorder = true", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
 
+        assertEquals("applyEffectivePreferences must project messageBubble=false", false, lastProjectedConfig?.messageBubble)
+        assertEquals("applyEffectivePreferences must preserve userMessageBubblePreference=true", true, lastProjectedConfig?.userMessageBubblePreference)
         assertTrue("Outer MessageFrame must receive surfaceVisible=false", outerFrameVisibleCalls.all { !it })
-        assertTrue("preserveInner=true must keep compiled CodeBlock surface, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
+        assertTrue("preserveInner=true must keep compiled CodeBlock surface after applyEffectivePreferences, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
 
         paintedSlots.clear()
         compose.runOnIdle { preserveInner = false }
@@ -689,7 +700,8 @@ class ChatStageSlotTest {
         paintedSlots.clear()
         compose.runOnIdle { preserveInner = true; userBubblePref = false }
         compose.waitForIdle()
-        assertFalse("config.messageBubble=false must still untint CodeBlock, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
+        assertEquals("userBubblePref=false must propagate userMessageBubblePreference=false", false, lastProjectedConfig?.userMessageBubblePreference)
+        assertFalse("userBubblePref=false must still untint CodeBlock, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
     }
 
     @Test

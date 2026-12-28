@@ -155,6 +155,7 @@ internal fun applyEffectivePreferences(
 ): MessageDisplayConfig = displayConfig.copy(
     avatarSurge = displayConfig.avatarSurge && effective.avatarSurge && !effective.suspensions.suspendAvatarSurge,
     messageBubble = displayConfig.messageBubble && effective.messageBubble && !effective.suspensions.suspendMessageBubble,
+    userMessageBubblePreference = displayConfig.userMessageBubblePreference,
 )
 
 internal fun buildChatScreenShellState(

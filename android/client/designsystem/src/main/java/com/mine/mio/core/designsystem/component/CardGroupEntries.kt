@@ -417,7 +417,7 @@ private fun UnifiedShellCardGroupBody(
     val kit = LocalMioStyleKit.current
     val shapes = kit.shapes
     val shellShape = if (outerCorner != null) {
-        remember(shapes.cornerCurve, outerCorner) { shapes.shapeFor(outerCorner) }
+        remember(shapes, outerCorner) { shapes.shapeFor(outerCorner) }
     } else {
         kit.tokens.shapes.container
     }

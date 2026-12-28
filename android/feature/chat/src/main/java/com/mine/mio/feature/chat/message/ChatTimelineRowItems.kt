@@ -82,12 +82,13 @@ internal fun effectiveMessageSurfaceVisible(config: MessageDisplayConfig): Boole
 
 // 聊天内嵌内容表面（代码块/折叠卡/表格/图片框/摘要/事件卡/交付卡）显隐唯一权威计算入口：
 // 若风格包暂挂标准消息气泡但通过 `preserveInnerContentSurfacesWhenBubbleSuspended = true` 自绘硬框舞台，
-// 在用户未手动关闭 `config.messageBubble` 时保留内部已编译表面，防止反被 `.untinted()` 擦成透明无边框。
+// 在用户原始气泡偏好 `config.userMessageBubblePreference` 为 true 时保留内部已编译表面（即使 `applyEffectivePreferences` 已将 `config.messageBubble` 投影为 false），
+// 防止真实 ChatScreen 链路下代码块/表格反被 `.untinted()` 擦成透明无边框。
 @Composable
 internal fun effectiveInnerContentSurfaceVisible(config: MessageDisplayConfig): Boolean {
     if (effectiveMessageSurfaceVisible(config)) return true
     val kit = LocalMioStyleKit.current
-    return config.messageBubble &&
+    return config.userMessageBubblePreference &&
         kit.suspensions.suspendMessageBubble &&
         kit.chatStageRenderer.preserveInnerContentSurfacesWhenBubbleSuspended
 }
