@@ -18,7 +18,6 @@ import com.mine.mio.core.model.NodeBackgroundSlot
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.StyleTuningValue
-import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.remote.ActiveServerState
@@ -124,55 +123,47 @@ class SettingsViewModel(
         preference: PreferenceSettings,
         node: ActiveServerState,
         nodeBgErr: String?,
-    ): SettingsUiState {
-        @Suppress("DEPRECATION")
-        val activeSurface = effect.activeSurfacePack()
-        @Suppress("DEPRECATION")
-        val surfaceCustomized = effect.isActiveSurfaceCustomized()
-        return SettingsUiState(
-            colorMode = theme.colorMode,
-            themeId = theme.themeId,
-            dynamicColor = theme.dynamicColor,
-            customThemes = theme.customThemes,
-            fontGroupId = font.fontGroupId,
-            customFontGroups = font.customFontGroups,
-            fontSize = font.fontSize,
-            fontWeight = font.fontWeight,
-            chatBackground = background,
-            nodeBackground = nodeBackground,
-            nodeBackgroundError = nodeBgErr,
-            avatarSurge = effect.avatarSurge,
-            messageAnimation = effect.messageAnimation,
-            styleKitId = effect.styleKitId,
-            styleTuningByStyleKit = effect.tuningByStyleKit,
-            activeSurfaceRecipe = activeSurface,
-            isSurfaceCustomized = surfaceCustomized,
-            sidebarMode = effect.sidebarMode,
-            scrollBounce = effect.scrollBounce,
-            markdown = preference.markdown,
-            latex = preference.latex,
-            mermaid = preference.mermaid,
-            html = preference.html,
-            autoScroll = preference.autoScroll,
-            pinUserMessage = preference.pinUserMessage,
-            haptic = preference.haptic,
-            navButton = preference.navButton,
-            restoreLastSession = preference.restoreLastSession,
-            liveUpdateNotification = preference.liveUpdateNotification,
-            userAvatar = preference.userAvatar,
-            messageBubble = preference.messageBubble,
-            assistantHeader = preference.assistantHeader,
-            dateTime = preference.dateTime,
-            tokenStats = preference.tokenStats,
-            httpBody = preference.httpBody,
-            showKnowledge = node.hasCapability("knowledge"),
-            showSkills = node.hasCapability("skills"),
-            showMemory = node.hasCapability("memory"),
-            showAutomation = node.hasCapability("automation") || node.hasCapability("flows"),
-            showWorkEnv = node.hasCapability("workenv"),
-            showNodeSecurity = node.isRemote,
-        )
-    }
+    ): SettingsUiState = SettingsUiState(
+        colorMode = theme.colorMode,
+        themeId = theme.themeId,
+        dynamicColor = theme.dynamicColor,
+        customThemes = theme.customThemes,
+        fontGroupId = font.fontGroupId,
+        customFontGroups = font.customFontGroups,
+        fontSize = font.fontSize,
+        fontWeight = font.fontWeight,
+        chatBackground = background,
+        nodeBackground = nodeBackground,
+        nodeBackgroundError = nodeBgErr,
+        avatarSurge = effect.avatarSurge,
+        messageAnimation = effect.messageAnimation,
+        styleKitId = effect.styleKitId,
+        styleTuningByStyleKit = effect.tuningByStyleKit,
+        sidebarMode = effect.sidebarMode,
+        scrollBounce = effect.scrollBounce,
+        markdown = preference.markdown,
+        latex = preference.latex,
+        mermaid = preference.mermaid,
+        html = preference.html,
+        autoScroll = preference.autoScroll,
+        pinUserMessage = preference.pinUserMessage,
+        haptic = preference.haptic,
+        navButton = preference.navButton,
+        restoreLastSession = preference.restoreLastSession,
+        liveUpdateNotification = preference.liveUpdateNotification,
+        userAvatar = preference.userAvatar,
+        messageBubble = preference.messageBubble,
+        assistantHeader = preference.assistantHeader,
+        dateTime = preference.dateTime,
+        tokenStats = preference.tokenStats,
+        httpBody = preference.httpBody,
+        showKnowledge = node.hasCapability("knowledge"),
+        showSkills = node.hasCapability("skills"),
+        showMemory = node.hasCapability("memory"),
+        showAutomation = node.hasCapability("automation") || node.hasCapability("flows"),
+        showWorkEnv = node.hasCapability("workenv"),
+        showNodeSecurity = node.isRemote,
+    )
 
     fun onColorModeSelect(mode: ColorMode) {
         viewModelScope.launch {
@@ -236,34 +227,16 @@ class SettingsViewModel(
     }
 
     fun onUpdateStyleTuning(key: String, value: StyleTuningValue) {
+        val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettingsSnapshot().styleKitId)
         viewModelScope.launch {
-            val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettings.first().styleKitId)
             settingsRepository.setStyleTuningValue(kitId, key, value)
         }
     }
 
     fun onResetStyleTuning() {
+        val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettingsSnapshot().styleKitId)
         viewModelScope.launch {
-            val kitId = EffectSettings.normalizeStyleKitId(settingsRepository.effectSettings.first().styleKitId)
             settingsRepository.resetStyleTuning(kitId)
-        }
-    }
-
-    fun onStyleSurfacePresetSelect(presetId: String) {
-        viewModelScope.launch {
-            settingsRepository.selectStyleSurfacePreset(presetId)
-        }
-    }
-
-    fun onUpdateStyleSurface(recipe: SurfacePackRecipe) {
-        viewModelScope.launch {
-            settingsRepository.updateStyleSurface(recipe)
-        }
-    }
-
-    fun onResetStyleSurface() {
-        viewModelScope.launch {
-            settingsRepository.resetStyleSurface()
         }
     }
 

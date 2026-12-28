@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -265,7 +266,7 @@ class SettingsViewModelTest {
             theme.value = ThemeSettings(colorMode = ColorMode.Dark, themeId = "amber", dynamicColor = true)
             effect.value = EffectSettings(
                 avatarSurge = false,
-                messageAnimation = false,
+                messageAnimation = true,
                 styleKitId = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID,
                 tuningByStyleKit = expectedTuning,
                 sidebarMode = SidebarMode.Push,
@@ -276,9 +277,9 @@ class SettingsViewModelTest {
         }
         val vm = SettingsViewModel(repo)
 
-        // 未启动任何 uiState 收集前，首帧即必须与同步快照完全一致
+        // 未启动任何 uiState 收集前，首帧即必须与同步快照完全一致（含非默认 messageAnimation = true，防漏映射变异）
         val initial = vm.uiState.value
-        assertEquals(false, initial.messageAnimation)
+        assertEquals(true, initial.messageAnimation)
         assertEquals(false, initial.avatarSurge)
         assertEquals(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID, initial.styleKitId)
         assertEquals(expectedTuning, initial.styleTuningByStyleKit)
@@ -320,5 +321,29 @@ class SettingsViewModelTest {
         assertEquals(listOf(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID), repo.resetStyleTuningCalls)
         assertNull(vm.uiState.value.styleTuningByStyleKit[EffectSettings.LIQUID_GLASS_STYLE_KIT_ID])
         collectJob.cancel()
+    }
+
+    @Test
+    fun `onUpdateStyleTuning 与 onResetStyleTuning 同步锁定触发时风格不受后续切换竞态串写`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repo = FakeSettingsRepository().apply {
+            effect.value = EffectSettings(styleKitId = EffectSettings.FLOATING_STYLE_KIT_ID)
+        }
+        val vm = SettingsViewModel(repo)
+
+        // 协程尚未调度执行前切走风格：微调写入必须仍落回触发瞬间的 mio_floating
+        vm.onUpdateStyleTuning("surface_opacity", StyleTuningValue.FloatVal(0.82f))
+        repo.effect.value = EffectSettings(styleKitId = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID)
+
+        // 触发重置后再切走风格：重置必须仍落回触发瞬间的 mio_liquid_glass
+        vm.onResetStyleTuning()
+        repo.effect.value = EffectSettings(styleKitId = EffectSettings.NEUMORPHISM_STYLE_KIT_ID)
+
+        advanceUntilIdle()
+        assertEquals(
+            listOf(Triple(EffectSettings.FLOATING_STYLE_KIT_ID, "surface_opacity", StyleTuningValue.FloatVal(0.82f))),
+            repo.setStyleTuningCalls,
+        )
+        assertEquals(listOf(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID), repo.resetStyleTuningCalls)
     }
 }

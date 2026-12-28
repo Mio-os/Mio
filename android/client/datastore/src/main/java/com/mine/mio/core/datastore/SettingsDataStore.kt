@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
@@ -20,9 +21,12 @@ import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -42,6 +46,7 @@ class SettingsDataStore(
     private val keyStyleKitId = stringPreferencesKey("style_kit_id")
     private val keyStyleTuning = stringPreferencesKey("style_tuning_v1")
     private val keySurfaceByStyle = stringPreferencesKey("surface_by_style_v2")
+    private val keyEffectWriteVer = longPreferencesKey("effect_write_ver")
     private val keySidebarMode = stringPreferencesKey("sidebar_mode")
     private val keyProfileName = stringPreferencesKey("user_name")
     private val keyProfileAvatar = stringPreferencesKey("user_avatar_ref")
@@ -61,6 +66,9 @@ class SettingsDataStore(
     private val themeMirror = ThemeMirror(mirrors)
     private val profileMirror = ProfileMirror(mirrors)
     private val effectMirror = EffectMirror(mirrors)
+    private val effectWriteMutex = Mutex()
+    private val effectMirrorSyncLock = Any()
+    private val lastMirroredEffectVer = AtomicLong(-1L)
     private val fontMirror = FontMirror(mirrors)
     private val backgroundMirror = BackgroundMirror(mirrors)
 
@@ -95,8 +103,16 @@ class SettingsDataStore(
 
     suspend fun deleteCustomTheme(id: String) = customThemeStore.delete(id)
 
-    val effectSettings: Flow<EffectSettings> = store.data.map(::readEffectSettings)
-        .onEach { effectMirror.write(it) }
+    val effectSettings: Flow<EffectSettings> = store.data.map { prefs ->
+        (prefs[keyEffectWriteVer] ?: 0L) to readEffectSettings(prefs)
+    }.onEach { (ver, settings) ->
+        synchronized(effectMirrorSyncLock) {
+            if (ver >= lastMirroredEffectVer.get()) {
+                lastMirroredEffectVer.set(ver)
+                effectMirror.write(settings)
+            }
+        }
+    }.map { (_, settings) -> settings }
 
     fun effectSettingsSnapshot(): EffectSettings = effectMirror.snapshot()
 
@@ -121,36 +137,49 @@ class SettingsDataStore(
         if (cleanKey.isEmpty() || !StyleTuningCodec.isValidValue(value)) return
         val kitId = EffectSettings.normalizeStyleKitId(styleKitId)
         editEffectPrefs { prefs ->
-            val next = StyleTuningCodec.resolveTuningByStyleKit(
+            val resolved = StyleTuningCodec.resolveTuningWithExplicit(
                 rawTuning = prefs[keyStyleTuning],
                 rawLegacySurface = prefs[keySurfaceByStyle],
-            ).toMutableMap()
+            )
+            val next = resolved.values.toMutableMap()
             next[kitId] = next[kitId].orEmpty() + (cleanKey to value)
             prefs[keyStyleTuning] = StyleTuningCodec.encodeTuningByStyleKit(next)
+            val staleLegacyIds = resolved.explicitStyleIds - next.keys
+            if (staleLegacyIds.isNotEmpty()) {
+                val cleanedLegacy = StyleTuningCodec.removeLegacyStyleKeys(prefs[keySurfaceByStyle], staleLegacyIds)
+                if (cleanedLegacy != null) {
+                    prefs[keySurfaceByStyle] = cleanedLegacy
+                }
+            }
         }
     }
 
     suspend fun resetStyleTuning(styleKitId: String) {
         val kitId = EffectSettings.normalizeStyleKitId(styleKitId)
         editEffectPrefs { prefs ->
-            val next = StyleTuningCodec.resolveTuningByStyleKit(
+            val resolved = StyleTuningCodec.resolveTuningWithExplicit(
                 rawTuning = prefs[keyStyleTuning],
                 rawLegacySurface = prefs[keySurfaceByStyle],
-            ).toMutableMap()
+            )
+            val next = resolved.values.toMutableMap()
             next.remove(kitId)
             prefs[keyStyleTuning] = StyleTuningCodec.encodeTuningByStyleKit(next)
-            val cleanedLegacy = StyleTuningCodec.removeLegacyStyleKey(prefs[keySurfaceByStyle], kitId)
+            val legacyIdsToRemove = (resolved.explicitStyleIds - next.keys) + kitId
+            val cleanedLegacy = StyleTuningCodec.removeLegacyStyleKeys(prefs[keySurfaceByStyle], legacyIdsToRemove)
             if (cleanedLegacy != null) {
                 prefs[keySurfaceByStyle] = cleanedLegacy
             }
         }
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     suspend fun selectStyleSurfacePreset(presetId: String) {
         val preset = SurfacePackRecipes.builtIn.firstOrNull { it.id == presetId } ?: return
         updateStyleSurface(preset)
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
     suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
         editEffectPrefs { prefs ->
             val kitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId])
@@ -166,6 +195,7 @@ class SettingsDataStore(
         }
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
     suspend fun resetStyleSurface() {
         editEffectPrefs { prefs ->
             val kitId = EffectSettings.normalizeStyleKitId(prefs[keyStyleKitId])
@@ -180,8 +210,21 @@ class SettingsDataStore(
     }
 
     private suspend fun editEffectPrefs(transform: (MutablePreferences) -> Unit) {
-        val updated = store.edit(transform)
-        effectMirror.write(readEffectSettings(updated))
+        effectWriteMutex.withLock {
+            var committedVer = 0L
+            val updated = store.edit { prefs ->
+                transform(prefs)
+                committedVer = (prefs[keyEffectWriteVer] ?: 0L) + 1L
+                prefs[keyEffectWriteVer] = committedVer
+            }
+            val snapshot = readEffectSettings(updated)
+            synchronized(effectMirrorSyncLock) {
+                if (committedVer >= lastMirroredEffectVer.get()) {
+                    lastMirroredEffectVer.set(committedVer)
+                    effectMirror.write(snapshot)
+                }
+            }
+        }
     }
 
     @Suppress("DEPRECATION")

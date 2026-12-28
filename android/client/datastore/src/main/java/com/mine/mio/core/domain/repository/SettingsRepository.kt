@@ -84,12 +84,15 @@ interface SettingsRepository : UserProfileRepository, NodeBackgroundRepository {
     suspend fun resetStyleTuning(styleKitId: String) = Unit
 
     // 为当前 UI 风格选择内置表面材质档位（clean / grain / glass）
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
     suspend fun selectStyleSurfacePreset(presetId: String) = Unit
 
     // 为当前 UI 风格实时微调并独立保存表面材质参数
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
     suspend fun updateStyleSurface(recipe: SurfacePackRecipe) = Unit
 
     // 将当前 UI 风格的表面材质恢复为出厂默认
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
     suspend fun resetStyleSurface() = Unit
 
     // 设置侧边栏模式（覆盖 Overlay / 挤压 Push）

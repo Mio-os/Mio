@@ -89,14 +89,20 @@ class SettingsRepositoryImpl(
         settingsDataStore.resetStyleTuning(styleKitId)
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     override suspend fun selectStyleSurfacePreset(presetId: String) {
         settingsDataStore.selectStyleSurfacePreset(presetId)
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     override suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
         settingsDataStore.updateStyleSurface(recipe)
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     override suspend fun resetStyleSurface() {
         settingsDataStore.resetStyleSurface()
     }
