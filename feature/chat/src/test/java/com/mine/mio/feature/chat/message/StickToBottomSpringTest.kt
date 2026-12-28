@@ -113,4 +113,48 @@ class StickToBottomSpringTest {
             assertEquals("停流后必须归零贴底 (${hz}Hz)", 0f, overhang, 0.01f)
         }
     }
+
+    @Test
+    fun fastStreaming1690PxPerSecStaysWellInsideBufferAt60And120Hz() {
+        for (hz in listOf(60, 120)) {
+            val spring = StickToBottomSpring()
+            val dt = 1f / hz
+            val growthPerSec = 1690f
+            var overhang = 0f
+            var maxOverhang = 0f
+            repeat(hz * 3) {
+                overhang += growthPerSec * dt
+                val step = spring.step(overhang, dt)
+                assertTrue("零过冲 (${hz}Hz): step=$step overhang=$overhang", step <= overhang + 1e-4f)
+                overhang = (overhang - step).coerceAtLeast(0f)
+                if (overhang > maxOverhang) maxOverhang = overhang
+            }
+            assertTrue(
+                "1690px/s 高速吐字下最大滞后必须压在 200px 内 (${hz}Hz): maxOverhang=$maxOverhang",
+                maxOverhang <= 200f,
+            )
+        }
+    }
+
+    @Test
+    fun finalTailSettleFrom16PxCompletesWithin180MsWithoutOvershoot() {
+        for (hz in listOf(60, 120)) {
+            val spring = StickToBottomSpring()
+            val dt = 1f / hz
+            var overhang = 16f
+            var frames = 0
+            while (overhang > 0f && frames < hz) {
+                val step = spring.step(overhang, dt)
+                assertTrue("零过冲 (${hz}Hz): step=$step overhang=$overhang", step <= overhang + 1e-4f)
+                overhang = (overhang - step).coerceAtLeast(0f)
+                frames++
+            }
+            val elapsedMs = frames * 1000f / hz
+            assertEquals("16px 尾段必须完全归零 (${hz}Hz)", 0f, overhang, 0.01f)
+            assertTrue(
+                "最后 16px 必须在 180ms 内收口，避免 500ms+ 逐像素爬行 (${hz}Hz): elapsedMs=$elapsedMs",
+                elapsedMs <= 180f,
+            )
+        }
+    }
 }

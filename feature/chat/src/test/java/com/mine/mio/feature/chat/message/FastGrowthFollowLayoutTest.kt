@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
@@ -195,5 +196,110 @@ class FastGrowthFollowLayoutTest {
         compose.onNodeWithTag("list").performTouchInput { swipeDown() }
         compose.waitForIdle()
         assertFalse("User dragging up while following must still detach", followState.isFollowing)
+    }
+
+    @Test
+    fun highSpeedGrowthWithBurstPushingFooterOffscreenNeverTeleports() {
+        val messages = sampleMessages(4)
+        val rows = messages.indices.map { MessageReadRow(it) }
+        var bodyHeightDp by mutableIntStateOf(160)
+        lateinit var listState: LazyListState
+        lateinit var followState: FollowState
+        var bottomPaddingPx = 0f
+
+        compose.setContent {
+            MioTheme {
+                val density = LocalDensity.current
+                val bottomPadDp = 165.dp
+                bottomPaddingPx = with(density) { bottomPadDp.toPx() }
+                listState = rememberLazyListState(initialFirstVisibleItemIndex = 3)
+                followState = remember { FollowState(with(density) { FollowBandDp.toPx() }, with(density) { AttachBandDp.toPx() }) }
+                val touchFlag = remember { ListTouchFlag() }
+                val scroll = remember { MessageScrollController(listState, followState, touchFlag) }
+                MessageListScrollEffects(
+                    scroll = scroll, sid = "s4",
+                    savedScroll = null, probeSlot = 0, bottomPaddingPx = bottomPaddingPx,
+                    sentMessageId = null, hasNewer = false, messages = messages, rows = rows,
+                )
+                LazyColumn(
+                    modifier = Modifier.width(360.dp).height(500.dp)
+                        .trackListTouch(touchFlag).nestedScroll(scroll.userScrollConnection),
+                    state = listState,
+                    contentPadding = PaddingValues(bottom = bottomPadDp),
+                    overscrollEffect = null,
+                ) {
+                    items(messages.size, key = { messages[it].id }) { index ->
+                        val h = when (index) {
+                            2 -> bodyHeightDp
+                            3 -> 16
+                            else -> 180
+                        }
+                        Box(Modifier.fillMaxWidth().height(h.dp))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertTrue(followState.isFollowing)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnUiThread { bodyHeightDp = 520 }
+            repeat(60) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+            }
+            compose.runOnUiThread {
+                assertTrue("Precondition: body item 2 should now be the anchor", listState.firstVisibleItemIndex == 2)
+                assertTrue("Precondition: settled at tail", (listState.layoutInfo.lastItemOverhangPx(bottomPaddingPx) ?: 999f) <= 2f)
+            }
+
+            var sawOffscreenFooter = false
+            var maxSingleFrameJumpPx = 0
+            var prevOffset = compose.runOnUiThread { listState.firstVisibleItemScrollOffset }
+
+            compose.runOnUiThread { bodyHeightDp += 260 }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.runOnUiThread {
+                if (listState.layoutInfo.lastItemOverhangPx(bottomPaddingPx) == Float.POSITIVE_INFINITY) {
+                    sawOffscreenFooter = true
+                }
+                val cur = listState.firstVisibleItemScrollOffset
+                val jump = kotlin.math.abs(cur - prevOffset)
+                if (jump > maxSingleFrameJumpPx) maxSingleFrameJumpPx = jump
+                prevOffset = cur
+            }
+
+            repeat(90) { frame ->
+                if (frame in 2..10 && frame % 2 == 0) {
+                    compose.runOnUiThread { bodyHeightDp += 45 }
+                }
+                compose.mainClock.advanceTimeByFrame()
+                compose.waitForIdle()
+                compose.runOnUiThread {
+                    if (listState.layoutInfo.lastItemOverhangPx(bottomPaddingPx) == Float.POSITIVE_INFINITY) {
+                        sawOffscreenFooter = true
+                    }
+                    val cur = listState.firstVisibleItemScrollOffset
+                    val jump = kotlin.math.abs(cur - prevOffset)
+                    if (jump > maxSingleFrameJumpPx) maxSingleFrameJumpPx = jump
+                    prevOffset = cur
+                }
+            }
+
+            compose.runOnUiThread {
+                val finalOv = listState.layoutInfo.lastItemOverhangPx(bottomPaddingPx)
+                assertTrue("Burst must actually push #ftr offscreen so lastItemOverhangPx reports +Infinity", sawOffscreenFooter)
+                assertTrue(
+                    "Near-tail offscreen growth must chase smoothly via spring instead of snapToTail teleport: maxSingleFrameJumpPx=$maxSingleFrameJumpPx",
+                    maxSingleFrameJumpPx < 90,
+                )
+                assertTrue("Must remain Following after smooth chase", followState.isFollowing)
+                assertTrue("Must settle smoothly at bottom anchor: finalOv=$finalOv", finalOv != null && finalOv.isFinite() && finalOv <= 2f)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 }
