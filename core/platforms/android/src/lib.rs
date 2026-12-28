@@ -210,6 +210,7 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         sandbox_executor: Some(sandbox_exec),
         linux_env,
         host_fs,
+        host_os_fs: None,
         privileged_files,
         media_codec,
         web_grab,
