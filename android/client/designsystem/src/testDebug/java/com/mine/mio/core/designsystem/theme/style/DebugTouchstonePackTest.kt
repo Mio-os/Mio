@@ -1,6 +1,8 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,6 +31,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppSnackbarContent
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.MioAlertDialog
@@ -38,10 +43,13 @@ import com.mine.mio.core.designsystem.component.MioOutlinedButton
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.MioTonalButton
+import com.mine.mio.core.designsystem.component.SegmentTabRow
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.LocalBodyFonts
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.NoOverscrollFactory
 import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.darkExtendColors
@@ -113,6 +121,7 @@ class DebugTouchstonePackTest {
         var capturedPackId: String? = null
         var capturedEffective: EffectiveEffectPreferences? = null
         var capturedSuspendsWallpaper: Boolean? = null
+        var capturedOverscroll: OverscrollFactory? = null
 
         compose.setContent {
             val currentEffect by persistedEffectFlow.collectAsState()
@@ -124,12 +133,15 @@ class DebugTouchstonePackTest {
                 capturedPackId = LocalMioStyleKit.current.id
                 capturedEffective = LocalEffectiveEffectPreferences.current
                 capturedSuspendsWallpaper = LocalSurfaceEngine.current.suspendsWallpaper
+                capturedOverscroll = LocalOverscrollFactory.current
             }
         }
         compose.waitForIdle()
 
         assertEquals(StylePackRegistry.ID_FLOATING, capturedPackId)
         assertEquals(false, capturedSuspendsWallpaper)
+        assertTrue("Original with scrollBounce=true must NOT use NoOverscrollFactory", capturedOverscroll !== NoOverscrollFactory)
+        val baselineOverscroll = capturedOverscroll
         val baseline = requireNotNull(capturedEffective)
         assertTrue(baseline.showWallpaper && baseline.avatarSurge && baseline.messageAnimation)
         assertTrue(baseline.scrollBounce && baseline.messageBubble && baseline.colorSchemeTransitionEnabled)
@@ -139,6 +151,7 @@ class DebugTouchstonePackTest {
 
         assertEquals(DevEinkPack.id, capturedPackId)
         assertEquals(true, capturedSuspendsWallpaper)
+        assertTrue("DevEinkPack must inject NoOverscrollFactory even when persisted scrollBounce=true", capturedOverscroll === NoOverscrollFactory)
         val eink = requireNotNull(capturedEffective)
         assertFalse(eink.showWallpaper || eink.avatarSurge || eink.messageAnimation)
         assertFalse(eink.scrollBounce || eink.messageBubble || eink.colorSchemeTransitionEnabled)
@@ -153,6 +166,8 @@ class DebugTouchstonePackTest {
 
         assertEquals(StylePackRegistry.ID_FLOATING, capturedPackId)
         assertEquals(false, capturedSuspendsWallpaper)
+        assertTrue("Returning to Original must restore non-NoOverscrollFactory", capturedOverscroll !== NoOverscrollFactory)
+        assertEquals(baselineOverscroll, capturedOverscroll)
         assertEquals(baseline, capturedEffective)
     }
 
@@ -418,5 +433,46 @@ class DebugTouchstonePackTest {
         compose.runOnIdle { darkMode = true }
         compose.waitForIdle()
         compose.onNodeWithText("SLICE MID").assertExists()
+    }
+
+    @Test
+    fun t15_devBrutalistPackRendersAppSnackbarAndSegmentTabRowWithZeroCornerGeometry() {
+        DebugStylePackRegistry.setEnabled(true)
+        val recordedShapes = mutableListOf<Pair<SurfaceSlot, Shape>>()
+        val spiedBrutalist = wrapPackWithSurfaceSpy(DevBrutalistPack) { slot, shape ->
+            recordedShapes += slot to shape
+        }
+
+        compose.setContent {
+            MioTheme(styleKit = spiedBrutalist, darkTheme = false) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppSnackbarContent(
+                        message = "BRUTAL SNACK",
+                        type = AppSnackbarType.Success,
+                        onOpenDetail = {},
+                    )
+                    SegmentTabRow(
+                        tabs = listOf("ALPHA", "BETA"),
+                        selected = 0,
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertTrue(
+            "AppSnackbarContent must paint SnackbarSuccess slot",
+            recordedShapes.any { it.first == SurfaceSlot.SnackbarSuccess },
+        )
+        assertTrue(
+            "SegmentTabRow must paint BottomBar and ControlRaised slots",
+            recordedShapes.any { it.first == SurfaceSlot.BottomBar } &&
+                recordedShapes.any { it.first == SurfaceSlot.ControlRaised },
+        )
+        assertTrue(
+            "All shapes rendered by AppSnackbarContent and SegmentTabRow under DevBrutalistPack must be 0dp sharp, got $recordedShapes",
+            recordedShapes.all { (_, shape) -> isSharpZeroCornerOutline(shape) },
+        )
     }
 }

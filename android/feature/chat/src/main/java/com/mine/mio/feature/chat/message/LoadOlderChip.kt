@@ -27,12 +27,14 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.chat.R
 
 // 浮条尺寸（私有集中于此；公共尺寸见 core/designsystem/theme/Dimens.kt）
 private val chipSpinnerSize = 16.dp
 private val chipSpinnerStrokeWidth = 2.dp
+private const val LoadOlderTransitionMillis = 160
 
 // 「正在加载更早的消息」浮条：叠在列表顶部的胶囊，loadingOlder 期间出现。
 // 用 overlay 而非列表项，避免往 LazyColumn 加 item 平移下标、破坏位置记忆与预取阈值；
@@ -43,8 +45,8 @@ internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
     val instant = LocalReducedMotion.current || kit.tokens.motion.paradigm == MotionParadigm.Instant
     AnimatedVisibility(
         visible = visible,
-        enter = if (instant) EnterTransition.None else fadeIn(),
-        exit = if (instant) ExitTransition.None else fadeOut(),
+        enter = if (instant) EnterTransition.None else fadeIn(mioTween(LoadOlderTransitionMillis)),
+        exit = if (instant) ExitTransition.None else fadeOut(mioTween(LoadOlderTransitionMillis)),
         modifier = modifier,
     ) {
         val pillShape = kit.tokens.shapes.pill

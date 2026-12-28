@@ -10,12 +10,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -27,9 +30,12 @@ import com.mine.mio.core.contentui.document.SourceSpan
 import com.mine.mio.core.contentui.document.TableCellModel
 import com.mine.mio.core.contentui.document.TableRowModel
 import com.mine.mio.core.contentui.document.TextAlignKind
+import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.ThemeSettings
@@ -288,6 +294,133 @@ class BodyTypographyConsumptionTest {
         } finally {
             StylePackRegistry.unregister(serifPack.id)
         }
+    }
+
+    @Test
+    fun t08_markdownCodeBlockAndInlineCodeSpanConsumeCustomCodeFontFamily() {
+        val customCodePack = StylePackRegistry.Original.copy(
+            id = "test_contentui_custom_code_font_pack",
+            label = "Custom Code Font Pack",
+            tokens = StylePackRegistry.Original.tokens.copy(
+                typography = StyleTypographyTokens(
+                    fontFamily = FontFamily.Serif,
+                    codeFontFamily = FontFamily.Cursive,
+                    useExpressiveTypography = false,
+                ),
+            ),
+        )
+        val inlineCodeParagraph = DocumentBlock.Paragraph(
+            blockId = "p_inline_code",
+            inlines = listOf(
+                InlineNode.Text("前文 "),
+                InlineNode.CodeSpan("mioCodeToken"),
+                InlineNode.Text(" 后文"),
+            ),
+        )
+        var capturedMioCodeFont: FontFamily? = null
+
+        try {
+            StylePackRegistry.register(customCodePack)
+            compose.setContent {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(),
+                    effectSettings = EffectSettings(styleKitId = customCodePack.id),
+                    fontSettings = FontSettings(fontSize = 16, fontWeight = 400),
+                    isDark = false,
+                ) {
+                    capturedMioCodeFont = MaterialTheme.mioCodeFontFamily
+                    CompositionLocalProvider(LocalContentViewport provides null) {
+                        Column(Modifier.width(360.dp)) {
+                            MarkdownCodeBlock(
+                                code = "val mioCodeBlock = 42",
+                                language = "kotlin",
+                            )
+                            MarkdownDocumentBlock(block = inlineCodeParagraph, hazeState = null)
+                        }
+                    }
+                }
+            }
+            compose.waitForIdle()
+
+            assertEquals(FontFamily.Cursive, capturedMioCodeFont)
+
+            val codeBlockLayout = layoutResultOf(compose.onNodeWithText("val mioCodeBlock = 42").fetchSemanticsNode())
+            assertEquals(FontFamily.Cursive, codeBlockLayout.layoutInput.style.fontFamily)
+
+            val inlineNode = compose.onNodeWithText("mioCodeToken", substring = true).fetchSemanticsNode()
+            val annotated = inlineNode.config[SemanticsProperties.Text].first()
+            val start = annotated.text.indexOf("mioCodeToken")
+            val end = start + "mioCodeToken".length
+            val codeSpanFamily = annotated.spanStyles
+                .lastOrNull { it.start <= start && it.end >= end && it.item.fontFamily != null }
+                ?.item?.fontFamily
+            assertEquals(FontFamily.Cursive, codeSpanFamily)
+        } finally {
+            StylePackRegistry.unregister(customCodePack.id)
+        }
+    }
+
+    @Test
+    fun t08_inlineCacheKeyUsesStructuralBodyFontsEqualityAndStrongWeightStaysBolderAtHighBaseWeight() {
+        val fontsA = CustomTextFonts.forStylePack(FontFamily.Serif, fontSizeSp = 18, fontWeight = 600)
+        val fontsB = CustomTextFonts.forStylePack(FontFamily.Serif, fontSizeSp = 18, fontWeight = 600)
+        assertTrue("Distinct CustomTextFonts instances should test structural equality", fontsA !== fontsB)
+
+        val baseStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight(600))
+        val keyA = InlineCacheKey(
+            contentSignature = "sig",
+            htmlEnabled = false,
+            textStyle = baseStyle,
+            contentColor = Color.Black,
+            linkColor = Color.Blue,
+            inlineCodeColor = Color.DarkGray,
+            inlineCodeBackground = Color.LightGray,
+            markBackground = Color.Yellow,
+            markForeground = Color.Black,
+            backgroundLuminance = 1f,
+            mathCacheKey = null,
+            bodyFonts = fontsA,
+        )
+        val keyB = InlineCacheKey(
+            contentSignature = "sig",
+            htmlEnabled = false,
+            textStyle = baseStyle,
+            contentColor = Color.Black,
+            linkColor = Color.Blue,
+            inlineCodeColor = Color.DarkGray,
+            inlineCodeBackground = Color.LightGray,
+            markBackground = Color.Yellow,
+            markForeground = Color.Black,
+            backgroundLuminance = 1f,
+            mathCacheKey = null,
+            bodyFonts = fontsB,
+        )
+        assertEquals(keyA, keyB)
+        assertEquals(keyA.hashCode(), keyB.hashCode())
+
+        val scheme = PresetThemes.first().getColorScheme(dark = false)
+        val strongNodes = listOf(InlineNode.Strong(listOf(InlineNode.Text("加粗文本"))))
+        val defaultStrong = buildRenderedParagraph(
+            nodes = strongNodes,
+            colorScheme = scheme,
+            textStyle = TextStyle(fontWeight = FontWeight(400)),
+            htmlEnabled = false,
+            backgroundLuminance = 1f,
+            latexMeasurer = null,
+            contentColor = Color.Black,
+        )
+        assertEquals(FontWeight(600), defaultStrong.text.spanStyles.single().item.fontWeight)
+
+        val heavyBaseStrong = buildRenderedParagraph(
+            nodes = strongNodes,
+            colorScheme = scheme,
+            textStyle = TextStyle(fontWeight = FontWeight(700)),
+            htmlEnabled = false,
+            backgroundLuminance = 1f,
+            latexMeasurer = null,
+            contentColor = Color.Black,
+        )
+        assertEquals(FontWeight(900), heavyBaseStrong.text.spanStyles.single().item.fontWeight)
     }
 
     private fun layoutResultOf(node: androidx.compose.ui.semantics.SemanticsNode): TextLayoutResult {

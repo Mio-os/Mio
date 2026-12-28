@@ -1,6 +1,12 @@
 package com.mine.mio.core.comfyeditor
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,11 +41,14 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.mioBorders
@@ -56,6 +65,7 @@ private val ChoiceOptionCorner = 10.dp
 private val ChoiceListMaxHeight = 360.dp
 private val InlineChoiceListMaxHeight = 220.dp
 private const val SearchThreshold = 8
+private const val ChoiceExpandTransitionMillis = 180
 
 // 行内枚举选择触发器：胶囊/卡片风格显示当前值；页面级打开底部选项单，已处于底抽屉内时（inlineExpand = true）原地展开避免模态套模态。
 @Composable
@@ -107,7 +117,21 @@ internal fun ComfyChoiceField(
             }
         }
         if (inlineExpand) {
-            AnimatedVisibility(visible = open) {
+            val instant = LocalReducedMotion.current ||
+                LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+            AnimatedVisibility(
+                visible = open,
+                enter = if (instant) {
+                    EnterTransition.None
+                } else {
+                    expandVertically(mioTween(ChoiceExpandTransitionMillis)) + fadeIn(mioTween(ChoiceExpandTransitionMillis))
+                },
+                exit = if (instant) {
+                    ExitTransition.None
+                } else {
+                    shrinkVertically(mioTween(ChoiceExpandTransitionMillis)) + fadeOut(mioTween(ChoiceExpandTransitionMillis))
+                },
+            ) {
                 ComfyChoiceListBody(
                     selected = value,
                     choices = choices,

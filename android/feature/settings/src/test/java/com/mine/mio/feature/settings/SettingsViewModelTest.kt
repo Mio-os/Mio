@@ -1,6 +1,18 @@
 package com.mine.mio.feature.settings
 
+import androidx.datastore.core.okio.OkioStorage
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.PreferencesSerializer
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mine.mio.core.datastore.PreferenceSettingsDataStore
+import com.mine.mio.core.datastore.SettingsDataStore
+import com.mine.mio.core.designsystem.theme.PresetThemes
+import com.mine.mio.core.designsystem.theme.lightExtendColors
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleResolver
 import com.mine.mio.core.domain.repository.SettingsRepository
+import com.mine.mio.core.repository.SettingsRepositoryImpl
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomFontGroup
@@ -12,10 +24,18 @@ import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -23,12 +43,17 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
 
 // SettingsViewModel 自定义主题/字体组 CRUD 契约单测（纯 JVM，仓库 fake）
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -331,7 +356,7 @@ class SettingsViewModelTest {
         }
         val vm = SettingsViewModel(repo)
 
-        // 协程尚未调度执行前切走风格：微调写入必须仍落回触发瞬间的 mio_floating
+        // 协程尚未调度执行前切走风格：微调写入必须仍落回触发瞬间的 mio_floating（并按 step=0.05 规整）
         vm.onUpdateStyleTuning("surface_opacity", StyleTuningValue.FloatVal(0.82f))
         repo.effect.value = EffectSettings(styleKitId = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID)
 
@@ -341,9 +366,121 @@ class SettingsViewModelTest {
 
         advanceUntilIdle()
         assertEquals(
-            listOf(Triple(EffectSettings.FLOATING_STYLE_KIT_ID, "surface_opacity", StyleTuningValue.FloatVal(0.82f))),
+            listOf(Triple(EffectSettings.FLOATING_STYLE_KIT_ID, "surface_opacity", StyleTuningValue.FloatVal(0.80f))),
             repo.setStyleTuningCalls,
         )
         assertEquals(listOf(EffectSettings.LIQUID_GLASS_STYLE_KIT_ID), repo.resetStyleTuningCalls)
+    }
+
+    @Test
+    fun `onUpdateStyleTuning 写入侧白名单拒写未声明键与空schema风格并钳位规整越界数值`() = runTest {
+        // 1. mio_floating 拒写未声明键 baseKind / evil_key / grainOpacity
+        val repo = FakeSettingsRepository().apply {
+            effect.value = EffectSettings(styleKitId = EffectSettings.FLOATING_STYLE_KIT_ID)
+        }
+        val vm = SettingsViewModel(repo)
+        vm.onUpdateStyleTuning("baseKind", StyleTuningValue.TextVal("Glass"))
+        vm.onUpdateStyleTuning("evil_key", StyleTuningValue.FloatVal(0.5f))
+        vm.onUpdateStyleTuning("grainOpacity", StyleTuningValue.FloatVal(0.3f))
+        advanceUntilIdle()
+        assertTrue(repo.setStyleTuningCalls.isEmpty(), "未声明键不得写入仓库")
+
+        // 2. 空 schema 的 mio_m3e 拒写任何键
+        repo.effect.value = EffectSettings(styleKitId = EffectSettings.M3E_STYLE_KIT_ID)
+        vm.onUpdateStyleTuning("surface_opacity", StyleTuningValue.FloatVal(0.8f))
+        vm.onUpdateStyleTuning("bevel_strength", StyleTuningValue.FloatVal(0.5f))
+        advanceUntilIdle()
+        assertTrue(repo.setStyleTuningCalls.isEmpty(), "空 schema 的 mio_m3e 必须拒写任何微调键")
+
+        // 3. 越界数值先按 schema 钳位并按 step 规整后再落盘
+        repo.effect.value = EffectSettings(styleKitId = EffectSettings.FLOATING_STYLE_KIT_ID)
+        vm.onUpdateStyleTuning("surface_opacity", StyleTuningValue.FloatVal(99f))
+        vm.onUpdateStyleTuning("surface_opacity", StyleTuningValue.FloatVal(-5f))
+        vm.onUpdateStyleTuning("surface_blur", StyleTuningValue.FloatVal(17.2f))
+        advanceUntilIdle()
+        assertEquals(
+            listOf(
+                Triple(EffectSettings.FLOATING_STYLE_KIT_ID, "surface_opacity", StyleTuningValue.FloatVal(1.0f)),
+                Triple(EffectSettings.FLOATING_STYLE_KIT_ID, "surface_opacity", StyleTuningValue.FloatVal(0.45f)),
+                Triple(EffectSettings.FLOATING_STYLE_KIT_ID, "surface_blur", StyleTuningValue.FloatVal(18f)),
+            ),
+            repo.setStyleTuningCalls,
+        )
+    }
+
+    @Test
+    fun `t05_真实SettingsDataStore到StyleResolver端到端脏键过滤与写入清洗`(@TempDir tempDir: Path) = runBlocking {
+        val dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val rawStore = PreferenceDataStoreFactory.create(
+                storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) {
+                    tempDir.resolve("t05-dirty-keys.preferences_pb").toFile().toOkioPath()
+                },
+                scope = dsScope,
+            )
+            val mirror = InMemorySyncMirrorPrefs()
+            // 预置含未声明脏键（baseKind / grainOpacity / evil_key）与越界值的持久化 JSON
+            rawStore.edit { prefs ->
+                prefs[stringPreferencesKey("style_kit_id")] = EffectSettings.FLOATING_STYLE_KIT_ID
+                prefs[stringPreferencesKey("style_tuning_v1")] = """
+                    {
+                      "mio_floating": {
+                        "baseKind": {"type": "text", "value": "Solid"},
+                        "grainOpacity": {"type": "float", "value": 0.9},
+                        "evil_key": {"type": "bool", "value": true},
+                        "surface_opacity": {"type": "float", "value": 9.5},
+                        "surface_blur": {"type": "float", "value": 24.0}
+                      }
+                    }
+                """.trimIndent()
+            }
+
+            val settingsDs = SettingsDataStore(rawStore, mirror)
+            val prefDs = PreferenceSettingsDataStore(rawStore, mirror)
+            val baseRepo = SettingsRepositoryImpl(settingsDs, prefDs)
+            val borderWriteCommitted = CompletableDeferred<Unit>()
+            val repo = object : SettingsRepository by baseRepo {
+                override suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) {
+                    try {
+                        baseRepo.setStyleTuningValue(styleKitId, key, value)
+                        if (key == "border_strength") borderWriteCommitted.complete(Unit)
+                    } catch (t: Throwable) {
+                        borderWriteCommitted.completeExceptionally(t)
+                        throw t
+                    }
+                }
+            }
+            val vm = SettingsViewModel(repo)
+
+            // 先经 ViewModel 尝试写入脏键与越界值，验证写入侧拦脏键且钳位合法键，并等待磁盘提交完成
+            vm.onUpdateStyleTuning("evil_vm_key", StyleTuningValue.TextVal("inject"))
+            vm.onUpdateStyleTuning("border_strength", StyleTuningValue.FloatVal(5.0f))
+            withTimeout(5_000) { borderWriteCommitted.await() }
+
+            val loaded = settingsDs.effectSettings.first()
+            val rawFloating = loaded.tuningByStyleKit[EffectSettings.FLOATING_STYLE_KIT_ID].orEmpty()
+            assertFalse(rawFloating.containsKey("evil_vm_key"), "ViewModel 写入侧必须拦截未声明键 evil_vm_key")
+            assertEquals(StyleTuningValue.FloatVal(1.0f), rawFloating["border_strength"])
+
+            // 经真实 StyleResolver.resolve 清洗读出：所有遗留脏键全被剥离，越界 surface_opacity 钳位为 1.0f
+            val pack = StylePackRegistry.resolve(loaded.styleKitId)
+            val resolved = StyleResolver.resolve(
+                pack = pack,
+                rawTuning = rawFloating,
+                baseScheme = PresetThemes.first().getColorScheme(dark = false),
+                extendColors = lightExtendColors(),
+                isDark = false,
+                allowGlass = true,
+            )
+            assertEquals(setOf("surface_opacity", "surface_blur", "border_strength"), resolved.sanitizedTuning.keys)
+            assertEquals(StyleTuningValue.FloatVal(1.0f), resolved.sanitizedTuning["surface_opacity"])
+            assertEquals(StyleTuningValue.FloatVal(24f), resolved.sanitizedTuning["surface_blur"])
+            assertEquals(StyleTuningValue.FloatVal(1.0f), resolved.sanitizedTuning["border_strength"])
+            assertNull(resolved.sanitizedTuning["baseKind"])
+            assertNull(resolved.sanitizedTuning["grainOpacity"])
+            assertNull(resolved.sanitizedTuning["evil_key"])
+        } finally {
+            withTimeout(5_000) { dsScope.coroutineContext[Job]?.cancelAndJoin() }
+        }
     }
 }

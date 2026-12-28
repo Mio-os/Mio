@@ -40,7 +40,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.ceil
 
@@ -79,9 +78,7 @@ private fun Modifier.settingsFloatingCapsule(glassBackdrop: Backdrop?): Modifier
     if (surfaceEngine.navUsesGlass) {
         return this.liquidGlassNavBar(backdrop = glassBackdrop)
     }
-    val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-        .copy(elevation = Dimens.segmentTabElevation)
-    return this.surface(barStyle, LocalMioStyleKit.current.tokens.shapes.pill)
+    return this.surface(floatingBarSurfaceStyle(surfaceEngine), LocalMioStyleKit.current.tokens.shapes.pill)
 }
 
 // 设置页签页悬浮透明顶栏：无整条挡板底色；独立返回圆钮 + 常驻交替标题胶囊 + 自适应右侧操作胶囊。

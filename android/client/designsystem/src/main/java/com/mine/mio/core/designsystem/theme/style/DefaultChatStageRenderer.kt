@@ -102,6 +102,7 @@ private fun CornerBasedShape.isZeroCorner(): Boolean =
 @Immutable
 open class DefaultChatStageRenderer : MioChatStageRenderer {
     override val topBarHeight: Dp = DefaultChatTopBarHeight
+    override val preserveInnerContentSurfacesWhenBubbleSuspended: Boolean = false
 
     @Composable
     override fun TopBar(

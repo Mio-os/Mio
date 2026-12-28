@@ -74,6 +74,7 @@ private const val EinkExpandedChevronDeg = 90f
 @Immutable
 internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardChatStageRenderer) {
     override val topBarHeight: Dp = EinkTopBarHeight
+    override val preserveInnerContentSurfacesWhenBubbleSuspended: Boolean = true
 
     @Composable
     override fun TopBar(

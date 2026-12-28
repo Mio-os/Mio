@@ -22,6 +22,9 @@ interface MioChatStageRenderer {
     /** 顶栏内容区占位高度（不含状态栏 `topInsetHeight`），供聊天列表计算首项顶部留白。 */
     val topBarHeight: Dp
 
+    /** 风格包暂挂标准消息气泡（`suspendMessageBubble = true`）时，是否仍保留聊天内代码块/折叠卡/表格/图片框/摘要卡等已编译表面。 */
+    val preserveInnerContentSurfacesWhenBubbleSuspended: Boolean
+
     @Composable
     fun TopBar(
         topInsetHeight: Dp,
@@ -86,6 +89,9 @@ open class DelegatingChatStageRenderer(
 ) : MioChatStageRenderer {
     override val topBarHeight: Dp
         get() = delegate.topBarHeight
+
+    override val preserveInnerContentSurfacesWhenBubbleSuspended: Boolean
+        get() = delegate.preserveInnerContentSurfacesWhenBubbleSuspended
 
     @Composable
     override fun TopBar(

@@ -2,6 +2,8 @@ package com.mine.mio.feature.pets.component
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
@@ -31,6 +33,8 @@ import com.mine.mio.core.model.UserProfile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -134,9 +138,10 @@ class PetThemeStyleHostParityTest {
         var petSnapshot: RootSnapshot? = null
 
         compose.setContent {
+            val liveEffect by fakeRepo.effectSettings.collectAsState(initial = fakeRepo.effectSettingsSnapshot())
             ProvideMioStyleHost(
                 themeSettings = theme,
-                effectSettings = effect,
+                effectSettings = liveEffect,
                 fontSettings = font,
                 isDark = false,
                 allowGlass = true,
@@ -169,13 +174,55 @@ class PetThemeStyleHostParityTest {
         }
         compose.waitForIdle()
 
-        val expected = requireNotNull(hostSnapshot)
-        val actual = requireNotNull(petSnapshot)
+        val initialHost = requireNotNull(hostSnapshot)
+        val initialPet = requireNotNull(petSnapshot)
 
-        assertEquals(StylePackRegistry.Neumorphism, actual.pack)
-        assertEquals(StyleTuningValue.FloatVal(0.35f), actual.sanitizedTuning["bevel_strength"])
-        assertTrue(actual.suspendsWallpaper)
-        assertEquals(expected, actual)
+        assertEquals(StylePackRegistry.Neumorphism, initialPet.pack)
+        assertEquals(StyleTuningValue.FloatVal(0.35f), initialPet.sanitizedTuning["bevel_strength"])
+        assertTrue(initialPet.suspendsWallpaper)
+        assertEquals(initialHost, initialPet)
+
+        // 运行期动态向 effectFlow 发射新风格包与微调值，验证 PetTheme 与 ProvideMioStyleHost 同步热更新（非首帧一次性快照）
+        val switchedEffect = EffectSettings(
+            styleKitId = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID,
+            tuningByStyleKit = mapOf(
+                EffectSettings.LIQUID_GLASS_STYLE_KIT_ID to mapOf(
+                    "glass_opacity" to StyleTuningValue.FloatVal(0.85f),
+                    "glass_blur" to StyleTuningValue.FloatVal(16f),
+                ),
+            ),
+            avatarSurge = true,
+            scrollBounce = true,
+        )
+        compose.runOnIdle { fakeRepo.emitEffect(switchedEffect) }
+        compose.waitForIdle()
+
+        val switchedHost = requireNotNull(hostSnapshot)
+        val switchedPet = requireNotNull(petSnapshot)
+        assertEquals(StylePackRegistry.LiquidGlass, switchedPet.pack)
+        assertEquals(StyleTuningValue.FloatVal(0.85f), switchedPet.sanitizedTuning["glass_opacity"])
+        assertEquals(StyleTuningValue.FloatVal(16f), switchedPet.sanitizedTuning["glass_blur"])
+        assertFalse(switchedPet.suspendsWallpaper)
+        assertNotEquals(initialPet, switchedPet)
+        assertEquals(switchedHost, switchedPet)
+
+        // 同风格包内再次动态更新微调值，验证双根继续同源同步
+        val retunedEffect = switchedEffect.copy(
+            tuningByStyleKit = mapOf(
+                EffectSettings.LIQUID_GLASS_STYLE_KIT_ID to mapOf(
+                    "glass_opacity" to StyleTuningValue.FloatVal(0.55f),
+                    "glass_blur" to StyleTuningValue.FloatVal(28f),
+                ),
+            ),
+        )
+        compose.runOnIdle { fakeRepo.emitEffect(retunedEffect) }
+        compose.waitForIdle()
+
+        val retunedHost = requireNotNull(hostSnapshot)
+        val retunedPet = requireNotNull(petSnapshot)
+        assertEquals(StyleTuningValue.FloatVal(0.55f), retunedPet.sanitizedTuning["glass_opacity"])
+        assertEquals(StyleTuningValue.FloatVal(28f), retunedPet.sanitizedTuning["glass_blur"])
+        assertEquals(retunedHost, retunedPet)
     }
 
     private class FakePetsSettingsRepo(
@@ -188,6 +235,10 @@ class PetThemeStyleHostParityTest {
         private val preferenceFlow = MutableStateFlow(PreferenceSettings())
         private val fontFlow = MutableStateFlow(font)
         private val profileFlow = MutableStateFlow(UserProfile())
+
+        fun emitEffect(next: EffectSettings) {
+            effectFlow.value = next
+        }
 
         override val themeSettings: Flow<ThemeSettings> get() = themeFlow
         override val effectSettings: Flow<EffectSettings> get() = effectFlow

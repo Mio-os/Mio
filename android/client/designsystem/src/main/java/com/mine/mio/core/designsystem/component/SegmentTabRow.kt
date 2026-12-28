@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -50,7 +51,9 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -58,6 +61,18 @@ import kotlin.math.roundToInt
 private const val GlassLensScaleX = 1.12f
 private const val GlassLensScaleY = 1.24f
 private const val GlassLabelScale = 1.06f
+
+/** 悬浮顶/底条共享投影收口：仅对声明了正 elevation 的风格按 `Dimens.segmentTabElevation` 限高，
+ * 严禁向 0dp 零阴影（如 E-Ink）或自带 `outerShadows`（新拟态/粗野主义）风格强塞 M3 阴影。 */
+@Composable
+internal fun floatingBarSurfaceStyle(surfaceEngine: SurfaceEngine): SurfaceStyle {
+    val rawBarStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
+    return if (rawBarStyle.elevation > 0.dp) {
+        rawBarStyle.copy(elevation = minOf(rawBarStyle.elevation, Dimens.segmentTabElevation))
+    } else {
+        rawBarStyle
+    }
+}
 
 // 公共分段页签支持点击、横拖和外部 pager 驱动，容器与轨道视觉委托当前 StylePack 的 controlRenderer.SegmentTabRow。
 @Composable
@@ -164,11 +179,7 @@ internal fun DefaultSegmentTabRow(
             }
         }
         useInsetTrack -> Modifier.surface(surfaceEngine.surface(SurfaceSlot.ControlInset, null), trackShape)
-        else -> {
-            val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-                .copy(elevation = Dimens.segmentTabElevation)
-            Modifier.surface(barStyle, trackShape)
-        }
+        else -> Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), trackShape)
     }
 
     val touchTrackMod = if (chromaticLensNav) {

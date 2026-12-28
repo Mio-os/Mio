@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -49,12 +51,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import kotlinx.coroutines.delay
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
+private const val ChromeFeedbackTransitionMillis = 180
 private val ChromeBannerElevation = 6.dp
 private val ChromeBannerDotSize = 7.dp
 private val ChromeBannerDividerHeight = 12.dp
@@ -311,10 +318,21 @@ private fun AiTouchLockFeedbackPill(
     onTakeOver: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+        enter = if (instant) {
+            EnterTransition.None
+        } else {
+            fadeIn(mioTween(ChromeFeedbackTransitionMillis)) +
+                slideInVertically(mioTween(ChromeFeedbackTransitionMillis)) { it / 2 }
+        },
+        exit = if (instant) {
+            ExitTransition.None
+        } else {
+            fadeOut(mioTween(ChromeFeedbackTransitionMillis)) +
+                slideOutVertically(mioTween(ChromeFeedbackTransitionMillis)) { it / 2 }
+        },
         modifier = modifier,
     ) {
         Surface(
@@ -359,10 +377,11 @@ private fun AiTouchLockFeedbackPill(
 
 @Composable
 private fun CopyToastPill(visible: Boolean, modifier: Modifier = Modifier) {
+    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = if (instant) EnterTransition.None else fadeIn(mioTween(ChromeFeedbackTransitionMillis)),
+        exit = if (instant) ExitTransition.None else fadeOut(mioTween(ChromeFeedbackTransitionMillis)),
         modifier = modifier,
     ) {
         Surface(

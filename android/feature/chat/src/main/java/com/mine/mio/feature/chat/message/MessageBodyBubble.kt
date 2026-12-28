@@ -30,7 +30,9 @@ internal fun UserBodyBubble(
     val haze = config.hazeState
     val kit = LocalMioStyleKit.current
     val engine = LocalSurfaceEngine.current
-    val surfaceVisible = LocalMessageSurfaceVisible.current && effectiveMessageSurfaceVisible(config)
+    val inheritedVisible = LocalMessageSurfaceVisible.current
+    val surfaceVisible = inheritedVisible && effectiveMessageSurfaceVisible(config)
+    val innerContentSurfaceVisible = inheritedVisible && effectiveInnerContentSurfaceVisible(config)
     val usesPrimaryFill = surfaceVisible && engine.userBubbleUsesPrimaryFill
     val shape = chatBubbleShapeForPack(
         tokens = kit.tokens,
@@ -53,7 +55,7 @@ internal fun UserBodyBubble(
         modifier = modifier,
     ) {
         CompositionLocalProvider(
-            LocalMessageSurfaceVisible provides surfaceVisible,
+            LocalMessageSurfaceVisible provides innerContentSurfaceVisible,
             LocalMarkdownContentColors provides contentColors,
             LocalTextSelectionColors provides selectionColors,
         ) {

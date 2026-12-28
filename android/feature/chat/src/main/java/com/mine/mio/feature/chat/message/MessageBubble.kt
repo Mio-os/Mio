@@ -229,11 +229,11 @@ internal fun MessageBubble(
                         verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                     ) {
-                        val effectiveSurfaceVisible = effectiveMessageSurfaceVisible(config)
+                        val innerSurfaceVisible = effectiveInnerContentSurfaceVisible(config)
                         CompositionLocalProvider(
                             LocalBodyStreaming provides bodyStreaming,
-                            // 消息内容表面显隐门：气泡/代码块/图片框与交付薄卡统一随「显示消息气泡」及风格包暂挂同开同关。
-                            LocalMessageSurfaceVisible provides effectiveSurfaceVisible,
+                            // 消息内容表面显隐门：气泡/代码块/图片框与交付薄卡统一随「显示消息气泡」及风格包暂挂策略同开同关。
+                            LocalMessageSurfaceVisible provides innerSurfaceVisible,
                         ) {
                             if (hasVisibleBody) {
                                 MessageBubbleContent(

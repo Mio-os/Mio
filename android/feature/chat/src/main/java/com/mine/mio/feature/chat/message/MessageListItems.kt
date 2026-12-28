@@ -163,8 +163,8 @@ internal fun LazyListScope.messageItems(
                     modifier = Modifier.traceBubbleBounds(probeSlot, row.stableKey),
                 )
                 is ChatTimelineRow.EventTrigger -> {
-                    val surfaceVisible = effectiveMessageSurfaceVisible(config)
-                    CompositionLocalProvider(LocalMessageSurfaceVisible provides surfaceVisible) {
+                    val innerSurfaceVisible = effectiveInnerContentSurfaceVisible(config)
+                    CompositionLocalProvider(LocalMessageSurfaceVisible provides innerSurfaceVisible) {
                         InlineNonBodyContent {
                             EventTriggerCard(
                                 message = message,

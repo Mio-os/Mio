@@ -1,6 +1,9 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import org.junit.Assert.assertEquals
@@ -79,5 +82,50 @@ class MioStyleKitDimensionSlotsTest {
     fun fixedSystemTouchFloorStaysPositiveAndIndependentOfStyleKit() {
         assertTrue(Dimens.touchTargetMin >= 44.dp)
         assertEquals(StylePackRegistry.Default, StylePackRegistry.resolve("nonexistent_kit_id"))
+    }
+
+    @Test
+    fun sharpZeroGeometryClampsShapeForToZeroCornersWhileRoundedAndCutPreserveRadii() {
+        val probeSize = Size(100f, 100f)
+        val probeDensity = Density(1f)
+
+        val zeroShapes = MioStyleShapes(
+            xsCorner = 0.dp,
+            smallCorner = 0.dp,
+            mediumCorner = 0.dp,
+            largeCorner = 0.dp,
+            groupOuterCorner = 0.dp,
+            groupInnerCorner = 0.dp,
+            groupItemSpacing = 4.dp,
+            bubbleTailCorner = 0.dp,
+        )
+        val sharpUniform = zeroShapes.shapeFor(22.dp)
+        assertEquals(0f, sharpUniform.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, sharpUniform.topEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, sharpUniform.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, sharpUniform.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
+
+        val sharpAsymmetric = zeroShapes.shapeFor(24.dp, 20.dp, 16.dp, 12.dp)
+        assertEquals(0f, sharpAsymmetric.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, sharpAsymmetric.topEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, sharpAsymmetric.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, sharpAsymmetric.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
+
+        val roundedDefault = StylePackRegistry.Default.shapes.shapeFor(22.dp)
+        assertEquals(22f, roundedDefault.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        val roundedAsym = StylePackRegistry.Default.shapes.shapeFor(24.dp, 20.dp, 16.dp, 12.dp)
+        assertEquals(24f, roundedAsym.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(20f, roundedAsym.topEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(16f, roundedAsym.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(12f, roundedAsym.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
+
+        val cutShapes = StylePackRegistry.Default.shapes.copy(cornerCurve = CornerCurve.Cut)
+        val cutUniform = cutShapes.shapeFor(14.dp)
+        val cutAsym = cutShapes.shapeFor(18.dp, 12.dp, 8.dp, 4.dp)
+        assertTrue("CornerCurve.Cut must produce CutCornerShape", cutUniform is CutCornerShape)
+        assertTrue("CornerCurve.Cut 4-arg must produce CutCornerShape", cutAsym is CutCornerShape)
+        assertEquals(14f, cutUniform.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(18f, cutAsym.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(4f, cutAsym.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
     }
 }

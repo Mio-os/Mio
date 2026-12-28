@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat
 
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -62,6 +65,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
+import com.mine.mio.core.designsystem.theme.style.StaticBackdropMode
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
 import com.mine.mio.core.designsystem.theme.style.StrokeSpec
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
@@ -73,39 +77,9 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
-import com.mine.mio.core.domain.ChatSelection
-import com.mine.mio.core.domain.api.MioAgentPorts
-import com.mine.mio.core.domain.api.MioApi
-import com.mine.mio.core.domain.api.MioAssetPorts
-import com.mine.mio.core.domain.api.MioAutomationPorts
-import com.mine.mio.core.domain.api.MioChatPorts
-import com.mine.mio.core.domain.api.MioDomainToolPorts
-import com.mine.mio.core.domain.api.MioMediaPorts
-import com.mine.mio.core.domain.api.MioSystemPorts
-import com.mine.mio.core.domain.repository.AssistantRepository
-import com.mine.mio.core.domain.repository.AttachmentRepository
-import com.mine.mio.core.domain.repository.ConfigRepository
-import com.mine.mio.core.domain.repository.DaylightRepository
-import com.mine.mio.core.domain.repository.MediaRepository
-import com.mine.mio.core.domain.repository.MemoryRepository
-import com.mine.mio.core.domain.repository.PresetRepository
-import com.mine.mio.core.domain.repository.SelectionStore
-import com.mine.mio.core.domain.repository.SessionRepository
-import com.mine.mio.core.domain.repository.WorkEnvRepository
-import com.mine.mio.core.domain.repository.WorkspaceRepository
-import com.mine.mio.core.domain.session.AgentPresentation
-import com.mine.mio.core.domain.tool.BackgroundJobCenter
-import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
-import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.ChatSession
-import com.mine.mio.core.model.DaylightSchedule
-import com.mine.mio.core.model.StartupSnapshot
-import com.mine.mio.core.model.TavernPreset
-import com.mine.mio.core.model.Workspace
-import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
 import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
@@ -122,14 +96,8 @@ import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetTag
 import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
-import com.mine.mio.feature.chat.viewstate.ChatViewStateStore
-import com.mine.mio.feature.chat.viewstate.SavedScroll
-import com.mine.mio.feature.chat.viewstate.SavedScrollStore
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flowOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -139,16 +107,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.koin.android.ext.koin.androidContext
-import org.koin.core.context.startKoin
-import org.koin.core.context.stopKoin
-import org.koin.core.module.dsl.viewModel
-import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.lang.reflect.Proxy
 
 /**
  * T13 真入口测试：验证 `MioChatStageRenderer` 五大主舞台插槽、加载指示器控件插槽、
@@ -496,12 +457,7 @@ class ChatStageSlotTest {
             "u-glass" to PreparedMessage.plain(userMsg, markdownEnabled = true, latexEnabled = false),
             "a-glass" to PreparedMessage.plain(assistantMsg, markdownEnabled = true, latexEnabled = false),
         )
-        val topAnchorStore = object : SavedScrollStore {
-            private val data = mutableMapOf("s-original-glass" to SavedScroll(anchorId = "u-glass", offset = 0))
-            override fun get(sessionId: String): SavedScroll? = data[sessionId]
-            override fun set(sessionId: String, value: SavedScroll) { data[sessionId] = value }
-            override fun remove(sessionId: String) { data.remove(sessionId) }
-        }
+        val topAnchorStore = ChatStageTestHarness.singleAnchorStore("s-original-glass", "u-glass")
         val config = MessageDisplayConfig(
             hazeState = haze, assistantName = "Mio助手",
             markdownEnabled = true, latexEnabled = false, avatarSurge = false, messageBubble = true,
@@ -662,6 +618,142 @@ class ChatStageSlotTest {
         )
     }
 
+    @Test
+    fun t13_preserveInnerContentSurfacesWhenBubbleSuspendedControlsCodeBlockSurface() {
+        val paintedSlots = linkedSetOf<SurfaceSlot>()
+        val outerFrameVisibleCalls = mutableListOf<Boolean>()
+        var preserveInner by mutableStateOf(true)
+        var userBubblePref by mutableStateOf(true)
+        val codeMsg = ChatMessage("a-code-inner", ChatRole.Assistant, listOf(ChatMessagePart.Text("```kotlin\nval keptBorder = true\n```")))
+        val prepared = mapOf("a-code-inner" to PreparedMessage.plain(codeMsg, markdownEnabled = true, latexEnabled = false))
+        val anchor = ChatStageTestHarness.singleAnchorStore("s-inner-surface", "a-code-inner")
+
+        compose.setContent {
+            val renderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
+                override val preserveInnerContentSurfacesWhenBubbleSuspended: Boolean get() = preserveInner
+                @Composable
+                override fun MessageFrame(
+                    isUser: Boolean, openTop: Boolean, openBottom: Boolean, isSliced: Boolean,
+                    surfaceVisible: Boolean, hazeState: HazeState?, shape: Shape, modifier: Modifier,
+                    content: @Composable () -> Unit,
+                ) {
+                    SideEffect { outerFrameVisibleCalls += surfaceVisible }
+                    Box(modifier.fillMaxWidth().border(2.dp, Color.Black, RectangleShape)) { content() }
+                }
+            }
+            val pack = StylePack(
+                id = "test_inner_surface_${preserveInner}_$userBubblePref",
+                label = "Inner Surface Spy",
+                description = "Verifies preserveInnerContentSurfacesWhenBubbleSuspended",
+                suspensions = PreferenceSuspensions(suspendMessageBubble = true),
+                chatStageRenderer = renderer,
+                surfaceCompiler = { _, _, _, _ ->
+                    val specs = SurfaceSpecPack(
+                        SurfaceSlot.entries.associateWith { slot ->
+                            SurfaceSpec(
+                                fill = FillSpec.Solid(ColorSpec.Absolute(0xFFF0F0F0)),
+                                stroke = StrokeSpec(widthDp = 2f, color = ColorSpec.Absolute(0xFF000000)),
+                                customModifier = { paintedSlots += slot; this },
+                            )
+                        },
+                    )
+                    CompiledSurfacePack(specs, specs, CompiledSurfaceSemantics(supportsGlass = false))
+                },
+            )
+            MioTheme(styleKit = pack, darkTheme = false) {
+                Box(Modifier.width(393.dp).height(480.dp)) {
+                    MessageList(
+                        messages = listOf(codeMsg),
+                        preparedMessages = prepared,
+                        config = MessageDisplayConfig(assistantName = "Mio", markdownEnabled = true, latexEnabled = false, avatarSurge = false, messageBubble = userBubblePref),
+                        innerPadding = PaddingValues(bottom = 16.dp),
+                        sessionId = "s-inner-surface",
+                        savedScroll = anchor,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("val keptBorder = true", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertTrue("Outer MessageFrame must receive surfaceVisible=false", outerFrameVisibleCalls.all { !it })
+        assertTrue("preserveInner=true must keep compiled CodeBlock surface, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
+
+        paintedSlots.clear()
+        compose.runOnIdle { preserveInner = false }
+        compose.waitForIdle()
+        assertFalse("preserveInner=false must untint CodeBlock, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
+
+        paintedSlots.clear()
+        compose.runOnIdle { preserveInner = true; userBubblePref = false }
+        compose.waitForIdle()
+        assertFalse("config.messageBubble=false must still untint CodeBlock, got $paintedSlots", SurfaceSlot.CodeBlock in paintedSlots)
+    }
+
+    @Test
+    fun t13_originalPackMessageFramePreBlurredImageExercisesIsolatedBackdropLayoutAndNestedGlassGuard() {
+        val haze = HazeState()
+        val baked = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(AndroidColor.rgb(40, 100, 210))
+        }.asImageBitmap()
+        val backdrop = StaticBlurredBackdropState().apply {
+            updateBounds(Offset.Zero, IntSize(786, 1600))
+            setPreBlurredImage(baked, Color.DarkGray)
+        }
+        assertEquals(StaticBackdropMode.PreBlurredImage, backdrop.mode)
+        assertNotNull(backdrop.blurredBitmap)
+
+        var insideGlassInLayoutBranch: Boolean? = null
+        var nestedCodeBlockFill: SurfaceFill? = null
+        val spyingOriginal = StylePackRegistry.Original.copy(
+            chatStageRenderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
+                @Composable
+                override fun MessageFrame(
+                    isUser: Boolean, openTop: Boolean, openBottom: Boolean, isSliced: Boolean,
+                    surfaceVisible: Boolean, hazeState: HazeState?, shape: Shape, modifier: Modifier,
+                    content: @Composable () -> Unit,
+                ) {
+                    StandardChatStageRenderer.MessageFrame(isUser, openTop, openBottom, isSliced, surfaceVisible, hazeState, shape, modifier) {
+                        val inside = LocalInsideGlassSurface.current
+                        val codeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState)
+                        SideEffect { insideGlassInLayoutBranch = inside; nestedCodeBlockFill = codeStyle.fill }
+                        content()
+                    }
+                }
+            },
+        )
+        val msg = ChatMessage("a-preblur", ChatRole.Assistant, listOf(ChatMessagePart.Text("PreBlurred 正文\n\n```kotlin\nval isolated = true\n```")))
+        val prepared = mapOf("a-preblur" to PreparedMessage.plain(msg, markdownEnabled = true, latexEnabled = false))
+        val anchor = ChatStageTestHarness.singleAnchorStore("s-preblur", "a-preblur")
+
+        compose.setContent {
+            MioTheme(styleKit = spyingOriginal, darkTheme = false, allowGlass = true) {
+                CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
+                    Box(Modifier.width(393.dp).height(640.dp)) {
+                        MessageList(
+                            messages = listOf(msg),
+                            preparedMessages = prepared,
+                            config = MessageDisplayConfig(hazeState = haze, assistantName = "Mio", markdownEnabled = true, latexEnabled = false, avatarSurge = false, messageBubble = true),
+                            innerPadding = PaddingValues(bottom = 16.dp),
+                            sessionId = "s-preblur",
+                            savedScroll = anchor,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("PreBlurred 正文", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        assertEquals("PreBlurredImage isolateBackdropLayer=true Layout branch must set LocalInsideGlassSurface=true", true, insideGlassInLayoutBranch)
+        assertTrue("Nested CodeBlock inside PreBlurredImage GlassSurface must downgrade to Solid", nestedCodeBlockFill is SurfaceFill.Solid)
+        compose.onNodeWithText("PreBlurred 正文", substring = true).assertIsDisplayed()
+    }
+
     private fun isSharpRectOutline(shape: Shape, size: Size, density: Density): Boolean =
         when (val outline = shape.createOutline(size, LayoutDirection.Ltr, density)) {
             is Outline.Rectangle -> true
@@ -672,129 +764,4 @@ class ChatStageSlotTest {
             }
             is Outline.Generic -> false
         }
-}
-
-internal object ChatStageTestHarness {
-    fun start() {
-        stopKoin()
-        val app = RuntimeEnvironment.getApplication()
-        val sessionRepo = FakeSessionRepo()
-        val workspaceRepo = FakeWorkspaceRepo()
-        val presetRepo = FakePresetRepo()
-        val assistantRepo = FakeAssistantRepo()
-        val daylightRepo = FakeDaylightRepo()
-        val jobCenter = FakeJobCenter()
-        val presentation = FakePresentation()
-        val selection = ChatSelection(FakeSelectionStore(), sessionRepo)
-        val viewState = ChatViewStateStore(app)
-        val deletion = SessionDeletionPort { _ -> }
-        val api = buildFakeApi(sessionRepo, workspaceRepo, presetRepo, assistantRepo, jobCenter, presentation)
-        startKoin {
-            androidContext(app)
-            modules(
-                module {
-                    single<ChatSelection> { selection }
-                    single<MioApi> { api }
-                    viewModel { BackgroundCenterViewModel(selection, sessionRepo, jobCenter, presentation, deletion) }
-                    viewModel {
-                        ChatDrawerViewModel(
-                            selection = selection, sessionRepo = sessionRepo, workspaceRepo = workspaceRepo,
-                            workEnvRepo = unused<WorkEnvRepository>(), assistantRepo = assistantRepo,
-                            memoryRepo = unused<MemoryRepository>(), viewState = viewState,
-                            sessionDeletion = deletion, daylightRepo = daylightRepo, configRepo = unused<ConfigRepository>(),
-                        )
-                    }
-                },
-            )
-        }
-    }
-
-    fun stop() {
-        stopKoin()
-    }
-
-    private class FakeSelectionStore : SelectionStore {
-        private val model = MutableStateFlow("m1")
-        private val assistant = MutableStateFlow("asst-1")
-        private val session = MutableStateFlow("s-stage")
-        override val modelId: Flow<String> = model
-        override val assistantId: Flow<String> = assistant
-        override val sessionId: Flow<String> = session
-        override suspend fun setModelId(id: String) { model.value = id }
-        override suspend fun setAssistantId(id: String) { assistant.value = id }
-        override suspend fun setSessionId(id: String) { session.value = id }
-        override suspend fun setAssistantAndSession(assistantId: String, sessionId: String) {
-            assistant.value = assistantId; session.value = sessionId
-        }
-        override fun startupSnapshot(): StartupSnapshot =
-            StartupSnapshot(model.value, assistant.value, session.value, restoreLastSession = true)
-        override fun syncStartupMirror(snapshot: StartupSnapshot) = Unit
-    }
-
-    private class FakeSessionRepo : SessionRepository by unused() {
-        private val sessions = MutableStateFlow<List<ChatSession>>(emptyList())
-        override fun observeMainSessions(): Flow<List<ChatSession>> = sessions
-        override fun observeChildren(parentSessionId: String): Flow<List<ChatSession>> = flowOf(emptyList())
-        override suspend fun getById(id: String): ChatSession? = null
-    }
-
-    private class FakeWorkspaceRepo : WorkspaceRepository by unused() {
-        override val workspaces: Flow<List<Workspace>> = MutableStateFlow(emptyList())
-    }
-
-    private class FakePresetRepo : PresetRepository by unused() {
-        override val presets: Flow<List<TavernPreset>> = MutableStateFlow(emptyList())
-    }
-
-    private class FakeAssistantRepo : AssistantRepository by unused() {
-        override val assistants: Flow<List<Assistant>> = MutableStateFlow(emptyList())
-    }
-
-    private class FakeDaylightRepo : DaylightRepository by unused() {
-        override val schedule: StateFlow<DaylightSchedule> = MutableStateFlow(DaylightSchedule())
-    }
-
-    private class FakeJobCenter : BackgroundJobCenter by unused() {
-        override val jobs: StateFlow<List<BackgroundJobSnapshot>> = MutableStateFlow(emptyList())
-    }
-
-    private class FakePresentation : AgentPresentation by unused() {
-        override fun running(sessionId: String): StateFlow<Boolean> = MutableStateFlow(false)
-    }
-
-    private fun buildFakeApi(
-        sessionRepo: SessionRepository,
-        workspaceRepo: WorkspaceRepository,
-        presetRepo: PresetRepository,
-        assistantRepo: AssistantRepository,
-        jobCenter: BackgroundJobCenter,
-        presentation: AgentPresentation,
-    ): MioApi = object : MioApi {
-        override val nodeId: String = "local"
-        override val isRemote: Boolean = false
-        override val chat = MioChatPorts(
-            unused(), unused(), assistantRepo, sessionRepo, unused(),
-            unused(), unused(), unused(), unused(), unused(),
-        )
-        override val agent = MioAgentPorts(
-            unused(), unused(), unused(), presentation, unused(),
-            unused(), unused(), unused(), jobCenter,
-        )
-        override val assets = MioAssetPorts(
-            unused(), workspaceRepo, unused(), unused(), unused(),
-            unused(), presetRepo, unused(), unused(), unused(), unused<AttachmentRepository>(), unused(),
-        )
-        override val automation: MioAutomationPorts get() = error("unused")
-        override val tools: MioDomainToolPorts get() = error("unused")
-        override val media = MioMediaPorts(
-            unused<MediaRepository>(), unused(), unused(), unused(), unused(), unused(),
-            unused(), unused(), unused(), unused(), unused(), unused(), unused(),
-        )
-        override val system: MioSystemPorts get() = error("unused")
-    }
-
-    private inline fun <reified T> unused(): T =
-        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
-            error("Unexpected " + T::class.simpleName + "." + method.name)
-        } as T
 }

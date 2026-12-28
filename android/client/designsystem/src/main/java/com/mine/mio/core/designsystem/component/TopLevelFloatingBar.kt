@@ -29,7 +29,6 @@ import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.ceil
@@ -140,9 +139,7 @@ private fun Modifier.topLevelFloatingCapsule(glassBackdrop: Backdrop?): Modifier
     if (surfaceEngine.navUsesGlass) {
         return this.liquidGlassNavBar(backdrop = glassBackdrop)
     }
-    val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-        .copy(elevation = Dimens.segmentTabElevation)
-    return this.surface(barStyle, LocalMioStyleKit.current.tokens.shapes.pill)
+    return this.surface(floatingBarSurfaceStyle(surfaceEngine), LocalMioStyleKit.current.tokens.shapes.pill)
 }
 
 @Composable

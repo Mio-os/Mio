@@ -29,6 +29,7 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.message.chatBubbleShapeForPack
+import com.mine.mio.feature.chat.message.effectiveInnerContentSurfaceVisible
 import com.mine.mio.feature.chat.message.effectiveMessageSurfaceVisible
 import com.mine.mio.feature.chat.message.extractAssistantBatches
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
@@ -123,7 +124,9 @@ internal fun BubbleParts(
     val haze = config.hazeState
     val kit = LocalMioStyleKit.current
     val shapes = kit.shapes
-    val surfaceVisible = LocalMessageSurfaceVisible.current && effectiveMessageSurfaceVisible(config)
+    val inheritedVisible = LocalMessageSurfaceVisible.current
+    val surfaceVisible = inheritedVisible && effectiveMessageSurfaceVisible(config)
+    val innerContentSurfaceVisible = inheritedVisible && effectiveInnerContentSurfaceVisible(config)
     val a2uiHost = if (renderParts.any { it is ChatMessagePart.A2ui }) {
         LocalChatRuntimeDeps.current.a2uiHostOf?.invoke(messageId)
     } else {
@@ -168,29 +171,31 @@ internal fun BubbleParts(
                     hazeState = haze,
                     shape = shape,
                 ) {
-                    Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-                        Spacer(Modifier.height(BubbleVerticalPadding))
-                        if (batch.items.isNotEmpty()) {
-                            AssistantBodyItems(
-                                items = batch.items,
-                                prepared = prepared,
-                                config = config,
-                                messageId = messageId,
-                                a2uiHost = a2uiHost,
-                                a2uiOrdinals = a2uiOrdinals,
-                                contentKeys = docKeys,
-                                onUnfoldSummary = onUnfoldSummary,
-                            )
-                        }
-                        if (batch.replyImage != null) {
-                            InlineNonBodyContent {
-                                ReplyImageAttachment(
-                                    batch.replyImage,
-                                    topSpacing = if (batch.items.isNotEmpty()) BubbleBlockSpacing else BubbleZeroSpacing,
+                    CompositionLocalProvider(LocalMessageSurfaceVisible provides innerContentSurfaceVisible) {
+                        Column(Modifier.padding(horizontal = Dimens.spacingM)) {
+                            Spacer(Modifier.height(BubbleVerticalPadding))
+                            if (batch.items.isNotEmpty()) {
+                                AssistantBodyItems(
+                                    items = batch.items,
+                                    prepared = prepared,
+                                    config = config,
+                                    messageId = messageId,
+                                    a2uiHost = a2uiHost,
+                                    a2uiOrdinals = a2uiOrdinals,
+                                    contentKeys = docKeys,
+                                    onUnfoldSummary = onUnfoldSummary,
                                 )
                             }
+                            if (batch.replyImage != null) {
+                                InlineNonBodyContent {
+                                    ReplyImageAttachment(
+                                        batch.replyImage,
+                                        topSpacing = if (batch.items.isNotEmpty()) BubbleBlockSpacing else BubbleZeroSpacing,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(BubbleVerticalPadding))
                         }
-                        Spacer(Modifier.height(BubbleVerticalPadding))
                     }
                 }
             }

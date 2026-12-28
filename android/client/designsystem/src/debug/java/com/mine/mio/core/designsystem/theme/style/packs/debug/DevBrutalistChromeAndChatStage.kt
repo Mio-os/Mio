@@ -89,6 +89,7 @@ private const val ExpandedChevronRotationDeg = 90f
 @Immutable
 internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(StandardChatStageRenderer) {
     override val topBarHeight: Dp = BrutalistTopBarTotalHeight
+    override val preserveInnerContentSurfacesWhenBubbleSuspended: Boolean = true
 
     @Composable
     override fun TopBar(

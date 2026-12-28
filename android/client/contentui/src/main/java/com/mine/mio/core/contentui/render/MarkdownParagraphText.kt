@@ -200,7 +200,11 @@ private fun appendInlineNode(
     when (node) {
         is InlineNode.Text -> builder.append(node.value)
         is InlineNode.LineBreak -> builder.append('\n')
-        is InlineNode.Strong -> builder.withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendAll(node.children) }
+        is InlineNode.Strong -> {
+            val baseWeight = textStyle.fontWeight?.weight ?: FontWeight.Normal.weight
+            val strongWeight = FontWeight((baseWeight + 200).coerceIn(FontWeight.SemiBold.weight, FontWeight.Black.weight))
+            builder.withStyle(SpanStyle(fontWeight = strongWeight)) { appendAll(node.children) }
+        }
         is InlineNode.Emphasis -> builder.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendAll(node.children) }
         is InlineNode.Strikethrough -> builder.withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { appendAll(node.children) }
         is InlineNode.CodeSpan -> builder.withStyle(

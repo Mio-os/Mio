@@ -18,7 +18,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -47,9 +46,7 @@ fun SegmentTabAction(
     val surfaceMod = if (surfaceEngine.navUsesGlass) {
         Modifier.liquidGlassNavBar(backdrop = LocalTabsGlassBackdrop.current)
     } else {
-        val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-            .copy(elevation = Dimens.segmentTabElevation)
-        Modifier.surface(barStyle, pillShape)
+        Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), pillShape)
     }
     Box(
         modifier = modifier

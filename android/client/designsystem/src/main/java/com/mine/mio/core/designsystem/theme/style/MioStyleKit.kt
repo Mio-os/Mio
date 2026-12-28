@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
@@ -30,7 +31,7 @@ enum class SurfaceElevation(val dp: Float) {
     None(0f), Inset(0f), Card(0f), Pill(0f), Raised(3f), FloatingBar(6f),
 }
 
-enum class CornerCurve { Circular, Squircle }
+enum class CornerCurve { Circular, Squircle, Cut }
 
 /** 统一圆角曲率工厂：按 [CornerCurve] 声明式生成四角对称或非对称的 [CornerBasedShape]。 */
 fun cornerShapeFor(
@@ -42,6 +43,7 @@ fun cornerShapeFor(
 ): CornerBasedShape = when (curve) {
     CornerCurve.Circular -> RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
     CornerCurve.Squircle -> ContinuousRoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+    CornerCurve.Cut -> CutCornerShape(topStart, topEnd, bottomEnd, bottomStart)
 }
 
 @Immutable
@@ -56,10 +58,23 @@ data class MioStyleShapes(
     val bubbleTailCorner: Dp = 6.dp,
     val cornerCurve: CornerCurve = CornerCurve.Circular,
 ) {
-    fun shapeFor(radius: Dp): CornerBasedShape = cornerShapeFor(cornerCurve, radius)
+    private val isSharpGeometry: Boolean
+        get() = xsCorner <= 0.dp &&
+            smallCorner <= 0.dp &&
+            mediumCorner <= 0.dp &&
+            largeCorner <= 0.dp &&
+            groupOuterCorner <= 0.dp &&
+            groupInnerCorner <= 0.dp
+
+    fun shapeFor(radius: Dp): CornerBasedShape =
+        cornerShapeFor(cornerCurve, if (isSharpGeometry) 0.dp else radius)
 
     fun shapeFor(topStart: Dp, topEnd: Dp, bottomEnd: Dp, bottomStart: Dp): CornerBasedShape =
-        cornerShapeFor(cornerCurve, topStart, topEnd, bottomEnd, bottomStart)
+        if (isSharpGeometry) {
+            cornerShapeFor(cornerCurve, 0.dp)
+        } else {
+            cornerShapeFor(cornerCurve, topStart, topEnd, bottomEnd, bottomStart)
+        }
 
     /** 映射到 Material 3 Shapes：保持 `RoundedCornerShape` 硬件 `SkRRect` 裁剪与阴影快路径。 */
     fun toMaterialShapes(): Shapes = Shapes(

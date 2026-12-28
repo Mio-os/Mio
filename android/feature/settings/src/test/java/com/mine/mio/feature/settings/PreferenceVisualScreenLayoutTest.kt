@@ -3,20 +3,43 @@ package com.mine.mio.feature.settings
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.datastore.core.okio.OkioStorage
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.PreferencesSerializer
+import com.mine.mio.core.datastore.PreferenceSettingsDataStore
+import com.mine.mio.core.datastore.SettingsDataStore
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.StyleTuningValue
+import com.mine.mio.core.repository.SettingsRepositoryImpl
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 // 外观偏好页 Compose 布局与结构守门（Robolectric）：
 // 1. 保留 UI 风格（Mio 原风/纯新拟态/液态玻璃/Material 3 Expressive）、声明式风格微调、主题配色、背景与字体、动效；
@@ -28,6 +51,9 @@ class PreferenceVisualScreenLayoutTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     @Test
     fun `外观偏好页展示风格配色背景动效且不含重复颜色模式与旧材质字体家族入口`() {
@@ -149,5 +175,116 @@ class PreferenceVisualScreenLayoutTest {
         compose.waitForIdle()
 
         assertEquals(listOf(EffectSettings.NEUMORPHISM_STYLE_KIT_ID), resetCalls)
+    }
+
+    @Test
+    fun `t06_真实DataStore与EffectMirror闭环_拖动滑杆落盘回流UI并点击恢复默认双复位`() {
+        val dsScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val rawStore = PreferenceDataStoreFactory.create(
+                storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) {
+                    File(tempFolder.root, "visual-t06-e2e.preferences_pb").toOkioPath()
+                },
+                scope = dsScope,
+            )
+            val mirror = InMemorySyncMirrorPrefs()
+            val settingsDs = SettingsDataStore(rawStore, mirror)
+            val prefDs = PreferenceSettingsDataStore(rawStore, mirror)
+            val baseRepo = SettingsRepositoryImpl(settingsDs, prefDs)
+            val dragDone = AtomicBoolean(false)
+            val dragError = AtomicReference<Throwable?>(null)
+            val resetDone = AtomicBoolean(false)
+            val resetError = AtomicReference<Throwable?>(null)
+            val repo = object : SettingsRepository by baseRepo {
+                override suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) {
+                    try {
+                        baseRepo.setStyleTuningValue(styleKitId, key, value)
+                        if (key == "bevel_strength") dragDone.set(true)
+                    } catch (t: Throwable) {
+                        dragError.set(t)
+                        throw t
+                    }
+                }
+
+                override suspend fun resetStyleTuning(styleKitId: String) {
+                    try {
+                        baseRepo.resetStyleTuning(styleKitId)
+                        resetDone.set(true)
+                    } catch (t: Throwable) {
+                        resetError.set(t)
+                        throw t
+                    }
+                }
+            }
+            runBlocking(Dispatchers.IO) { withTimeout(5_000) { repo.setStyleKitId(EffectSettings.NEUMORPHISM_STYLE_KIT_ID) } }
+            val vm = SettingsViewModel(repo)
+
+            compose.setContent {
+                MioTheme {
+                    PreferenceVisualScreen(
+                        viewModel = vm,
+                        onBack = {},
+                    )
+                }
+            }
+            compose.waitForIdle()
+
+            // 初始默认值 bevel_strength = 1.0 -> 100%，未显示「已微调」
+            compose.onNodeWithText("斜面高光强度").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("100%").assertExists()
+            compose.onNodeWithText("已微调").assertDoesNotExist()
+
+            // 真实拖动滑杆 -> 经 ViewModel -> SettingsRepositoryImpl -> SettingsDataStore -> EffectMirror 落盘并回流 UI
+            compose.onNodeWithTag("style_tuning_slider_bevel_strength")
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(0.65f) }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                ShadowLooper.idleMainLooper()
+                dragDone.get() || dragError.get() != null
+            }
+            dragError.get()?.let { throw it }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                ShadowLooper.idleMainLooper()
+                compose.onAllNodesWithText("65%").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("已微调").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.waitForIdle()
+
+            val persistedAfterDrag = runBlocking(Dispatchers.IO) { withTimeout(5_000) { settingsDs.effectSettings.first() } }
+            assertEquals(
+                StyleTuningValue.FloatVal(0.65f),
+                persistedAfterDrag.tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID]?.get("bevel_strength"),
+            )
+            assertEquals(
+                StyleTuningValue.FloatVal(0.65f),
+                settingsDs.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID]?.get("bevel_strength"),
+            )
+            // 全新 SettingsDataStore 重开同一文件 + Mirror，确认非内存假落盘
+            val reopened = SettingsDataStore(rawStore, mirror)
+            assertEquals(
+                StyleTuningValue.FloatVal(0.65f),
+                reopened.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID]?.get("bevel_strength"),
+            )
+
+            // 点击「恢复默认」-> DataStore + Mirror + UI 三方同步双复位
+            compose.onNodeWithTag("style_tuning_reset").performScrollTo().performClick()
+            compose.waitUntil(timeoutMillis = 5_000) {
+                ShadowLooper.idleMainLooper()
+                resetDone.get() || resetError.get() != null
+            }
+            resetError.get()?.let { throw it }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                ShadowLooper.idleMainLooper()
+                compose.onAllNodesWithText("100%").fetchSemanticsNodes().isNotEmpty() &&
+                    compose.onAllNodesWithText("已微调").fetchSemanticsNodes().isEmpty()
+            }
+            compose.waitForIdle()
+
+            val persistedAfterReset = runBlocking(Dispatchers.IO) { withTimeout(5_000) { settingsDs.effectSettings.first() } }
+            assertNull(persistedAfterReset.tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID])
+            assertNull(settingsDs.effectSettingsSnapshot().tuningByStyleKit[EffectSettings.NEUMORPHISM_STYLE_KIT_ID])
+        } finally {
+            dsScope.cancel()
+        }
     }
 }

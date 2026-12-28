@@ -62,7 +62,7 @@ internal fun TurnFooterRowItem(
     val listenPhase = ttsPhase?.takeIf { hasCopyable }
     val listenCb = remember(onListen, actionCopy) { onListen?.let { play -> { play(actionCopy) } } }
 
-    CompositionLocalProvider(LocalMessageSurfaceVisible provides effectiveMessageSurfaceVisible(config)) {
+    CompositionLocalProvider(LocalMessageSurfaceVisible provides effectiveInnerContentSurfaceVisible(config)) {
         Column(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(SecondaryActionGap),
@@ -156,7 +156,7 @@ internal fun UserBubbleRowItem(
     CompositionLocalProvider(
         LocalMessagePhase provides phase,
         LocalBodyStreaming provides false,
-        LocalMessageSurfaceVisible provides effectiveMessageSurfaceVisible(config),
+        LocalMessageSurfaceVisible provides effectiveInnerContentSurfaceVisible(config),
     ) {
         Column(
             modifier = modifier.fillMaxWidth(),
@@ -243,7 +243,7 @@ internal fun SummaryCardRowItem(
     CompositionLocalProvider(
         LocalMessagePhase provides MessagePhase.Settled,
         LocalBodyStreaming provides false,
-        LocalMessageSurfaceVisible provides effectiveMessageSurfaceVisible(config),
+        LocalMessageSurfaceVisible provides effectiveInnerContentSurfaceVisible(config),
         LocalReadPart provides ReadPart(row.messageId, row.partIndex),
         LocalContentDocumentKey provides docKeys.getOrNull(row.partIndex),
     ) {

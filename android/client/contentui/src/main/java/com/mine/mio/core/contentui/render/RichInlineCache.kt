@@ -47,7 +47,7 @@ internal class InlineCacheKey(
             markForeground == other.markForeground &&
             backgroundLuminance == other.backgroundLuminance &&
             mathCacheKey == other.mathCacheKey &&
-            bodyFonts === other.bodyFonts &&
+            bodyFonts == other.bodyFonts &&
             codeFontFamily == other.codeFontFamily &&
             contentSignature == other.contentSignature
     }
@@ -64,7 +64,7 @@ internal class InlineCacheKey(
         h = 31 * h + markForeground.hashCode()
         h = 31 * h + backgroundLuminance.hashCode()
         h = 31 * h + (mathCacheKey?.hashCode() ?: 0)
-        h = 31 * h + System.identityHashCode(bodyFonts)
+        h = 31 * h + bodyFonts.hashCode()
         h = 31 * h + codeFontFamily.hashCode()
         return h
     }

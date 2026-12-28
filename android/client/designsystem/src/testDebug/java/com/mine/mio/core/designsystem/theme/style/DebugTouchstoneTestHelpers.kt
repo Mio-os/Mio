@@ -3,8 +3,11 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.ExtendColors
@@ -49,7 +52,53 @@ internal fun assertAllSharpZeroCorners(tokens: StylePackTokens) {
     assertEquals(0.dp, tokens.geometry.groupOuterCorner)
     assertEquals(0.dp, tokens.geometry.groupInnerCorner)
     assertEquals(0.dp, tokens.geometry.bubbleTailCorner)
+    for (derived in listOf(
+        tokens.geometry.shapeFor(22.dp),
+        tokens.geometry.shapeFor(24.dp, 20.dp, 16.dp, 12.dp),
+    )) {
+        assertEquals(0f, derived.topStart.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, derived.topEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, derived.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
+        assertEquals(0f, derived.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
+    }
 }
+
+internal fun isSharpZeroCornerOutline(shape: Shape): Boolean =
+    when (val outline = shape.createOutline(Size(200f, 100f), LayoutDirection.Ltr, Density(1f))) {
+        is Outline.Rectangle -> true
+        is Outline.Rounded -> {
+            val r = outline.roundRect
+            r.topLeftCornerRadius.x <= 0.01f &&
+                r.topRightCornerRadius.x <= 0.01f &&
+                r.bottomRightCornerRadius.x <= 0.01f &&
+                r.bottomLeftCornerRadius.x <= 0.01f
+        }
+        is Outline.Generic -> false
+    }
+
+internal fun wrapPackWithSurfaceSpy(
+    pack: StylePack,
+    onSurface: (SurfaceSlot, Shape) -> Unit,
+): StylePack = pack.copy(
+    surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+        val compiled = pack.surfaceCompiler(palette, isDark, tuning, allowGlass)
+        fun SurfaceSpecPack.spied(): SurfaceSpecPack = SurfaceSpecPack(
+            slots.mapValues { (slot, spec) ->
+                val existing = spec.customModifier
+                spec.copy(
+                    customModifier = { shape ->
+                        onSurface(slot, shape)
+                        if (existing != null) existing(shape) else this
+                    },
+                )
+            },
+        )
+        compiled.copy(
+            glassAllowedSlots = compiled.glassAllowedSlots.spied(),
+            opaqueFallbackSlots = compiled.opaqueFallbackSlots.spied(),
+        )
+    },
+)
 
 internal fun effectiveStrokeWidthDp(spec: SurfaceSpec): Float =
     spec.stroke?.widthDp ?: (spec.rimStroke as? RimStrokeSpec.Uniform)?.widthDp ?: 0f

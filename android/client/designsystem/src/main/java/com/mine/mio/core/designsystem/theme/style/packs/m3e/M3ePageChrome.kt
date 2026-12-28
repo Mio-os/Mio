@@ -1,6 +1,8 @@
 package com.mine.mio.core.designsystem.theme.style.packs.m3e
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -60,16 +62,21 @@ import com.mine.mio.core.designsystem.component.SwipeTabSync
 import com.mine.mio.core.designsystem.component.SwipeableTabsContent
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.MioPageChromeRenderer
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioTween
 
 private val BackButtonStartPadding = 8.dp
 private val BackButtonTouchSize = 44.dp
 private val BackButtonIconSize = 20.dp
 private val TabsToolbarBottomMargin = 16.dp
 private val TabButtonMinHeight = 44.dp
+private const val M3eTabsToolbarTransitionMillis = 200
 
 object M3ePageChromeRenderer : MioPageChromeRenderer {
     @Composable
@@ -274,10 +281,20 @@ private fun M3eTabsFloatingToolbar(
     trailing: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
+    val instant = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = if (instant) {
+            EnterTransition.None
+        } else {
+            expandVertically(mioTween(M3eTabsToolbarTransitionMillis)) + fadeIn(mioTween(M3eTabsToolbarTransitionMillis))
+        },
+        exit = if (instant) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(mioTween(M3eTabsToolbarTransitionMillis)) + fadeOut(mioTween(M3eTabsToolbarTransitionMillis))
+        },
         modifier = modifier
             .navigationBarsPadding()
             .padding(horizontal = Dimens.pageSideInset, vertical = TabsToolbarBottomMargin),

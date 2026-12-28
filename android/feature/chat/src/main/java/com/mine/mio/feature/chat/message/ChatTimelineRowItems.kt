@@ -80,6 +80,18 @@ internal fun effectiveMessageSurfaceVisible(config: MessageDisplayConfig): Boole
         LocalEffectiveEffectPreferences.current.messageBubble &&
         !LocalMioStyleKit.current.suspensions.suspendMessageBubble
 
+// 聊天内嵌内容表面（代码块/折叠卡/表格/图片框/摘要/事件卡/交付卡）显隐唯一权威计算入口：
+// 若风格包暂挂标准消息气泡但通过 `preserveInnerContentSurfacesWhenBubbleSuspended = true` 自绘硬框舞台，
+// 在用户未手动关闭 `config.messageBubble` 时保留内部已编译表面，防止反被 `.untinted()` 擦成透明无边框。
+@Composable
+internal fun effectiveInnerContentSurfaceVisible(config: MessageDisplayConfig): Boolean {
+    if (effectiveMessageSurfaceVisible(config)) return true
+    val kit = LocalMioStyleKit.current
+    return config.messageBubble &&
+        kit.suspensions.suspendMessageBubble &&
+        kit.chatStageRenderer.preserveInnerContentSurfacesWhenBubbleSuspended
+}
+
 // 唯一气泡形状派生入口：真实消费 StylePack.tokens.shapes.bubble 与 geometry.cornerCurve，
 // 支持 0dp 硬框（RectangleShape / 0dp 圆角）、切角族、超椭圆（Squircle）及长文切片 openTop/openBottom 无缝拼接。
 internal fun chatBubbleShapeForPack(
@@ -283,11 +295,12 @@ internal fun AssistantBubbleRowItem(
     val topPad = if (row.openTop) RowSliceHalfGap else RowBubbleVerticalPadding
     val bottomPad = if (row.openBottom) RowSliceHalfGap else RowBubbleVerticalPadding
     val surfaceVisible = effectiveMessageSurfaceVisible(config)
+    val innerContentSurfaceVisible = effectiveInnerContentSurfaceVisible(config)
 
     CompositionLocalProvider(
         LocalMessagePhase provides phase,
         LocalBodyStreaming provides bodyStreaming,
-        LocalMessageSurfaceVisible provides surfaceVisible,
+        LocalMessageSurfaceVisible provides innerContentSurfaceVisible,
     ) {
         Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             MessageBubbleContent(

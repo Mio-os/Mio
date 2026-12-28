@@ -19,6 +19,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -26,11 +27,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.AppSnackbarContent
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.SegmentTabAction
+import com.mine.mio.core.designsystem.component.SegmentTabRow
+import com.mine.mio.core.designsystem.component.floatingBarSurfaceStyle
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.darkExtendColors
@@ -279,6 +289,92 @@ class DebugEinkAndIsolationTouchstoneTest {
         compose.runOnIdle { activeStyleId = StylePackRegistry.ID_FLOATING }
         compose.waitForIdle()
         assertEquals("Returning to Original must leave zero palette/font/shape/suspension residue", baseline, current)
+    }
+
+    @Test
+    fun t15_devEinkPackSegmentTabRowAndActionKeepZeroShadowAndZeroCornerGeometry() {
+        DebugStylePackRegistry.setEnabled(true)
+        val einkShapes = mutableListOf<Pair<SurfaceSlot, Shape>>()
+        val spiedEink = wrapPackWithSurfaceSpy(DevEinkPack) { slot, shape ->
+            einkShapes += slot to shape
+        }
+        var einkBarStyle: SurfaceStyle? = null
+        var originalBarStyle: SurfaceStyle? = null
+        var brutalistBarStyle: SurfaceStyle? = null
+
+        compose.setContent {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MioTheme(styleKit = spiedEink, darkTheme = false) {
+                    einkBarStyle = floatingBarSurfaceStyle(LocalSurfaceEngine.current)
+                    AppSnackbarContent(
+                        message = "EINK SNACK",
+                        type = AppSnackbarType.Error,
+                        onOpenDetail = {},
+                    )
+                    SegmentTabRow(
+                        tabs = listOf("阅读", "设置"),
+                        selected = 0,
+                        onSelect = {},
+                        modifier = Modifier.testTag("eink_segment_tabs"),
+                    )
+                    SegmentTabAction(
+                        icon = LocalMioIconPack.current.resolve(MioIconKey.Add),
+                        contentDescription = "新增",
+                        onClick = {},
+                        modifier = Modifier.testTag("eink_segment_action"),
+                    )
+                }
+                MioTheme(styleKit = StylePackRegistry.Original, darkTheme = false) {
+                    originalBarStyle = floatingBarSurfaceStyle(LocalSurfaceEngine.current)
+                    SegmentTabAction(
+                        icon = LocalMioIconPack.current.resolve(MioIconKey.Add),
+                        contentDescription = "原风新增",
+                        onClick = {},
+                        modifier = Modifier.testTag("original_segment_action"),
+                    )
+                }
+                MioTheme(styleKit = DevBrutalistPack, darkTheme = false) {
+                    brutalistBarStyle = floatingBarSurfaceStyle(LocalSurfaceEngine.current)
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val resolvedEinkBar = requireNotNull(einkBarStyle)
+        assertEquals("DevEink floating bar must stay strictly 0.dp elevation", 0.dp, resolvedEinkBar.elevation)
+        assertTrue("DevEink floating bar must have zero outerShadows", resolvedEinkBar.outerShadows.isEmpty())
+
+        val resolvedOriginalBar = requireNotNull(originalBarStyle)
+        assertEquals("Original floating bar must clamp positive elevation to segmentTabElevation", Dimens.segmentTabElevation, resolvedOriginalBar.elevation)
+
+        val resolvedBrutalistBar = requireNotNull(brutalistBarStyle)
+        assertEquals("DevBrutalist floating bar must not add M3 elevation on top of outerShadows", 0.dp, resolvedBrutalistBar.elevation)
+        assertTrue("DevBrutalist floating bar must keep its hard outerShadows", resolvedBrutalistBar.outerShadows.isNotEmpty())
+
+        // 真实渲染节点 Modifier 链校验：DevEink SegmentTabAction 零 Shadow modifier，Original 对照组存在 Shadow modifier
+        val einkActionMods = compose.onNodeWithTag("eink_segment_action")
+            .fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        val origActionMods = compose.onNodeWithTag("original_segment_action")
+            .fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        assertTrue(
+            "DevEink SegmentTabAction must NOT attach any Shadow modifier, got $einkActionMods",
+            einkActionMods.none { it.contains("Shadow", ignoreCase = true) },
+        )
+        assertTrue(
+            "Original SegmentTabAction control must attach Shadow modifier (proves assertion detects elevation), got $origActionMods",
+            origActionMods.any { it.contains("Shadow", ignoreCase = true) },
+        )
+
+        assertTrue(
+            "DevEink SegmentTabRow/Action/Snackbar must paint BottomBar, ControlRaised, and SnackbarError slots",
+            einkShapes.any { it.first == SurfaceSlot.BottomBar } &&
+                einkShapes.any { it.first == SurfaceSlot.ControlRaised } &&
+                einkShapes.any { it.first == SurfaceSlot.SnackbarError },
+        )
+        assertTrue(
+            "All shapes rendered under DevEinkPack must be 0dp sharp, got $einkShapes",
+            einkShapes.all { (_, shape) -> isSharpZeroCornerOutline(shape) },
+        )
     }
 
     // ---------- T16 全仓 src/main 与 src/release 源码隔离 + 静默回落 ----------

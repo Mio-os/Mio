@@ -3,6 +3,12 @@ package com.mine.mio.core.mediaview
 import android.os.Build
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,9 +37,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.domain.repository.MediaImageInfo
 import com.mine.mio.core.domain.repository.MediaImageTime
 import com.mine.mio.core.domain.repository.MediaLink
@@ -42,6 +52,7 @@ private val PreviewPanelCorner = 20.dp
 private val PreviewPanelBlur = 20.dp
 private val PreviewDetailsHeight = 208.dp
 private const val HashPrefixLength = 8
+private const val PreviewDetailsTransitionMillis = 180
 
 @Composable
 internal fun MediaPreviewPanel(
@@ -84,7 +95,20 @@ internal fun MediaPreviewPanel(
                 url()
                 actions()
                 problem?.let { Text(stringResource(it), style = MaterialTheme.typography.bodySmall) }
-                AnimatedVisibility(expanded) { PreviewDetails(image.info, link, recoveryActions) }
+                val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = if (instant) {
+                        EnterTransition.None
+                    } else {
+                        expandVertically(mioTween(PreviewDetailsTransitionMillis)) + fadeIn(mioTween(PreviewDetailsTransitionMillis))
+                    },
+                    exit = if (instant) {
+                        ExitTransition.None
+                    } else {
+                        shrinkVertically(mioTween(PreviewDetailsTransitionMillis)) + fadeOut(mioTween(PreviewDetailsTransitionMillis))
+                    },
+                ) { PreviewDetails(image.info, link, recoveryActions) }
             }
         }
     }

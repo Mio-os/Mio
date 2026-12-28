@@ -228,9 +228,10 @@ class SettingsViewModel(
     }
 
     fun onUpdateStyleTuning(key: String, value: StyleTuningValue) {
-        val kitId = StylePackRegistry.resolve(settingsRepository.effectSettingsSnapshot().styleKitId).id
+        val pack = StylePackRegistry.resolve(settingsRepository.effectSettingsSnapshot().styleKitId)
+        val sanitized = pack.tuningSchema.sanitize(mapOf(key to value))[key] ?: return
         viewModelScope.launch {
-            settingsRepository.setStyleTuningValue(kitId, key, value)
+            settingsRepository.setStyleTuningValue(pack.id, key, sanitized)
         }
     }
 

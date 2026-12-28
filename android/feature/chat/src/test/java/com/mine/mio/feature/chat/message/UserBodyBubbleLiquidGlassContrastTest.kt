@@ -62,13 +62,17 @@ class UserBodyBubbleLiquidGlassContrastTest {
         val codeStart = annotated.text.indexOf("inlineCode")
         val codeEnd = codeStart + "inlineCode".length
 
-        val linkColor = annotated.spanStyles
-            .lastOrNull { it.start <= urlStart && it.end >= urlEnd && it.item.color != Color.Unspecified }
-            ?.item?.color ?: scheme.onPrimary
-        val codeSpan = annotated.spanStyles
-            .lastOrNull { it.start <= codeStart && it.end >= codeEnd && it.item.color != Color.Unspecified }
-            ?.item
-        val codeColor = codeSpan?.color ?: scheme.onPrimary
+        val linkColor = requireNotNull(
+            annotated.spanStyles
+                .lastOrNull { it.start <= urlStart && it.end >= urlEnd && it.item.color != Color.Unspecified }
+                ?.item?.color,
+        ) { "链接 span 缺失显式前景色" }
+        val codeSpan = requireNotNull(
+            annotated.spanStyles
+                .lastOrNull { it.start <= codeStart && it.end >= codeEnd && it.item.color != Color.Unspecified }
+                ?.item,
+        ) { "行内代码 span 缺失显式前景色" }
+        val codeColor = codeSpan.color
 
         assertNotEquals("链接颜色不得与 primary 气泡底色相同", scheme.primary, linkColor)
         assertEquals("链接颜色在强调色实底上应切至高对比 onPrimary", scheme.onPrimary, linkColor)
@@ -82,7 +86,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
             "行内代码与 primary 气泡底色对比度不足 3.0:1 (actual=${wcagContrast(codeColor, scheme.primary)})",
             wcagContrast(codeColor, scheme.primary) >= 3.0,
         )
-        assertNotEquals("行内代码在强调色实底上应具备柔和区分底色", Color.Unspecified, codeSpan?.background)
+        assertNotEquals("行内代码在强调色实底上应具备柔和区分底色", Color.Unspecified, codeSpan.background)
     }
 
     @Test
@@ -112,9 +116,11 @@ class UserBodyBubbleLiquidGlassContrastTest {
         val annotated = node.config[SemanticsProperties.Text].first()
         val docStart = annotated.text.indexOf("文档")
         val docEnd = docStart + "文档".length
-        val linkColor = annotated.spanStyles
-            .lastOrNull { it.start <= docStart && it.end >= docEnd && it.item.color != Color.Unspecified }
-            ?.item?.color ?: scheme.onPrimary
+        val linkColor = requireNotNull(
+            annotated.spanStyles
+                .lastOrNull { it.start <= docStart && it.end >= docEnd && it.item.color != Color.Unspecified }
+                ?.item?.color,
+        ) { "暗色链接 span 缺失显式前景色" }
 
         assertNotEquals(scheme.primary, linkColor)
         assertEquals(scheme.onPrimary, linkColor)

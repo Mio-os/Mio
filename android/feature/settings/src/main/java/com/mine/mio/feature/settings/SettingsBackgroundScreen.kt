@@ -181,7 +181,7 @@ private fun SettingsBackgroundScreenContent(
                     },
                     supportingContent = {
                         Text(
-                            text = "为保持同色哑光压模质感，当前画布锁定母板底色；已保存的云端与本机壁纸完好保留，切回其他 UI 风格后自动恢复。",
+                            text = "当前视觉风格为保持专属画布质感已暂挂自定义壁纸；已保存的云端与本机壁纸完好保留，切回常规风格后自动恢复。",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     },

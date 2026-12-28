@@ -515,5 +515,6 @@ gradle.projectsEvaluated {
         dependsOn("hygieneGate")
         dependsOn(lintTasks)
         dependsOn(testTasks)
+        dependsOn(":client:designsystem:testReleaseUnitTest")
     }
 }

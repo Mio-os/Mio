@@ -1,5 +1,7 @@
 package com.mine.mio.feature.settings
 
+import com.mine.mio.core.datastore.SyncMirrorEditor
+import com.mine.mio.core.datastore.SyncMirrorPrefs
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ColorMode
@@ -83,3 +85,28 @@ internal fun settingsLayoutViewModel(
     preference: PreferenceSettings = PreferenceSettings(),
     font: FontSettings = FontSettings(),
 ): SettingsViewModel = SettingsViewModel(SettingsLayoutRepo(theme, effect, preference, font))
+
+// 内存态 SyncMirrorPrefs（供 SettingsViewModelTest 与 PreferenceVisualScreenLayoutTest 驱动真实 EffectMirror 闭环）
+internal class InMemorySyncMirrorPrefs : SyncMirrorPrefs {
+    private val lock = Any()
+    private val files = linkedMapOf<String, MutableMap<String, Any>>()
+
+    override fun getString(file: String, key: String, default: String?): String? = synchronized(lock) {
+        files[file]?.get(key) as? String ?: default
+    }
+
+    override fun getBoolean(file: String, key: String, default: Boolean): Boolean = synchronized(lock) {
+        files[file]?.get(key) as? Boolean ?: default
+    }
+
+    override fun edit(file: String, commit: Boolean, block: SyncMirrorEditor.() -> Unit): Boolean = synchronized(lock) {
+        val bucket = files.getOrPut(file) { linkedMapOf() }
+        val editor = object : SyncMirrorEditor {
+            override fun putString(key: String, value: String) = apply { bucket[key] = value }
+            override fun putBoolean(key: String, value: Boolean) = apply { bucket[key] = value }
+            override fun remove(key: String) = apply { bucket.remove(key) }
+        }
+        block(editor)
+        true
+    }
+}
