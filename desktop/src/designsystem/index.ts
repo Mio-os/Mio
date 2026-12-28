@@ -64,6 +64,13 @@ export {
 } from "./theme/stylePackRegistry";
 
 export {
+  isDevStylePacksAvailable,
+  areDevStylePacksEnabled,
+  setDevStylePacksEnabled,
+  subscribeDevStylePacks,
+} from "./theme/devStylePackBridge";
+
+export {
   applyResolvedStylePackToDocument,
   getActiveAppliedStylePack,
   subscribeActiveStylePack,
