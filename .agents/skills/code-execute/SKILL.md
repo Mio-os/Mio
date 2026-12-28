@@ -5,40 +5,28 @@ description: 在当前会话中亲自作为实现者，按已批准的 plan-task
 
 # Mio 单会话按计划编码
 
-本技能只负责**在当前会话内严格按已批准的 `plan-tasks` 方案完成编码与单任务提交**。本技能不含评审、审计或分支合并规则——相关环节一律交棒给阶段三 `check-*`。
+本技能只负责在当前会话按已批准 `plan-tasks` 方案逐步编码与提交；评审、反掺假与分支收尾一律交棒阶段三 `check-*`。
 
 ## 一、开工前准备
 
-1. **确认分支与基线**：用 `run_command` 检查 `git branch --show-current` 与 `git status -s`；未经用户明确同意，不在 `main` 上直接开展大型实验改造。
-2. **通读上下文与规则**：完整阅读关联的计划 Artifact、设计/契约 Artifact，以及对应端的 `.agents/rules/`（`global-redlines.md` + `rust-core.md` / `android-ui.md` / `desktop-ui.md`）。
-3. **初始化进度清单**：使用 `update_steps` 把计划中的所有 Task 列入实时追踪清单（长对话压缩后随时重读计划 Artifact 防丢进度或重复实现）。
+1. **核对分支与规则**：查 `git branch --show-current` 与 `git status -s`（未经批准不在 `main` 直接做大型实验）；通读计划/设计/契约 Artifact 与涉及端 `.agents/rules/`。
+2. **建立账本**：用 `update_steps` 列全所有 Task（防上下文压缩后丢进度或重复实现）。
 
 ## 二、逐任务执行循环
 
-对计划中的每个 Task 严格执行：
+对每个 Task 严格执行：
+1. **推进状态**：`update_steps` 标当前 Task 为 `in_progress` 并更新 `update_focus`。
+2. **真入口先红后绿**：调用 **`code-tdd`** 先红后绿落地该 Task 绑定的前置测试题。
+3. **守死契约与单源红线**：严格按 `plan-spec` 签名与 `.agents/rules/` 编码；严禁中途偷加旁路 `if`（遇未预见边界立刻回退修订契约）；DTO/SQLite 变更同步更新 `docs/specs/`。
+4. **遇错不盲猜**：任何失败或挂起立刻切入 **`code-debug`**（严格遵守 `global-redlines.md` #7 防挂死与 3 次失败熔断）。
+5. **验收与原子提交**：跑通本任务测试（Android 必带 `--rerun`）与对应门禁；按 `global-redlines.md` #8 用显式路径 `git commit --only -- <显式清单>` 小步提交；关键/高风险任务可先交棒 **`check-review-ask`** 再推进下一项。
 
-1. **状态推进**：用 `update_steps` 将当前 Task 标为 `in_progress`，并按需更新 `update_focus`。
-2. **真入口先红后绿**：严格调用 **`code-tdd`**，先写该 Task 绑定的前置测试题并亲眼跑红，再写最小合规实现并跑绿。
-3. **守死红线与单一咽喉**：
-   - 严格按 `plan-spec` 的签名、类型与边界实现；
-   - **严禁编码中途在单个工具、路由或前端页面里临时加 `if` 旁路兜底**；遇到计划未预见的边界或冲突，必须停下回到阶段一修订契约后再改代码；
-   - 跨端 DTO 或 SQLite 变更同步更新 `docs/specs/` 契约文件。
-4. **遇错不盲猜**：遇到任何测试失败或非预期行为，**立刻切入 `code-debug`** 追根因，严禁连续盲改碰运气。
-5. **单任务验收与提交**：
-   - 跑完本任务测试（Android 必带 `--rerun`）与相关门禁（如 `python tools/check_docs_and_contracts.py`）；
-   - 按任务粒度做干净小步提交（不暂存无关文件与敏感路径），并用 `update_steps` 将该 Task 标为 `done`。
-   - 若本任务体量较大或涉及高风险契约，可立即交棒 **`check-review-ask`** 做单任务评审后再进下一个 Task。
+## 三、停止并上报用户的条件
 
-## 三、何时必须停下来请用户拍板
+遇计划与源码实质冲突、连续 3 次排障失败熔断、或需破坏性/超范围重构时，立刻停止编码并附证据请用户拍板。
 
-遇到以下情况立即停止编码并汇报，严禁自行假设推进：
-- 计划与既有源码存在实质冲突，修改方向会影响契约或用户体验；
-- 连续排查/修复同一缺陷受阻（符合 `code-debug` 3 次停手红线）；
-- 需要执行破坏性操作、越权敏感操作或超出原计划范围的跨模块重构。
+## 四、全部 Task 完成后的交棒顺序
 
-## 四、全部任务完成后的交棒顺序
-
-所有 Task 编码与小步提交完成后，严格移交阶段三：
-1. 跨端、多提交或涉及权限/安全/性能改动 → 先调用 **`check-anti-faking`** 做深度对抗审计（常规小改动调用 **`check-review-ask`**）；
-2. 调用 **`check-verify`** 执行全量无缓存构建、测试与门禁实跑取证；
-3. 全部通过后调用 **`check-branch`** 完成分支收尾。
+1. 跨端/多提交/安全/性能改动 → **`check-anti-faking`**（常规小改动 → **`check-review-ask`**）；
+2. **`check-verify`**（无缓存全量实跑取证）；
+3. **`check-branch`**（分支收尾）。

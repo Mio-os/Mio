@@ -1,5 +1,6 @@
 ---
-trigger: model_decision
+trigger: glob
+globs: "core/**"
 description: 编写、修改或审查 Mio Rust 后端（core/）代码时必须遵循的架构、安全边界与并发红线。
 ---
 

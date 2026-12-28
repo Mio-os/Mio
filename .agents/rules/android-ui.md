@@ -1,5 +1,6 @@
 ---
-trigger: model_decision
+trigger: glob
+globs: "android/**"
 description: 编写、修改或审查 Mio Android 客户端（android/ 下的 app/、api/、feature/、client/、platform/）UI、状态流与宿主机桥接代码时必须遵循的禁动区与规范。
 ---
 

@@ -12,3 +12,5 @@ trigger: always_on
    - `docs/` 仅允许 `specs/`、`adr/`、`guides/`，严禁创建 `docs/superpowers/` 或复辟 `design/`；设计稿、计划与审计报告写入会话 Artifact。
    - `keystore/`、`local.properties`、`android/local.properties`、`website/.env.local`、`.env*` 与签名私钥严禁提交入库。
 6. **本机 Shell 环境**：Windows PowerShell 5.1——命令串接用 `;` 并检查 `$LASTEXITCODE`，禁止使用 `&&`/`||` 及 POSIX 工具（`rm -rf`、`grep`、`head`、`tail`）。
+7. **长命令超时与防挂死**：构建/测试命令必设 `NotificationTimeoutSeconds`（单模块 90–120s，全量 300s）；超时且连续 >90s 无新日志进展立刻 `manage_task(kill)` 读日志/XML 查根因（强杀 Gradle 后先 `cd android; .\gradlew.bat --stop`），严禁干等。
+8. **并发安全与原子提交**：严禁 `--no-verify` 或未授权 `--force`；多轨并行或共享工作区时严禁裸 `git commit` / `git add -A`，必须按显式路径 `git add -N -- <新文件>; git commit --only -m "..." -- <显式清单>` 提交。

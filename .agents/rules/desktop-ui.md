@@ -1,5 +1,6 @@
 ---
-trigger: model_decision
+trigger: glob
+globs: "desktop/**"
 description: 编写、修改或审查 Mio Desktop / Web 客户端（desktop/，Tauri 2 + React 19）界面、状态、层级与 Sidecar 代码时必须遵循的规范。
 ---
 
