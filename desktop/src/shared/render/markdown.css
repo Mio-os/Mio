@@ -50,7 +50,7 @@
   font-size: 0.88em;
   background: var(--mio-surface-elevated);
   color: var(--mio-accent);
-  font-family: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  font-family: var(--mio-font-mono);
 }
 
 /* Streamdown 代码块与表格单层极简收口（彻底消除外框/内框/操作栏三层嵌套高对比描边） */

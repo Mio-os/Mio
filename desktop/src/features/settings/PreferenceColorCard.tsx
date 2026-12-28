@@ -20,7 +20,7 @@ import {
   type M3SchemeVariant,
   type SavedCustomTheme,
 } from "@/designsystem";
-import { useEffectiveVisualPrefs } from "@/store/preferencesStore";
+import { useStyleSuspensions } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { InkSwatchCard } from "./InkSwatchCard";
 import { ThemeSwatchCard } from "./ThemeSwatchCard";
@@ -160,7 +160,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
       setInkPackId: s.setInkPackId,
     })),
   );
-  const { suspensions } = useEffectiveVisualPrefs();
+  const suspensions = useStyleSuspensions();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const savedDecks = useMemo(
     () =>

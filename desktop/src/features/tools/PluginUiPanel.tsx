@@ -3,7 +3,7 @@ import { useShallow } from "zustand/react/shallow";
 import { extractPluginUi } from "@/api/pluginAdapter";
 import type { InstalledPlugin } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
-import { AppIcons } from "@/designsystem";
+import { AppIcons, isSafeStyleKitCssValue } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { useThemeStore } from "@/store/themeStore";
 
@@ -99,7 +99,7 @@ function buildThemeStyleTag(resolvedMode: "light" | "dark"): string {
   const computed = getComputedStyle(document.documentElement);
   const rules = THEME_VARS.map((v) => {
     const val = computed.getPropertyValue(v).trim();
-    return val ? `${v}:${val};` : "";
+    return val && isSafeStyleKitCssValue(val) ? `${v}:${val};` : "";
   })
     .filter(Boolean)
     .join("");
@@ -209,7 +209,6 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
       activeCustomColorId: s.activeCustomColorId,
       savedColorThemes: s.savedColorThemes,
       styleKitId: s.styleKitId,
-      tuningByStyleKit: s.tuningByStyleKit,
       activeTuning: s.activeTuning,
     })),
   );

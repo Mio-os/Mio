@@ -122,6 +122,30 @@ export interface EffectiveVisualPrefs {
   readonly suspensions: PreferenceSuspensions;
 }
 
+export interface EffectiveMessageVisualPrefs {
+  readonly avatarSurge: boolean;
+  readonly showMessageBubble: boolean;
+}
+
+export function applyWallpaperSuspension(
+  background: EffectiveBackgroundView,
+  suspendWallpaper: boolean,
+): EffectiveBackgroundView {
+  return suspendWallpaper
+    ? { ...background, bgMode: "default", activeImageUrl: "" }
+    : background;
+}
+
+export function applyMessageVisualSuspensions(
+  raw: EffectiveMessageVisualPrefs,
+  suspensions: Pick<PreferenceSuspensions, "suspendAvatarSurge" | "suspendMessageBubble">,
+): EffectiveMessageVisualPrefs {
+  return {
+    avatarSurge: suspensions.suspendAvatarSurge ? false : raw.avatarSurge,
+    showMessageBubble: suspensions.suspendMessageBubble ? false : raw.showMessageBubble,
+  };
+}
+
 /**
  * 唯一权威非破坏性外置特效暂挂解析器：
  * 按当前激活 `StylePack.suspensions` 计算运行时有效视觉偏好，绝不修改用户持久化的原始偏好值。
@@ -134,14 +158,16 @@ export function resolveEffectiveVisualPrefs(
     typeof raw.colorTransitionMs === "number" && Number.isFinite(raw.colorTransitionMs)
       ? Math.max(0, Math.round(raw.colorTransitionMs))
       : 220;
+  const messagePrefs = applyMessageVisualSuspensions(
+    { avatarSurge: raw.avatarSurge, showMessageBubble: raw.showMessageBubble },
+    suspensions,
+  );
 
   return {
-    background: suspensions.suspendWallpaper
-      ? { ...raw.background, bgMode: "default", activeImageUrl: "" }
-      : raw.background,
+    background: applyWallpaperSuspension(raw.background, suspensions.suspendWallpaper),
     inkPackId: suspensions.suspendInkPack ? "standard" : raw.inkPackId,
-    avatarSurge: suspensions.suspendAvatarSurge ? false : raw.avatarSurge,
-    showMessageBubble: suspensions.suspendMessageBubble ? false : raw.showMessageBubble,
+    avatarSurge: messagePrefs.avatarSurge,
+    showMessageBubble: messagePrefs.showMessageBubble,
     colorTransitionMs: suspensions.suspendColorTransition ? 0 : safeTransitionMs,
     suspensions,
   };
@@ -239,19 +265,23 @@ export function applyPreferencesToDocument(
     nodeBgPortraitUrl: string;
     viewportSlot: NodeBackgroundSlot;
   },
+  suspendWallpaper = false,
 ) {
   const root = document.documentElement;
   // 1 包 1 字体：--mio-chat-font-family 由 stylePackApplier.ts 跟随当前 StylePack 派发，此处仅派发阅读字号与字重
   root.style.setProperty("--mio-chat-font-size", `${prefs.fontSize}px`);
   root.style.setProperty("--mio-chat-font-weight", String(prefs.fontWeight));
-  const resolved = resolveEffectiveBgView({
-    ...prefs,
-    bgLocalObjectUrl,
-    nodeBg: nodeSlice?.nodeBg ?? null,
-    nodeBgLandscapeUrl: nodeSlice?.nodeBgLandscapeUrl ?? "",
-    nodeBgPortraitUrl: nodeSlice?.nodeBgPortraitUrl ?? "",
-    viewportSlot: nodeSlice?.viewportSlot ?? detectViewportSlot(),
-  });
+  const resolved = applyWallpaperSuspension(
+    resolveEffectiveBgView({
+      ...prefs,
+      bgLocalObjectUrl,
+      nodeBg: nodeSlice?.nodeBg ?? null,
+      nodeBgLandscapeUrl: nodeSlice?.nodeBgLandscapeUrl ?? "",
+      nodeBgPortraitUrl: nodeSlice?.nodeBgPortraitUrl ?? "",
+      viewportSlot: nodeSlice?.viewportSlot ?? detectViewportSlot(),
+    }),
+    suspendWallpaper,
+  );
   const hasRichBg =
     resolved.bgMode === "gradient" ||
     (resolved.bgMode === "image" && Boolean(resolved.activeImageUrl));

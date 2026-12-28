@@ -168,11 +168,18 @@ export interface StylePackChatStage {
   readonly TurnProcessChrome?: StylePackRendererSlot;
 }
 
+/** 可选旧版 `surfaceByStyle.v3` 同基底单条迁移规格（由具体风格包自持，内核零包专属键名硬编码）。 */
+export interface StylePackLegacyV3Migration {
+  readonly expectedBaseKind: string;
+  readonly fieldMap: Readonly<Record<string, string>>;
+}
+
 export interface StylePack {
   readonly id: StylePackId;
   readonly label: string;
   readonly description: string;
   readonly tuningSchema: StyleTuningSchema;
+  readonly legacyV3Migration?: StylePackLegacyV3Migration;
   readonly suspensions: PreferenceSuspensions;
   readonly chromeMeta: StylePackChromeMeta;
   readonly tokens: StylePackTokens;

@@ -42,6 +42,12 @@ export const neumorphismPack: StylePack = {
   label: "纯新拟态",
   description: "同色一体哑光母板、双影微浮雕、2px 物理蚀刻缝与 5px 指示灯",
   tuningSchema: NEUMORPHISM_TUNING_SCHEMA,
+  legacyV3Migration: {
+    expectedBaseKind: "monolith",
+    fieldMap: {
+      borderOpacity: "bevel_strength",
+    },
+  },
   suspensions: createPreferenceSuspensions({ suspendWallpaper: true }),
   chromeMeta: {
     topBarHeightPx: TOP_BAR_HEIGHT_PX,

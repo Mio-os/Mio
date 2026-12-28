@@ -41,6 +41,14 @@ export const liquidGlassPack: StylePack = {
   label: "液态玻璃",
   description: "无色光学水晶悬浮岛、超椭圆连续圆角、0.5px 缩进发丝线与高对比内容层",
   tuningSchema: LIQUID_GLASS_TUNING_SCHEMA,
+  legacyV3Migration: {
+    expectedBaseKind: "liquid_glass",
+    fieldMap: {
+      opacity: "glass_opacity",
+      blurPx: "glass_blur",
+      borderOpacity: "rim_strength",
+    },
+  },
   suspensions: DEFAULT_PREFERENCE_SUSPENSIONS,
   chromeMeta: {
     topBarHeightPx: 52,

@@ -248,7 +248,9 @@ interface CoreThemeSnapshot {
 
 function buildDerived(snap: CoreThemeSnapshot) {
   const pack = resolveStylePack(snap.styleKitId);
-  const rawScoped = snap.tuningByStyleKit[pack.id];
+  const rawScoped = Object.prototype.hasOwnProperty.call(snap.tuningByStyleKit, pack.id)
+    ? snap.tuningByStyleKit[pack.id]
+    : undefined;
   const activeTuning = sanitizeTuningValues(pack.tuningSchema, rawScoped);
   return {
     ...snap,
@@ -302,8 +304,8 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     setColorMode(colorMode) {
       safeStorageSet(KEY_MODE, colorMode);
       const next = buildDerived({ ...get(), colorMode });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     setStyleKitId(styleKitId) {
@@ -311,14 +313,16 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       const pack = resolveStylePack(styleKitId);
       safeStorageSet(KEY_STYLE_KIT, pack.id);
       const next = buildDerived({ ...get(), styleKitId: pack.id });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     setStyleTuningValue(key, value) {
       const s = get();
       const pack = resolveStylePack(s.styleKitId);
-      if (!pack.tuningSchema.some((param) => param.key === key)) return;
+      if (FORBIDDEN_TUNING_KEYS.has(key) || !pack.tuningSchema.some((param) => param.key === key)) {
+        return;
+      }
 
       const sanitized = sanitizeTuningValues(pack.tuningSchema, {
         ...s.activeTuning,
@@ -330,8 +334,8 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       };
       persistTuningMap(nextMap);
       const next = buildDerived({ ...s, tuningByStyleKit: nextMap });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     resetStyleTuning() {
@@ -344,16 +348,16 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       };
       persistTuningMap(nextMap);
       const next = buildDerived({ ...s, tuningByStyleKit: nextMap });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     selectPresetColor(presetId) {
       safeStorageSet(KEY_COLOR_PRESET, presetId);
       safeStorageRemove(KEY_ACTIVE_CUSTOM_COLOR);
       const next = buildDerived({ ...get(), presetId, activeCustomColorId: null });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     selectCustomColor(id) {
@@ -361,8 +365,8 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       if (!s.savedColorThemes.some((t) => t.id === id)) return;
       safeStorageSet(KEY_ACTIVE_CUSTOM_COLOR, id);
       const next = buildDerived({ ...s, activeCustomColorId: id });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     saveCustomColor({ id, name, seedHex, variant }) {
@@ -389,8 +393,8 @@ export const useThemeStore = create<ThemeState>((set, get) => {
         savedColorThemes: nextSaved,
         activeCustomColorId: entry.id,
       });
-      set(next);
       syncDom(next);
+      set(next);
       return entry;
     },
 
@@ -409,29 +413,29 @@ export const useThemeStore = create<ThemeState>((set, get) => {
         savedColorThemes: nextSaved,
         activeCustomColorId: nextActiveCustomId,
       });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     setInkPackId(inkPackId) {
       safeStorageSet(KEY_INK_PACK, inkPackId);
       const next = buildDerived({ ...get(), inkPackId });
-      set(next);
       syncDom(next);
+      set(next);
     },
 
     syncDocument() {
       const next = buildDerived({ ...get() });
+      syncDom(next);
       if (next.resolvedMode !== get().resolvedMode) {
         set({ resolvedMode: next.resolvedMode });
       }
-      syncDom(next);
     },
 
     reloadFromStorage() {
       const next = loadInitial();
-      set(next);
       syncDom(next);
+      set(next);
     },
   };
 });
@@ -448,8 +452,8 @@ subscribeStylePackRegistry((event) => {
       pendingPersistedStyleKitId = event.id;
     }
     const next = buildDerived({ ...st, styleKitId: DEFAULT_STYLE_PACK_ID });
-    useThemeStore.setState(next);
     syncDom(next);
+    useThemeStore.setState(next);
     return;
   }
 
@@ -469,8 +473,8 @@ subscribeStylePackRegistry((event) => {
         styleKitId: event.id,
         tuningByStyleKit: nextTuningMap,
       });
-      useThemeStore.setState(next);
       syncDom(next);
+      useThemeStore.setState(next);
     } else if (hasPendingEntry) {
       useThemeStore.setState({ tuningByStyleKit: nextTuningMap });
     }

@@ -20,6 +20,14 @@ export const fluidPack: StylePack = {
   label: "Mio 流体画框",
   description: "异形 S 曲线双凸耳画框、20px 柔和圆角与悬浮层级卡片",
   tuningSchema: FLUID_TUNING_SCHEMA,
+  legacyV3Migration: {
+    expectedBaseKind: "glass",
+    fieldMap: {
+      opacity: "surface_opacity",
+      blurPx: "surface_blur",
+      borderOpacity: "border_strength",
+    },
+  },
   suspensions: DEFAULT_PREFERENCE_SUSPENSIONS,
   chromeMeta: {
     topBarHeightPx: TOP_BAR_HEIGHT_PX,

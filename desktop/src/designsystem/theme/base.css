@@ -76,6 +76,13 @@ input[type="checkbox"]:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--mio-font-mono);
+}
+
 /* 纯 CSS 明暗响应式单色/双变体品牌图标（零 JS 订阅，React.memo 内部切换主题即刻生效） */
 :root[data-mode="dark"] img.mio-monochrome-icon {
   filter: invert(1);

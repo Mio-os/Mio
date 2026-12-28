@@ -44,6 +44,7 @@ export {
   type StylePackControls,
   type StylePackChrome,
   type StylePackChatStage,
+  type StylePackLegacyV3Migration,
   type StylePack,
 } from "./theme/stylePack";
 

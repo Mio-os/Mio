@@ -24,8 +24,8 @@ import {
   useLayoutStore,
 } from "@/store/layoutStore";
 import {
-  useEffectiveVisualPrefs,
   usePreferencesStore,
+  useStyleSuspensions,
   type AssistantHeaderMode,
   type StartupPage,
 } from "@/store/preferencesStore";
@@ -65,7 +65,7 @@ export function PreferenceChatPanel() {
       update: s.update,
     })),
   );
-  const { suspensions } = useEffectiveVisualPrefs();
+  const suspensions = useStyleSuspensions();
   const chatSuspensionNotice =
     suspensions.suspendAvatarSurge && suspensions.suspendMessageBubble
       ? "当前 UI 风格已暂挂头像涌动与消息气泡卡片效果；你的原始开关配置已保留，切回其他风格后将自动恢复。"

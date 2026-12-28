@@ -20,8 +20,8 @@ import {
 import { useNodeStore } from "@/store/nodeStore";
 import {
   resolveEffectiveBgImage,
-  useEffectiveVisualPrefs,
   usePreferencesStore,
+  useStyleSuspensions,
   type BgSourcePolicy,
   type ChatBgMode,
 } from "@/store/preferencesStore";
@@ -81,8 +81,7 @@ function nodeBgToUiMode(nb: NodeBackground): ChatBgMode {
 /** 外观设置 · 聊天背景卡片（支持云端节点双槽同步 + 原生端可选本机按节点覆盖）。 */
 export function PreferenceBackgroundCard() {
   const resolvedMode = useThemeStore((s) => s.resolvedMode);
-  const { suspensions } = useEffectiveVisualPrefs();
-  const suspendsWallpaper = suspensions.suspendWallpaper;
+  const suspendsWallpaper = useStyleSuspensions().suspendWallpaper;
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const isWeb = isBrowserWebRuntime();
@@ -285,7 +284,7 @@ export function PreferenceBackgroundCard() {
       <CardGroup title="聊天背景" bodyClassName="flex flex-col gap-4">
         {suspendsWallpaper && (
           <StatusBanner
-            notice="当前 UI 风格使用一体同色母板，已暂挂自定义背景展示；你保存的壁纸与配置完好无损，切回其他 UI 风格后将自动恢复。"
+            notice="当前 UI 风格已暂挂自定义背景展示；你保存的壁纸与配置完好无损，切回其他 UI 风格后将自动恢复。"
             noticeTone="info"
           />
         )}

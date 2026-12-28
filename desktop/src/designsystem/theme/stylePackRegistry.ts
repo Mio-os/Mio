@@ -68,52 +68,23 @@ export function isSyntacticallySafeStyleKitId(raw: unknown): raw is string {
   );
 }
 
-const LEGACY_V3_MIGRATION_RULES: Readonly<
-  Record<
-    BuiltinStylePackId,
-    {
-      readonly expectedBaseKind: string;
-      readonly fieldMap: Readonly<Record<string, string>>;
-    }
-  >
-> = Object.freeze({
-  mio_fluid: {
-    expectedBaseKind: "glass",
-    fieldMap: {
-      opacity: "surface_opacity",
-      blurPx: "surface_blur",
-      borderOpacity: "border_strength",
-    },
-  },
-  mio_liquid_glass: {
-    expectedBaseKind: "liquid_glass",
-    fieldMap: {
-      opacity: "glass_opacity",
-      blurPx: "glass_blur",
-      borderOpacity: "rim_strength",
-    },
-  },
-  mio_neumorphism: {
-    expectedBaseKind: "monolith",
-    fieldMap: {
-      borderOpacity: "bevel_strength",
-    },
-  },
-});
-
 /**
  * 单条容错迁移旧 `surfaceByStyle.v3` 存档条目至 `tuningByStyle.v4`：
- * 仅当 `packId` 为已知内置风格且旧条目 `baseKind` 与该风格唯一基调严格一致时，
- * 按白名单映射有限浮点微调参数并过 `sanitizeTuningValues` 清洗；跨基底或损坏条目一律静默忽略返回 `null`。
+ * 通用读取目标风格包自持的 `pack.legacyV3Migration` 规则（内核零具体风格键名与旧 `baseKind` 硬编码），
+ * 仅当旧条目 `baseKind` 与目标包声明一致时按白名单映射有限浮点值并过 `sanitizeTuningValues` 清洗；
+ * 跨基底或损坏条目一律静默忽略返回 `null`。
  */
 export function migrateLegacySurfaceV3Entry(
   packId: string,
   rawEntry: unknown,
 ): Record<string, StyleTuningValue> | null {
-  if (!isBuiltinStylePackId(packId)) return null;
+  if (!isStylePackId(packId)) return null;
   if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) return null;
 
-  const rule = LEGACY_V3_MIGRATION_RULES[packId];
+  const pack = resolveStylePack(packId);
+  const rule = pack.legacyV3Migration;
+  if (!rule) return null;
+
   const record = rawEntry as Record<string, unknown>;
   if (record.baseKind !== rule.expectedBaseKind) return null;
 
@@ -124,7 +95,7 @@ export function migrateLegacySurfaceV3Entry(
       mapped[nextKey] = val;
     }
   }
-  return sanitizeTuningValues(BUILTIN_STYLE_PACKS[packId].tuningSchema, mapped);
+  return sanitizeTuningValues(pack.tuningSchema, mapped);
 }
 
 export function subscribeStylePackRegistry(listener: StylePackRegistryListener): () => void {

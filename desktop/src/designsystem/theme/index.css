@@ -31,6 +31,10 @@
   --color-primary: var(--mio-accent);
   --color-primary-foreground: var(--mio-accent-fg);
 
+  /* 全局字体家族语义类：font-sans / font-mono 100% 跟随当前激活 StylePack */
+  --font-sans: var(--mio-font-ui);
+  --font-mono: var(--mio-font-mono);
+
   /* G1. 风格字阶语义类：text-mio-2xs .. text-mio-2xl（零颜色歧义，随 StyleKit 替换） */
   --text-mio-2xs: var(--mio-text-2xs);
   --text-mio-xs: var(--mio-text-xs);
