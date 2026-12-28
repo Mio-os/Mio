@@ -1,14 +1,14 @@
-interface TactileSwitchProps {
+import { useStylePackControl } from "../theme/stylePackContext";
+
+export interface TactileSwitchProps {
   checked: boolean;
   onChange: (next: boolean) => void;
   label: string;
   disabled?: boolean;
 }
 
-/**
- * 桌面级精炼触感开关（22×38px 紧凑比例 + 干练 ease-out 位移，无廉价过冲弹跳）。
- */
-export function TactileSwitch({
+/** `TactileSwitch` 默认实现（供未覆写 `StylePack.controls.TactileSwitch` 时及风格包覆写复用）。 */
+export function DefaultTactileSwitch({
   checked,
   onChange,
   label,
@@ -42,4 +42,13 @@ export function TactileSwitch({
       />
     </button>
   );
+}
+
+/**
+ * 桌面级精炼触感开关（22×38px 紧凑比例 + 干练 ease-out 位移，支持 `StylePack.controls.TactileSwitch` 覆写）。
+ */
+export function TactileSwitch(props: TactileSwitchProps) {
+  const Override = useStylePackControl("TactileSwitch");
+  if (Override) return <Override {...props} />;
+  return <DefaultTactileSwitch {...props} />;
 }

@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX, Z_CLASS } from "../theme/layers";
+import { useStylePackMotion } from "../theme/stylePackContext";
 import { pushEscapeHandler } from "./escapeStack";
 
 interface PopoverProps {
@@ -154,6 +155,13 @@ export function Popover({
   const contentRef = useRef<HTMLDivElement>(null);
   const geoRef = useRef<MorphGeometry | null>(null);
 
+  const motion = useStylePackMotion();
+  const isInstantMotion =
+    motion.paradigm === "instant" ||
+    motion.popoverTransition === "instant" ||
+    (typeof document !== "undefined" &&
+      document.documentElement.dataset.motionMode === "instant");
+
   const [mounted, setMounted] = useState(open);
   const progressRef = useRef(open ? 1 : 0);
   const velocityRef = useRef(0);
@@ -252,12 +260,13 @@ export function Popover({
     shell.style.height = `${h}px`;
     shell.style.borderRadius = `${cornerRadius}px`;
     shell.style.opacity = `${surfaceAlpha}`;
+    shell.style.clipPath = "none";
 
     scaler.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
     scaler.style.opacity = `${contentAlpha}`;
   }
 
-  // 驱动展开（0 -> 1）与收回（1 -> 0）临界阻尼弹簧变形动画
+  // 驱动展开（0 -> 1）与收回（1 -> 0）临界阻尼弹簧变形动画；instant 动效范式与减弱动态模式下零延迟直达终态
   useLayoutEffect(() => {
     if (!mounted) return;
     if (rafRef.current !== null) {
@@ -277,7 +286,10 @@ export function Popover({
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) {
+    const instantDomMode =
+      typeof document !== "undefined" &&
+      document.documentElement.dataset.motionMode === "instant";
+    if (prefersReducedMotion || isInstantMotion || instantDomMode) {
       progressRef.current = target;
       velocityRef.current = 0;
       applyMorphFrame(target);
@@ -331,7 +343,7 @@ export function Popover({
         rafRef.current = null;
       }
     };
-  }, [open, mounted, align, side, mobileCentered]);
+  }, [open, mounted, align, side, mobileCentered, isInstantMotion]);
 
   // 内容区高度动态变化（如配置盒切二级页）与窗口缩放时重测一次并更新定位
   useEffect(() => {
@@ -405,6 +417,7 @@ export function Popover({
           <div
             ref={shellRef}
             data-no-drag
+            data-motion-mode={isInstantMotion ? "instant" : motion.paradigm}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             className={`mio-slot-float fixed ${Z_CLASS.popover} overflow-hidden`}
@@ -424,7 +437,7 @@ export function Popover({
               style={{
                 width: "max-content",
                 transformOrigin: "top left",
-                willChange: "transform, opacity",
+                willChange: isInstantMotion ? "auto" : "transform, opacity",
               }}
             >
               <div

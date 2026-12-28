@@ -5,7 +5,7 @@
  */
 
 @layer components {
-  /* 标准化按钮插槽（主按钮 / 次按钮 / 幽灵 / 危险，支持方案 A 外凸按压翻内凹 + 5px LED） */
+  /* 标准化按钮插槽（主按钮 / 次按钮 / 幽灵 / 危险；纯新拟态 5px LED 由 packs/neumorphism/NeumorphismControls.tsx 独占承接） */
   .mio-btn-primary {
     border: var(--mio-border-hairline) solid var(--mio-btn-primary-border);
     background-color: var(--mio-btn-primary-bg);
@@ -16,15 +16,6 @@
     background-clip: var(--mio-btn-bg-clip);
     color: var(--mio-btn-primary-color);
     box-shadow: var(--mio-btn-primary-shadow);
-  }
-  .mio-btn-primary::before {
-    content: "";
-    display: var(--mio-btn-primary-dot-display);
-    width: var(--mio-indicator-dot-size);
-    height: var(--mio-indicator-dot-size);
-    border-radius: var(--mio-radius-pill);
-    background-color: var(--mio-accent);
-    flex-shrink: 0;
   }
   .mio-btn-primary:active:not(:disabled) {
     background-image: var(--mio-btn-primary-active-bg-image);
@@ -101,7 +92,7 @@
     }
   }
 
-  /* 触感开关插槽（导轨 + 外凸圆珠 + 可选 5px 状态指示灯） */
+  /* 触感开关插槽（导轨 + 外凸圆珠；纯新拟态 5px LED 由 NeumorphismControls 独占承接） */
   .mio-tactile-switch {
     width: var(--mio-switch-w);
     height: var(--mio-switch-h);
@@ -115,25 +106,13 @@
     height: var(--mio-switch-thumb-size);
     transform: translateX(0);
   }
-  .mio-tactile-switch-thumb::after {
-    content: "";
-    display: var(--mio-switch-dot-display);
-    width: var(--mio-indicator-dot-size);
-    height: var(--mio-indicator-dot-size);
-    border-radius: var(--mio-radius-pill);
-    background-color: color-mix(in srgb, var(--mio-text-muted) 35%, transparent);
-    transition: background-color 150ms ease;
-  }
   .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb {
     transform: translateX(
       calc(var(--mio-switch-w) - var(--mio-switch-thumb-size) - var(--mio-switch-pad) * 2)
     );
   }
-  .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb::after {
-    background-color: var(--mio-accent);
-  }
 
-  /* 分段控制器插槽（轨道 + 选中浮标 + 可选 5px 状态指示灯） */
+  /* 分段控制器插槽（轨道 + 选中浮标；纯新拟态 5px LED 由 NeumorphismControls 独占承接） */
   .mio-segmented-track {
     border-radius: var(--mio-seg-track-radius);
     border: var(--mio-border-hairline) solid var(--mio-seg-track-border);
@@ -149,15 +128,6 @@
     color: var(--mio-seg-tab-active-color);
     font-weight: var(--mio-seg-tab-active-weight);
     box-shadow: var(--mio-seg-tab-active-shadow);
-  }
-  .mio-segmented-tab[aria-selected="true"]::before {
-    content: "";
-    display: var(--mio-seg-dot-display);
-    width: var(--mio-indicator-dot-size);
-    height: var(--mio-indicator-dot-size);
-    border-radius: var(--mio-radius-pill);
-    background-color: var(--mio-accent);
-    flex-shrink: 0;
   }
 
   /* 滑条插槽（自动随 CPU 套件切换内凹凹槽 / Apple 紧凑轨 / 常规强调轨） */

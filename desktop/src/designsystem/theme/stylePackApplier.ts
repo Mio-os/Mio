@@ -6,7 +6,12 @@ import type {
   ResolvedPackPalette,
   StylePack,
 } from "./stylePack";
-import { sanitizeTuningValues, type StyleTuningValue } from "./styleTuning";
+import {
+  defaultTuningValues,
+  sanitizeTuningValues,
+  type StyleTuningValue,
+  type StyleTuningValues,
+} from "./styleTuning";
 import {
   buildCompiledPackSlotCssVars,
   SURFACE_SLOTS,
@@ -28,14 +33,132 @@ export const DEFAULT_SAFE_UI_FONT =
 export const DEFAULT_SAFE_MONO_FONT = '"Cascadia Code", "JetBrains Mono", Consolas, monospace';
 export const DEFAULT_COLOR_TRANSITION_MS = 220;
 
+export interface ActiveStylePackSnapshot {
+  readonly pack: StylePack;
+  readonly tuning: StyleTuningValues;
+}
+
+type ActiveStylePackListener = () => void;
+
+const ACTIVE_STYLE_PACK_LISTENERS = new Set<ActiveStylePackListener>();
+const ACTIVE_STYLE_PACK_STATE_LISTENERS = new Set<ActiveStylePackListener>();
+
 let appliedPackVarKeys = new Set<string>();
 let dynamicCssSyncHandler: ((pack: StylePack) => void) | null = null;
+let defaultFallbackStylePack: StylePack | null = null;
+let activeAppliedStylePack: StylePack | null = null;
+let activeAppliedTuning: StyleTuningValues = Object.freeze({});
+let activeAppliedSnapshot: ActiveStylePackSnapshot | null = null;
 let lastAppliedSession: {
   packId: string;
   basePalette: MioPalette;
   isDark: boolean;
   inkPackId: InkPackId;
 } | null = null;
+
+function areTuningValuesEqual(a: StyleTuningValues, b: StyleTuningValues): boolean {
+  if (a === b) return true;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  for (const key of aKeys) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+}
+
+function notifyListenerSet(set: ReadonlySet<ActiveStylePackListener>): void {
+  for (const listener of set) {
+    try {
+      listener();
+    } catch {
+      // 单个订阅方异常不得阻断其余控件或图标视图同步
+    }
+  }
+}
+
+function commitActiveAppliedStylePack(
+  nextPack: StylePack,
+  nextRawTuning?: StyleTuningValues,
+): void {
+  const packChanged = activeAppliedStylePack !== nextPack;
+  const candidateTuning =
+    nextRawTuning !== undefined
+      ? nextRawTuning
+      : packChanged
+        ? defaultTuningValues(nextPack.tuningSchema)
+        : activeAppliedTuning;
+  const tuningChanged = !areTuningValuesEqual(activeAppliedTuning, candidateTuning);
+  if (!packChanged && !tuningChanged && activeAppliedSnapshot !== null) {
+    return;
+  }
+
+  activeAppliedStylePack = nextPack;
+  if (tuningChanged || activeAppliedSnapshot === null) {
+    activeAppliedTuning = Object.freeze({ ...candidateTuning });
+  }
+  activeAppliedSnapshot = Object.freeze({
+    pack: activeAppliedStylePack,
+    tuning: activeAppliedTuning,
+  });
+
+  if (packChanged) {
+    notifyListenerSet(ACTIVE_STYLE_PACK_LISTENERS);
+  }
+  notifyListenerSet(ACTIVE_STYLE_PACK_STATE_LISTENERS);
+}
+
+/** 由 `stylePackRegistry.ts` 在模块初始化时注册默认回退风格包，保持零循环依赖。 */
+export function registerDefaultFallbackStylePack(pack: StylePack): void {
+  defaultFallbackStylePack = pack;
+  if (activeAppliedStylePack === null) {
+    activeAppliedStylePack = pack;
+    activeAppliedTuning = Object.freeze(defaultTuningValues(pack.tuningSchema));
+    activeAppliedSnapshot = Object.freeze({
+      pack,
+      tuning: activeAppliedTuning,
+    });
+  }
+}
+
+/** 读取当前已激活的 StylePack 引用（useSyncExternalStore 稳定快照源）。 */
+export function getActiveAppliedStylePack(): StylePack {
+  const pack = activeAppliedStylePack ?? defaultFallbackStylePack;
+  if (!pack) {
+    throw new Error("Default fallback StylePack is not initialized");
+  }
+  return pack;
+}
+
+/** 读取当前已激活的 StylePack 与微调参数快照（useSyncExternalStore 稳定快照源）。 */
+export function getActiveAppliedStylePackSnapshot(): ActiveStylePackSnapshot {
+  if (activeAppliedSnapshot) return activeAppliedSnapshot;
+  const pack = getActiveAppliedStylePack();
+  activeAppliedTuning = Object.freeze(defaultTuningValues(pack.tuningSchema));
+  activeAppliedSnapshot = Object.freeze({ pack, tuning: activeAppliedTuning });
+  return activeAppliedSnapshot;
+}
+
+/** 仅在激活 StylePack 引用变化时触发（微调参数变化不触发，避免无关图标/控件重渲染）。 */
+export function subscribeActiveStylePack(listener: ActiveStylePackListener): () => void {
+  ACTIVE_STYLE_PACK_LISTENERS.add(listener);
+  return () => {
+    ACTIVE_STYLE_PACK_LISTENERS.delete(listener);
+  };
+}
+
+/** 在激活 StylePack 引用或微调参数变化时触发。 */
+export function subscribeActiveStylePackState(listener: ActiveStylePackListener): () => void {
+  ACTIVE_STYLE_PACK_STATE_LISTENERS.add(listener);
+  return () => {
+    ACTIVE_STYLE_PACK_STATE_LISTENERS.delete(listener);
+  };
+}
+
+/** 供过渡期 `applyStyleKitToDocument` 同步当前激活包引用（零 DOM 内联写入）。 */
+export function syncActiveStylePackRef(pack: StylePack): void {
+  commitActiveAppliedStylePack(pack);
+}
 
 /** 由 `stylePackRegistry.ts` 在模块初始化时注册，保持 `stylePackApplier` 零反向依赖。 */
 export function registerDynamicStyleSheetSync(handler: (pack: StylePack) => void): void {
@@ -280,6 +403,7 @@ export function applyResolvedStylePackToDocument(
     isDark,
     inkPackId,
   };
+  commitActiveAppliedStylePack(pack, tuning);
 
   return { tuning, resolvedPalette, compiledSurface };
 }
@@ -293,9 +417,19 @@ export function resetDocumentToFallbackStylePack(
   unregisteredId: string,
   fallbackPack: StylePack,
 ): void {
-  if (typeof document === "undefined") return;
+  if (typeof document === "undefined") {
+    if (activeAppliedStylePack?.id === unregisteredId) {
+      commitActiveAppliedStylePack(fallbackPack);
+    }
+    return;
+  }
   const root = document.documentElement;
-  if (root.dataset.styleKit !== unregisteredId) return;
+  if (root.dataset.styleKit !== unregisteredId) {
+    if (activeAppliedStylePack?.id === unregisteredId) {
+      commitActiveAppliedStylePack(fallbackPack);
+    }
+    return;
+  }
 
   if (lastAppliedSession && lastAppliedSession.packId === unregisteredId) {
     const { basePalette, isDark, inkPackId } = lastAppliedSession;
@@ -329,4 +463,5 @@ export function resetDocumentToFallbackStylePack(
       root.style.removeProperty(prop);
     }
   }
+  commitActiveAppliedStylePack(fallbackPack);
 }

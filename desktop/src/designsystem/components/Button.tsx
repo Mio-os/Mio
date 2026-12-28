@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { useStylePackControl } from "../theme/stylePackContext";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
 export type ButtonSize = "xs" | "sm" | "md";
@@ -11,39 +12,11 @@ const VARIANT_CLS: Record<ButtonVariant, string> = {
   "danger-solid": "mio-btn-danger-solid",
 };
 
-const SIZE_HEIGHT_CLS: Record<ButtonSize, string> = {
-  xs: "h-6",
-  sm: "h-7",
-  md: "h-8",
+const SIZE_CLS: Record<ButtonSize, string> = {
+  xs: "mio-btn-xs",
+  sm: "mio-btn-sm",
+  md: "mio-btn-md",
 };
-
-const SIZE_PAD_CLS: Record<ButtonSize, string> = {
-  xs: "px-2",
-  sm: "px-2.5",
-  md: "px-3.5",
-};
-
-const SIZE_TEXT_CLS: Record<ButtonSize, string> = {
-  xs: "text-mio-xs",
-  sm: "text-mio-sm",
-  md: "text-mio-sm",
-};
-
-const SIZE_RADIUS_CLS: Record<ButtonSize, string> = {
-  xs: "rounded-mio-xs",
-  sm: "rounded-mio-sm",
-  md: "rounded-mio-sm",
-};
-
-const HAS_RADIUS_CLS_RE =
-  /(?:^|\s)rounded(?:\s|$|-(?!(?:t|r|b|l|s|e|tl|tr|bl|br|ss|se|es|ee)-)[^\s]+)/;
-const HAS_HEIGHT_CLS_RE = /(?:^|\s)(?:h|size)-[^\s]+/;
-const HAS_PAD_X_CLS_RE = /(?:^|\s)(?:p|px)-[^\s]+/;
-const HAS_TEXT_SIZE_CLS_RE =
-  /(?:^|\s)text-(?:mio-(?:2xs|xs|sm|base|md|lg|xl|2xl)|xs|sm|base|lg|xl|2xl|\[length:)/;
-const HAS_JUSTIFY_CLS_RE =
-  /(?:^|\s)justify-(?:start|end|center|between|around|evenly|stretch|normal)(?:\s|$)/;
-const HAS_GAP_CLS_RE = /(?:^|\s)gap(?:-[xy])?-[^\s]+/;
 
 function buildButtonClass(
   variant: ButtonVariant,
@@ -51,26 +24,11 @@ function buildButtonClass(
   pill: boolean,
   className: string,
 ): string {
-  // Tailwind v4 下默认尺寸/圆角与 pill / 调用方 className 严格互斥，避免级联顺序反压
-  const radiusCls = pill
-    ? "rounded-mio-pill"
-    : HAS_RADIUS_CLS_RE.test(className)
-      ? ""
-      : SIZE_RADIUS_CLS[size];
-  const heightCls = HAS_HEIGHT_CLS_RE.test(className) ? "" : SIZE_HEIGHT_CLS[size];
-  const padCls = HAS_PAD_X_CLS_RE.test(className) ? "" : SIZE_PAD_CLS[size];
-  const textCls = HAS_TEXT_SIZE_CLS_RE.test(className) ? "" : SIZE_TEXT_CLS[size];
-  const justifyCls = HAS_JUSTIFY_CLS_RE.test(className) ? "" : "justify-center";
-  const gapCls = HAS_GAP_CLS_RE.test(className) ? "" : "gap-1.5";
   return [
-    "mio-tactile inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium disabled:cursor-default disabled:opacity-45",
-    justifyCls,
-    gapCls,
+    "mio-tactile mio-btn inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium disabled:cursor-default disabled:opacity-45",
     VARIANT_CLS[variant],
-    heightCls,
-    padCls,
-    textCls,
-    radiusCls,
+    SIZE_CLS[size],
+    pill ? "rounded-mio-pill" : "",
     className,
   ]
     .filter(Boolean)
@@ -84,10 +42,8 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   children: ReactNode;
 }
 
-/**
- * 全站唯一标准按钮派发组件（统一圆角刻度、5 语义态、真实悬停提亮与 0.97 按压回弹）。
- */
-export function Button({
+/** `Button` 默认实现（供未覆写 `StylePack.controls.Button` 时及风格包覆写复用）。 */
+export function DefaultButton({
   variant = "secondary",
   size = "md",
   pill = false,
@@ -105,6 +61,15 @@ export function Button({
       {children}
     </button>
   );
+}
+
+/**
+ * 全站唯一标准按钮派发组件（默认几何归入 `@layer components`，支持 `StylePack.controls.Button` 覆写）。
+ */
+export function Button(props: ButtonProps) {
+  const Override = useStylePackControl("Button");
+  if (Override) return <Override {...props} />;
+  return <DefaultButton {...props} />;
 }
 
 export interface ButtonLabelProps extends ComponentPropsWithRef<"label"> {

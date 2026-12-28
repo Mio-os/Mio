@@ -1,5 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
+import { IconButton } from "./IconButton";
 import { TactileSwitch } from "./TactileSwitch";
 
 export {
@@ -9,23 +10,6 @@ export {
   type SelectProps,
   type SelectVariant,
 } from "./Select";
-
-const HAS_PAD_X_CLS_RE = /(?:^|\s)(?:p|px)-[^\s]+/;
-const HAS_PAD_Y_CLS_RE = /(?:^|\s)(?:p|py)-[^\s]+/;
-const HAS_RESIZE_CLS_RE = /(?:^|\s)resize(?:-[^\s]+)?(?:\s|$)/;
-const HAS_TEXT_SIZE_CLS_RE =
-  /(?:^|\s)text-(?:mio-(?:2xs|xs|sm|base|md|lg|xl|2xl)|xs|sm|base|lg|xl|2xl|\[length:)/;
-
-function buildFieldBaseClass(className: string): string {
-  return [
-    "mio-field leading-[1.45]",
-    HAS_PAD_X_CLS_RE.test(className) ? "" : "px-3",
-    HAS_PAD_Y_CLS_RE.test(className) ? "" : "py-mio-sm",
-    HAS_TEXT_SIZE_CLS_RE.test(className) ? "" : "text-mio-base",
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
 
 /** 标准表单字段标签容器（清晰字阶与行距，杜绝表单糊成一片；多控件并排行传入 `htmlFor`，控件组/SegmentedPill 传入 `labelId` 以避免 `<label>` 嵌套多个可标记控件）。 */
 export function FieldLabel({
@@ -78,7 +62,7 @@ export function FieldLabel({
   );
 }
 
-/** 全站唯一标准单行输入框（内凹低噪底色 + 聚焦主题光环）。 */
+/** 全站唯一标准单行输入框（内凹低噪底色 + 聚焦主题光环；默认内边距与字号归入 `@layer components`）。 */
 export function TextInput({
   mono = false,
   invalid = false,
@@ -87,7 +71,14 @@ export function TextInput({
 }: ComponentPropsWithRef<"input"> & { mono?: boolean; invalid?: boolean }) {
   return (
     <input
-      className={`${buildFieldBaseClass(className)} ${mono ? "font-mono" : ""} ${invalid ? "border-[var(--mio-danger)]" : ""} ${className}`.trim()}
+      className={[
+        "mio-field",
+        mono ? "font-mono" : "",
+        invalid ? "border-[var(--mio-danger)]" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       {...rest}
     />
   );
@@ -99,10 +90,11 @@ export function TextArea({
   className = "",
   ...rest
 }: ComponentPropsWithRef<"textarea"> & { mono?: boolean }) {
-  const resizeCls = HAS_RESIZE_CLS_RE.test(className) ? "" : "resize-y";
   return (
     <textarea
-      className={`${buildFieldBaseClass(className)} ${resizeCls} ${mono ? "font-mono" : ""} ${className}`.trim()}
+      className={["mio-field mio-textarea", mono ? "font-mono" : "", className]
+        .filter(Boolean)
+        .join(" ")}
       {...rest}
     />
   );
@@ -244,9 +236,6 @@ export function Checkbox({
   );
 }
 
-const HAS_SWITCH_PAD_Y_CLS_RE = /(?:^|\s)(?:p|py|pt|pb)-[^\s]+/;
-const HAS_SWITCH_GAP_CLS_RE = /(?:^|\s)gap(?:-[xy])?-[^\s]+/;
-
 /** 标准开关行（对齐安卓 `PlainToggleRow`，统一左右对齐与副说明文案）。 */
 export function SwitchRow({
   label,
@@ -263,12 +252,16 @@ export function SwitchRow({
   disabled?: boolean;
   className?: string;
 }) {
-  const padYCls = HAS_SWITCH_PAD_Y_CLS_RE.test(className) ? "" : "py-1.5";
-  const gapCls = HAS_SWITCH_GAP_CLS_RE.test(className) ? "" : "gap-4";
   return (
     <div
       onClick={disabled ? undefined : () => onChange(!checked)}
-      className={`flex items-center justify-between ${gapCls} ${padYCls} ${disabled ? "" : "cursor-pointer"} ${className}`.replace(/\s+/g, " ").trim()}
+      className={[
+        "mio-switch-row flex items-center justify-between",
+        disabled ? "" : "cursor-pointer",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
     >
       <div className="min-w-0">
         <div className="text-[length:var(--mio-text-base)] font-medium text-[var(--mio-text)]">{label}</div>
@@ -316,15 +309,15 @@ export function StatusBanner({
     >
       <span className="min-w-0 flex-1 break-words">{error || notice}</span>
       {onDismiss && (
-        <button
-          type="button"
-          aria-label="关闭提示"
-          title="关闭提示"
+        <IconButton
+          label="关闭提示"
+          size="sm"
+          shape="circle"
           onClick={onDismiss}
-          className="mio-icon-btn mio-tactile -mr-1 -mt-0.5 inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:opacity-100"
+          className="-mr-1 -mt-0.5 h-7 w-7 text-current opacity-75 hover:opacity-100"
         >
           <AppIcons.Close className="h-3.5 w-3.5" />
-        </button>
+        </IconButton>
       )}
     </div>
   );

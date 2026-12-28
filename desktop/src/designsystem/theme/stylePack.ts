@@ -1,4 +1,16 @@
-import type { ComponentType, SVGProps } from "react";
+import type { ComponentType, ReactNode } from "react";
+import type { BadgeProps } from "../components/Badge";
+import type { ButtonProps } from "../components/Button";
+import type { CardGroupProps } from "../components/CardGroup";
+import type { ChoiceChipProps } from "../components/ChoiceChip";
+import type { EntityCardProps } from "../components/EntityCard";
+import type { IconButtonProps } from "../components/IconButton";
+import type { ListRowProps } from "../components/ListRow";
+import type { ModalDialogProps } from "../components/ModalDialog";
+import type { SegmentedPillProps } from "../components/SegmentedPill";
+import type { SettingsSubTabsProps } from "../components/SettingsSubTabs";
+import type { TactileSwitchProps } from "../components/TactileSwitch";
+import type { AppIconKey, AppIconSlotProps } from "../icons/AppIcons";
 import type { MioPalette } from "./presets";
 import type {
   CornerCurve,
@@ -134,22 +146,25 @@ export interface StylePackPreviewProps {
 }
 
 export type StylePackIconPack = Readonly<
-  Partial<Record<string, ComponentType<SVGProps<SVGSVGElement>>>>
+  Partial<Record<AppIconKey, ComponentType<AppIconSlotProps>>>
 >;
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 预留扩展渲染槽，具体 Props 契约由 Task D3/D4/D5 收口
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- 预留壳体/聊天舞台扩展渲染槽，具体 Props 契约由 Task D4/D5 收口
 export type StylePackRendererSlot<P = any> = ComponentType<P>;
 
-/** 预留可选控件 Renderer 覆盖接口（Task D3 实现） */
+/** 可选控件 Renderer 覆盖表（全部可选，未覆写自动回落 designsystem 默认组件实现） */
 export interface StylePackControls {
-  readonly Button?: StylePackRendererSlot;
-  readonly Switch?: StylePackRendererSlot;
-  readonly Segmented?: StylePackRendererSlot;
-  readonly Slider?: StylePackRendererSlot;
-  readonly CardGroup?: StylePackRendererSlot;
-  readonly ModalSurface?: StylePackRendererSlot;
-  readonly PopoverSurface?: StylePackRendererSlot;
-  readonly Toast?: StylePackRendererSlot;
+  readonly Button?: ComponentType<ButtonProps>;
+  readonly IconButton?: ComponentType<IconButtonProps>;
+  readonly Badge?: ComponentType<BadgeProps>;
+  readonly TactileSwitch?: ComponentType<TactileSwitchProps>;
+  readonly ChoiceChip?: ComponentType<ChoiceChipProps>;
+  readonly SegmentedPill?: <T extends string>(props: SegmentedPillProps<T>) => ReactNode;
+  readonly CardGroup?: ComponentType<CardGroupProps>;
+  readonly EntityCard?: ComponentType<EntityCardProps>;
+  readonly ListRow?: ComponentType<ListRowProps>;
+  readonly ModalDialog?: ComponentType<ModalDialogProps>;
+  readonly SettingsSubTabs?: <T extends string>(props: SettingsSubTabsProps<T>) => ReactNode;
 }
 
 /** 预留可选壳体 Renderer 覆盖接口（Task D4 实现） */

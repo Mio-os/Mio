@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useStylePackControl } from "../theme/stylePackContext";
 
 export interface ListRowProps {
   /** 左侧图标/头像槽 */
@@ -24,10 +25,8 @@ export interface ListRowProps {
   className?: string;
 }
 
-/**
- * 全站唯一标准列表行：统一 9px 桌面圆角、清晰悬停反馈与主从层级。
- */
-export function ListRow({
+/** `ListRow` 默认实现。 */
+export function DefaultListRow({
   leading,
   title,
   badge,
@@ -125,4 +124,13 @@ export function ListRow({
       {trailing && <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>}
     </div>
   );
+}
+
+/**
+ * 全站唯一标准列表行（支持 `StylePack.controls.ListRow` 覆写）：统一桌面圆角、清晰悬停反馈与主从层级。
+ */
+export function ListRow(props: ListRowProps) {
+  const Override = useStylePackControl("ListRow");
+  if (Override) return <Override {...props} />;
+  return <DefaultListRow {...props} />;
 }

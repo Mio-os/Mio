@@ -13,6 +13,7 @@ import {
   type StyleTuningValue,
 } from "./styleTuning";
 import {
+  registerDefaultFallbackStylePack,
   registerDynamicStyleSheetSync,
   resetDocumentToFallbackStylePack,
 } from "./stylePackApplier";
@@ -179,6 +180,7 @@ export function syncDynamicStylePackSheet(transient?: StyleKitCssInput): void {
   }
 }
 
+registerDefaultFallbackStylePack(fluidPack);
 registerDynamicStyleSheetSync((pack) => {
   if (!isBuiltinStylePackId(pack.id)) {
     syncDynamicStylePackSheet(pack);

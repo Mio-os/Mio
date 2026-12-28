@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useStylePackControl } from "../theme/stylePackContext";
 
 export interface SegmentedOption<T extends string> {
   value: T;
@@ -6,7 +7,7 @@ export interface SegmentedOption<T extends string> {
   icon?: ReactNode;
 }
 
-interface SegmentedPillProps<T extends string> {
+export interface SegmentedPillProps<T extends string = string> {
   value: T;
   options: readonly SegmentedOption<T>[];
   onChange: (value: T) => void;
@@ -16,10 +17,8 @@ interface SegmentedPillProps<T extends string> {
   className?: string;
 }
 
-/**
- * 凹槽分段控制器（暗色/浅色均保持滑块明显抬升于轨道，杜绝暗色下滑块反陷发灰）。
- */
-export function SegmentedPill<T extends string>({
+/** `SegmentedPill` 默认实现（供未覆写 `StylePack.controls.SegmentedPill` 时及风格包覆写复用）。 */
+export function DefaultSegmentedPill<T extends string>({
   value,
   options,
   onChange,
@@ -67,4 +66,13 @@ export function SegmentedPill<T extends string>({
       })}
     </div>
   );
+}
+
+/**
+ * 凹槽分段控制器（暗色/浅色均保持滑块明显抬升于轨道，支持 `StylePack.controls.SegmentedPill` 覆写）。
+ */
+export function SegmentedPill<T extends string>(props: SegmentedPillProps<T>) {
+  const Override = useStylePackControl("SegmentedPill");
+  if (Override) return <Override {...props} />;
+  return <DefaultSegmentedPill {...props} />;
 }

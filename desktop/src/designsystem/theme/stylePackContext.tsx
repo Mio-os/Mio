@@ -3,32 +3,36 @@ import {
   useContext,
   useMemo,
   useSyncExternalStore,
+  type ComponentType,
   type ReactNode,
 } from "react";
-import { DEFAULT_STYLE_PACK_ID, type StylePack, type StylePackId } from "./stylePack";
+import type { AppIconKey, AppIconSlotProps } from "../icons/AppIcons";
+import type {
+  StylePack,
+  StylePackControls,
+  StylePackId,
+  StylePackMotionTokens,
+} from "./stylePack";
+import {
+  getActiveAppliedStylePack,
+  getActiveAppliedStylePackSnapshot,
+  subscribeActiveStylePack,
+  subscribeActiveStylePackState,
+} from "./stylePackApplier";
 import {
   getAllStylePacks,
   resolveStylePack,
   subscribeStylePackRegistry,
 } from "./stylePackRegistry";
-import {
-  defaultTuningValues,
-  sanitizeTuningValues,
-  type StyleTuningValues,
-} from "./styleTuning";
+import { sanitizeTuningValues, type StyleTuningValues } from "./styleTuning";
 
 export interface StylePackContextValue {
   readonly pack: StylePack;
   readonly tuning: StyleTuningValues;
 }
 
-const DEFAULT_PACK = resolveStylePack(DEFAULT_STYLE_PACK_ID);
-const DEFAULT_CONTEXT_VALUE: StylePackContextValue = Object.freeze({
-  pack: DEFAULT_PACK,
-  tuning: Object.freeze(defaultTuningValues(DEFAULT_PACK.tuningSchema)),
-});
-
-const StylePackContext = createContext<StylePackContextValue>(DEFAULT_CONTEXT_VALUE);
+const StylePackContext = createContext<StylePackContextValue | null>(null);
+const noopSubscribe = () => () => {};
 
 export interface StylePackProviderProps {
   /** 直接传入已解析的 StylePack 实例（优先级高于 packId） */
@@ -42,8 +46,8 @@ export interface StylePackProviderProps {
 
 /**
  * 纯 `designsystem` 层 StylePack 上下文提供者（零 store 依赖）：
- * 向子树同步当前激活 `StylePack` 实例及经白名单清洗后的微调参数快照，
- * 供 Task D3/D4/D5 的控件、外壳与聊天舞台派发器消费。
+ * 向子树覆写当前激活 `StylePack` 实例及经白名单清洗后的微调参数快照（用于 PreviewCard 或隔离测试子树）；
+ * 未包裹 Provider 的常规业务与测试树自动经 `useSyncExternalStore` 订阅 `stylePackApplier` 全局激活态。
  */
 export function StylePackProvider({
   pack,
@@ -76,13 +80,66 @@ export function StylePackProvider({
 }
 
 export function useStylePackContext(): StylePackContextValue {
-  return useContext(StylePackContext);
+  const ctx = useContext(StylePackContext);
+  const applied = useSyncExternalStore(
+    ctx ? noopSubscribe : subscribeActiveStylePackState,
+    getActiveAppliedStylePackSnapshot,
+    getActiveAppliedStylePackSnapshot,
+  );
+  return ctx ?? applied;
+}
+
+export function useActiveStylePack(): StylePack {
+  const ctx = useContext(StylePackContext);
+  const applied = useSyncExternalStore(
+    ctx ? noopSubscribe : subscribeActiveStylePack,
+    getActiveAppliedStylePack,
+    getActiveAppliedStylePack,
+  );
+  return ctx ? ctx.pack : applied;
 }
 
 export function useStylePack(): StylePack {
-  return useContext(StylePackContext).pack;
+  return useActiveStylePack();
 }
 
 export function useStylePackTuning(): StyleTuningValues {
-  return useContext(StylePackContext).tuning;
+  return useStylePackContext().tuning;
+}
+
+/** 窄订阅单个图标槽位：仅在该键的 iconPack 覆盖引用变化时重渲染，避免无关切包/微调引起全站图标抖动。 */
+export function useStylePackIcon(
+  key: AppIconKey,
+): ComponentType<AppIconSlotProps> | undefined {
+  const ctx = useContext(StylePackContext);
+  const applied = useSyncExternalStore(
+    ctx ? noopSubscribe : subscribeActiveStylePack,
+    () => getActiveAppliedStylePack().iconPack?.[key],
+    () => getActiveAppliedStylePack().iconPack?.[key],
+  );
+  return ctx ? ctx.pack.iconPack?.[key] : applied;
+}
+
+/** 窄订阅单个控件覆盖槽位：仅在该控件覆盖引用变化时重渲染。 */
+export function useStylePackControl<K extends keyof StylePackControls>(
+  name: K,
+): StylePackControls[K] {
+  const ctx = useContext(StylePackContext);
+  const applied = useSyncExternalStore(
+    ctx ? noopSubscribe : subscribeActiveStylePack,
+    () => getActiveAppliedStylePack().controls?.[name],
+    () => getActiveAppliedStylePack().controls?.[name],
+  );
+  return ctx ? ctx.pack.controls?.[name] : applied;
+}
+
+/** 窄订阅当前风格包动效协议令牌。 */
+export function useStylePackMotion(): StylePackMotionTokens {
+  const ctx = useContext(StylePackContext);
+  const applied = useSyncExternalStore(
+    ctx ? noopSubscribe : subscribeActiveStylePack,
+    () => getActiveAppliedStylePack().tokens.motion,
+    () => getActiveAppliedStylePack().tokens.motion,
+  );
+  return ctx ? ctx.pack.tokens.motion : applied;
 }

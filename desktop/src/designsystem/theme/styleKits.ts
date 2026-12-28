@@ -15,6 +15,7 @@ import {
   type CssPinMap,
   type StylePack,
 } from "./stylePack";
+import { syncActiveStylePackRef } from "./stylePackApplier";
 import {
   getAllStylePacks,
   isBuiltinStylePackId,
@@ -528,4 +529,5 @@ export function applyStyleKitToDocument(kit: StyleKitDefinition) {
   root.dataset.cornerCurve = kit.cornerCurve;
   root.dataset.canvasTheme = kit.canvasThemeMode;
   root.dataset.chromeBlur = kit.chromeBlurTarget;
+  syncActiveStylePackRef(resolveStylePack(kit.id));
 }

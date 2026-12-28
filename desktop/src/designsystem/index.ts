@@ -66,14 +66,21 @@ export {
 
 export {
   applyResolvedStylePackToDocument,
+  getActiveAppliedStylePack,
+  subscribeActiveStylePack,
   SAFE_PACK_VAR_NAME_RE,
+  type ActiveStylePackSnapshot,
 } from "./theme/stylePackApplier";
 
 export {
   StylePackProvider,
   useStylePackContext,
+  useActiveStylePack,
   useStylePack,
   useStylePackTuning,
+  useStylePackIcon,
+  useStylePackControl,
+  useStylePackMotion,
   type StylePackContextValue,
   type StylePackProviderProps,
 } from "./theme/stylePackContext";
@@ -81,6 +88,7 @@ export {
 export { fluidPack, FLUID_TUNING_SCHEMA, FluidPreviewCard } from "./theme/packs/fluid";
 export {
   neumorphismPack,
+  NEUMORPHISM_CONTROLS,
   NEUMORPHISM_TUNING_SCHEMA,
   NeumorphismPreviewCard,
   deriveMonolithPalette,
@@ -296,7 +304,7 @@ export {
   type ReadOnlyFieldRowProps,
   type CornerCountBadgeProps,
 } from "./components/SemanticPrimitives";
-export { EntityCard } from "./components/EntityCard";
+export { EntityCard, type EntityCardProps } from "./components/EntityCard";
 export { EntityIcon, type EntityIconShape, type EntityBrandType } from "./components/EntityIcon";
 export {
   ImageWithFallback,
@@ -340,12 +348,16 @@ export {
   type SliderProps,
   type CheckboxProps,
 } from "./components/FormControls";
-export { ModalDialog } from "./components/ModalDialog";
+export { ModalDialog, type ModalDialogProps } from "./components/ModalDialog";
 export { ConfirmDialog, type ConfirmDialogProps } from "./components/ConfirmDialog";
 export { Popover } from "./components/Popover";
 export { pushEscapeHandler, hasActiveEscapeLayer } from "./components/escapeStack";
 export { ToastHost, showToast, dismissToast, type ToastTone, type ToastItem } from "./components/ToastHost";
-export { SegmentedPill, type SegmentedOption } from "./components/SegmentedPill";
+export {
+  SegmentedPill,
+  type SegmentedOption,
+  type SegmentedPillProps,
+} from "./components/SegmentedPill";
 export { MasterDetailLayout, type MasterDetailLayoutProps } from "./components/MasterDetailLayout";
 export { DetailPanelHeader, type DetailPanelHeaderProps } from "./components/DetailPanelHeader";
 export { SettingsSubTabs, type SettingsSubTabsProps } from "./components/SettingsSubTabs";
@@ -354,15 +366,15 @@ export {
   useSettingsCreateAction,
   type SettingsCreateActionPayload,
 } from "./components/SettingsActionContext";
-export { TactileSwitch } from "./components/TactileSwitch";
-export { EmptyState } from "./components/EmptyState";
+export { TactileSwitch, type TactileSwitchProps } from "./components/TactileSwitch";
+export { EmptyState, type EmptyStateProps } from "./components/EmptyState";
 export {
   ShimmerBox,
   LoadableContent,
   type ShimmerBoxProps,
   type LoadableContentProps,
 } from "./components/LoadableContent";
-export { IconButton } from "./components/IconButton";
+export { IconButton, type IconButtonProps } from "./components/IconButton";
 export { ErrorBoundary } from "./components/ErrorBoundary";
 export { ContentReveal, type ContentRevealProps } from "./components/ContentReveal";
 export { ResizeHandle } from "./components/ResizeHandle";
@@ -370,7 +382,13 @@ export {
   ColumnResizeHandles,
   type ColumnResizeHandlesProps,
 } from "./components/ColumnResizeHandles";
-export { AppIcons, type AppIconName } from "./icons/AppIcons";
+export {
+  AppIcons,
+  type AppIconKey,
+  type AppIconName,
+  type AppIconSlotProps,
+  type AppIconComponent,
+} from "./icons/AppIcons";
 export { AppIcon, type AppIconProps, type AppIconSize } from "./icons/AppIcon";
 export {
   BrandSpriteHost,

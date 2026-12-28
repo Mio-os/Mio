@@ -1,21 +1,18 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Z_CLASS } from "../theme/layers";
+import { useStylePackControl } from "../theme/stylePackContext";
 import { pushEscapeHandler } from "./escapeStack";
 
-interface ModalDialogProps {
+export interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
   maxWidthClass?: string;
   children: ReactNode;
 }
 
-/**
- * 全站唯一居中弹窗容器（经 React Portal 挂到 `document.body`）。
- * 杜绝被左侧栏 `backdrop-filter` 或局部 `overflow-hidden` 截断压缩，始终在整窗正中弹出，
- * 并适配刘海/手势安全区、防止内部划选松手到外部误关闭、阻断滚动穿透。
- */
-export function ModalDialog({
+/** `ModalDialog` 默认实现。 */
+export function DefaultModalDialog({
   open,
   onClose,
   maxWidthClass = "max-w-[var(--mio-dialog-w-md)]",
@@ -82,4 +79,15 @@ export function ModalDialog({
     </div>,
     document.body,
   );
+}
+
+/**
+ * 全站唯一居中弹窗容器（经 React Portal 挂到 `document.body`，支持 `StylePack.controls.ModalDialog` 覆写）。
+ * 杜绝被左侧栏 `backdrop-filter` 或局部 `overflow-hidden` 截断压缩，始终在整窗正中弹出，
+ * 并适配刘海/手势安全区、防止内部划选松手到外部误关闭、阻断滚动穿透。
+ */
+export function ModalDialog(props: ModalDialogProps) {
+  const Override = useStylePackControl("ModalDialog");
+  if (Override) return <Override {...props} />;
+  return <DefaultModalDialog {...props} />;
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useStylePackControl } from "../theme/stylePackContext";
 import { Surface } from "./Surface";
 
 export interface CardGroupProps {
@@ -24,12 +25,8 @@ const BODY_PAD: Record<NonNullable<CardGroupProps["padding"]>, string> = {
   list: "p-2",
 };
 
-/**
- * 全站标准分组容器（1:1 对齐安卓 `CardGroup.kt` 视觉层次）：
- * - 主题色分区标题 + 与圆角协调的左侧缩进 + 上疏下密呼吸节奏；
- * - 主舞台认领 `card` 槽，内部轻量分组认领 `inset` 槽，告别满屏高饱和描边。
- */
-export function CardGroup({
+/** `CardGroup` 默认实现。 */
+export function DefaultCardGroup({
   title,
   titleAction,
   variant = "card",
@@ -67,4 +64,15 @@ export function CardGroup({
       </Surface>
     </section>
   );
+}
+
+/**
+ * 全站标准分组容器（1:1 对齐安卓 `CardGroup.kt` 视觉层次，支持 `StylePack.controls.CardGroup` 覆写）：
+ * - 主题色分区标题 + 与圆角协调的左侧缩进 + 上疏下密呼吸节奏；
+ * - 主舞台认领 `card` 槽，内部轻量分组认领 `inset` 槽，告别满屏高饱和描边。
+ */
+export function CardGroup(props: CardGroupProps) {
+  const Override = useStylePackControl("CardGroup");
+  if (Override) return <Override {...props} />;
+  return <DefaultCardGroup {...props} />;
 }

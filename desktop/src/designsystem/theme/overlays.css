@@ -1,0 +1,179 @@
+/* Mio 桌面端内容列拖拽手柄、骨架屏与执行过程抽屉/底板样式（归入 @layer components，零静态 will-change） */
+
+@layer components {
+  /* 居中弹窗遮罩（走语义遮罩变量，增强模糊度防底层文字透视干扰阅读） */
+  .mio-modal-backdrop {
+    background: var(--mio-scrim);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  /* 居中弹窗高不透明度内容表面（消费 --mio-modal-* 插槽引脚，压过 float 默认半透明底色防透视） */
+  .mio-slot-float.mio-modal-surface {
+    background-color: var(--mio-modal-bg);
+    background-image: var(--mio-modal-bg-image);
+    border-color: var(--mio-modal-border);
+    box-shadow: var(--mio-modal-shadow);
+  }
+
+  /* 工作视图（对话/实况/轨迹/统计）平滑切换入场动画 */
+  @keyframes mio-view-fade {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .mio-view-fade {
+    animation: mio-view-fade var(--mio-view-fade-duration, 165ms) var(--mio-ease-out);
+  }
+
+  @keyframes mio-drawer-in {
+    from {
+      opacity: 0;
+      transform: translateX(14px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  .mio-drawer-in {
+    animation: mio-drawer-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes mio-drawer-in-left {
+    from {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  .mio-drawer-in-left {
+    animation: mio-drawer-in-left 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  /* 消息生成时的助手头像涌动光环（对齐安卓 avatarSurge） */
+  @keyframes mio-avatar-surge {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in srgb, var(--mio-accent) 42%, transparent);
+      transform: scale(1);
+    }
+    50% {
+      box-shadow: 0 0 0 6px color-mix(in srgb, var(--mio-accent) 0%, transparent);
+      transform: scale(1.06);
+    }
+  }
+  .mio-avatar-surge {
+    animation: mio-avatar-surge 1.6s ease-in-out infinite;
+  }
+
+  /* 内容列左右宽距拖拽手柄与侧边栏边缘拖拽手柄（L3 组件私有几何 `--_handle-*`） */
+  .mio-col-resize-handle,
+  .mio-edge-resize-handle {
+    --_handle-w: 3px;
+    --_handle-h: 40px;
+    --_handle-hover-h: 68px;
+    --_handle-drag-top: 10px;
+    --_handle-drag-bottom: 10px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .mio-col-resize-handle {
+    --_handle-h: 44px;
+    --_handle-hover-h: 80px;
+    --_handle-drag-top: 14px;
+    --_handle-drag-bottom: 18px;
+  }
+  .mio-col-resize-handle::before,
+  .mio-edge-resize-handle::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: var(--_handle-w);
+    height: var(--_handle-h);
+    border-radius: var(--mio-radius-pill);
+    transform: translate(-50%, -50%) scaleY(0.7);
+    background: transparent;
+    transition:
+      background-color 150ms ease,
+      height 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mio-col-resize-handle:hover::before,
+  .mio-edge-resize-handle:hover::before {
+    height: var(--_handle-hover-h);
+    transform: translate(-50%, -50%) scaleY(1);
+    background: color-mix(in srgb, var(--mio-accent) 46%, transparent);
+  }
+  .mio-col-resize-handle[data-dragging="true"]::before,
+  .mio-edge-resize-handle[data-dragging="true"]::before {
+    top: var(--_handle-drag-top);
+    bottom: var(--_handle-drag-bottom);
+    height: auto;
+    width: var(--mio-border-strong);
+    transform: translateX(-50%);
+    background: color-mix(in srgb, var(--mio-accent) 70%, transparent);
+  }
+
+  /* 骨架屏柔和脉动（ShimmerBox，服从 prefers-reduced-motion） */
+  @keyframes mio-shimmer-pulse {
+    0%,
+    100% {
+      opacity: 0.45;
+    }
+    50% {
+      opacity: 0.85;
+    }
+  }
+  .mio-shimmer {
+    background: color-mix(in srgb, var(--mio-text-muted) 16%, transparent);
+    animation: mio-shimmer-pulse 1.4s ease-in-out infinite;
+  }
+
+  /* 执行过程三态宿主：平板浮动右抽屉与移动底板（L3 组件私有几何 `--_drawer-*` / `--_sheet-*`） */
+  .mio-process-drawer {
+    --_drawer-w: min(360px, calc(100% - 20px));
+    width: var(--_drawer-w);
+  }
+  @keyframes mio-sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  .mio-process-sheet {
+    --_sheet-h-half: 62dvh;
+    --_sheet-h-full: 92dvh;
+    --_sheet-radius: 24px;
+    height: var(--_sheet-h-half);
+    border-top-left-radius: var(--_sheet-radius);
+    border-top-right-radius: var(--_sheet-radius);
+    animation: mio-sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+    transition:
+      height 260ms cubic-bezier(0.32, 0.72, 0, 1),
+      transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .mio-process-sheet[data-sheet-snap="full"] {
+    height: var(--_sheet-h-full);
+  }
+  .mio-process-sheet[data-dragging="true"] {
+    transition: none;
+  }
+  .mio-process-step-mobile {
+    --_step-min-h: 48px;
+    min-height: var(--_step-min-h);
+  }
+}

@@ -10,6 +10,12 @@ import {
   transformNeumorphismPalette,
   type MonolithTokens,
 } from "./monolithPalette";
+import {
+  NEUMORPHISM_CONTROLS,
+  NeumorphismButton,
+  NeumorphismSegmentedPill,
+  NeumorphismTactileSwitch,
+} from "./NeumorphismControls";
 import { NeumorphismPreviewCard } from "./NeumorphismPreviewCard";
 
 export {
@@ -18,8 +24,12 @@ export {
   compileNeumorphismSurface,
   deriveMonolithPalette,
   MONOLITH_ELEVATION_SHADOW_MAP,
+  NEUMORPHISM_CONTROLS,
   NEUMORPHISM_TUNING_SCHEMA,
+  NeumorphismButton,
   NeumorphismPreviewCard,
+  NeumorphismSegmentedPill,
+  NeumorphismTactileSwitch,
   transformNeumorphismPalette,
   type MonolithTokens,
 };
@@ -134,5 +144,6 @@ export const neumorphismPack: StylePack = {
   darkPins: NEUMORPHISM_MODE_PINS,
   paletteTransform: transformNeumorphismPalette,
   compileSurfaces: compileNeumorphismSurface,
+  controls: NEUMORPHISM_CONTROLS,
   PreviewCard: NeumorphismPreviewCard,
 };
