@@ -66,6 +66,9 @@ MAIN_PATH_MODULES = frozenset(
 COMPONENT_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/"
 )
+THEME_ROOT_PREFIX = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/"
+)
 STYLE_CORE_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/"
 )
@@ -81,9 +84,11 @@ RELEASE_STUB_REL = (
 )
 BASELINE_REL = "tools/style_socket_baseline.json"
 VALID_NON_MAIN_MODULE_RE = re.compile(r"^android/(?:feature|client)/[A-Za-z0-9_-]+$")
+SRC_VARIANT_RE = re.compile(r"(?:^|/)src/([^/]+)/")
 TEST_SOURCE_DIR_RE = re.compile(
     r"(^|/)src/(?:test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/"
 )
+BASELINE_TOP_KEYS = frozenset({"version", "dimensions", "modules"})
 
 RATCHET_DIMENSIONS = rules.RATCHET_DIMENSIONS
 RAW_M3_CONTROLS = rules.RAW_M3_CONTROLS
@@ -137,8 +142,17 @@ def load_and_validate_baseline(root: Path) -> tuple[dict[str, dict[str, int]] | 
         return None, [f"styleSocketGate[ratchet]: `{BASELINE_REL}` 顶层必须为 JSON object"]
 
     errors: list[str] = []
-    if data.get("version") != 1:
-        errors.append(f"styleSocketGate[ratchet]: `{BASELINE_REL}` 缺少或非法 version（必须为 1）")
+    top_keys = set(data.keys())
+    if top_keys != BASELINE_TOP_KEYS:
+        missing_top = sorted(BASELINE_TOP_KEYS - top_keys)
+        extra_top = sorted(top_keys - BASELINE_TOP_KEYS)
+        errors.append(
+            f"styleSocketGate[ratchet]: `{BASELINE_REL}` 顶层键不匹配（missing={missing_top}, extra={extra_top}）"
+        )
+
+    version = data.get("version")
+    if isinstance(version, bool) or version != 1:
+        errors.append(f"styleSocketGate[ratchet]: `{BASELINE_REL}` 缺少或非法 version（必须为整数 1，实际={version!r}）")
 
     dims = data.get("dimensions")
     if dims != list(RATCHET_DIMENSIONS):
@@ -262,7 +276,13 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
         for kt_file, rel in _iter_kt_files(root / packs_prefix, root):
             errors.extend(rules.scan_s4_only(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 4. S5: Style core purity in `theme/style/` (excluding `packs/`)
+    # 4. S5: Style core purity in `theme/style/` (excluding `packs/`) and direct `theme/*.kt`
+    theme_root_dir = root / THEME_ROOT_PREFIX
+    if theme_root_dir.is_dir():
+        for kt_file in sorted(theme_root_dir.glob("*.kt")):
+            rel = kt_file.relative_to(root).as_posix()
+            errors.extend(rules.scan_s5_style_core(kt_file.read_text(encoding="utf-8"), rel))
+
     style_core_dir = root / STYLE_CORE_PREFIX
     if not style_core_dir.is_dir():
         errors.append(f"styleSocketGate[S5]: 风格内核目录缺失 `{STYLE_CORE_PREFIX}`（fail-closed）")
@@ -277,7 +297,7 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
         for kt_file, rel in core_files:
             errors.extend(rules.scan_s5_style_core(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 5. S7 & S7b: Release 0-byte isolation + debug containment + shared test safety
+    # 5. S7 & S7b: Release 0-byte isolation + debug containment + shared/release test safety
     errors.extend(rules.verify_s7_release_stub(root / RELEASE_STUB_REL, RELEASE_STUB_REL))
 
     debug_dir = root / DEBUG_ROOT_PREFIX
@@ -291,10 +311,21 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
     android_dir = root / "android"
     if android_dir.is_dir():
         for kt_file, rel in _iter_kt_files(android_dir, root):
-            if "/src/main/" in rel or "/src/release/" in rel:
-                errors.extend(rules.scan_s7_prod_source(kt_file.read_text(encoding="utf-8"), rel))
-            elif "/src/test/" in rel:
+            m_var = SRC_VARIANT_RE.search(rel)
+            if not m_var:
+                continue
+            variant = m_var.group(1)
+            if variant in ("test", "testRelease", "commonTest", "jvmTest"):
                 errors.extend(rules.scan_s7b_shared_test(kt_file.read_text(encoding="utf-8"), rel))
+            elif (
+                variant == "debug"
+                or variant.startswith("debug")
+                or "Debug" in variant
+                or variant.startswith("androidTest")
+            ):
+                continue
+            else:
+                errors.extend(rules.scan_s7_prod_source(kt_file.read_text(encoding="utf-8"), rel))
 
     # 6. Ratchet baseline comparison for non-main-path modules
     baseline_modules, baseline_errors = load_and_validate_baseline(root)

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.mine.mio.core.designsystem.theme.style.DefaultSmoothMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.springSpec
 
@@ -35,13 +36,13 @@ enum class ContainerMorphPreset(
     ;
 
     fun openSpec(
-        motion: StyleMotionTokens = StyleMotionTokens(),
+        motion: StyleMotionTokens = DefaultSmoothMotionTokens,
         reducedMotion: Boolean = false,
     ): FiniteAnimationSpec<Float> =
         motion.springSpec(Spring.DampingRatioNoBouncy, openStiffness, visibilityThreshold, reducedMotion)
 
     fun closeSpec(
-        motion: StyleMotionTokens = StyleMotionTokens(),
+        motion: StyleMotionTokens = DefaultSmoothMotionTokens,
         reducedMotion: Boolean = false,
     ): FiniteAnimationSpec<Float> =
         motion.springSpec(Spring.DampingRatioNoBouncy, closeStiffness, visibilityThreshold, reducedMotion)

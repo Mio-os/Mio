@@ -69,8 +69,20 @@ _EXPR_CONT_ENDINGS = ("=", "(", ",", ".", "+", "-", "*", "/", "&&", "||", "?:")
 
 def strip_kotlin_comments_and_strings(src: str) -> str:
     """Strip Kotlin comments and string/char literals while preserving newlines and `${...}` code."""
+    src = src.replace("\r\n", "\n").replace("\r", "\n")
     n = len(src)
     out: list[str] = []
+
+    def skip_backtick_ident(i: int) -> int:
+        out.append("`")
+        i += 1
+        while i < n and src[i] != "\n":
+            ch = src[i]
+            out.append(ch)
+            i += 1
+            if ch == "`":
+                break
+        return i
 
     def skip_line_comment(i: int) -> int:
         while i < n and src[i] != "\n":
@@ -178,6 +190,9 @@ def strip_kotlin_comments_and_strings(src: str) -> str:
                 continue
             if ch == "'":
                 i = skip_char(i)
+                continue
+            if ch == "`":
+                i = skip_backtick_ident(i)
                 continue
             if stop_on_close_brace:
                 if ch == "{":

@@ -6,9 +6,15 @@ from __future__ import annotations
 import re
 
 CLIP_CALL_START_RE = re.compile(r"\.clip\s*\(")
-GRAPHICS_LAYER_START_RE = re.compile(r"^\s*\.graphicsLayer\b")
+INTERMEDIATE_MODIFIER_RE = re.compile(r"^\s*\.[A-Za-z_][A-Za-z0-9_]*\b")
 FOLLOWING_SURFACE_RE = re.compile(r"^\s*\.surface\s*\(")
+NAMED_ARG_PREFIX_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*=")
+NAMED_STYLE_ARG_RE = re.compile(r"^style\s*=")
 WITHOUT_OUTER_SHADOWS_RE = re.compile(r"\.withoutOuterShadows\s*\(\s*\)")
+
+SIMPLE_BACKTICK_IDENT_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]*)`")
+FUN_KEYWORD_RE = re.compile(r"(?<![A-Za-z0-9_.])fun\b")
+IDENT_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`")
 
 PREVIEW_ANNOT_RE = re.compile(r"@Preview\b")
 FUN_DECL_RE = re.compile(r"\bfun\b")
@@ -16,10 +22,16 @@ NON_FUN_DECL_RE = re.compile(
     r"^\s*(?:(?:public|private|internal|abstract|final|open|sealed|data|inner|value|enum|annotation|expect|actual)\s+)*(?:class|interface|object)\b"
 )
 _EXPR_CONT_ENDINGS = ("=", "(", ",", ".", "+", "-", "*", "/", "&&", "||", "?:")
+_MAX_MODIFIER_CHAIN_HOPS = 32
+
+
+def normalize_newlines(src: str) -> str:
+    return src.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def strip_kotlin_comments_only(src: str) -> str:
-    """Strip Kotlin line/block comments while preserving string/char literals and line numbers."""
+    """Strip Kotlin line/block comments while preserving string/char/backtick literals and line numbers."""
+    src = normalize_newlines(src)
     n = len(src)
     out: list[str] = []
 
@@ -45,6 +57,17 @@ def strip_kotlin_comments_only(src: str) -> str:
             else:
                 out.append("\n" if src[i] == "\n" else " ")
                 i += 1
+        return i
+
+    def copy_backtick_ident(i: int) -> int:
+        out.append("`")
+        i += 1
+        while i < n and src[i] != "\n":
+            ch = src[i]
+            out.append(ch)
+            i += 1
+            if ch == "`":
+                break
         return i
 
     def copy_char(i: int) -> int:
@@ -118,6 +141,9 @@ def strip_kotlin_comments_only(src: str) -> str:
             if ch == "/" and nxt == "*":
                 i = skip_block_comment(i)
                 continue
+            if ch == "`":
+                i = copy_backtick_ident(i)
+                continue
             if ch == '"' and i + 2 < n and src[i + 1] == '"' and src[i + 2] == '"':
                 i = copy_raw_string(i)
                 continue
@@ -145,6 +171,11 @@ def strip_kotlin_comments_only(src: str) -> str:
     return "".join(out)
 
 
+def unwrap_simple_backtick_idents(clean: str) -> str:
+    """Unwrap simple backticked Kotlin identifiers (`` `Button` `` -> ``Button``) while preserving newlines."""
+    return SIMPLE_BACKTICK_IDENT_RE.sub(r"\1", clean)
+
+
 def skip_balanced(text: str, open_idx: int, open_ch: str, close_ch: str) -> int | None:
     depth = 1
     i = open_idx + 1
@@ -157,6 +188,78 @@ def skip_balanced(text: str, open_idx: int, open_ch: str, close_ch: str) -> int 
             depth -= 1
         i += 1
     return i if depth == 0 else None
+
+
+def mask_fun_decl_names(clean: str) -> str:
+    """Replace ONLY the declared function name identifier in `fun ... Name(` with spaces.
+
+    Preserves receiver types, default parameter values, return types, and single-line `= ...`
+    or `{ ... }` bodies so S1/S6 scanners still inspect the rest of the line.
+    """
+    chars = list(clean)
+    n = len(clean)
+    for m in FUN_KEYWORD_RE.finditer(clean):
+        k = m.end()
+        while k < n and clean[k].isspace():
+            k += 1
+        # `fun interface Foo` is an interface declaration, not a function declaration.
+        if clean.startswith("interface", k) and (
+            k + 9 == n or not (clean[k + 9].isalnum() or clean[k + 9] == "_")
+        ):
+            continue
+        # Optional generic type parameters: `fun <T : Comparable<T>> ...`
+        if k < n and clean[k] == "<":
+            end_lt = skip_balanced(clean, k, "<", ">")
+            if end_lt is None:
+                continue
+            k = end_lt
+            while k < n and clean[k].isspace():
+                k += 1
+        # Scan optional receiver (`Receiver<...>.`) and final declared name up to `(`.
+        last_ident: tuple[int, int] | None = None
+        while k < n:
+            ch = clean[k]
+            if ch.isspace():
+                k += 1
+                continue
+            if ch == "(":
+                # Function-type receiver like `(Int) -> Unit.foo(` vs actual parameter list `(`.
+                if last_ident is None:
+                    paren_end = skip_balanced(clean, k, "(", ")")
+                    if paren_end is not None:
+                        look = paren_end
+                        while look < n and clean[look].isspace():
+                            look += 1
+                        if look < n and (clean[look : look + 2] == "->" or clean[look] == "."):
+                            k = paren_end
+                            continue
+                break
+            if ch == "<":
+                end_lt = skip_balanced(clean, k, "<", ">")
+                if end_lt is None:
+                    last_ident = None
+                    break
+                k = end_lt
+                continue
+            if ch in ".?":
+                k += 1
+                continue
+            if clean[k : k + 2] == "->":
+                k += 2
+                continue
+            im = IDENT_TOKEN_RE.match(clean, k)
+            if im:
+                last_ident = (im.start(), im.end())
+                k = im.end()
+                continue
+            last_ident = None
+            break
+        if last_ident is not None and k < n and clean[k] == "(":
+            start, end = last_ident
+            for idx in range(start, end):
+                if chars[idx] != "\n":
+                    chars[idx] = " "
+    return "".join(chars)
 
 
 def split_top_level_args(args: str) -> list[str]:
@@ -187,42 +290,58 @@ def split_top_level_args(args: str) -> list[str]:
     return items
 
 
+def _extract_surface_style_arg(top_args: list[str]) -> str:
+    for arg in top_args:
+        if NAMED_STYLE_ARG_RE.match(arg):
+            return arg
+    if top_args and not NAMED_ARG_PREFIX_RE.match(top_args[0]):
+        return top_args[0]
+    return ""
+
+
 def find_clip_before_surface_lines(clean: str) -> list[int]:
-    """Return 1-based line numbers where `.clip(...)` precedes `.surface(...)` without `.withoutOuterShadows()`."""
+    """Return 1-based lines where `.clip(...)` precedes `.surface(...)` on the same chain without `.withoutOuterShadows()` on `style`."""
     hit_lines: list[int] = []
     n = len(clean)
     for m in CLIP_CALL_START_RE.finditer(clean):
         i = skip_balanced(clean, m.end() - 1, "(", ")")
         if i is None:
             continue
-        while True:
-            gl = GRAPHICS_LAYER_START_RE.match(clean[i:])
-            if not gl:
+        for _ in range(_MAX_MODIFIER_CHAIN_HOPS):
+            surf = FOLLOWING_SURFACE_RE.match(clean[i:])
+            if surf:
+                args_open = i + surf.end() - 1
+                args_end = skip_balanced(clean, args_open, "(", ")")
+                if args_end is not None:
+                    top_args = split_top_level_args(clean[args_open + 1 : args_end - 1])
+                    style_arg = _extract_surface_style_arg(top_args)
+                    if not WITHOUT_OUTER_SHADOWS_RE.search(style_arg):
+                        hit_lines.append(clean.count("\n", 0, m.start()) + 1)
                 break
-            j = i + gl.end()
+            mod = INTERMEDIATE_MODIFIER_RE.match(clean[i:])
+            if not mod:
+                break
+            j = i + mod.end()
             while j < n and clean[j].isspace():
                 j += 1
+            progressed = False
             if j < n and clean[j] == "(":
-                next_i = skip_balanced(clean, j, "(", ")")
-            elif j < n and clean[j] == "{":
-                next_i = skip_balanced(clean, j, "{", "}")
-            else:
+                nxt = skip_balanced(clean, j, "(", ")")
+                if nxt is None:
+                    break
+                j = nxt
+                progressed = True
+                while j < n and clean[j].isspace():
+                    j += 1
+            if j < n and clean[j] == "{":
+                nxt = skip_balanced(clean, j, "{", "}")
+                if nxt is None:
+                    break
+                j = nxt
+                progressed = True
+            if not progressed:
                 break
-            if next_i is None:
-                i = n
-                break
-            i = next_i
-        surf = FOLLOWING_SURFACE_RE.match(clean[i:])
-        if not surf:
-            continue
-        args_open = i + surf.end() - 1
-        args_end = skip_balanced(clean, args_open, "(", ")")
-        if args_end is None:
-            continue
-        top_args = split_top_level_args(clean[args_open + 1 : args_end - 1])
-        first_arg = top_args[0] if top_args else ""
-        if not WITHOUT_OUTER_SHADOWS_RE.search(first_arg):
-            hit_lines.append(clean.count("\n", 0, m.start()) + 1)
+            i = j
     return hit_lines
 
 

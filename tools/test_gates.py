@@ -63,9 +63,14 @@ class PreCommitGateTests(unittest.TestCase):
         self.assertTrue(pc.needs_android_style_socket_gate([r"android\feature\chat\Demo.kt"]))
         self.assertTrue(pc.needs_android_style_socket_gate(["android/app/src/main/Main.kt"]))
         self.assertTrue(pc.needs_android_style_socket_gate(["android/client/designsystem/Foo.kt"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["android/platform/browser/Foo.kt"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["android/api/model/Foo.kt"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["tools/style_socket_baseline.json"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["tools/style_socket_rules.py"]))
+        self.assertTrue(pc.needs_android_style_socket_gate([r"tools\style_socket_lexer.py"]))
         self.assertFalse(pc.needs_android_style_socket_gate(["feature/chat/Demo.kt"]))
-        self.assertFalse(pc.needs_android_style_socket_gate(["android/api/model/Foo.kt"]))
         self.assertFalse(pc.needs_android_style_socket_gate(["desktop/src/App.tsx"]))
+        self.assertFalse(pc.needs_android_style_socket_gate(["core/crates/mio-kernel/src/lib.rs"]))
 
     def test_line_limits_enforce_hard_cap_and_emit_85_percent_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1328,19 +1333,43 @@ fun GoodBadge(engine: Any) {
             )
             errs = ssg.run_style_socket_gate(root)
             s5_errs = [e for e in errs if "[S5" in e]
-            self.assertGreaterEqual(len(s5_errs), 9, f"expected S5 core purity violations, got: {errs}")
+            for expected_tok in (
+                "packs.liquidglass",
+                "LiquidGlassPack",
+                "SurfaceBaseKind",
+                "CanvasThemeMode",
+                "ControlSkin",
+                "GroupCardVariant",
+                "MioControlTheme",
+                "ID_M3E",
+                '"mio_neumorphism"',
+                "rememberMonolithColors",
+            ):
+                self.assertTrue(
+                    any(expected_tok in e for e in s5_errs),
+                    f"missing expected S5 hit `{expected_tok}` in: {s5_errs}",
+                )
 
-            # Clean BadCore, then verify MioStyleKit.kt still forbids importing concrete packs
+            # Clean BadCore, then verify MioStyleKit.kt forbids BOTH importing concrete packs and string ID literals
             (root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/BadCore.kt").unlink()
             kit_path = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt"
             orig_kit = kit_path.read_text(encoding="utf-8")
             kit_path.write_text(
-                orig_kit + 'val bad = "mio_m3e"\n',
+                "import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack\n" + orig_kit,
                 encoding="utf-8",
                 newline="\n",
             )
+            errs_kit_imp = ssg.run_style_socket_gate(root)
+            self.assertTrue(
+                any("[S5" in e and "MioStyleKit.kt" in e and "MioOriginalPack" in e for e in errs_kit_imp),
+                f"MioStyleKit.kt must reject concrete pack import, got: {errs_kit_imp}",
+            )
+            kit_path.write_text(orig_kit + 'val bad = "mio_m3e"\n', encoding="utf-8", newline="\n")
             errs_kit = ssg.run_style_socket_gate(root)
-            self.assertTrue(any("[S5" in e and "MioStyleKit.kt" in e for e in errs_kit), f"got: {errs_kit}")
+            self.assertTrue(
+                any("[S5" in e and "MioStyleKit.kt" in e and '"mio_m3e"' in e for e in errs_kit),
+                f"got: {errs_kit}",
+            )
             kit_path.write_text(orig_kit, encoding="utf-8", newline="\n")
 
             # Verify StylePackRegistry.kt cannot revive pseudo-capability enums
@@ -1665,6 +1694,326 @@ private fun PreviewExempt() {
             errs, hints = ssg.evaluate_style_socket_gate(root)
             self.assertEqual(errs, [], f"expected pass when below budget, got: {errs}")
             self.assertTrue(any("android/feature/tools" in h and "s6_shapes" in h for h in hints), f"hints={hints}")
+
+    def test_c1_single_line_fun_and_default_param_bypasses_are_blocked(self) -> None:
+        bad = """
+package demo
+import androidx.compose.material3.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+
+@Composable fun MyAction() = Button(onClick = {}) {}
+@Composable fun MyDivider() = HorizontalDivider()
+fun MySpec() = tween<Float>(300)
+fun helper(s: Any = spring<Float>()) = Unit
+@Composable fun MyPanel(show: Boolean) = AnimatedVisibility(visible = show) {}
+override fun Button(onClick: () -> Unit) { Text("wrapped") }
+fun <T : Comparable<T>> RowScope.Switch(x: T) = Unit
+"""
+        hits = ssg.scan_kotlin_source(bad, "android/feature/chat/src/main/java/OneLineFun.kt")
+        self.assertTrue(any("[S1 raw-m3]" in h and "Button" in h and ":7 " in h for h in hits), f"hits={hits}")
+        self.assertTrue(any("[S1 raw-m3-extended]" in h and "HorizontalDivider" in h for h in hits), f"hits={hits}")
+        self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 2, f"expected tween + spring hits, got: {hits}")
+        self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in hits), 1, f"hits={hits}")
+        # Declared function names `override fun Button(` and `fun RowScope.Switch(` must NOT be false-positived
+        self.assertFalse(any(":12 " in h for h in hits), f"override fun Button should not false-positive: {hits}")
+        self.assertFalse(any(":13 " in h for h in hits), f"fun RowScope.Switch should not false-positive: {hits}")
+
+    def test_c2_backtick_identifiers_do_not_blind_lexer_and_simple_backticks_cannot_bypass(self) -> None:
+        # 1) Backticked test/fn name containing apostrophe must NOT blind subsequent code in style_socket_gate or dimens_gate
+        apostrophe_src = (
+            "package demo\n"
+            "import androidx.compose.material3.Button\n"
+            "fun `doesn't blind lexer`() {\n"
+            "    Button(onClick = {}) {}\n"
+            "    val x = 16.dp\n"
+            "}\n"
+        )
+        ssg_hits = ssg.scan_kotlin_source(apostrophe_src, "android/feature/chat/src/main/java/Backtick.kt")
+        self.assertEqual(len(ssg_hits), 1, f"expected Button hit after backtick apostrophe, got: {ssg_hits}")
+        dg_hits = dg.scan_kotlin_source(apostrophe_src, "Backtick.kt")
+        self.assertEqual(len(dg_hits), 1, f"expected 16.dp hit after backtick apostrophe in dimens_gate, got: {dg_hits}")
+
+        # 2) Apostrophe inside backtick test name must NOT turn subsequent comment into code in S7b
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            self._write(
+                root,
+                "android/feature/settings/src/test/java/demo/BacktickCommentTest.kt",
+                "package demo\n"
+                "fun `it's safe to mention in comment`() {\n"
+                "    // DevBrutalistPack is only mentioned in a comment here\n"
+                "    val ok = 1\n"
+                "}\n",
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+        # 3) Simple backticked identifiers must NOT bypass S1 or S6
+        backtick_bypass = """
+package demo
+import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.tween
+
+@Composable
+fun SneakyBacktick() {
+    `Button`(onClick = {}) {}
+    val s = `RoundedCornerShape`(12)
+    val m = `tween`<Float>(300)
+    val i = AppIcons.`Check`
+}
+"""
+        hits = ssg.scan_kotlin_source(backtick_bypass, "android/feature/chat/src/main/java/BacktickBypass.kt")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in hits), 1, f"hits={hits}")
+        self.assertEqual(sum("[S6 s6_shapes]" in h for h in hits), 1, f"hits={hits}")
+        self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 1, f"hits={hits}")
+        self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 1, f"hits={hits}")
+
+    def test_c3_s2_and_s5_block_concrete_pack_props_refs_and_string_id_literals(self) -> None:
+        bad_s2_packs = """
+package demo
+fun badPacks(kit: Any, kitId: String) {
+    val a = kit == StylePackRegistry.LiquidGlass
+    val b = kit == StylePackRegistry.Neumorphism
+    val c = kit == MioStyleKits.M3e
+    val d = kit == MioStyleKits.Original
+    val e = kit == MioStyleKits.Floating
+    val f = kit == NeumorphismPack
+    val g = kitId == "mio_neumorphism"
+    val h = kitId == "mio_liquid_glass"
+}
+"""
+        hits = ssg.scan_kotlin_source(bad_s2_packs, "android/feature/chat/src/main/java/BadS2Packs.kt")
+        self.assertEqual(len(hits), 8, f"expected 8 S2 hits for pack props/refs/literals, got: {hits}")
+        for h in hits:
+            self.assertIn("[S2 style-leak]", h)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/PropLeak.kt",
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "val leaked1 = StylePackRegistry.LiquidGlass\n"
+                "val leaked2 = MioStyleKits.Neumorphism\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            s5 = [e for e in errs if "[S5" in e and "PropLeak.kt" in e]
+            self.assertEqual(len(s5), 2, f"expected 2 S5 prop-leak hits, got: {errs}")
+
+    def test_i1_and_i3_s5_catches_all_interface_default_body_bypasses_and_theme_root_leaks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            # All 6 I1 interface default-body bypass shapes in a NON-Mio*Renderer filename inside theme/style/
+            self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/CustomSlots.kt",
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "interface CustomSlotContract {\n"
+                "    @Composable\n"
+                "    fun MultilineRet():\n"
+                "        Unit { Unit }\n"
+                "    @Composable\n"
+                "    fun RowScope.ExtensionSlot() { Unit }\n"
+                "    @Composable\n"
+                "    private fun PrivateHelper() { Unit }\n"
+                "    @Composable\n"
+                "    fun <T : Map<String, List<Int>>> NestedGeneric(x: T) { Unit }\n"
+                "    @androidx.compose.runtime.Composable\n"
+                "    @androidx.compose.runtime.NonRestartableComposable\n"
+                "    fun FqAnnotated() = Unit\n"
+                "    @Composable\n"
+                "    fun <T> WhereClause(x: T):\n"
+                "        T where T : CharSequence {\n"
+                "        return x\n"
+                "    }\n"
+                "    @Composable\n"
+                "    fun LegitAbstract(x: Int): String\n"
+                "}\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            i1_hits = [e for e in errs if "[S5 composable-interface-default-body]" in e and "CustomSlots.kt" in e]
+            self.assertEqual(len(i1_hits), 6, f"expected all 6 I1 bypasses caught, got: {errs}")
+            self.assertFalse(any("LegitAbstract" in e for e in i1_hits))
+            (root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/CustomSlots.kt").unlink()
+
+            # I3: theme/ direct files (Theme.kt, ProvideMioStyleHost.kt) must be scanned by S5
+            theme_leak = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt",
+                "package com.mine.mio.core.designsystem.theme\n"
+                "val bad = StylePackRegistry.M3e\n"
+                'val badLit = "mio_m3e"\n',
+            )
+            errs_theme = ssg.run_style_socket_gate(root)
+            s5_theme = [e for e in errs_theme if "[S5" in e and "Theme.kt" in e]
+            self.assertEqual(len(s5_theme), 2, f"expected 2 S5 hits in theme/Theme.kt, got: {errs_theme}")
+            theme_leak.unlink()
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+    def test_i2_s6_blocks_static_alias_imports_multiline_splits_and_style_motion_tokens_ctors(self) -> None:
+        bad_i2 = """
+package demo
+import androidx.compose.material3.Button
+import com.mine.mio.core.designsystem.icon.AppIcons.Check
+import com.mine.mio.core.designsystem.icon.AppIcons as IconsAlias
+import androidx.compose.ui.text.font.FontFamily.Companion.Monospace
+import androidx.compose.ui.text.font.FontFamily
+
+@Composable
+fun BadI2() {
+    Button
+        (onClick = {}) {}
+    val s1 = RoundedCornerShape
+        (12)
+    val s2 = CircleShape // geometric-primitive:
+    val i1 = AppIcons
+        .Add
+    val f1 = FontFamily.Companion.SansSerif
+    val f2 = FontFamily.Cursive
+    val m1 = StyleMotionTokens()
+    val m2 = StyleMotionTokens(
+        MotionParadigm.Smooth,
+    )
+}
+"""
+        hits = ssg.scan_kotlin_source(bad_i2, "android/feature/chat/src/main/java/BadI2.kt")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in hits), 1, f"expected multiline Button hit: {hits}")
+        self.assertEqual(sum("[S6 s6_shapes]" in h for h in hits), 2, f"expected multiline RoundedCornerShape + empty-reason geometric-primitive hit: {hits}")
+        self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 3, f"expected static import + alias import + multiline AppIcons hit: {hits}")
+        self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits), 3, f"expected static import + Companion.SansSerif + Cursive hit: {hits}")
+        self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 2, f"expected 2 StyleMotionTokens( hits: {hits}")
+
+    def test_i4_s7_and_s7b_hardened_stub_all_non_debug_variants_and_test_release(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            stub_path = root / "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt"
+            orig_stub = stub_path.read_text(encoding="utf-8")
+
+            # Tampered Release stub using MioStyleKits.register / StylePack( / bare register(
+            stub_path.write_text(
+                "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
+                "object DebugStylePackRegistry {\n"
+                "    const val isAvailable: Boolean = false\n"
+                "    fun setEnabled(enable: Boolean) {\n"
+                "        MioStyleKits.register(StylePack(id = \"x\", label = \"x\", description = \"x\"))\n"
+                "        register(y)\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            s7_stub = [e for e in errs if "[S7" in e and "DebugStylePackRegistry.kt" in e]
+            self.assertGreaterEqual(len(s7_stub), 3, f"expected MioStyleKits.register + StylePack( + register( caught, got: {errs}")
+            stub_path.write_text(orig_stub, encoding="utf-8", newline="\n")
+
+            # Non-debug custom build variant (src/baseline/ or src/staging/) -> caught by S7
+            bad_variant = self._write(
+                root,
+                "android/app/src/staging/java/demo/LeakStaging.kt",
+                'package demo\nval x = "dev_brutalist"\n',
+            )
+            errs = ssg.run_style_socket_gate(root)
+            self.assertTrue(any("[S7" in e and "LeakStaging.kt" in e for e in errs), f"errs={errs}")
+            bad_variant.unlink()
+
+            # src/testRelease/ reflection absence check (string literal) is allowed, compile-time symbol ref is blocked
+            ok_test_rel = self._write(
+                root,
+                "android/client/designsystem/src/testRelease/java/demo/ReleaseStripCheckTest.kt",
+                'package demo\nfun check() { Class.forName("com.mine.mio.core.designsystem.theme.style.packs.debug.DevBrutalistPackKt") }\n',
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+            ok_test_rel.unlink()
+
+            bad_test_rel = self._write(
+                root,
+                "android/client/designsystem/src/testRelease/java/demo/BadRelTest.kt",
+                "package demo\nval x = DevEinkPack\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            self.assertTrue(any("[S7b" in e and "BadRelTest.kt" in e for e in errs), f"errs={errs}")
+            bad_test_rel.unlink()
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+    def test_i6_and_minor_main_path_end_to_end_s4_named_style_chain_and_strict_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            baseline_path = root / "tools/style_socket_baseline.json"
+            orig_baseline = baseline_path.read_text(encoding="utf-8")
+
+            # 1) Main-path module s1_extended + S6 MUST hard-fail via real run_style_socket_gate(root) (including CRLF)
+            chat_kt = root / "android/feature/chat/src/main/java/demo/Chat.kt"
+            crlf_src = (
+                "package demo\r\n"
+                "import androidx.compose.material3.Surface\r\n"
+                "@Composable fun Chat() {\r\n"
+                "    Surface {}\r\n"
+                "    val s = CircleShape\r\n"
+                "}\r\n"
+            )
+            chat_kt.write_text(crlf_src, encoding="utf-8", newline="")
+            errs = ssg.run_style_socket_gate(root)
+            self.assertTrue(any("[S1 raw-m3-extended]" in e and "Chat.kt:4" in e for e in errs), f"errs={errs}")
+            self.assertTrue(any("[S6 s6_shapes]" in e and "Chat.kt:5" in e for e in errs), f"errs={errs}")
+            crlf_direct = ssg.scan_kotlin_source(crlf_src, "android/feature/chat/src/main/java/demo/Chat.kt")
+            self.assertTrue(any("Chat.kt:4" in e for e in crlf_direct), f"crlf_direct={crlf_direct}")
+            self.assertTrue(any("Chat.kt:5" in e for e in crlf_direct), f"crlf_direct={crlf_direct}")
+            chat_kt.write_text("package demo\nfun chat() = Unit\n", encoding="utf-8", newline="\n")
+
+            # 2) S4: named `style = ...withoutOuterShadows()` allowed; intermediate `.clickable`/`.padding` chain before `.surface(style, shape)` caught
+            s4_ok = (
+                "package demo\n"
+                "@Composable fun Ok(s: Any, sh: Any) {\n"
+                "    Box(Modifier.clip(sh).surface(shape = sh, style = s.withoutOuterShadows()))\n"
+                "}\n"
+            )
+            self.assertEqual(ssg.scan_kotlin_source(s4_ok, "android/feature/chat/src/main/java/S4Ok.kt"), [])
+            s4_bad_chain = (
+                "package demo\n"
+                "@Composable fun BadChain(s: Any, sh: Any) {\n"
+                "    Box(Modifier.clip(sh).clickable {}.padding(x).surface(shape = sh.withoutOuterShadows(), style = s))\n"
+                "}\n"
+            )
+            s4_hits = ssg.scan_kotlin_source(s4_bad_chain, "android/feature/chat/src/main/java/S4Bad.kt")
+            self.assertEqual(len(s4_hits), 1, f"expected chained S4 hit, got: {s4_hits}")
+            self.assertIn("S4 clip-before-surface", s4_hits[0])
+
+            # 3) Strict Ratchet baseline schema checks: version=true, rogue top-level key, bool count, missing dim, extra dim
+            for label, payload in [
+                ("bool-version", {"version": True, "dimensions": list(ssg.RATCHET_DIMENSIONS), "modules": {}}),
+                ("rogue-key", {"version": 1, "dimensions": list(ssg.RATCHET_DIMENSIONS), "modules": {}, "rogue_key": 1}),
+                (
+                    "bool-count",
+                    {
+                        "version": 1,
+                        "dimensions": list(ssg.RATCHET_DIMENSIONS),
+                        "modules": {"android/feature/tools": {**{d: 0 for d in ssg.RATCHET_DIMENSIONS}, "s6_icons": True}},
+                    },
+                ),
+                (
+                    "missing-dim",
+                    {
+                        "version": 1,
+                        "dimensions": list(ssg.RATCHET_DIMENSIONS),
+                        "modules": {"android/feature/tools": {d: 0 for d in ssg.RATCHET_DIMENSIONS[:-1]}},
+                    },
+                ),
+                (
+                    "extra-dim",
+                    {
+                        "version": 1,
+                        "dimensions": list(ssg.RATCHET_DIMENSIONS),
+                        "modules": {"android/feature/tools": {**{d: 0 for d in ssg.RATCHET_DIMENSIONS}, "s6_extra": 0}},
+                    },
+                ),
+            ]:
+                baseline_path.write_text(json.dumps(payload), encoding="utf-8", newline="\n")
+                errs = ssg.run_style_socket_gate(root)
+                self.assertTrue(len(errs) > 0, f"schema case `{label}` must fail closed, got []")
+            baseline_path.write_text(orig_baseline, encoding="utf-8", newline="\n")
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
 
     def test_style_socket_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(ssg.run_style_socket_gate(REPO_ROOT), [])

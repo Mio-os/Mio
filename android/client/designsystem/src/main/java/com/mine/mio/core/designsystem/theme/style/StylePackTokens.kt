@@ -164,7 +164,7 @@ data class StyleNavTransitions(
 
         /** 零视觉时长载体：不产生像素变化，只按统一时长撑满转场时钟（如 chat ↔ home 缩放容器）。 */
         fun durationCarrier(durationMillis: Int): ContentTransform {
-            val carrierSpec = tween<Float>(durationMillis = durationMillis, easing = LinearEasing)
+            val carrierSpec = tween<Float>(durationMillis = durationMillis.coerceAtLeast(0), easing = LinearEasing)
             return scaleIn(initialScale = 1f, animationSpec = carrierSpec) togetherWith
                 scaleOut(targetScale = 1f, animationSpec = carrierSpec)
         }

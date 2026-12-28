@@ -115,11 +115,17 @@ def check_staged_line_limits(
 
 
 def needs_android_style_socket_gate(files: list[str]) -> bool:
-    return any(
-        f.replace("\\", "/").endswith(".kt")
-        and f.replace("\\", "/").startswith(("android/app/", "android/feature/", "android/client/"))
-        for f in files
-    )
+    for raw in files:
+        rel = raw.replace("\\", "/")
+        if rel == "tools/style_socket_baseline.json":
+            return True
+        if rel.startswith("tools/style_socket_") and rel.endswith(".py"):
+            return True
+        if rel.endswith(".kt") and rel.startswith(
+            ("android/app/", "android/feature/", "android/client/", "android/platform/", "android/api/")
+        ):
+            return True
+    return False
 
 
 def main() -> int:
