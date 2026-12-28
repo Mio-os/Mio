@@ -25,7 +25,7 @@
 ### 自托管无头服务端
 
 ```bash
-cd core-rs
+cd core
 cargo run --release -p mio-server -- --host 127.0.0.1 --port 8765
 ```
 
@@ -46,7 +46,7 @@ cargo run --release -p mio-server -- --host 127.0.0.1 --port 8765
 
 ```bash
 # 启动本地 Rust 后端（默认 127.0.0.1:8765）
-cd core-rs
+cd core
 cargo run -p mio-server -- --host 127.0.0.1 --port 8765
 
 # 启动桌面 / Web 前端开发服务
@@ -67,7 +67,7 @@ cd android
 
 | 目录 | 说明 |
 |---|---|
-| `core-rs/` | Rust 无头核心运行时（`crates/*`）与各平台适配层（`platforms/*`） |
+| `core/` | Rust 无头核心运行时（`crates/*`）与各平台适配层（`platforms/*`） |
 | `desktop/` | Tauri 2 + React 19 + TypeScript 桌面端与独立 Web 客户端 |
 | `android/` | 独立 Android Jetpack Compose Gradle 工程（`app/` · `api/` · `client/` · `feature/` · `platform/`，模块清单见 [android/settings.gradle.kts](android/settings.gradle.kts)） |
 | `examples/plugins/` | Agent Plugins 官方示例（并行评审、QQ / Telegram 机器人等） |

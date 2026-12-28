@@ -203,7 +203,7 @@ jobs:
       - name: Cache Rust Android cross-build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core-rs
+          workspaces: core
           key: android-ffi-release
           cache-on-failure: true
 
@@ -232,7 +232,7 @@ jobs:
 
       - name: Build 16KB-aligned Release libmio_ffi.so
         shell: bash
-        run: bash core-rs/scripts/build-android-so.sh release
+        run: bash core/scripts/build-android-so.sh release
 
       - name: Materialize formal Android keystore from Secrets
         shell: bash
@@ -355,11 +355,11 @@ jobs:
       - name: Setup Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Cache Rust workspaces (core-rs & Tauri shell)
+      - name: Cache Rust workspaces (core & Tauri shell)
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
-            core-rs
+            core
             desktop/src-tauri
           key: windows-portable-release
 

@@ -251,7 +251,7 @@ def verify_core_dto_fields(root: Path, dto_spec: dict[str, list[str]], errors: l
 
     # 1. SessionConfig: Rust sessions_db defaults, Kotlin SessionConfig, Desktop SessionConfig
     exp_sc = set(dto_spec["SessionConfig"])
-    sdb = (root / "core-rs/crates/mio-db/src/sessions_db.rs").read_text(encoding="utf-8")
+    sdb = (root / "core/crates/mio-db/src/sessions_db.rs").read_text(encoding="utf-8")
     m_def = re.search(r"pub fn get_global_config[\s\S]*?json!\(\{([\s\S]*?)\}\);", sdb)
     rs_sc = set(re.findall(r'"([a-zA-Z0-9_]+)":', m_def.group(1))) if m_def else set()
     kt_sc = _extract_kt_dataclass_fields(
@@ -264,12 +264,12 @@ def verify_core_dto_fields(root: Path, dto_spec: dict[str, list[str]], errors: l
 
     # 2. Remaining 6 shared DTOs
     matrix = [
-        ("WorkEnv", "core-rs/crates/mio-model/src/workenv_dtos.rs", "WorkEnv", "android/api/model/src/main/java/com/mine/mio/core/model/WorkEnv.kt", "WorkEnv", "desktop/src/api/configTypes.ts", "WorkEnv", True),
-        ("Workspace", "core-rs/crates/mio-model/src/tools.rs", "Workspace", "android/api/model/src/main/java/com/mine/mio/core/model/Workspace.kt", "Workspace", "desktop/src/api/types.ts", "Workspace", True),
-        ("ChatSession", "core-rs/crates/mio-model/src/chat.rs", "ChatSession", "android/api/model/src/main/java/com/mine/mio/core/model/ChatSession.kt", "ChatSession", "desktop/src/api/types.ts", "ChatSession", True),
-        ("AutomationTask", "core-rs/crates/mio-model/src/ops.rs", "AutomationTask", "android/api/model/src/main/java/com/mine/mio/core/model/Automation.kt", "AutomationTask", "desktop/src/api/configTypes.ts", "AutomationTask", True),
-        ("KnowledgeBase", "core-rs/crates/mio-model/src/knowledge.rs", "KnowledgeBase", "android/api/model/src/main/java/com/mine/mio/core/model/KnowledgeBase.kt", "KnowledgeBase", "desktop/src/api/configTypes.ts", "KnowledgeBase", True),
-        ("ServerInfoResponse", "core-rs/crates/mio-model/src/protocol.rs", "ServerInfoResponse", "android/api/protocol/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt", "ServerInfoResponse", "desktop/src/api/types.ts", "ServerInfoResponse", True),
+        ("WorkEnv", "core/crates/mio-model/src/workenv_dtos.rs", "WorkEnv", "android/api/model/src/main/java/com/mine/mio/core/model/WorkEnv.kt", "WorkEnv", "desktop/src/api/configTypes.ts", "WorkEnv", True),
+        ("Workspace", "core/crates/mio-model/src/tools.rs", "Workspace", "android/api/model/src/main/java/com/mine/mio/core/model/Workspace.kt", "Workspace", "desktop/src/api/types.ts", "Workspace", True),
+        ("ChatSession", "core/crates/mio-model/src/chat.rs", "ChatSession", "android/api/model/src/main/java/com/mine/mio/core/model/ChatSession.kt", "ChatSession", "desktop/src/api/types.ts", "ChatSession", True),
+        ("AutomationTask", "core/crates/mio-model/src/ops.rs", "AutomationTask", "android/api/model/src/main/java/com/mine/mio/core/model/Automation.kt", "AutomationTask", "desktop/src/api/configTypes.ts", "AutomationTask", True),
+        ("KnowledgeBase", "core/crates/mio-model/src/knowledge.rs", "KnowledgeBase", "android/api/model/src/main/java/com/mine/mio/core/model/KnowledgeBase.kt", "KnowledgeBase", "desktop/src/api/configTypes.ts", "KnowledgeBase", True),
+        ("ServerInfoResponse", "core/crates/mio-model/src/protocol.rs", "ServerInfoResponse", "android/api/protocol/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt", "ServerInfoResponse", "desktop/src/api/types.ts", "ServerInfoResponse", True),
     ]
     for key, r_rel, r_cls, k_rel, k_cls, t_rel, t_cls, ts_exact in matrix:
         exp = set(dto_spec[key])
@@ -344,9 +344,9 @@ def verify_sqlite_column_golden(root: Path, errors: list[str]) -> None:
     golden = json.loads(golden_path.read_text(encoding="utf-8"))["databases"]
 
     pairs = [
-        ("mio", "core-rs/crates/mio-db/src/schema.rs"),
-        ("knowledge", "core-rs/crates/mio-knowledge/src/knowledge_schema.rs"),
-        ("memory", "core-rs/crates/mio-knowledge/src/memory_format.rs"),
+        ("mio", "core/crates/mio-db/src/schema.rs"),
+        ("knowledge", "core/crates/mio-knowledge/src/knowledge_schema.rs"),
+        ("memory", "core/crates/mio-knowledge/src/memory_format.rs"),
     ]
     for db_key, rs_rel in pairs:
         exp = golden.get(db_key, {})

@@ -365,8 +365,8 @@ class RustServerWireContractTest {
                 add(File(targetDir, "debug/$exe"))
                 add(File(targetDir, "release/$exe"))
             }
-            add(File(repoRoot, "core-rs/target/debug/$exe"))
-            add(File(repoRoot, "core-rs/target/release/$exe"))
+            add(File(repoRoot, "core/target/debug/$exe"))
+            add(File(repoRoot, "core/target/release/$exe"))
             add(File(repoRoot, "out/sidecar/$sidecarName"))
         }
         return candidates.filter { it.isFile }.maxByOrNull { it.lastModified() }
@@ -375,7 +375,7 @@ class RustServerWireContractTest {
     private fun findRepoRoot(): File? {
         var cur: File? = File(System.getProperty("user.dir")).absoluteFile
         while (cur != null) {
-            if (File(cur, "android/settings.gradle.kts").isFile && File(cur, "core-rs/Cargo.toml").isFile) {
+            if (File(cur, "android/settings.gradle.kts").isFile && File(cur, "core/Cargo.toml").isFile) {
                 return cur
             }
             cur = cur.parentFile

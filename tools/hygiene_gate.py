@@ -5,21 +5,21 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H1. Kotlin `runCatching { ... }.onSuccess { ... }` without `.onFailure` / `.getOr*` / `.exceptionOrNull()`
       or explicit `// best-effort:` rationale (prevents silent error swallowing).
   H2. Kotlin typed empty `catch (x: Type) {}` with neither handling nor rationale comment.
-  H3. Rust `core-rs/crates/` & `core-rs/platforms/` production `.stderr(Stdio::null())` dropping
+  H3. Rust `core/crates/` & `core/platforms/` production `.stderr(Stdio::null())` dropping
       subprocess crash diagnostics (unless marked `// best-effort: <reason>`).
   H4. Android `android/feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
       must guard each auxiliary Repository flow per `combine(...)` block with `.catch` / `.onStart` /
       resilient fallback (or `// combine-guarded: <reason>`).
-  H5. Rust `core-rs/crates/` production code must NOT call `std::env::temp_dir()` directly (Android SELinux
+  H5. Rust `core/crates/` production code must NOT call `std::env::temp_dir()` directly (Android SELinux
       blocks `/data/local/tmp` with EACCES; use `data_dir` / `workspace_root` / source DB dir, or explicitly
       mark `// temp-dir-ok: <reason>`).
-  H6. Rust tool argument parsers in `core-rs/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
+  H6. Rust tool argument parsers in `core/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
       directly to `.clamp(1, ...)` / `.max(1)` (silently turns `0` into `1`; use `opt_positive_*` or
       `.filter(|&v| v > 0)`).
   H7. Android dialog files (`android/feature/**/*Dialog*.kt`) must NOT use `surfaceContainerLowest` inside dialog
       surfaces (nearly pure black in dark mode, clashing with `surfaceContainerHigh`; use `AppDialogInsetSurface`
       or `surfaceContainer` instead).
-  H8. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT construct `reqwest::Client::new()`
+  H8. Rust `core/crates/` & `core/platforms/` production code must NOT construct `reqwest::Client::new()`
       directly (lacks connect/request timeouts; use `reqwest::Client::builder().connect_timeout(...).timeout(...)`).
   H9. Kotlin `android/api/remote/src/main/` production code must NOT wrap suspending `client.*(...)` RPC calls
       in raw `runCatching { ... }` (swallows `CancellationException`; use `runSuspendCatching { ... }`).
@@ -28,15 +28,15 @@ Prevents recurring small detail regressions across Rust & Kotlin:
        or pure `.close()` / `// non-suspend-ok:` for synchronous cleanup).
   H11. Kotlin production code must NOT call `.start()` on `kotlin.concurrent.thread(...) { ... }` (defaults to
        `start = true`; chaining `.start()` throws `IllegalThreadStateException` at runtime).
-  H12. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT call `mpsc::unbounded_channel()`
+  H12. Rust `core/crates/` & `core/platforms/` production code must NOT call `mpsc::unbounded_channel()`
        (unbounded backpressure causes OOM; use bounded `mpsc::channel(cap)`).
-  H13. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT pass bare `"powershell.exe"` /
+  H13. Rust `core/crates/` & `core/platforms/` production code must NOT pass bare `"powershell.exe"` /
        `"powershell"` / `"pwsh"` / `"cmd.exe"` / `"cmd"` to `Command::new(...)` (Windows CWD binary planting
        hijack; resolve an absolute trusted path under `%SystemRoot%` / `%ProgramFiles%`).
-  H14. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT use
+  H14. Rust `core/crates/` & `core/platforms/` production code must NOT use
        `while let Ok(Some(...)) = ...chunk().await` (silently truncates HTTP/SSE responses on mid-stream
        network error; propagate `chunk().await?` or match `Err(e)` explicitly).
-  H15. Rust `core-rs/crates/` & `core-rs/platforms/` production code outside `mio-llm/src/{media_io.rs,util.rs}`
+  H15. Rust `core/crates/` & `core/platforms/` production code outside `mio-llm/src/{media_io.rs,util.rs}`
        must NOT call `parse_safe_local_media_path(...)` directly (it only validates path syntax, NOT
        authorized `allowed_roots` containment or `is_denied_internal_file`; use `MediaResolver` or
        `read_authorized_local_document_snippet` instead).
@@ -47,7 +47,7 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H17. Kotlin production code must NOT call `File.deleteRecursively()` (follows symlinks and Windows NTFS
        junctions outside the target tree; use `com.mine.mio.core.model.deleteTreeNoFollow` or
        `FileOps.deleteTreeNoFollow`).
-  H18. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT write case-sensitive comparisons
+  H18. Rust `core/crates/` & `core/platforms/` production code must NOT write case-sensitive comparisons
        on RFC-case-insensitive schemes/prefixes (`http://`, `https://`, `file://`, `ws://`, `wss://`, `bytes=`,
        `Bearer `, `Basic `), boolean `std::env::var(...)` switches, `.git` directory names, or `path.extension()`
        equality (use `mio_model::text_case` primitives: `parse_env_bool`, `has_http_scheme`, `has_ws_scheme`,
@@ -66,6 +66,7 @@ import re
 from pathlib import Path
 
 KOTLIN_ROOTS = ("android/app", "android/api", "android/feature", "android/client", "android/platform")
+CORE_RUST_ROOTS = ("core/crates", "core/platforms")
 TYPED_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*[^)]+\)\s*\{\s*\}")
 KT_DIALOG_LOWEST_SURFACE_RE = re.compile(r"\bsurfaceContainerLowest\b")
 RS_STDERR_NULL_RE = re.compile(r"\.stderr\s*\(\s*(?:std::process::)?Stdio::null\(\s*\)\s*\)")
@@ -101,11 +102,11 @@ RS_H18_EXT_EQ_RE = re.compile(
     r'\.extension\s*\(\s*\)\s*\.and_then\s*\([^;\n]*?\)\s*(?:==|!=)\s*Some\s*\(\s*"[a-zA-Z0-9]+"\s*\)'
 )
 RS_H18_ALLOWLIST = {
-    "core-rs/crates/mio-model/src/text_case.rs",
+    "core/crates/mio-model/src/text_case.rs",
 }
 RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
-    "core-rs/crates/mio-llm/src/media_io.rs",
-    "core-rs/crates/mio-llm/src/util.rs",
+    "core/crates/mio-llm/src/media_io.rs",
+    "core/crates/mio-llm/src/util.rs",
 }
 KT_SHOULD_OVERRIDE_URL_RE = re.compile(r"\boverride\s+fun\s+shouldOverrideUrlLoading\s*\([^)]*\)\s*:\s*Boolean\s*\{")
 KT_BLOCKING_DNS_RE = re.compile(r"\b(?:WebGrabSsrfGuard\.checkUrl|InetAddress\.getAllByName)\s*\(")
@@ -396,7 +397,7 @@ def _split_top_level_args(arg_text: str) -> list[str]:
 
 def _check_rust_stderr_null(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
@@ -516,7 +517,7 @@ def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) ->
 
 
 def _check_rust_temp_dir_and_zero_clamp(root: Path, errors: list[str]) -> None:
-    scan_dir = root / "core-rs" / "crates"
+    scan_dir = root / "core" / "crates"
     if not scan_dir.is_dir():
         return
     for p in sorted(scan_dir.rglob("*.rs")):
@@ -559,7 +560,7 @@ def _check_dialog_lowest_surface(rel: str, text: str, errors: list[str]) -> None
 
 def _check_rust_reqwest_client_new(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
@@ -684,7 +685,7 @@ def _check_kotlin_delete_recursively(rel: str, text: str, errors: list[str]) -> 
 
 def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
@@ -738,7 +739,7 @@ def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[st
 
 def _check_rust_case_sensitivity_boundaries(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
@@ -835,8 +836,17 @@ def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
         )
 
 
+def _check_core_rust_roots_present(root: Path, errors: list[str]) -> None:
+    for rel in CORE_RUST_ROOTS:
+        if not (root / rel).is_dir():
+            errors.append(
+                f"hygieneGate: 缺少期望的 Rust 核心代码根目录 `{rel}`（Fail-Closed 防目录改名导致门禁空转）"
+            )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
+    _check_core_rust_roots_present(root, errors)
     for p in _iter_prod_kotlin(root, errors):
         rel = p.relative_to(root).as_posix()
         text = p.read_text(encoding="utf-8")

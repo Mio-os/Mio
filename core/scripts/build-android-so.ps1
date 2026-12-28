@@ -7,7 +7,7 @@
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$coreRs = Join-Path $repoRoot "core-rs"
+$coreRs = Join-Path $repoRoot "core"
 $outDir = Join-Path $repoRoot "android\platform\rustcore\src\main\jniLibs\arm64-v8a"
 
 if (-not $NdkRoot) {

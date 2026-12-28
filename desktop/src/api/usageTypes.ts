@@ -2,7 +2,7 @@ import type * as Generated from "./generated/mioModel.generated";
 
 /**
  * 统计、存储、备份、媒体、日志与后台作业域 DTO（由 `configTypes.ts` 统一 re-export）。
- * 全部线协议类型均由 Rust `core-rs/crates/mio-model` 单源自动生成，严禁手工重复抄写。
+ * 全部线协议类型均由 Rust `core/crates/mio-model` 单源自动生成，严禁手工重复抄写。
  */
 
 export type {

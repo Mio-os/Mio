@@ -7,7 +7,7 @@ body:
     attributes:
       label: 影响端 / 模块
       options:
-        - Rust 真核 (core-rs)
+        - Rust 真核 (core)
         - Android 客户端
         - Desktop / Web 外壳
         - 官网与分发站 (website)

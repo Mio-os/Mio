@@ -10,7 +10,7 @@ plugins {
 }
 
 val repoRoot: File = rootProject.projectDir.parentFile.also { root ->
-    check(File(root, "core-rs/Cargo.toml").isFile && File(root, "tools/check_docs_and_contracts.py").isFile) {
+    check(File(root, "core/Cargo.toml").isFile && File(root, "tools/check_docs_and_contracts.py").isFile) {
         "android/ 必须位于 Mio 仓库根目录下，无法定位 repoRoot=$root"
     }
 }
@@ -111,7 +111,7 @@ subprojects {
  * - **提醒（超出需审查，只告警不阻断）**：生产 `.kt` **400** 行、`XxxScreen.kt` **250** 行（不重复告警）。
  * 单函数 / Composable 60 行同为审查提醒，需解析函数体、不做机械判定（保持任务无依赖、可裸跑）。
  *
- * 扫描面 = `android/{app,api,feature,client,platform}` 与 `core-rs/{crates,platforms}`（跳过 `build/`、`.gradle/`、`target/`；`docs/` 不进编译面故不扫）。
+ * 扫描面 = `android/{app,api,feature,client,platform}` 与 `core/{crates,platforms}`（跳过 `build/`、`.gradle/`、`target/`；`docs/` 不进编译面故不扫）。
  * 测试识别 = 按源码目录（`src/test*`、`src/androidTest*` 及 `app/baselineprofile/`），不按文件名。
  * 豁免 = ops.md §4.1 名册（renderengine vendored 原包名树、MCU 色彩移植树整树）。
  *
@@ -122,7 +122,7 @@ tasks.register("lineGate") {
     description = "行数门机械校验：生产 .kt ≤600（400 提醒）/ 生产 .rs ≤800（600 提醒，不含 #[cfg(test)]）/ 测试 ≤800"
 
     val codeRoots = listOf("app", "api", "feature", "client", "platform")
-    val rustRoots = listOf("core-rs/crates", "core-rs/platforms")
+    val rustRoots = listOf("core/crates", "core/platforms")
     val exemptPrefixes = listOf(
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
         "client/renderengine/src/main/java/org/intellij/markdown/",

@@ -27,7 +27,7 @@ const enc = encodeURIComponent;
 
 /**
  * 桌面端真实 HTTP/SSE 总插座实现：
- * 全部路由 1:1 映射 `core/server` 与 `core-rs` 的 `/api/v1/*` 契约，底层收口至唯一 `HttpTransport`。
+ * 全部路由 1:1 映射 `core/server` 与 `core` 的 `/api/v1/*` 契约，底层收口至唯一 `HttpTransport`。
  */
 export class HttpMioClient extends HttpMioMediaOpsClient implements MioBackendClient {
   constructor(baseUrl: string, token: string) {

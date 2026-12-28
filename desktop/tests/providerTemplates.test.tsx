@@ -15,7 +15,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 const RUST_PROVIDER_RS_PATH = path.join(
   REPO_ROOT,
-  "core-rs",
+  "core",
   "crates",
   "mio-model",
   "src",

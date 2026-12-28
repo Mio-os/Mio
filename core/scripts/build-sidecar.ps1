@@ -5,9 +5,9 @@
     默认输出到仓库根目录下的 `out/sidecar/mio-server-rs-<target-triple>.exe`（已被 .gitignore 排除）。
     若桌面端需要同步挂载，可传入 `-OutDir "D:\Mine\MineChat\desktop\src-tauri\binaries"`。
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\core-rs\scripts\build-sidecar.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\core\scripts\build-sidecar.ps1
 .EXAMPLE
-    powershell -NoProfile -ExecutionPolicy Bypass -File .\core-rs\scripts\build-sidecar.ps1 -OutDir "D:\Mine\MineChat\desktop\src-tauri\binaries"
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\core\scripts\build-sidecar.ps1 -OutDir "D:\Mine\MineChat\desktop\src-tauri\binaries"
 #>
 param(
     [string]$OutDir = ""
@@ -27,7 +27,7 @@ if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
 }
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
-$CoreRsDir = Join-Path $RepoRoot "core-rs"
+$CoreRsDir = Join-Path $RepoRoot "core"
 if ([string]::IsNullOrWhiteSpace($OutDir)) {
     $OutDir = Join-Path $RepoRoot "out\sidecar"
 }

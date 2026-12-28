@@ -38,7 +38,7 @@ fn resolve_repo_root(runtime_manifest_dir: Option<&str>, compile_time_manifest_d
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or(compile_time_manifest_dir);
-    // CARGO_MANIFEST_DIR = <repo>/core-rs/crates/mio-db
+    // CARGO_MANIFEST_DIR = <repo>/core/crates/mio-db
     PathBuf::from(manifest_dir)
         .parent()
         .and_then(|p| p.parent())
@@ -55,7 +55,7 @@ fn repo_root() -> PathBuf {
 #[test]
 fn resolve_repo_root_prefers_runtime_manifest_over_stale_worktree_compile_path() {
     let live_manifest = env!("CARGO_MANIFEST_DIR");
-    let stale_worktree_manifest = r"Z:\deleted-worktree\core-rs\crates\mio-db";
+    let stale_worktree_manifest = r"Z:\deleted-worktree\core\crates\mio-db";
     let resolved = resolve_repo_root(Some(live_manifest), stale_worktree_manifest);
     assert!(
         resolved.join("docs/specs/sqlite_columns_golden.json").is_file(),

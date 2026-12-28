@@ -128,7 +128,7 @@ import type {
 
 /**
  * 桌面端全局唯一总插座（Single Unified Socket）：
- * UI 层所有数据读写一律从此处分发至真实后端节点（JVM `mio-server` 或 Rust `core-rs`）。
+ * UI 层所有数据读写一律从此处分发至真实后端节点（JVM `mio-server` 或 Rust `core`）。
  */
 export interface MioBackendClient {
   // ── 1. 系统与事件流 ──

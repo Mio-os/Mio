@@ -1,7 +1,7 @@
 //! 全平台统一执行沙箱插座（公共核零 OS 分支）：
 //! - 公共核仅定义 `SandboxExecSpec` / `SandboxExecutor` / `SandboxSpawned` 与凭据清洗规则；
 //! - 各平台（Android 无外挂 PRoot / Windows Low-IL 受限令牌 + Job Object / Linux `bwrap` / macOS Seatbelt）
-//!   各自在 `core-rs/platforms/*` 实现 `SandboxExecutor` 并在启动时经 `PlatformAdapters` 注入。
+//!   各自在 `core/platforms/*` 实现 `SandboxExecutor` 并在启动时经 `PlatformAdapters` 注入。
 //! - 铁律（Fail-Closed）：开启 `SandboxMode::Strict` 时，底座不可用一律返回 `SandboxError::BackendUnavailable`，
 //!   绝不允许静默降级为宿主机原生裸 Shell。
 
@@ -187,7 +187,7 @@ impl SandboxSpawned {
     }
 }
 
-/// 全平台统一隔离执行器插座（由各平台 `core-rs/platforms/*` 实现并在启动时注入）。
+/// 全平台统一隔离执行器插座（由各平台 `core/platforms/*` 实现并在启动时注入）。
 #[async_trait]
 pub trait SandboxExecutor: Send + Sync {
     /// 底座标识（如 `android-proot` / `windows-low-il` / `linux-bwrap` / `macos-seatbelt`）。

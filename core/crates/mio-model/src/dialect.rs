@@ -1,7 +1,7 @@
 //! 零泛型声明式协议方言（DialectProfile / ProtocolDialectPatch）与 4 级配置合并真源。
 //!
 //! 关键工程约束：
-//! 1. 所有公开 Wire DTO 严禁泛型参数（`generate_ts_contracts.py` 会剥离 `<T>`）；
+//! 1. 所有公开 Wire DTO 严禁泛型参数（保持跨端 TS/Kotlin 线协议 1:1 扁平映射）；
 //! 2. `ProtocolDialectPatch` 全部字段为 `Option<...>`，且绝不加 `deny_unknown_fields`（SQLite 前向容错）；
 //! 3. `DialectProfile` 非 `Option` 字段不标注 `#[serde(default)]`，避免代码生成器生成 `<Name>Input`；
 //! 4. Preset、前向容错解析与 HTTP 严格边界校验见同级私有子模块 `dialect_codec.rs` 并由本模块统一重导出。

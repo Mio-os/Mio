@@ -175,7 +175,7 @@ fn find_in_dir(dir: &Path, names: &[&str]) -> Option<PathBuf> {
     None
 }
 
-/// 按正式安装包 → 资源目录 → 开发态 binaries → core-rs 构建产物顺序自动查找 `mio-server-rs`。
+/// 按正式安装包 → 资源目录 → 开发态 binaries → core 构建产物顺序自动查找 `mio-server-rs`。
 pub fn find_sidecar_binary(app: &AppHandle) -> Option<PathBuf> {
     if let Ok(env_path) = std::env::var("MIO_SERVER_RS_PATH") {
         let p = PathBuf::from(env_path.trim());
@@ -208,7 +208,7 @@ pub fn find_sidecar_binary(app: &AppHandle) -> Option<PathBuf> {
 
     if let Ok(target_dir) = std::env::var("CARGO_TARGET_DIR") {
         let root = PathBuf::from(target_dir.trim());
-        for sub in ["release", "debug", "core-rs/release", "core-rs/debug"] {
+        for sub in ["release", "debug", "core/release", "core/debug"] {
             if let Some(found) = find_in_dir(&root.join(sub), &names) {
                 return Some(found);
             }
@@ -221,7 +221,7 @@ pub fn find_sidecar_binary(app: &AppHandle) -> Option<PathBuf> {
             return Some(found);
         }
         if let Some(repo_root) = manifest.parent().and_then(Path::parent) {
-            let core_target = repo_root.join("core-rs").join("target");
+            let core_target = repo_root.join("core").join("target");
             if let Some(found) = find_in_dir(&core_target.join("release"), &names) {
                 return Some(found);
             }
@@ -446,7 +446,7 @@ impl SidecarManager {
         }
 
         let binary_path = find_sidecar_binary(app).ok_or_else(|| {
-            "未找到本机 Rust 内核可执行文件（mio-server-rs），请构建后放至 desktop/src-tauri/binaries/ 或 core-rs/target/release/".to_string()
+            "未找到本机 Rust 内核可执行文件（mio-server-rs），请构建后放至 desktop/src-tauri/binaries/ 或 core/target/release/".to_string()
         })?;
 
         let data_dir = resolve_data_dir(app)?;

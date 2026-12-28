@@ -2,7 +2,7 @@
 """Positive & negative (counterexample) self-tests for Mio's mechanical gates.
 
 Prevents "placebo gates" (rules documented in comments but omitted in code, overly broad
-file-wide keyword matches, or missed directory roots like `core-rs/platforms/`).
+file-wide keyword matches, or missed directory roots like `core/platforms/`).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ REPO_ROOT = TOOLS_DIR.parent
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
+import check_docs_and_contracts as cdc
 import dimens_gate as dg
 import hygiene_gate as hg
 import pre_commit_check as pc
@@ -41,7 +42,7 @@ class PreCommitGateTests(unittest.TestCase):
                 ".env.example",
                 "tools/__pycache__/hygiene_gate.cpython-313.pyc",
                 "desktop/tsconfig.tsbuildinfo",
-                "core-rs/crates/mio-kernel/src/lib.rs",
+                "core/crates/mio-kernel/src/lib.rs",
             ],
             errors,
         )
@@ -68,18 +69,18 @@ class PreCommitGateTests(unittest.TestCase):
     def test_line_limits_enforce_hard_cap_and_emit_85_percent_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "core-rs" / "crates" / "demo" / "src").mkdir(parents=True)
+            (root / "core" / "crates" / "demo" / "src").mkdir(parents=True)
             (root / "android" / "feature" / "demo").mkdir(parents=True)
             (root / "android" / "app" / "baselineprofile").mkdir(parents=True)
 
             # 1. Production Rust 700 lines + 200 test lines -> allowed, emits 85% warning
-            rs_warn = root / "core-rs/crates/demo/src/warn.rs"
+            rs_warn = root / "core/crates/demo/src/warn.rs"
             rs_warn.write_text(
                 "\n".join(["fn a() {}"] * 700 + ["#[cfg(test)]", "mod tests {"] + ["// t"] * 200),
                 encoding="utf-8",
             )
             # 2. Production Rust 805 lines -> hard error
-            rs_fail = root / "core-rs/crates/demo/src/fail.rs"
+            rs_fail = root / "core/crates/demo/src/fail.rs"
             rs_fail.write_text("\n".join(["fn a() {}"] * 805), encoding="utf-8")
             # 3. Production Kotlin 530 lines -> allowed, emits 85% warning
             kt_warn = root / "android/feature/demo/Warn.kt"
@@ -95,8 +96,8 @@ class PreCommitGateTests(unittest.TestCase):
             warnings: list[str] = []
             pc.check_staged_line_limits(
                 [
-                    "core-rs/crates/demo/src/warn.rs",
-                    "core-rs/crates/demo/src/fail.rs",
+                    "core/crates/demo/src/warn.rs",
+                    "core/crates/demo/src/fail.rs",
                     "android/feature/demo/Warn.kt",
                     "android/feature/demo/Fail.kt",
                     "android/app/baselineprofile/Bench.kt",
@@ -140,9 +141,9 @@ class HygieneGateTests(unittest.TestCase):
     def test_h3_scans_both_crates_and_platforms_while_ignoring_cfg_test(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            crate_file = root / "core-rs/crates/demo/src/lib.rs"
-            plat_file = root / "core-rs/platforms/desktop/src/guard.rs"
-            test_only_file = root / "core-rs/platforms/windows/src/job.rs"
+            crate_file = root / "core/crates/demo/src/lib.rs"
+            plat_file = root / "core/platforms/desktop/src/guard.rs"
+            test_only_file = root / "core/platforms/windows/src/job.rs"
             crate_file.parent.mkdir(parents=True)
             plat_file.parent.mkdir(parents=True)
             test_only_file.parent.mkdir(parents=True)
@@ -219,8 +220,8 @@ class HygieneGateTests(unittest.TestCase):
     def test_h5_and_h6_catch_prod_temp_dir_and_raw_zero_clamp_while_allowing_safe_patterns(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bad_rs = root / "core-rs/crates/demo/src/bad.rs"
-            good_rs = root / "core-rs/crates/demo/src/good.rs"
+            bad_rs = root / "core/crates/demo/src/bad.rs"
+            good_rs = root / "core/crates/demo/src/good.rs"
             bad_rs.parent.mkdir(parents=True)
             bad_rs.write_text(
                 "fn a() { let _ = std::env::temp_dir(); }\n"
@@ -265,8 +266,8 @@ class HygieneGateTests(unittest.TestCase):
     def test_h8_and_h9_block_bare_reqwest_client_new_and_remote_runcatching(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bad_rs = root / "core-rs/crates/demo/src/http.rs"
-            good_rs = root / "core-rs/platforms/desktop/src/http_ok.rs"
+            bad_rs = root / "core/crates/demo/src/http.rs"
+            good_rs = root / "core/platforms/desktop/src/http_ok.rs"
             bad_rs.parent.mkdir(parents=True)
             good_rs.parent.mkdir(parents=True)
             bad_rs.write_text("fn c() { let _ = reqwest::Client::new(); }\n", encoding="utf-8")
@@ -296,6 +297,44 @@ class HygieneGateTests(unittest.TestCase):
                     any(root_rel in e for e in errs),
                     f"hygieneGate must fail closed for missing `{root_rel}`, got: {errs}",
                 )
+
+    def test_hygiene_gate_fails_closed_when_core_rust_roots_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in hg.KOTLIN_ROOTS:
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            errs = hg.run_hygiene_gate(root)
+            for rust_rel in ("core/crates", "core/platforms"):
+                self.assertTrue(
+                    any(rust_rel in e for e in errs),
+                    f"hygieneGate must fail closed for missing `{rust_rel}`, got: {errs}",
+                )
+
+    def test_doc_gate_blocks_legacy_core_rs_dir_and_live_refs_while_allowing_adr_and_js_crate(self) -> None:
+        legacy = "core" + "-rs"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "CLAUDE.md").write_text("# AGENTS\n", encoding="utf-8")
+            for rel in ("docs/specs", "docs/adr", "docs/guides"):
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            for name in ("contracts.json", "provider_catalog.json", "sqlite_columns_golden.json"):
+                (root / "docs/specs" / name).write_text("{}\n", encoding="utf-8")
+            (root / "docs/guides/ops-and-build.md").write_text("# Ops\n", encoding="utf-8")
+            (root / "docs/adr/0009-legacy.md").write_text(f"# ADR\n历史 `{legacy}/crates`\n", encoding="utf-8")
+            (root / "docs/adr/README.md").write_text("- [0009](0009-legacy.md)\n", encoding="utf-8")
+            (root / "desktop/src-tauri").mkdir(parents=True, exist_ok=True)
+            (root / "desktop/src-tauri/Cargo.lock").write_text(
+                'name = "javascript' + legacy + '"\n', encoding="utf-8"
+            )
+            (root / "README.md").write_text("二进制名 `mio-server-rs` 保持不变。\n", encoding="utf-8")
+            self.assertEqual(cdc.run_doc_gate(root), [])
+
+            (root / legacy).mkdir()
+            self.assertTrue(any(legacy in e for e in cdc.run_doc_gate(root)))
+            (root / legacy).rmdir()
+
+            (root / "README.md").write_text(f"路径 `{legacy}/Cargo.toml`\n", encoding="utf-8")
+            self.assertTrue(any("README.md" in e for e in cdc.run_doc_gate(root)))
 
     def test_run_hygiene_gate_real_entrypoint_catches_h4_h7_h9_h20_under_new_android_roots(self) -> None:
         # Also place repo inside a parent folder named `build` to verify relative-path filtering!
@@ -442,7 +481,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            rs = root / "core-rs" / "platforms" / "demo" / "src" / "lib.rs"
+            rs = root / "core" / "platforms" / "demo" / "src" / "lib.rs"
             rs.parent.mkdir(parents=True)
             rs.write_text(
                 'fn bad() {\n'
@@ -521,8 +560,8 @@ class HygieneH11ToH13Tests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            bad = root / "core-rs/crates/demo/src/bad.rs"
-            good = root / "core-rs/crates/demo/src/good.rs"
+            bad = root / "core/crates/demo/src/bad.rs"
+            good = root / "core/crates/demo/src/good.rs"
             bad.parent.mkdir(parents=True)
             bad.write_text(
                 'fn f(s: &str, p: &std::path::Path, n: &str) -> bool {\n'

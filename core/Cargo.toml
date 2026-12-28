@@ -1,6 +1,5 @@
 [workspace]
 resolver = "2"
-exclude = ["fuzz"]
 members = [
     # 公共无头核心 Crate（零平台分支）
     "crates/mio-model",

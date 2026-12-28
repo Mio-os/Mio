@@ -12,14 +12,14 @@ description: 在 Mio 敲定技术契约或任务拆解之前，需要全仓测�
 ## 何时必须触发
 
 满足以下任一条件时，必须在 `plan-spec` / `plan-tasks` 之前执行本技能：
-- 改动波及 >3 个文件，或横跨 `core-rs` / `desktop` / Android 任意两端及以上；
+- 改动波及 >3 个文件，或横跨 `core` / `desktop` / Android 任意两端及以上；
 - 改动涉及安全、权限、沙箱、文件系统、配置、技能、记忆、Hooks、MCP、插件桥或 SQLite；
 - 准备复用既有底层辅助函数、路径解析器、DB 原语或远端仓库封装。
 
 ## 侦察执行方式
 
 - 涉及单端少量文件：在当前会话直接并发读取并检索全仓调用链；
-- 涉及 2+ 端或 >10 个文件：用 `invoke_subagent`（`TypeName: "research"`）按端（`core-rs` / Android / Desktop）并行只读测绘，避免单上下文遗漏细节。
+- 涉及 2+ 端或 >10 个文件：用 `invoke_subagent`（`TypeName: "research"`）按端（`core` / Android / Desktop）并行只读测绘，避免单上下文遗漏细节。
 
 ## 必须产出的 5 项地形测绘表（必填槽位）
 
@@ -58,5 +58,5 @@ description: 在 Mio 敲定技术契约或任务拆解之前，需要全仓测�
 |---|---|
 | “我知道这个函数怎么写的，不用点开看” | 凭印象复用旧函数是解引用误删目录、洗白安全键、强绑 `default` 的头号元凶。 |
 | “只改 `workenv_files.rs`，其他工具不管” | 同类旁路工具（`present`、`device_adb_shell`、`code_exec`、插件桥）往往共用同一攻击面，必须全量测绘。 |
-| “顺手把 Android `platform/workenv` 或 `api/contract` 里也写一份通用逻辑吧” | 先确认该能力是否属于全端共性业务（应单源落在 `core-rs/`），严禁在 Android 端复辟平行后端实现。 |
+| “顺手把 Android `platform/workenv` 或 `api/contract` 里也写一份通用逻辑吧” | 先确认该能力是否属于全端共性业务（应单源落在 `core/`），严禁在 Android 端复辟平行后端实现。 |
 | “边写代码边看调用链更快” | 写到一半才发现旁路会迫使你打丑陋的临时 `if` 补丁，反而返工十倍。 |
