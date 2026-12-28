@@ -38,8 +38,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -220,7 +218,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         val defaultColor = if (active) scheme.primary else MaterialTheme.textColors.disabled
         val candidateContent = if (active) colors?.contentColor else colors?.disabledContentColor
         val candidateContainer = if (active) colors?.containerColor else colors?.disabledContainerColor
-        val resolvedColor = if (active && enabled) {
+        val resolvedColor = if (active) {
             resolveMonolithIconTint(
                 plateColor = scheme.surface,
                 candidateContent = candidateContent,
@@ -562,38 +560,4 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle =
         LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
-}
-
-private const val MonolithMinIconContrastRatio = 3.0f
-
-/**
- * 纯新拟态实心图标按钮固定以单色母板为底（不画外传 `containerColor` 实底）：
- * - 若外传 `contentColor` 对母板已具备足够对比度（如 `onSurface`），直接采纳；
- * - 若 `contentColor` 是为深色/彩色实底配套的反色（如 `onError`/`onPrimary` 浅色白字或暗色深字），
- *   则改用高对比语义 `containerColor` 本身（如红 `error` / 主色 `primary`）作为前景色；
- * - 两者都不可用或对比不足时安全回退默认色。
- */
-internal fun resolveMonolithIconTint(
-    plateColor: Color,
-    candidateContent: Color?,
-    candidateContainer: Color?,
-    fallback: Color,
-): Color {
-    val content = candidateContent?.takeIf { it != Color.Unspecified }
-    if (content != null && contrastRatio(content.compositeOver(plateColor), plateColor) >= MonolithMinIconContrastRatio) {
-        return content
-    }
-    val container = candidateContainer?.takeIf { it != Color.Unspecified }
-    if (container != null && contrastRatio(container.compositeOver(plateColor), plateColor) >= MonolithMinIconContrastRatio) {
-        return container
-    }
-    return content ?: fallback
-}
-
-private fun contrastRatio(a: Color, b: Color): Float {
-    val l1 = a.luminance()
-    val l2 = b.luminance()
-    val lighter = maxOf(l1, l2)
-    val darker = minOf(l1, l2)
-    return (lighter + 0.05f) / (darker + 0.05f)
 }

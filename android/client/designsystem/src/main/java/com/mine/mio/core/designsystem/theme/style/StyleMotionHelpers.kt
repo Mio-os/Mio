@@ -81,7 +81,7 @@ fun <T> StyleMotionTokens.springSpec(
         easing = SteppedEasing,
     )
     paradigm == MotionParadigm.Expressive -> spring(
-        dampingRatio = (dampingRatio * ExpressiveDampingScale).coerceAtLeast(ExpressiveMinDamping),
+        dampingRatio = (dampingRatio * ExpressiveDampingScale).coerceAtLeast(minOf(dampingRatio, ExpressiveMinDamping)),
         stiffness = stiffness,
         visibilityThreshold = visibilityThreshold,
     )

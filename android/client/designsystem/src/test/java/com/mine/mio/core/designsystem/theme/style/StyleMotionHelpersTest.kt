@@ -2,7 +2,6 @@ package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -90,6 +89,15 @@ class StyleMotionHelpersTest {
         )
         assertEquals(Spring.StiffnessMedium, expressiveSpring.stiffness)
         assertEquals(0.005f, expressiveSpring.visibilityThreshold)
+        // 高弹性入参（< ExpressiveMinDamping=0.45f）不得被反向抬高削弱弹性
+        val highBouncyExpressive = expressive.springSpec<Float>(
+            dampingRatio = Spring.DampingRatioHighBouncy,
+            reducedMotion = false,
+        ) as SpringSpec<Float>
+        assertTrue(
+            "Expressive 不得将高弹性阻尼比反向抬高，实际=${highBouncyExpressive.dampingRatio}",
+            highBouncyExpressive.dampingRatio <= Spring.DampingRatioHighBouncy,
+        )
 
         // Stepped：tween 与 spring 均须转为离散步进量化曲线，不得退回连续插值
         val steppedTween = stepped.tweenSpec<Float>(
