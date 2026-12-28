@@ -62,6 +62,7 @@ export function ToastHost() {
   return createPortal(
     <div
       data-no-drag
+      aria-live="polite"
       className={`pointer-events-none fixed inset-x-0 top-[calc(max(var(--mio-top-bar-inset),calc(var(--mio-safe-top)+var(--mio-control-h-lg)))+var(--mio-space-md))] ${Z_CLASS.toast} flex flex-col items-center gap-2 px-4`}
     >
       {items.map((item) => {

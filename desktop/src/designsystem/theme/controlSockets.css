@@ -97,6 +97,9 @@
     width: var(--mio-switch-w);
     height: var(--mio-switch-h);
     padding: var(--mio-switch-pad);
+    transition:
+      background-color var(--mio-press-duration, 160ms) ease,
+      box-shadow var(--mio-press-duration, 160ms) ease;
   }
   .mio-tactile-switch-thumb {
     display: inline-flex;
@@ -105,6 +108,7 @@
     width: var(--mio-switch-thumb-size);
     height: var(--mio-switch-thumb-size);
     transform: translateX(0);
+    transition: transform var(--mio-press-duration, 160ms) var(--mio-ease-out);
   }
   .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb {
     transform: translateX(

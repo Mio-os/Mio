@@ -63,6 +63,60 @@ function mockMatchMedia(reducedMotion = false) {
   });
 }
 
+function extractLayerComponentsBlock(cssText: string): string {
+  const marker = "@layer components";
+  const start = cssText.indexOf(marker);
+  if (start === -1) return "";
+  const openBrace = cssText.indexOf("{", start);
+  if (openBrace === -1) return "";
+  let depth = 0;
+  for (let i = openBrace; i < cssText.length; i++) {
+    if (cssText[i] === "{") depth += 1;
+    else if (cssText[i] === "}") {
+      depth -= 1;
+      if (depth === 0) return cssText.slice(openBrace + 1, i);
+    }
+  }
+  return "";
+}
+
+function walkTsFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkTsFiles(full));
+    else if (/\.(?:ts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) out.push(full);
+  }
+  return out;
+}
+
+function collectRuntimeValueImports(file: string, fileSet: ReadonlySet<string>): string[] {
+  const code = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|(?<![:\\])\/\/.*$/gm, "");
+  const deps: string[] = [];
+  const re = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)([\s\S]*?)\s+from\s+["']([^"']+)["']/g;
+  for (const m of code.matchAll(re)) {
+    const clause = m[1].trim();
+    const spec = m[2];
+    if (!spec.startsWith(".")) continue;
+    if (clause.startsWith("{")) {
+      const inner = clause.slice(1, clause.lastIndexOf("}")).split(",").map((s) => s.trim()).filter(Boolean);
+      if (inner.length > 0 && inner.every((s) => /^type\s+/.test(s))) continue;
+    }
+    const base = path.resolve(path.dirname(file), spec);
+    for (const cand of [base, `${base}.ts`, `${base}.tsx`, path.join(base, "index.ts"), path.join(base, "index.tsx")]) {
+      if (fileSet.has(cand)) {
+        deps.push(cand);
+        break;
+      }
+    }
+  }
+  return deps;
+}
+
+function activatePack(pack: StylePack) {
+  applyResolvedStylePackToDocument(pack, THEME_PRESETS.claude.light, false, null, "standard");
+}
+
 function makeCustomPack(overrides: Partial<StylePack> & { id: string }): StylePack {
   const base = resolveStylePack("mio_fluid");
   return {
@@ -86,13 +140,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
     for (const key of Object.keys(document.documentElement.dataset)) {
       delete document.documentElement.dataset[key];
     }
-    applyResolvedStylePackToDocument(
-      resolveStylePack("mio_fluid"),
-      THEME_PRESETS.claude.light,
-      false,
-      null,
-      "standard",
-    );
+    activatePack(resolveStylePack("mio_fluid"));
   });
 
   afterEach(() => {
@@ -103,16 +151,8 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       writable: true,
       value: ORIGINAL_MATCH_MEDIA,
     });
-    while (registeredIds.length > 0) {
-      unregisterStylePack(registeredIds.pop()!);
-    }
-    applyResolvedStylePackToDocument(
-      resolveStylePack("mio_fluid"),
-      THEME_PRESETS.claude.light,
-      false,
-      null,
-      "standard",
-    );
+    while (registeredIds.length > 0) unregisterStylePack(registeredIds.pop()!);
+    activatePack(resolveStylePack("mio_fluid"));
   });
 
   describe("1. AppIcons 109 键模块级固定稳定引用代理（严禁动态 JS Proxy）", () => {
@@ -258,8 +298,9 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
 
       const controlsCss = fs.readFileSync(path.join(THEME_DIR, "controls.css"), "utf8");
       const indexCss = fs.readFileSync(path.join(THEME_DIR, "index.css"), "utf8");
+      const layerComponentsBody = extractLayerComponentsBlock(controlsCss);
+      expect(layerComponentsBody.length).toBeGreaterThan(0);
 
-      expect(controlsCss).toContain("@layer components {");
       for (const cls of [
         ".mio-btn",
         ".mio-btn-md",
@@ -271,7 +312,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
         ".mio-textarea",
         ".mio-empty-compact",
       ]) {
-        expect(controlsCss, `controls.css @layer components 缺少 ${cls}`).toContain(cls);
+        expect(layerComponentsBody, `controls.css @layer components 块内缺少 ${cls}`).toContain(cls);
       }
 
       expect(indexCss).toContain("--border-width-mio-hairline: var(--mio-border-hairline);");
@@ -363,97 +404,34 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
         id: "custom_controls_pack_d3",
         controls: {
           Button: ({ children, className, ref, ...rest }: ButtonProps) => (
-            <button ref={ref} data-custom-control="Button" className={className} {...rest}>
-              {children}
-            </button>
+            <button ref={ref} data-custom-control="Button" className={className} {...rest}>{children}</button>
           ),
           IconButton: ({ label, children, onClick, className, ...rest }) => (
-            <button
-              type="button"
-              aria-label={label}
-              title={label}
-              data-custom-control="IconButton"
-              onClick={onClick}
-              className={className}
-              {...rest}
-            >
-              {children}
-            </button>
+            <button type="button" aria-label={label} title={label} data-custom-control="IconButton" onClick={onClick} className={className} {...rest}>{children}</button>
           ),
-          Badge: ({ children, ...rest }) => (
-            <span data-custom-control="Badge" {...rest}>
-              {children}
-            </span>
-          ),
+          Badge: ({ children, ...rest }) => <span data-custom-control="Badge" {...rest}>{children}</span>,
           TactileSwitch: ({ checked, onChange, label }) => (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={checked}
-              aria-label={label}
-              data-custom-control="TactileSwitch"
-              onClick={() => onChange(!checked)}
-            />
+            <button type="button" role="switch" aria-checked={checked} aria-label={label} data-custom-control="TactileSwitch" onClick={() => onChange(!checked)} />
           ),
           ChoiceChip: ({ selected, onClick, children }: ChoiceChipProps) => (
-            <button
-              type="button"
-              aria-pressed={selected}
-              data-custom-control="ChoiceChip"
-              onClick={onClick}
-            >
-              {children}
-            </button>
+            <button type="button" aria-pressed={selected} data-custom-control="ChoiceChip" onClick={onClick}>{children}</button>
           ),
           SegmentedPill: ({ value, options, onChange }) => (
             <div role="tablist" data-custom-control="SegmentedPill">
               {options.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={o.value === value}
-                  onClick={() => onChange(o.value)}
-                >
-                  {o.label}
-                </button>
+                <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>
               ))}
             </div>
           ),
-          CardGroup: ({ title, children }: CardGroupProps) => (
-            <section data-custom-control="CardGroup">
-              {title}
-              {children}
-            </section>
-          ),
-          EntityCard: ({ children, ...rest }) => (
-            <div data-custom-control="EntityCard" {...rest}>
-              {children}
-            </div>
-          ),
-          ListRow: ({ title, onClick }: ListRowProps) => (
-            <button type="button" data-custom-control="ListRow" onClick={onClick}>
-              {title}
-            </button>
-          ),
+          CardGroup: ({ title, children }: CardGroupProps) => <section data-custom-control="CardGroup">{title}{children}</section>,
+          EntityCard: ({ children, ...rest }) => <div data-custom-control="EntityCard" {...rest}>{children}</div>,
+          ListRow: ({ title, onClick }: ListRowProps) => <button type="button" data-custom-control="ListRow" onClick={onClick}>{title}</button>,
           ModalDialog: ({ open, onClose, children }) =>
-            open ? (
-              <div role="dialog" data-custom-control="ModalDialog" onClick={onClose}>
-                {children}
-              </div>
-            ) : null,
+            open ? <div role="dialog" data-custom-control="ModalDialog" onClick={onClose}>{children}</div> : null,
           SettingsSubTabs: ({ value, options, onChange }) => (
             <div role="tablist" data-custom-control="SettingsSubTabs">
               {options.map((o) => (
-                <button
-                  key={o.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={o.value === value}
-                  onClick={() => onChange(o.value)}
-                >
-                  {o.label}
-                </button>
+                <button key={o.value} type="button" role="tab" aria-selected={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>
               ))}
             </div>
           ),
@@ -466,41 +444,26 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
         { value: "b", label: "乙" },
       ];
 
-      act(() => {
-        applyResolvedStylePackToDocument(
-          customPack,
-          THEME_PRESETS.claude.light,
-          false,
-          null,
-          "standard",
-        );
-      });
+      act(() => activatePack(customPack));
 
       const view = render(
         <div>
-          <Button ref={btnRef} variant="primary" onClick={onBtnClick}>
-            主操作
-          </Button>
+          <Button ref={btnRef} variant="primary" onClick={onBtnClick}>主操作</Button>
           <Badge>标签</Badge>
           <TactileSwitch checked={true} onChange={() => {}} label="自定义开关" />
           <ChoiceChip selected={true}>芯片</ChoiceChip>
           <SegmentedPill value="a" options={segOptions} onChange={onSegChange} />
-          <CardGroup title="卡片组">
-            <EntityCard>实体卡</EntityCard>
-          </CardGroup>
+          <CardGroup title="卡片组"><EntityCard>实体卡</EntityCard></CardGroup>
           <ListRow title="列表行" onClick={onRowClick} />
-          <ModalDialog open={true} onClose={onModalClose}>
-            弹窗内容
-          </ModalDialog>
+          <ModalDialog open={true} onClose={onModalClose}>弹窗内容</ModalDialog>
           <SettingsSubTabs value="a" options={segOptions} onChange={onTabChange} />
           <StatusBanner notice="可关闭横幅" onDismiss={onDismissBanner} />
           <ToastHost />
         </div>,
       );
 
-      act(() => {
-        showToast("可关闭吐司", "info", 60_000);
-      });
+      act(() => showToast("可关闭吐司", "info", 60_000));
+      expect(document.body.querySelector('[aria-live="polite"]')).not.toBeNull();
 
       const customBtn = screen.getByRole("button", { name: "主操作" });
       expect(customBtn.getAttribute("data-custom-control")).toBe("Button");
@@ -546,6 +509,12 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
 
     it("mio_neumorphism 由 NeumorphismControls 渲染 5px LED，全局 controlSockets.css 彻底清除 LED 伪元素", () => {
       const socketsCss = fs.readFileSync(path.join(THEME_DIR, "controlSockets.css"), "utf8");
+      const neuCtrlSrc = fs.readFileSync(
+        path.join(THEME_DIR, "packs/neumorphism/NeumorphismControls.tsx"),
+        "utf8",
+      );
+      expect(neuCtrlSrc).not.toContain("rounded-full");
+      expect(neuCtrlSrc).not.toContain("duration-150");
       expect(socketsCss).not.toContain(".mio-btn-primary::before");
       expect(socketsCss).not.toContain(".mio-tactile-switch-thumb::after");
       expect(socketsCss).not.toContain('.mio-segmented-tab[aria-selected="true"]::before');
@@ -572,15 +541,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       expect(view.container.querySelectorAll("[data-neu-led]")).toHaveLength(0);
 
       // 切换至 mio_neumorphism 后：主按钮、开关、激活分段项均渲染 5px LED 指示器
-      act(() => {
-        applyResolvedStylePackToDocument(
-          resolveStylePack("mio_neumorphism"),
-          THEME_PRESETS.claude.light,
-          false,
-          null,
-          "standard",
-        );
-      });
+      act(() => activatePack(resolveStylePack("mio_neumorphism")));
 
       const primaryBtn = screen.getByRole("button", { name: "确认" });
       const secondaryBtn = screen.getByRole("button", { name: "取消" });
@@ -604,6 +565,64 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       expect(tabY.querySelector('[data-neu-led="segmented"]')).toBeNull();
 
       view.unmount();
+    });
+
+    it("designsystem 运行时值导入图为严格 0 环 DAG，且 theme/packs/** 零值导入派发壳组件", () => {
+      const files = walkTsFiles(DS_DIR);
+      const fileSet = new Set(files);
+      const graph = new Map(files.map((f) => [f, collectRuntimeValueImports(f, fileSet)]));
+      const color = new Map<string, number>();
+      const cycles: string[] = [];
+
+      const dfs = (u: string, stack: string[]) => {
+        color.set(u, 1);
+        stack.push(u);
+        for (const v of graph.get(u) ?? []) {
+          if (color.get(v) === 1) {
+            cycles.push(
+              stack
+                .slice(stack.indexOf(v))
+                .concat(v)
+                .map((p) => path.relative(DS_DIR, p).replace(/\\/g, "/"))
+                .join(" -> "),
+            );
+          } else if (!color.get(v)) {
+            dfs(v, stack);
+          }
+        }
+        stack.pop();
+        color.set(u, 2);
+      };
+      for (const f of files) if (!color.get(f)) dfs(f, []);
+      expect(cycles, `designsystem 存在运行时值导入环: ${cycles.join("; ")}`).toEqual([]);
+
+      const dispatchShells = new Set(
+        [
+          "Button",
+          "IconButton",
+          "Badge",
+          "TactileSwitch",
+          "ChoiceChip",
+          "SegmentedPill",
+          "CardGroup",
+          "EntityCard",
+          "ListRow",
+          "ModalDialog",
+          "SettingsSubTabs",
+        ].map((name) => path.join(COMP_DIR, `${name}.tsx`)),
+      );
+      const packFiles = walkTsFiles(path.join(THEME_DIR, "packs"));
+      const shellImports: string[] = [];
+      for (const pf of packFiles) {
+        for (const dep of graph.get(pf) ?? []) {
+          if (dispatchShells.has(dep)) {
+            shellImports.push(
+              `${path.relative(DS_DIR, pf).replace(/\\/g, "/")} -> ${path.relative(DS_DIR, dep).replace(/\\/g, "/")}`,
+            );
+          }
+        }
+      }
+      expect(shellImports, `packs/ 严禁运行时值导入派发壳组件: ${shellImports.join(", ")}`).toEqual([]);
     });
   });
 
@@ -683,15 +702,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
         smoothView.unmount();
 
         // 实验组 1：切换至 paradigm='instant' 风格包 -> 零 rAF、立即直达最终位置与全尺寸展开态
-        act(() => {
-          applyResolvedStylePackToDocument(
-            instantPack,
-            THEME_PRESETS.claude.light,
-            false,
-            null,
-            "standard",
-          );
-        });
+        act(() => activatePack(instantPack));
 
         const onCloseInstant = vi.fn();
         const instantView = render(<PopoverHarness open={false} onClose={onCloseInstant} />);
@@ -732,13 +743,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
 
         // 实验组 2：兼容 document.documentElement.dataset.motionMode === "instant"
         act(() => {
-          applyResolvedStylePackToDocument(
-            resolveStylePack("mio_fluid"),
-            THEME_PRESETS.claude.light,
-            false,
-            null,
-            "standard",
-          );
+          activatePack(resolveStylePack("mio_fluid"));
           document.documentElement.dataset.motionMode = "instant";
         });
         const onCloseDom = vi.fn();
