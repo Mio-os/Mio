@@ -3,22 +3,39 @@ package com.mine.mio.feature.chat.message
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
-import android.view.Choreographer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.log.ProbeGate
+import kotlinx.coroutines.isActive
 
-// jank 阈值：本机稳态 60fps（帧 16.7ms），18ms 起 = 真·丢帧（10ms 版把稳态每帧都记成 jank 成洪流，
-// 已实证污染日志与 4MB 帽——v3 的教训）
+// jank 阈值：稳态 60fps（帧 16.7ms）按 18ms 判丢帧；仅当活跃请求高刷且近 4 帧实测中位帧距 <= 10ms（确认硬件处于 120Hz 档）
+// 才收紧至 11ms，既能捕获 120Hz 掉帧又绝不因 LTPO/ARR 回落 60Hz 产生误报洪流。
 private const val JankFrameMs = 18L
+private const val HighRefreshJankFrameMs = 11L
+private const val HighRefreshMedianCeilingMs = 10L
+private const val RollingFrameWindow = 4
+
+internal fun resolveJankThresholdMs(
+    highRefreshActive: Boolean,
+    recentMedianFrameMs: Long,
+): Long = if (highRefreshActive && recentMedianFrameMs in 1L..HighRefreshMedianCeilingMs) {
+    HighRefreshJankFrameMs
+} else {
+    JankFrameMs
+}
 
 // 贴底首滑取证探针（标签 ChatScroll，随全局 ProbeGate 静默；MioApp 静默名单已有本标签）：
 // 冷启动贴底 → 首次上滑「动一下→顿/跳→继续」的对拍时间线。事件行统一 t=<elapsedMillis>，
@@ -120,6 +137,9 @@ internal object ChatScrollProbe {
         handler.postDelayed(::drain, DrainDelayMs)
     }
 
+    // 立即冲刷已入队缓冲（供导出日志或测试确定性取证使用）
+    fun flush() = drain()
+
     // 后台批量发射（logcat + mine.log 均在后台线程）
     private fun drain() {
         val lines = synchronized(lock) {
@@ -147,27 +167,55 @@ internal fun Modifier.traceBubbleBounds(slot: Int, id: String): Modifier =
         }
     } else this
 
-// jank 帧心跳：Choreographer 逐帧差分，Δ>阈值记一行；随组合生命周期起停（每槽一个，sN 标源）
-internal class ChatScrollJankTicker(private val slot: Int) {
-    private val choreographer = Choreographer.getInstance()
+// jank 帧心跳：按 Compose MonotonicFrameClock（真机即 Android Choreographer VSync）逐帧差分，
+// 结合近 4 帧实测帧距中位数动态匹配 60Hz/120Hz 门限，Δ>阈值记一行；随组合生命周期起停（每槽一个，sN 标源）。
+internal class ChatScrollJankTicker(
+    private val slot: Int,
+    private val isHighRefreshActive: () -> Boolean = { false },
+) {
     private var lastNanos = 0L
-    private val callback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (lastNanos != 0L) {
-                val ms = (frameTimeNanos - lastNanos) / 1_000_000
-                if (ms > JankFrameMs) ChatScrollProbe.jank(slot, ms)
-            }
-            lastNanos = frameTimeNanos
-            choreographer.postFrameCallback(this)
-        }
-    }
+    private var lastDeltaMs = 0L
+    private val recentDeltasMs = LongArray(RollingFrameWindow)
+    private val scratchSorted = LongArray(RollingFrameWindow)
+    private var recentCount = 0
+    private var recentWriteIdx = 0
 
-    fun start() {
+    fun reset() {
         lastNanos = 0L
-        choreographer.postFrameCallback(callback)
+        lastDeltaMs = 0L
+        recentCount = 0
+        recentWriteIdx = 0
     }
 
-    fun stop() = choreographer.removeFrameCallback(callback)
+    fun onFrame(frameTimeNanos: Long) {
+        if (lastNanos != 0L) {
+            val ms = (frameTimeNanos - lastNanos) / 1_000_000L
+            // 需完成完整窗口预热且前一帧仍在高刷区间，防止首帧误激活及 120Hz→60Hz 降档期多帧连续误报。
+            val effectiveMedianMs = if (recentCount >= RollingFrameWindow && lastDeltaMs in 1L..HighRefreshMedianCeilingMs) {
+                recentMedianMs()
+            } else {
+                JankFrameMs
+            }
+            val threshold = resolveJankThresholdMs(isHighRefreshActive(), effectiveMedianMs)
+            if (ms > threshold) ChatScrollProbe.jank(slot, ms)
+            if (ms > 0L) {
+                lastDeltaMs = ms
+                recentDeltasMs[recentWriteIdx] = ms
+                recentWriteIdx = (recentWriteIdx + 1) % RollingFrameWindow
+                if (recentCount < RollingFrameWindow) recentCount++
+            }
+        }
+        lastNanos = frameTimeNanos
+    }
+
+    private fun recentMedianMs(): Long {
+        if (recentCount == 0) return JankFrameMs
+        for (i in 0 until recentCount) {
+            scratchSorted[i] = recentDeltasMs[i]
+        }
+        scratchSorted.sort(0, recentCount)
+        return scratchSorted[recentCount / 2]
+    }
 }
 
 // 仅在设置页手动翻转「滚动逐帧追踪」开关时变化（滑行期间零重组），供 MessageList 挂载/摘除探针槽与气泡坐标。
@@ -182,26 +230,25 @@ internal fun rememberScrollTraceProbeEnabled(): State<Boolean> {
     return state
 }
 
-// 组合期内挂 jank 心跳：支持运行期动态开关，关闭时立即撤除 Choreographer 回调（零每帧开销）。
+// 组合期内挂 jank 心跳：支持运行期动态开关，关闭时立即撤除 VSync 监听（零每帧开销），
+// 并在 ON_STOP / ON_START 复位帧基准时间戳，防止退后台再返回产生巨型伪卡帧。
 @Composable
-internal fun ChatScrollJankTickerHost(slot: Int) {
-    DisposableEffect(slot) {
-        var ticker: ChatScrollJankTicker? = null
-        fun sync() {
-            val active = ProbeGate.scrollTraceOn
-            if (active && ticker == null) {
-                ticker = ChatScrollJankTicker(slot).also { it.start() }
-            } else if (!active && ticker != null) {
-                ticker?.stop()
-                ticker = null
+internal fun ChatScrollJankTickerHost(
+    slot: Int,
+    isHighRefreshActive: () -> Boolean = { false },
+) {
+    val enabled = rememberScrollTraceProbeEnabled().value
+    if (!enabled) return
+    val latestHighRefresh = rememberUpdatedState(isHighRefreshActive)
+    val ticker = remember(slot) { ChatScrollJankTicker(slot) { latestHighRefresh.value() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { ticker.reset() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { ticker.reset() }
+    LaunchedEffect(ticker) {
+        ticker.reset()
+        while (isActive) {
+            withFrameNanos { frameTimeNanos ->
+                ticker.onFrame(frameTimeNanos)
             }
-        }
-        sync()
-        val unlisten = ProbeGate.addListener { sync() }
-        onDispose {
-            unlisten()
-            ticker?.stop()
-            ticker = null
         }
     }
 }

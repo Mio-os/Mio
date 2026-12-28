@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -58,7 +60,11 @@ internal sealed interface PreparedProseEntry {
     val extraBottomPadDp: Float
     val quoteBarLevelsDp: FloatArray
     val quoteBarIds: IntArray
+    val quoteBarListDepths: IntArray
     val contentStartDp: Float
+    val ancestorBullets: List<AnnotatedString>
+    val normalBulletStyle: TextStyle
+    val quoteBulletStyle: TextStyle
     val fullWidthBlock: Boolean
 
     class Text(
@@ -74,7 +80,11 @@ internal sealed interface PreparedProseEntry {
         override val extraBottomPadDp: Float = 0f,
         override val quoteBarLevelsDp: FloatArray,
         override val quoteBarIds: IntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
+        override val ancestorBullets: List<AnnotatedString> = emptyList(),
+        override val normalBulletStyle: TextStyle = bulletStyle,
+        override val quoteBulletStyle: TextStyle = bulletStyle,
         override val fullWidthBlock: Boolean = false,
     ) : PreparedProseEntry
 
@@ -84,7 +94,11 @@ internal sealed interface PreparedProseEntry {
         override val extraBottomPadDp: Float = 0f,
         override val quoteBarLevelsDp: FloatArray,
         override val quoteBarIds: IntArray,
+        override val quoteBarListDepths: IntArray = EmptyIntArray,
         override val contentStartDp: Float = 0f,
+        override val ancestorBullets: List<AnnotatedString> = emptyList(),
+        override val normalBulletStyle: TextStyle = TextStyle.Default,
+        override val quoteBulletStyle: TextStyle = normalBulletStyle,
     ) : PreparedProseEntry {
         override val fullWidthBlock: Boolean get() = true
     }
@@ -171,6 +185,7 @@ private fun SettledProseEntriesLayout(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val spacing = MaterialTheme.mioSpacing
     val baseStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
     val resolvedColor = baseStyle.color.takeOrElse { contentColor }
@@ -186,7 +201,7 @@ private fun SettledProseEntriesLayout(
     val uriHandler = LocalUriHandler.current
 
     val prepared = remember(
-        entries, colorScheme, typography, baseStyle, resolvedColor, contentColors, bodyFonts, htmlEnabled, latexMeasurer,
+        entries, colorScheme, typography, spacing, baseStyle, resolvedColor, contentColors, bodyFonts, htmlEnabled, latexMeasurer,
     ) {
         buildPreparedProseRun(
             entries = entries,
@@ -199,6 +214,7 @@ private fun SettledProseEntriesLayout(
             htmlEnabled = htmlEnabled,
             latexMeasurer = latexMeasurer,
             contentColors = contentColors,
+            mioSpacing = spacing,
         )
     }
     val linkActions = remember(prepared.semanticsText, uriHandler) {
@@ -282,7 +298,21 @@ private fun SettledProseEntriesLayout(
             val bottomPadPx = entry.extraBottomPadDp.dp.roundToPx()
             y += topPadPx
             val entryTopY = y.toFloat()
-            val startPx = entry.contentStartDp.dp.roundToPx()
+            val firstQuoteListDepth = entry.quoteBarListDepths.firstOrNull() ?: Int.MAX_VALUE
+            val ancestorPrefixPx = if (entry.ancestorBullets.isEmpty()) {
+                null
+            } else {
+                IntArray(entry.ancestorBullets.size + 1).also { prefix ->
+                    var acc = 0
+                    for (aIdx in entry.ancestorBullets.indices) {
+                        val bStyle = if (aIdx >= firstQuoteListDepth) entry.quoteBulletStyle else entry.normalBulletStyle
+                        acc += measureText(entry.ancestorBullets[aIdx], bStyle, maxW).size.width + bulletGapPx
+                        prefix[aIdx + 1] = acc
+                    }
+                }
+            }
+            val ancestorIndentPx = ancestorPrefixPx?.last() ?: 0
+            val startPx = entry.contentStartDp.dp.roundToPx() + ancestorIndentPx
 
             when (entry) {
                 is PreparedProseEntry.Divider -> {
@@ -348,7 +378,9 @@ private fun SettledProseEntriesLayout(
                 if (existing != null) {
                     existing.bottomY = entryBottomY
                 } else {
-                    val barPx = barDp.dp.toPx()
+                    val barListDepth = entry.quoteBarListDepths.getOrNull(bIdx) ?: entry.ancestorBullets.size
+                    val barAncestorPx = ancestorPrefixPx?.get(barListDepth.coerceIn(0, ancestorPrefixPx.lastIndex)) ?: 0
+                    val barPx = barDp.dp.toPx() + barAncestorPx
                     val xPx = if (isRtl && maxW != Constraints.Infinity) {
                         (maxW - barPx - barWidthPx).coerceAtLeast(0f)
                     } else {
@@ -388,6 +420,7 @@ internal fun buildPreparedProseRun(
     latexMeasurer: LatexInlineMeasurer?,
     buildSemantics: Boolean = true,
     contentColors: MarkdownContentColors = defaultMarkdownContentColors(colorScheme, linkColor),
+    mioSpacing: MioStyleSpacing? = null,
 ): PreparedProseRun {
     val preparedEntries = ArrayList<PreparedProseEntry>(entries.size)
     val quoteColor = contentColors.quoteText
@@ -429,6 +462,11 @@ internal fun buildPreparedProseRun(
             val inQuote = entry.quoteDepth > 0
             val textColor = if (inQuote) quoteColor else resolvedColor
             val effectiveBase = if (inQuote) quoteBaseStyle else baseStyle
+            val ancestorAnnotated = if (entry.ancestorBullets.isEmpty()) {
+                emptyList()
+            } else {
+                entry.ancestorBullets.map { bodyFonts.applyTo(AnnotatedString(it), cacheable = true) }
+            }
 
             when (entry) {
                 is FlattenedProseEntry.Divider -> {
@@ -439,7 +477,11 @@ internal fun buildPreparedProseRun(
                             extraBottomPadDp = entry.extraBottomPadDp,
                             quoteBarLevelsDp = entry.quoteBarLevelsDp,
                             quoteBarIds = entry.quoteBarIds,
+                            quoteBarListDepths = entry.quoteBarListDepths,
                             contentStartDp = entry.contentStartDp,
+                            ancestorBullets = ancestorAnnotated,
+                            normalBulletStyle = baseStyle,
+                            quoteBulletStyle = quoteBaseStyle,
                         ),
                     )
                 }
@@ -459,7 +501,11 @@ internal fun buildPreparedProseRun(
                             extraBottomPadDp = entry.extraBottomPadDp,
                             quoteBarLevelsDp = entry.quoteBarLevelsDp,
                             quoteBarIds = entry.quoteBarIds,
+                            quoteBarListDepths = entry.quoteBarListDepths,
                             contentStartDp = entry.contentStartDp,
+                            ancestorBullets = ancestorAnnotated,
+                            normalBulletStyle = baseStyle,
+                            quoteBulletStyle = quoteBaseStyle,
                             fullWidthBlock = entry.fullWidthBlock,
                         ),
                     )
@@ -476,10 +522,10 @@ internal fun buildPreparedProseRun(
                         },
                     )
                     val vPadDp = when (entry.level) {
-                        1 -> 12f
-                        2 -> 10f
-                        3 -> 8f
-                        else -> 6f
+                        1 -> mioSpacing?.m?.value ?: 12f
+                        2 -> mioSpacing?.compact?.value ?: 10f
+                        3 -> mioSpacing?.s?.value ?: 8f
+                        else -> mioSpacing?.sm?.value ?: 6f
                     }
                     val styled = resolveInline(entry.inlines, headingStyle, textColor, entry.inlineSignatures)
                     val bulletAnnotated = entry.bullet?.let { bodyFonts.applyTo(AnnotatedString(it), cacheable = true) }
@@ -497,7 +543,11 @@ internal fun buildPreparedProseRun(
                             extraBottomPadDp = entry.extraBottomPadDp,
                             quoteBarLevelsDp = entry.quoteBarLevelsDp,
                             quoteBarIds = entry.quoteBarIds,
+                            quoteBarListDepths = entry.quoteBarListDepths,
                             contentStartDp = entry.contentStartDp,
+                            ancestorBullets = ancestorAnnotated,
+                            normalBulletStyle = baseStyle,
+                            quoteBulletStyle = quoteBaseStyle,
                             fullWidthBlock = entry.fullWidthBlock,
                         ),
                     )

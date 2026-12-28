@@ -117,7 +117,7 @@ internal fun TurnHeaderRowItem(
     readOnly: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val showPill = !row.isUser && row.turnTimeline.hasProcess
+    val showPill = !row.isUser && row.pillSummary.hasProcess
     val headerContent: @Composable () -> Unit = {
         DisableSelection {
             MessageHeader(
@@ -129,7 +129,7 @@ internal fun TurnHeaderRowItem(
                 trailing = if (showPill) {
                     {
                         TurnProcessPill(
-                            timeline = row.turnTimeline,
+                            summary = row.pillSummary,
                             turnHeadMessageId = row.turnHeadMessageId,
                             hazeState = config.hazeState,
                         )

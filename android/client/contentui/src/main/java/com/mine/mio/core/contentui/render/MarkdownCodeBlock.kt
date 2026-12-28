@@ -206,11 +206,8 @@ private fun CodeBody(source: MarkdownCodeSource) {
             if (source.previewLines.lineCount == 0) {
                 Text(
                     text = "",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = CodeFontSize,
-                    lineHeight = CodeLineHeight,
+                    style = codeBlockTextStyle(primaryColor, CodeFontSize, CodeLineHeight),
                     softWrap = false,
-                    color = primaryColor,
                 )
             } else if (!streaming) {
                 val selecting = isInlineSelectionActive()
@@ -260,11 +257,8 @@ private fun CodeBody(source: MarkdownCodeSource) {
                     val selection = inlineSelectionText(settledText)
                     Text(
                         text = selection?.text ?: settledText,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = CodeFontSize,
-                        lineHeight = CodeLineHeight,
+                        style = codeBlockTextStyle(primaryColor, CodeFontSize, CodeLineHeight),
                         softWrap = false,
-                        color = primaryColor,
                         modifier = selection?.modifier ?: Modifier,
                         onTextLayout = selection?.onTextLayout ?: {},
                     )
@@ -302,11 +296,8 @@ private fun CodeLineGroupText(
     val layerModifier = if (frozen) Modifier.graphicsLayer() else Modifier
     Text(
         text = selection?.text ?: group.text,
-        fontFamily = FontFamily.Monospace,
-        fontSize = CodeFontSize,
-        lineHeight = CodeLineHeight,
+        style = codeBlockTextStyle(color, CodeFontSize, CodeLineHeight),
         softWrap = false,
-        color = color,
         modifier = layerModifier.then(selection?.modifier ?: Modifier),
         onTextLayout = selection?.onTextLayout ?: {},
     )

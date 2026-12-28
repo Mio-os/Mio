@@ -6,8 +6,8 @@ import com.mine.mio.core.contentui.render.MarkdownRenderSegment
 import com.mine.mio.core.contentui.render.StableMarkdownBlock
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.feature.chat.message.parts.AssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.MediaTaskCardKind
+import com.mine.mio.feature.chat.message.parts.TurnProcessPillSummary
 import com.mine.mio.feature.chat.message.parts.isCompletedMediaTaskTool
 import com.mine.mio.feature.chat.message.parts.isVisibleAssistantBlock
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
@@ -15,12 +15,21 @@ import com.mine.mio.feature.chat.viewstate.SavedScroll
 
 // 长正文单批次拍平阈值：
 // - 定稿批次超过 8 块或超过 3 个合批段时按 MarkdownRenderSegment 拍平进原生 LazyColumn；
-// - 流式超长批次（> 16 块且冻结前缀 >= 12 块）仅将已滚出视口方向的旧冻结块按块剥离成独立行，
-//   活跃尾块组始终保留原始 baseKey 零重建、零闪烁，彻底消除流式巨泡的 O(N^2) 测量开销。
+// - 流式超长批次（> 6 块且冻结前缀 >= 4 块，或长文 >= 2400 字且 > 4 块、冻结前缀 >= 2 块）采用「首块保 baseKey + 后续顺序追加」剥离，
+//   所有新增冻结行与活跃尾行均落在首块下方，彻底消除滚入后剥离跳屏与 8000px+ 单泡重测开销。
 internal const val FlatSliceMinBlocks = 8
 internal const val FlatSliceMinSegments = 3
-internal const val StreamingSliceMinBlocks = 16
-internal const val StreamingTailKeepFrozenBlocks = 4
+internal const val StreamingSliceMinBlocks = 6
+internal const val StreamingTailKeepFrozenBlocks = 2
+internal const val StreamingSliceMinChars = 2_400
+internal const val StreamingSliceMinBlocksForChars = 4
+
+// 流式前缀剥离状态：锁定首次触发剥离时 WholeBatch 已展示的头块数量 headBlockCount（归 baseKey 绝不缩高），
+// 与单调递增的剥离边界 peelCount（后续每冻结 1 块即在下方原位升格，零首项偏移截断与尾块瞬移）。
+internal data class StreamedPeelState(
+    val headBlockCount: Int,
+    val peelCount: Int,
+)
 
 // 列表行统一锚点契约：供滚动控制器、位置记忆与分页预取解耦消费。
 internal interface ChatRowAnchor {
@@ -114,7 +123,7 @@ internal sealed interface ChatTimelineRow : ChatRowAnchor {
         override val messageId: String,
         val isUser: Boolean,
         val turnHeadMessageId: String,
-        val turnTimeline: AssistantProcessTimeline,
+        val pillSummary: TurnProcessPillSummary,
         val surging: Boolean,
         val turnActive: Boolean,
         val pureProcessTurn: Boolean,
@@ -150,6 +159,7 @@ internal sealed interface ChatTimelineRow : ChatRowAnchor {
         val deliverables: List<ChatMessagePart.Deliverable>,
         val copyableText: String?,
         val statsMessage: ChatMessage?,
+        val liveStatsEnabled: Boolean = false,
         override val gapAfter: ChatRowGap,
     ) : ChatTimelineRow {
         override val contentType: String get() = "assistant_footer"

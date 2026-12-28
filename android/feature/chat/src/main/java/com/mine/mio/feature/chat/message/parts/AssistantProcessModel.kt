@@ -457,55 +457,14 @@ internal fun processTimelineLabel(timeline: AssistantProcessTimeline): String = 
     }
 }
 
-// 回合顶栏右侧紧凑「流程」胶囊文案（360dp 窄屏与 1.3x 字体下不挤压头像与名称）。
+// 回合顶栏右侧紧凑「流程」胶囊文案（委托唯一单源 TurnProcessPillSummary，零双份逻辑漂移）。
 @Composable
-internal fun turnProcessPillLabel(timeline: AssistantProcessTimeline): String = when (val act = timeline.activity) {
-    SegmentActivity.Thinking -> stringResource(R.string.chat_process_pill_thinking)
-    is SegmentActivity.Tooling -> when (act.status) {
-        ToolCallStatus.STREAMING_ARGS -> stringResource(R.string.chat_process_pill_tooling_streaming, act.name)
-        ToolCallStatus.AWAITING_APPROVAL -> stringResource(R.string.chat_process_pill_tooling_approval, act.name)
-        else -> stringResource(R.string.chat_process_pill_tooling, act.name)
-    }
-    is SegmentActivity.Hooking -> stringResource(R.string.chat_process_pill_hooking, act.title)
-    is SegmentActivity.Done -> {
-        val totalNonThinking = act.tools + act.hooks + timeline.eventCount
-        when {
-            timeline.thinkingCount == 0 && act.tools == 0 && act.hooks == 0 && timeline.eventCount > 0 ->
-                stringResource(R.string.chat_process_pill_done_events, timeline.eventCount)
-            timeline.eventCount > 0 && (act.tools > 0 || act.hooks > 0) ->
-                stringResource(R.string.chat_process_pill_done_events, timeline.thinkingCount + totalNonThinking)
-            timeline.thinkingCount == 0 && act.tools > 0 && act.hooks > 0 ->
-                stringResource(R.string.chat_process_pill_done_tools_hooks, act.tools, act.hooks)
-            timeline.thinkingCount == 0 && act.tools > 0 ->
-                stringResource(R.string.chat_process_pill_done_tools_only, act.tools)
-            timeline.thinkingCount == 0 && act.hooks > 0 ->
-                stringResource(R.string.chat_process_pill_done_hooks, act.hooks)
-            act.hooks > 0 && act.tools > 0 ->
-                stringResource(R.string.chat_process_pill_done_events, timeline.thinkingCount + totalNonThinking)
-            act.hooks > 0 ->
-                stringResource(R.string.chat_process_pill_done_thinking_hooks, act.seconds, act.hooks)
-            act.tools > 0 ->
-                stringResource(R.string.chat_process_pill_done_tools, act.seconds, act.tools)
-            timeline.eventCount > 0 ->
-                stringResource(R.string.chat_process_pill_done_thinking_events, act.seconds, timeline.eventCount)
-            else ->
-                stringResource(R.string.chat_process_pill_done_thinking, act.seconds)
-        }
-    }
-}
+internal fun turnProcessPillLabel(timeline: AssistantProcessTimeline): String =
+    turnProcessPillLabel(timeline.toPillSummary())
 
-// 统一图标选择：只用 AppIcons.*，严禁 Unicode Emoji。
-internal fun processTimelineIcon(timeline: AssistantProcessTimeline): ImageVector = when (val act = timeline.activity) {
-    is SegmentActivity.Tooling -> AppIcons.Settings_Mcp
-    is SegmentActivity.Hooking -> AppIcons.Settings_Tools
-    SegmentActivity.Thinking -> AppIcons.Model_Thinking
-    is SegmentActivity.Done -> when {
-        timeline.thinkingCount == 0 && act.tools > 0 -> AppIcons.Settings_Mcp
-        timeline.thinkingCount == 0 && act.hooks > 0 -> AppIcons.Settings_Tools
-        timeline.thinkingCount == 0 && timeline.eventCount > 0 -> AppIcons.Model_TagArrow
-        else -> AppIcons.Model_Thinking
-    }
-}
+// 统一图标选择：只用 AppIcons.*，严禁 Unicode Emoji（委托唯一单源 TurnProcessPillSummary）。
+internal fun processTimelineIcon(timeline: AssistantProcessTimeline): ImageVector =
+    processPillIcon(timeline.toPillSummary())
 
 internal fun formatToolArgBytes(bytes: Int): String = when {
     bytes < 1024 -> "$bytes B"

@@ -1,19 +1,20 @@
 package com.mine.mio.feature.chat.composer
 
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Shader
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.draw.DrawResult
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 // 居中装饰胶囊私有绘制参数（宽高共享尺寸见 ComposerDimens）：
@@ -68,7 +69,7 @@ internal fun DrawScope.drawDecorPillHole(ring: DecorPillRingGeometry) {
     )
 }
 
-// 胶囊节点的尺寸与密度决定把手和描边几何。等待首字时只更新透明度，接收中才旋转渐变。
+// 胶囊节点的尺寸与密度决定把手和描边几何。等待首字时只更新透明度，接收中才复用单一 Shader + Matrix 旋转渐变（消除每帧 Kotlin Brush/数组分配）。
 internal fun CacheDrawScope.drawDecorPillFace(
     handleColor: Color,
     borderStops: Array<Pair<Float, Color>>,
@@ -87,14 +88,41 @@ internal fun CacheDrawScope.drawDecorPillFace(
     val borderRadius = CornerRadius(border.height / 2f)
     val center = Offset(size.width / 2f, size.height / 2f)
     val radius = sqrt(size.width * size.width + size.height * size.height) / 2f
-    val pulseBrush = if (borderAnimating && awaitingFirstToken) pillBorderBrush(borderStops, center, radius, 0f) else null
+    val borderShader = if (borderAnimating && borderStops.isNotEmpty()) {
+        val colors = IntArray(borderStops.size) { borderStops[it].second.toArgb() }
+        val positions = FloatArray(borderStops.size) { borderStops[it].first }
+        LinearGradient(
+            center.x - radius,
+            center.y,
+            center.x + radius,
+            center.y,
+            colors,
+            positions,
+            Shader.TileMode.CLAMP,
+        )
+    } else {
+        null
+    }
+    val shaderMatrix = if (borderShader != null && !awaitingFirstToken) Matrix() else null
+    val cachedBrush = borderShader?.let { shader ->
+        object : ShaderBrush() {
+            override fun createShader(size: Size): Shader = shader
+        }
+    }
     return onDrawBehind {
         drawRoundRect(handleColor, handleTop, handle, handleRadius)
-        if (stroke != null) {
+        if (stroke != null && borderShader != null && cachedBrush != null) {
+            if (shaderMatrix != null) {
+                shaderMatrix.setRotate(spinDeg(), center.x, center.y)
+                borderShader.setLocalMatrix(shaderMatrix)
+            }
             drawRoundRect(
-                brush = pulseBrush ?: pillBorderBrush(borderStops, center, radius, spinDeg()),
-                topLeft = borderTop, size = border, cornerRadius = borderRadius,
-                alpha = if (awaitingFirstToken) pulseAlpha() else 1f, style = stroke,
+                brush = cachedBrush,
+                topLeft = borderTop,
+                size = border,
+                cornerRadius = borderRadius,
+                alpha = if (awaitingFirstToken) pulseAlpha() else 1f,
+                style = stroke,
             )
         }
     }
@@ -107,16 +135,3 @@ internal fun pillBorderColorStops(blue: Color, red: Color, yellow: Color, green:
         pillBorderStopOffsets[2] to yellow,
         pillBorderStopOffsets[3] to green,
     )
-
-private fun pillBorderBrush(
-    stops: Array<Pair<Float, Color>>,
-    center: Offset,
-    radius: Float,
-    degrees: Float,
-): Brush {
-    val rad = degrees * (PI.toFloat() / 180f)
-    val direction = Offset(cos(rad) * radius, sin(rad) * radius)
-    return Brush.linearGradient(
-        colorStops = stops, start = center - direction, end = center + direction,
-    )
-}

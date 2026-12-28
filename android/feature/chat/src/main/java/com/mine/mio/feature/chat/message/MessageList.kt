@@ -193,13 +193,43 @@ internal fun MessageList(
         )
     }
     val rowsRef = RefKey(rows)
+    val liveStatsHolder = remember(instanceKey) { LiveTurnStatsHolder() }
+    val activeLiveStats = extractActiveTurnLiveStats(
+        turnPresentations = turnPresentations,
+        generating = generating,
+        newerCount = newerCount,
+        tokenStats = config.tokenStats,
+    )
+    liveStatsHolder.seedInitialIfUnset(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)
+    if (liveStatsHolder.hasPendingUpdate(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)) {
+        SideEffect {
+            liveStatsHolder.commit(activeLiveStats.turnHeadMessageId, activeLiveStats.statsMessage)
+        }
+    }
+
+    val snapshotCache = remember(instanceKey) { MessageListRenderSnapshotCache() }
+    val renderSnapshot = remember(snapshotCache, messagesRef, preparedRef, rowsRef, generating, newerCount) {
+        snapshotCache.resolve(
+            messages = messages,
+            preparedMessages = preparedMessages,
+            rows = rows,
+            generating = generating,
+            newerCount = newerCount,
+        )
+    }
+    val renderMessages = renderSnapshot.messages
+    val renderPrepared = renderSnapshot.preparedMessages
+    val renderRows = renderSnapshot.rows
+    val renderMessagesRef = RefKey(renderMessages)
+    val renderPreparedRef = RefKey(renderPrepared)
+    val renderRowsRef = RefKey(renderRows)
 
     val saved = remember(instanceKey) { savedScroll?.get(sid) }
-    val anchorRowIndex = saved?.rowIndexOf(rows)
+    val anchorRowIndex = saved?.rowIndexOf(renderRows)
     val readOffset = if (anchorRowIndex != null) saved.offset else 0
     val mountRestoreBottom = remember(instanceKey) { restoreCold || (saved != null && saved.anchorId.isEmpty() && newerCount == 0) }
     val coldTail = mountRestoreBottom && newerCount == 0 && anchorRowIndex == null
-    val initial = initialMessageListPosition(rows.size, anchorRowIndex, readOffset, coldTail)
+    val initial = initialMessageListPosition(renderRows.size, anchorRowIndex, readOffset, coldTail)
 
     // 单一常驻 LazyListState 配合常驻 LazyColumn：仅在 SideEffect 提交期同步落位并记录已提交键。
     val listState = remember { LazyListState(initial.index, initial.offset) }
@@ -227,10 +257,13 @@ internal fun MessageList(
     val scrollTraceOn = rememberScrollTraceProbeEnabled().value
     val probeSlot = if (scrollTraceOn) remember(instanceKey) { ChatScrollProbe.nextSlot() } else 0
     if (scrollTraceOn) {
-        ChatScrollProbe.ev("restore", slot = probeSlot) {
-            "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
-                "anchorRow=$anchorRowIndex initIdx=${initial.index} initOff=${initial.offset} " +
-                "msgs=${messages.size} rows=${rows.size} mode=${if (anchorRowIndex != null) "D" else "F"}"
+        remember(instanceKey, scrollTraceOn) {
+            ChatScrollProbe.ev("restore", slot = probeSlot) {
+                "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
+                    "anchorRow=$anchorRowIndex initIdx=${initial.index} initOff=${initial.offset} " +
+                    "msgs=${messages.size} rows=${renderRows.size} mode=${if (anchorRowIndex != null) "D" else "F"}"
+            }
+            true
         }
         SideEffect { ChatScrollProbe.ev("ML重组", slot = probeSlot) }
         DisposableEffect(instanceKey) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }
@@ -258,8 +291,8 @@ internal fun MessageList(
         bottomPaddingPx = bottomPaddingPx,
         sentMessageId = sentMessageId,
         hasNewer = newerCount > 0,
-        messages = messages,
-        rows = rows,
+        messages = renderMessages,
+        rows = renderRows,
         autoScroll = config.autoScroll,
         pinUserMessage = config.pinUserMessage,
         peekMaxPx = peekMaxPx,
@@ -309,12 +342,12 @@ internal fun MessageList(
     }
 
     val listContentKey = MessageListContentKey(
-        messages = messagesRef,
-        preparedMessages = preparedRef,
+        messages = renderMessagesRef,
+        preparedMessages = renderPreparedRef,
         versions = RefKey(versions),
         generating = generating,
         newerCount = newerCount,
-        rows = rowsRef,
+        rows = renderRowsRef,
         config = config,
         ttsController = ttsController,
         ttsState = ttsState,
@@ -330,13 +363,13 @@ internal fun MessageList(
     val listContent: LazyListScope.() -> Unit = remember(listContentKey) {
         {
             messageItems(
-                messages = messages,
-                preparedMessages = preparedMessages,
+                messages = renderMessages,
+                preparedMessages = renderPrepared,
                 versions = versions,
                 generating = generating && newerCount == 0,
                 sessionBusy = generating,
                 newerCount = newerCount,
-                rows = rows,
+                rows = renderRows,
                 config = config,
                 actions = gatedActions,
                 ttsController = ttsController,
@@ -388,17 +421,22 @@ internal fun MessageList(
     }
 
     val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
-    CompositionLocalProvider(LocalSummaryExpansionState provides summaryExpansion) {
+    val bodyStreaming = hasActiveStreamingBody(renderRows, generating, newerCount)
+    CompositionLocalProvider(
+        LocalSummaryExpansionState provides summaryExpansion,
+        LocalLiveTurnStats provides liveStatsHolder,
+    ) {
         MessageListBody(
             scroll = scroll,
             innerPadding = innerPadding,
             contentTopInset = contentTopInset,
             listAnchor = listAnchor,
             probeSlot = probeSlot,
-            rows = rows,
+            rows = renderRows,
             coldTail = initialColdTail,
             sessionKey = instanceKey,
             generating = generating,
+            bodyStreaming = bodyStreaming,
             hasOlder = paging.hasOlder,
             hasNewer = newerCount > 0,
             loadingOlder = paging.loadingOlder,
@@ -412,6 +450,12 @@ internal fun MessageList(
         )
     }
 }
+
+internal fun hasActiveStreamingBody(
+    rows: List<ChatTimelineRow>,
+    generating: Boolean,
+    newerCount: Int,
+): Boolean = generating && newerCount == 0 && rows.any { it is ChatTimelineRow.AssistantBubble && it.isMessageActive }
 
 private class SlotRef<T>(var value: T)
 

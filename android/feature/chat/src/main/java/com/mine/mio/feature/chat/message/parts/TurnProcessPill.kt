@@ -80,16 +80,31 @@ internal fun TurnProcessPill(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
     onClick: (() -> Unit)? = null,
+) = TurnProcessPill(
+    summary = timeline.toPillSummary(),
+    turnHeadMessageId = turnHeadMessageId,
+    modifier = modifier,
+    hazeState = hazeState,
+    onClick = onClick,
+)
+
+@Composable
+internal fun TurnProcessPill(
+    summary: TurnProcessPillSummary,
+    turnHeadMessageId: String,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val openSheet = LocalOpenProcessSheet.current
     val resolvedClick = onClick ?: remember(openSheet, turnHeadMessageId) {
         { openSheet?.invoke(turnHeadMessageId); Unit }
     }
-    val running = timeline.hasRunningStep
+    val running = summary.hasRunningStep
     val reducedMotion = LocalReducedMotion.current
     val interactionSource = remember { MutableInteractionSource() }
-    val label = turnProcessPillLabel(timeline)
-    val icon = processTimelineIcon(timeline)
+    val label = turnProcessPillLabel(summary)
+    val icon = processPillIcon(summary)
     val actionDesc = stringResource(R.string.chat_process_trigger_desc)
 
     val animatePulse = running && !reducedMotion && LocalNavForeground.current
@@ -110,12 +125,12 @@ internal fun TurnProcessPill(
 
     val iconTint = when {
         running -> MaterialTheme.colorScheme.primary
-        timeline.hasFailedStep -> MaterialTheme.textColors.danger
+        summary.hasFailedStep -> MaterialTheme.textColors.danger
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val labelColor = when {
         running -> MaterialTheme.colorScheme.primary
-        timeline.hasFailedStep -> MaterialTheme.textColors.danger
+        summary.hasFailedStep -> MaterialTheme.textColors.danger
         else -> MaterialTheme.textColors.secondary
     }
     val resolvedHaze = hazeState ?: backdropHazeFor(LocalBackdrop.current)
@@ -123,7 +138,7 @@ internal fun TurnProcessPill(
     val basePillStyle = engine.surface(SurfaceSlot.Pill, resolvedHaze)
     val accentStrokeColor = when {
         running -> MaterialTheme.colorScheme.primary.copy(alpha = PillActiveBorderAlpha)
-        timeline.hasFailedStep -> MaterialTheme.textColors.danger.copy(alpha = PillActiveBorderAlpha)
+        summary.hasFailedStep -> MaterialTheme.textColors.danger.copy(alpha = PillActiveBorderAlpha)
         else -> null
     }
     val pillStyle = if (accentStrokeColor != null && basePillStyle.rimStroke !is SurfaceRimStroke.DirectionalBevel) {
@@ -175,7 +190,7 @@ internal fun TurnProcessPill(
                     modifier = Modifier
                         .size(PillLedDotSize)
                         .clip(CircleShape)
-                        .background(if (timeline.hasFailedStep) MaterialTheme.textColors.danger else MaterialTheme.colorScheme.primary),
+                        .background(if (summary.hasFailedStep) MaterialTheme.textColors.danger else MaterialTheme.colorScheme.primary),
                 )
             }
             Icon(

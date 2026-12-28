@@ -208,8 +208,9 @@ private fun ComposerBubbleColumn(
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
     // 上下文环两档色
     val ringColors = contextRingColors()
-    // 生成周期动态动画（呼吸/旋转）已随胶囊面视觉下移 ComposerBottomRow 胶囊节点（共享元素端点自持动画）
-    Column(
+    // 背景离屏毛玻璃/挖孔层与前景输入/动画层彻底分离：
+    // 居中装饰胶囊（ComposerDecorPill）旋转描边与输入光标仅重绘自身隔离层，绝不再每帧击穿整宽 Offscreen FBO 与 hazeBlur。
+    Box(
         modifier = modifier
             .onFocusChanged { composerFocused = it.hasFocus }
             .navigationBarsPadding()
@@ -220,21 +221,32 @@ private fun ComposerBubbleColumn(
                 bottom = bottomMargin,
             )
             .fillMaxWidth()
-            .surfaceOuterShadows(surfaceStyle, bubbleShape)
-            .clip(bubbleShape)
-            // 挖 1dp 格线需要离屏合成：Clear 只作用在本层（气泡），不会捅穿到窗口根
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
-            .drawWithCache {
-                val ring = decorPillRingGeometry()
-                onDrawWithContent {
-                    drawContent()
-                    drawDecorPillHole(ring)
-                    drawPillContextRing(ring, contextRing, ringColors)
-                }
-            },
-        content = content,
-    )
+            .surfaceOuterShadows(surfaceStyle, bubbleShape),
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .testTag("mio_chat_composer_surface")
+                .clip(bubbleShape)
+                // 挖 1dp 格线需要离屏合成：Clear 只作用在本背景层（气泡），不会捅穿到窗口根
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
+                .drawWithCache {
+                    val ring = decorPillRingGeometry()
+                    onDrawWithContent {
+                        drawContent()
+                        drawDecorPillHole(ring)
+                        drawPillContextRing(ring, contextRing, ringColors)
+                    }
+                },
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(bubbleShape),
+            content = content,
+        )
+    }
 }
 
 // 输入框本体：透明容器 + 5 行封顶内部滚动 + 占位提示。

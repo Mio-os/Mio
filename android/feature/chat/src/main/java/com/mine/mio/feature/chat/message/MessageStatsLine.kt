@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,9 +33,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -57,6 +62,8 @@ private val StatsRowPadV = 3.dp
 
 // 统计行尺寸
 private val StatsIconSize = 16.dp
+private val StatsSingleLineHeight = 20.dp
+private val StatsSingleLineVerticalPad = 4.dp
 private val StatsRowPaddingH = 4.dp
 private val StatsItemGap = 4.dp
 private val StatsBlockGap = 16.dp
@@ -79,10 +86,15 @@ private fun Long.compactDuration(): String {
 }
 
 // 消息技术统计行：两块（表盘 req/tok/s + 知识库 tok/缓存%），数据为本次生成累计；
-// 每块长按浮窗看明细；无 usage 回报显示 0，用户消息（双 null）整行不出现
+// 每块长按浮窗看明细；无 usage 回报显示 0，用户消息（双 null）整行不出现。
+// singleLineFixedHeight = true（活跃流式期）锁定固定高度单行 Relayout Boundary，阻断 150ms 文本宽度变化向上触发 LazyColumn 重测；
+// 定稿态恢复 FlowRow 自适应折行，窄屏/大字号下完整展示不截断。
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MessageStatsLine(message: ChatMessage) {
+fun MessageStatsLine(
+    message: ChatMessage,
+    singleLineFixedHeight: Boolean = false,
+) {
     val usage = message.usage
     val stats = message.stats
     if (usage == null && stats == null) return
@@ -95,6 +107,58 @@ fun MessageStatsLine(message: ChatMessage) {
     val tps = if (receiveSec > 0.0) u.completionTokens / receiveSec else 0.0
     val cachePct = if (u.promptTokens > 0) u.cachedTokens * 100 / u.promptTokens else 0
     val ttftAvgMs = if (st.ttftCount > 0) st.ttftSumMs / st.ttftCount else -1L
+    val speedText = "${st.requestCount}req · ${tps.oneDecimal()}tok/s"
+    val tokenText = "${(u.promptTokens + u.completionTokens).compactNumber()} tok · 缓存${cachePct}%"
+
+    val speedDetail: @Composable () -> Unit = {
+        PeekRow("模型用时", st.modelTimeMs.compactDuration())
+        PeekRow("工具调用用时", st.toolTimeMs.compactDuration())
+        PeekRow("首 token 平均（TTFT）", if (ttftAvgMs >= 0) ttftAvgMs.compactDuration() else "—")
+        PeekRow("输出速度（TPS）", "${tps.oneDecimal()} tok/s")
+    }
+    val tokenDetail: @Composable () -> Unit = {
+        PeekRow("缓存命中", "$cachePct%")
+        PeekRow("未缓存输入", "${(u.promptTokens - u.cachedTokens).fullNumber()} tok")
+        PeekRow("缓存读取", "${u.cachedTokens.fullNumber()} tok")
+        PeekRow("输出", "${u.completionTokens.fullNumber()} tok")
+    }
+
+    if (singleLineFixedHeight) {
+        val density = LocalDensity.current
+        val labelLineHeight = MaterialTheme.typography.labelSmall.lineHeight
+        val scaledHeight = if (labelLineHeight.isSp) {
+            with(density) { labelLineHeight.toDp() } + StatsSingleLineVerticalPad
+        } else {
+            StatsSingleLineHeight
+        }
+        val boundaryHeight = maxOf(StatsSingleLineHeight, scaledHeight)
+        FixedHeightRelayoutBoundary(height = boundaryHeight) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = StatsRowPaddingH),
+            ) {
+                StatsBlock(
+                    icon = AppIcons.Chat_Gauge,
+                    text = speedText,
+                    color = color,
+                    edgeAligned = false,
+                    detail = speedDetail,
+                )
+                StatsBlock(
+                    icon = AppIcons.Settings_Knowledge,
+                    text = tokenText,
+                    color = color,
+                    edgeAligned = true,
+                    modifier = Modifier.weight(1f, fill = false),
+                    detail = tokenDetail,
+                )
+            }
+        }
+        return
+    }
 
     FlowRow(
         verticalArrangement = Arrangement.spacedBy(StatsItemGap),
@@ -104,25 +168,53 @@ fun MessageStatsLine(message: ChatMessage) {
         // 统计行不变量：凡落库的生成回复 usage 与 stats 必写（不回 usage = 真实 0 值非 null），两块无条件渲染
         StatsBlock(
             icon = AppIcons.Chat_Gauge,
-            text = "${st.requestCount}req · ${tps.oneDecimal()}tok/s",
+            text = speedText,
             color = color,
             edgeAligned = false,
-        ) {
-            PeekRow("模型用时", st.modelTimeMs.compactDuration())
-            PeekRow("工具调用用时", st.toolTimeMs.compactDuration())
-            PeekRow("首 token 平均（TTFT）", if (ttftAvgMs >= 0) ttftAvgMs.compactDuration() else "—")
-            PeekRow("输出速度（TPS）", "${tps.oneDecimal()} tok/s")
-        }
+            detail = speedDetail,
+        )
         StatsBlock(
             icon = AppIcons.Settings_Knowledge,
-            text = "${(u.promptTokens + u.completionTokens).compactNumber()} tok · 缓存${cachePct}%",
+            text = tokenText,
             color = color,
             edgeAligned = true,
-        ) {
-            PeekRow("缓存命中", "$cachePct%")
-            PeekRow("未缓存输入", "${(u.promptTokens - u.cachedTokens).fullNumber()} tok")
-            PeekRow("缓存读取", "${u.cachedTokens.fullNumber()} tok")
-            PeekRow("输出", "${u.completionTokens.fullNumber()} tok")
+            detail = tokenDetail,
+        )
+    }
+}
+
+// 严格 Compose Relayout Boundary：在 placement 阶段（而非 measure 阶段）按固定宽高测量子节点，
+// 令子文本变化仅触发本节点内部局部重摆，绝不向父级 Column 与 LazyColumn 冒泡 requestRemeasure()。
+@Composable
+private fun FixedHeightRelayoutBoundary(
+    height: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(
+        content = content,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height),
+    ) { measurables, constraints ->
+        if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) {
+            val width = constraints.maxWidth
+            val heightPx = constraints.maxHeight
+            layout(width, heightPx) {
+                val childConstraints = Constraints.fixed(width, heightPx)
+                for (measurable in measurables) {
+                    measurable.measure(childConstraints).placeRelative(0, 0)
+                }
+            }
+        } else {
+            val placeables = measurables.map { it.measure(constraints) }
+            val w = placeables.maxOfOrNull { it.width } ?: constraints.minWidth
+            val h = placeables.maxOfOrNull { it.height } ?: constraints.minHeight
+            layout(w, h) {
+                for (placeable in placeables) {
+                    placeable.placeRelative(0, 0)
+                }
+            }
         }
     }
 }
@@ -134,12 +226,13 @@ private fun StatsBlock(
     text: String,
     color: Color,
     edgeAligned: Boolean,
+    modifier: Modifier = Modifier,
     detail: @Composable () -> Unit,
 ) {
     // 仅在真正被按住时才由 pointerInput 懒启手势协程；滑进视口零后台协程、零 onSizeChanged 写 state 触发二次重组。
     var peek by remember { mutableStateOf(false) }
     val blockHeightPx = remember { IntArray(1) }
-    Box(modifier = Modifier.onSizeChanged { blockHeightPx[0] = it.height }) {
+    Box(modifier = modifier.onSizeChanged { blockHeightPx[0] = it.height }) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StatsItemGap),

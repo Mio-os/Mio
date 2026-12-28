@@ -31,6 +31,10 @@ internal val AttachBandDp = 12.dp
 
 // 贴底容差（px）：位置记忆「贴底哨兵」判据（不是跟随判据）
 private const val BottomTolerancePx = 8
+// 近尾离屏平滑追赶容许的尾项缺失上限（如流式爆发将末行 #ftr 短暂推出视口 1~2 行时，仍用弹簧平滑追回，禁止硬 snap 瞬移）
+private const val NearTailMaxMissingItems = 2
+// 每缺失一个近尾项的保守高度下界估算（px），驱动弹簧平滑滚动直至真实末项重新入屏接管精确测距
+private const val NearTailFallbackItemPx = 64f
 
 private data class SettledScrollAnchor(
     val index: Int,
@@ -55,6 +59,20 @@ internal fun LazyListLayoutInfo.lastItemOverhangPx(bottomPaddingPx: Float): Floa
     if (last.index != totalItemsCount - 1) return Float.POSITIVE_INFINITY
     val anchor = viewportEndOffset - bottomPaddingPx
     return (last.offset + last.size) - anchor
+}
+
+// 专供弹簧追底使用的距离估算：保留 lastItemOverhangPx 的 +Infinity 离底语义，
+// 仅在真实末项落后视口 1..2 行时返回有限下界，防止流式突发把末行短暂推出视口即触发 snapToTail 锯齿跳屏。
+internal fun LazyListLayoutInfo.tailChaseOverhangPx(bottomPaddingPx: Float): Float? {
+    val last = visibleItemsInfo.lastOrNull() ?: return null
+    val anchor = viewportEndOffset - bottomPaddingPx
+    val missing = (totalItemsCount - 1) - last.index
+    if (missing <= 0) return (last.offset + last.size) - anchor
+    if (missing <= NearTailMaxMissingItems) {
+        val visibleOverhang = ((last.offset + last.size) - anchor).coerceAtLeast(0f)
+        return visibleOverhang + missing * NearTailFallbackItemPx
+    }
+    return Float.POSITIVE_INFINITY
 }
 
 // 末条底边是否贴到锚线（位置记忆的「贴底哨兵」判据，不是跟随判据）

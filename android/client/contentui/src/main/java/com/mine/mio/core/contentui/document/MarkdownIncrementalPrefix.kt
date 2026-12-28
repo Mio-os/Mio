@@ -32,6 +32,7 @@ internal data class CompileStats(
 private val RawHtmlTags = setOf("script", "style", "pre", "textarea")
 private val CloseStyleOrScript = Regex("</(style|script)\\s*>", RegexOption.IGNORE_CASE)
 private val OpenStyleOrScript = Regex("<(style|script)\\b[^>]*>", RegexOption.IGNORE_CASE)
+private val BlankLineSeparator = Regex("\\n[ \\t]*\\r?\\n")
 
 // 尾段出现无前置开标签的 </style> / </script> 时保守触发整篇回算。
 internal fun hasUnmatchedClosingRawTag(tail: String): Boolean {
@@ -224,7 +225,7 @@ internal fun advanceStablePrefix(
         if (tailS1[nextS1Start - 1] != '\n') continue
         if (current.s1End > nextS1Start) continue
         val gap = tailS1.substring(current.s1End, nextS1Start)
-        if (!gap.contains("\n\n") && !gap.contains("\r\n\r\n")) continue
+        if (!BlankLineSeparator.containsMatchIn(gap)) continue
 
         val mappedCut = tailPrep.s1ToS2.mapForward(SourceSpan(nextS1Start, nextS1Start), EndpointAffinity.LEADING)
         if (mappedCut.relation != SpanRelation.IDENTITY) continue

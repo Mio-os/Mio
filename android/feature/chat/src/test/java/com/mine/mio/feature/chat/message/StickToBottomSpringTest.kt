@@ -113,4 +113,73 @@ class StickToBottomSpringTest {
             assertEquals("停流后必须归零贴底 (${hz}Hz)", 0f, overhang, 0.01f)
         }
     }
+
+    @Test
+    fun fastStreaming1690PxPerSecStaysWellInsideBufferAt60And120Hz() {
+        for (hz in listOf(60, 120)) {
+            val spring = StickToBottomSpring()
+            val dt = 1f / hz
+            val growthPerSec = 1690f
+            var overhang = 0f
+            var maxOverhang = 0f
+            repeat(hz * 3) {
+                overhang += growthPerSec * dt
+                val step = spring.step(overhang, dt)
+                assertTrue("零过冲 (${hz}Hz): step=$step overhang=$overhang", step <= overhang + 1e-4f)
+                overhang = (overhang - step).coerceAtLeast(0f)
+                if (overhang > maxOverhang) maxOverhang = overhang
+            }
+            assertTrue(
+                "1690px/s 高速吐字下最大滞后必须压在 200px 内 (${hz}Hz): maxOverhang=$maxOverhang",
+                maxOverhang <= 200f,
+            )
+        }
+    }
+
+    @Test
+    fun finalTailSettleFrom16PxCompletesWithin180MsWithoutOvershoot() {
+        for (hz in listOf(60, 120)) {
+            val spring = StickToBottomSpring()
+            val dt = 1f / hz
+            var overhang = 16f
+            var frames = 0
+            while (overhang > 0f && frames < hz) {
+                val step = spring.step(overhang, dt)
+                assertTrue("零过冲 (${hz}Hz): step=$step overhang=$overhang", step <= overhang + 1e-4f)
+                overhang = (overhang - step).coerceAtLeast(0f)
+                frames++
+            }
+            val elapsedMs = frames * 1000f / hz
+            assertEquals("16px 尾段必须完全归零 (${hz}Hz)", 0f, overhang, 0.01f)
+            assertTrue(
+                "最后 16px 必须在 180ms 内收口，避免 500ms+ 逐像素爬行 (${hz}Hz): elapsedMs=$elapsedMs",
+                elapsedMs <= 180f,
+            )
+            assertEquals("收口归零后速度应清零避免无谓空转滑行 (${hz}Hz)", 0f, spring.velocityPxPerSec, 0.01f)
+        }
+    }
+
+    @Test
+    fun boostBandRemainsMonotonicAndSmoothOnDropped25To33MsFrames() {
+        for (dt in listOf(0.025f, 0.033f)) {
+            val spring = StickToBottomSpring()
+            var overhang = 500f
+            var prevStep = -1f
+            var sawZeroVelocityOscillation = false
+            var maxStep = 0f
+            repeat(15) { frame ->
+                val step = spring.step(overhang, dt)
+                if (step > maxStep) maxStep = step
+                assertTrue("零过冲 (dt=$dt frame=$frame): step=$step overhang=$overhang", step <= overhang + 1e-4f)
+                if (overhang > 40f && spring.velocityPxPerSec == 0f) {
+                    sawZeroVelocityOscillation = true
+                }
+                overhang = (overhang - step).coerceAtLeast(0f)
+                prevStep = step
+            }
+            assertTrue("掉帧期间增压带绝不可发生显式欧拉速度归零锯齿震荡 (dt=$dt)", !sawZeroVelocityOscillation)
+            assertTrue("单帧 33ms 从静止追 500px 不得出现整屏瞬移 (dt=$dt maxStep=$maxStep)", maxStep < 220f)
+            assertTrue("15 帧内应显著追近并收敛 (dt=$dt overhang=$overhang prevStep=$prevStep)", overhang < 120f)
+        }
+    }
 }

@@ -295,11 +295,11 @@ internal class MessageScrollController(
 
     @OptIn(ExperimentalFoundationApi::class)
     suspend fun maintainTail() {
-        val distance = list.layoutInfo.lastItemOverhangPx(bottomPadding) ?: return
+        val distance = list.layoutInfo.tailChaseOverhangPx(bottomPadding) ?: return
         if (!requestedBottom && (!canFollow || distance <= StickToBottomSpring.SettleThresholdPx)) return
         mutate(allowRequestedOnly = requestedBottom) {
             val initialLayout = list.layoutInfo
-            val initialOverhang = initialLayout.lastItemOverhangPx(bottomPadding) ?: return@mutate
+            val initialOverhang = initialLayout.tailChaseOverhangPx(bottomPadding) ?: return@mutate
             if (requestedBottom || !initialOverhang.isFinite()) {
                 snapToTail(initialLayout.totalItemsCount - 1)
                 requestedBottom = false
@@ -327,7 +327,7 @@ internal class MessageScrollController(
                 if (!canFollow) break
                 val layout = list.layoutInfo
                 if (topStage.holdsTailInStage(layout, bottomPadding)) break
-                val overhang = layout.lastItemOverhangPx(bottomPadding) ?: break
+                val overhang = layout.tailChaseOverhangPx(bottomPadding) ?: break
                 if (requestedBottom || !overhang.isFinite()) {
                     snapToTail(layout.totalItemsCount - 1)
                     requestedBottom = false
