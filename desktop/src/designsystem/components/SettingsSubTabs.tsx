@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Z_CLASS } from "../theme/layers";
 import { useStylePackControl } from "../theme/stylePackContext";
 import type { SegmentedOption } from "./SegmentedPill";
 import { Surface } from "./Surface";
@@ -92,7 +93,7 @@ export function DefaultSettingsSubTabs<T extends string>({
 
   return (
     <div
-      className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 pb-1 ${className ?? ""}`.trim()}
+      className={`sticky top-0 ${Z_CLASS.floating} flex flex-wrap items-center justify-between gap-2.5 pb-1 ${className ?? ""}`.trim()}
     >
       <Surface
         ref={tablistRef}

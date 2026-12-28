@@ -6,6 +6,7 @@ import {
   type RefObject,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { Z_CLASS } from "../theme/layers";
 import { showToast } from "./ToastHost";
 
 export interface ColumnResizeHandlesProps {
@@ -169,7 +170,7 @@ export function ColumnResizeHandles({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-0 ${topOffsetClass} z-10 ${padClassName}`}
+      className={`pointer-events-none absolute inset-x-0 bottom-0 ${topOffsetClass} ${Z_CLASS.content} ${padClassName}`}
     >
       <div
         ref={frameRef}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AppIcon } from "../icons/AppIcon";
 import { type AppIconName } from "../icons/AppIcons";
+import { Z_CLASS } from "../theme/layers";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ResizeHandle } from "./ResizeHandle";
@@ -275,7 +276,7 @@ export function MasterDetailLayout({
       {showDetailPane && (
         <div className={`min-w-0 ${detailOrderClass}`}>
           {isMobileDrill && (hasDetail || detailPending) && (
-            <div className="sticky top-[var(--mio-settings-sticky-top,0px)] z-10 mb-2.5 flex items-center py-0.5">
+            <div className={`sticky top-[var(--mio-settings-sticky-top,0px)] ${Z_CLASS.content} mb-2.5 flex items-center py-0.5`}>
               <Surface
                 as="button"
                 type="button"

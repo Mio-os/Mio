@@ -338,6 +338,18 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
         ':root[data-style-kit="custom"] { --mio-btn-primary-bg: var(--mio-neu-base); }',
       ),
     ).toEqual([]);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/packs/custom/custom.css",
+        ':root[data-style-kit="custom"][data-mode="dark"] { --mio-canvas-bg: #000000; }',
+      ),
+    ).toEqual([]);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/packs/custom/custom.css",
+        ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
+      ).length,
+    ).toBe(1);
   });
 
   it("Tailwind v4 级联防反压回归：5 基础组件默认几何归入 @layer components，外部覆写类零正则干净生效", () => {
