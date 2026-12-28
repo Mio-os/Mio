@@ -6,10 +6,10 @@ import type {
   SurfacePackRecipe,
 } from "./surfaceEngine";
 import type {
-  OpticalPaletteInput,
   SemanticSurfacePaletteInput,
   SemanticSurfaceVars,
 } from "./surfaceLighting";
+import { buildFluidGlassOpticalSlots } from "./packs/fluid/fluidSurface";
 import {
   buildLiquidGlassSlotSpecs,
   deriveLiquidGlassPalette,
@@ -23,7 +23,7 @@ import {
 
 /**
  * 过渡期单基底声明式光学能力与编译描述表（供尚在 Task D2 迁出前的旧 `surfaceEngine` 与兼容单测使用）：
- * 具体风格色学与 9 槽编译器的唯一真相源已迁入 `packs/{fluid,neumorphism,liquid_glass}/`。
+ * 具体风格色学与 9 槽编译器的唯一真相源均归属 `packs/{fluid,neumorphism,liquid_glass}/`，零双份公式复制。
  */
 export interface SurfaceBaseProfile {
   readonly supportsBlur: boolean;
@@ -132,80 +132,15 @@ function buildGrainPack(r: SurfacePackRecipe, isDark: boolean): SurfaceMaterialP
 }
 
 function buildGlassPack(r: SurfacePackRecipe, isDark: boolean): SurfaceMaterialPack {
-  const darkShift = isDark ? -0.06 : 0;
-  const stroke = resolveStroke(r.borderOpacity, isDark, 78, 0.085);
-  const softStroke = resolveStroke(r.borderOpacity, isDark, 72, 0.055);
-  const glassBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-  const panelBlur = roundInt(r.blurPx * 1.2);
-  const cardBlur = roundInt(r.blurPx);
-  const floatBlur = roundInt(r.blurPx * 1.3);
-  const assistantBlur = roundInt(r.blurPx * 0.9);
-  const userBlur = roundInt(r.blurPx * 0.7);
-  const pillBlur = roundInt(r.blurPx * 0.8);
-  const insetBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.24 + (isDark ? -0.1 : 0), 0.3, 0.88));
-  const thinkingBg = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.14 + (isDark ? -0.08 : 0), 0.35, 0.92));
-  const codeBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.1 + (isDark ? -0.08 : 0), 0.35, 0.92));
-
+  const optical = buildFluidGlassOpticalSlots(r.opacity, r.blurPx, r.borderOpacity, isDark);
   return {
     id: r.id,
     label: r.name,
     canvasMode: "ambient",
     suspendsWallpaper: false,
-    fallbackGrainOpacity: 0.028,
-    frameBorder: stroke,
-    slots: {
-      panel: {
-        bg: mixPct(glassBase, clamp(r.opacity - 0.08 + darkShift, 0.35, 0.96)),
-        opaqueBg: "var(--mio-surface-low)",
-        blurPx: panelBlur,
-        saturatePct: 160,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      card: {
-        bg: mixPct(glassBase, clamp(r.opacity + darkShift, 0.38, 0.98)),
-        opaqueBg: glassBase,
-        blurPx: cardBlur,
-        saturatePct: 150,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      float: {
-        bg: mixPct("var(--mio-surface)", clamp(r.opacity + 0.12 + (isDark ? -0.04 : 0), 0.48, 0.98)),
-        opaqueBg: "var(--mio-surface)",
-        blurPx: floatBlur,
-        saturatePct: 165,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      inset: { bg: insetBg, opaqueBg: insetBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
-      assistantBubble: {
-        bg: mixPct(glassBase, clamp(r.opacity + 0.04 + (isDark ? -0.08 : 0), 0.4, 0.98)),
-        opaqueBg: "var(--mio-assistant-bubble)",
-        blurPx: assistantBlur,
-        saturatePct: 148,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      userBubble: {
-        bg: mixPct("var(--mio-user-bubble)", clamp(r.opacity + 0.14 + darkShift, 0.48, 0.98)),
-        opaqueBg: "var(--mio-user-bubble)",
-        blurPx: userBlur,
-        saturatePct: 150,
-        border: resolveAccentStroke(r.borderOpacity, 26),
-        grainOpacity: 0,
-      },
-      pill: {
-        bg: mixPct(glassBase, clamp(r.opacity + 0.08 + darkShift, 0.42, 0.98)),
-        opaqueBg: "var(--mio-surface-elevated)",
-        blurPx: pillBlur,
-        saturatePct: 145,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      thinking: { bg: thinkingBg, opaqueBg: thinkingBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
-      codeBlock: { bg: codeBg, opaqueBg: codeBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
-    },
+    fallbackGrainOpacity: optical.fallbackGrainOpacity,
+    frameBorder: optical.frameBorder,
+    slots: optical.slots,
   };
 }
 
@@ -322,15 +257,4 @@ export function resolveSemanticSurfaceVars(
     surfaceElevated: palette.surfaceHigh,
     border: palette.border,
   };
-}
-
-/**
- * 已废弃的兼容占位导出：严禁再无条件向 `documentElement.style` 写入 27 个未激活风格变量；
- * 新管线统一走 `applyResolvedStylePackToDocument` 按当前激活包精确派发并在切包时零残留清除。
- */
-export function applyOpticalTokensToDocument(
-  _palette: OpticalPaletteInput,
-  _isDark: boolean,
-): void {
-  // 故意空实现：阻止历史调用方无条件污染 documentElement.style
 }

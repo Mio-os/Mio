@@ -6,6 +6,7 @@ import {
   type StyleTuningSchema,
   type StyleTuningValues,
 } from "../../styleTuning";
+import type { SurfaceMaterialSlotSpec, SurfaceSlot } from "../../surfaceEngine";
 
 /**
  * Mio 流体画框（`mio_fluid`）原风微调声明：
@@ -74,6 +75,96 @@ function resolveFluidAccentStroke(borderStrength: number, basePct: number): stri
   return `color-mix(in srgb, var(--mio-accent) ${Math.round(basePct * borderStrength)}%, transparent)`;
 }
 
+/**
+ * 毛玻璃 9 槽光学配方单一真相源（由 `compileFluidSurface` 与过渡期 `surfaceBaseProfiles.buildGlassPack` 共用，
+ * 杜绝双份公式漂移；内嵌槽 inset / thinking / codeBlock 焊死零模糊）。
+ */
+export function buildFluidGlassOpticalSlots(
+  opacity: number,
+  blurPx: number,
+  borderStrength: number,
+  isDark: boolean,
+): {
+  frameBorder: string;
+  fallbackGrainOpacity: number;
+  slots: Record<SurfaceSlot, SurfaceMaterialSlotSpec>;
+} {
+  const darkShift = isDark ? -0.06 : 0;
+  const stroke = resolveFluidStroke(borderStrength, isDark, 78, 0.085);
+  const softStroke = resolveFluidStroke(borderStrength, isDark, 72, 0.055);
+  const glassBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
+  const panelBlur = Math.round(blurPx * 1.2);
+  const cardBlur = Math.round(blurPx);
+  const floatBlur = Math.round(blurPx * 1.3);
+  const assistantBlur = Math.round(blurPx * 0.9);
+  const userBlur = Math.round(blurPx * 0.7);
+  const pillBlur = Math.round(blurPx * 0.8);
+  const insetBg = mixPct("var(--mio-bg)", clamp(opacity - 0.24 + (isDark ? -0.1 : 0), 0.3, 0.88));
+  const thinkingBg = mixPct(
+    "var(--mio-surface-low)",
+    clamp(opacity - 0.14 + (isDark ? -0.08 : 0), 0.35, 0.92),
+  );
+  const codeBg = mixPct("var(--mio-bg)", clamp(opacity - 0.1 + (isDark ? -0.08 : 0), 0.35, 0.92));
+
+  return {
+    frameBorder: stroke,
+    fallbackGrainOpacity: 0.028,
+    slots: {
+      panel: {
+        bg: mixPct(glassBase, clamp(opacity - 0.08 + darkShift, 0.35, 0.96)),
+        opaqueBg: "var(--mio-surface-low)",
+        blurPx: panelBlur,
+        saturatePct: 160,
+        border: stroke,
+        grainOpacity: 0,
+      },
+      card: {
+        bg: mixPct(glassBase, clamp(opacity + darkShift, 0.38, 0.98)),
+        opaqueBg: glassBase,
+        blurPx: cardBlur,
+        saturatePct: 150,
+        border: stroke,
+        grainOpacity: 0,
+      },
+      float: {
+        bg: mixPct("var(--mio-surface)", clamp(opacity + 0.12 + (isDark ? -0.04 : 0), 0.48, 0.98)),
+        opaqueBg: "var(--mio-surface)",
+        blurPx: floatBlur,
+        saturatePct: 165,
+        border: stroke,
+        grainOpacity: 0,
+      },
+      inset: { bg: insetBg, opaqueBg: insetBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
+      assistantBubble: {
+        bg: mixPct(glassBase, clamp(opacity + 0.04 + (isDark ? -0.08 : 0), 0.4, 0.98)),
+        opaqueBg: "var(--mio-assistant-bubble)",
+        blurPx: assistantBlur,
+        saturatePct: 148,
+        border: stroke,
+        grainOpacity: 0,
+      },
+      userBubble: {
+        bg: mixPct("var(--mio-user-bubble)", clamp(opacity + 0.14 + darkShift, 0.48, 0.98)),
+        opaqueBg: "var(--mio-user-bubble)",
+        blurPx: userBlur,
+        saturatePct: 150,
+        border: resolveFluidAccentStroke(borderStrength, 26),
+        grainOpacity: 0,
+      },
+      pill: {
+        bg: mixPct(glassBase, clamp(opacity + 0.08 + darkShift, 0.42, 0.98)),
+        opaqueBg: "var(--mio-surface-elevated)",
+        blurPx: pillBlur,
+        saturatePct: 145,
+        border: stroke,
+        grainOpacity: 0,
+      },
+      thinking: { bg: thinkingBg, opaqueBg: thinkingBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
+      codeBlock: { bg: codeBg, opaqueBg: codeBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
+    },
+  };
+}
+
 /** 原风色板透传：原样继承当前主题语义表面色，不写入任何包专属变量。 */
 export function transformFluidPalette(
   basePalette: MioPalette,
@@ -101,109 +192,30 @@ export function compileFluidSurface(
   const opacity = readNumberTuning(tuning, "surface_opacity", 0.7);
   const blurPx = readNumberTuning(tuning, "surface_blur", 20);
   const borderStrength = readNumberTuning(tuning, "border_strength", 1.0);
-
-  const darkShift = isDark ? -0.06 : 0;
-  const stroke = resolveFluidStroke(borderStrength, isDark, 78, 0.085);
-  const softStroke = resolveFluidStroke(borderStrength, isDark, 72, 0.055);
-  const glassBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-  const panelBlur = Math.round(blurPx * 1.2);
-  const cardBlur = Math.round(blurPx);
-  const floatBlur = Math.round(blurPx * 1.3);
-  const assistantBlur = Math.round(blurPx * 0.9);
-  const userBlur = Math.round(blurPx * 0.7);
-  const pillBlur = Math.round(blurPx * 0.8);
-  const insetBg = mixPct("var(--mio-bg)", clamp(opacity - 0.24 + (isDark ? -0.1 : 0), 0.3, 0.88));
-  const thinkingBg = mixPct(
-    "var(--mio-surface-low)",
-    clamp(opacity - 0.14 + (isDark ? -0.08 : 0), 0.35, 0.92),
-  );
-  const codeBg = mixPct("var(--mio-bg)", clamp(opacity - 0.1 + (isDark ? -0.08 : 0), 0.35, 0.92));
+  const optical = buildFluidGlassOpticalSlots(opacity, blurPx, borderStrength, isDark);
 
   return {
     canvasMode: "ambient",
-    fallbackGrainOpacity: 0.028,
-    frameBorder: stroke,
+    fallbackGrainOpacity: optical.fallbackGrainOpacity,
+    frameBorder: optical.frameBorder,
     userBubbleFg: undefined,
     userBubbleUsesAccentFill: false,
     slots: {
-      panel: {
-        bg: mixPct(glassBase, clamp(opacity - 0.08 + darkShift, 0.35, 0.96)),
-        opaqueBg: "var(--mio-surface-low)",
-        blurPx: panelBlur,
-        saturatePct: 160,
-        border: stroke,
-        shadow: "var(--mio-highlight-top)",
-        grainOpacity: 0,
-      },
-      card: {
-        bg: mixPct(glassBase, clamp(opacity + darkShift, 0.38, 0.98)),
-        opaqueBg: glassBase,
-        blurPx: cardBlur,
-        saturatePct: 150,
-        border: stroke,
-        shadow: "var(--mio-highlight-top), var(--mio-shadow-card)",
-        grainOpacity: 0,
-      },
-      float: {
-        bg: mixPct("var(--mio-surface)", clamp(opacity + 0.12 + (isDark ? -0.04 : 0), 0.48, 0.98)),
-        opaqueBg: "var(--mio-surface)",
-        blurPx: floatBlur,
-        saturatePct: 165,
-        border: stroke,
-        shadow: "var(--mio-highlight-top), var(--mio-shadow-float)",
-        grainOpacity: 0,
-      },
-      inset: {
-        bg: insetBg,
-        opaqueBg: insetBg,
-        blurPx: 0,
-        border: softStroke,
-        shadow: "none",
-        grainOpacity: 0,
-      },
+      panel: { ...optical.slots.panel, shadow: "var(--mio-highlight-top)" },
+      card: { ...optical.slots.card, shadow: "var(--mio-highlight-top), var(--mio-shadow-card)" },
+      float: { ...optical.slots.float, shadow: "var(--mio-highlight-top), var(--mio-shadow-float)" },
+      inset: { ...optical.slots.inset, blurPx: 0, shadow: "none" },
       assistantBubble: {
-        bg: mixPct(glassBase, clamp(opacity + 0.04 + (isDark ? -0.08 : 0), 0.4, 0.98)),
-        opaqueBg: "var(--mio-assistant-bubble)",
-        blurPx: assistantBlur,
-        saturatePct: 148,
-        border: stroke,
+        ...optical.slots.assistantBubble,
         shadow: "var(--mio-highlight-top), var(--mio-shadow-card)",
-        grainOpacity: 0,
       },
       userBubble: {
-        bg: mixPct("var(--mio-user-bubble)", clamp(opacity + 0.14 + darkShift, 0.48, 0.98)),
-        opaqueBg: "var(--mio-user-bubble)",
-        blurPx: userBlur,
-        saturatePct: 150,
-        border: resolveFluidAccentStroke(borderStrength, 26),
+        ...optical.slots.userBubble,
         shadow: "var(--mio-highlight-top), var(--mio-shadow-card)",
-        grainOpacity: 0,
       },
-      pill: {
-        bg: mixPct(glassBase, clamp(opacity + 0.08 + darkShift, 0.42, 0.98)),
-        opaqueBg: "var(--mio-surface-elevated)",
-        blurPx: pillBlur,
-        saturatePct: 145,
-        border: stroke,
-        shadow: "var(--mio-highlight-top), var(--mio-shadow-pill)",
-        grainOpacity: 0,
-      },
-      thinking: {
-        bg: thinkingBg,
-        opaqueBg: thinkingBg,
-        blurPx: 0,
-        border: softStroke,
-        shadow: "none",
-        grainOpacity: 0,
-      },
-      codeBlock: {
-        bg: codeBg,
-        opaqueBg: codeBg,
-        blurPx: 0,
-        border: softStroke,
-        shadow: "none",
-        grainOpacity: 0,
-      },
+      pill: { ...optical.slots.pill, shadow: "var(--mio-highlight-top), var(--mio-shadow-pill)" },
+      thinking: { ...optical.slots.thinking, blurPx: 0, shadow: "none" },
+      codeBlock: { ...optical.slots.codeBlock, blurPx: 0, shadow: "none" },
     },
   };
 }

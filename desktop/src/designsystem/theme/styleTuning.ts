@@ -60,18 +60,10 @@ function decimalPlaces(n: number): number {
   return dotIdx === -1 ? 0 : str.length - dotIdx - 1;
 }
 
-function sanitizeFloatRange(param: FloatRangeTuningParam, raw: unknown): number {
+function snapFloatToRange(param: FloatRangeTuningParam, value: number): number {
   const min = Number.isFinite(param.min) ? param.min : 0;
   const max = Number.isFinite(param.max) ? Math.max(min, param.max) : min;
-  const fallback = Number.isFinite(param.defaultValue)
-    ? Math.min(max, Math.max(min, param.defaultValue))
-    : min;
-
-  if (typeof raw !== "number" || !Number.isFinite(raw)) {
-    return fallback === 0 ? 0 : fallback;
-  }
-
-  const clamped = Math.min(max, Math.max(min, raw));
+  const clamped = Math.min(max, Math.max(min, value));
   const step = param.step;
   let snapped = clamped;
   if (Number.isFinite(step) && step > 0) {
@@ -85,6 +77,18 @@ function sanitizeFloatRange(param: FloatRangeTuningParam, raw: unknown): number 
   );
   const rounded = Number(snapped.toFixed(precision));
   return rounded === 0 ? 0 : rounded;
+}
+
+function sanitizeFloatRange(param: FloatRangeTuningParam, raw: unknown): number {
+  const min = Number.isFinite(param.min) ? param.min : 0;
+  const fallbackSource = Number.isFinite(param.defaultValue) ? param.defaultValue : min;
+  const alignedFallback = snapFloatToRange(param, fallbackSource);
+
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
+    return alignedFallback;
+  }
+
+  return snapFloatToRange(param, raw);
 }
 
 /** 提取指定 `StyleTuningSchema` 的出厂默认参数值快照。 */

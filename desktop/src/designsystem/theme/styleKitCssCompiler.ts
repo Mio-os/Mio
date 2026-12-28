@@ -60,11 +60,14 @@ function escapeCssDoubleQuotedAttr(raw: string): string {
  */
 export function isSafeStyleKitCssValue(raw: unknown): raw is string {
   if (typeof raw !== "string") return false;
+  if (/[\x00-\x08\x0a-\x1f\x7f]/.test(raw)) return false;
   const trimmed = raw.trim();
   if (trimmed.length === 0 || trimmed.length > 512) return false;
-  if (/[;{}\r\n\f\\]/.test(trimmed)) return false;
+  if (/[;{}\\]/.test(trimmed)) return false;
   if (trimmed.includes("/*") || trimmed.includes("*/")) return false;
-  if (/@import\b|url\s*\(|expression\s*\(|<\/style/i.test(trimmed)) return false;
+  if (/@import\b|(?:url|image-set|expression)\s*\(|\bsrc\s*\(|<\/style/i.test(trimmed)) {
+    return false;
+  }
 
   let parenDepth = 0;
   let quote = "";

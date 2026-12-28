@@ -18,6 +18,7 @@ import {
 import {
   getAllStylePacks,
   isBuiltinStylePackId,
+  isSyntacticallySafeStyleKitId,
   registerStylePack,
   resolveStylePack,
   subscribeStylePackRegistry,
@@ -481,10 +482,11 @@ export function resolveStyleKit(
   return STYLE_KITS[DEFAULT_STYLE_KIT_ID];
 }
 
-/** 运行期动态注册自定义/用户导入的 `StyleKitDefinition`（双向同步到 `StylePackRegistry` 并投射明暗规则）。 */
+/** 运行期动态注册自定义/用户导入的 `StyleKitDefinition`（经语法安全校验并双向同步至 `StylePackRegistry`）。 */
 export function registerStyleKit(kit: StyleKitDefinition): void {
-  const id = typeof kit.id === "string" ? kit.id.trim() : "";
-  if (!id || isBuiltinStyleKitId(id) || /[\x00-\x1f\x7f]/.test(id)) return;
+  if (!isSyntacticallySafeStyleKitId(kit.id)) return;
+  const id = kit.id.trim();
+  if (isBuiltinStyleKitId(id)) return;
   const normalized = id === kit.id ? kit : { ...kit, id };
   CUSTOM_STYLE_KITS.set(id, normalized);
   rebuildAllStyleKitsSnapshot();

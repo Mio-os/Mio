@@ -154,18 +154,18 @@ export interface StylePackControls {
 
 /** 预留可选壳体 Renderer 覆盖接口（Task D4 实现） */
 export interface StylePackChrome {
-  readonly DesktopFrame?: StylePackRendererSlot;
-  readonly MobileFrame?: StylePackRendererSlot;
+  readonly DesktopShell?: StylePackRendererSlot;
+  readonly MobileShell?: StylePackRendererSlot;
+  readonly LockscreenShell?: StylePackRendererSlot;
   readonly WindowControls?: StylePackRendererSlot;
 }
 
 /** 预留可选聊天主舞台 Renderer 覆盖接口（Task D5 实现） */
 export interface StylePackChatStage {
-  readonly UserBubble?: StylePackRendererSlot;
-  readonly AssistantBubble?: StylePackRendererSlot;
-  readonly ComposerSurface?: StylePackRendererSlot;
-  readonly CodeBlockChrome?: StylePackRendererSlot;
-  readonly ThinkingBlock?: StylePackRendererSlot;
+  readonly MessageFrame?: StylePackRendererSlot;
+  readonly ComposerChrome?: StylePackRendererSlot;
+  readonly ChatSidebarFrame?: StylePackRendererSlot;
+  readonly TurnProcessChrome?: StylePackRendererSlot;
 }
 
 export interface StylePack {

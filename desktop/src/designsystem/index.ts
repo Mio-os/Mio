@@ -50,6 +50,7 @@ export {
 export {
   BUILTIN_STYLE_PACKS,
   STYLE_PACK_LIST,
+  isSyntacticallySafeStyleKitId,
   isBuiltinStylePackId,
   isStylePackId,
   getAllStylePacks,
@@ -60,6 +61,11 @@ export {
   syncDynamicStylePackSheet,
   type StylePackRegistryEvent,
 } from "./theme/stylePackRegistry";
+
+export {
+  applyResolvedStylePackToDocument,
+  SAFE_PACK_VAR_NAME_RE,
+} from "./theme/stylePackApplier";
 
 export {
   StylePackProvider,
@@ -175,7 +181,6 @@ export {
 
 export {
   resolveSemanticSurfaceVars,
-  applyOpticalTokensToDocument,
 } from "./theme/surfaceBaseProfiles";
 
 export {
@@ -191,7 +196,6 @@ export {
 export {
   THEME_PRESETS,
   THEME_PRESET_LIST,
-  applyResolvedStylePackToDocument,
   applyMioThemeToDocument,
   type ThemePresetId,
   type ColorMode,

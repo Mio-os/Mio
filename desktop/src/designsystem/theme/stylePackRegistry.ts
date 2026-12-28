@@ -1,3 +1,6 @@
+import { fluidPack } from "./packs/fluid";
+import { liquidGlassPack } from "./packs/liquid_glass";
+import { neumorphismPack } from "./packs/neumorphism";
 import { buildStyleKitCssRule, type StyleKitCssInput } from "./styleKitCssCompiler";
 import {
   DEFAULT_STYLE_PACK_ID,
@@ -5,14 +8,16 @@ import {
   type StylePack,
   type StylePackId,
 } from "./stylePack";
-import { fluidPack } from "./packs/fluid";
-import { liquidGlassPack } from "./packs/liquid_glass";
-import { neumorphismPack } from "./packs/neumorphism";
+import {
+  registerDynamicStyleSheetSync,
+  resetDocumentToFallbackStylePack,
+} from "./stylePackApplier";
 
 /**
  * 开放式 StylePack 唯一注册表（内核零具体风格分支）：
  * - 内置 3 套包（`mio_fluid` / `mio_neumorphism` / `mio_liquid_glass`）由 `packs/*` 独立自持；
- * - 运行期动态注册包经 `buildStyleKitCssRule` 自动向 `<head>` 投射明暗双态原生级联规则。
+ * - 运行期动态注册包经 `isSyntacticallySafeStyleKitId` 防原型污染校验，并由 `buildStyleKitCssRule`
+ *   自动向 `<head>` 投射明暗双态原生级联规则。
  */
 
 export const BUILTIN_STYLE_PACKS: Readonly<Record<BuiltinStylePackId, StylePack>> = Object.freeze({
@@ -29,6 +34,7 @@ export const STYLE_PACK_LIST: readonly StylePack[] = Object.freeze([
 
 const CUSTOM_STYLE_PACKS = new Map<string, StylePack>();
 const DYNAMIC_STYLE_ELEMENT_ID = "mio-dynamic-style-kits";
+const FORBIDDEN_STYLE_ID_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 export interface StylePackRegistryEvent {
   readonly type: "register" | "unregister";
@@ -44,6 +50,18 @@ function rebuildAllStylePacksSnapshot(): void {
     CUSTOM_STYLE_PACKS.size === 0
       ? STYLE_PACK_LIST
       : Object.freeze([...STYLE_PACK_LIST, ...CUSTOM_STYLE_PACKS.values()]);
+}
+
+/** 唯一权威风格包 ID 语法安全校验：拦截空串、超长（>128）、控制字符与原型污染键。 */
+export function isSyntacticallySafeStyleKitId(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  return (
+    trimmed.length > 0 &&
+    trimmed.length <= 128 &&
+    !/[\x00-\x1f\x7f]/.test(trimmed) &&
+    !FORBIDDEN_STYLE_ID_KEYS.has(trimmed)
+  );
 }
 
 export function subscribeStylePackRegistry(listener: StylePackRegistryListener): () => void {
@@ -127,10 +145,17 @@ export function syncDynamicStylePackSheet(transient?: StyleKitCssInput): void {
   }
 }
 
-/** 运行期动态注册自定义/外部 `StylePack`（自动注入明暗 CSS 规则并同步兼容注册表）。 */
+registerDynamicStyleSheetSync((pack) => {
+  if (!isBuiltinStylePackId(pack.id)) {
+    syncDynamicStylePackSheet(pack);
+  }
+});
+
+/** 运行期动态注册自定义/外部 `StylePack`（经语法安全校验并自动注入明暗 CSS 规则）。 */
 export function registerStylePack(pack: StylePack): void {
-  const id = typeof pack.id === "string" ? pack.id.trim() : "";
-  if (!id || isBuiltinStylePackId(id) || /[\x00-\x1f\x7f]/.test(id)) return;
+  if (!isSyntacticallySafeStyleKitId(pack.id)) return;
+  const id = pack.id.trim();
+  if (isBuiltinStylePackId(id)) return;
   const normalized = id === pack.id ? pack : { ...pack, id };
   CUSTOM_STYLE_PACKS.set(id, normalized);
   rebuildAllStylePacksSnapshot();
@@ -138,27 +163,11 @@ export function registerStylePack(pack: StylePack): void {
   notifyStylePackRegistry({ type: "register", id });
 }
 
-/** 卸载动态注册的 `StylePack`：移除其动态样式表并在必要时回退文档属性至默认包。 */
+/** 卸载动态注册的 `StylePack`：移除动态样式表，若当前已激活则完整回退默认包与 DOM 状态。 */
 export function unregisterStylePack(id: string): void {
   if (!CUSTOM_STYLE_PACKS.delete(id)) return;
   rebuildAllStylePacksSnapshot();
   syncDynamicStylePackSheet();
-  if (typeof document !== "undefined" && document.documentElement.dataset.styleKit === id) {
-    const fallback = BUILTIN_STYLE_PACKS[DEFAULT_STYLE_PACK_ID];
-    const root = document.documentElement;
-    root.dataset.styleKit = fallback.id;
-    root.dataset.shellVariant = fallback.chromeMeta.shellVariant ?? "folder_frame";
-    root.dataset.groupCard = fallback.tokens.groupCardVariant;
-    root.dataset.cornerCurve = fallback.tokens.cornerCurve;
-    root.dataset.canvasTheme = "standard";
-    root.dataset.chromeBlur = "background_only";
-    root.dataset.suspendsWallpaper = fallback.suspensions.suspendWallpaper ? "true" : "false";
-    for (let i = root.style.length - 1; i >= 0; i--) {
-      const prop = root.style.item(i);
-      if (/^--mio-(?:neu|lg|pack)-/.test(prop)) {
-        root.style.removeProperty(prop);
-      }
-    }
-  }
+  resetDocumentToFallbackStylePack(id, BUILTIN_STYLE_PACKS[DEFAULT_STYLE_PACK_ID]);
   notifyStylePackRegistry({ type: "unregister", id });
 }
