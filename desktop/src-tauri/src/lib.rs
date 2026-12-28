@@ -1,9 +1,9 @@
-mod bootstrap;
-mod sidecar;
 mod window_bounds;
 
-use bootstrap::{read_build_hash, BootstrapContext, BootstrapManager};
-use sidecar::{current_portable_root, SidecarManager, SidecarSessionInfo, SidecarStatus};
+use mio_desktop_host::{
+    current_portable_root, find_sidecar_binary, read_build_hash, BootstrapContext,
+    BootstrapManager, SidecarHostPaths, SidecarManager, SidecarSessionInfo, SidecarStatus,
+};
 use window_bounds::{PhysicalRect, WindowBoundsManager};
 use std::fs::OpenOptions;
 use std::io::Write;
@@ -72,13 +72,12 @@ fn portable_webview_data_dir() -> Option<PathBuf> {
     Some(dir)
 }
 
-#[tauri::command]
-fn desktop_runtime_info() -> serde_json::Value {
-    serde_json::json!({
-        "shell": "tauri-2",
-        "os": std::env::consts::OS,
-        "arch": std::env::consts::ARCH,
-    })
+fn sidecar_host_paths(app: &AppHandle) -> SidecarHostPaths {
+    SidecarHostPaths {
+        resource_dir: app.path().resource_dir().ok(),
+        app_data_dir: app.path().app_data_dir().ok(),
+        dev_manifest_dir: option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from),
+    }
 }
 
 fn read_window_rect(window: &tauri::Window) -> Option<PhysicalRect> {
@@ -224,8 +223,9 @@ async fn sidecar_start(
         return Err("应用正在退出，已拒绝启动 Sidecar".to_string());
     }
     let app_cloned = app.clone();
+    let paths = sidecar_host_paths(&app_cloned);
     tauri::async_runtime::spawn_blocking(move || {
-        app_cloned.state::<SidecarManager>().start(&app_cloned)
+        app_cloned.state::<SidecarManager>().start(&paths)
     })
     .await
     .map_err(|e| format!("Sidecar 启动线程异常: {e}"))?
@@ -250,7 +250,8 @@ fn sidecar_status(
     manager: State<'_, SidecarManager>,
 ) -> Result<SidecarStatus, String> {
     require_main_window_label(window.label())?;
-    Ok(manager.status(&app))
+    let paths = sidecar_host_paths(&app);
+    Ok(manager.status(&paths))
 }
 
 fn compute_pet_overlay_position(
@@ -436,15 +437,18 @@ pub fn run() {
                 ),
             );
 
+            let startup_sidecar_paths = sidecar_host_paths(app.handle());
             if bootstrap_ctx.auto_start_local_sidecar
-                && sidecar::find_sidecar_binary(app.handle()).is_some()
+                && find_sidecar_binary(&startup_sidecar_paths).is_some()
             {
                 let app_cloned = app.handle().clone();
                 std::thread::spawn(move || {
                     if app_cloned.state::<AppExitFlag>().0.load(Ordering::SeqCst) {
                         return;
                     }
-                    let _ = app_cloned.state::<SidecarManager>().pre_spawn(&app_cloned);
+                    let _ = app_cloned
+                        .state::<SidecarManager>()
+                        .pre_spawn(&startup_sidecar_paths);
                 });
                 append_diag_line(
                     "mio-startup.log",
@@ -503,7 +507,6 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            desktop_runtime_info,
             window_toggle_maximize,
             bootstrap_get_context,
             bootstrap_mark_complete,

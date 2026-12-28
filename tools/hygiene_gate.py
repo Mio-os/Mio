@@ -58,6 +58,10 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H20. Android chat timeline (`android/feature/chat/`) production code must NOT set `reverseLayout = true`
        (main chat is locked to forward list + `MessageScrollController` / `StickToBottomSpring`
        per ADR-0004).
+  H21. Desktop Tauri shell (`desktop/src-tauri/`) must stay a thin window/overlay shell: `src/` allows
+       only `main.rs`, `lib.rs`, `window_bounds.rs` (0 subdirs), `[dependencies]` allows only
+       `tauri`/`serde`/`serde_json`/`mio-desktop-host` (path `../../core/platforms/desktop-host`),
+       and `core/platforms/desktop-host/Cargo.toml` allows only `serde`/`serde_json`/`getrandom`.
 """
 
 from __future__ import annotations
@@ -836,6 +840,103 @@ def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
         )
 
 
+TAURI_THIN_SHELL_FILES = {"main.rs", "lib.rs", "window_bounds.rs"}
+TAURI_ALLOWED_DEPS = {"tauri", "serde", "serde_json", "mio-desktop-host"}
+TAURI_ALLOWED_HOST_PATH = "../../core/platforms/desktop-host"
+DESKTOP_HOST_ALLOWED_DEPS = {"serde", "serde_json", "getrandom"}
+TAURI_FORBIDDEN_PROD_CRATE_RE = re.compile(
+    r"\b(?:mio_model|mio_db|mio_kernel|mio_llm|mio_tools|mio_server|mio_ffi|rusqlite|reqwest|axum|tokio|rquickjs)\b"
+)
+TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+TOML_DEP_KEY_RE = re.compile(r"^\s*([A-Za-z0-9_-]+)\s*=\s*(.+)$")
+TOML_PATH_VAL_RE = re.compile(r'\bpath\s*=\s*"([^"]+)"')
+
+
+def _parse_cargo_dependencies(toml_path: Path) -> list[tuple[int, str, str]]:
+    deps: list[tuple[int, str, str]] = []
+    in_deps = False
+    for idx, raw in enumerate(toml_path.read_text(encoding="utf-8").splitlines(), start=1):
+        stripped = raw.split("#", 1)[0].strip()
+        if not stripped:
+            continue
+        sec = TOML_SECTION_RE.match(stripped)
+        if sec:
+            section = sec.group(1).strip()
+            in_deps = section == "dependencies" or section.endswith(".dependencies")
+            if section in ("dev-dependencies", "build-dependencies") or ".dev-dependencies" in section or ".build-dependencies" in section:
+                in_deps = False
+            continue
+        if not in_deps:
+            continue
+        m = TOML_DEP_KEY_RE.match(stripped)
+        if m:
+            deps.append((idx, m.group(1), m.group(2)))
+    return deps
+
+
+def _check_tauri_thin_shell_and_desktop_host(root: Path, errors: list[str]) -> None:
+    tauri_src = root / "desktop/src-tauri/src"
+    tauri_toml = root / "desktop/src-tauri/Cargo.toml"
+    host_toml = root / "core/platforms/desktop-host/Cargo.toml"
+
+    if not tauri_src.is_dir():
+        errors.append("hygieneGate[H21]: 缺少 `desktop/src-tauri/src/` 目录（Fail-Closed）")
+    else:
+        for entry in sorted(tauri_src.iterdir(), key=lambda p: p.name):
+            if entry.is_dir():
+                errors.append(
+                    f"hygieneGate[H21]: `desktop/src-tauri/src/{entry.name}/` 禁止新增子目录（桌面壳仅保留薄窗口代码，业务/宿主逻辑收口至 `core/platforms/desktop-host`）"
+                )
+                continue
+            if entry.name not in TAURI_THIN_SHELL_FILES:
+                errors.append(
+                    f"hygieneGate[H21]: `desktop/src-tauri/src/{entry.name}` 超出薄壳文件白名单 {sorted(TAURI_THIN_SHELL_FILES)}"
+                )
+                continue
+            raw = entry.read_text(encoding="utf-8")
+            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            rel = entry.relative_to(root).as_posix()
+            for m in TAURI_FORBIDDEN_PROD_CRATE_RE.finditer(prod):
+                line_start = prod.rfind("\n", 0, m.start()) + 1
+                line_end = prod.find("\n", m.end())
+                line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+                if line.lstrip().startswith("//"):
+                    continue
+                ln = prod[: m.start()].count("\n") + 1
+                errors.append(
+                    f"hygieneGate[H21]: {rel}:{ln} 桌面壳生产代码禁止直接引入重型/核心 crate `{m.group(0)}`"
+                )
+
+    if not tauri_toml.is_file():
+        errors.append("hygieneGate[H21]: 缺少 `desktop/src-tauri/Cargo.toml`（Fail-Closed）")
+    else:
+        for ln, dep_name, dep_val in _parse_cargo_dependencies(tauri_toml):
+            if dep_name not in TAURI_ALLOWED_DEPS:
+                errors.append(
+                    f"hygieneGate[H21]: desktop/src-tauri/Cargo.toml:{ln} 禁止桌面壳依赖 `{dep_name}`（仅允许 {sorted(TAURI_ALLOWED_DEPS)}）"
+                )
+                continue
+            pm = TOML_PATH_VAL_RE.search(dep_val)
+            if pm:
+                if dep_name != "mio-desktop-host" or pm.group(1) != TAURI_ALLOWED_HOST_PATH:
+                    errors.append(
+                        f"hygieneGate[H21]: desktop/src-tauri/Cargo.toml:{ln} 仅允许 `mio-desktop-host` 指向 `{TAURI_ALLOWED_HOST_PATH}`，实际 `{dep_name} -> {pm.group(1)}`"
+                    )
+
+    if not host_toml.is_file():
+        errors.append("hygieneGate[H21]: 缺少 `core/platforms/desktop-host/Cargo.toml`（Fail-Closed）")
+    else:
+        for ln, dep_name, dep_val in _parse_cargo_dependencies(host_toml):
+            if dep_name not in DESKTOP_HOST_ALLOWED_DEPS:
+                errors.append(
+                    f"hygieneGate[H21]: core/platforms/desktop-host/Cargo.toml:{ln} 禁止 `mio-desktop-host` 引入非轻依赖 `{dep_name}`（仅允许 {sorted(DESKTOP_HOST_ALLOWED_DEPS)}）"
+                )
+            elif TOML_PATH_VAL_RE.search(dep_val):
+                errors.append(
+                    f"hygieneGate[H21]: core/platforms/desktop-host/Cargo.toml:{ln} 禁止 `mio-desktop-host` 添加本地 `path =` 核心依赖"
+                )
+
+
 def _check_core_rust_roots_present(root: Path, errors: list[str]) -> None:
     for rel in CORE_RUST_ROOTS:
         if not (root / rel).is_dir():
@@ -866,4 +967,5 @@ def run_hygiene_gate(root: Path) -> list[str]:
     _check_rust_reqwest_client_new(root, errors)
     _check_rust_unbounded_channel_and_bare_win_shell(root, errors)
     _check_rust_case_sensitivity_boundaries(root, errors)
+    _check_tauri_thin_shell_and_desktop_host(root, errors)
     return errors

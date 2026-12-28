@@ -18,6 +18,7 @@ members = [
     # 各平台私有适配插头（启动时经 PlatformAdapters 注入核心）
     "platforms/android",
     "platforms/desktop",
+    "platforms/desktop-host",
     "platforms/windows",
 ]
 
@@ -44,6 +45,7 @@ eventsource-stream = "0.2"
 fancy-regex = "0.14"
 flate2 = "1"
 futures-util = "0.3"
+getrandom = "0.3"
 globset = "0.4"
 hmac = "0.12"
 ignore = "0.4"

@@ -1,0 +1,12 @@
+[package]
+name = "mio-desktop-host"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+getrandom = { workspace = true }
+
+[lints]
+workspace = true

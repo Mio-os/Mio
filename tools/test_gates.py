@@ -336,6 +336,88 @@ class HygieneGateTests(unittest.TestCase):
             (root / "README.md").write_text(f"路径 `{legacy}/Cargo.toml`\n", encoding="utf-8")
             self.assertTrue(any("README.md" in e for e in cdc.run_doc_gate(root)))
 
+    def test_h21_enforces_tauri_thin_shell_and_desktop_host_lightweight_deps(self) -> None:
+        def _seed_valid_shell(root: Path) -> None:
+            for rel in hg.KOTLIN_ROOTS:
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            for rel in hg.CORE_RUST_ROOTS:
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            tauri_src = root / "desktop/src-tauri/src"
+            tauri_src.mkdir(parents=True, exist_ok=True)
+            for fname in ("main.rs", "lib.rs", "window_bounds.rs"):
+                (tauri_src / fname).write_text("pub fn ok() {}\n", encoding="utf-8")
+            (root / "desktop/src-tauri/Cargo.toml").write_text(
+                '[package]\nname = "mio-desktop"\nversion = "0.1.0"\n\n'
+                "[dependencies]\n"
+                'tauri = { version = "2", features = [] }\n'
+                'serde = { version = "1", features = ["derive"] }\n'
+                'serde_json = "1"\n'
+                'mio-desktop-host = { path = "../../core/platforms/desktop-host" }\n',
+                encoding="utf-8",
+            )
+            host_dir = root / "core/platforms/desktop-host/src"
+            host_dir.mkdir(parents=True, exist_ok=True)
+            (host_dir / "lib.rs").write_text("pub fn host() {}\n", encoding="utf-8")
+            (root / "core/platforms/desktop-host/Cargo.toml").write_text(
+                '[package]\nname = "mio-desktop-host"\nversion = "0.1.0"\n\n'
+                "[dependencies]\n"
+                "serde = { workspace = true }\n"
+                "serde_json = { workspace = true }\n"
+                "getrandom = { workspace = true }\n",
+                encoding="utf-8",
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _seed_valid_shell(root)
+            self.assertEqual(hg.run_hygiene_gate(root), [])
+
+            # 1) Extra .rs file in desktop/src-tauri/src -> blocked
+            extra_rs = root / "desktop/src-tauri/src/extra_biz.rs"
+            extra_rs.write_text("pub fn biz() {}\n", encoding="utf-8")
+            errs1 = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e and "extra_biz.rs" in e for e in errs1), f"got: {errs1}")
+            extra_rs.unlink()
+
+            # 2) Subdirectory in desktop/src-tauri/src -> blocked
+            sub_dir = root / "desktop/src-tauri/src/sub"
+            sub_dir.mkdir()
+            (sub_dir / "mod.rs").write_text("pub fn x() {}\n", encoding="utf-8")
+            errs2 = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e and "sub" in e for e in errs2), f"got: {errs2}")
+            (sub_dir / "mod.rs").unlink()
+            sub_dir.rmdir()
+
+            # 3) Heavy dep or unauthorized path dep in desktop/src-tauri/Cargo.toml -> blocked
+            tauri_toml = root / "desktop/src-tauri/Cargo.toml"
+            orig_tauri_toml = tauri_toml.read_text(encoding="utf-8")
+            tauri_toml.write_text(
+                orig_tauri_toml + 'tokio = "1"\nmio-kernel = { path = "../../core/crates/mio-kernel" }\n',
+                encoding="utf-8",
+            )
+            errs3 = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e and "tokio" in e for e in errs3), f"got: {errs3}")
+            self.assertTrue(any("H21" in e and "mio-kernel" in e for e in errs3), f"got: {errs3}")
+            tauri_toml.write_text(orig_tauri_toml, encoding="utf-8")
+
+            # 4) Heavy dep / tauri / mio-* in core/platforms/desktop-host/Cargo.toml -> blocked
+            host_toml = root / "core/platforms/desktop-host/Cargo.toml"
+            orig_host_toml = host_toml.read_text(encoding="utf-8")
+            host_toml.write_text(
+                orig_host_toml + 'tauri = "2"\ntokio = "1"\nmio-model = { workspace = true }\n',
+                encoding="utf-8",
+            )
+            errs4 = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e and "tauri" in e for e in errs4), f"got: {errs4}")
+            self.assertTrue(any("H21" in e and "tokio" in e for e in errs4), f"got: {errs4}")
+            self.assertTrue(any("H21" in e and "mio-model" in e for e in errs4), f"got: {errs4}")
+            host_toml.write_text(orig_host_toml, encoding="utf-8")
+
+            # 5) Missing desktop/src-tauri or core/platforms/desktop-host -> fail closed
+            host_toml.unlink()
+            errs5 = hg.run_hygiene_gate(root)
+            self.assertTrue(any("H21" in e for e in errs5), f"got: {errs5}")
+
     def test_run_hygiene_gate_real_entrypoint_catches_h4_h7_h9_h20_under_new_android_roots(self) -> None:
         # Also place repo inside a parent folder named `build` to verify relative-path filtering!
         with tempfile.TemporaryDirectory() as tmp:
