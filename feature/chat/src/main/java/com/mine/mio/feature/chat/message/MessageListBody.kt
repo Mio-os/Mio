@@ -147,14 +147,14 @@ internal fun MessageListBody(
             onDispose { onStreamScrollPause(false) }
         }
     }
-    // 取证（随全局 ProbeGate）：jank 心跳 + Body 重组标记（判「content lambda 是否换新实例」）
-    ChatScrollJankTickerHost(probeSlot)
-    if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
     // 遵守 Android 15+ ARR 规范（绘制面积 > 7% 门限）：把 preferredFrameRate 挂在真实占满视口的主容器上，
     // 仅在活跃正文流式吐字或列表滚动期原地切 High；纯思考静止期与空闲态释放为 Default，让 LTPO/ARR 回落 60Hz 降 GPU 功耗。
     val highFrameRateActive by remember(listState, bodyStreaming) {
         derivedStateOf { resolveMessageListHighFrameRate(bodyStreaming, listState.isScrollInProgress) }
     }
+    // 取证（随全局 ProbeGate）：jank 心跳（与 ARR 高刷投票联动防 60Hz 误报）+ Body 重组标记（判「content lambda 是否换新实例」）
+    ChatScrollJankTickerHost(probeSlot, isHighRefreshActive = { highFrameRateActive })
+    if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
     Box(
         modifier
             .fillMaxSize()

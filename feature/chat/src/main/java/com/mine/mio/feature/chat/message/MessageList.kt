@@ -252,10 +252,13 @@ internal fun MessageList(
     val scrollTraceOn = rememberScrollTraceProbeEnabled().value
     val probeSlot = if (scrollTraceOn) remember(instanceKey) { ChatScrollProbe.nextSlot() } else 0
     if (scrollTraceOn) {
-        ChatScrollProbe.ev("restore", slot = probeSlot) {
-            "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
-                "anchorRow=$anchorRowIndex initIdx=${initial.index} initOff=${initial.offset} " +
-                "msgs=${messages.size} rows=${rows.size} mode=${if (anchorRowIndex != null) "D" else "F"}"
+        remember(instanceKey, scrollTraceOn) {
+            ChatScrollProbe.ev("restore", slot = probeSlot) {
+                "saved=${saved?.let { if (it.anchorId.isEmpty()) "Bottom" else "${it.anchorId.takeLast(6)}:${it.offset}" } ?: "null"} " +
+                    "anchorRow=$anchorRowIndex initIdx=${initial.index} initOff=${initial.offset} " +
+                    "msgs=${messages.size} rows=${renderRows.size} mode=${if (anchorRowIndex != null) "D" else "F"}"
+            }
+            true
         }
         SideEffect { ChatScrollProbe.ev("ML重组", slot = probeSlot) }
         DisposableEffect(instanceKey) { onDispose { ChatScrollProbe.ev("slot销毁", slot = probeSlot) } }

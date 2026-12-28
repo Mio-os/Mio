@@ -17,14 +17,15 @@ internal data class FrameMetricsSummary(
     val p95Ms: Double,
     val p99Ms: Double,
     val gpuP95Ms: Double?,
+    val targetBudgetMs: Double = JankThresholdNs / 1_000_000.0,
 ) {
     fun formatLine(): String {
         val pct = if (frames > 0) jankFrames * 100.0 / frames else 0.0
         val gpuPart = gpuP95Ms?.let { String.format(Locale.US, " GPU_P95=%.1fms", it) }.orEmpty()
         return String.format(
             Locale.US,
-            "FrameMetrics 帧=%d 掉帧(>16.7ms)=%d(%.2f%%) P50=%.1fms P90=%.1fms P95=%.1fms P99=%.1fms%s",
-            frames, jankFrames, pct, p50Ms, p90Ms, p95Ms, p99Ms, gpuPart,
+            "FrameMetrics 帧=%d 掉帧(>%.1fms)=%d(%.2f%%) P50=%.1fms P90=%.1fms P95=%.1fms P99=%.1fms%s",
+            frames, targetBudgetMs, jankFrames, pct, p50Ms, p90Ms, p95Ms, p99Ms, gpuPart,
         )
     }
 }
@@ -40,12 +41,33 @@ internal fun summarizeFrameMetrics(
     gpuNs: LongArray,
     count: Int,
     hasGpu: Boolean,
+    deadlinesNs: LongArray? = null,
 ): FrameMetricsSummary? {
     if (count <= 0) return null
     val sortedTotal = totalsNs.copyOf(count).also { it.sort() }
     var jank = 0
+    var validDeadlineCount = 0
     for (i in 0 until count) {
-        if (sortedTotal[i] > JankThresholdNs) jank++
+        val frameDeadline = if (deadlinesNs != null && i < deadlinesNs.size && deadlinesNs[i] > 0L) {
+            validDeadlineCount++
+            deadlinesNs[i]
+        } else {
+            JankThresholdNs
+        }
+        if (totalsNs[i] > frameDeadline) jank++
+    }
+    val targetBudgetMs = if (deadlinesNs != null && validDeadlineCount > 0) {
+        val validDeadlines = LongArray(validDeadlineCount)
+        var w = 0
+        for (i in 0 until count) {
+            if (i < deadlinesNs.size && deadlinesNs[i] > 0L) {
+                validDeadlines[w++] = deadlinesNs[i]
+            }
+        }
+        validDeadlines.sort()
+        percentileMs(validDeadlines, 0.50)
+    } else {
+        JankThresholdNs / 1_000_000.0
     }
     val gpuP95 = if (hasGpu) {
         val sortedGpu = gpuNs.copyOf(count).also { it.sort() }
@@ -59,6 +81,7 @@ internal fun summarizeFrameMetrics(
         p95Ms = percentileMs(sortedTotal, 0.95),
         p99Ms = percentileMs(sortedTotal, 0.99),
         gpuP95Ms = gpuP95,
+        targetBudgetMs = targetBudgetMs,
     )
 }
 
@@ -79,6 +102,7 @@ class WindowFrameMetricsProbe(private val window: Window) {
     private val lock = Any()
     private val totalsNs = LongArray(WindowCapacity)
     private val gpuNs = LongArray(WindowCapacity)
+    private val deadlinesNs = LongArray(WindowCapacity)
     private var sampleCount = 0
     private var hasGpuMetric = false
     private var lastFlushMs = 0L
@@ -96,11 +120,17 @@ class WindowFrameMetricsProbe(private val window: Window) {
         } else {
             -1L
         }
+        val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            metrics.getMetric(FrameMetrics.DEADLINE).coerceAtLeast(0L)
+        } else {
+            0L
+        }
         var summaryToEmit: FrameMetricsSummary? = null
         val nowMs = android.os.SystemClock.elapsedRealtime()
         synchronized(lock) {
             if (sampleCount < WindowCapacity) {
                 totalsNs[sampleCount] = total
+                deadlinesNs[sampleCount] = deadline
                 if (gpu >= 0L) {
                     gpuNs[sampleCount] = gpu
                     hasGpuMetric = true
@@ -109,7 +139,7 @@ class WindowFrameMetricsProbe(private val window: Window) {
             }
             if (lastFlushMs == 0L) lastFlushMs = nowMs
             if (sampleCount >= WindowCapacity || (nowMs - lastFlushMs >= FlushPeriodMs && sampleCount >= MinFramesToReport)) {
-                summaryToEmit = summarizeFrameMetrics(totalsNs, gpuNs, sampleCount, hasGpuMetric)
+                summaryToEmit = summarizeFrameMetrics(totalsNs, gpuNs, sampleCount, hasGpuMetric, deadlinesNs)
                 sampleCount = 0
                 hasGpuMetric = false
                 lastFlushMs = nowMs
@@ -175,7 +205,7 @@ class WindowFrameMetricsProbe(private val window: Window) {
             registered = false
             runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
             if (sampleCount >= 3) {
-                finalSummary = summarizeFrameMetrics(totalsNs, gpuNs, sampleCount, hasGpuMetric)
+                finalSummary = summarizeFrameMetrics(totalsNs, gpuNs, sampleCount, hasGpuMetric, deadlinesNs)
             }
             sampleCount = 0
             hasGpuMetric = false
