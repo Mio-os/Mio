@@ -12,16 +12,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -64,6 +68,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
@@ -148,6 +153,7 @@ class DebugEinkAndIsolationTouchstoneTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h1400dp-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t15_devEinkPackRendersSlotsSheetSlicesAndSkipsColorLerpTransition() {
         DebugStylePackRegistry.setEnabled(true)
 
@@ -156,7 +162,7 @@ class DebugEinkAndIsolationTouchstoneTest {
         var capturedSurface: Color? = null
         var buttonClicks = 0
         var switchChecked by mutableStateOf(false)
-        var composerCutoutSupported: Boolean? = null
+        var composerOverlayDrawn = false
 
         compose.mainClock.autoAdvance = false
         try {
@@ -178,17 +184,22 @@ class DebugEinkAndIsolationTouchstoneTest {
                         CardGroup(title = { Text("EINK GROUP") }) { item(headlineContent = { Text("EINK ROW") }) }
                         pack.chatStageRenderer.TopBar(0.dp, null, leadingSlot = { Text("M") }, titleSlot = { Text("PAPER") }, trailingSlot = { Text("N") })
                         pack.chatStageRenderer.MessageFrame(false, true, true, true, true, null, pack.tokens.shapes.bubble) { Text("EINK SLICE") }
-                        pack.chatStageRenderer.ComposerChrome(
-                            hazeState = null,
-                            hasFocusedInput = false,
-                            imeProgress = 0f,
-                            attachmentsSlot = {},
-                            inputSlot = {
-                                composerCutoutSupported = LocalComposerSupportsPillCutout.current
-                                Text("EINK INPUT")
+                        CompositionLocalProvider(
+                            LocalComposerSurfaceOverlay provides Modifier.drawWithContent {
+                                composerOverlayDrawn = true
+                                drawContent()
                             },
-                            bottomRowSlot = { Text("SEND") },
-                        )
+                        ) {
+                            pack.chatStageRenderer.ComposerChrome(
+                                hazeState = null,
+                                hasFocusedInput = false,
+                                imeProgress = 0f,
+                                modifier = Modifier.testTag("eink_composer_probe"),
+                                attachmentsSlot = {},
+                                inputSlot = { Text("EINK INPUT") },
+                                bottomRowSlot = { Text("SEND") },
+                            )
+                        }
                         Box(modifier = Modifier.fillMaxWidth().height(84.dp)) {
                             pack.chatStageRenderer.DrawerChrome(roundedEnd = true) { Text("EINK DRAWER") }
                         }
@@ -209,7 +220,6 @@ class DebugEinkAndIsolationTouchstoneTest {
             }
             compose.mainClock.advanceTimeByFrame()
             assertEquals(Color.White, capturedSurface)
-            assertEquals(false, composerCutoutSupported)
             compose.onNodeWithText("EINK SHEET").assertExists()
 
             compose.runOnIdle {
@@ -217,6 +227,13 @@ class DebugEinkAndIsolationTouchstoneTest {
                 Snapshot.sendApplyNotifications()
             }
             compose.mainClock.advanceTimeByFrame()
+
+            compose.onNodeWithTag("eink_composer_probe").captureToImage()
+            assertFalse("DevEink ComposerChrome must NOT consume LocalComposerSurfaceOverlay", composerOverlayDrawn)
+            assertTrue(
+                "DevEink ComposerChrome must NOT render mio_chat_composer_surface",
+                compose.onAllNodesWithTag("mio_chat_composer_surface", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+            )
 
             compose.onNodeWithTag("eink_btn").performClick()
             compose.onNodeWithTag("eink_switch").performClick()

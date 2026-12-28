@@ -1,8 +1,10 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,7 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,12 +27,23 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
+import com.mine.mio.core.designsystem.theme.style.CornerCurve
+import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StylePackTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismControlRenderer
 import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.deriveMonolithColors
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
@@ -241,5 +257,107 @@ class CardGroupVariantTest {
         assertEquals(1, buttonClicks)
         compose.onNodeWithText("筛选芯片").performClick()
         assertTrue(chipSelected)
+    }
+
+    @Test
+    fun t12_unifiedShellCardGroupHotSwitchesBetweenRoundedAndSharpGeometryWithSameCornerCurve() {
+        var latestCardShape: Shape? = null
+
+        fun buildHotSwitchPack(id: String, geometry: MioStyleShapes): StylePack = StylePack(
+            id = id,
+            label = id,
+            description = "UnifiedShellCardGroup hot switch regression pack",
+            controlRenderer = NeumorphismControlRenderer,
+            tokens = StylePackTokens(geometry = geometry),
+            surfaceCompiler = { _, _, _, _ ->
+                val specs = SurfaceSpecPack(
+                    SurfaceSlot.entries.associateWith { slot ->
+                        if (slot == SurfaceSlot.Card) {
+                            SurfaceSpec(
+                                fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)),
+                                customModifier = { shape ->
+                                    latestCardShape = shape
+                                    this
+                                },
+                            )
+                        } else {
+                            SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
+                        }
+                    },
+                )
+                CompiledSurfacePack(specs, specs, CompiledSurfaceSemantics(supportsGlass = false))
+            },
+        )
+
+        val roundedPack = buildHotSwitchPack(
+            id = "test_hot_switch_rounded",
+            geometry = MioStyleShapes(
+                xsCorner = 4.dp,
+                smallCorner = 8.dp,
+                mediumCorner = 12.dp,
+                largeCorner = 16.dp,
+                groupOuterCorner = 24.dp,
+                groupInnerCorner = 4.dp,
+                groupItemSpacing = 2.dp,
+                cornerCurve = CornerCurve.Circular,
+            ),
+        )
+        val sharpPack = buildHotSwitchPack(
+            id = "test_hot_switch_sharp",
+            geometry = MioStyleShapes(
+                xsCorner = 0.dp,
+                smallCorner = 0.dp,
+                mediumCorner = 0.dp,
+                largeCorner = 0.dp,
+                groupOuterCorner = 0.dp,
+                groupInnerCorner = 0.dp,
+                groupItemSpacing = 0.dp,
+                cornerCurve = CornerCurve.Circular,
+            ),
+        )
+
+        var activePack by mutableStateOf(roundedPack)
+        compose.setContent {
+            MioTheme(styleKit = activePack, darkTheme = false) {
+                Box(modifier = Modifier.background(Color.Magenta)) {
+                    CardGroup(
+                        modifier = Modifier
+                            .width(200.dp)
+                            .testTag("hot_switch_shell"),
+                        outerCorner = 24.dp,
+                    ) {
+                        item(headlineContent = { Text("热切圆角验证") })
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val probeSize = Size(200f, 100f)
+        val probeDensity = Density(1f)
+        val roundedOutline = requireNotNull(latestCardShape)
+            .createOutline(probeSize, LayoutDirection.Ltr, probeDensity)
+        assertTrue(
+            "Rounded pack must emit Outline.Rounded with corner > 20f, got $roundedOutline",
+            roundedOutline is Outline.Rounded && roundedOutline.roundRect.topLeftCornerRadius.x > 20f,
+        )
+        val beforeCornerPixel = compose.onNodeWithTag("hot_switch_shell").captureToImage().toPixelMap()[1, 1]
+        assertEquals("Rounded corner [1,1] must reveal Magenta backdrop (red)", Color.Magenta.red, beforeCornerPixel.red, 0.03f)
+        assertEquals("Rounded corner [1,1] must reveal Magenta backdrop (green)", Color.Magenta.green, beforeCornerPixel.green, 0.03f)
+        assertEquals("Rounded corner [1,1] must reveal Magenta backdrop (blue)", Color.Magenta.blue, beforeCornerPixel.blue, 0.03f)
+
+        compose.runOnIdle { activePack = sharpPack }
+        compose.waitForIdle()
+
+        val sharpOutline = requireNotNull(latestCardShape)
+            .createOutline(probeSize, LayoutDirection.Ltr, probeDensity)
+        assertTrue(
+            "Hot-switching to 0dp sharp geometry with same CornerCurve.Circular must recompute Outline.Rectangle, got $sharpOutline",
+            sharpOutline is Outline.Rectangle,
+        )
+        val afterCornerPixel = compose.onNodeWithTag("hot_switch_shell").captureToImage().toPixelMap()[1, 1]
+        assertEquals("Sharp corner [1,1] must paint solid White card surface (red)", Color.White.red, afterCornerPixel.red, 0.03f)
+        assertEquals("Sharp corner [1,1] must paint solid White card surface (green)", Color.White.green, afterCornerPixel.green, 0.03f)
+        assertEquals("Sharp corner [1,1] must paint solid White card surface (blue)", Color.White.blue, afterCornerPixel.blue, 0.03f)
     }
 }

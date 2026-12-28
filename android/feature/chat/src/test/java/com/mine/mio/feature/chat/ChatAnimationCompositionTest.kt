@@ -436,7 +436,7 @@ class ChatAnimationCompositionTest {
             frames(6)
 
             // Neither mio_chat_input nor mio_chat_decor_pill may live under a BlockGraphicsLayerElement
-            // (CompositingStrategy.Offscreen) ancestor inside ComposerBubbleColumn; Offscreen belongs exclusively
+            // (CompositingStrategy.Offscreen) ancestor inside ComposerChrome; Offscreen belongs exclusively
             // to the background glass/hole sibling layer.
             fun ancestorModifierNames(tag: String): List<String> {
                 val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
@@ -453,12 +453,12 @@ class ChatAnimationCompositionTest {
 
             val pillAncestors = ancestorModifierNames("mio_chat_decor_pill")
             assertFalse(
-                "ComposerDecorPill must NOT sit under ComposerBubbleColumn's Offscreen BlockGraphicsLayerElement ($pillAncestors)",
+                "ComposerDecorPill must NOT sit under ComposerChrome's Offscreen BlockGraphicsLayerElement ($pillAncestors)",
                 pillAncestors.any { it.startsWith("BlockGraphicsLayerElement:") },
             )
             val inputAncestors = ancestorModifierNames("mio_chat_input")
             assertFalse(
-                "ComposerTextInput must NOT sit under ComposerBubbleColumn's Offscreen BlockGraphicsLayerElement ($inputAncestors)",
+                "ComposerTextInput must NOT sit under ComposerChrome's Offscreen BlockGraphicsLayerElement ($inputAncestors)",
                 inputAncestors.any { it.startsWith("BlockGraphicsLayerElement:") },
             )
 
@@ -467,7 +467,7 @@ class ChatAnimationCompositionTest {
                 .layoutInfo.getModifierInfo()
                 .map { it.modifier.javaClass.simpleName }
             assertTrue(
-                "ComposerBubbleColumn must still render its background Offscreen BlockGraphicsLayerElement sibling for drawDecorPillHole ($bgModifiers)",
+                "ComposerChrome must still render its background Offscreen BlockGraphicsLayerElement sibling for drawDecorPillHole ($bgModifiers)",
                 bgModifiers.contains("BlockGraphicsLayerElement"),
             )
 

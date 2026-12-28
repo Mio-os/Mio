@@ -51,7 +51,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
@@ -190,19 +189,17 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         bottomRowSlot: @Composable () -> Unit,
     ) {
         val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
-        CompositionLocalProvider(LocalComposerSupportsPillCutout provides false) {
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = BrutalistBarSidePad, vertical = BrutalistBarTopPad)
-                    .surface(style, RectangleShape, hazeState = null)
-                    .padding(BrutalistComposerPad),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-            ) {
-                attachmentsSlot()
-                inputSlot()
-                bottomRowSlot()
-            }
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = BrutalistBarSidePad, vertical = BrutalistBarTopPad)
+                .surface(style, RectangleShape, hazeState = null)
+                .padding(BrutalistComposerPad),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
+            attachmentsSlot()
+            inputSlot()
+            bottomRowSlot()
         }
     }
 

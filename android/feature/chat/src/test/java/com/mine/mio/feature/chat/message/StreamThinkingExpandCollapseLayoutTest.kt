@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,7 +9,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.node.RootForTest
@@ -117,7 +115,9 @@ class StreamThinkingExpandCollapseLayoutTest {
         compose.waitForIdle()
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
         compose.onNodeWithText("思考了", substring = true).assertIsDisplayed().performClick()
-        compose.waitForIdle()
+        compose.waitUntil(10_000L) {
+            compose.onAllNodesWithText("第 1 步深度推理分析", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("第 1 步深度推理分析", substring = true).assertIsDisplayed()
         compose.runOnIdle { openSheetId = null }
         compose.waitForIdle()
@@ -137,7 +137,13 @@ class StreamThinkingExpandCollapseLayoutTest {
                 ),
             )
         }
-        compose.mainClock.advanceTimeBy(300L)
+        compose.waitUntil(10_000L) {
+            compose.onAllNodesWithText("第 12 段", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(10_000L) {
+            compose.mainClock.advanceTimeBy(100L)
+            scrollAxis()?.let { it.second > 0f && it.first > 0f } == true
+        }
         compose.waitForIdle()
 
         compose.onRoot().performTouchInput { swipeDown() }
@@ -163,6 +169,10 @@ class StreamThinkingExpandCollapseLayoutTest {
             compose.waitForIdle()
         }
         compose.runOnIdle { generating = false }
+        compose.waitUntil(10_000L) {
+            compose.onAllNodesWithText("第 25 段", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.mainClock.advanceTimeBy(200L)
         compose.waitForIdle()
 
         val detachedAxis = scrollAxis()!!
@@ -253,6 +263,9 @@ class StreamThinkingExpandCollapseLayoutTest {
                 ),
             )
         }
+        compose.waitUntil(10_000L) {
+            compose.onAllNodesWithText("第 4 段短正文", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 
@@ -324,6 +337,9 @@ class StreamThinkingExpandCollapseLayoutTest {
         compose.onNodeWithTag(turnProcessPillTag("a1")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("思考了", substring = true).performClick()
+        compose.waitUntil(10_000L) {
+            compose.onAllNodesWithText("第 1 步深度推理分析", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.mainClock.advanceTimeBy(300L)
         compose.waitForIdle()
 

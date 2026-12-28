@@ -16,16 +16,20 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -73,6 +77,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @RunWith(RobolectricTestRunner::class)
@@ -306,6 +311,7 @@ class DebugTouchstonePackTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h1400dp-xhdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t15_devBrutalistPackRendersLightAndDarkSlotsSheetSlicesAndInteractions() {
         DebugStylePackRegistry.setEnabled(true)
 
@@ -316,7 +322,7 @@ class DebugTouchstonePackTest {
         var tabClicks = 0
         var showDialog by mutableStateOf(true)
         var showSheet by mutableStateOf(false)
-        var composerCutoutSupported: Boolean? = null
+        var composerOverlayDrawn = false
         var capturedUiFont: FontFamily? = null
         var capturedBodyFont: FontFamily? = null
 
@@ -358,17 +364,22 @@ class DebugTouchstonePackTest {
                     pack.chatStageRenderer.TopBar(0.dp, null, leadingSlot = { Text("MENU") }, titleSlot = { Text("CHAT") }, trailingSlot = { Text("NEW") })
                     pack.chatStageRenderer.MessageFrame(true, false, true, true, true, null, pack.tokens.shapes.bubble) { Text("SLICE TOP") }
                     pack.chatStageRenderer.MessageFrame(false, true, true, true, true, null, pack.tokens.shapes.bubble) { Text("SLICE MID") }
-                    pack.chatStageRenderer.ComposerChrome(
-                        hazeState = null,
-                        hasFocusedInput = false,
-                        imeProgress = 0f,
-                        attachmentsSlot = {},
-                        inputSlot = {
-                            composerCutoutSupported = LocalComposerSupportsPillCutout.current
-                            Text("INPUT SLOT")
+                    CompositionLocalProvider(
+                        LocalComposerSurfaceOverlay provides Modifier.drawWithContent {
+                            composerOverlayDrawn = true
+                            drawContent()
                         },
-                        bottomRowSlot = { Text("SEND BAR") },
-                    )
+                    ) {
+                        pack.chatStageRenderer.ComposerChrome(
+                            hazeState = null,
+                            hasFocusedInput = false,
+                            imeProgress = 0f,
+                            modifier = Modifier.testTag("brutal_composer_probe"),
+                            attachmentsSlot = {},
+                            inputSlot = { Text("INPUT SLOT") },
+                            bottomRowSlot = { Text("SEND BAR") },
+                        )
+                    }
                     Box(modifier = Modifier.fillMaxWidth().height(84.dp)) {
                         pack.chatStageRenderer.DrawerChrome(roundedEnd = true) { Text("DRAWER BODY") }
                     }
@@ -407,7 +418,6 @@ class DebugTouchstonePackTest {
 
         assertEquals(JetBrainsMono, capturedUiFont)
         assertEquals(JetBrainsMono, capturedBodyFont)
-        assertEquals(false, composerCutoutSupported)
 
         compose.onNodeWithText("BRUTAL DIALOG").assertIsDisplayed()
         compose.onNodeWithTag("brutal_dialog_ok").performClick()
@@ -418,6 +428,13 @@ class DebugTouchstonePackTest {
         compose.onNodeWithText("BRUTAL SHEET").assertIsDisplayed()
         compose.runOnIdle { showSheet = false }
         compose.waitForIdle()
+
+        compose.onNodeWithTag("brutal_composer_probe").captureToImage()
+        assertFalse("DevBrutalist ComposerChrome must NOT consume LocalComposerSurfaceOverlay", composerOverlayDrawn)
+        assertTrue(
+            "DevBrutalist ComposerChrome must NOT render mio_chat_composer_surface",
+            compose.onAllNodesWithTag("mio_chat_composer_surface", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
 
         compose.onNodeWithTag("brutal_btn").performClick()
         compose.onNodeWithTag("brutal_switch").performClick()

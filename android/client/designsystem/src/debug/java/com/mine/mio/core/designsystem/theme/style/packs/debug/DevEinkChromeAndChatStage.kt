@@ -47,7 +47,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
@@ -156,18 +155,16 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
         bottomRowSlot: @Composable () -> Unit,
     ) {
         val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
-        CompositionLocalProvider(LocalComposerSupportsPillCutout provides false) {
-            Column(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .surface(style, RectangleShape, hazeState = null)
-                    .padding(horizontal = EinkFramePadH, vertical = EinkFramePadV),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-            ) {
-                attachmentsSlot()
-                inputSlot()
-                bottomRowSlot()
-            }
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .surface(style, RectangleShape, hazeState = null)
+                .padding(horizontal = EinkFramePadH, vertical = EinkFramePadV),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+        ) {
+            attachmentsSlot()
+            inputSlot()
+            bottomRowSlot()
         }
     }
 

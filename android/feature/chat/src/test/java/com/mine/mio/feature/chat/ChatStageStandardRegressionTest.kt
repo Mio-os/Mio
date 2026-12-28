@@ -13,17 +13,23 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,7 +45,7 @@ import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.FillSpec
-import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
+import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
@@ -85,10 +91,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * T13 默认标准主舞台与全时间线文档流一致性回归测试：
- * 1. `StandardChatStageRenderer` 真实挂载 `ChatScaffoldContent` + `ChatDrawer`、`LocalComposerSupportsPillCutout == true` 与 `CutCornerShape`/超椭圆曲率保留；
+ * 1. `StandardChatStageRenderer` 真实挂载 `ChatScaffoldContent` + `ChatDrawer`、离屏层内真实执行 `LocalComposerSurfaceOverlay` 与 `CutCornerShape`/超椭圆曲率保留；
  * 2. 独立 `BubbleParts(isUser = false)` 经由 `chatStageRenderer.MessageFrame` 渲染且服从 `suspendMessageBubble`；
  * 3. `suspendMessageBubble = true` 下全部时间线行（用户/助手/底栏/摘要/事件触发卡）与 `NativeMessageSelection` / `applyEffectivePreferences` 统一收口零分裂。
  */
@@ -110,10 +117,15 @@ class ChatStageStandardRegressionTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t13_standardChatStageRendererMountsScaffoldAndDrawerWithCutoutAndShapePreservation() {
         var menuClicks = 0
         var newChatClicks = 0
-        var cutoutInsideStandardComposer: Boolean? = null
+        var standardOverlayDrawn = false
+        val overlayProbe = Modifier.drawWithContent {
+            standardOverlayDrawn = true
+            drawContent()
+        }
         val composerShapesSeen = mutableListOf<Shape>()
         val drawerRoundedShapesSeen = mutableListOf<Shape>()
         val drawerSquareShapesSeen = mutableListOf<Shape>()
@@ -182,20 +194,19 @@ class ChatStageStandardRegressionTest {
                         ChatDrawer(active = false, onSessionClick = {}, roundedEnd = true)
                     }
                 }
-                // 2. StandardChatStageRenderer.ComposerChrome / DrawerChrome 保留 CutCornerShape 且提供 LocalComposerSupportsPillCutout=true
+                // 2. StandardChatStageRenderer.ComposerChrome / DrawerChrome 保留 CutCornerShape 且离屏执行 LocalComposerSurfaceOverlay
                 MioTheme(styleKit = cutCornerPack, darkTheme = false) {
-                    StandardChatStageRenderer.ComposerChrome(
-                        hazeState = null,
-                        hasFocusedInput = false,
-                        imeProgress = 0f,
-                        attachmentsSlot = {},
-                        inputSlot = {},
-                        bottomRowSlot = {
-                            val cutout = LocalComposerSupportsPillCutout.current
-                            SideEffect { cutoutInsideStandardComposer = cutout }
-                            Text("cutout")
-                        },
-                    )
+                    CompositionLocalProvider(LocalComposerSurfaceOverlay provides overlayProbe) {
+                        StandardChatStageRenderer.ComposerChrome(
+                            hazeState = null,
+                            hasFocusedInput = false,
+                            imeProgress = 0f,
+                            modifier = Modifier.testTag("standard_composer_overlay_host"),
+                            attachmentsSlot = {},
+                            inputSlot = {},
+                            bottomRowSlot = { Text("cutout") },
+                        )
+                    }
                 }
                 MioTheme(styleKit = drawerRoundedPack, darkTheme = false) {
                     Box(Modifier.height(40.dp)) {
@@ -219,7 +230,21 @@ class ChatStageStandardRegressionTest {
         assertEquals(1, menuClicks)
         assertEquals(1, newChatClicks)
 
-        assertEquals("StandardChatStageRenderer.ComposerChrome must provide LocalComposerSupportsPillCutout=true", true, cutoutInsideStandardComposer)
+        compose.onNodeWithTag("standard_composer_overlay_host").captureToImage()
+        assertTrue(
+            "StandardChatStageRenderer.ComposerChrome must execute LocalComposerSurfaceOverlay during draw",
+            standardOverlayDrawn,
+        )
+        val surfaceModifiers = compose.onNode(
+            hasTestTag("mio_chat_composer_surface") and hasAnyAncestor(hasTestTag("standard_composer_overlay_host")),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode().layoutInfo.getModifierInfo()
+        val offscreenIdx = surfaceModifiers.indexOfFirst { it.modifier.javaClass.simpleName == "BlockGraphicsLayerElement" }
+        val overlayIdx = surfaceModifiers.indexOfFirst { it.modifier == overlayProbe }
+        assertTrue(
+            "mio_chat_composer_surface must apply BlockGraphicsLayerElement before LocalComposerSurfaceOverlay ($surfaceModifiers)",
+            offscreenIdx >= 0 && overlayIdx > offscreenIdx,
+        )
         assertTrue("StandardChatStageRenderer.ComposerChrome must preserve CutCornerShape, got $composerShapesSeen", composerShapesSeen.any { it is CutCornerShape })
         assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=true) must preserve CutCornerShape, got $drawerRoundedShapesSeen", drawerRoundedShapesSeen.any { it is CutCornerShape })
         assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=false) must emit RectangleShape, got $drawerSquareShapesSeen", drawerSquareShapesSeen.all { it == RectangleShape })

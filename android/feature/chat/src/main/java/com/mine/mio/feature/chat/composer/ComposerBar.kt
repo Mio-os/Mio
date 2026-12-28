@@ -118,9 +118,10 @@ fun ComposerBar(
         .then(if (composerFocused) Modifier.imePadding() else Modifier)
     val ringColors = contextRingColors()
     val effectiveContextRing = if (generating) null else contextRingState
-    val surfaceCutoutOverlay = remember(effectiveContextRing, ringColors) {
+    val composerBottomInset = ComposerDimens.barMargin
+    val surfaceCutoutOverlay = remember(effectiveContextRing, ringColors, composerBottomInset) {
         Modifier.drawWithCache {
-            val ring = decorPillRingGeometry(bottomInset = ComposerDimens.barMargin)
+            val ring = decorPillRingGeometry(bottomInset = composerBottomInset)
             onDrawWithContent {
                 drawContent()
                 drawDecorPillHole(ring)
@@ -186,7 +187,7 @@ fun ComposerBar(
                         // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
                         onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
                         topInset = inputFieldBottomGap,
-                        bottomInset = ComposerDimens.barMargin,
+                        bottomInset = composerBottomInset,
                     )
                 },
             )

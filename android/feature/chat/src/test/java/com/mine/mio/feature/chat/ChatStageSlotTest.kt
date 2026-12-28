@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -58,7 +60,7 @@ import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.FillSpec
-import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
+import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalInsideGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
@@ -110,6 +112,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /**
@@ -143,6 +146,7 @@ class ChatStageSlotTest {
     )
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t13_customDocumentFlowChatStagePackInterceptsAllFiveStageSlots() {
         val messageCalls = mutableListOf<MessageFrameCall>()
         var topBarHits = 0
@@ -152,7 +156,7 @@ class ChatStageSlotTest {
         var menuClicks = 0
         var newChatClicks = 0
         var latestPillExpanded: Boolean? = null
-        var cutoutInsideCustomComposer: Boolean? = null
+        var customOverlayDrawn = false
         var observedTopInsetHeight: Dp? = null
         var dynamicTopBarHeight by mutableStateOf(48.dp)
         lateinit var testDensity: Density
@@ -199,11 +203,7 @@ class ChatStageSlotTest {
                 inputSlot: @Composable () -> Unit,
                 bottomRowSlot: @Composable () -> Unit,
             ) {
-                val cutout = LocalComposerSupportsPillCutout.current
-                SideEffect {
-                    composerHits += 1
-                    cutoutInsideCustomComposer = cutout
-                }
+                SideEffect { composerHits += 1 }
                 Column(
                     modifier = modifier.fillMaxWidth()
                         .border(2.dp, Color.Black, RectangleShape).background(Color.White, RectangleShape)
@@ -296,6 +296,11 @@ class ChatStageSlotTest {
                     Box(Modifier.height(140.dp).fillMaxWidth()) {
                         ChatDrawer(active = false, onSessionClick = {})
                     }
+                    Box(Modifier.height(48.dp).fillMaxWidth().testTag("custom_composer_overlay_probe")) {
+                        CompositionLocalProvider(LocalComposerSurfaceOverlay provides Modifier.drawWithContent { customOverlayDrawn = true; drawContent() }) {
+                            documentFlowRenderer.ComposerChrome(null, false, 0f, Modifier, {}, { Text("probe") }, {})
+                        }
+                    }
                 }
             }
         }
@@ -305,14 +310,19 @@ class ChatStageSlotTest {
         compose.onNodeWithTag("custom_stage_topbar").assertIsDisplayed()
         compose.onNodeWithTag("custom_stage_msg_user").assertIsDisplayed()
         compose.onNodeWithTag("custom_stage_msg_assistant").assertIsDisplayed()
-        compose.onNodeWithTag("custom_stage_composer").assertIsDisplayed()
+        compose.onAllNodesWithTag("custom_stage_composer")[0].assertIsDisplayed()
         compose.onNodeWithTag("custom_stage_drawer").assertIsDisplayed()
         compose.onNodeWithTag("custom_stage_process_pill").assertIsDisplayed()
         assertTrue("TopBar slot must be invoked", topBarHits > 0)
         assertTrue("ComposerChrome slot must be invoked", composerHits > 0)
         assertTrue("DrawerChrome slot must be invoked", drawerHits > 0)
         assertTrue("TurnProcessPill slot must be invoked", pillHits > 0)
-        assertEquals("Custom ComposerChrome must NOT enable pill cutout (BlendMode.Clear)", false, cutoutInsideCustomComposer)
+        compose.onNodeWithTag("custom_composer_overlay_probe").captureToImage()
+        assertFalse("Custom ComposerChrome must NOT consume LocalComposerSurfaceOverlay", customOverlayDrawn)
+        assertTrue(
+            "Custom ComposerChrome must NOT render mio_chat_composer_surface",
+            compose.onAllNodesWithTag("mio_chat_composer_surface", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
         assertNotNull("TopBar must receive status bar topInsetHeight", observedTopInsetHeight)
 
         // 2. chatStageRenderer.topBarHeight 必须真实驱动列表首项 Y 位移（等待异步 Markdown 编译落地）

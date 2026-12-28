@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -225,35 +224,33 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
         val surfaceOverlay = LocalComposerSurfaceOverlay.current
         // 背景离屏毛玻璃/挖孔层与前景输入/动画层彻底分离：
         // 居中装饰胶囊旋转描边与输入光标仅重绘自身隔离层，绝不每帧击穿整宽 Offscreen FBO 与 hazeBlur。
-        CompositionLocalProvider(LocalComposerSupportsPillCutout provides true) {
-            Box(
-                modifier = modifier
-                    .padding(
-                        start = DefaultComposerBarMargin,
-                        end = DefaultComposerBarMargin,
-                        bottom = bottomMargin,
-                    )
-                    .fillMaxWidth()
-                    .surfaceOuterShadows(surfaceStyle, bubbleShape),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .testTag("mio_chat_composer_surface")
-                        .clip(bubbleShape)
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
-                        .then(surfaceOverlay),
+        Box(
+            modifier = modifier
+                .padding(
+                    start = DefaultComposerBarMargin,
+                    end = DefaultComposerBarMargin,
+                    bottom = bottomMargin,
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(bubbleShape),
-                ) {
-                    attachmentsSlot()
-                    inputSlot()
-                    bottomRowSlot()
-                }
+                .fillMaxWidth()
+                .surfaceOuterShadows(surfaceStyle, bubbleShape),
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .testTag("mio_chat_composer_surface")
+                    .clip(bubbleShape)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
+                    .then(surfaceOverlay),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(bubbleShape),
+            ) {
+                attachmentsSlot()
+                inputSlot()
+                bottomRowSlot()
             }
         }
     }
