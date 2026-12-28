@@ -8,6 +8,8 @@
 @import "./controlSockets.css";
 @import "./kits/mio-neumorphism.css";
 @import "./kits/mio-liquid-glass.css";
+@import "./packs/neumorphism/neumorphism.css";
+@import "./packs/liquid_glass/liquidGlass.css";
 @import "./swatchDeck.css";
 @import "./lockscreen.css";
 

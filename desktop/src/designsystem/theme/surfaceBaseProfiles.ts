@@ -1,20 +1,29 @@
-import {
-  buildLiquidGlassSlotSpecs,
-  buildMonolithSlotSpecs,
-  LIQUID_GLASS_ELEVATION_SHADOW_MAP,
-  MONOLITH_ELEVATION_SHADOW_MAP,
-} from "./surfaceLighting";
+import type { CanvasThemeMode } from "./styleKits";
 import type {
   SurfaceBaseKind,
   SurfaceCanvasMode,
   SurfaceMaterialPack,
   SurfacePackRecipe,
 } from "./surfaceEngine";
+import type {
+  OpticalPaletteInput,
+  SemanticSurfacePaletteInput,
+  SemanticSurfaceVars,
+} from "./surfaceLighting";
+import {
+  buildLiquidGlassSlotSpecs,
+  deriveLiquidGlassPalette,
+  LIQUID_GLASS_ELEVATION_SHADOW_MAP,
+} from "./packs/liquid_glass/liquidGlassPalette";
+import {
+  buildMonolithSlotSpecs,
+  deriveMonolithPalette,
+  MONOLITH_ELEVATION_SHADOW_MAP,
+} from "./packs/neumorphism/monolithPalette";
 
 /**
- * 单基底声明式光学能力与编译描述表（零 `if (baseKind === ...)` 阶梯分支）：
- * 每个材质基底声明自身的通道开关（模糊 / 颗粒 / 锁满不透明 / 暂挂壁纸 / 画布模式）与 9 槽光学构建器，
- * `normalizeSurfacePackRecipe`、`surfaceRecipeSuspendsWallpaper` 与 `buildSurfaceMaterialPack` 统一查表驱动。
+ * 过渡期单基底声明式光学能力与编译描述表（供尚在 Task D2 迁出前的旧 `surfaceEngine` 与兼容单测使用）：
+ * 具体风格色学与 9 槽编译器的唯一真相源已迁入 `packs/{fluid,neumorphism,liquid_glass}/`。
  */
 export interface SurfaceBaseProfile {
   readonly supportsBlur: boolean;
@@ -271,4 +280,57 @@ export const SURFACE_BASE_PROFILES: Readonly<Record<SurfaceBaseKind, SurfaceBase
 
 export function isSurfaceBaseKind(value: unknown): value is SurfaceBaseKind {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(SURFACE_BASE_PROFILES, value);
+}
+
+/**
+ * 过渡期语义表面色校准器（供尚在 Task D2 迁出前的旧预览组件与历史正交单测复用）：
+ * 优先级：monolith 材质 > 骨相 canvasThemeMode。
+ */
+export function resolveSemanticSurfaceVars(
+  palette: SemanticSurfacePaletteInput,
+  isDark: boolean,
+  canvasMode: SurfaceCanvasMode,
+  canvasThemeMode: CanvasThemeMode,
+): SemanticSurfaceVars {
+  if (canvasMode === "monolith") {
+    const neu = deriveMonolithPalette(palette, isDark);
+    return {
+      bg: neu.base,
+      surface: neu.base,
+      surfaceLow: neu.base,
+      surfaceContainer: neu.base,
+      surfaceElevated: neu.base,
+      border: neu.etchDark,
+    };
+  }
+  if (canvasThemeMode === "liquid_glass_oled") {
+    const lg = deriveLiquidGlassPalette(palette, isDark);
+    return {
+      bg: lg.canvas,
+      surface: lg.sheet,
+      surfaceLow: lg.codeBg,
+      surfaceContainer: lg.codeBg,
+      surfaceElevated: lg.knob,
+      border: lg.separator,
+    };
+  }
+  return {
+    bg: palette.bg,
+    surface: palette.surface,
+    surfaceLow: palette.surfaceLow,
+    surfaceContainer: palette.surfaceContainer,
+    surfaceElevated: palette.surfaceHigh,
+    border: palette.border,
+  };
+}
+
+/**
+ * 已废弃的兼容占位导出：严禁再无条件向 `documentElement.style` 写入 27 个未激活风格变量；
+ * 新管线统一走 `applyResolvedStylePackToDocument` 按当前激活包精确派发并在切包时零残留清除。
+ */
+export function applyOpticalTokensToDocument(
+  _palette: OpticalPaletteInput,
+  _isDark: boolean,
+): void {
+  // 故意空实现：阻止历史调用方无条件污染 documentElement.style
 }

@@ -1,0 +1,110 @@
+import { useMemo, type CSSProperties } from "react";
+import { Surface } from "../../../components/Surface";
+import type { StylePackPreviewProps } from "../../stylePack";
+import { sanitizeTuningValues } from "../../styleTuning";
+import { buildCompiledPackSlotCssVars } from "../../surfaceEngine";
+import {
+  compileFluidSurface,
+  FLUID_TUNING_SCHEMA,
+  transformFluidPalette,
+} from "./fluidSurface";
+
+/**
+ * Mio 流体画框（`mio_fluid`）纯 Props 缩略预览卡（零 store 依赖）：
+ * 直接由传入 `palette / isDark / tuning` 局部编译全部槽位变量，呈现双凸耳画框与毛玻璃层级卡。
+ */
+export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewProps) {
+  const previewStyle = useMemo<CSSProperties>(() => {
+    const clean = sanitizeTuningValues(FLUID_TUNING_SCHEMA, tuning);
+    const resolved = transformFluidPalette(palette, isDark, clean);
+    const compiled = compileFluidSurface(resolved, isDark, clean);
+    const slotVars = buildCompiledPackSlotCssVars(compiled);
+    return {
+      ...slotVars,
+      "--mio-bg": resolved.bg,
+      "--mio-surface": resolved.surface,
+      "--mio-surface-low": resolved.surfaceLow,
+      "--mio-surface-container": resolved.surfaceContainer,
+      "--mio-surface-elevated": resolved.surfaceElevated,
+      "--mio-assistant-bubble": isDark ? resolved.surfaceContainer : resolved.surface,
+      "--mio-user-bubble": palette.primaryContainer,
+      "--mio-text": palette.text,
+      "--mio-text-muted": palette.textMuted,
+      "--mio-accent": palette.primary,
+      "--mio-accent-fg": palette.onPrimary,
+      "--mio-border": resolved.border,
+      "--mio-hairline": resolved.border,
+      borderRadius: "11px",
+      backgroundColor: resolved.bg,
+      borderColor: compiled.frameBorder === "transparent" ? resolved.border : compiled.frameBorder,
+    } as CSSProperties;
+  }, [palette, isDark, tuning]);
+
+  return (
+    <div
+      aria-hidden="true"
+      data-style-pack-preview="mio_fluid"
+      data-mode={isDark ? "dark" : "light"}
+      style={previewStyle}
+      className="relative flex h-[112px] w-full flex-col overflow-hidden border p-mio-sm"
+    >
+      <div className="mb-mio-sm flex h-4.5 shrink-0 items-center justify-between gap-mio-xs px-0.5">
+        <Surface as="span" slot="panel" radius="pill" noBackdrop className="h-2.5 w-10" />
+        <Surface
+          as="span"
+          slot="pill"
+          radius="pill"
+          noBackdrop
+          className="flex items-center gap-1 px-1.5 py-0.5"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-accent)]" />
+          <span className="h-1.5 w-3 rounded-full bg-[var(--mio-text-muted)]/35" />
+        </Surface>
+        <Surface
+          as="span"
+          slot="pill"
+          radius="pill"
+          noBackdrop
+          className="flex items-center gap-0.5 px-1 py-0.5"
+        >
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-text-muted)]/40" />
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-accent)]/70" />
+        </Surface>
+      </div>
+
+      <div className="flex min-h-0 flex-1 gap-mio-xs">
+        <Surface
+          slot="panel"
+          noBackdrop
+          style={{ borderRadius: "8px" }}
+          className="flex w-[32%] shrink-0 flex-col justify-between p-1.5"
+        >
+          <span className="h-1.5 w-4/5 rounded-full bg-[var(--mio-accent)]/80" />
+          <span className="h-2 w-4/5 rounded-full bg-[var(--mio-surface-container)]" />
+          <span className="h-1.5 w-3/5 rounded-full bg-[var(--mio-text-muted)]/35" />
+        </Surface>
+
+        <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
+          <div className="flex justify-end">
+            <Surface
+              as="span"
+              slot="userBubble"
+              noBackdrop
+              style={{ borderRadius: "7px" }}
+              className="h-3.5 w-[54%]"
+            />
+          </div>
+          <Surface
+            slot="assistantBubble"
+            noBackdrop
+            style={{ borderRadius: "8px" }}
+            className="flex flex-1 flex-col justify-center gap-1 p-1.5"
+          >
+            <span className="h-1.5 w-4/5 rounded-full bg-[var(--mio-text)]/40" />
+            <Surface as="span" slot="codeBlock" noBackdrop className="h-3 w-full rounded-mio-xs" />
+          </Surface>
+        </div>
+      </div>
+    </div>
+  );
+}

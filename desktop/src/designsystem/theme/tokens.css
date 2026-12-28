@@ -92,10 +92,31 @@
   --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));
   --mio-page-column: min(100%, clamp(640px, 95%, 1520px));
 
-  /* 9. 聊天正文排版变量（由 preferencesStore 实时同步） */
+  /* 9. 全局风格字体栈、色彩过渡时长与聊天正文排版变量 */
+  --mio-font-ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mio-font-mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --mio-color-transition-duration: 220ms;
   --mio-chat-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   --mio-chat-font-size: 14.5px;
   --mio-chat-font-weight: 400;
+
+  /* 9b. 通用画布底景与不透明覆盖表面引脚（由各 StylePack 明暗引脚覆写，彻底消除 surfaces.css 风格硬编码） */
+  --mio-canvas-bg:
+    radial-gradient(
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 6%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      720px 440px at 18% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 28%, transparent),
+      transparent 66%
+    ),
+    var(--mio-bg);
+  --mio-surface-opaque-bg: var(--mio-surface);
+  --mio-surface-opaque-border: var(--mio-border);
+  --mio-surface-opaque-float-shadow: var(--mio-highlight-top), var(--mio-shadow-float);
+  --mio-surface-opaque-pill-shadow: var(--mio-highlight-top), var(--mio-shadow-pill);
 
   /* 10. 物理光影层次：顶部微高光、接触/漫反射阴影与控件立体影 */
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
@@ -238,4 +259,18 @@
   --mio-shadow-nav-child:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 2px 8px -2px rgba(0, 0, 0, 0.42);
+  --mio-canvas-bg:
+    radial-gradient(
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 7%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      680px 420px at 16% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 14%, transparent),
+      transparent 64%
+    ),
+    var(--mio-bg);
+  --mio-surface-opaque-bg: var(--mio-surface-elevated);
+  --mio-surface-opaque-border: color-mix(in srgb, var(--mio-outline) 38%, var(--mio-border));
 }

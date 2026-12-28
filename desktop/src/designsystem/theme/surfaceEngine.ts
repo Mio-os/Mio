@@ -348,27 +348,33 @@ const CSS_SLOT_KEYS: Record<SurfaceSlot, string> = {
 };
 
 /**
- * 将合成后的单槽说明书转为 CSS 变量（按槽独立计算背景层叠，保证通道 2 纸纹平铺与通道 4 135° 斜面微边正交共存）。
+ * 将单槽说明书（支持 `ComposedSurfacePack` 与开放式 `CompiledPackSurface`）转为 CSS 变量：
+ * 按槽独立计算背景层叠，保证纸纹平铺与 135° 斜面微边正交共存。
  */
-export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<string, string> {
+export function buildCompiledPackSlotCssVars(compiled: {
+  frameBorder: string;
+  fallbackGrainOpacity?: number;
+  userBubbleUsesAccentFill: boolean;
+  slots: Record<SurfaceSlot, SurfaceSlotSpec>;
+}): Record<string, string> {
   const hasAnyBevel = SURFACE_SLOTS.some((s) => {
-    const img = composed.slots[s].bgImage;
+    const img = compiled.slots[s].bgImage;
     return Boolean(img && img !== "none");
   });
   const vars: Record<string, string> = {
-    "--mio-frame-border": composed.frameBorder,
+    "--mio-frame-border": compiled.frameBorder,
     "--mio-fallback-grain-img":
-      composed.fallbackGrainOpacity && composed.fallbackGrainOpacity > 0
-        ? buildSlotGrainImage(composed.fallbackGrainOpacity)
+      compiled.fallbackGrainOpacity && compiled.fallbackGrainOpacity > 0
+        ? buildSlotGrainImage(compiled.fallbackGrainOpacity)
         : "none",
     "--mio-slot-bg-repeat": hasAnyBevel ? "no-repeat" : "repeat",
     "--mio-slot-bg-size": hasAnyBevel ? "100% 100%" : "140px 140px",
     "--mio-slot-bg-origin": hasAnyBevel ? "border-box" : "padding-box",
     "--mio-slot-bg-clip": hasAnyBevel ? "padding-box, border-box" : "border-box",
-    ...buildUserBubbleHighlightCssVars(composed.userBubbleUsesAccentFill),
+    ...buildUserBubbleHighlightCssVars(compiled.userBubbleUsesAccentFill),
   };
   for (const slot of SURFACE_SLOTS) {
-    const spec = composed.slots[slot];
+    const spec = compiled.slots[slot];
     const key = CSS_SLOT_KEYS[slot];
     const backdrop =
       spec.blurPx > 0
@@ -411,6 +417,10 @@ export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<
     vars[`--mio-slot-${key}-bg-clip`] = bgClip;
   }
   return vars;
+}
+
+export function buildComposedSlotCssVars(composed: ComposedSurfacePack): Record<string, string> {
+  return buildCompiledPackSlotCssVars(composed);
 }
 
 /** 将合成后的表面包一次性编译派发为 `:root` CSS 变量，全站组件零重渲染即时换装。 */

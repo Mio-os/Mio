@@ -1,19 +1,33 @@
+import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
-import {
-  applyComposedSurfaceToDocument,
-  composeSurfacePack,
-  resolveSurfaceMaterialPack,
-  type SurfacePackId,
-  type SurfacePackRecipe,
-} from "./surfaceEngine";
 import {
   applyStyleKitToDocument,
   DEFAULT_STYLE_KIT_ID,
+  defaultSurfaceRecipeForStyleKit,
   resolveStyleKit,
   type StyleKitId,
 } from "./styleKits";
-import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
-import { applyOpticalTokensToDocument, resolveSemanticSurfaceVars } from "./surfaceLighting";
+import type {
+  CompiledPackSurface,
+  ResolvedPackPalette,
+  StylePack,
+} from "./stylePack";
+import {
+  isBuiltinStylePackId,
+  resolveStylePack,
+  syncDynamicStylePackSheet,
+} from "./stylePackRegistry";
+import { sanitizeTuningValues, type StyleTuningValue } from "./styleTuning";
+import { resolveSemanticSurfaceVars } from "./surfaceBaseProfiles";
+import {
+  applyComposedSurfaceToDocument,
+  buildCompiledPackSlotCssVars,
+  composeSurfacePack,
+  resolveSurfaceMaterialPack,
+  resolveSurfacePackRecipe,
+  type SurfacePackId,
+  type SurfacePackRecipe,
+} from "./surfaceEngine";
 
 export type ThemePresetId = "claude" | "holst" | "pine_ink" | "inkstone" | "indigo";
 export type ColorMode = "system" | "light" | "dark";
@@ -323,6 +337,164 @@ export const THEME_PRESET_LIST: ThemePresetDefinition[] = [
   THEME_PRESETS.indigo,
 ];
 
+/** 追踪上一次写入 `documentElement.style` 的包专属 CSS 变量集合，切包时差量彻底清除。 */
+let appliedPackVarKeys = new Set<string>();
+const PACK_RESIDUE_PROP_RE = /^--mio-(?:neu|lg|pack)-/;
+
+function syncAppliedPackVars(
+  root: HTMLElement,
+  nextPackVars: Readonly<Record<string, string>>,
+): void {
+  const nextKeys = new Set<string>();
+  for (const key of Object.keys(nextPackVars)) {
+    if (key.startsWith("--mio-")) {
+      nextKeys.add(key);
+    }
+  }
+  for (const prevKey of appliedPackVarKeys) {
+    if (!nextKeys.has(prevKey)) {
+      root.style.removeProperty(prevKey);
+    }
+  }
+  for (let i = root.style.length - 1; i >= 0; i--) {
+    const prop = root.style.item(i);
+    if (PACK_RESIDUE_PROP_RE.test(prop) && !nextKeys.has(prop)) {
+      root.style.removeProperty(prop);
+    }
+  }
+  for (const key of nextKeys) {
+    root.style.setProperty(key, nextPackVars[key]);
+  }
+  appliedPackVarKeys = nextKeys;
+}
+
+function writeCommonPaletteAndTypography(
+  root: HTMLElement,
+  pack: StylePack,
+  basePalette: MioPalette,
+  sem: {
+    bg: string;
+    surface: string;
+    surfaceLow: string;
+    surfaceContainer: string;
+    surfaceElevated: string;
+    border: string;
+  },
+  userBubbleFg: string | undefined,
+  isDark: boolean,
+): void {
+  root.dataset.mode = isDark ? "dark" : "light";
+  root.style.colorScheme = isDark ? "dark" : "light";
+
+  root.style.setProperty("--mio-bg", sem.bg);
+  root.style.setProperty("--mio-surface", sem.surface);
+  root.style.setProperty("--mio-surface-low", sem.surfaceLow);
+  root.style.setProperty("--mio-surface-container", sem.surfaceContainer);
+  root.style.setProperty("--mio-surface-elevated", sem.surfaceElevated);
+  root.style.setProperty("--mio-border", sem.border);
+  root.style.setProperty("--mio-outline", basePalette.outline);
+  root.style.setProperty("--mio-text", basePalette.text);
+  root.style.setProperty("--mio-text-muted", basePalette.textMuted);
+  root.style.setProperty("--mio-accent", basePalette.primary);
+  root.style.setProperty("--mio-accent-fg", basePalette.onPrimary);
+  root.style.setProperty("--mio-accent-soft", basePalette.primaryContainer);
+  root.style.setProperty("--mio-accent-soft-fg", basePalette.onPrimaryContainer);
+
+  root.style.setProperty("--mio-user-bubble", basePalette.primaryContainer);
+  root.style.setProperty("--mio-user-bubble-fg", userBubbleFg ?? basePalette.onPrimaryContainer);
+  root.style.setProperty(
+    "--mio-assistant-bubble",
+    isDark ? sem.surfaceContainer : sem.surface,
+  );
+  root.style.setProperty("--mio-danger", basePalette.danger);
+  root.style.setProperty("--mio-danger-fg", basePalette.onDanger);
+  root.style.setProperty("--mio-danger-soft", basePalette.dangerContainer);
+  root.style.setProperty("--mio-success", basePalette.success);
+
+  root.style.setProperty("--mio-font-ui", pack.tokens.typography.fontFamily);
+  root.style.setProperty("--mio-font-mono", pack.tokens.typography.monoFontFamily);
+  const colorTransitionMs = pack.suspensions.suspendColorTransition
+    ? 0
+    : Math.max(0, Math.round(pack.tokens.motion.colorTransitionMs));
+  root.style.setProperty("--mio-color-transition-duration", `${colorTransitionMs}ms`);
+
+  root.dataset.motionMode = pack.tokens.motion.paradigm;
+  root.dataset.pressFeedback = pack.tokens.motion.pressFeedback;
+  root.dataset.suspendsWallpaper = pack.suspensions.suspendWallpaper ? "true" : "false";
+  root.dataset.suspendsInkPack = pack.suspensions.suspendInkPack ? "true" : "false";
+  root.dataset.suspendsAvatarSurge = pack.suspensions.suspendAvatarSurge ? "true" : "false";
+  root.dataset.suspendsMessageBubble = pack.suspensions.suspendMessageBubble ? "true" : "false";
+  root.dataset.bleedsLiveContent = pack.chromeMeta.bleedsLiveContent ? "true" : "false";
+}
+
+/**
+ * 开放式 StylePack 唯一 DOM 派发管线（内核零具体风格硬编码，切包零残留）：
+ * 1. 通过 `sanitizeTuningValues` 白名单清洗当前包微调参数；
+ * 2. 运行 `pack.paletteTransform` 与 `pack.compileSurfaces`；
+ * 3. 对 `appliedPackVarKeys` 差集执行 `root.style.removeProperty`，确保切回原风后 0 个旧包专属变量残留；
+ * 4. 派发 `--mio-font-ui`、`--mio-font-mono`、`--mio-color-transition-duration`、`data-motion-mode`、`data-suspends-*` 与 9 槽表面变量。
+ */
+export function applyResolvedStylePackToDocument(
+  pack: StylePack,
+  basePalette: MioPalette,
+  isDark: boolean,
+  rawTuning?: Record<string, unknown> | null,
+  inkPackId: InkPackId = "standard",
+): {
+  tuning: Record<string, StyleTuningValue>;
+  resolvedPalette: ResolvedPackPalette;
+  compiledSurface: CompiledPackSurface;
+} {
+  const root = document.documentElement;
+  const tuning = sanitizeTuningValues(pack.tuningSchema, rawTuning);
+  const resolvedPalette = pack.paletteTransform(basePalette, isDark, tuning);
+  const compiledSurface = pack.compileSurfaces(resolvedPalette, isDark, tuning);
+
+  if (!isBuiltinStylePackId(pack.id)) {
+    syncDynamicStylePackSheet(pack);
+  }
+
+  root.dataset.styleKit = pack.id;
+  root.dataset.shellVariant = pack.chromeMeta.shellVariant ?? "folder_frame";
+  root.dataset.groupCard = pack.tokens.groupCardVariant;
+  root.dataset.cornerCurve = pack.tokens.cornerCurve;
+  root.dataset.chromeBlur = pack.chromeMeta.bleedsLiveContent
+    ? "live_content"
+    : pack.suspensions.suspendWallpaper
+      ? "none"
+      : "background_only";
+  root.dataset.canvasTheme =
+    compiledSurface.canvasMode === "monolith"
+      ? "monolith_base"
+      : pack.chromeMeta.bleedsLiveContent
+        ? "liquid_glass_oled"
+        : "standard";
+  root.dataset.surfacePack = pack.id;
+  root.dataset.surfaceCanvas = compiledSurface.canvasMode;
+
+  writeCommonPaletteAndTypography(
+    root,
+    pack,
+    basePalette,
+    resolvedPalette,
+    compiledSurface.userBubbleFg,
+    isDark,
+  );
+
+  syncAppliedPackVars(root, resolvedPalette.packVars);
+
+  const slotVars = buildCompiledPackSlotCssVars(compiledSurface);
+  for (const [k, v] of Object.entries(slotVars)) {
+    root.style.setProperty(k, v);
+  }
+
+  const effectiveInkPackId: InkPackId = pack.suspensions.suspendInkPack ? "standard" : inkPackId;
+  applyInkPackToDocument(effectiveInkPackId, isDark);
+
+  return { tuning, resolvedPalette, compiledSurface };
+}
+
+/** 过渡兼容总入口：默认全走 `applyResolvedStylePackToDocument` 新管线，并兼容尚在 D2 迁出前的旧跨基底调用。 */
 export function applyMioThemeToDocument(
   presetId: ThemePresetId,
   colorMode: ColorMode,
@@ -334,7 +506,10 @@ export function applyMioThemeToDocument(
   customSurfacePacks: readonly SurfacePackRecipe[] = [],
 ) {
   const root = document.documentElement;
-  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const prefersDark =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false;
   const isDark = colorMode === "dark" || (colorMode === "system" && prefersDark);
   const preset = THEME_PRESETS[presetId] ?? THEME_PRESETS.claude;
   const p = customSeedHex
@@ -343,40 +518,34 @@ export function applyMioThemeToDocument(
       ? preset.dark
       : preset.light;
   const styleKit = resolveStyleKit(styleKitId);
-  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark, customSurfacePacks);
+  const pack = resolveStylePack(styleKitId);
+  const defaultRecipe = defaultSurfaceRecipeForStyleKit(styleKit);
+  const recipe = resolveSurfacePackRecipe(surfacePackId, customSurfacePacks);
 
+  root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
+
+  if (recipe.baseKind === defaultRecipe.baseKind) {
+    const mappedTuning: Record<string, unknown> = {
+      surface_opacity: recipe.opacity,
+      surface_blur: recipe.blurPx,
+      border_strength: recipe.borderOpacity,
+      glass_opacity: recipe.opacity,
+      glass_blur: recipe.blurPx,
+      rim_strength: recipe.borderOpacity,
+      bevel_strength: recipe.borderOpacity,
+    };
+    applyResolvedStylePackToDocument(pack, p, isDark, mappedTuning, inkPackId);
+    return;
+  }
+
+  // 过渡兼容分支（供 Task D2 前 `grain`/`clean` 等旧跨基底用例），同样执行零残留清理
+  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark, customSurfacePacks);
   const composed = composeSurfacePack(materialPack, styleKit);
   const sem = resolveSemanticSurfaceVars(p, isDark, composed.canvasMode, styleKit.canvasThemeMode);
 
-  root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
-  root.dataset.mode = isDark ? "dark" : "light";
-  root.style.colorScheme = isDark ? "dark" : "light";
-
-  root.style.setProperty("--mio-bg", sem.bg);
-  root.style.setProperty("--mio-surface", sem.surface);
-  root.style.setProperty("--mio-surface-low", sem.surfaceLow);
-  root.style.setProperty("--mio-surface-container", sem.surfaceContainer);
-  root.style.setProperty("--mio-surface-elevated", sem.surfaceElevated);
-  root.style.setProperty("--mio-border", sem.border);
-  root.style.setProperty("--mio-outline", p.outline);
-  root.style.setProperty("--mio-text", p.text);
-  root.style.setProperty("--mio-text-muted", p.textMuted);
-  root.style.setProperty("--mio-accent", p.primary);
-  root.style.setProperty("--mio-accent-fg", p.onPrimary);
-  root.style.setProperty("--mio-accent-soft", p.primaryContainer);
-  root.style.setProperty("--mio-accent-soft-fg", p.onPrimaryContainer);
-
-  root.style.setProperty("--mio-user-bubble", p.primaryContainer);
-  root.style.setProperty("--mio-user-bubble-fg", composed.userBubbleFg ?? p.onPrimaryContainer);
-  root.style.setProperty("--mio-assistant-bubble", isDark ? sem.surfaceContainer : sem.surface);
-  root.style.setProperty("--mio-danger", p.danger);
-  root.style.setProperty("--mio-danger-fg", p.onDanger);
-  root.style.setProperty("--mio-danger-soft", p.dangerContainer);
-  root.style.setProperty("--mio-success", p.success);
-
-  // 三层正交同步派发：4 通道光学色学变量 + 骨相刻度 + （面料 × 骨相拓扑）合成材质 + 文字墨水包
-  applyOpticalTokensToDocument(p, isDark);
+  writeCommonPaletteAndTypography(root, pack, p, sem, composed.userBubbleFg, isDark);
+  syncAppliedPackVars(root, pack.paletteTransform(p, isDark, {}).packVars);
   applyStyleKitToDocument(styleKit);
   applyComposedSurfaceToDocument(composed);
-  applyInkPackToDocument(inkPackId, isDark);
+  applyInkPackToDocument(pack.suspensions.suspendInkPack ? "standard" : inkPackId, isDark);
 }

@@ -5,6 +5,90 @@
  */
 
 export {
+  defaultTuningValues,
+  sanitizeTuningValues,
+  isTuningCustomized,
+  readNumberTuning,
+  readBooleanTuning,
+  readStringTuning,
+  type FloatRangeTuningParam,
+  type BooleanTuningParam,
+  type EnumTuningOption,
+  type EnumTuningParam,
+  type StyleTuningParam,
+  type StyleTuningSchema,
+  type StyleTuningValue,
+  type StyleTuningValues,
+} from "./theme/styleTuning";
+
+export {
+  DEFAULT_STYLE_PACK_ID,
+  DEFAULT_PREFERENCE_SUSPENSIONS,
+  createPreferenceSuspensions,
+  type BuiltinStylePackId,
+  type StylePackId,
+  type CssPinMap,
+  type PreferenceSuspensions,
+  type StylePackTypographyTokens,
+  type MotionParadigm,
+  type PressFeedbackMode,
+  type PopoverTransitionMode,
+  type StylePackMotionTokens,
+  type StylePackChromeMeta,
+  type StylePackTokens,
+  type ResolvedPackPalette,
+  type CompiledPackSurface,
+  type StylePackPreviewProps,
+  type StylePackIconPack,
+  type StylePackRendererSlot,
+  type StylePackControls,
+  type StylePackChrome,
+  type StylePackChatStage,
+  type StylePack,
+} from "./theme/stylePack";
+
+export {
+  BUILTIN_STYLE_PACKS,
+  STYLE_PACK_LIST,
+  isBuiltinStylePackId,
+  isStylePackId,
+  getAllStylePacks,
+  resolveStylePack,
+  registerStylePack,
+  unregisterStylePack,
+  subscribeStylePackRegistry,
+  syncDynamicStylePackSheet,
+  type StylePackRegistryEvent,
+} from "./theme/stylePackRegistry";
+
+export {
+  StylePackProvider,
+  useStylePackContext,
+  useStylePack,
+  useStylePackTuning,
+  type StylePackContextValue,
+  type StylePackProviderProps,
+} from "./theme/stylePackContext";
+
+export { fluidPack, FLUID_TUNING_SCHEMA, FluidPreviewCard } from "./theme/packs/fluid";
+export {
+  neumorphismPack,
+  NEUMORPHISM_TUNING_SCHEMA,
+  NeumorphismPreviewCard,
+  deriveMonolithPalette,
+  buildMonolithCssVars,
+  type MonolithTokens,
+} from "./theme/packs/neumorphism";
+export {
+  liquidGlassPack,
+  LIQUID_GLASS_TUNING_SCHEMA,
+  LiquidGlassPreviewCard,
+  deriveLiquidGlassPalette,
+  buildLiquidGlassCssVars,
+  type LiquidGlassTokens,
+} from "./theme/packs/liquid_glass";
+
+export {
   DEFAULT_STYLE_KIT_ID,
   STYLE_KITS,
   STYLE_KIT_LIST,
@@ -60,6 +144,7 @@ export {
   resolveSurfaceMaterialPack,
   composeSurfacePack,
   buildSlotGrainImage,
+  buildCompiledPackSlotCssVars,
   buildComposedSlotCssVars,
   applyComposedSurfaceToDocument,
   type SurfaceBaseProfile,
@@ -81,19 +166,17 @@ export {
   mixRgb,
   rgbaStr,
   srgbPerceptualLuma,
-  deriveMonolithPalette,
-  deriveLiquidGlassPalette,
-  buildMonolithCssVars,
-  buildLiquidGlassCssVars,
-  resolveSemanticSurfaceVars,
-  applyOpticalTokensToDocument,
+  clampLuma,
   type Rgb,
   type OpticalPaletteInput,
   type SemanticSurfacePaletteInput,
   type SemanticSurfaceVars,
-  type MonolithTokens,
-  type LiquidGlassTokens,
 } from "./theme/surfaceLighting";
+
+export {
+  resolveSemanticSurfaceVars,
+  applyOpticalTokensToDocument,
+} from "./theme/surfaceBaseProfiles";
 
 export {
   INK_PACK_LIST,
@@ -108,6 +191,7 @@ export {
 export {
   THEME_PRESETS,
   THEME_PRESET_LIST,
+  applyResolvedStylePackToDocument,
   applyMioThemeToDocument,
   type ThemePresetId,
   type ColorMode,

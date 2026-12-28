@@ -272,22 +272,34 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(surfacesCss).toContain("border-bottom: 0;");
     expect(surfacesCss).toContain('@supports (corner-shape: squircle)');
 
-    // 100% 纯 CPU 引脚表守门：三套 kits/*.css 严禁包含任何类选择器（零 .mio-neu-* / .mio-lg-* / 控件覆写）
-    for (const kitCss of [fluidCss, neuCss, lgCss]) {
+    // 100% 纯引脚表守门：三套 kits/*.css 与两套 packs/*/*.css 严禁包含任何类选择器（零 .mio-neu-* / .mio-lg-* / 控件覆写）
+    const neuPackCss = fs.readFileSync(
+      path.join(themeDir, "packs/neumorphism/neumorphism.css"),
+      "utf8",
+    );
+    const lgPackCss = fs.readFileSync(
+      path.join(themeDir, "packs/liquid_glass/liquidGlass.css"),
+      "utf8",
+    );
+    for (const kitCss of [fluidCss, neuCss, lgCss, neuPackCss, lgPackCss]) {
       expect(kitCss).not.toMatch(/\.[a-zA-Z_-][a-zA-Z0-9_-]*\s*\{/);
     }
 
-    // 正交级联守门：monolith 画布与不透明浮层规则必须位于 liquid_glass_oled 之后，
-    // 保证混搭 LiquidGlass 骨相 + 一体压模材质时母板底色仍胜出
-    const lgCanvasIdx = surfacesCss.indexOf(':root[data-canvas-theme="liquid_glass_oled"] .mio-bg-canvas');
-    const monoCanvasIdx = surfacesCss.indexOf(':root[data-surface-canvas="monolith"] .mio-bg-canvas');
-    expect(lgCanvasIdx).toBeGreaterThan(-1);
-    expect(monoCanvasIdx).toBeGreaterThan(lgCanvasIdx);
-
-    const lgOpaqueIdx = surfacesCss.indexOf(':root[data-canvas-theme="liquid_glass_oled"] .mio-surface-opaque');
-    const monoOpaqueIdx = surfacesCss.indexOf(':root[data-surface-canvas="monolith"] .mio-surface-opaque');
-    expect(lgOpaqueIdx).toBeGreaterThan(-1);
-    expect(monoOpaqueIdx).toBeGreaterThan(lgOpaqueIdx);
+    // 开放式 StylePack 内核防回归守门：surfaces.css 彻底清除具体风格硬编码，改由通用标准引脚驱动，
+    // 具体风格的画布与不透明浮层覆写归口至各自 packs/*/*.css 的明暗双态引脚。
+    expect(surfacesCss).not.toContain("--mio-lg-");
+    expect(surfacesCss).not.toContain("--mio-neu-");
+    expect(surfacesCss).not.toContain("liquid_glass_oled");
+    expect(surfacesCss).not.toContain('[data-surface-canvas="monolith"]');
+    expect(surfacesCss).toContain("var(--mio-canvas-bg");
+    expect(surfacesCss).toContain("var(--mio-surface-opaque-bg)");
+    expect(surfacesCss).toContain("var(--mio-surface-opaque-border)");
+    expect(surfacesCss).toContain("var(--mio-surface-opaque-float-shadow)");
+    expect(surfacesCss).toContain("var(--mio-surface-opaque-pill-shadow)");
+    expect(neuPackCss).toContain(':root[data-style-kit="mio_neumorphism"][data-mode="dark"]');
+    expect(neuPackCss).toContain("--mio-canvas-bg: var(--mio-neu-base);");
+    expect(lgPackCss).toContain(':root[data-style-kit="mio_liquid_glass"][data-mode="dark"]');
+    expect(lgPackCss).toContain("--mio-canvas-bg: var(--mio-lg-canvas);");
   });
 
   it("液态玻璃强调色实底用户气泡自动切换高对比链接/行内代码/引用/选区引脚，避免与 --mio-accent 同色隐身", () => {
