@@ -1,7 +1,11 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -155,5 +159,34 @@ class MorphPopupMathTest {
         val screen = Rect(0f, 0f, 1080f, 2400f)
         val mid = computeMorphPopupFrame(anchor, screen, IntSize(1080, 2400), progress = 0.42f, anchorCornerPx = 48f, targetCornerPx = 0f)
         assertEquals(computeMorphContentAlpha(0.42f), mid.contentAlpha, 0.0001f)
+    }
+
+    @Test
+    fun `sharp zero corner geometry keeps cornerRadius strictly 0 across all progress values and respects motion specs`() {
+        val anchor = Rect(left = 360f, top = 2200f, right = 720f, bottom = 2296f)
+        val target = Rect(0f, 0f, 1080f, 2400f)
+        for (p in listOf(0f, 0.1f, 0.5f, 0.9f, 1f)) {
+            val frame = computeMorphPopupFrame(
+                anchor = anchor,
+                target = target,
+                contentSize = IntSize(1080, 2400),
+                progress = p,
+                anchorCornerPx = 0f,
+                targetCornerPx = 0f,
+            )
+            assertEquals("sharp frame at p=$p must keep cornerRadius == 0f", 0f, frame.cornerRadius, 0.0001f)
+        }
+
+        val instantMotion = StyleMotionTokens(paradigm = MotionParadigm.Instant)
+        val steppedMotion = StyleMotionTokens(paradigm = MotionParadigm.Stepped)
+        val smoothMotion = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+        for (preset in ContainerMorphPreset.entries) {
+            assertTrue(preset.openSpec(instantMotion, reducedMotion = false) is SnapSpec<*>)
+            assertTrue(preset.closeSpec(instantMotion, reducedMotion = false) is SnapSpec<*>)
+            assertTrue(preset.openSpec(smoothMotion, reducedMotion = true) is SnapSpec<*>)
+            assertTrue(preset.closeSpec(smoothMotion, reducedMotion = true) is SnapSpec<*>)
+            assertTrue(preset.openSpec(steppedMotion, reducedMotion = false) is TweenSpec<*>)
+            assertTrue(preset.closeSpec(steppedMotion, reducedMotion = false) is TweenSpec<*>)
+        }
     }
 }

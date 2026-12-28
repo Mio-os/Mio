@@ -3,19 +3,21 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.ExtendColors
 import com.mine.mio.core.model.StyleTuningValue
 
 private const val DefaultStaticBackdropBlurDp = 20f
 
 /**
- * 风格包色板派生结果：覆写后的语义 ColorScheme、扩展色板与本包自持命名色表（内核零特判）。
+ * 风格包色板派生结果：覆写后的语义 ColorScheme、扩展色板、可选代码高亮色板与本包自持命名色表（内核零特判）。
  */
 @Immutable
 data class ResolvedPackPalette(
     val colorScheme: ColorScheme,
     val extendColors: ExtendColors,
     val namedColors: Map<String, Color> = emptyMap(),
+    val codeHighlightColors: CodeHighlightColors? = null,
 )
 
 /**

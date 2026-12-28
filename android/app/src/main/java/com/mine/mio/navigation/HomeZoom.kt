@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -35,7 +36,13 @@ import com.mine.mio.core.designsystem.component.LocalHomeZoomAnchor
 import com.mine.mio.core.designsystem.component.computeMorphContentAlpha
 import com.mine.mio.core.designsystem.component.computeMorphPopupFrame
 import com.mine.mio.core.designsystem.component.drawMorphContainerFrame
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import kotlin.math.roundToInt
 
 // 主页转场规格：直接复用 ContainerMorphPreset.FullScreen（与 MorphPopup 同一套临界阻尼弹簧 + 几何/内容淡入/阴影引擎）
@@ -60,31 +67,55 @@ internal fun fallbackPillRect(layerWidth: Float, layerHeight: Float, density: Fl
 }
 
 // 本页「在场度」（1 = 完全在场 / 0 = 完全离场）：取 nav3 每内容的子转场，每页各持一根，
-// 预测返回 seek 直接驱动 morph；弹簧物理与 MorphPopup 同源，时长载体由同一条弹簧精确推导
+// 预测返回 seek 直接驱动 morph；Instant 或减动效直读 targetState 零首帧黑闪直切
 @Composable
-private fun pageVisibility(specFor: (EnterExitState) -> FiniteAnimationSpec<Float>): State<Float> {
+private fun pageVisibility(
+    instant: Boolean,
+    specFor: (EnterExitState) -> FiniteAnimationSpec<Float>,
+): State<Float> {
     val transition = LocalNavAnimatedContentScope.current.transition
+    if (instant) {
+        val target = if (transition.targetState == EnterExitState.Visible) 1f else 0f
+        return rememberUpdatedState(target)
+    }
     return transition.animateFloat(
         transitionSpec = { specFor(targetState) },
         label = "pageVisibility",
     ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
 }
 
-// 主页在场度：仅 chat ↔ home 这一对演 morph（zoomNav 闸门判定）；其余转场恒 fullVisibility 参与左右滑动
+// 主页在场度：仅 chat ↔ home 这一对演 morph（zoomNav 闸门判定）；显式消费 mioMotion 与 LocalReducedMotion
 @Composable
-internal fun homeVisibility(zoomPair: Boolean): State<Float> =
-    if (zoomPair) {
-        pageVisibility { state ->
-            if (state == EnterExitState.Visible) HomeMorphPreset.openSpec() else HomeMorphPreset.closeSpec()
+internal fun homeVisibility(zoomPair: Boolean): State<Float> {
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
+    val instant = reducedMotion || motion.paradigm == MotionParadigm.Instant
+    return if (zoomPair) {
+        pageVisibility(instant) { state ->
+            if (state == EnterExitState.Visible) {
+                HomeMorphPreset.openSpec(motion, reducedMotion)
+            } else {
+                HomeMorphPreset.closeSpec(motion, reducedMotion)
+            }
         }
     } else {
         fullVisibility()
     }
+}
 
-// 聊天页在场度：与主页取同一条弹簧，保证两页同长（morph 与淡出同步）
+// 聊天页在场度：与主页取同一动效规格（Stepped 阶梯短规格、Instant/减动效 snap() 零动画直切）
 @Composable
-internal fun chatVisibility(): State<Float> = pageVisibility { state ->
-    if (state == EnterExitState.PostExit) HomeMorphPreset.openSpec() else HomeMorphPreset.closeSpec()
+internal fun chatVisibility(): State<Float> {
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
+    val instant = reducedMotion || motion.paradigm == MotionParadigm.Instant
+    return pageVisibility(instant) { state ->
+        if (state == EnterExitState.PostExit) {
+            HomeMorphPreset.openSpec(motion, reducedMotion)
+        } else {
+            HomeMorphPreset.closeSpec(motion, reducedMotion)
+        }
+    }
 }
 
 // 「非 morph 转场」用的常驻在场度：恒 1 ⇒ 形态全短路、TransitionInputBlocker 恒不挂
@@ -136,8 +167,11 @@ internal fun ChatZoomPane(
     }
 }
 
+private fun SurfaceStyle.hasSoftElevationOrShadow(): Boolean =
+    elevation > 0.dp || outerShadows.any { it.radius > 0.dp }
+
 // 主页 = 统一容器变形层（直接消费 MorphPopupMath 公共公式，零重复逻辑）：
-// 局部坐标对齐真实胶囊 + 0.16 内快速实色显形 + EvenOdd 镂空外阴影 + min(宽比,高比) 等比缩放；
+// 局部坐标对齐真实胶囊 + 0.16 内快速实色显形 + 按风格包控制软阴影与 0dp 锐角几何 + min(宽比,高比) 等比缩放；
 // 进度 = nav3 在场度（完整兼容系统侧滑预测返回 seek，p=1 短路零开销）。
 @Composable
 internal fun HomeZoomPane(
@@ -145,7 +179,12 @@ internal fun HomeZoomPane(
     content: @Composable () -> Unit,
 ) {
     val anchor = LocalHomeZoomAnchor.current
-    val backgroundColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
+    val surfaceEngine = LocalSurfaceEngine.current
+    val shapes = MaterialTheme.mioShapes
+    val sharpGeometry = shapes.isSharpGeometry
+    val drawShadow = surfaceEngine.surface(SurfaceSlot.DialogSurface, null).hasSoftElevationOrShadow() ||
+        surfaceEngine.surface(SurfaceSlot.BottomBar, null).hasSoftElevationOrShadow()
+    val backgroundColor = surfaceEngine.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
     val shadowColor = MaterialTheme.colorScheme.scrim
     val morphPath = remember { Path() }
     val shadowMorphPath = remember { Path() }
@@ -174,9 +213,14 @@ internal fun HomeZoomPane(
                     target = target,
                     contentSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
                     progress = p,
-                    anchorCornerPx = localPill.height / 2f,
+                    anchorCornerPx = if (sharpGeometry) 0f else localPill.height / 2f,
                     targetCornerPx = 0f,
                 )
+                val frameShape = if (sharpGeometry) {
+                    RectangleShape
+                } else {
+                    shapes.shapeFor(frame.cornerRadius.toDp())
+                }
                 drawMorphContainerFrame(
                     frame = frame,
                     backgroundColor = backgroundColor,
@@ -185,6 +229,9 @@ internal fun HomeZoomPane(
                     shadowMorphPath = shadowMorphPath,
                     shadowCutoutPath = shadowCutoutPath,
                     shadowDrawPath = shadowDrawPath,
+                    shape = frameShape,
+                    sharpGeometry = sharpGeometry,
+                    drawShadow = drawShadow,
                 )
             },
     ) {

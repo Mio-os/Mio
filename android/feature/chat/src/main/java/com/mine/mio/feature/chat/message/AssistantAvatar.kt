@@ -34,10 +34,13 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -49,11 +52,22 @@ private const val SurgeRotationMillis = 3000
 // 预览头像直径（与消息头部 HeaderAvatarSize 32dp 一致）
 private val PreviewAvatarSize = 32.dp
 
+// 头像涌动双重门控：同时服从有效偏好、风格包 suspendAvatarSurge 暂挂、Instant 瞬切范式与系统减动效。
+@Composable
+internal fun isAvatarSurgeEnabled(surging: Boolean = true): Boolean =
+    surging &&
+        LocalEffectiveEffectPreferences.current.avatarSurge &&
+        !LocalMioStyleKit.current.suspensions.suspendAvatarSurge &&
+        MaterialTheme.mioMotion.paradigm != MotionParadigm.Instant &&
+        !LocalReducedMotion.current
+
 @Composable
 internal fun Modifier.rotatingAvatarOutline(): Modifier {
+    if (!isAvatarSurgeEnabled()) {
+        return clip(MaterialTheme.mioShapes.avatar)
+    }
     val cookie = MaterialShapes.Cookie6Sided.toShape()
-    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
-    val animate = !instant && LocalNavForeground.current
+    val animate = LocalNavForeground.current
     val rotateAngle = if (animate) {
         val transition = rememberInfiniteTransition(label = "avatarSurge")
         transition.animateFloat(

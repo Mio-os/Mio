@@ -2,6 +2,7 @@ package com.mine.mio.core.designsystem.theme.style.packs.debug
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.ExtendColors
 import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
@@ -111,6 +112,76 @@ private fun ExtendColors.toEinkGrayscale(isDark: Boolean): ExtendColors {
     )
 }
 
+// Pure grayscale syntax highlight tokens (strict R == G == B, >= 5.2:1 contrast against CodeBlock bg)
+private val EinkLightCodeKeyword = Color(0xFF000000)
+private val EinkLightCodeString = Color(0xFF333333)
+private val EinkLightCodeNumber = Color(0xFF262626)
+private val EinkLightCodeComment = Color(0xFF666666)
+private val EinkLightCodeFunction = Color(0xFF141414)
+private val EinkLightCodeOperator = Color(0xFF3D3D3D)
+private val EinkLightCodePunctuation = Color(0xFF4D4D4D)
+private val EinkLightCodeClassName = Color(0xFF1A1A1A)
+private val EinkLightCodeProperty = Color(0xFF2E2E2E)
+private val EinkLightCodeBoolean = Color(0xFF222222)
+private val EinkLightCodeVariable = Color(0xFF2B2B2B)
+private val EinkLightCodeTag = Color(0xFF1F1F1F)
+private val EinkLightCodeAttrName = Color(0xFF383838)
+private val EinkLightCodeAttrValue = Color(0xFF454545)
+
+private val EinkDarkCodeKeyword = Color(0xFFFFFFFF)
+private val EinkDarkCodeString = Color(0xFFCCCCCC)
+private val EinkDarkCodeNumber = Color(0xFFD9D9D9)
+private val EinkDarkCodeComment = Color(0xFF999999)
+private val EinkDarkCodeFunction = Color(0xFFEBEBEB)
+private val EinkDarkCodeOperator = Color(0xFFC2C2C2)
+private val EinkDarkCodePunctuation = Color(0xFFB3B3B3)
+private val EinkDarkCodeClassName = Color(0xFFE5E5E5)
+private val EinkDarkCodeProperty = Color(0xFFD1D1D1)
+private val EinkDarkCodeBoolean = Color(0xFFDDDDDD)
+private val EinkDarkCodeVariable = Color(0xFFD4D4D4)
+private val EinkDarkCodeTag = Color(0xFFE0E0E0)
+private val EinkDarkCodeAttrName = Color(0xFFC7C7C7)
+private val EinkDarkCodeAttrValue = Color(0xFFBABABA)
+
+private fun buildEinkCodeHighlightColors(isDark: Boolean, bodyText: Color): CodeHighlightColors =
+    if (isDark) {
+        CodeHighlightColors(
+            keyword = EinkDarkCodeKeyword,
+            string = EinkDarkCodeString,
+            number = EinkDarkCodeNumber,
+            comment = EinkDarkCodeComment,
+            function = EinkDarkCodeFunction,
+            operator = EinkDarkCodeOperator,
+            punctuation = EinkDarkCodePunctuation,
+            className = EinkDarkCodeClassName,
+            property = EinkDarkCodeProperty,
+            boolean = EinkDarkCodeBoolean,
+            variable = EinkDarkCodeVariable,
+            tag = EinkDarkCodeTag,
+            attrName = EinkDarkCodeAttrName,
+            attrValue = EinkDarkCodeAttrValue,
+            fallback = bodyText,
+        )
+    } else {
+        CodeHighlightColors(
+            keyword = EinkLightCodeKeyword,
+            string = EinkLightCodeString,
+            number = EinkLightCodeNumber,
+            comment = EinkLightCodeComment,
+            function = EinkLightCodeFunction,
+            operator = EinkLightCodeOperator,
+            punctuation = EinkLightCodePunctuation,
+            className = EinkLightCodeClassName,
+            property = EinkLightCodeProperty,
+            boolean = EinkLightCodeBoolean,
+            variable = EinkLightCodeVariable,
+            tag = EinkLightCodeTag,
+            attrName = EinkLightCodeAttrName,
+            attrValue = EinkLightCodeAttrValue,
+            fallback = bodyText,
+        )
+    }
+
 internal fun transformEinkPalette(
     baseScheme: ColorScheme,
     extendColors: ExtendColors,
@@ -129,6 +200,7 @@ internal fun transformEinkPalette(
         colorScheme = scheme,
         extendColors = extendColors.toEinkGrayscale(isDark),
         namedColors = named,
+        codeHighlightColors = buildEinkCodeHighlightColors(isDark, scheme.onSurface),
     )
 }
 

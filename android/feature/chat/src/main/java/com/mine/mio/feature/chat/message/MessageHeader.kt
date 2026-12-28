@@ -187,12 +187,13 @@ private fun AssistantHeaderAvatar(
     // 品牌匹配名：优先本条模型的 wire 名 → 当前模型 wire 名 → 显示名兜底（首字母）
     // 不包 key(surging)：复用同一 EntityIcon 节点切换轮廓与形状，避免生成结束瞬间销毁重载头像/品牌 SVG。
     val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
-    val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
-    val shape = if (surging) RectangleShape else MaterialTheme.mioShapes.avatar
+    val effectiveSurging = isAvatarSurgeEnabled(surging)
+    val outline = if (effectiveSurging) Modifier.rotatingAvatarOutline() else Modifier
+    val shape = if (effectiveSurging) RectangleShape else MaterialTheme.mioShapes.avatar
     HeaderAvatarSurface(
         shape = shape,
         hazeState = config.hazeState,
-        surging = surging,
+        surging = effectiveSurging,
         modifier = outline,
     ) {
         when (config.assistantHeader) {

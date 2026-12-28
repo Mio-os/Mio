@@ -197,7 +197,7 @@ fun MioTheme(
     }
     val animated = if (transitionMs <= 0) target else animatedColorScheme(target, transitionMs)
     val appTextColors = textColors(animated, extendColors)
-    val codeHighlightColors = if (darkTheme) {
+    val codeHighlightColors = resolved.palette.codeHighlightColors ?: if (darkTheme) {
         darkCodeHighlightColors(bodyText = target.onSurface)
     } else {
         lightCodeHighlightColors(bodyText = target.onSurface)

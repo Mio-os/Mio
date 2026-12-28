@@ -50,13 +50,17 @@ import com.mine.mio.core.designsystem.component.MioTonalButton
 import com.mine.mio.core.designsystem.component.SegmentTabRow
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.TopLevelPage
+import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.LocalBodyFonts
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.NoOverscrollFactory
 import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
+import com.mine.mio.core.designsystem.theme.codeHighlightColors
+import com.mine.mio.core.designsystem.theme.darkCodeHighlightColors
 import com.mine.mio.core.designsystem.theme.darkExtendColors
+import com.mine.mio.core.designsystem.theme.lightCodeHighlightColors
 import com.mine.mio.core.designsystem.theme.lightExtendColors
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevBrutalistPack
@@ -69,6 +73,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -491,5 +496,70 @@ class DebugTouchstonePackTest {
             "All shapes rendered by AppSnackbarContent and SegmentTabRow under DevBrutalistPack must be 0dp sharp, got $recordedShapes",
             recordedShapes.all { (_, shape) -> isSharpZeroCornerOutline(shape) },
         )
+    }
+
+    // ---------- T11: DevBrutalistPack 亮暗双模式高对比非默认 CodeHighlightColors ----------
+
+    @Test
+    fun t11_devBrutalistPackProvidesNonDefaultHighContrastCodeHighlightColorsInLightAndDark() {
+        DebugStylePackRegistry.setEnabled(true)
+
+        val capturedColors = mutableMapOf<Boolean, CodeHighlightColors>()
+        val capturedCodeBg = mutableMapOf<Boolean, Color>()
+        val capturedOnSurface = mutableMapOf<Boolean, Color>()
+
+        compose.setContent {
+            for (isDark in listOf(false, true)) {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(
+                        colorMode = if (isDark) ColorMode.Dark else ColorMode.Light,
+                        themeId = PresetThemes[1].id,
+                    ),
+                    effectSettings = EffectSettings(styleKitId = DevBrutalistPack.id),
+                    isDark = isDark,
+                ) {
+                    capturedColors[isDark] = MaterialTheme.codeHighlightColors
+                    capturedOnSurface[isDark] = MaterialTheme.colorScheme.onSurface
+                    capturedCodeBg[isDark] = resolveSolidSlotColor(
+                        LocalSurfaceEngine.current.resolved,
+                        SurfaceSlot.CodeBlock,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        for (isDark in listOf(false, true)) {
+            val palette = requireNotNull(capturedColors[isDark])
+            val codeBg = requireNotNull(capturedCodeBg[isDark])
+            val onSurface = requireNotNull(capturedOnSurface[isDark])
+            val defaultAtomOne = if (isDark) darkCodeHighlightColors(onSurface) else lightCodeHighlightColors(onSurface)
+
+            assertNotEquals("DevBrutalistPack dark=$isDark must provide non-default CodeHighlightColors", defaultAtomOne, palette)
+            assertNotEquals("DevBrutalistPack dark=$isDark keyword must differ from default Atom One", defaultAtomOne.keyword, palette.keyword)
+            assertNotEquals("DevBrutalistPack dark=$isDark string must differ from default Atom One", defaultAtomOne.string, palette.string)
+            assertNotEquals("DevBrutalistPack dark=$isDark comment must differ from default Atom One", defaultAtomOne.comment, palette.comment)
+
+            val slots = listOf(
+                "keyword" to palette.keyword,
+                "string" to palette.string,
+                "number" to palette.number,
+                "comment" to palette.comment,
+                "function" to palette.function,
+                "operator" to palette.operator,
+                "punctuation" to palette.punctuation,
+                "className" to palette.className,
+                "property" to palette.property,
+                "boolean" to palette.boolean,
+                "variable" to palette.variable,
+                "tag" to palette.tag,
+                "attrName" to palette.attrName,
+                "attrValue" to palette.attrValue,
+                "fallback" to palette.fallback,
+            )
+            for ((name, color) in slots) {
+                assertContrastAtLeast("DevBrutalistPack dark=$isDark CodeHighlightColors.$name vs CodeBlock bg", color, codeBg, 4.5)
+            }
+        }
     }
 }

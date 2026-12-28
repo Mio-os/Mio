@@ -1,11 +1,15 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,6 +26,8 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,25 +36,36 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppSnackbarContent
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MorphOverlayHost
+import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.SegmentTabAction
 import com.mine.mio.core.designsystem.component.SegmentTabRow
 import com.mine.mio.core.designsystem.component.floatingBarSurfaceStyle
+import com.mine.mio.core.designsystem.format.codeSpanStyleFor
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
+import com.mine.mio.core.designsystem.theme.codeHighlightColors
+import com.mine.mio.core.designsystem.theme.darkCodeHighlightColors
 import com.mine.mio.core.designsystem.theme.darkExtendColors
+import com.mine.mio.core.designsystem.theme.lightCodeHighlightColors
 import com.mine.mio.core.designsystem.theme.lightExtendColors
+import kotlin.math.ceil
+import kotlin.math.floor
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevBrutalistPack
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevEinkPack
@@ -440,5 +457,201 @@ class DebugEinkAndIsolationTouchstoneTest {
                 }
             }
         assertTrue("Expected to scan production Android Kotlin files, got $scannedCount", scannedCount > 50)
+    }
+
+    // ---------- T11: DevEinkPack 15 槽纯灰阶 CodeHighlightColors + 热切回 Original 零脏缓存 ----------
+
+    @Test
+    fun t11_devEinkPackCodeHighlightColorsAreStrictGrayscaleWithReadableContrastInLightAndDark() {
+        DebugStylePackRegistry.setEnabled(true)
+
+        val capturedColors = mutableMapOf<Boolean, CodeHighlightColors>()
+        val capturedCodeBg = mutableMapOf<Boolean, Color>()
+        val capturedOnSurface = mutableMapOf<Boolean, Color>()
+
+        compose.setContent {
+            for (isDark in listOf(false, true)) {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(
+                        colorMode = if (isDark) ColorMode.Dark else ColorMode.Light,
+                        themeId = PresetThemes[1].id,
+                    ),
+                    effectSettings = EffectSettings(styleKitId = DevEinkPack.id),
+                    isDark = isDark,
+                ) {
+                    capturedColors[isDark] = MaterialTheme.codeHighlightColors
+                    capturedOnSurface[isDark] = MaterialTheme.colorScheme.onSurface
+                    capturedCodeBg[isDark] = resolveSolidSlotColor(
+                        LocalSurfaceEngine.current.resolved,
+                        SurfaceSlot.CodeBlock,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        for (isDark in listOf(false, true)) {
+            val palette = requireNotNull(capturedColors[isDark])
+            val codeBg = requireNotNull(capturedCodeBg[isDark])
+            val onSurface = requireNotNull(capturedOnSurface[isDark])
+            val defaultAtomOne = if (isDark) darkCodeHighlightColors(onSurface) else lightCodeHighlightColors(onSurface)
+            assertNotEquals("DevEinkPack dark=$isDark must override default Atom One colors", defaultAtomOne, palette)
+
+            val slots = listOf(
+                "keyword" to palette.keyword,
+                "string" to palette.string,
+                "number" to palette.number,
+                "comment" to palette.comment,
+                "function" to palette.function,
+                "operator" to palette.operator,
+                "punctuation" to palette.punctuation,
+                "className" to palette.className,
+                "property" to palette.property,
+                "boolean" to palette.boolean,
+                "variable" to palette.variable,
+                "tag" to palette.tag,
+                "attrName" to palette.attrName,
+                "attrValue" to palette.attrValue,
+                "fallback" to palette.fallback,
+            )
+            assertEquals("CodeHighlightColors must expose all 15 slots", 15, slots.size)
+            for ((name, color) in slots) {
+                assertTrue(
+                    "DevEinkPack dark=$isDark CodeHighlightColors.$name must satisfy exact red == green == blue, got $color",
+                    color.red == color.green && color.green == color.blue,
+                )
+                assertNotEquals("DevEinkPack dark=$isDark CodeHighlightColors.$name must not equal codeBlockBackground", codeBg, color)
+                assertContrastAtLeast("DevEinkPack dark=$isDark CodeHighlightColors.$name vs CodeBlock bg", color, codeBg, 4.5)
+            }
+        }
+    }
+
+    @Test
+    fun t11_hotSwitchingFromDevEinkBackToOriginalRestoresColorfulCodeSpanStylesWithZeroStaleCache() {
+        DebugStylePackRegistry.setEnabled(true)
+
+        var activeStyleId by mutableStateOf(DevEinkPack.id)
+        var observedColors: CodeHighlightColors? = null
+        var observedKeywordColor: Color? = null
+        var observedStringColor: Color? = null
+        var observedFunctionColor: Color? = null
+        var observedOnSurface: Color? = null
+
+        compose.setContent {
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(colorMode = ColorMode.Light, themeId = PresetThemes[0].id),
+                effectSettings = EffectSettings(styleKitId = activeStyleId),
+                isDark = false,
+            ) {
+                val colors = MaterialTheme.codeHighlightColors
+                observedColors = colors
+                observedOnSurface = MaterialTheme.colorScheme.onSurface
+                observedKeywordColor = codeSpanStyleFor("keyword", colors).color
+                observedStringColor = codeSpanStyleFor("string", colors).color
+                observedFunctionColor = codeSpanStyleFor("function", colors).color
+            }
+        }
+        compose.waitForIdle()
+
+        val einkKeyword = requireNotNull(observedKeywordColor)
+        val einkString = requireNotNull(observedStringColor)
+        val einkFunction = requireNotNull(observedFunctionColor)
+        assertTrue("DevEink keyword span must be strict grayscale, got $einkKeyword", einkKeyword.red == einkKeyword.green && einkKeyword.green == einkKeyword.blue)
+        assertTrue("DevEink string span must be strict grayscale, got $einkString", einkString.red == einkString.green && einkString.green == einkString.blue)
+        assertTrue("DevEink function span must be strict grayscale, got $einkFunction", einkFunction.red == einkFunction.green && einkFunction.green == einkFunction.blue)
+
+        compose.runOnIdle { activeStyleId = StylePackRegistry.ID_FLOATING }
+        compose.waitForIdle()
+
+        val expectedOriginal = lightCodeHighlightColors(bodyText = requireNotNull(observedOnSurface))
+        assertEquals("Hot-switching back to Original must restore default light Atom One palette", expectedOriginal, observedColors)
+        assertEquals("Hot-switching back must immediately emit Atom One keyword color (zero stale cache)", expectedOriginal.keyword, observedKeywordColor)
+        assertEquals("Hot-switching back must immediately emit Atom One string color (zero stale cache)", expectedOriginal.string, observedStringColor)
+        assertEquals("Hot-switching back must immediately emit Atom One function color (zero stale cache)", expectedOriginal.function, observedFunctionColor)
+        assertNotEquals("Original keyword color must be chromatic", expectedOriginal.keyword.red, expectedOriginal.keyword.green)
+    }
+
+    // ---------- T12: 真 DevEinkPack 下 MorphPopup 实绘零外阴影 + 四角严格直角 ----------
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun t12_devEinkPackMorphPopupRendersZeroOuterShadowAndStrictSharpCorners() {
+        DebugStylePackRegistry.setEnabled(true)
+
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalNavForeground provides true,
+            ) {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(colorMode = ColorMode.Light, themeId = PresetThemes[0].id),
+                    effectSettings = EffectSettings(styleKitId = DevEinkPack.id),
+                    isDark = false,
+                ) {
+                    MorphOverlayHost(
+                        modifier = Modifier
+                            .size(300.dp, 300.dp)
+                            .background(Color.White)
+                            .testTag("eink_morph_stage"),
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            MorphPopup(
+                                expanded = true,
+                                onDismiss = {},
+                                modifier = Modifier.offset(40.dp, 20.dp),
+                                anchor = { Box(Modifier.size(40.dp, 32.dp).background(Color.White)) },
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(160.dp, 80.dp)
+                                        .background(Color.Black)
+                                        .testTag("eink_morph_menu"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val stageBounds = compose.onNodeWithTag("eink_morph_stage").fetchSemanticsNode().boundsInRoot
+        val menuBounds = compose.onNodeWithTag("eink_morph_menu", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val left = ceil(menuBounds.left - stageBounds.left).toInt()
+        val top = ceil(menuBounds.top - stageBounds.top).toInt()
+        val right = floor(menuBounds.right - stageBounds.left).toInt()
+        val bottom = floor(menuBounds.bottom - stageBounds.top).toInt()
+        val pixels = compose.onNodeWithTag("eink_morph_stage").captureToImage().toPixelMap()
+
+        // 四角内侧 1px 必须为纯黑（无任何圆角裁切漏白）
+        val corners = listOf(
+            "topLeft" to (left + 1 to top + 1),
+            "topRight" to (right - 2 to top + 1),
+            "bottomLeft" to (left + 1 to bottom - 2),
+            "bottomRight" to (right - 2 to bottom - 2),
+        )
+        for ((cornerName, coord) in corners) {
+            val c = pixels[coord.first, coord.second]
+            assertTrue(
+                "DevEinkPack MorphPopup $cornerName corner at (${coord.first},${coord.second}) must be sharp black, got $c",
+                c.red < 0.05f && c.green < 0.05f && c.blue < 0.05f,
+            )
+        }
+
+        // 弹窗底部外侧 2..10px 处必须保持纯白，绝不允许软阴影污染
+        var shadowPixelCount = 0
+        for (y in (bottom + 2)..minOf(bottom + 10, pixels.height - 1)) {
+            for (x in (left + 8)..(right - 8)) {
+                val c = pixels[x, y]
+                if (c.red < 0.99f || c.green < 0.99f || c.blue < 0.99f) {
+                    shadowPixelCount += 1
+                }
+            }
+        }
+        assertEquals(
+            "DevEinkPack MorphPopup must draw ZERO outer shadow pixels below popup (menu=[$left,$top,$right,$bottom])",
+            0,
+            shadowPixelCount,
+        )
     }
 }

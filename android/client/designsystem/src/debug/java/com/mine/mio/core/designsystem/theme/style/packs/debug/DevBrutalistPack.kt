@@ -3,6 +3,7 @@ package com.mine.mio.core.designsystem.theme.style.packs.debug
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.ExtendColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
@@ -74,6 +75,71 @@ private val BrutalistDarkError = Color(0xFFFF6B6B)
 private val BrutalistDarkErrorContainer = Color(0xFF5A0000)
 private val BrutalistDarkSuccess = Color(0xFF4ADE80)
 private val BrutalistDarkDimAccent = Color(0xFF2B2B2B)
+
+// High-contrast Brutalist syntax highlight tokens (>= 5.4:1 against CodeBlock surfaceVariant in both modes)
+private val BrutalistLightCodeKeyword = Color(0xFFC40000)
+private val BrutalistLightCodeString = Color(0xFF005C1A)
+private val BrutalistLightCodeNumber = Color(0xFF0033CC)
+private val BrutalistLightCodeComment = Color(0xFF555246)
+private val BrutalistLightCodeFunction = Color(0xFF002699)
+private val BrutalistLightCodeOperator = Color(0xFF8A1C00)
+private val BrutalistLightCodePunctuation = Color(0xFF1A1A1A)
+private val BrutalistLightCodeClassName = Color(0xFF6B00A8)
+private val BrutalistLightCodeProperty = Color(0xFF9E1F00)
+private val BrutalistLightCodeBoolean = Color(0xFF7A3E00)
+private val BrutalistLightCodeVariable = Color(0xFF111111)
+private val BrutalistLightCodeTag = Color(0xFFB30000)
+private val BrutalistLightCodeAttrName = Color(0xFF5C3D00)
+private val BrutalistLightCodeAttrValue = Color(0xFF005238)
+
+private val BrutalistDarkCodeNumber = Color(0xFF38BDF8)
+private val BrutalistDarkCodeComment = Color(0xFFA8A89A)
+private val BrutalistDarkCodeFunction = Color(0xFF60D5FF)
+private val BrutalistDarkCodeOperator = Color(0xFFFF8A4C)
+private val BrutalistDarkCodeClassName = Color(0xFFFFF066)
+private val BrutalistDarkCodeBoolean = Color(0xFFF472B6)
+private val BrutalistDarkCodeTag = Color(0xFFFF5E5B)
+private val BrutalistDarkCodeAttrName = Color(0xFFFACC15)
+private val BrutalistDarkCodeAttrValue = Color(0xFF86EFAC)
+
+private fun buildBrutalistCodeHighlightColors(isDark: Boolean, bodyText: Color): CodeHighlightColors =
+    if (isDark) {
+        CodeHighlightColors(
+            keyword = BrutalistYellow,
+            string = BrutalistDarkSuccess,
+            number = BrutalistDarkCodeNumber,
+            comment = BrutalistDarkCodeComment,
+            function = BrutalistDarkCodeFunction,
+            operator = BrutalistDarkCodeOperator,
+            punctuation = BrutalistDarkSecondaryText,
+            className = BrutalistDarkCodeClassName,
+            property = BrutalistDarkError,
+            boolean = BrutalistDarkCodeBoolean,
+            variable = Color.White,
+            tag = BrutalistDarkCodeTag,
+            attrName = BrutalistDarkCodeAttrName,
+            attrValue = BrutalistDarkCodeAttrValue,
+            fallback = bodyText,
+        )
+    } else {
+        CodeHighlightColors(
+            keyword = BrutalistLightCodeKeyword,
+            string = BrutalistLightCodeString,
+            number = BrutalistLightCodeNumber,
+            comment = BrutalistLightCodeComment,
+            function = BrutalistLightCodeFunction,
+            operator = BrutalistLightCodeOperator,
+            punctuation = BrutalistLightCodePunctuation,
+            className = BrutalistLightCodeClassName,
+            property = BrutalistLightCodeProperty,
+            boolean = BrutalistLightCodeBoolean,
+            variable = BrutalistLightCodeVariable,
+            tag = BrutalistLightCodeTag,
+            attrName = BrutalistLightCodeAttrName,
+            attrValue = BrutalistLightCodeAttrValue,
+            fallback = bodyText,
+        )
+    }
 
 internal object BrutalistColorKeys {
     const val BORDER = "brutalist.border"
@@ -257,7 +323,12 @@ internal fun transformBrutalistPalette(
         BrutalistColorKeys.ACCENT to BrutalistYellow,
         BrutalistColorKeys.BADGE_CONTENT to if (isDark) scheme.onSecondaryContainer else scheme.onPrimaryContainer,
     )
-    return ResolvedPackPalette(colorScheme = scheme, extendColors = adjustedExtend, namedColors = named)
+    return ResolvedPackPalette(
+        colorScheme = scheme,
+        extendColors = adjustedExtend,
+        namedColors = named,
+        codeHighlightColors = buildBrutalistCodeHighlightColors(isDark, scheme.onSurface),
+    )
 }
 
 internal fun compileBrutalistSurfaces(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
@@ -32,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
@@ -45,7 +47,22 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ShimmerBox
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
+import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
+import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.api.MioAssetPorts
 import com.mine.mio.core.domain.api.MioMediaPorts
@@ -480,5 +497,156 @@ class ChatAnimationCompositionTest {
         } finally {
             stopKoin()
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun surgingAvatarObeysSuspensionInstantAndReducedMotionDualGateAndFallsBackToAvatarShape() {
+        val suspendedSharpPack = StylePackRegistry.Original.copy(
+            id = "test_suspended_sharp_avatar_pack",
+            suspensions = PreferenceSuspensions(suspendAvatarSurge = true),
+            tokens = StylePackRegistry.Original.tokens.copy(
+                shapes = StyleShapeTokens.fromGeometry(
+                    xsCorner = 0.dp,
+                    smallCorner = 0.dp,
+                    mediumCorner = 0.dp,
+                    largeCorner = 0.dp,
+                    groupOuterCorner = 0.dp,
+                    groupInnerCorner = 0.dp,
+                    bubbleTailCorner = 0.dp,
+                ),
+            ),
+            surfaceCompiler = { _, _, _, _ ->
+                val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
+                val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
+                CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
+            },
+        )
+        val instantCirclePack = StylePackRegistry.Original.copy(
+            id = "test_instant_circle_avatar_pack",
+            suspensions = PreferenceSuspensions.None,
+            tokens = StylePackRegistry.Original.tokens.copy(
+                motion = StyleMotionTokens(paradigm = MotionParadigm.Instant, colorTransitionMs = 0),
+            ),
+            surfaceCompiler = { _, _, _, _ ->
+                val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
+                val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
+                CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
+            },
+        )
+        val originalWhitePack = StylePackRegistry.Original.copy(
+            surfaceCompiler = { _, _, _, _ ->
+                val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
+                val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
+                CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
+            },
+        )
+
+        var activePack by mutableStateOf(suspendedSharpPack)
+        var reducedMotion by mutableStateOf(false)
+        var effectiveAvatarSurge by mutableStateOf(true)
+        val assistant = MessageDisplayConfig(assistantName = "F", dateTime = false)
+
+        mount("com.mine.mio.feature.chat.message.AssistantHeaderAvatar") {
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                MioTheme(styleKit = activePack, darkTheme = false) {
+                    CompositionLocalProvider(
+                        LocalReducedMotion provides reducedMotion,
+                        LocalEffectiveEffectPreferences provides EffectiveEffectPreferences(
+                            avatarSurge = effectiveAvatarSurge,
+                            suspensions = activePack.suspensions,
+                        ),
+                    ) {
+                        Column {
+                            Box(Modifier.size(32.dp).graphicsLayer().background(Color.Magenta).testTag("gated_avatar")) {
+                                MessageHeader(isUser = false, config = assistant, createdAt = 0, surging = true)
+                            }
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("ref_rect")) {
+                                Box(Modifier.size(32.dp).clip(RectangleShape).background(Color.White))
+                            }
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("ref_circle")) {
+                                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White))
+                            }
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("ref_cookie")) {
+                                Box(Modifier.size(32.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(Color.White))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        fun outlineDiff(a: AvatarPixels, b: AvatarPixels): Int =
+            (a.outline - b.outline).size + (b.outline - a.outline).size
+
+        val rectRef = avatarPixels("ref_rect")
+        val circleRef = avatarPixels("ref_circle")
+        val cookieRef = avatarPixels("ref_cookie")
+
+        // 1) suspendAvatarSurge = true + 0dp 锐角包（即使外层传入 avatarSurge=true 与 surging=true）：0 无限动画、严格 RectangleShape、零 Cookie6Sided
+        assertTrue("suspendAvatarSurge=true must run 0 infinite animations, got ${animationStates().keys}", animationStates().isEmpty())
+        val suspendedPixels = avatarPixels("gated_avatar")
+        assertTrue(
+            "suspendAvatarSurge=true under 0dp sharp pack must clip to RectangleShape (diff=${outlineDiff(suspendedPixels, rectRef)})",
+            outlineDiff(suspendedPixels, rectRef) <= suspendedPixels.area / 50,
+        )
+        assertTrue(
+            "suspendAvatarSurge=true must NOT clip to Cookie6Sided",
+            outlineDiff(suspendedPixels, cookieRef) > suspendedPixels.area / 10,
+        )
+
+        // 2) MotionParadigm.Instant（即使 suspendAvatarSurge=false 且 avatarSurge=true）：0 无限动画、严格 mioShapes.avatar(CircleShape)、零 Cookie6Sided
+        compose.runOnIdle { activePack = instantCirclePack }
+        frames(4)
+        assertTrue("MotionParadigm.Instant must run 0 infinite animations, got ${animationStates().keys}", animationStates().isEmpty())
+        val instantPixels = avatarPixels("gated_avatar")
+        assertTrue(
+            "MotionParadigm.Instant must clip to mioShapes.avatar (CircleShape), diff=${outlineDiff(instantPixels, circleRef)}",
+            outlineDiff(instantPixels, circleRef) <= instantPixels.area / 50,
+        )
+        assertTrue(
+            "MotionParadigm.Instant must NOT render static Cookie6Sided (diff=${outlineDiff(instantPixels, cookieRef)})",
+            outlineDiff(instantPixels, cookieRef) > instantPixels.area / 20,
+        )
+
+        // 3) MioOriginalPack + LocalReducedMotion = true：0 无限动画、严格 CircleShape、零 Cookie6Sided
+        compose.runOnIdle {
+            activePack = originalWhitePack
+            reducedMotion = true
+        }
+        frames(4)
+        assertTrue("LocalReducedMotion=true must run 0 infinite animations, got ${animationStates().keys}", animationStates().isEmpty())
+        val reducedPixels = avatarPixels("gated_avatar")
+        assertTrue(
+            "LocalReducedMotion=true must clip to mioShapes.avatar (CircleShape), diff=${outlineDiff(reducedPixels, circleRef)}",
+            outlineDiff(reducedPixels, circleRef) <= reducedPixels.area / 50,
+        )
+        assertTrue(
+            "LocalReducedMotion=true must NOT render static Cookie6Sided (diff=${outlineDiff(reducedPixels, cookieRef)})",
+            outlineDiff(reducedPixels, cookieRef) > reducedPixels.area / 20,
+        )
+
+        // 4) MioOriginalPack + LocalEffectiveEffectPreferences.avatarSurge = false：0 无限动画、严格 CircleShape
+        compose.runOnIdle {
+            reducedMotion = false
+            effectiveAvatarSurge = false
+        }
+        frames(4)
+        assertTrue("effective avatarSurge=false must run 0 infinite animations, got ${animationStates().keys}", animationStates().isEmpty())
+        val prefOffPixels = avatarPixels("gated_avatar")
+        assertTrue(
+            "effective avatarSurge=false must clip to CircleShape, diff=${outlineDiff(prefOffPixels, circleRef)}",
+            outlineDiff(prefOffPixels, circleRef) <= prefOffPixels.area / 50,
+        )
+
+        // 5) 对照组：MioOriginalPack + avatarSurge=true + reducedMotion=false + surging=true 正常启动旋转 Cookie6Sided
+        compose.runOnIdle { effectiveAvatarSurge = true }
+        frames(4)
+        assertEquals("Original control group must activate avatarSurgeAngle", setOf("avatarSurgeAngle"), animationStates().keys)
+        val controlPixels = avatarPixels("gated_avatar")
+        assertTrue(
+            "Original control group must diverge from static CircleShape into Cookie6Sided (diff=${outlineDiff(controlPixels, circleRef)})",
+            outlineDiff(controlPixels, circleRef) > controlPixels.area / 25,
+        )
     }
 }

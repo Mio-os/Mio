@@ -34,6 +34,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -47,13 +48,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.withoutOuterShadows
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
@@ -115,13 +118,14 @@ fun MorphPopup(
     var mounted by remember { mutableStateOf(expanded && isForeground) }
     val progress = remember { Animatable(if (expanded && isForeground) 1f else 0f, preset.visibilityThreshold) }
 
-    val overlayVisible = mounted && isForeground
-    val ready = overlayVisible && contentSize.width > 0 && viewport.width > 0
     val motion = MaterialTheme.mioMotion
     val reducedMotion = LocalReducedMotion.current
+    val instantMotion = reducedMotion || motion.paradigm == MotionParadigm.Instant
+    val overlayVisible = mounted && isForeground && (expanded || !instantMotion)
+    val ready = overlayVisible && contentSize.width > 0 && viewport.width > 0
 
-    // 就绪后再从 0f 点火统一容器变形弹簧（无超调、亚像素收尾）；离开前台（路由跳转）时立刻卸载不播回缩动画
-    LaunchedEffect(expanded, isForeground) {
+    // 就绪后再从 0f 点火统一容器变形弹簧（无超调、亚像素收尾）；Instant/减动效同步直切，离开前台立刻卸载
+    LaunchedEffect(expanded, isForeground, instantMotion) {
         when {
             !isForeground -> {
                 progress.snapTo(0f)
@@ -131,15 +135,23 @@ fun MorphPopup(
             }
             expanded -> mounted = true
             mounted -> {
-                progress.animateTo(0f, preset.closeSpec(motion, reducedMotion))
+                if (instantMotion) {
+                    progress.snapTo(0f)
+                } else {
+                    progress.animateTo(0f, preset.closeSpec(motion, reducedMotion))
+                }
                 mounted = false
                 contentSize = IntSize.Zero
             }
         }
     }
-    LaunchedEffect(expanded, ready, isForeground) {
+    LaunchedEffect(expanded, ready, isForeground, instantMotion) {
         if (expanded && ready && isForeground) {
-            progress.animateTo(1f, preset.openSpec(motion, reducedMotion))
+            if (instantMotion) {
+                progress.snapTo(1f)
+            } else {
+                progress.animateTo(1f, preset.openSpec(motion, reducedMotion))
+            }
         }
     }
 
@@ -215,10 +227,12 @@ private fun MorphOverlayStage(
     menuContent: @Composable ColumnScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val shapes = MaterialTheme.mioShapes
+    val sharpGeometry = shapes.isSharpGeometry
     val imeBottomPx = WindowInsets.ime.getBottom(density).toFloat()
     val marginPx = with(density) { MorphPopupViewportMargin.toPx() }
     val gapPx = with(density) { MorphPopupAnchorGap.toPx() }
-    val targetCornerPx = with(density) { targetCorner.toPx() }
+    val targetCornerPx = if (sharpGeometry) 0f else with(density) { targetCorner.toPx() }
     val effectiveMaxWidth = if (viewport.width > 0) {
         val viewportCap = with(density) {
             (viewport.width - marginPx * 2f).coerceAtLeast(MorphPopupMinWidth.toPx()).toDp()
@@ -226,6 +240,9 @@ private fun MorphOverlayStage(
         minOf(maxWidth, viewportCap)
     } else maxWidth
     val fallbackSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, hazeState)
+    val resolvedSurface = surfaceStyle ?: fallbackSurface
+    val drawSoftShadow = resolvedSurface.elevation > 0.dp && resolvedSurface.outerShadows.isEmpty()
+    val shellSurface = if (drawSoftShadow) resolvedSurface.withoutOuterShadows() else resolvedSurface
     val shadowColor = MaterialTheme.colorScheme.scrim
     val shadowMorphPath = remember { Path() }
     val shadowCutoutPath = remember { Path() }
@@ -237,9 +254,13 @@ private fun MorphOverlayStage(
         else computeMorphPopupTargetRect(anchor, contentSize, viewport, marginPx, gapPx, alignment, imeBottomPx, preferAbove)
     }
     val p = progress.value
+    val anchorCornerPx = if (sharpGeometry) 0f else minOf(anchor.width, anchor.height) / 2f
     val frame = if (ready && p > 0.005f) {
-        computeMorphPopupFrame(anchor, target, contentSize, p, minOf(anchor.width, anchor.height) / 2f, targetCornerPx)
+        computeMorphPopupFrame(anchor, target, contentSize, p, anchorCornerPx, targetCornerPx)
     } else null
+    val frameShape = frame?.let { f ->
+        if (sharpGeometry) RectangleShape else shapes.shapeFor(with(density) { f.cornerRadius.toDp() })
+    }
 
     val sizeChangeSpec = if (animateSizeChanges) {
         mioSpring<IntSize>(
@@ -256,17 +277,26 @@ private fun MorphOverlayStage(
             .onSizeChanged(onViewportMeasured)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
             .drawBehind {
-                if (frame != null) drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath, shadowColor)
+                if (frame != null && drawSoftShadow) {
+                    drawMorphPopupOuterShadow(
+                        frame = frame,
+                        morphPath = shadowMorphPath,
+                        cutoutPath = shadowCutoutPath,
+                        shadowPath = shadowDrawPath,
+                        shadowColor = shadowColor,
+                        shape = frameShape,
+                        sharpGeometry = sharpGeometry,
+                    )
+                }
             },
     ) {
         if (frame != null) {
-            val shape = LocalMioStyleKit.current.shapes
-                .shapeFor(with(density) { frame.cornerRadius.toDp() })
+            val shape = frameShape ?: RectangleShape
             val shellMod = Modifier
                 .offset { IntOffset(frame.left.roundToInt(), frame.top.roundToInt()) }
                 .size(with(density) { frame.width.toDp() }, with(density) { frame.height.toDp() })
                 .graphicsLayer { alpha = frame.surfaceAlpha }
-                .surface(surfaceStyle ?: fallbackSurface, shape, hazeState)
+                .surface(shellSurface, shape, hazeState)
             Box(modifier = shellMod)
 
             if (hideAnchorWhileOpen && frame.triggerAlpha > 0.01f) {
@@ -291,7 +321,15 @@ private fun MorphOverlayStage(
                 .onSizeChanged(onContentMeasured)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .drawWithContent {
-                    if (frame != null) drawMorphScaledContent(frame, target, contentMorphPath)
+                    if (frame != null) {
+                        drawMorphScaledContent(
+                            frame = frame,
+                            target = target,
+                            morphPath = contentMorphPath,
+                            shape = frameShape,
+                            sharpGeometry = sharpGeometry,
+                        )
+                    }
                 }
                 .graphicsLayer { alpha = frame?.contentAlpha ?: 0f }
                 .let { base ->

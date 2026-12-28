@@ -4,36 +4,64 @@ import android.app.Application
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.mine.mio.core.designsystem.component.HomeZoomAnchor
+import com.mine.mio.core.designsystem.component.LocalHomeZoomAnchor
+import com.mine.mio.core.designsystem.component.computeMorphPopupFrame
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
+import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.feature.chat.navigation.ChatRoute
 import com.mine.mio.feature.home.navigation.HomeRoute
 import com.mine.mio.feature.provider.navigation.ProviderRoute
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -44,6 +72,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = Application::class)
@@ -356,5 +385,269 @@ class NavTransitionsStyleTest {
         compose.runOnUiThread { Snapshot.sendApplyNotifications() }
         compose.mainClock.advanceTimeByFrame()
         compose.waitForIdle()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun homeZoomPaneZeroShadowSharpPackSkipsOuterShadowAndClipsSquareCorners() {
+        val sharpZeroShadowPack = StylePackRegistry.Original.copy(
+            id = "test_homezoom_sharp_zero_shadow",
+            tokens = StylePackRegistry.Original.tokens.copy(
+                shapes = StyleShapeTokens.fromGeometry(
+                    xsCorner = 0.dp,
+                    smallCorner = 0.dp,
+                    mediumCorner = 0.dp,
+                    largeCorner = 0.dp,
+                    groupOuterCorner = 0.dp,
+                    groupInnerCorner = 0.dp,
+                    bubbleTailCorner = 0.dp,
+                ),
+            ),
+            surfaceCompiler = { _, _, _, _ ->
+                val flat = SurfaceSpec(
+                    fill = FillSpec.Solid(ColorSpec.Absolute(0xFF0000FF)),
+                    elevationDp = 0f,
+                    outerShadows = emptyList(),
+                    innerShadows = emptyList(),
+                )
+                val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { flat })
+                CompiledSurfacePack(
+                    glassAllowedSlots = slots,
+                    opaqueFallbackSlots = slots,
+                    semantics = CompiledSurfaceSemantics(
+                        supportsGlass = false,
+                        pageCanvasColor = ColorSpec.Absolute(0xFF0000FF),
+                    ),
+                )
+            },
+        )
+        val controlElevatedRoundedPack = StylePackRegistry.Original.copy(
+            id = "test_homezoom_elevated_rounded",
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = StylePackRegistry.Original.surfaceCompiler(palette, isDark, tuning, allowGlass)
+                base.copy(
+                    semantics = base.semantics.copy(
+                        pageCanvasColor = ColorSpec.Absolute(0xFF0000FF),
+                    ),
+                )
+            },
+        )
+
+        var useSharpZeroShadow by mutableStateOf(true)
+        val anchor = HomeZoomAnchor().apply {
+            pillRect = Rect(60f, 120f, 140f, 152f)
+        }
+        val visibleState = mutableFloatStateOf(0.5f)
+
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalHomeZoomAnchor provides anchor,
+            ) {
+                MioTheme(
+                    styleKit = if (useSharpZeroShadow) sharpZeroShadowPack else controlElevatedRoundedPack,
+                    darkTheme = false,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(200.dp, 200.dp)
+                            .background(Color.White)
+                            .testTag("home_zoom_stage"),
+                    ) {
+                        HomeZoomPane(visible = visibleState) {
+                            Box(Modifier.fillMaxSize().background(Color.Blue))
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val expectedFrame = computeMorphPopupFrame(
+            anchor = anchor.pillRect,
+            target = Rect(0f, 0f, 200f, 200f),
+            contentSize = IntSize(200, 200),
+            progress = 0.5f,
+            anchorCornerPx = 0f,
+            targetCornerPx = 0f,
+        )
+        val left = ceil(expectedFrame.left).toInt()
+        val top = ceil(expectedFrame.top).toInt()
+        val right = floor(expectedFrame.right).toInt()
+        val bottom = floor(expectedFrame.bottom).toInt()
+
+        fun sampleHomeZoom(): Pair<Int, Int> {
+            val pixels = compose.onNodeWithTag("home_zoom_stage").captureToImage().toPixelMap()
+            val corners = listOf(
+                left + 1 to top + 1,
+                right - 2 to top + 1,
+                left + 1 to bottom - 2,
+                right - 2 to bottom - 2,
+            )
+            val blueCorners = corners.count { (x, y) ->
+                val c = pixels[x, y]
+                c.blue > 0.9f && c.red < 0.1f && c.green < 0.1f
+            }
+            var shadowPixels = 0
+            for (y in (bottom + 2)..minOf(bottom + 8, pixels.height - 1)) {
+                for (x in (left + 12)..(right - 12)) {
+                    val c = pixels[x, y]
+                    if (c.red < 0.99f || c.green < 0.99f || c.blue < 0.99f) {
+                        shadowPixels += 1
+                    }
+                }
+            }
+            return blueCorners to shadowPixels
+        }
+
+        // 1) 0dp 零阴影锐角包：4/4 锐角全蓝 + 底部外侧 0 软阴影像素
+        val (sharpCorners, sharpShadow) = sampleHomeZoom()
+        assertEquals("HomeZoomPane under 0dp sharp pack must clip square corners (4/4 blue)", 4, sharpCorners)
+        assertEquals("HomeZoomPane under zero-shadow pack must skip outer shadow (0 pixels)", 0, sharpShadow)
+
+        // 2) 对照组（Original 圆角 + BottomBar elevation=6dp）：检出圆角裁切与软阴影
+        compose.runOnIdle { useSharpZeroShadow = false }
+        compose.waitForIdle()
+        val (roundedCorners, controlShadow) = sampleHomeZoom()
+        assertEquals("Original control pack must have rounded anchor corners at progress=0.5 (0/4 sharp corners)", 0, roundedCorners)
+        assertTrue("Original control pack must paint outer shadow below HomeZoom frame, got $controlShadow", controlShadow > 80)
+    }
+
+    @Test
+    fun homeVisibilityAndChatVisibilityHonorSteppedInstantAndReducedMotionDirectly() {
+        val steppedPack = StylePackRegistry.Original.copy(
+            id = "test_stepped_nav_pack",
+            tokens = StylePackRegistry.Original.tokens.copy(
+                motion = StyleMotionTokens(
+                    paradigm = MotionParadigm.Stepped,
+                    pressFeedback = PressFeedback.None,
+                    colorTransitionMs = 0,
+                ),
+            ),
+        )
+        var activePack by mutableStateOf(instantPack)
+        var reducedMotion by mutableStateOf(false)
+        lateinit var stack: NavBackStack<NavKey>
+        lateinit var homeState: State<Float>
+        lateinit var chatState: State<Float>
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                val entries = rememberNavBackStack(ChatRoute)
+                SideEffect { stack = entries }
+                MioTheme(styleKit = activePack) {
+                    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                        NavDisplay(
+                            backStack = entries,
+                            transitionSpec = { NavTransitions.HomePush },
+                            popTransitionSpec = { NavTransitions.HomePop },
+                            entryProvider = entryProvider {
+                                entry<ChatRoute> {
+                                    // 直接调用 chatVisibility()，不套外层 if(instantCut) 旁路，核验函数自身消费 mioMotion/LocalReducedMotion
+                                    val v = chatVisibility()
+                                    SideEffect { chatState = v }
+                                    ChatZoomPane(visible = v) {
+                                        Box(Modifier.fillMaxSize()) { Text("direct-chat") }
+                                    }
+                                }
+                                entry<HomeRoute> {
+                                    // 直接调用 homeVisibility(true)，核验函数自身消费 mioMotion/LocalReducedMotion
+                                    val v = homeVisibility(zoomPair = true)
+                                    SideEffect { homeState = v }
+                                    HomeZoomPane(visible = v) {
+                                        Box(Modifier.fillMaxSize()) { Text("direct-home") }
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+            frame()
+
+            // A) MotionParadigm.Instant：homeVisibility(true) 与 chatVisibility() 走 snap()，1 帧直达终态
+            compose.runOnIdle { stack.add(HomeRoute) }
+            frame()
+            assertEquals("Instant homeVisibility must snap to 1f immediately", 1f, homeState.value, 0.001f)
+            assertEquals("Instant chatVisibility must snap to 0f immediately", 0f, chatState.value, 0.001f)
+            repeat((HomeEnterMillis / 16) + 4) { frame() }
+
+            compose.runOnIdle { stack.removeLastOrNull() }
+            frame()
+            assertEquals("Instant pop chatVisibility must snap to 1f immediately", 1f, chatState.value, 0.001f)
+            assertEquals("Instant pop homeVisibility must snap to 0f immediately", 0f, homeState.value, 0.001f)
+            repeat((HomeExitMillis / 16) + 4) { frame() }
+
+            // B) Smooth + LocalReducedMotion = true：同样走 snap()，1 帧直达终态
+            compose.runOnIdle {
+                activePack = StylePackRegistry.Original
+                reducedMotion = true
+            }
+            frame()
+            compose.runOnIdle { stack.add(HomeRoute) }
+            frame()
+            assertEquals("ReducedMotion homeVisibility must snap to 1f immediately", 1f, homeState.value, 0.001f)
+            assertEquals("ReducedMotion chatVisibility must snap to 0f immediately", 0f, chatState.value, 0.001f)
+            repeat((HomeEnterMillis / 16) + 4) { frame() }
+
+            compose.runOnIdle { stack.removeLastOrNull() }
+            frame()
+            assertEquals("ReducedMotion pop chatVisibility must snap to 1f immediately", 1f, chatState.value, 0.001f)
+            assertEquals("ReducedMotion pop homeVisibility must snap to 0f immediately", 0f, homeState.value, 0.001f)
+            repeat((HomeExitMillis / 16) + 4) { frame() }
+
+            // C) MotionParadigm.Stepped + reducedMotion = false：走 4 阶离散量化短规格（160ms 内落定且每帧为 0.25 整数倍）
+            compose.runOnIdle {
+                activePack = steppedPack
+                reducedMotion = false
+            }
+            frame()
+            compose.runOnIdle { stack.add(HomeRoute) }
+            val steppedHomeSamples = mutableListOf<Float>()
+            val steppedChatSamples = mutableListOf<Float>()
+            repeat(12) {
+                frame()
+                steppedHomeSamples += homeState.value
+                steppedChatSamples += chatState.value
+            }
+            assertTrue(
+                "Stepped homeVisibility must emit strictly 0.25-quantized steps, got $steppedHomeSamples",
+                steppedHomeSamples.all { v -> abs(v * 4f - (v * 4f).roundToInt()) < 0.01f },
+            )
+            assertTrue(
+                "Stepped chatVisibility must emit strictly 0.25-quantized steps, got $steppedChatSamples",
+                steppedChatSamples.all { v -> abs(v * 4f - (v * 4f).roundToInt()) < 0.01f },
+            )
+            assertTrue(
+                "Stepped homeVisibility must include an intermediate step before settling, got $steppedHomeSamples",
+                steppedHomeSamples.any { it > 0f && it < 1f },
+            )
+            assertEquals(
+                "Stepped homeVisibility must settle to 1f within 12 frames (~192ms < 420ms Smooth), got $steppedHomeSamples",
+                1f,
+                steppedHomeSamples.last(),
+                0.001f,
+            )
+            repeat((HomeEnterMillis / 16) + 4) { frame() }
+
+            // D) 对照组 Smooth + reducedMotion = false：仍走连续弹簧，12 帧时未落定且包含非 0.25 量化值
+            compose.runOnIdle { stack.removeLastOrNull() }
+            repeat((HomeExitMillis / 16) + 4) { frame() }
+            compose.runOnIdle { activePack = StylePackRegistry.Original }
+            frame()
+            compose.runOnIdle { stack.add(HomeRoute) }
+            val smoothSamples = mutableListOf<Float>()
+            repeat(8) {
+                frame()
+                smoothSamples += homeState.value
+            }
+            assertTrue(
+                "Smooth control group must emit non-quantized spring progress, got $smoothSamples",
+                smoothSamples.any { v -> v in 0.05f..0.95f && abs(v * 4f - (v * 4f).roundToInt()) > 0.03f },
+            )
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 }

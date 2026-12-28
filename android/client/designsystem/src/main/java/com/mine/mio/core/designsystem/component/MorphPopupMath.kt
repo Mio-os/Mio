@@ -7,9 +7,13 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -198,22 +202,51 @@ private val MorphShadowReach = 16.dp
 private const val ShadowAlphaNear = 0.08f
 private const val ShadowAlphaFar = 0.05f
 
-// FlClash 同款 EvenOdd 镂空外阴影：把圆角框内部挖空再画投影，半透明毛玻璃/淡入期绝对零残影
+private fun DrawScope.setMorphShapePath(
+    path: Path,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    cornerRadius: Float,
+    shape: Shape? = null,
+    sharpGeometry: Boolean = false,
+) {
+    path.rewind()
+    val width = (right - left).coerceAtLeast(0f)
+    val height = (bottom - top).coerceAtLeast(0f)
+    if (sharpGeometry || shape === RectangleShape || (shape == null && cornerRadius <= 0f)) {
+        path.addRect(Rect(left, top, right, bottom))
+        return
+    }
+    if (shape != null) {
+        val outline = shape.createOutline(Size(width, height), layoutDirection, this)
+        path.addOutline(outline)
+        if (left != 0f || top != 0f) {
+            path.translate(Offset(left, top))
+        }
+        return
+    }
+    path.addRoundRect(RoundRect(left, top, right, bottom, cornerRadius, cornerRadius))
+}
+
+// FlClash 同款 EvenOdd 镂空外阴影：把轮廓内部挖空再画投影，半透明毛玻璃/淡入期绝对零残影
 fun DrawScope.drawMorphPopupOuterShadow(
     frame: MorphPopupFrame,
     morphPath: Path,
     cutoutPath: Path,
     shadowPath: Path,
     shadowColor: Color,
+    shape: Shape? = null,
+    sharpGeometry: Boolean = false,
 ) {
     if (frame.surfaceAlpha <= 0.01f) return
-    val cr = frame.cornerRadius
+    val cr = if (sharpGeometry) 0f else frame.cornerRadius
     val reach = MorphShadowReach.toPx()
     val near = MorphShadowOffsetNear.toPx()
     val far = MorphShadowOffsetFar.toPx()
 
-    morphPath.rewind()
-    morphPath.addRoundRect(RoundRect(frame.left, frame.top, frame.right, frame.bottom, cr, cr))
+    setMorphShapePath(morphPath, frame.left, frame.top, frame.right, frame.bottom, cr, shape, sharpGeometry)
 
     cutoutPath.rewind()
     cutoutPath.fillType = PathFillType.EvenOdd
@@ -221,16 +254,14 @@ fun DrawScope.drawMorphPopupOuterShadow(
     cutoutPath.addPath(morphPath)
 
     clipPath(cutoutPath) {
-        shadowPath.rewind()
-        shadowPath.addRoundRect(RoundRect(frame.left, frame.top + far, frame.right, frame.bottom + far, cr, cr))
+        setMorphShapePath(shadowPath, frame.left, frame.top + far, frame.right, frame.bottom + far, cr, shape, sharpGeometry)
         drawPath(shadowPath, shadowColor.copy(alpha = ShadowAlphaFar * frame.surfaceAlpha))
-        shadowPath.rewind()
-        shadowPath.addRoundRect(RoundRect(frame.left, frame.top + near, frame.right, frame.bottom + near, cr, cr))
+        setMorphShapePath(shadowPath, frame.left, frame.top + near, frame.right, frame.bottom + near, cr, shape, sharpGeometry)
         drawPath(shadowPath, shadowColor.copy(alpha = ShadowAlphaNear * frame.surfaceAlpha))
     }
 }
 
-// 整页容器变形单帧绘制（与 MorphPopup 同构：EvenOdd 镂空外阴影 + 圆角裁剪 + 实底淡入 + 等比缩放内容）
+// 整页容器变形单帧绘制（与 MorphPopup 同构：可选 EvenOdd 镂空外阴影 + 形状/锐角裁剪 + 实底淡入 + 等比缩放内容）
 fun ContentDrawScope.drawMorphContainerFrame(
     frame: MorphPopupFrame,
     backgroundColor: Color,
@@ -239,10 +270,23 @@ fun ContentDrawScope.drawMorphContainerFrame(
     shadowMorphPath: Path,
     shadowCutoutPath: Path,
     shadowDrawPath: Path,
+    shape: Shape? = null,
+    sharpGeometry: Boolean = false,
+    drawShadow: Boolean = true,
 ) {
-    drawMorphPopupOuterShadow(frame, shadowMorphPath, shadowCutoutPath, shadowDrawPath, shadowColor)
-    morphPath.rewind()
-    morphPath.addRoundRect(RoundRect(frame.left, frame.top, frame.right, frame.bottom, frame.cornerRadius, frame.cornerRadius))
+    if (drawShadow) {
+        drawMorphPopupOuterShadow(
+            frame = frame,
+            morphPath = shadowMorphPath,
+            cutoutPath = shadowCutoutPath,
+            shadowPath = shadowDrawPath,
+            shadowColor = shadowColor,
+            shape = shape,
+            sharpGeometry = sharpGeometry,
+        )
+    }
+    val cr = if (sharpGeometry) 0f else frame.cornerRadius
+    setMorphShapePath(morphPath, frame.left, frame.top, frame.right, frame.bottom, cr, shape, sharpGeometry)
     clipPath(morphPath) {
         drawRect(backgroundColor.copy(alpha = frame.surfaceAlpha))
         withTransform({
@@ -254,20 +298,21 @@ fun ContentDrawScope.drawMorphContainerFrame(
     }
 }
 
-// 在固定终态尺寸的菜单内容上做圆角裁剪 + 等比缩放中心对齐（零重排、与变形底壳同帧锁死）
+// 在固定终态尺寸的菜单内容上做轮廓/锐角裁剪 + 等比缩放中心对齐（零重排、与变形底壳同帧锁死）
 internal fun ContentDrawScope.drawMorphScaledContent(
     frame: MorphPopupFrame,
     target: Rect,
     morphPath: Path,
+    shape: Shape? = null,
+    sharpGeometry: Boolean = false,
 ) {
     val l = frame.left - target.left
     val t = frame.top - target.top
     val r = frame.right - target.left
     val b = frame.bottom - target.top
-    val cr = frame.cornerRadius
+    val cr = if (sharpGeometry) 0f else frame.cornerRadius
 
-    morphPath.rewind()
-    morphPath.addRoundRect(RoundRect(l, t, r, b, cr, cr))
+    setMorphShapePath(morphPath, l, t, r, b, cr, shape, sharpGeometry)
     clipPath(morphPath) {
         withTransform({
             translate(left = frame.translateX - target.left, top = frame.translateY - target.top)
