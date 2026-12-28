@@ -323,7 +323,9 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
             else -> null
         }
         val pillStyle = if (accentStrokeColor != null && basePillStyle.rimStroke !is SurfaceRimStroke.DirectionalBevel) {
-            val strokeWidth = basePillStyle.stroke?.width ?: kit.borders.hairline
+            val strokeWidth = (basePillStyle.rimStroke as? SurfaceRimStroke.Uniform)?.width
+                ?: basePillStyle.stroke?.width
+                ?: kit.borders.hairline
             basePillStyle.copy(
                 stroke = SurfaceStroke(strokeWidth, accentStrokeColor),
                 rimStroke = SurfaceRimStroke.Uniform(strokeWidth, accentStrokeColor),

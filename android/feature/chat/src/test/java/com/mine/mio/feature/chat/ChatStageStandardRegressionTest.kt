@@ -30,7 +30,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
@@ -41,7 +40,6 @@ import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
@@ -59,14 +57,14 @@ import com.mine.mio.core.model.MessageSource
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.message.BubbleGroupPosition
+import com.mine.mio.feature.chat.message.LocalMessageInteraction
+import com.mine.mio.feature.chat.message.LocalNativeSelectionContainerColors
 import com.mine.mio.feature.chat.message.LocalSelectionContainerActive
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageInteraction
 import com.mine.mio.feature.chat.message.MessageInteractionState
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.MessageSelectionBody
-import com.mine.mio.feature.chat.message.NativeMessageSelection
-import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.message.chatBubbleShapeForPack
 import com.mine.mio.feature.chat.message.effectiveMessageSurfaceVisible
 import com.mine.mio.feature.chat.message.parts.BubbleParts
@@ -313,10 +311,16 @@ class ChatStageStandardRegressionTest {
 
         // 2. 完整时间线（用户行 / 助手行+底栏交付 / 摘要卡行 / 事件触发卡行）在 suspendMessageBubble=true 下统一 untinted 零撕裂
         val tintedSlotsObserved = linkedSetOf<SurfaceSlot>()
+        val userDocOnlySlotsObserved = linkedSetOf<SurfaceSlot>()
         var suspendBubble by mutableStateOf(true)
         var observedEffectiveVisible: Boolean? = null
 
         val userMsg = ChatMessage("u-all", ChatRole.User, listOf(ChatMessagePart.Text("用户消息")))
+        val userDocOnlyMsg = ChatMessage(
+            id = "u-doc-only",
+            role = ChatRole.User,
+            parts = listOf(ChatMessagePart.Document("file:///tmp/user-doc.pdf", "user-doc.pdf")),
+        )
         val assistantMsg = ChatMessage(
             id = "a-all",
             role = ChatRole.Assistant,
@@ -339,30 +343,61 @@ class ChatStageStandardRegressionTest {
         )
         val allMessages = listOf(userMsg, assistantMsg, summaryMsg, eventMsg)
         val prepared = allMessages.associate { it.id to PreparedMessage.plain(it, markdownEnabled = true, latexEnabled = false) }
+        val userDocPrepared = mapOf("u-doc-only" to PreparedMessage.plain(userDocOnlyMsg, markdownEnabled = false, latexEnabled = false))
         val topAnchor = object : SavedScrollStore {
-            private val map = mutableMapOf("s-all-rows" to SavedScroll("u-all", 0))
+            private val map = mutableMapOf(
+                "s-all-rows" to SavedScroll("u-all", 0),
+                "s-user-doc" to SavedScroll("u-doc-only", 0),
+                "s-liquid-sel" to SavedScroll("u-liquid-sel", 0),
+            )
             override fun get(sessionId: String): SavedScroll? = map[sessionId]
             override fun set(sessionId: String, value: SavedScroll) { map[sessionId] = value }
             override fun remove(sessionId: String) { map.remove(sessionId) }
         }
 
-        // 3. LiquidGlass + suspendMessageBubble 下，NativeMessageSelection + UserBodyBubble 同步切回中性选区与链接色（正反对照杀变异）
+        // 3. 真实 MessageList → MessageListBody → NativeMessageSelection 选区链路（绝不自产自销局部变量）：
+        //    通过 LiquidGlass 列表内 MessageFrame 捕获真实 LocalMessageInteraction 与 LocalNativeSelectionContainerColors。
         val linkSample = "选区验证 https://suspend-check.example.com"
-        val linkArtifact = parseToArtifactCached(linkSample, latex = false, cacheResult = false)
-        val interaction = MessageInteractionState().also { state ->
-            state.open("u-all#row", IntOffset.Zero, Offset.Zero)
-            val menu = state.active as MessageInteraction.Menu
-            state.select(menu, userMsg, MessageSelectionBody(listOf(linkSample), markdownEnabled = true, latexEnabled = false))
-        }
-        var selectionColorsObserved: TextSelectionColors? = null
+        val liquidUserMsg = ChatMessage("u-liquid-sel", ChatRole.User, listOf(ChatMessagePart.Text(linkSample)))
+        val liquidPrepared = mapOf("u-liquid-sel" to PreparedMessage.plain(liquidUserMsg, markdownEnabled = true, latexEnabled = false))
+        var capturedListInteraction: MessageInteractionState? = null
+        var selectionContainerColorsObserved: TextSelectionColors? = null
         var selectionContainerActiveObserved: Boolean? = null
         var liquidScheme: ColorScheme? = null
+
+        val liquidSelectionSpyStage = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
+            @Composable
+            override fun MessageFrame(
+                isUser: Boolean, openTop: Boolean, openBottom: Boolean, isSliced: Boolean,
+                surfaceVisible: Boolean, hazeState: HazeState?, shape: Shape, modifier: Modifier,
+                content: @Composable () -> Unit,
+            ) {
+                val interaction = LocalMessageInteraction.current
+                val containerColors = LocalNativeSelectionContainerColors.current
+                val active = LocalSelectionContainerActive.current
+                SideEffect {
+                    if (isUser) {
+                        capturedListInteraction = interaction
+                        selectionContainerColorsObserved = containerColors
+                        selectionContainerActiveObserved = active
+                    }
+                }
+                StandardChatStageRenderer.MessageFrame(
+                    isUser, openTop, openBottom, isSliced, surfaceVisible, hazeState, shape, modifier, content,
+                )
+            }
+        }
 
         compose.setContent {
             val spyPack = buildSurfaceSpyPack(
                 id = "test_unified_surface_visible_$suspendBubble",
                 suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
                 onSlotSurface = { slot, _ -> tintedSlotsObserved += slot },
+            )
+            val userDocPack = buildSurfaceSpyPack(
+                id = "test_user_doc_surface_visible_$suspendBubble",
+                suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
+                onSlotSurface = { slot, _ -> userDocOnlySlotsObserved += slot },
             )
             Column(Modifier.width(393.dp).height(1400.dp)) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -383,31 +418,53 @@ class ChatStageStandardRegressionTest {
                         )
                     }
                 }
-                MioTheme(
-                    styleKit = StylePackRegistry.LiquidGlass.copy(
-                        suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
-                    ),
-                    darkTheme = false,
-                ) {
-                    val cfg = MessageDisplayConfig(messageBubble = true, markdownEnabled = true, latexEnabled = false)
-                    val effectiveVis = effectiveMessageSurfaceVisible(cfg)
-                    val engine = LocalSurfaceEngine.current
-                    val bubbleSelectionColors = engine.userBubbleTextSelectionColors(surfaceVisible = effectiveVis)
-                    liquidScheme = MaterialTheme.colorScheme
-                    NativeMessageSelection(state = interaction, messageBubbleVisible = effectiveVis) {
-                        val active = LocalSelectionContainerActive.current
-                        SideEffect {
-                            selectionContainerActiveObserved = active
-                            selectionColorsObserved = bubbleSelectionColors
-                        }
-                        UserBodyBubble(
-                            content = linkSample,
-                            config = cfg,
-                            preparedArtifact = linkArtifact,
+                // 独立仅含用户文档附件的 MessageList：唯一 ControlInset 消费者是 UserBubbleRowItem → DocumentAttachment（不经 UserBodyBubble），堵死二次行变异逃逸
+                Box(Modifier.height(110.dp).fillMaxWidth()) {
+                    MioTheme(styleKit = userDocPack, darkTheme = false) {
+                        MessageList(
+                            messages = listOf(userDocOnlyMsg),
+                            preparedMessages = userDocPrepared,
+                            config = MessageDisplayConfig(markdownEnabled = false, latexEnabled = false, avatarSurge = false, messageBubble = true),
+                            innerPadding = PaddingValues(bottom = 8.dp),
+                            sessionId = "s-user-doc",
+                            savedScroll = topAnchor,
+                        )
+                    }
+                }
+                // 真实 MessageList → MessageListBody → NativeMessageSelection 选区容器链路（LiquidGlass）
+                Box(Modifier.height(140.dp).fillMaxWidth()) {
+                    MioTheme(
+                        styleKit = StylePackRegistry.LiquidGlass.copy(
+                            suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
+                            chatStageRenderer = liquidSelectionSpyStage,
+                        ),
+                        darkTheme = false,
+                    ) {
+                        liquidScheme = MaterialTheme.colorScheme
+                        MessageList(
+                            messages = listOf(liquidUserMsg),
+                            preparedMessages = liquidPrepared,
+                            config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false, messageBubble = true),
+                            innerPadding = PaddingValues(bottom = 8.dp),
+                            sessionId = "s-liquid-sel",
+                            savedScroll = topAnchor,
                         )
                     }
                 }
             }
+        }
+        compose.waitForIdle()
+
+        // 触发真实 MessageList 内置 MessageInteractionState 进入用户消息 Selecting 态
+        val listInteraction = requireNotNull(capturedListInteraction) { "MessageList must provide LocalMessageInteraction" }
+        compose.runOnIdle {
+            listInteraction.open("u-liquid-sel#u", IntOffset.Zero, Offset.Zero)
+            val menu = listInteraction.active as MessageInteraction.Menu
+            listInteraction.select(
+                menu,
+                liquidUserMsg,
+                MessageSelectionBody(listOf(linkSample), markdownEnabled = true, latexEnabled = false),
+            )
         }
         compose.waitForIdle()
 
@@ -430,15 +487,19 @@ class ChatStageStandardRegressionTest {
 
         val scheme = requireNotNull(liquidScheme)
         assertEquals("effectiveMessageSurfaceVisible must be false under suspendMessageBubble=true", false, observedEffectiveVisible)
-        assertEquals("NativeMessageSelection must mount active SelectionContainer", true, selectionContainerActiveObserved)
+        assertEquals("MessageList NativeMessageSelection must activate SelectionContainer", true, selectionContainerActiveObserved)
         assertTrue(
             "All 5 timeline content surfaces (User/Assistant/FooterDeliverable/Summary/EventTrigger) must be untinted under suspendMessageBubble=true, got $tintedSlotsObserved",
             (tintedSlotsObserved intersect messageContentSlots).isEmpty(),
         )
+        assertFalse(
+            "UserBubbleRowItem DocumentAttachment must NOT paint ControlInset when suspendMessageBubble=true, got $userDocOnlySlotsObserved",
+            SurfaceSlot.ControlInset in userDocOnlySlotsObserved,
+        )
         assertNotEquals(
-            "LiquidGlass user selection handle must NOT use onPrimary when suspendMessageBubble=true",
+            "MessageList -> NativeMessageSelection container handle color must NOT be onPrimary when suspendMessageBubble=true",
             scheme.onPrimary,
-            requireNotNull(selectionColorsObserved).handleColor,
+            requireNotNull(selectionContainerColorsObserved).handleColor,
         )
         assertEquals(
             "LiquidGlass UserBodyBubble link must fall back to primary when suspendMessageBubble=true",
@@ -446,8 +507,9 @@ class ChatStageStandardRegressionTest {
             readLinkColor(),
         )
 
-        // 对照验证：关闭 suspendMessageBubble 后，全部 5 类时间线表面恢复着色，LiquidGlass 用户选区与链接色均恢复 onPrimary（杀安慰剂）
+        // 对照验证：关闭 suspendMessageBubble 后，全部 5 类时间线表面 + 独立用户文档卡恢复着色，真实 MessageList 选区容器手柄与链接色均恢复 onPrimary
         tintedSlotsObserved.clear()
+        userDocOnlySlotsObserved.clear()
         compose.runOnIdle { suspendBubble = false }
         compose.waitForIdle()
 
@@ -457,10 +519,14 @@ class ChatStageStandardRegressionTest {
             messageContentSlots,
             tintedSlotsObserved intersect messageContentSlots,
         )
+        assertTrue(
+            "UserBubbleRowItem DocumentAttachment must paint ControlInset when suspendMessageBubble=false, got $userDocOnlySlotsObserved",
+            SurfaceSlot.ControlInset in userDocOnlySlotsObserved,
+        )
         assertEquals(
-            "LiquidGlass user selection handle must use onPrimary when bubble surface is visible",
+            "MessageList -> NativeMessageSelection container handle color must flip to onPrimary when bubble surface is visible",
             scheme.onPrimary,
-            requireNotNull(selectionColorsObserved).handleColor,
+            requireNotNull(selectionContainerColorsObserved).handleColor,
         )
         assertEquals(
             "LiquidGlass UserBodyBubble link must switch back to high-contrast onPrimary when bubble surface is visible",

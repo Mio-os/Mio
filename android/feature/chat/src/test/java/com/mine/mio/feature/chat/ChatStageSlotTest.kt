@@ -39,6 +39,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -105,6 +106,7 @@ import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.core.model.Workspace
 import com.mine.mio.feature.chat.background.BackgroundCenterViewModel
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
+import com.mine.mio.feature.chat.composer.ComposerBar
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.message.BubbleGroupPosition
 import com.mine.mio.feature.chat.message.ChatMessageListTestTag
@@ -608,6 +610,47 @@ class ChatStageSlotTest {
         assertTrue(
             "LiquidGlass (Squircle) must pass ContinuousRoundedCornerShape to MessageFrame, got $liquidShapesSeen",
             liquidShapesSeen.all { it is ContinuousRoundedCornerShape },
+        )
+    }
+
+    @Test
+    fun t13_composerBarOuterBoxPreservesImeFocusEvenWhenCustomChromeDropsModifier() {
+        var observedFocused: Boolean? = null
+        val modifierDroppingPack = StylePack(
+            id = "test_composer_drop_modifier_pack",
+            label = "Modifier Dropping Composer Pack",
+            description = "Intentionally drops Modifier in ComposerChrome to prove ComposerBar outer Box holds IME focus guard",
+            chatStageRenderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
+                @Composable
+                override fun ComposerChrome(
+                    hazeState: HazeState?, hasFocusedInput: Boolean, imeProgress: Float, modifier: Modifier,
+                    attachmentsSlot: @Composable () -> Unit,
+                    inputSlot: @Composable () -> Unit,
+                    bottomRowSlot: @Composable () -> Unit,
+                ) {
+                    SideEffect { observedFocused = hasFocusedInput }
+                    // 故意忽略外部传入的 modifier，验证 ComposerBar 外层 Box(chromeModifier) 仍保住 onFocusChanged 焦点监听
+                    Column(Modifier.fillMaxWidth()) {
+                        attachmentsSlot(); inputSlot(); bottomRowSlot()
+                    }
+                }
+            },
+        )
+
+        compose.setContent {
+            MioTheme(styleKit = modifierDroppingPack, darkTheme = false) {
+                ComposerBar(draft = "", bindings = ComposerBindings(modelName = "GPT-4o"))
+            }
+        }
+        compose.waitForIdle()
+        assertEquals("hasFocusedInput must start false", false, observedFocused)
+
+        compose.onNodeWithTag("mio_chat_input").performTextInput("focus")
+        compose.waitForIdle()
+        assertEquals(
+            "ComposerBar outer Box must keep onFocusChanged active even if custom ComposerChrome drops modifier",
+            true,
+            observedFocused,
         )
     }
 
