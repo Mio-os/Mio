@@ -5,11 +5,12 @@ import type { ChatMessage, ChatMessagePart, GenerationStats, LiveViewInfo, Token
 import {
   AppIcons,
   ConfirmDialog,
+  DefaultChatMessageFrame,
   EntityIcon,
   IconButton,
   showToast,
   Surface,
-  surfaceSlotClass,
+  useStylePackChatStage,
 } from "@/designsystem";
 import {
   copyTextToClipboard,
@@ -19,7 +20,7 @@ import {
   transformDisplayMessageParts,
 } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
-import { usePreferencesStore } from "@/store/preferencesStore";
+import { useEffectiveMessageVisualPrefs, usePreferencesStore } from "@/store/preferencesStore";
 import { AssistantBatchCards, AssistantDeliverableCards } from "./AssistantBatchCards";
 import { useListAnchor } from "./ListAnchorContext";
 import { MessageStatsLine } from "./MessageStatsLine";
@@ -130,10 +131,11 @@ function MessageBubbleContent({
 
   const showUserAvatar = usePreferencesStore((s) => s.showUserAvatar);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
-  const showMessageBubble = usePreferencesStore((s) => s.showMessageBubble);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
   const showTokenStats = usePreferencesStore((s) => s.showTokenStats);
-  const avatarSurge = usePreferencesStore((s) => s.avatarSurge);
+  const { showMessageBubble, avatarSurge } = useEffectiveMessageVisualPrefs();
+  const MessageFrame =
+    useStylePackChatStage("MessageFrame") ?? DefaultChatMessageFrame;
 
   const isUser = message.role === "User";
   const isOptimistic = message.id.startsWith("optimistic-");
@@ -355,7 +357,7 @@ function MessageBubbleContent({
         <div className="flex w-full select-none items-center justify-between gap-2 px-1 text-mio-sm text-[var(--mio-text-muted)]">
           {effectiveShowAssistantHeader ? (
             <div className="flex min-w-0 items-center gap-2">
-              <span className={`inline-flex shrink-0 rounded-full ${streaming && avatarSurge ? "mio-avatar-surge" : ""}`}>
+              <span className={`inline-flex shrink-0 rounded-mio-pill ${streaming && avatarSurge ? "mio-avatar-surge" : ""}`}>
                 {assistantHeaderMode === "model" || !assistantName ? (
                   <EntityIcon
                     name={modelLabel || "Mio"}
@@ -401,12 +403,13 @@ function MessageBubbleContent({
           onEnterReading={anchor.enterReading}
         />
       ) : showWaitingBubble ? (
-        <div
-          className={
-            showMessageBubble
-              ? `${surfaceSlotClass("assistantBubble")} w-full rounded-mio-xl rounded-tl-mio-xs px-5 py-4`
-              : "w-full px-1 py-1"
-          }
+        <MessageFrame
+          role="Assistant"
+          messageId={message.id}
+          showBubble={showMessageBubble}
+          streaming={true}
+          surfaceSlot="assistantBubble"
+          batchPosition="solo"
         >
           <div
             className={`flex select-none items-center gap-2 text-mio-base ${
@@ -416,7 +419,7 @@ function MessageBubbleContent({
             <AppIcons.Loading className="h-4 w-4 shrink-0 animate-spin text-[var(--mio-accent)]" />
             <span className="truncate">{tailStatus?.label || "等待模型响应…"}</span>
           </div>
-        </div>
+        </MessageFrame>
       ) : null}
 
       {showDeliverables && turnDeliverables.length > 0 && (
@@ -455,26 +458,26 @@ function MessageBubbleContent({
         ) : (
           <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-mio-sm text-[var(--mio-text-muted)]">
             {!isSummaryMsg && isGreeting && versionList && versionIdx >= 0 && onSelectVersion && (
-              <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
-                <button
-                  type="button"
+              <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-mio-pill px-1.5 py-0.5">
+                <IconButton
+                  label="上一版本"
+                  shape="circle"
                   disabled={sessionBusy || versionIdx <= 0}
                   onClick={() => { anchor.enterReading(); onSelectVersion(versionList[versionIdx - 1]); }}
-                  className="cursor-pointer p-0.5 disabled:opacity-35"
-                  aria-label="上一版本"
+                  className="h-5 w-5 p-0.5 disabled:opacity-35"
                 >
                   <AppIcons.ChevronLeft className="h-3.5 w-3.5" />
-                </button>
+                </IconButton>
                 <span className="px-1 font-mono text-mio-xs">{versionIdx + 1}/{versionList.length}</span>
-                <button
-                  type="button"
+                <IconButton
+                  label="下一版本"
+                  shape="circle"
                   disabled={sessionBusy || versionIdx >= versionList.length - 1}
                   onClick={() => { anchor.enterReading(); onSelectVersion(versionList[versionIdx + 1]); }}
-                  className="cursor-pointer p-0.5 disabled:opacity-35"
-                  aria-label="下一版本"
+                  className="h-5 w-5 p-0.5 disabled:opacity-35"
                 >
                   <AppIcons.ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                </IconButton>
               </Surface>
             )}
 

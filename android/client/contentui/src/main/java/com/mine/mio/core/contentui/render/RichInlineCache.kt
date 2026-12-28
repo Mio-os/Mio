@@ -4,7 +4,9 @@ import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.model.cache.WeightedLruCache
 
 // 段落记忆化产物：构建完成即只读（AnnotatedString 与行内占位表同代）。
@@ -29,6 +31,7 @@ internal class InlineCacheKey(
     val backgroundLuminance: Float,
     val mathCacheKey: Any?,
     val bodyFonts: CustomTextFonts,
+    val codeFontFamily: FontFamily = JetBrainsMono,
 ) {
 
     override fun equals(other: Any?): Boolean {
@@ -44,7 +47,8 @@ internal class InlineCacheKey(
             markForeground == other.markForeground &&
             backgroundLuminance == other.backgroundLuminance &&
             mathCacheKey == other.mathCacheKey &&
-            bodyFonts === other.bodyFonts &&
+            bodyFonts == other.bodyFonts &&
+            codeFontFamily == other.codeFontFamily &&
             contentSignature == other.contentSignature
     }
 
@@ -60,7 +64,8 @@ internal class InlineCacheKey(
         h = 31 * h + markForeground.hashCode()
         h = 31 * h + backgroundLuminance.hashCode()
         h = 31 * h + (mathCacheKey?.hashCode() ?: 0)
-        h = 31 * h + System.identityHashCode(bodyFonts)
+        h = 31 * h + bodyFonts.hashCode()
+        h = 31 * h + codeFontFamily.hashCode()
         return h
     }
 }

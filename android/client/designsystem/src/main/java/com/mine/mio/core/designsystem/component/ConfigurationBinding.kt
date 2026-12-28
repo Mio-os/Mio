@@ -7,11 +7,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ModelInfo
 
@@ -25,17 +24,17 @@ enum class ConfigurationBinding(
     val section: BindingSection,
     @StringRes val title: Int,
     @StringRes val description: Int,
-    val icon: ImageVector,
+    val iconKey: MioIconKey,
 ) {
-    Assistant(BindingSection.Prompt, R.string.binding_assistant, R.string.binding_assistant_description, AppIcons.Assistant_CharacterCard),
-    Preset(BindingSection.Prompt, R.string.binding_preset, R.string.binding_preset_description, AppIcons.Settings_Preset),
-    Regex(BindingSection.Prompt, R.string.binding_regex, R.string.binding_regex_description, AppIcons.Settings_Regex),
-    ImageModel(BindingSection.Calls, R.string.binding_image_model, R.string.binding_image_model_description, AppIcons.Composer_Image),
-    AdvancedImage(BindingSection.Calls, R.string.binding_advanced_image, R.string.binding_advanced_image_description, AppIcons.Home_Generation),
-    Video(BindingSection.Calls, R.string.binding_video, R.string.binding_video_description, AppIcons.Tool_Video),
-    CompressModel(BindingSection.Calls, R.string.binding_compress_model, R.string.binding_compress_model_description, AppIcons.Settings_ContextCompress),
-    Knowledge(BindingSection.Agent, R.string.binding_knowledge, R.string.binding_knowledge_description, AppIcons.Settings_Knowledge),
-    Workspace(BindingSection.Agent, R.string.binding_workspace, R.string.binding_workspace_description, AppIcons.Settings_WorkEnv),
+    Assistant(BindingSection.Prompt, R.string.binding_assistant, R.string.binding_assistant_description, MioIconKey.CharacterCard),
+    Preset(BindingSection.Prompt, R.string.binding_preset, R.string.binding_preset_description, MioIconKey.SettingsPreset),
+    Regex(BindingSection.Prompt, R.string.binding_regex, R.string.binding_regex_description, MioIconKey.SettingsRegex),
+    ImageModel(BindingSection.Calls, R.string.binding_image_model, R.string.binding_image_model_description, MioIconKey.AttachImage),
+    AdvancedImage(BindingSection.Calls, R.string.binding_advanced_image, R.string.binding_advanced_image_description, MioIconKey.HomeCreation),
+    Video(BindingSection.Calls, R.string.binding_video, R.string.binding_video_description, MioIconKey.ToolVideo),
+    CompressModel(BindingSection.Calls, R.string.binding_compress_model, R.string.binding_compress_model_description, MioIconKey.ContextCompress),
+    Knowledge(BindingSection.Agent, R.string.binding_knowledge, R.string.binding_knowledge_description, MioIconKey.SettingsKnowledge),
+    Workspace(BindingSection.Agent, R.string.binding_workspace, R.string.binding_workspace_description, MioIconKey.SettingsWorkEnv),
 }
 
 @Composable
@@ -58,7 +57,7 @@ fun CardGroupScope.configurationBindingItem(
         onClick = onClick,
         onLongClick = onClear,
         description = description,
-        leadingIcon = binding.icon,
+        leadingIconKey = binding.iconKey,
     )
 }
 

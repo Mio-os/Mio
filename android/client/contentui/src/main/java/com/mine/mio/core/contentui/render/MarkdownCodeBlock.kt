@@ -3,7 +3,6 @@ package com.mine.mio.core.contentui.render
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.material3.Icon
@@ -55,11 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.resolveBubbleTextSelectionColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.selection.inlineSelectionText
@@ -76,7 +77,6 @@ internal val CodeLineHeight = 16.sp
 private val CodeExpandButtonSize = 36.dp
 private val CodeExpandIconSize = 18.dp
 private val CodeExpandInset = 6.dp
-private const val CodeExpandBgAlpha = 0.78f
 
 // Markdown 代码块：按 language 语法着色（未收录语言使用纯文本），长按整块 = 复制全文并浮出提示条。
 // copyText 供工具弹层分段渲染或 HTML 原文复制；onExpand 仅对 HTML / Mermaid 提供右上角悬浮放大钮。
@@ -168,16 +168,17 @@ private fun FloatingExpandAction(
     contentDescription: String,
     modifier: Modifier = Modifier,
 ) {
+    val pillShape = MaterialTheme.mioShapes.pill
     Box(
         modifier = modifier
             .size(CodeExpandButtonSize)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = CodeExpandBgAlpha))
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), pillShape)
+            .clip(pillShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = AppIcons.Chat_Expand,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Expand),
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(CodeExpandIconSize),
@@ -192,6 +193,7 @@ private fun FloatingExpandAction(
 @Composable
 private fun CodeBody(source: MarkdownCodeSource) {
     val colors = MaterialTheme.codeHighlightColors
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val needsPreview = source.exceedsPreview
     val primaryColor = MaterialTheme.textColors.primary
     val streaming = LocalBodyStreaming.current
@@ -206,7 +208,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
             if (source.previewLines.lineCount == 0) {
                 Text(
                     text = "",
-                    style = codeBlockTextStyle(primaryColor, CodeFontSize, CodeLineHeight),
+                    style = codeBlockTextStyle(primaryColor, CodeFontSize, CodeLineHeight, codeFontFamily),
                     softWrap = false,
                 )
             } else if (!streaming) {
@@ -224,6 +226,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
                     fontScale = density.fontScale,
                     layoutDirection = layoutDirection,
                     fontFamilyResolver = fontResolver,
+                    codeFontFamily = codeFontFamily,
                 )
                 if (!selecting && viewport != null) {
                     val cached = remember(layoutKey, source.previewLines) {
@@ -257,7 +260,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
                     val selection = inlineSelectionText(settledText)
                     Text(
                         text = selection?.text ?: settledText,
-                        style = codeBlockTextStyle(primaryColor, CodeFontSize, CodeLineHeight),
+                        style = codeBlockTextStyle(primaryColor, CodeFontSize, CodeLineHeight, codeFontFamily),
                         softWrap = false,
                         modifier = selection?.modifier ?: Modifier,
                         onTextLayout = selection?.onTextLayout ?: {},
@@ -273,6 +276,7 @@ private fun CodeBody(source: MarkdownCodeSource) {
                                 group = group,
                                 frozen = isFrozen,
                                 color = primaryColor,
+                                codeFontFamily = codeFontFamily,
                             )
                         }
                     }
@@ -291,12 +295,13 @@ private fun CodeLineGroupText(
     group: HighlightedLineGroup,
     frozen: Boolean,
     color: Color,
+    codeFontFamily: FontFamily,
 ) {
     val selection = inlineSelectionText(group.text)
     val layerModifier = if (frozen) Modifier.graphicsLayer() else Modifier
     Text(
         text = selection?.text ?: group.text,
-        style = codeBlockTextStyle(color, CodeFontSize, CodeLineHeight),
+        style = codeBlockTextStyle(color, CodeFontSize, CodeLineHeight, codeFontFamily),
         softWrap = false,
         modifier = layerModifier.then(selection?.modifier ?: Modifier),
         onTextLayout = selection?.onTextLayout ?: {},
@@ -323,7 +328,7 @@ private fun CodePreviewFooter(totalLines: Int, onClick: () -> Unit) {
             color = MaterialTheme.textColors.link,
         )
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             tint = MaterialTheme.textColors.link,
             modifier = Modifier.size(MaterialTheme.mioIcons.sm),

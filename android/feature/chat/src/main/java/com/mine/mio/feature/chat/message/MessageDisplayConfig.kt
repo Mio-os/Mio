@@ -43,6 +43,8 @@ data class MessageDisplayConfig(
     val userAvatar: Boolean = false,
     // 显示消息气泡（用户 + 助手正文气泡同开同关）
     val messageBubble: Boolean = true,
+    // 用户原始消息气泡偏好（不受 StylePack.suspensions.suspendMessageBubble 投影抹除，供自绘硬框舞台保留内嵌内容表面）
+    val userMessageBubblePreference: Boolean = messageBubble,
     val assistantHeader: AssistantHeaderDisplay = AssistantHeaderDisplay.Assistant,
     val dateTime: Boolean = true,
     val tokenStats: Boolean = true,

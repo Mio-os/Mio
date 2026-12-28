@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
+import { useStylePackControl } from "../theme/stylePackContext";
 
 export interface ChoiceChipProps {
   /** 是否处于选中态：高亮文字 + 细描边，绝不套外层 accent-soft 浓底色 */
@@ -20,9 +21,9 @@ export interface ChoiceChipProps {
 }
 
 const SHAPE_CLS: Record<NonNullable<ChoiceChipProps["shape"]>, string> = {
-  pill: "rounded-full",
+  pill: "rounded-mio-pill",
   rounded: "rounded-[var(--mio-radius-sm)]",
-  circle: "h-7 w-7 justify-center rounded-full p-0",
+  circle: "h-7 w-7 justify-center rounded-mio-pill p-0",
 };
 
 const SIZE_CLS: Record<NonNullable<ChoiceChipProps["size"]>, string> = {
@@ -31,11 +32,8 @@ const SIZE_CLS: Record<NonNullable<ChoiceChipProps["size"]>, string> = {
   md: "px-3 py-1.5 text-mio-sm",
 };
 
-/**
- * 全站唯一单选 / 多选胶囊芯片原语（与 `OptionRow` 同源的全局高亮选择态）：
- * 选中 = 主题高亮文字 + 细描边（+ 可选小对勾），零 `accent-soft` 外层浓底色。
- */
-export function ChoiceChip({
+/** `ChoiceChip` 默认实现。 */
+export function DefaultChoiceChip({
   selected,
   onClick,
   disabled = false,
@@ -68,4 +66,14 @@ export function ChoiceChip({
       {children}
     </button>
   );
+}
+
+/**
+ * 全站唯一单选 / 多选胶囊芯片原语（与 `OptionRow` 同源的全局高亮选择态，支持 `StylePack.controls.ChoiceChip` 覆写）：
+ * 选中 = 主题高亮文字 + 细描边（+ 可选小对勾），零 `accent-soft` 外层浓底色。
+ */
+export function ChoiceChip(props: ChoiceChipProps) {
+  const Override = useStylePackControl("ChoiceChip");
+  if (Override) return <Override {...props} />;
+  return <DefaultChoiceChip {...props} />;
 }

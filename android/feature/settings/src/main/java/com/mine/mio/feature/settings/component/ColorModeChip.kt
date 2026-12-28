@@ -2,8 +2,6 @@ package com.mine.mio.feature.settings.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -29,9 +26,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.rememberVibrator
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ColorMode
@@ -56,16 +56,18 @@ internal fun ColorModeChip(
     val currentIndex = SlideOrder.indexOf(current).coerceAtLeast(0)
     val indicatorOffset by animateDpAsState(
         targetValue = cellWidth * currentIndex,
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+        animationSpec = mioSpring(dampingRatio = 0.88f, stiffness = 520f),
         label = "color_mode_indicator",
     )
 
     val engine = LocalSurfaceEngine.current
+    val pillShape = MaterialTheme.mioShapes.pill
+    val iconPack = LocalMioIconPack.current
     Box(
         modifier = Modifier
             .width(chipWidth)
             .height(chipHeight)
-            .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape)
+            .surface(engine.surface(SurfaceSlot.ControlInset, null), pillShape)
             .pointerInput(current) {
                 var accumDx = 0f
                 detectHorizontalDragGestures(
@@ -91,16 +93,18 @@ internal fun ColorModeChip(
                 .offset(x = indicatorOffset)
                 .width(cellWidth)
                 .fillMaxHeight()
-                .surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape),
+                .surface(engine.surface(SurfaceSlot.ControlRaised, null), pillShape),
         )
         Row(modifier = Modifier.matchParentSize()) {
             SlideOrder.forEach { mode ->
                 val selected = mode == current
-                val icon = when (mode) {
-                    ColorMode.Light -> AppIcons.Settings_Sun
-                    ColorMode.System -> AppIcons.Settings_Theme
-                    ColorMode.Dark -> AppIcons.Settings_Moon
-                }
+                val icon = iconPack.resolve(
+                    when (mode) {
+                        ColorMode.Light -> MioIconKey.Sun
+                        ColorMode.System -> MioIconKey.Theme
+                        ColorMode.Dark -> MioIconKey.Moon
+                    },
+                )
                 val contentDesc = stringResource(
                     when (mode) {
                         ColorMode.Light -> R.string.settings_color_mode_light
@@ -110,14 +114,14 @@ internal fun ColorModeChip(
                 )
                 val tint by animateColorAsState(
                     targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.tertiary,
-                    animationSpec = spring(dampingRatio = 0.9f, stiffness = 520f),
+                    animationSpec = mioSpring(dampingRatio = 0.9f, stiffness = 520f),
                     label = "color_mode_tint",
                 )
                 Box(
                     modifier = Modifier
                         .width(cellWidth)
                         .fillMaxHeight()
-                        .clip(CircleShape)
+                        .clip(pillShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,

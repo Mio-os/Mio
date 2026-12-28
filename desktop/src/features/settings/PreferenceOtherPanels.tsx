@@ -5,6 +5,7 @@ import {
   CardGroup,
   SegmentedPill,
   Slider,
+  StatusBanner,
   SwitchRow,
   type ColorMode,
   type SegmentedOption,
@@ -24,6 +25,7 @@ import {
 } from "@/store/layoutStore";
 import {
   usePreferencesStore,
+  useStyleSuspensions,
   type AssistantHeaderMode,
   type StartupPage,
 } from "@/store/preferencesStore";
@@ -63,6 +65,15 @@ export function PreferenceChatPanel() {
       update: s.update,
     })),
   );
+  const suspensions = useStyleSuspensions();
+  const chatSuspensionNotice =
+    suspensions.suspendAvatarSurge && suspensions.suspendMessageBubble
+      ? "当前 UI 风格已暂挂头像涌动与消息气泡卡片效果；你的原始开关配置已保留，切回其他风格后将自动恢复。"
+      : suspensions.suspendAvatarSurge
+        ? "当前 UI 风格已暂挂消息生成时的头像涌动光环；你的原始开关配置已保留，切回其他风格后将自动恢复。"
+        : suspensions.suspendMessageBubble
+          ? "当前 UI 风格已暂挂消息气泡卡片外框；你的原始开关配置已保留，切回其他风格后将自动恢复。"
+          : null;
   return (
     <div className="flex flex-col gap-5">
       <CardGroup title="内容渲染" divided bodyClassName="flex flex-col">
@@ -81,6 +92,11 @@ export function PreferenceChatPanel() {
       </CardGroup>
 
       <CardGroup title="消息展示" divided bodyClassName="flex flex-col">
+        {chatSuspensionNotice && (
+          <div className="pb-2.5">
+            <StatusBanner notice={chatSuspensionNotice} noticeTone="info" />
+          </div>
+        )}
         <SwitchRow
           label="显示用户头像"
           checked={prefs.showUserAvatar}

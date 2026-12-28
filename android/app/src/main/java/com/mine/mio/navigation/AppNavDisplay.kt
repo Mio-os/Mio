@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
@@ -21,6 +22,9 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.session.resolveMemoryOwner
@@ -133,6 +137,20 @@ internal fun AppNavDisplay(
     }
     // morph 进行中信号：转场窗口内启用下方 PredictiveBackHandler 抢手势消费
     var morphActive by remember { mutableStateOf(false) }
+    val motionTokens = LocalMioStyleKit.current.tokens.motion
+    val reducedMotion = LocalReducedMotion.current
+    val activeTransitions = remember(motionTokens, reducedMotion) {
+        NavTransitions.resolve(motionTokens, reducedMotion)
+    }
+    val activeHomePush = remember(motionTokens, reducedMotion) {
+        NavTransitions.homePushFor(motionTokens, reducedMotion)
+    }
+    val activeHomePop = remember(motionTokens, reducedMotion) {
+        NavTransitions.homePopFor(motionTokens, reducedMotion)
+    }
+    val currentTransitions by rememberUpdatedState(activeTransitions)
+    val currentHomePush by rememberUpdatedState(activeHomePush)
+    val currentHomePop by rememberUpdatedState(activeHomePop)
     // 通知深链消费：先落聊天页再选中目标会话；pop 循环复用缩放对规则（先写闸门再动栈），幂等
     LaunchedEffect(deepLinkSessionId) {
         val sessionId = deepLinkSessionId ?: return@LaunchedEffect
@@ -164,25 +182,27 @@ internal fun AppNavDisplay(
         ),
         // home 走 SinglePane（一等路由页）
         sceneStrategies = remember { listOf(SinglePaneSceneStrategy<NavKey>()) },
-        // 转场分流：chat ↔ home 走零视觉时长载体，其余照旧（时长显式给，避开 nav3 默认 700ms）
+        // 转场分流：按当前风格包动效范式与系统减动效动态解析；Instant/减动效严格零动画直切
         transitionSpec = {
             when {
-                initialState.key == ChatContentKey && targetState.key == HomeContentKey -> NavTransitions.HomePush
-                backStack.size == 1 -> NavTransitions.Fade
+                initialState.key == ChatContentKey && targetState.key == HomeContentKey -> currentHomePush
+                backStack.size == 1 -> currentTransitions.fade
                 else -> {
                     // 哨兵：闸门说是缩放对却落到 Push = contentKey 公式被库换了，喊出来
                     if (zoomNav.value) MineLog.w("AppNav", "缩放对判定失效：${targetState.key} ≠ ${HomeContentKey}（nav3 换 contentKey 公式？修 AppNavHost 键定义）")
-                    NavTransitions.Push
+                    currentTransitions.push
                 }
             }
         },
-        popTransitionSpec = { homePopTo(zoomNav.value) },
-        predictivePopTransitionSpec = { homePopTo(zoomNav.value) },
+        popTransitionSpec = { resolvePopTransition(zoomNav.value, currentTransitions, currentHomePop) },
+        predictivePopTransitionSpec = { resolvePopTransition(zoomNav.value, currentTransitions, currentHomePop) },
         entryProvider = entryProvider {
             draftImagePreviewEntry(backStack, slots)
             entry<ChatRoute> {
+                // 在 entry 内部实时读取，避免 navigation3 缓存 NavEntry 时热切风格包失步
+                val instantCut = isInstantNavCut()
                 ChatZoomPane(
-                    visible = chatVisibility(),
+                    visible = if (instantCut) fullVisibility() else chatVisibility(),
                     onMorphActiveChanged = { morphActive = it },
                 ) {
                     ProvideGlobalBrowser { browserPane ->
@@ -270,8 +290,9 @@ internal fun AppNavDisplay(
                     }
                 }
                 // home 缩放/淡入由 HomeZoomPane 自理，仅 chat ↔ home 演缩放；
-                // SharedTransitionBridge 服务设置页签用户头 ↔ 资料页飞行，对缩放编排零干扰
-                HomeZoomPane(visible = homeVisibility(zoomNav.value)) {
+                // 在 entry 内实时读取当前动效范式/减动效，保证热切风格包时即时生效。
+                val instantCut = isInstantNavCut()
+                HomeZoomPane(visible = homeVisibility(zoomNav.value && !instantCut)) {
                     SharedTransitionBridge {
                         HomeScreen(
                             petsSlot = { inset, tabVisible ->
@@ -331,3 +352,7 @@ internal fun AppNavDisplay(
         }
     }
 }
+
+@Composable
+internal fun isInstantNavCut(): Boolean =
+    LocalReducedMotion.current || LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant

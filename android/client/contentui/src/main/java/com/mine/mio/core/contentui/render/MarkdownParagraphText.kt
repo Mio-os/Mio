@@ -27,6 +27,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -44,13 +46,15 @@ internal fun InlineParagraphText(
     htmlEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val bodyFonts = LocalBodyFonts.current
+    val insideHeading = LocalInsideMarkdownHeading.current
+    val rawTextStyle = LocalTextStyle.current
+    val textStyle = if (insideHeading) rawTextStyle else bodyFonts.applyToStyle(rawTextStyle)
     // 纯单文本段（占常规段落/标题/列表项半数以上）直通 StableText，跳过环境对象分配与全局同步缓存锁。
     val singleTextNode = nodes.singleOrNull() as? InlineNode.Text
     if (singleTextNode != null) {
         val raw = singleTextNode.value
         if (raw.isNotEmpty()) {
-            val textStyle = LocalTextStyle.current
-            val bodyFonts = LocalBodyFonts.current
             val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
             val measureTrace = if (raw.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
             val annotated = remember(raw) { AnnotatedString(raw) }
@@ -67,13 +71,14 @@ internal fun InlineParagraphText(
         return
     }
     val colorScheme = MaterialTheme.colorScheme
-    val textStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
-    val bodyFonts = LocalBodyFonts.current
     val contentColors = rememberMarkdownContentColors()
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
 
-    val environment = ParagraphEnvironment(colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors)
+    val environment = ParagraphEnvironment(
+        colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors, codeFontFamily,
+    )
     val signature = LocalInlineSignatureIndex.current?.get(nodes)
     val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
     val key = signature?.let { environment.key(nodes, it) }
@@ -142,6 +147,7 @@ internal fun buildRenderedParagraph(
     latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
     contentColors: MarkdownContentColors = defaultMarkdownContentColors(colorScheme),
+    codeFontFamily: FontFamily = JetBrainsMono,
 ): RenderedParagraph {
     val probeOn = com.mine.mio.core.model.log.ProbeGate.uiPerfOn
     val buildStart = if (probeOn) System.nanoTime() else 0L
@@ -154,7 +160,7 @@ internal fun buildRenderedParagraph(
         nodes.forEach {
             appendInlineNode(
                 this, it, colorScheme, inlineContents, textStyle, htmlEnabled,
-                backgroundLuminance, latexMeasurer, contentColor, contentColors,
+                backgroundLuminance, latexMeasurer, contentColor, contentColors, codeFontFamily,
             )
         }
     }
@@ -180,12 +186,13 @@ private fun appendInlineNode(
     latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
     contentColors: MarkdownContentColors,
+    codeFontFamily: FontFamily,
 ) {
     fun appendAll(children: List<InlineNode>) {
         for (child in children) {
             appendInlineNode(
                 builder, child, colorScheme, inlineContents, textStyle, htmlEnabled,
-                backgroundLuminance, latexMeasurer, contentColor, contentColors,
+                backgroundLuminance, latexMeasurer, contentColor, contentColors, codeFontFamily,
             )
         }
     }
@@ -193,12 +200,16 @@ private fun appendInlineNode(
     when (node) {
         is InlineNode.Text -> builder.append(node.value)
         is InlineNode.LineBreak -> builder.append('\n')
-        is InlineNode.Strong -> builder.withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { appendAll(node.children) }
+        is InlineNode.Strong -> {
+            val baseWeight = textStyle.fontWeight?.weight ?: FontWeight.Normal.weight
+            val strongWeight = FontWeight((baseWeight + 200).coerceIn(FontWeight.SemiBold.weight, FontWeight.Black.weight))
+            builder.withStyle(SpanStyle(fontWeight = strongWeight)) { appendAll(node.children) }
+        }
         is InlineNode.Emphasis -> builder.withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendAll(node.children) }
         is InlineNode.Strikethrough -> builder.withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { appendAll(node.children) }
         is InlineNode.CodeSpan -> builder.withStyle(
             SpanStyle(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = codeFontFamily,
                 fontSize = 0.95.em,
                 color = contentColors.inlineCode,
                 background = contentColors.inlineCodeBackground,
@@ -223,7 +234,7 @@ private fun appendInlineNode(
         is InlineNode.InlineImage -> if (node.alt.isNotBlank()) builder.append(node.alt)
         is InlineNode.StyledSpan -> {
             if (htmlEnabled && !node.style.isEmpty) {
-                builder.withStyle(node.style.toComposeSpanStyle(colorScheme, backgroundLuminance)) {
+                builder.withStyle(node.style.toComposeSpanStyle(colorScheme, backgroundLuminance, codeFontFamily)) {
                     appendAll(node.children)
                 }
             } else {

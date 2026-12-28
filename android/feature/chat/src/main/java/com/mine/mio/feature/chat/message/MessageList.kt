@@ -422,6 +422,7 @@ internal fun MessageList(
 
     val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
     val bodyStreaming = hasActiveStreamingBody(renderRows, generating, newerCount)
+    val effectiveSurfaceVisible = effectiveMessageSurfaceVisible(config)
     CompositionLocalProvider(
         LocalSummaryExpansionState provides summaryExpansion,
         LocalLiveTurnStats provides liveStatsHolder,
@@ -445,7 +446,7 @@ internal fun MessageList(
             onJumpToBottom = onJumpToBottom,
             modifier = modifier,
             interaction = interaction,
-            messageBubbleVisible = config.messageBubble,
+            messageBubbleVisible = effectiveSurfaceVisible,
             content = listContent,
         )
     }

@@ -1,19 +1,19 @@
 import {
   AppIcons,
   Badge,
+  Button,
   EmptyState,
   EntityCard,
   IconButton,
-  resolveStyleKit,
   SegmentedPill,
   showToast,
   Surface,
+  useActiveStylePack,
 } from "@/designsystem";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
-import { useThemeStore } from "@/store/themeStore";
 import {
   buildTraceTurns,
   filterSessionNetworkLogs,
@@ -37,8 +37,7 @@ export const SessionTraceView = memo(function SessionTraceView({
   visible?: boolean;
 }) {
   const client = useNodeStore((s) => s.client);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const scope = useClientScope(client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId] : undefined));
@@ -184,10 +183,10 @@ export const SessionTraceView = memo(function SessionTraceView({
                 const ok = !entry.error && (!entry.responseCode || entry.responseCode < 400);
                 return (
                   <EntityCard key={entry.id} padding="sm" className="flex flex-col gap-2">
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
                       onClick={() => setExpandedId(open ? null : entry.id)}
-                      className="flex w-full cursor-pointer items-center justify-between gap-3 text-left text-mio-sm"
+                      className="flex h-auto w-full justify-between gap-3 border-0 px-0 py-0 text-left text-mio-sm font-normal"
                     >
                       <div className="flex min-w-0 items-center gap-2">
                         <Badge
@@ -205,9 +204,9 @@ export const SessionTraceView = memo(function SessionTraceView({
                         {entry.durationMs != null ? fmtTraceDuration(entry.durationMs) : "—"} ·{" "}
                         {fmtTraceClock(entry.timestamp)}
                       </span>
-                    </button>
+                    </Button>
                     {open && (
-                      <pre className="m-0 max-h-[260px] overflow-auto rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
+                      <pre className="m-0 max-h-[260px] overflow-auto rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
                         {entry.error || entry.responseBody || "（无响应正文）"}
                       </pre>
                     )}
@@ -225,7 +224,7 @@ export const SessionTraceView = memo(function SessionTraceView({
             const totalMs = Math.max(1, turn.endMs - turn.startMs);
             return (
               <EntityCard key={`turn-${turn.index}-${turn.startMs}`} className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 pb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/60 pb-2.5">
                   <div className="flex items-center gap-2">
                     <span className="text-mio-base font-semibold text-[var(--mio-text)]">
                       第 {turn.index} 轮
@@ -236,7 +235,7 @@ export const SessionTraceView = memo(function SessionTraceView({
                       </Badge>
                     )}
                     <span
-                      className={`rounded-full px-2 py-0.5 text-mio-xs font-medium ${
+                      className={`rounded-mio-pill px-2 py-0.5 text-mio-xs font-medium ${
                         isErrorTraceTurnReason(turn.reason)
                           ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
                           : "bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent-soft-fg)]"
@@ -261,13 +260,13 @@ export const SessionTraceView = memo(function SessionTraceView({
 
                     return (
                       <div key={span.id} className="flex flex-col">
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
                           onClick={() => setExpandedId(open ? null : span.id)}
-                          className="grid w-full cursor-pointer grid-cols-[minmax(240px,1.75fr)_minmax(140px,1.6fr)_68px] items-center gap-3 rounded-mio-sm px-2.5 py-1.5 text-left"
+                          className="grid h-auto w-full grid-cols-[minmax(240px,1.75fr)_minmax(140px,1.6fr)_68px] items-center gap-3 rounded-mio-sm border-0 px-2.5 py-1.5 text-left font-normal"
                         >
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className={`h-2 w-2 shrink-0 rounded-full ${spanBarColor(span)}`} />
+                            <span className={`h-2 w-2 shrink-0 rounded-mio-pill ${spanBarColor(span)}`} />
                             <span className="truncate text-mio-sm text-[var(--mio-text)]">
                               {span.label}
                             </span>
@@ -278,36 +277,38 @@ export const SessionTraceView = memo(function SessionTraceView({
                             )}
                           </div>
 
-                          <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+                          <div className="relative h-2.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
                             <div
                               style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                              className={`absolute top-0 bottom-0 rounded-full ${spanBarColor(span)}`}
+                              className={`absolute top-0 bottom-0 rounded-mio-pill ${spanBarColor(span)}`}
                             />
                           </div>
 
                           <span className="text-right font-mono text-mio-xs text-[var(--mio-text-muted)]">
                             {dur > 0 ? fmtTraceDuration(dur) : "瞬时"}
                           </span>
-                        </button>
+                        </Button>
 
                         {open && (
                           <div className="mx-2.5 my-1.5 flex flex-col gap-2">
-                            <pre className="m-0 max-h-[240px] overflow-auto rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
+                            <pre className="m-0 max-h-[240px] overflow-auto rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-bg)] p-3 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                               {span.detailText || JSON.stringify(span.raw, null, 2)}
                             </pre>
                             {span.snapshotHash && (
                               <div className="flex flex-col gap-1.5">
                                 {snapText === undefined ? (
-                                  <button
-                                    type="button"
+                                  <Button
+                                    variant="ghost"
+                                    size="xs"
+                                    pill
                                     disabled={loadingHash === span.snapshotHash}
                                     onClick={() => void loadPromptSnapshot(span.snapshotHash!)}
-                                    className="mio-tactile w-fit cursor-pointer rounded-full border border-[var(--mio-accent)]/50 bg-[var(--mio-accent-soft)]/50 px-3 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-50"
+                                    className="h-auto w-fit border-mio-hairline border-[var(--mio-accent)]/50 bg-[var(--mio-accent-soft)]/50 px-3 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-50"
                                   >
                                     {loadingHash === span.snapshotHash
                                       ? "拉取 Prompt 快照中…"
                                       : "查看完整 Prompt 原文快照"}
-                                  </button>
+                                  </Button>
                                 ) : (
                                   <Surface as="pre" slot="codeBlock" className="m-0 max-h-[320px] overflow-auto rounded-mio-sm border-[var(--mio-accent)]/35 p-3 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap text-[var(--mio-text)]">
                                     {snapText}

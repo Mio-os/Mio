@@ -190,7 +190,7 @@ val chatModule = module {
             sessions = api.chat.sessions,
             jobCenter = api.agent.backgroundJobs,
             presentation = api.agent.presentation,
-            sessionDeletion = get(),
+            sessionDeletion = get<SessionDeletion>(),
         )
     }
     // 会话配置页 VM：绑定/压缩读·写分流

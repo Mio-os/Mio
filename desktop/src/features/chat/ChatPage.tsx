@@ -1,5 +1,5 @@
 import type { ChatMessagePart } from "@/api/types";
-import { AppIcons, Button, IconButton, resolveStyleKit, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface, useActiveStylePack, Z_CLASS } from "@/designsystem";
 import { useUserAvatarUrl } from "@/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -14,7 +14,6 @@ import { useNavStore, type SessionViewMode } from "@/store/navStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
 import { usePreferencesStore } from "@/store/preferencesStore";
-import { useThemeStore } from "@/store/themeStore";
 import { ChatColumnResizeHandles } from "./ChatColumnResizeHandles";
 import { ComposerBar } from "./composer/ComposerBar";
 import { TurnProcessHost, type InspectorTier } from "./process/TurnProcessHost";
@@ -79,8 +78,7 @@ export function ChatPage({
     })),
   );
   const autoScroll = usePreferencesStore((s) => s.autoScroll);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const viewMode = useNavStore((s) => s.sessionViewMode);
   const setViewMode = useNavStore((s) => s.setSessionViewMode);
   const [composerHeight, setComposerHeight] = useState(128);
@@ -328,9 +326,9 @@ export function ChatPage({
   const hasTopFlowBanner = Boolean(chat.bannerError || showSubagentBanner);
 
   return (
-    <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div className={`relative ${Z_CLASS.content} flex min-w-0 flex-1 flex-col overflow-hidden`}>
       {hasTopFlowBanner && (
-        <div className="z-20 flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] sm:px-6">
+        <div className={`${Z_CLASS.floating} flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] sm:px-6`}>
           {chat.bannerError && (
             <Surface
               slot="float"
@@ -375,18 +373,20 @@ export function ChatPage({
                 </span>
               </div>
               {activeSubagentBanner.parentSessionId && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
                   onClick={() =>
                     void useChatStore
                       .getState()
                       .selectSession(client, activeSubagentBanner.parentSessionId ?? null)
                   }
-                  className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
+                  className="h-auto bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                 >
                   <AppIcons.Back className="h-3.5 w-3.5" />
                   <span>返回父会话</span>
-                </button>
+                </Button>
               )}
             </Surface>
           )}
@@ -398,7 +398,7 @@ export function ChatPage({
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         {chatViewActive && (
-          <div className="pointer-events-none absolute left-1/2 top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 flex-col gap-2">
+          <div className={`pointer-events-none absolute left-1/2 top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] ${Z_CLASS.floating} flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 flex-col gap-2`}>
             <WorkspaceHooksBanner workspaceId={activeWorkspaceId} inline />
             <WorkspaceProjectSkillsBanner workspaceId={activeWorkspaceId} inline />
           </div>

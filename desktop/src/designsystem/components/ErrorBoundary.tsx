@@ -51,7 +51,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             : "h-full w-full bg-[var(--mio-bg)] p-8 text-[var(--mio-text)]"
         }`}
       >
-        <div className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]">
+        <div className="inline-flex h-11 w-11 items-center justify-center rounded-mio-pill bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]">
           <AppIcons.Permission className="h-5 w-5" />
         </div>
         <div className="text-mio-md font-semibold text-[var(--mio-text)]">页面渲染发生异常</div>

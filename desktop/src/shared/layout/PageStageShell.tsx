@@ -1,6 +1,5 @@
 import { useRef, type ReactNode, type RefObject } from "react";
-import { resolveStyleKit } from "@/designsystem";
-import { useThemeStore } from "@/store/themeStore";
+import { useActiveStylePack } from "@/designsystem";
 import { PageColumnResizeHandles } from "./PageColumnResizeHandles";
 
 export interface PageStageShellProps {
@@ -9,7 +8,7 @@ export interface PageStageShellProps {
   scrollRef?: RefObject<HTMLDivElement | null>;
   /** 滚动区顶部避让样式（默认避让 `--mio-top-bar-inset`） */
   scrollMarginTopClassName?: string;
-  /** 是否允许内容穿透到顶栏悬浮岛下方（默认跟随当前骨相 `chromeBlurTarget === "live_content"`） */
+  /** 是否允许内容穿透到顶栏悬浮岛下方（默认跟随当前风格包 `chromeMeta.bleedsLiveContent`） */
   bleedUnderTopChrome?: boolean;
   /** 是否启用顶部 14px 滚动羽化遮罩（含吸顶栏的页面可关闭以免遮罩裁切吸顶条上边） */
   topFade?: boolean;
@@ -39,8 +38,7 @@ export function PageStageShell({
   resizePadClassName = "px-7",
   resizeHorizontalPadPx = 56,
 }: PageStageShellProps) {
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContent = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContent = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const effectiveBleed = bleedUnderTopChrome ?? isLiveContent;
   const effectiveTopFade = effectiveBleed ? false : topFade;
   const effectiveScrollMarginTop = effectiveBleed ? "" : scrollMarginTopClassName;

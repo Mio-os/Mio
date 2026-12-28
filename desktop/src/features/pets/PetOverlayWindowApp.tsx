@@ -59,6 +59,7 @@ export function PetOverlayWindowApp() {
     const onStorage = (ev: StorageEvent) => {
       if (!ev.key || ev.key.startsWith("mio.desktop.theme.")) {
         useThemeStore.getState().reloadFromStorage();
+        document.documentElement.style.background = "transparent";
       }
     };
     window.addEventListener("storage", onStorage);

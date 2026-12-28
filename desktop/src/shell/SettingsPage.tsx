@@ -154,7 +154,7 @@ export function SettingsPage({ onConnect, viewportWidth, visible = true }: Setti
       <div
         style={{ width: `${displayedNavWidth}px` }}
         className={`relative mb-2.5 ml-2.5 mt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))] hidden shrink-0 md:block ${
-          navResizing ? "" : "transition-[width] duration-200 ease-[var(--mio-ease-out)]"
+          navResizing ? "" : "transition-[width] duration-mio-normal ease-mio-out"
         }`}
       >
         <Surface

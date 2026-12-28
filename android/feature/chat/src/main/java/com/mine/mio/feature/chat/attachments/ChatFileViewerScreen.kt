@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.attachments
 import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.editor.doc.EditorDocument
@@ -88,7 +88,7 @@ private fun ChatFileViewerContent(
         onCommitBlock = { _, _, _ -> },
         onSnackbarConsumed = onSnackbarConsumed,
         extraTopBarActions = {
-            TextButton(onClick = onOpenExternal, enabled = !openingExternal) {
+            MioTextButton(onClick = onOpenExternal, enabled = !openingExternal) {
                 Text(
                     text = stringResource(R.string.chat_file_open_external),
                     style = MaterialTheme.typography.labelLarge,

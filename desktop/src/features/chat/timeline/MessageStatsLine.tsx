@@ -1,4 +1,4 @@
-import { AppIcons, Surface } from "@/designsystem";
+import { AppIcons, Button, Surface, Z_CLASS } from "@/designsystem";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { GenerationStats, TokenUsage } from "@/api/types";
 
@@ -115,10 +115,11 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           onMouseEnter={() => scheduleHoverOpen("speed")}
           onMouseLeave={() => cancelHover("speed")}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => toggleTap("speed")}
-            className="inline-flex cursor-pointer items-center gap-1 text-left text-inherit"
+            className="h-auto gap-1 border-0 px-0 py-0 text-left font-mono text-mio-xs font-normal text-inherit"
           >
             <AppIcons.ViewStats
               className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
@@ -128,13 +129,13 @@ export const MessageStatsLine = memo(function MessageStatsLine({
               {tps > 0 ? ` · ${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s` : ""}
               {stats?.interrupted ? " · 已中断" : ""}
             </span>
-          </button>
+          </Button>
 
           {hovered === "speed" && (
             <Surface
               slot="float"
               opaque
-              className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]"
+              className={`mio-pop-in pointer-events-none absolute bottom-full left-0 ${Z_CLASS.drawer} mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]`}
             >
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">模型用时</span>
@@ -163,23 +164,24 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           onMouseEnter={() => scheduleHoverOpen("tokens")}
           onMouseLeave={() => cancelHover("tokens")}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => toggleTap("tokens")}
-            className="inline-flex cursor-pointer items-center gap-1 text-left text-inherit"
+            className="h-auto gap-1 border-0 px-0 py-0 text-left font-mono text-mio-xs font-normal text-inherit"
           >
             <AppIcons.Knowledge className="h-3 w-3 shrink-0 opacity-80" />
             <span>
               {formatCompactTokens(total)} tok
               {prompt > 0 ? ` · 缓存${cachePct}%` : ""}
             </span>
-          </button>
+          </Button>
 
           {hovered === "tokens" && (
             <Surface
               slot="float"
               opaque
-              className="mio-pop-in pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)] sm:left-auto sm:right-0"
+              className={`mio-pop-in pointer-events-none absolute bottom-full right-0 ${Z_CLASS.drawer} mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)] sm:left-auto sm:right-0`}
             >
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">缓存命中</span>

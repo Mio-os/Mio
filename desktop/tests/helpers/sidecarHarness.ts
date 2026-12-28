@@ -21,8 +21,8 @@ function resolveNewestSidecarBin(): string | null {
   const targetDir = process.env.CARGO_TARGET_DIR?.trim();
   const candidates = [
     ...(targetDir ? [path.join(targetDir, "debug", exe), path.join(targetDir, "release", exe)] : []),
-    path.join(REPO_ROOT, "core-rs", "target", "debug", exe),
-    path.join(REPO_ROOT, "core-rs", "target", "release", exe),
+    path.join(REPO_ROOT, "core", "target", "debug", exe),
+    path.join(REPO_ROOT, "core", "target", "release", exe),
     path.join(REPO_ROOT, "out", "sidecar", sidecarName),
   ];
 
@@ -62,7 +62,7 @@ export function isRealSidecarAvailable(): boolean {
 export async function startRealSidecar(): Promise<RealSidecarInstance> {
   const sidecarBin = resolveNewestSidecarBin();
   if (!sidecarBin) {
-    throw new Error("未找到本地 mio-server-rs 二进制（请先编译 core-rs 或设置 MIO_SIDECAR_BIN）");
+    throw new Error("未找到本地 mio-server-rs 二进制（请先编译 core 或设置 MIO_SIDECAR_BIN）");
   }
 
   const cacheRoot = path.join(DESKTOP_ROOT, "node_modules", ".cache", "vitest-sidecar");

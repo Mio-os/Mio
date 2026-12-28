@@ -5,21 +5,21 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H1. Kotlin `runCatching { ... }.onSuccess { ... }` without `.onFailure` / `.getOr*` / `.exceptionOrNull()`
       or explicit `// best-effort:` rationale (prevents silent error swallowing).
   H2. Kotlin typed empty `catch (x: Type) {}` with neither handling nor rationale comment.
-  H3. Rust `core-rs/crates/` & `core-rs/platforms/` production `.stderr(Stdio::null())` dropping
+  H3. Rust `core/crates/` & `core/platforms/` production `.stderr(Stdio::null())` dropping
       subprocess crash diagnostics (unless marked `// best-effort: <reason>`).
   H4. Android `android/feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
       must guard each auxiliary Repository flow per `combine(...)` block with `.catch` / `.onStart` /
       resilient fallback (or `// combine-guarded: <reason>`).
-  H5. Rust `core-rs/crates/` production code must NOT call `std::env::temp_dir()` directly (Android SELinux
+  H5. Rust `core/crates/` production code must NOT call `std::env::temp_dir()` directly (Android SELinux
       blocks `/data/local/tmp` with EACCES; use `data_dir` / `workspace_root` / source DB dir, or explicitly
       mark `// temp-dir-ok: <reason>`).
-  H6. Rust tool argument parsers in `core-rs/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
+  H6. Rust tool argument parsers in `core/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
       directly to `.clamp(1, ...)` / `.max(1)` (silently turns `0` into `1`; use `opt_positive_*` or
       `.filter(|&v| v > 0)`).
   H7. Android dialog files (`android/feature/**/*Dialog*.kt`) must NOT use `surfaceContainerLowest` inside dialog
       surfaces (nearly pure black in dark mode, clashing with `surfaceContainerHigh`; use `AppDialogInsetSurface`
       or `surfaceContainer` instead).
-  H8. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT construct `reqwest::Client::new()`
+  H8. Rust `core/crates/` & `core/platforms/` production code must NOT construct `reqwest::Client::new()`
       directly (lacks connect/request timeouts; use `reqwest::Client::builder().connect_timeout(...).timeout(...)`).
   H9. Kotlin `android/api/remote/src/main/` production code must NOT wrap suspending `client.*(...)` RPC calls
       in raw `runCatching { ... }` (swallows `CancellationException`; use `runSuspendCatching { ... }`).
@@ -28,15 +28,15 @@ Prevents recurring small detail regressions across Rust & Kotlin:
        or pure `.close()` / `// non-suspend-ok:` for synchronous cleanup).
   H11. Kotlin production code must NOT call `.start()` on `kotlin.concurrent.thread(...) { ... }` (defaults to
        `start = true`; chaining `.start()` throws `IllegalThreadStateException` at runtime).
-  H12. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT call `mpsc::unbounded_channel()`
+  H12. Rust `core/crates/` & `core/platforms/` production code must NOT call `mpsc::unbounded_channel()`
        (unbounded backpressure causes OOM; use bounded `mpsc::channel(cap)`).
-  H13. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT pass bare `"powershell.exe"` /
+  H13. Rust `core/crates/` & `core/platforms/` production code must NOT pass bare `"powershell.exe"` /
        `"powershell"` / `"pwsh"` / `"cmd.exe"` / `"cmd"` to `Command::new(...)` (Windows CWD binary planting
        hijack; resolve an absolute trusted path under `%SystemRoot%` / `%ProgramFiles%`).
-  H14. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT use
+  H14. Rust `core/crates/` & `core/platforms/` production code must NOT use
        `while let Ok(Some(...)) = ...chunk().await` (silently truncates HTTP/SSE responses on mid-stream
        network error; propagate `chunk().await?` or match `Err(e)` explicitly).
-  H15. Rust `core-rs/crates/` & `core-rs/platforms/` production code outside `mio-llm/src/{media_io.rs,util.rs}`
+  H15. Rust `core/crates/` & `core/platforms/` production code outside `mio-llm/src/{media_io.rs,util.rs}`
        must NOT call `parse_safe_local_media_path(...)` directly (it only validates path syntax, NOT
        authorized `allowed_roots` containment or `is_denied_internal_file`; use `MediaResolver` or
        `read_authorized_local_document_snippet` instead).
@@ -47,7 +47,7 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H17. Kotlin production code must NOT call `File.deleteRecursively()` (follows symlinks and Windows NTFS
        junctions outside the target tree; use `com.mine.mio.core.model.deleteTreeNoFollow` or
        `FileOps.deleteTreeNoFollow`).
-  H18. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT write case-sensitive comparisons
+  H18. Rust `core/crates/` & `core/platforms/` production code must NOT write case-sensitive comparisons
        on RFC-case-insensitive schemes/prefixes (`http://`, `https://`, `file://`, `ws://`, `wss://`, `bytes=`,
        `Bearer `, `Basic `), boolean `std::env::var(...)` switches, `.git` directory names, or `path.extension()`
        equality (use `mio_model::text_case` primitives: `parse_env_bool`, `has_http_scheme`, `has_ws_scheme`,
@@ -58,14 +58,20 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H20. Android chat timeline (`android/feature/chat/`) production code must NOT set `reverseLayout = true`
        (main chat is locked to forward list + `MessageScrollController` / `StickToBottomSpring`
        per ADR-0004).
+  H21. Desktop Tauri shell (`desktop/src-tauri/`) must stay a thin window/overlay shell: `src/` allows
+       only `main.rs`, `lib.rs`, `window_bounds.rs` (0 subdirs), `[dependencies]` allows only
+       `tauri`/`serde`/`serde_json`/`mio-desktop-host` (path `../../core/platforms/desktop-host`),
+       and `core/platforms/desktop-host/Cargo.toml` allows only `serde`/`serde_json`/`getrandom`.
 """
 
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 KOTLIN_ROOTS = ("android/app", "android/api", "android/feature", "android/client", "android/platform")
+CORE_RUST_ROOTS = ("core/crates", "core/platforms")
 TYPED_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*[^)]+\)\s*\{\s*\}")
 KT_DIALOG_LOWEST_SURFACE_RE = re.compile(r"\bsurfaceContainerLowest\b")
 RS_STDERR_NULL_RE = re.compile(r"\.stderr\s*\(\s*(?:std::process::)?Stdio::null\(\s*\)\s*\)")
@@ -101,11 +107,11 @@ RS_H18_EXT_EQ_RE = re.compile(
     r'\.extension\s*\(\s*\)\s*\.and_then\s*\([^;\n]*?\)\s*(?:==|!=)\s*Some\s*\(\s*"[a-zA-Z0-9]+"\s*\)'
 )
 RS_H18_ALLOWLIST = {
-    "core-rs/crates/mio-model/src/text_case.rs",
+    "core/crates/mio-model/src/text_case.rs",
 }
 RS_RAW_LOCAL_MEDIA_ALLOWLIST = {
-    "core-rs/crates/mio-llm/src/media_io.rs",
-    "core-rs/crates/mio-llm/src/util.rs",
+    "core/crates/mio-llm/src/media_io.rs",
+    "core/crates/mio-llm/src/util.rs",
 }
 KT_SHOULD_OVERRIDE_URL_RE = re.compile(r"\boverride\s+fun\s+shouldOverrideUrlLoading\s*\([^)]*\)\s*:\s*Boolean\s*\{")
 KT_BLOCKING_DNS_RE = re.compile(r"\b(?:WebGrabSsrfGuard\.checkUrl|InetAddress\.getAllByName)\s*\(")
@@ -396,14 +402,14 @@ def _split_top_level_args(arg_text: str) -> list[str]:
 
 def _check_rust_stderr_null(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
             if "target" in p.parts or "tests" in p.parts:
                 continue
             raw = p.read_text(encoding="utf-8")
-            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            prod = _strip_rust_cfg_test_items(raw)
             rel = p.relative_to(root).as_posix()
             for m in RS_STDERR_NULL_RE.finditer(prod):
                 line_start = prod.rfind("\n", 0, m.start()) + 1
@@ -516,14 +522,14 @@ def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) ->
 
 
 def _check_rust_temp_dir_and_zero_clamp(root: Path, errors: list[str]) -> None:
-    scan_dir = root / "core-rs" / "crates"
+    scan_dir = root / "core" / "crates"
     if not scan_dir.is_dir():
         return
     for p in sorted(scan_dir.rglob("*.rs")):
         if "target" in p.parts or "tests" in p.parts:
             continue
         raw = p.read_text(encoding="utf-8")
-        prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+        prod = _strip_rust_cfg_test_items(raw)
         rel = p.relative_to(root).as_posix()
         for m in RS_TEMP_DIR_RE.finditer(prod):
             line_start = prod.rfind("\n", 0, m.start()) + 1
@@ -559,14 +565,14 @@ def _check_dialog_lowest_surface(rel: str, text: str, errors: list[str]) -> None
 
 def _check_rust_reqwest_client_new(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
             if "target" in p.parts or "tests" in p.parts:
                 continue
             raw = p.read_text(encoding="utf-8")
-            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            prod = _strip_rust_cfg_test_items(raw)
             rel = p.relative_to(root).as_posix()
             for m in RS_REQWEST_CLIENT_NEW_RE.finditer(prod):
                 line_start = prod.rfind("\n", 0, m.start()) + 1
@@ -684,14 +690,14 @@ def _check_kotlin_delete_recursively(rel: str, text: str, errors: list[str]) -> 
 
 def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
             if "target" in p.parts or "tests" in p.parts:
                 continue
             raw = p.read_text(encoding="utf-8")
-            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            prod = _strip_rust_cfg_test_items(raw)
             rel = p.relative_to(root).as_posix()
             for m in RS_UNBOUNDED_CHANNEL_RE.finditer(prod):
                 line_start = prod.rfind("\n", 0, m.start()) + 1
@@ -738,7 +744,7 @@ def _check_rust_unbounded_channel_and_bare_win_shell(root: Path, errors: list[st
 
 def _check_rust_case_sensitivity_boundaries(root: Path, errors: list[str]) -> None:
     for sub in ("crates", "platforms"):
-        scan_dir = root / "core-rs" / sub
+        scan_dir = root / "core" / sub
         if not scan_dir.is_dir():
             continue
         for p in sorted(scan_dir.rglob("*.rs")):
@@ -748,7 +754,7 @@ def _check_rust_case_sensitivity_boundaries(root: Path, errors: list[str]) -> No
             if rel in RS_H18_ALLOWLIST:
                 continue
             raw = p.read_text(encoding="utf-8")
-            prod = RUST_TEST_MOD_RE.split(raw, maxsplit=1)[0]
+            prod = _strip_rust_cfg_test_items(raw)
             lines = prod.splitlines()
 
             for m in RS_H18_ENV_VAR_RE.finditer(prod):
@@ -835,8 +841,451 @@ def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
         )
 
 
+TAURI_THIN_SHELL_FILES = {"main.rs", "lib.rs", "window_bounds.rs"}
+TAURI_ALLOWED_DEPS = {"tauri", "serde", "serde_json", "mio-desktop-host"}
+TAURI_ALLOWED_BUILD_DEPS = {"tauri-build"}
+TAURI_ALLOWED_HOST_PATH = "../../core/platforms/desktop-host"
+DESKTOP_HOST_ALLOWED_DEPS = {"serde", "serde_json", "getrandom"}
+TAURI_FORBIDDEN_PROD_CRATE_RE = re.compile(
+    r"(?:\b(?:use|extern\s+crate)\s+|\b)(?:mio_model|mio_db|mio_kernel|mio_llm|mio_tools|mio_server|"
+    r"mio_ffi|mio_agent|mio_http|mio_session|mio_prompt|mio_knowledge|mio_plugin|"
+    r"mio_platform_desktop|mio_platform_windows|mio_platform_android|tauri_plugin_[A-Za-z0-9_]+|"
+    r"rusqlite|reqwest|axum|tokio|rquickjs)(?:::|\b\s*(?:;|as\b))"
+)
+DESKTOP_HOST_FORBIDDEN_PROD_CRATE_RE = re.compile(
+    r"(?:\b(?:use|extern\s+crate)\s+|\b)(?:tauri|tauri_plugin_[A-Za-z0-9_]+|mio_model|mio_db|"
+    r"mio_kernel|mio_llm|mio_tools|mio_server|mio_ffi|mio_agent|mio_http|mio_session|mio_prompt|"
+    r"mio_knowledge|mio_plugin|mio_platform_desktop|mio_platform_windows|mio_platform_android|"
+    r"rusqlite|reqwest|axum|tokio|rquickjs)(?:::|\b\s*(?:;|as\b))"
+)
+RUST_EXTERNAL_INCLUDE_ESCAPE_RE = re.compile(
+    r'#\s*\[\s*path\s*=|\binclude(?:_str|_bytes)?!\s*\('
+)
+RUST_CFG_TEST_ATTR_RE = re.compile(r"#\s*\[\s*cfg\s*\(\s*(?:test|all\([^)]*\btest\b[^)]*\))\s*\)\s*\]")
+
+
+def _scan_rust_raw_string(raw: str, pos: int) -> int | None:
+    """If raw[pos:] starts a Rust raw string (`r"..."`, `r#"..."#`, `br#"..."#`), return end index."""
+    n = len(raw)
+    i = pos
+    if i < n and raw[i] == "b":
+        i += 1
+    if i >= n or raw[i] != "r":
+        return None
+    if pos > 0 and (raw[pos - 1].isalnum() or raw[pos - 1] == "_"):
+        return None
+    i += 1
+    hashes = 0
+    while i < n and raw[i] == "#":
+        hashes += 1
+        i += 1
+    if i >= n or raw[i] != '"':
+        return None
+    i += 1
+    closing = '"' + ("#" * hashes)
+    end_idx = raw.find(closing, i)
+    return n if end_idx < 0 else end_idx + len(closing)
+
+
+def _scan_rust_char_literal(raw: str, pos: int) -> int | None:
+    """If raw[pos:] is a Rust char literal (`'a'`, `'\\''`, `'\\x7f'`, `'\\u{...}'`), return end index.
+    Never consumes lifetimes like `'a` or `'static`."""
+    n = len(raw)
+    if pos >= n or raw[pos] != "'":
+        return None
+    if pos + 2 < n and raw[pos + 1] == "\\":
+        j = pos + 2
+        if j < n and raw[j] == "u" and j + 1 < n and raw[j + 1] == "{":
+            close_brace = raw.find("}", j + 2)
+            if close_brace > 0 and close_brace + 1 < n and raw[close_brace + 1] == "'":
+                return close_brace + 2
+            return None
+        if j < n and raw[j] == "x" and j + 3 < n and raw[j + 3] == "'":
+            return j + 4
+        if j + 1 < n and raw[j + 1] == "'":
+            return j + 2
+        return None
+    if pos + 2 < n and raw[pos + 1] != "'" and raw[pos + 1] != "\n" and raw[pos + 2] == "'":
+        return pos + 3
+    return None
+
+
+def _strip_rust_cfg_test_items(raw: str) -> str:
+    """Block-level removal of #[cfg(test)] items while skipping comments, normal/raw strings,
+    and char literals, preserving production code after an isolated #[cfg(test)] helper fn."""
+    n = len(raw)
+    out: list[str] = []
+    i = 0
+    in_line_comment = False
+    block_comment_depth = 0
+    in_str = False
+
+    while i < n:
+        ch = raw[i]
+        nxt = raw[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            out.append(ch)
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
+            continue
+        if block_comment_depth > 0:
+            if ch == "/" and nxt == "*":
+                block_comment_depth += 1
+                out.append("/*")
+                i += 2
+                continue
+            if ch == "*" and nxt == "/":
+                block_comment_depth -= 1
+                out.append("*/")
+                i += 2
+                continue
+            out.append(ch)
+            i += 1
+            continue
+        if in_str:
+            if ch == "\\" and i + 1 < n:
+                out.append(raw[i : i + 2])
+                i += 2
+                continue
+            out.append(ch)
+            if ch == '"':
+                in_str = False
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            out.append("//")
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            block_comment_depth = 1
+            out.append("/*")
+            i += 2
+            continue
+        if ch in ("r", "b"):
+            raw_end = _scan_rust_raw_string(raw, i)
+            if raw_end is not None:
+                out.append(raw[i:raw_end])
+                i = raw_end
+                continue
+        if ch == "'":
+            ch_end = _scan_rust_char_literal(raw, i)
+            if ch_end is not None:
+                out.append(raw[i:ch_end])
+                i = ch_end
+                continue
+        if ch == '"':
+            in_str = True
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "#":
+            m = RUST_CFG_TEST_ATTR_RE.match(raw, i)
+            if m:
+                j = m.end()
+                depth = 0
+                in_attr_bracket = 0
+                str_mode = False
+                l_comm = False
+                b_comm = 0
+                seen_brace = False
+                while j < n:
+                    c = raw[j]
+                    cn = raw[j + 1] if j + 1 < n else ""
+                    if l_comm:
+                        if c == "\n":
+                            l_comm = False
+                        j += 1
+                        continue
+                    if b_comm > 0:
+                        if c == "/" and cn == "*":
+                            b_comm += 1
+                            j += 2
+                            continue
+                        if c == "*" and cn == "/":
+                            b_comm -= 1
+                            j += 2
+                            continue
+                        j += 1
+                        continue
+                    if str_mode:
+                        if c == "\\" and j + 1 < n:
+                            j += 2
+                            continue
+                        if c == '"':
+                            str_mode = False
+                        j += 1
+                        continue
+                    if c == "/" and cn == "/":
+                        l_comm = True
+                        j += 2
+                        continue
+                    if c == "/" and cn == "*":
+                        b_comm = 1
+                        j += 2
+                        continue
+                    if c in ("r", "b"):
+                        raw_end = _scan_rust_raw_string(raw, j)
+                        if raw_end is not None:
+                            j = raw_end
+                            continue
+                    if c == "'":
+                        ch_end = _scan_rust_char_literal(raw, j)
+                        if ch_end is not None:
+                            j = ch_end
+                            continue
+                    if c == '"':
+                        str_mode = True
+                        j += 1
+                        continue
+                    if c == "[" and depth == 0:
+                        in_attr_bracket += 1
+                        j += 1
+                        continue
+                    if c == "]" and depth == 0 and in_attr_bracket > 0:
+                        in_attr_bracket -= 1
+                        j += 1
+                        continue
+                    if in_attr_bracket > 0:
+                        j += 1
+                        continue
+                    if c == "{":
+                        depth += 1
+                        seen_brace = True
+                        j += 1
+                        continue
+                    if c == "}":
+                        depth -= 1
+                        j += 1
+                        if seen_brace and depth == 0:
+                            break
+                        continue
+                    if c == ";" and depth == 0 and not seen_brace:
+                        j += 1
+                        break
+                    j += 1
+                out.append("\n" * raw[i:j].count("\n"))
+                i = j
+                continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
+
+
+def _iter_toml_dep_tables(parsed: dict) -> list[tuple[str, str, dict]]:
+    tables: list[tuple[str, str, dict]] = []
+    for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
+        tbl = parsed.get(kind)
+        if isinstance(tbl, dict):
+            tables.append((kind, kind, tbl))
+    target_tbl = parsed.get("target")
+    if isinstance(target_tbl, dict):
+        for cfg_key, cfg_val in target_tbl.items():
+            if not isinstance(cfg_val, dict):
+                continue
+            for kind in ("dependencies", "build-dependencies", "dev-dependencies"):
+                tbl = cfg_val.get(kind)
+                if isinstance(tbl, dict):
+                    tables.append((f"target.{cfg_key}.{kind}", kind, tbl))
+    return tables
+
+
+def _check_cargo_toml_h21(
+    toml_path: Path,
+    rel: str,
+    allowed_deps: set[str],
+    allowed_build_deps: set[str],
+    required_path_deps: dict[str, str],
+    errors: list[str],
+) -> None:
+    try:
+        parsed = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        errors.append(f"hygieneGate[H21]: {rel} TOML 解析失败（Fail-Closed）：{exc}")
+        return
+
+    if parsed.get("patch") or parsed.get("replace"):
+        errors.append(f"hygieneGate[H21]: {rel} 禁止使用 `[patch]` / `[replace]` 绕过依赖白名单")
+
+    pkg = parsed.get("package")
+    if isinstance(pkg, dict) and pkg.get("build") not in (None, False, "build.rs"):
+        errors.append(f"hygieneGate[H21]: {rel} `package.build` 超出允许范围：`{pkg.get('build')}`")
+
+    lib_sec = parsed.get("lib")
+    if isinstance(lib_sec, dict) and "path" in lib_sec and lib_sec["path"] != "src/lib.rs":
+        errors.append(f"hygieneGate[H21]: {rel} `[lib].path` 禁止指向 `src/lib.rs` 以外路径：`{lib_sec['path']}`")
+
+    bins = parsed.get("bin")
+    if isinstance(bins, list):
+        for b in bins:
+            if isinstance(b, dict) and b.get("path") not in (None, "src/main.rs"):
+                errors.append(f"hygieneGate[H21]: {rel} `[[bin]].path` 禁止指向 `src/main.rs` 以外路径：`{b.get('path')}`")
+
+    seen_required: set[str] = set()
+    for table_label, kind, tbl in _iter_toml_dep_tables(parsed):
+        if kind == "dependencies":
+            whitelist = allowed_deps
+        elif kind == "build-dependencies":
+            whitelist = allowed_build_deps
+        else:
+            whitelist = set()
+        for dep_name, dep_spec in tbl.items():
+            if dep_name not in whitelist:
+                errors.append(
+                    f"hygieneGate[H21]: {rel} `[{table_label}]` 禁止依赖 `{dep_name}`（仅允许 {sorted(whitelist)}）"
+                )
+                continue
+            if isinstance(dep_spec, dict):
+                if "package" in dep_spec:
+                    errors.append(
+                        f"hygieneGate[H21]: {rel} `[{table_label}].{dep_name}` 禁止使用 `package =` 重命名走私依赖"
+                    )
+                if "git" in dep_spec:
+                    errors.append(
+                        f"hygieneGate[H21]: {rel} `[{table_label}].{dep_name}` 禁止使用 `git =` 依赖"
+                    )
+                path_val = dep_spec.get("path")
+                if dep_name in required_path_deps:
+                    seen_required.add(dep_name)
+                    if path_val != required_path_deps[dep_name]:
+                        errors.append(
+                            f"hygieneGate[H21]: {rel} `[{table_label}].{dep_name}` 必须精确指向 `{required_path_deps[dep_name]}`，实际 `{path_val}`"
+                        )
+                elif path_val is not None:
+                    errors.append(
+                        f"hygieneGate[H21]: {rel} `[{table_label}].{dep_name}` 禁止使用本地 `path =` 依赖（`{path_val}`）"
+                    )
+            elif dep_name in required_path_deps:
+                seen_required.add(dep_name)
+                errors.append(
+                    f"hygieneGate[H21]: {rel} `[{table_label}].{dep_name}` 必须为带 `path = \"{required_path_deps[dep_name]}\"` 的依赖表"
+                )
+
+    for req_dep in sorted(required_path_deps):
+        if req_dep not in seen_required:
+            errors.append(
+                f"hygieneGate[H21]: {rel} 缺少必需的路径依赖 `{req_dep} -> {required_path_deps[req_dep]}`"
+            )
+
+
+def _check_rust_thin_source_h21(
+    path: Path,
+    root: Path,
+    forbidden_re: re.Pattern[str],
+    label: str,
+    errors: list[str],
+) -> None:
+    raw = path.read_text(encoding="utf-8")
+    prod = _strip_rust_cfg_test_items(raw)
+    rel = path.relative_to(root).as_posix()
+    for m in RUST_EXTERNAL_INCLUDE_ESCAPE_RE.finditer(prod):
+        line_start = prod.rfind("\n", 0, m.start()) + 1
+        line_end = prod.find("\n", m.end())
+        line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+        if line.lstrip().startswith("//"):
+            continue
+        ln = prod[: m.start()].count("\n") + 1
+        errors.append(
+            f"hygieneGate[H21]: {rel}:{ln} {label}禁止使用 `#[path = ...]` / `include*!` 偷引外部源码"
+        )
+    for m in forbidden_re.finditer(prod):
+        line_start = prod.rfind("\n", 0, m.start()) + 1
+        line_end = prod.find("\n", m.end())
+        line = prod[line_start : (line_end if line_end >= 0 else len(prod))]
+        if line.lstrip().startswith("//"):
+            continue
+        ln = prod[: m.start()].count("\n") + 1
+        errors.append(
+            f"hygieneGate[H21]: {rel}:{ln} {label}生产代码禁止引入重型/禁止 crate `{m.group(0)}`"
+        )
+
+
+def _check_tauri_thin_shell_and_desktop_host(root: Path, errors: list[str]) -> None:
+    tauri_src = root / "desktop/src-tauri/src"
+    tauri_toml = root / "desktop/src-tauri/Cargo.toml"
+    host_src = root / "core/platforms/desktop-host/src"
+    host_toml = root / "core/platforms/desktop-host/Cargo.toml"
+    core_toml = root / "core/Cargo.toml"
+
+    if not tauri_src.is_dir():
+        errors.append("hygieneGate[H21]: 缺少 `desktop/src-tauri/src/` 目录（Fail-Closed）")
+    else:
+        for entry in sorted(tauri_src.iterdir(), key=lambda p: p.name):
+            if entry.is_dir():
+                errors.append(
+                    f"hygieneGate[H21]: `desktop/src-tauri/src/{entry.name}/` 禁止新增子目录（桌面壳仅保留薄窗口代码，业务/宿主逻辑收口至 `core/platforms/desktop-host`）"
+                )
+                continue
+            if entry.name not in TAURI_THIN_SHELL_FILES:
+                errors.append(
+                    f"hygieneGate[H21]: `desktop/src-tauri/src/{entry.name}` 超出薄壳文件白名单 {sorted(TAURI_THIN_SHELL_FILES)}"
+                )
+                continue
+            _check_rust_thin_source_h21(
+                entry, root, TAURI_FORBIDDEN_PROD_CRATE_RE, "桌面壳", errors
+            )
+
+    if not tauri_toml.is_file():
+        errors.append("hygieneGate[H21]: 缺少 `desktop/src-tauri/Cargo.toml`（Fail-Closed）")
+    else:
+        _check_cargo_toml_h21(
+            tauri_toml,
+            "desktop/src-tauri/Cargo.toml",
+            TAURI_ALLOWED_DEPS,
+            TAURI_ALLOWED_BUILD_DEPS,
+            {"mio-desktop-host": TAURI_ALLOWED_HOST_PATH},
+            errors,
+        )
+
+    if not host_toml.is_file():
+        errors.append("hygieneGate[H21]: 缺少 `core/platforms/desktop-host/Cargo.toml`（Fail-Closed）")
+    else:
+        _check_cargo_toml_h21(
+            host_toml,
+            "core/platforms/desktop-host/Cargo.toml",
+            DESKTOP_HOST_ALLOWED_DEPS,
+            set(),
+            {},
+            errors,
+        )
+
+    if host_src.is_dir():
+        for entry in sorted(host_src.rglob("*.rs")):
+            _check_rust_thin_source_h21(
+                entry, root, DESKTOP_HOST_FORBIDDEN_PROD_CRATE_RE, "`mio-desktop-host` ", errors
+            )
+
+    if core_toml.is_file():
+        try:
+            core_parsed = tomllib.loads(core_toml.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"hygieneGate[H21]: core/Cargo.toml TOML 解析失败（Fail-Closed）：{exc}")
+        else:
+            ws_deps = (core_parsed.get("workspace") or {}).get("dependencies") or {}
+            if isinstance(ws_deps, dict):
+                for dep_name in sorted(DESKTOP_HOST_ALLOWED_DEPS):
+                    spec = ws_deps.get(dep_name)
+                    if isinstance(spec, dict) and any(k in spec for k in ("path", "git", "package")):
+                        errors.append(
+                            f"hygieneGate[H21]: core/Cargo.toml `[workspace.dependencies].{dep_name}` 禁止使用 `path`/`git`/`package` 劫持轻依赖"
+                        )
+
+
+def _check_core_rust_roots_present(root: Path, errors: list[str]) -> None:
+    for rel in CORE_RUST_ROOTS:
+        if not (root / rel).is_dir():
+            errors.append(
+                f"hygieneGate: 缺少期望的 Rust 核心代码根目录 `{rel}`（Fail-Closed 防目录改名导致门禁空转）"
+            )
+
+
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
+    _check_core_rust_roots_present(root, errors)
     for p in _iter_prod_kotlin(root, errors):
         rel = p.relative_to(root).as_posix()
         text = p.read_text(encoding="utf-8")
@@ -856,4 +1305,5 @@ def run_hygiene_gate(root: Path) -> list[str]:
     _check_rust_reqwest_client_new(root, errors)
     _check_rust_unbounded_channel_and_bare_win_shell(root, errors)
     _check_rust_case_sensitivity_boundaries(root, errors)
+    _check_tauri_thin_shell_and_desktop_host(root, errors)
     return errors

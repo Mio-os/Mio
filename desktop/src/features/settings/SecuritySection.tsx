@@ -413,7 +413,7 @@ export function SecuritySection() {
           </Badge>
         </div>
         {loadError && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+          <div className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {loadError}
           </div>
         )}
@@ -442,7 +442,7 @@ export function SecuritySection() {
                 placeholder="6 位动态码或恢复码"
               />
               {unlockErr && (
-                <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+                <div className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
                   {unlockErr}
                 </div>
               )}
@@ -505,7 +505,7 @@ export function SecuritySection() {
                   </>
                 )}
                 {unlockErr && (
-                  <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+                  <div className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
                     {unlockErr}
                   </div>
                 )}

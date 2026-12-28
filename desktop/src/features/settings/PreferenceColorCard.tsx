@@ -14,11 +14,13 @@ import {
   FieldLabel,
   INK_PACK_LIST,
   M3_VARIANT_OPTIONS,
+  StatusBanner,
   TextInput,
   THEME_PRESET_LIST,
   type M3SchemeVariant,
   type SavedCustomTheme,
 } from "@/designsystem";
+import { useStyleSuspensions } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { InkSwatchCard } from "./InkSwatchCard";
 import { ThemeSwatchCard } from "./ThemeSwatchCard";
@@ -76,7 +78,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
                 aria-label="选择主题种子色"
                 value={validHex ? seedHex : DEFAULT_CUSTOM_SEED_HEX}
                 onChange={(e) => setSeedHex(e.target.value.toUpperCase())}
-                className="h-10 w-12 cursor-pointer rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-transparent p-0.5"
+                className="h-10 w-12 cursor-pointer rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-border)] bg-transparent p-0.5"
               />
               <TextInput
                 value={seedHex}
@@ -111,7 +113,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
         </div>
       </div>
 
-      <div className="flex justify-end gap-2 border-t border-[var(--mio-hairline)] pt-3">
+      <div className="flex justify-end gap-2 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
         <Button onClick={onDone} variant="secondary">
           取消
         </Button>
@@ -158,6 +160,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
       setInkPackId: s.setInkPackId,
     })),
   );
+  const suspensions = useStyleSuspensions();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const savedDecks = useMemo(
     () =>
@@ -188,7 +191,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
         </div>
 
         {/* 全站唯一自定义配色列表 */}
-        <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] pt-3">
+        <div className="flex flex-col gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
               我的配色（{theme.savedColorThemes.length}）
@@ -228,13 +231,19 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
         </div>
 
         {/* 文字墨水（同家族迷你单渐变实体色卡，展示单枚渐变胶囊及组成色标） */}
-        <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] pt-3">
+        <div className="flex flex-col gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
           <div>
             <div className="text-mio-base font-medium text-[var(--mio-text)]">文字墨水</div>
             <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
               为标题、指标与正文切换纯色或渐变文字效果
             </div>
           </div>
+          {suspensions.suspendInkPack && (
+            <StatusBanner
+              notice="当前 UI 风格已暂挂渐变文字墨水并临时降级为标准纯色；你保存的墨水选择完好无损，切回其他风格后将自动恢复。"
+              noticeTone="info"
+            />
+          )}
           <div className="mio-ink-grid">
             {INK_PACK_LIST.map((ink) => (
               <InkSwatchCard

@@ -11,6 +11,7 @@ const DESKTOP_PKG_VERSION: string =
 export default defineConfig({
   define: {
     __MIO_APP_VERSION__: JSON.stringify(DESKTOP_PKG_VERSION),
+    __MIO_DEV_STYLE_PACKS__: JSON.stringify(true),
   },
   plugins: [react(), mioBrandSpritePlugin()],
   resolve: {

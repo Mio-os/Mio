@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat
 
 import androidx.compose.runtime.Immutable
+import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
 import com.mine.mio.core.domain.chat.ChainWindow
 import com.mine.mio.core.domain.prompt.regex.DisplayMacroEvaluator
 import com.mine.mio.core.domain.task.CompressionBudget
@@ -146,6 +147,16 @@ internal fun createChatChromeState(
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, initial)
 }
+
+/** 非破坏性外置特效暂挂投影：仅作用于运行时展示配置，绝不修改用户持久化偏好。 */
+internal fun applyEffectivePreferences(
+    displayConfig: MessageDisplayConfig,
+    effective: EffectiveEffectPreferences,
+): MessageDisplayConfig = displayConfig.copy(
+    avatarSurge = displayConfig.avatarSurge && effective.avatarSurge && !effective.suspensions.suspendAvatarSurge,
+    messageBubble = displayConfig.messageBubble && effective.messageBubble && !effective.suspensions.suspendMessageBubble,
+    userMessageBubblePreference = displayConfig.userMessageBubblePreference,
+)
 
 internal fun buildChatScreenShellState(
     models: List<ModelInfo>,

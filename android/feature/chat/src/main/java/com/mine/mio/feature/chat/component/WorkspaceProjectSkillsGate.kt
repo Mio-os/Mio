@@ -8,11 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -22,18 +22,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
@@ -207,34 +209,35 @@ internal fun WorkspaceProjectSkillsBannerBar(
         "检测到未信任的工作区项目技能（${untrustedSkills.size} 个），默认已拦截"
     }
 
-    Surface(
-        shape = LocalMioStyleKit.current.shapes.shapeFor(SkillBannerCorner),
-        color = container,
-        tonalElevation = SkillBannerElevation,
+    val bannerShape = LocalMioStyleKit.current.shapes.shapeFor(SkillBannerCorner)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.pageSideInset),
+            .padding(horizontal = Dimens.pageSideInset)
+            .surface(SurfaceStyle(fill = SurfaceFill.Solid(container), elevation = SkillBannerElevation), bannerShape),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = SkillBannerPadH, end = Dimens.spacingXs, top = SkillBannerPadV, bottom = SkillBannerPadV),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-        ) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onReview) {
-                Text(text = "审核", color = contentColor)
-            }
-            TextButton(onClick = onDismiss) {
-                Text(text = "忽略", color = contentColor)
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = SkillBannerPadH, end = Dimens.spacingXs, top = SkillBannerPadV, bottom = SkillBannerPadV),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+            ) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                MioTextButton(onClick = onReview) {
+                    Text(text = "审核", color = contentColor)
+                }
+                MioTextButton(onClick = onDismiss) {
+                    Text(text = "忽略", color = contentColor)
+                }
             }
         }
     }
@@ -288,7 +291,7 @@ internal fun WorkspaceProjectSkillsReviewDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onKeepBlocked, enabled = trustingPath == null) {
+            MioTextButton(onClick = onKeepBlocked, enabled = trustingPath == null) {
                 Text("保持拦截")
             }
         },
@@ -347,10 +350,12 @@ private fun ProjectSkillAuditCard(
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.textColors.primary,
             )
+            val codeFont = MaterialTheme.mioCodeFontFamily
+            val previewStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, null)
             Text(
                 text = skill.relPath,
                 style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = codeFont,
                 color = MaterialTheme.textColors.secondary,
             )
             if (skill.isTampered) {
@@ -364,7 +369,7 @@ private fun ProjectSkillAuditCard(
                 Text(
                     text = "SHA-256：${skill.sha256.take(24)}…",
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = codeFont,
                     color = MaterialTheme.textColors.tertiary,
                 )
             }
@@ -373,7 +378,7 @@ private fun ProjectSkillAuditCard(
                 Text(
                     text = "上次信任：${prevSha.take(24)}…",
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = codeFont,
                     color = MaterialTheme.textColors.danger,
                 )
             }
@@ -381,7 +386,7 @@ private fun ProjectSkillAuditCard(
                 Text(
                     text = "声明工具：${skill.allowedTools.joinToString(", ")}",
                     style = MaterialTheme.typography.labelMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = codeFont,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -389,28 +394,28 @@ private fun ProjectSkillAuditCard(
                 Text(
                     text = "附属文件：${skill.auxiliaryFiles.joinToString(", ")}",
                     style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = codeFont,
                     color = MaterialTheme.textColors.secondary,
                 )
                 if (onReadSkillFile != null) {
                     skill.auxiliaryFiles.forEach { auxFile ->
                         val loaded = loadedFiles[auxFile]
-                        TextButton(
+                        MioTextButton(
                             onClick = { loadFile(auxFile) },
                             enabled = loadingFile == null,
                         ) {
                             Text(if (loadingFile == auxFile) "加载中 $auxFile…" else "查看 $auxFile")
                         }
                         if (loaded != null) {
-                            Surface(
-                                shape = previewShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier.fillMaxWidth(),
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .surface(previewStyle, previewShape),
                             ) {
                                 Text(
                                     text = loaded.content.ifBlank { "（空文件）" },
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontFamily = FontFamily.Monospace,
+                                    fontFamily = codeFont,
                                     color = MaterialTheme.textColors.primary,
                                     modifier = Modifier.padding(SkillPreviewPad),
                                 )
@@ -429,15 +434,15 @@ private fun ProjectSkillAuditCard(
             val fullSkillMd = loadedFiles["SKILL.md"]
             val displayedPreview = fullSkillMd?.content ?: skill.contentPreview
             if (displayedPreview.isNotBlank()) {
-                Surface(
-                    shape = previewShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .surface(previewStyle, previewShape),
                 ) {
                     Text(
                         text = displayedPreview,
                         style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = codeFont,
                         color = MaterialTheme.textColors.primary,
                         modifier = Modifier.padding(SkillPreviewPad),
                     )
@@ -450,7 +455,7 @@ private fun ProjectSkillAuditCard(
                     color = MaterialTheme.textColors.tertiary,
                 )
                 if (onReadSkillFile != null) {
-                    TextButton(
+                    MioTextButton(
                         onClick = { loadFile("SKILL.md") },
                         enabled = loadingFile == null,
                     ) {
@@ -467,7 +472,7 @@ private fun ProjectSkillAuditCard(
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onTrust, enabled = !anyBusy && !hashUnverifiable) {
+                MioTextButton(onClick = onTrust, enabled = !anyBusy && !hashUnverifiable) {
                     Text(if (busy) "信任中…" else "信任此技能")
                 }
             }

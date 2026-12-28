@@ -1,12 +1,10 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -17,11 +15,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.mioBorders
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
 private val SegmentTabActionIconSize = 20.dp
@@ -43,12 +42,11 @@ fun SegmentTabAction(
     badgeCount: Int = 0,
 ) {
     val surfaceEngine = LocalSurfaceEngine.current
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val surfaceMod = if (surfaceEngine.navUsesGlass) {
         Modifier.liquidGlassNavBar(backdrop = LocalTabsGlassBackdrop.current)
     } else {
-        val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-            .copy(elevation = Dimens.segmentTabElevation)
-        Modifier.surface(barStyle, CircleShape)
+        Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), pillShape)
     }
     Box(
         modifier = modifier
@@ -58,13 +56,13 @@ fun SegmentTabAction(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .clip(pillShape)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Crossfade(
                 targetState = loading,
-                animationSpec = tween(SegmentTabActionCrossfadeMs),
+                animationSpec = mioTween(SegmentTabActionCrossfadeMs),
                 label = "SegmentTabActionLoading",
             ) { spinning ->
                 if (spinning) {

@@ -3,14 +3,11 @@ package com.mine.mio.feature.chat.message.parts
 import android.net.Uri
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.MediaImageSize
@@ -103,7 +101,7 @@ internal fun ImageAttachment(
         scale = if (userAttachment) ContentScale.Crop else ContentScale.FillWidth,
         isolated = image?.info?.hasCloudObject == true,
         modifier = modifier
-            .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(corner))
+            .clip(LocalMioStyleKit.current.shapes.shapeFor(corner))
             .then(imageSize)
             .clickable(role = Role.Button) { previewVisible = true },
         onPainter = presentation::loaded,
@@ -130,7 +128,7 @@ internal fun DeletedChatImage(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun rememberImageAspect(aspect: Float, animate: Boolean) =
-    if (animate) animateFloatAsState(aspect, tween(ImageAspectTransitionMs, easing = LinearEasing))
+    if (animate) animateFloatAsState(aspect, mioTween(ImageAspectTransitionMs, easing = LinearEasing))
     else rememberUpdatedState(aspect)
 
 internal fun Modifier.userImageSize(aspect: () -> Float): Modifier =

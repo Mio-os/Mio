@@ -173,7 +173,7 @@ export function LegacyObserverV1View({
               {phaseLabel}
             </Badge>
             {activeModel && (
-              <Surface as="span" slot="pill" className="rounded-full px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+              <Surface as="span" slot="pill" className="rounded-mio-pill px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                 {activeModel.name}
               </Surface>
             )}
@@ -213,7 +213,7 @@ export function LegacyObserverV1View({
                       <span className="truncate text-mio-sm font-semibold text-[var(--mio-text)]">
                         {meta.title}
                       </span>
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(rt.status)}`} />
+                      <span className={`h-2 w-2 shrink-0 rounded-mio-pill ${statusDotClass(rt.status)}`} />
                     </div>
                     <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
                       {rt.summary}
@@ -223,7 +223,7 @@ export function LegacyObserverV1View({
               })}
             </div>
 
-            <div className="relative hidden w-full overflow-hidden rounded-mio-lg border border-[var(--mio-border)]/65 bg-[var(--mio-bg)]/70 md:block">
+            <div className="relative hidden w-full overflow-hidden rounded-mio-lg border-mio-hairline border-[var(--mio-border)]/65 bg-[var(--mio-bg)]/70 md:block">
               <div className="relative w-full" style={{ aspectRatio: `${CANVAS_W} / ${CANVAS_H}` }}>
                 <svg viewBox={`0 0 ${CANVAS_W} ${CANVAS_H}`} className="pointer-events-none absolute inset-0 h-full w-full">
                   {EDGE_GEOMS.map((edge) => {
@@ -280,7 +280,7 @@ export function LegacyObserverV1View({
                         <span className="truncate text-mio-sm font-semibold text-[var(--mio-text)]">
                           {meta.title}
                         </span>
-                        <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass(rt.status)}`} />
+                        <span className={`h-2 w-2 shrink-0 rounded-mio-pill ${statusDotClass(rt.status)}`} />
                       </div>
                       <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
                         {rt.summary}

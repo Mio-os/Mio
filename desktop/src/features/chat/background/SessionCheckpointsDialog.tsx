@@ -74,7 +74,7 @@ export function SessionCheckpointsDialog({
   return (
     <>
       <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[var(--mio-dialog-w-lg)]">
-        <div className="flex h-[50px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+        <div className="flex h-[50px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 px-5">
           <div className="flex items-center gap-2">
             <span className="text-mio-md font-semibold">回合代码快照</span>
             {checkpoints.length > 0 && (
@@ -98,7 +98,7 @@ export function SessionCheckpointsDialog({
             checkpoints.map((cp) => (
               <div
                 key={cp.id}
-                className="flex items-center justify-between gap-3 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5"
+                className="flex items-center justify-between gap-3 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">

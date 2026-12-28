@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -34,10 +33,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import com.mine.mio.core.designsystem.theme.textColors
 
 private val entryIconSize = 20.dp
@@ -67,10 +71,12 @@ fun <T> FileBrowser(
     listBottomPadding: Dp = noListBottomPadding,
 ) {
     val topInset = LocalSettingsTabsTopInset.current
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
     AnimatedContent(
         targetState = FileBrowserPage(breadcrumb, entries),
         contentKey = { it.breadcrumb },
-        transitionSpec = { directorySharedAxisX() },
+        transitionSpec = { directorySharedAxisX(motion, reducedMotion) },
         modifier = modifier
             .fillMaxWidth()
             .clipToBounds(),
@@ -106,10 +112,13 @@ fun <T> FileBrowser(
 }
 
 // Shared Axis X 目录切换转场：按面包屑深度判方向（进子目录正向、回上一级反向），同目录刷新不触发转场。
-private fun <T> AnimatedContentTransitionScope<FileBrowserPage<T>>.directorySharedAxisX(): ContentTransform {
+private fun <T> AnimatedContentTransitionScope<FileBrowserPage<T>>.directorySharedAxisX(
+    motion: StyleMotionTokens,
+    reducedMotion: Boolean,
+): ContentTransform {
     val dir = if (targetState.breadcrumb.size >= initialState.breadcrumb.size) 1 else -1
-    val slideSpec = tween<IntOffset>(DirectoryAnimMillis, easing = FastOutSlowInEasing)
-    val fadeSpec = tween<Float>(DirectoryAnimMillis, easing = FastOutSlowInEasing)
+    val slideSpec = motion.tweenSpec<IntOffset>(DirectoryAnimMillis, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)
+    val fadeSpec = motion.tweenSpec<Float>(DirectoryAnimMillis, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)
     return ((slideInHorizontally(slideSpec) { it / DirectorySlideDivisor * dir } + fadeIn(fadeSpec)) togetherWith
         (slideOutHorizontally(slideSpec) { -it / DirectorySlideDivisor * dir } + fadeOut(fadeSpec)))
         .using(SizeTransform(clip = false))
@@ -171,7 +180,9 @@ private fun FileBrowserCard(
         isLast = isLast,
         leading = {
             Icon(
-                imageVector = if (sizeBytes == null) AppIcons.Workenv_Folder else AppIcons.Workenv_File,
+                imageVector = LocalMioIconPack.current.resolve(
+                    if (sizeBytes == null) MioIconKey.Folder else MioIconKey.File,
+                ),
                 contentDescription = null,
                 modifier = Modifier.size(entryIconSize),
             )

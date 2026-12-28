@@ -11,7 +11,7 @@ description: 在 Mio 设计方案与架构契约获批后、动手编写生产�
 
 - **保存位置**：写入会话 Artifact（`<appDataDir>\brain\<conversation-id>\<topic>_plan.md`），**严禁**写入 `docs/superpowers/plans/`（会撞 `docGate`）。
 - **范围核查**：若涵盖多个彼此独立的子系统，拆成多份独立计划分别交付验证，不要揉成巨型大杂烩。
-- **文件结构先行**：先按端列清新建、修改与测试文件清单（`core-rs/`、`docs/specs/`、`desktop/`、Android 模块、`tools/`），严格遵守 `.agents/rules/` 模块边界，不碰已退役 Android JVM 本地工具。
+- **文件结构先行**：先按端列清新建、修改与测试文件清单（`core/`、`docs/specs/`、`desktop/`、Android 模块、`tools/`），严格遵守 `.agents/rules/` 模块边界，不碰已退役 Android JVM 本地工具。
 
 ## 任务颗粒度标准
 

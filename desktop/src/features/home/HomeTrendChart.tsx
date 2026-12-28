@@ -100,7 +100,7 @@ export function HomeTrendChart({
         </div>
 
         {hasAny && activePoint && (
-          <div className="flex items-center gap-2 rounded-full bg-[var(--mio-surface-container)] px-3 py-1 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+          <div className="flex items-center gap-2 rounded-mio-pill bg-[var(--mio-surface-container)] px-3 py-1 font-mono text-mio-xs text-[var(--mio-text-muted)]">
             <span>{shortDayLabel(activePoint.day)}</span>
             <span className="font-semibold text-[var(--mio-accent)]">
               {formatCompactCount(activeVal)} {trendMetric === "tokens" ? "tok" : "条"}
@@ -248,7 +248,7 @@ export function HomeTrendChart({
       )}
 
       {/* 底部窗口明细脚条：严格同口径聚合当前近 7/30 天窗口 */}
-      <div className="grid grid-cols-2 gap-3 border-t border-[var(--mio-border)]/65 pt-3 text-mio-sm sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 border-t-mio-hairline border-[var(--mio-border)]/65 pt-3 text-mio-sm sm:grid-cols-4">
         <div>
           <div className="text-[var(--mio-text-muted)]">近 {trendWindow} 天输入</div>
           <div className="mt-0.5 font-mono text-mio-base font-medium text-[var(--mio-text)]">

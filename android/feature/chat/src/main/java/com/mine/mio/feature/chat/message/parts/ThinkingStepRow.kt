@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -26,8 +24,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 
 private val ThinkingRowMinHeight = 48.dp
 
@@ -177,8 +180,10 @@ private fun ThinkingStepIconSlot(icon: (@Composable () -> Unit)?) {
             Box(
                 modifier = Modifier
                     .size(ChatPartsDimens.iconDotSize)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant),
+                    .surface(
+                        SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.onSurfaceVariant)),
+                        MaterialTheme.mioShapes.pill,
+                    ),
             )
         }
     }
@@ -187,17 +192,18 @@ private fun ThinkingStepIconSlot(icon: (@Composable () -> Unit)?) {
 // 右侧箭头：onClick 非空固定右向（外部动作提示），否则有内容时随展开态旋转。
 @Composable
 private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, expanded: Boolean) {
+    val chevron = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight)
     if (onClick != null) {
         // 外部动作（如打开工具详情）→ 右向箭头提示可点，不随展开态旋转
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = chevron,
             contentDescription = null,
             modifier = Modifier.size(ChatPartsDimens.stepIconSize),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     } else if (hasContent) {
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = chevron,
             contentDescription = null,
             modifier = Modifier
                 .size(ChatPartsDimens.stepIconSize)

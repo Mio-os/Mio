@@ -1,6 +1,5 @@
 package com.mine.mio.feature.creation.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -8,9 +7,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -19,6 +16,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -28,6 +27,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaImageSize
@@ -35,8 +39,6 @@ import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
 import com.mine.mio.feature.creation.R
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private const val minWorkAspect = 0.62f
 private const val maxWorkAspect = 1.65f
@@ -62,12 +64,11 @@ internal fun RecentCreationItem(
     var decodeFailed by remember(image.source) { mutableStateOf(false) }
     val aspect = remember(entry.size) { resolveAspect(entry.size) }
     val shape = MaterialTheme.mioShapes.shapeFor(creationWorkCardCorner)
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
-        shape = shape,
-        color = Color.Transparent,
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
+            .clip(shape),
     ) {
         Box(
             modifier = Modifier
@@ -105,11 +106,13 @@ internal fun BoxScope.WorkOverlay(
 ) {
     val scrim = MaterialTheme.colorScheme.scrim
     val onScrim = MaterialTheme.extendColors.onScrim
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val badgeSurface = SurfaceStyle(fill = SurfaceFill.Solid(scrim.copy(alpha = badgeBgAlpha)))
     Box(
         modifier = Modifier
             .align(Alignment.TopStart)
             .padding(badgeInset)
-            .background(scrim.copy(alpha = badgeBgAlpha), CircleShape)
+            .surface(badgeSurface, pillShape)
             .padding(horizontal = badgePadH, vertical = badgePadV),
     ) {
         Text(
@@ -126,7 +129,7 @@ internal fun BoxScope.WorkOverlay(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(badgeInset)
-                .background(scrim.copy(alpha = badgeBgAlpha), CircleShape)
+                .surface(badgeSurface, pillShape)
                 .padding(horizontal = badgePadH, vertical = badgePadV),
         ) {
             Text(
@@ -139,11 +142,12 @@ internal fun BoxScope.WorkOverlay(
         }
     }
     if (prompt.isNotBlank()) {
+        val scrimGradient = Brush.verticalGradient(listOf(Color.Transparent, scrim.copy(alpha = scrimEndAlpha)))
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, scrim.copy(alpha = scrimEndAlpha))))
+                .drawBehind { drawRect(scrimGradient) }
                 .padding(start = scrimPadH, end = scrimPadH, top = scrimPadTop, bottom = scrimPadBottom),
         ) {
             Text(

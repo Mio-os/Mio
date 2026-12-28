@@ -75,7 +75,7 @@ export function ChatTopBarLeftActions({
           transform: sidebarAllowed ? "scale(1)" : "scale(0.76)",
           marginRight: sidebarAllowed ? "0px" : "-4px",
         }}
-        className={`shrink-0 overflow-hidden transition-[width,opacity,transform,margin] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`shrink-0 overflow-hidden transition-[width,opacity,transform,margin] duration-mio-normal ease-mio-out ${
           sidebarAllowed ? "pointer-events-auto" : "pointer-events-none"
         }`}
       >
@@ -85,7 +85,7 @@ export function ChatTopBarLeftActions({
           disabled={!sidebarAllowed}
           onClick={() => chat.setSidebarOpen(!chat.sidebarOpen)}
           style={btnStyle}
-          className="rounded-full"
+          className="rounded-mio-pill"
         >
           <AppIcons.SidebarToggle style={icoStyle} />
         </IconButton>
@@ -120,7 +120,7 @@ export function ChatTopBarLeftActions({
             }
           }}
           style={btnStyle}
-          className="relative rounded-full"
+          className="relative rounded-mio-pill"
         >
           <span style={icoStyle} className="relative inline-flex items-center justify-center">
             {SESSION_VIEW_ROUTES.map((item) => {
@@ -129,7 +129,7 @@ export function ChatTopBarLeftActions({
                 <Icon
                   key={item.id}
                   style={icoStyle}
-                  className={`absolute inset-0 transition-all duration-150 ${
+                  className={`absolute inset-0 transition-all duration-mio-fast ${
                     viewMode === item.id ? "scale-100 opacity-100" : "scale-75 opacity-0"
                   }`}
                 />
@@ -137,7 +137,7 @@ export function ChatTopBarLeftActions({
             })}
           </span>
           {isGeneratingCurrent && (
-            <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--mio-accent)]" />
+            <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 animate-pulse rounded-mio-pill bg-[var(--mio-accent)]" />
           )}
         </IconButton>
 
@@ -279,7 +279,7 @@ export function ChatTopBarRightActions({
           size="md"
           onClick={() => setOpenPopover(configOpen ? null : "config")}
           style={btnStyle}
-          className="rounded-full"
+          className="rounded-mio-pill"
         >
           <AppIcons.ConfigBox style={icoStyle} />
         </IconButton>
@@ -320,7 +320,7 @@ export function ChatTopBarRightActions({
           size="md"
           onClick={() => setOpenPopover(bgOpen ? null : "bg")}
           style={btnStyle}
-          className="relative rounded-full"
+          className="relative rounded-mio-pill"
         >
           <AppIcons.BackgroundCenter style={icoStyle} />
           {bgActiveCount > 0 && (
@@ -355,7 +355,7 @@ export function ChatTopBarRightActions({
           chat.startNewChat();
         }}
         style={btnStyle}
-        className="rounded-full"
+        className="rounded-mio-pill"
       >
         <AppIcons.NewChat style={icoStyle} />
       </IconButton>

@@ -5,12 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +21,8 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.settings.R
 import com.mine.mio.feature.settings.ServerNodeEditorState
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioLoadingIndicator
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 private val ProbeSpinnerSize = 14.dp
 private val ProbeSpinnerStroke = 2.dp
@@ -77,13 +76,13 @@ internal fun ServerNodeEditorDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
-                    TextButton(
+                    MioTextButton(
                         onClick = onTestConnection,
                         enabled = !busy && state.baseUrl.isNotBlank(),
                     ) {
                         if (state.testing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(ProbeSpinnerSize),
+                            MioLoadingIndicator(
+                                size = ProbeSpinnerSize,
                                 strokeWidth = ProbeSpinnerStroke,
                             )
                             Spacer(Modifier.width(Dimens.spacingXs))
@@ -100,7 +99,7 @@ internal fun ServerNodeEditorDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 onClick = onConfirm,
                 enabled = !busy && state.baseUrl.isNotBlank(),
             ) {
@@ -108,7 +107,7 @@ internal fun ServerNodeEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !state.saving) {
+            MioTextButton(onClick = onDismiss, enabled = !state.saving) {
                 Text(stringResource(R.string.settings_server_node_cancel))
             }
         },

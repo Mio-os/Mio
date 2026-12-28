@@ -1,63 +1,74 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
+import { useStylePackControl } from "../theme/stylePackContext";
+import type { ButtonPressFeedback } from "./buttonBase";
 
-interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface IconButtonProps extends ComponentPropsWithRef<"button"> {
   label: string;
   active?: boolean;
   danger?: boolean;
   size?: "sm" | "md" | "lg";
   shape?: "rounded" | "circle";
+  pressFeedback?: ButtonPressFeedback;
   children: ReactNode;
 }
 
-const HAS_RADIUS_CLS_RE =
-  /(?:^|\s)rounded(?:\s|$|-(?!(?:t|r|b|l|s|e|tl|tr|bl|br|ss|se|es|ee)-)[^\s]+)/;
-const HAS_HEIGHT_CLS_RE = /(?:^|\s)(?:h|size)-[^\s]+/;
-const HAS_WIDTH_CLS_RE = /(?:^|\s)(?:w|size)-[^\s]+/;
+const SIZE_CLS: Record<NonNullable<IconButtonProps["size"]>, string> = {
+  sm: "mio-icon-btn-sm",
+  md: "mio-icon-btn-md",
+  lg: "mio-icon-btn-lg",
+};
 
-export function IconButton({
+const SHAPE_CLS: Record<NonNullable<IconButtonProps["shape"]>, string> = {
+  rounded: "mio-icon-btn-rounded",
+  circle: "mio-icon-btn-circle",
+};
+
+const PRESS_FEEDBACK_CLS: Record<ButtonPressFeedback, string> = {
+  tactile: "mio-tactile",
+  pressable: "mio-pressable",
+  none: "",
+};
+
+/** `IconButton` 默认实现（默认宽高/圆角/配色/禁用态归入 `@layer components`，外部工具类零正则直接覆写）。 */
+export function DefaultIconButton({
   label,
   active = false,
   danger = false,
   size = "md",
   shape = "rounded",
+  pressFeedback = "tactile",
+  type = "button",
   className = "",
   children,
   ...rest
 }: IconButtonProps) {
-  // Tailwind v4 中 @theme 自定义语义类（如 rounded-mio-sm / h-mio-control-*）生成顺序晚于内置工具类，
-  // 必须在默认槽位与调用方覆写（如 rounded-full / h-8 w-8）之间严格互斥，避免级联反压。
-  const defaultH =
-    size === "sm" ? "h-mio-control-xs" : size === "lg" ? "h-mio-control-md" : "h-mio-control-sm";
-  const defaultW =
-    size === "sm" ? "w-mio-control-xs" : size === "lg" ? "w-mio-control-md" : "w-mio-control-sm";
-  const radiusCls =
-    shape === "circle"
-      ? "rounded-full"
-      : HAS_RADIUS_CLS_RE.test(className)
-        ? ""
-        : "rounded-mio-sm";
-  const dim = [
-    HAS_HEIGHT_CLS_RE.test(className) ? "" : defaultH,
-    HAS_WIDTH_CLS_RE.test(className) ? "" : defaultW,
-    radiusCls,
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const color = danger
-    ? "text-[var(--mio-text-muted)] hover:text-[var(--mio-danger)]"
-    : active
-      ? "text-[var(--mio-accent)]"
-      : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]";
+  const stateCls = danger ? "mio-icon-btn-danger" : active ? "mio-icon-btn-active" : "";
 
   return (
     <button
-      type="button"
+      type={type}
       title={label}
       aria-label={label}
-      className={`mio-tactile mio-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-40 ${dim} ${color} ${className}`.trim()}
+      data-press-feedback={pressFeedback === "none" ? "none" : undefined}
+      className={[
+        PRESS_FEEDBACK_CLS[pressFeedback],
+        "mio-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center",
+        SIZE_CLS[size],
+        SHAPE_CLS[shape],
+        stateCls,
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       {...rest}
     >
       {children}
     </button>
   );
+}
+
+export function IconButton(props: IconButtonProps) {
+  const Override = useStylePackControl("IconButton");
+  if (Override) return <Override {...props} />;
+  return <DefaultIconButton {...props} />;
 }

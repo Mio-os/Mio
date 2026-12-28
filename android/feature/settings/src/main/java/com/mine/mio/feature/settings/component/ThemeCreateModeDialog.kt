@@ -1,7 +1,6 @@
 package com.mine.mio.feature.settings.component
 
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +13,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 新建主题弹窗：一色/两色/三色三分段选择，确定后带 ThemeColorMode 进创建页
 @Composable
@@ -42,12 +42,12 @@ internal fun ThemeCreateModeDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSelect(mode) }) {
+            MioTextButton(onClick = { onSelect(mode) }) {
                 Text(stringResource(android.R.string.ok))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(android.R.string.cancel))
             }
         },

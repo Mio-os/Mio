@@ -19,7 +19,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -318,7 +319,7 @@ private fun CardGroupScope.permissionActionItem(
         supportingContent = { Text(description) },
         trailingContent = {
             Icon(
-                imageVector = AppIcons.Chevron_Right,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
                 modifier = Modifier.size(TrailingChevronSize),
                 tint = MaterialTheme.colorScheme.outline,
@@ -335,7 +336,7 @@ private fun PermissionStatusTrailing(label: String, color: Color) {
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium, color = color)
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             modifier = Modifier.size(TrailingChevronSize),
             tint = MaterialTheme.colorScheme.outline,

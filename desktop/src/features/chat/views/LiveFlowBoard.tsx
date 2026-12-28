@@ -1,4 +1,4 @@
-import { AppIcons, IconButton, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FlowModuleId, FlowSignal } from "@/api/flowTypes";
 import type { ChatSession } from "@/api/types";
@@ -381,31 +381,31 @@ export function LiveFlowBoard({
       </div>
 
       {/* 左下角：轻量色标图例（窄屏自动让位缩放胶囊，杜绝重叠） */}
-      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 hidden flex-wrap items-center gap-3 rounded-full px-3 py-1 text-mio-2xs text-[var(--mio-text-muted)] sm:flex">
+      <Surface slot="pill" className="pointer-events-none absolute bottom-3 left-3 hidden flex-wrap items-center gap-3 rounded-mio-pill px-3 py-1 text-mio-2xs text-[var(--mio-text-muted)] sm:flex">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-thinking)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-flow-thinking)]" />
           思考轨
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-active)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-flow-active)]" />
           正文/传输
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-accent)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-accent)]" />
           工具/预设
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-subagent)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-flow-subagent)]" />
           子代理/检索
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-wait)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-flow-wait)]" />
           审批/等待
         </span>
       </Surface>
 
       {/* 右下角：缩放与自适应居中胶囊 */}
-      <Surface slot="pill" className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
+      <Surface slot="pill" className="absolute right-3 bottom-3 flex items-center gap-0.5 rounded-mio-pill px-1.5 py-0.5">
         <IconButton
           label="缩小画布"
           size="sm"
@@ -416,14 +416,17 @@ export function LiveFlowBoard({
         >
           <AppIcons.Minus className="h-3.5 w-3.5" />
         </IconButton>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
+          pill
+          pressFeedback="pressable"
           onClick={() => fitToViewport(true)}
           title="复位并自适应居中画布"
-          className="mio-pressable cursor-pointer rounded-full px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]"
+          className="h-auto border-0 px-2 py-0.5 font-mono text-mio-2xs font-normal text-[var(--mio-text-muted)]"
         >
           {Math.round(zoom * 100)}%
-        </button>
+        </Button>
         <IconButton
           label="放大画布"
           size="sm"

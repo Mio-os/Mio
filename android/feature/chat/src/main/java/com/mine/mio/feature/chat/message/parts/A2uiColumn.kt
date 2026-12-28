@@ -9,9 +9,9 @@ import androidx.a2ui.compose.ui.catalog.A2uiBasicCatalogV1
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.a2ui.catalog.MaterialA2uiBasicCatalogV1Defaults
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -69,7 +69,7 @@ internal object MioA2uiColumn : A2uiBasicCatalogV1.Column {
                     when (state) {
                         is A2uiComponentState.Success -> A2uiComponent(state.component)
                         is A2uiComponentState.Error -> Text(state.exception.message.orEmpty())
-                        else -> CircularProgressIndicator(Modifier.size(ChildLoadingSize))
+                        else -> MioCircularProgressIndicator(modifier = Modifier.size(ChildLoadingSize))
                     }
                 }
             } }

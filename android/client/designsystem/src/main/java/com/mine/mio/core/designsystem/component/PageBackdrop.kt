@@ -1,7 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -67,7 +67,7 @@ fun PageBackdrop(
     val surfaceEngine = LocalSurfaceEngine.current
     val blurRadiusPx = with(LocalDensity.current) {
         if (surfaceEngine.isGlass) {
-            surfaceEngine.activePack.blurPx.coerceAtLeast(MinStaticBackdropBlurDp) * density
+            surfaceEngine.staticBackdropBlurDp.coerceAtLeast(MinStaticBackdropBlurDp) * density
         } else {
             StaticBackdropBlurRadius.toPx()
         }
@@ -119,7 +119,7 @@ fun PageBackdrop(
                     )
                 }
                 .hazeSource(hazeState)
-                .background(baseColor),
+                .drawBehind { drawRect(baseColor) },
         ) {
             if (gradientContent != null) {
                 gradientContent()
@@ -135,17 +135,16 @@ fun PageBackdrop(
                     }
                 }
                 // 全屏渐变遮罩（背景色 0.2 → 0.5，压暗图片保证前景可读）
+                val scrimBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        baseColor.copy(alpha = 0.2f),
+                        baseColor.copy(alpha = 0.5f),
+                    ),
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    baseColor.copy(alpha = 0.2f),
-                                    baseColor.copy(alpha = 0.5f),
-                                ),
-                            ),
-                        ),
+                        .drawBehind { drawRect(scrimBrush) },
                 )
             }
             content()

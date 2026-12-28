@@ -141,7 +141,7 @@ export function SecurityTokensCard({
         </form>
 
         {error && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+          <div className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {error}
           </div>
         )}
@@ -149,7 +149,7 @@ export function SecurityTokensCard({
         {revealedToken && (
           <div
             data-testid="pat-reveal-banner"
-            className="flex flex-col gap-2 rounded-[var(--mio-radius-md)] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/35 p-3"
+            className="flex flex-col gap-2 rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/35 p-3"
           >
             <div className="flex items-center justify-between gap-2">
               <span className="text-mio-sm font-semibold text-[var(--mio-text)]">
@@ -160,7 +160,7 @@ export function SecurityTokensCard({
               </Button>
             </div>
             <div className="flex items-center gap-2">
-              <code className="min-w-0 flex-1 overflow-x-auto rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-[var(--mio-bg)] px-2.5 py-1.5 font-mono text-mio-sm text-[var(--mio-text)]">
+              <code className="min-w-0 flex-1 overflow-x-auto rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-border)] bg-[var(--mio-bg)] px-2.5 py-1.5 font-mono text-mio-sm text-[var(--mio-text)]">
                 {revealedToken}
               </code>
               <Button
@@ -178,7 +178,7 @@ export function SecurityTokensCard({
         {tokens.length === 0 ? (
           <EmptyState />
         ) : (
-          <div className="flex flex-col divide-y divide-[var(--mio-hairline)]">
+          <div className="flex flex-col divide-y-mio-hairline divide-[var(--mio-hairline)]">
             {tokens.map((tok) => (
               <div key={tok.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <div className="min-w-0">

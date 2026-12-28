@@ -1,12 +1,13 @@
 package com.mine.mio.feature.chat.message.parts
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,11 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -43,8 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -56,34 +55,40 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.EmptyStateHint
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioSpring
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.component.InertSheetDragHandle
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.rotate
 import com.mine.mio.feature.chat.message.LocalListAnchor
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.resolveTurnSheetState
+import com.mine.mio.feature.chat.message.scrollOrYield
 import com.mine.mio.feature.chat.message.triggerIconOf
 import com.mine.mio.feature.chat.message.triggerTitleResOf
-import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
-import com.mine.mio.feature.chat.message.scrollOrYield
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import kotlinx.coroutines.flow.StateFlow
-import com.mine.mio.core.designsystem.theme.mioShapes
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 
 private val ProcessRowMinHeight = 48.dp
 
@@ -322,9 +327,10 @@ private fun ProcessSheetHeader(
     isLiveStreaming: Boolean,
 ) {
     val active = isLiveStreaming && timeline.hasRunningStep
-    val reducedMotion = LocalReducedMotion.current
+    val instantMotion = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
     val summary = processTimelineLabel(timeline)
-    val animateDot = active && !reducedMotion && com.mine.mio.core.designsystem.component.LocalNavForeground.current
+    val dotShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val animateDot = active && !instantMotion && com.mine.mio.core.designsystem.component.LocalNavForeground.current
     val dotAlphaState = if (animateDot) {
         val transition = rememberInfiniteTransition(label = "sheetHeaderPulse")
         transition.animateFloat(
@@ -370,8 +376,7 @@ private fun ProcessSheetHeader(
                                     Modifier
                                 },
                             )
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary)), dotShape),
                     )
                     Text(
                         text = stringResource(R.string.chat_process_sheet_running),
@@ -384,8 +389,7 @@ private fun ProcessSheetHeader(
                     Box(
                         modifier = Modifier
                             .size(SheetStatusDotSize)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.textColors.danger),
+                            .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.textColors.danger)), dotShape),
                     )
                     Text(
                         text = stringResource(R.string.chat_process_sheet_failed),
@@ -406,7 +410,7 @@ private fun ProcessSheetHeader(
                 )
             }
         }
-        HorizontalDivider(
+        MioDivider(
             thickness = SheetDividerThickness,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
         )
@@ -423,13 +427,13 @@ private fun ProcessProseMarkerRow(preview: String) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
-        HorizontalDivider(
+        MioDivider(
             modifier = Modifier.width(ProseMarkerLeadDividerWidth),
             thickness = SheetDividerThickness,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
         )
         Icon(
-            imageVector = AppIcons.Chat_Text,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChatText),
             contentDescription = null,
             tint = MaterialTheme.textColors.tertiary,
             modifier = Modifier.size(ProseMarkerIconSize),
@@ -442,7 +446,7 @@ private fun ProcessProseMarkerRow(preview: String) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        HorizontalDivider(
+        MioDivider(
             modifier = Modifier.width(ProseMarkerLeadDividerWidth),
             thickness = SheetDividerThickness,
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
@@ -458,13 +462,20 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
     val title = stringResource(triggerTitleResOf(entry.source, entry.receiptPlacement))
     val hasBody = entry.body.isNotBlank()
     val expandStateDesc = if (expanded) "已展开" else "已收起"
-    val markerBg = LocalSurfaceEngine.current.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow)
+    val markerShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)
+    val markerStyle = SurfaceStyle(
+        fill = SurfaceFill.Solid(
+            LocalSurfaceEngine.current.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
+        ),
+    )
+    val iconPack = LocalMioIconPack.current
+    val expandSpec = mioSpring<IntSize>()
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = Dimens.spacingXs)
-            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner))
-            .background(markerBg)
+            .surface(markerStyle, markerShape)
+            .clip(markerShape)
             .then(
                 if (hasBody) {
                     Modifier
@@ -477,7 +488,7 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
                     Modifier
                 },
             )
-            .then(if (!reducedMotion) Modifier.animateContentSize() else Modifier)
+            .then(if (!reducedMotion) Modifier.animateContentSize(expandSpec) else Modifier)
             .heightIn(min = ProcessRowMinHeight)
             .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
         verticalArrangement = Arrangement.Center,
@@ -488,7 +499,7 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             Icon(
-                imageVector = triggerIconOf(entry.source),
+                imageVector = iconPack.resolve(triggerIconOf(entry.source)),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(ProseMarkerIconSize),
@@ -503,7 +514,7 @@ private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
             )
             if (hasBody) {
                 Icon(
-                    imageVector = AppIcons.Chevron_Right,
+                    imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                     contentDescription = null,
                     tint = MaterialTheme.textColors.tertiary,
                     modifier = Modifier

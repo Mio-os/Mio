@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +28,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroupSkeleton
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionHistoryQuery
@@ -164,7 +163,7 @@ internal fun TraceList(
     if (rows.isEmpty()) {
         Box(Modifier.fillMaxSize()) {
             if (more) {
-                TextButton(
+                MioTextButton(
                     onClick = loadEarlier,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = topInset),
                 ) { Text("更早记录") }
@@ -215,7 +214,7 @@ internal fun TraceList(
     ) {
         if (hasOlder) item(key = "older", contentType = "load-older") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                TextButton(onClick = {
+                MioTextButton(onClick = {
                     if (start > 0) oldest = rows[(start - pageSize).coerceAtLeast(0)].key else loadEarlier()
                 }) { Text("更早记录") }
             }
@@ -223,9 +222,8 @@ internal fun TraceList(
         items(visible, key = { it.key }, contentType = { "trace-row" }) { row ->
             val time = remember(row.line.event.ts, date) { date.format(Date(row.line.event.ts)) }
             TraceRow(row, time) { select(row) }
-            HorizontalDivider(
+            MioDivider(
                 modifier = Modifier.padding(horizontal = Dimens.pageSideInset),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
             )
         }
     }

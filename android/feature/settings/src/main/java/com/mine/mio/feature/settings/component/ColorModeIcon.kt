@@ -1,7 +1,6 @@
 package com.mine.mio.feature.settings.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.Icon
@@ -16,8 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.model.ColorMode
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import kotlinx.coroutines.launch
 
 // 切换动画时长（毫秒）
@@ -44,29 +45,31 @@ internal fun ColorModeIcon(
     val sunRotation = remember { Animatable(0f) }
 
     // 首次组合不播动画，只在「实际明暗」真正变化时才切换
+    val animSpec = mioTween<Float>(ColorModeIconAnimMs)
     var initialized by remember { mutableStateOf(false) }
     LaunchedEffect(dark) {
         if (initialized) {
             if (dark) {
                 // 切到深色：月亮转进来、太阳转出去
-                launch { moonRotation.snapTo(-90f); moonRotation.animateTo(0f, tween(ColorModeIconAnimMs)) }
-                launch { moonAlpha.animateTo(1f, tween(ColorModeIconAnimMs)) }
-                launch { sunRotation.animateTo(90f, tween(ColorModeIconAnimMs)) }
-                launch { sunAlpha.animateTo(0f, tween(ColorModeIconAnimMs)) }
+                launch { moonRotation.snapTo(-90f); moonRotation.animateTo(0f, animSpec) }
+                launch { moonAlpha.animateTo(1f, animSpec) }
+                launch { sunRotation.animateTo(90f, animSpec) }
+                launch { sunAlpha.animateTo(0f, animSpec) }
             } else {
                 // 切到浅色：太阳转进来、月亮转出去
-                launch { sunRotation.snapTo(-90f); sunRotation.animateTo(0f, tween(ColorModeIconAnimMs)) }
-                launch { sunAlpha.animateTo(1f, tween(ColorModeIconAnimMs)) }
-                launch { moonRotation.animateTo(90f, tween(ColorModeIconAnimMs)) }
-                launch { moonAlpha.animateTo(0f, tween(ColorModeIconAnimMs)) }
+                launch { sunRotation.snapTo(-90f); sunRotation.animateTo(0f, animSpec) }
+                launch { sunAlpha.animateTo(1f, animSpec) }
+                launch { moonRotation.animateTo(90f, animSpec) }
+                launch { moonAlpha.animateTo(0f, animSpec) }
             }
         }
         initialized = true
     }
 
+    val iconPack = LocalMioIconPack.current
     Box(modifier = modifier) {
         Icon(
-            imageVector = AppIcons.Settings_Moon,
+            imageVector = iconPack.resolve(MioIconKey.Moon),
             contentDescription = null,
             tint = tint,
             modifier = Modifier.graphicsLayer {
@@ -75,7 +78,7 @@ internal fun ColorModeIcon(
             },
         )
         Icon(
-            imageVector = AppIcons.Settings_Sun,
+            imageVector = iconPack.resolve(MioIconKey.Sun),
             contentDescription = null,
             tint = tint,
             modifier = Modifier.graphicsLayer {

@@ -46,7 +46,8 @@ class CodeLongPressOwnership {
 }
 
 val LocalBodyStreaming = compositionLocalOf { false }
-val LocalBodyFonts = compositionLocalOf { CustomTextFonts.System }
+val LocalBodyFonts = com.mine.mio.core.designsystem.theme.LocalBodyFonts
+internal val LocalInsideMarkdownHeading = compositionLocalOf { false }
 val LocalCodeLongPressEnabled = staticCompositionLocalOf { true }
 val LocalCodeLongPressOwnership = staticCompositionLocalOf<CodeLongPressOwnership?> { null }
 

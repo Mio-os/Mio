@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import com.mine.mio.core.designsystem.theme.Dimens
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.ThinkingLevelSlider
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.R
@@ -63,7 +63,7 @@ internal fun ThinkingLevelDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    TextButton(onClick = onDismiss) {
+                    MioTextButton(onClick = onDismiss) {
                         Text(stringResource(R.string.chat_config_dialog_done))
                     }
                 }

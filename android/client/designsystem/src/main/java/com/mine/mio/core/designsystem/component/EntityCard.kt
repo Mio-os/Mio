@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -127,7 +125,7 @@ fun EntityCard(
     }
 }
 
-// 成组模式圆角派发：自动消费骨相圆角曲率（含 G2 超椭圆）；flattenGroupedCards 时保持完整外圆角防相邻外阴影碰撞
+// 成组模式圆角派发：委托当前 StylePack 的 controlRenderer.groupedCardShape。
 @Composable
 private fun rememberEntityCardShape(
     grouped: Boolean,
@@ -135,28 +133,12 @@ private fun rememberEntityCardShape(
     isLast: Boolean,
     interactionSource: MutableInteractionSource,
 ): Shape {
-    val kit = LocalMioStyleKit.current
-    val shapes = kit.shapes
-    if (!grouped || kit.controlTheme.flattenGroupedCards) {
-        return shapes.shapeFor(if (grouped) shapes.groupOuterCorner else shapes.mediumCorner)
-    }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val cornerSpec = rememberCardCornerAnimationSpec()
-    val topCorner by animateDpAsState(
-        targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
-        animationSpec = cornerSpec,
-        label = "EntityCardTopCorner",
-    )
-    val bottomCorner by animateDpAsState(
-        targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
-        animationSpec = cornerSpec,
-        label = "EntityCardBottomCorner",
-    )
-    return shapes.shapeFor(
-        topStart = topCorner,
-        topEnd = topCorner,
-        bottomEnd = bottomCorner,
-        bottomStart = bottomCorner,
+    return LocalMioStyleKit.current.controlRenderer.groupedCardShape(
+        grouped = grouped,
+        isFirst = isFirst,
+        isLast = isLast,
+        isPressed = isPressed,
     )
 }
 
@@ -216,7 +198,7 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
     Box(
         modifier = Modifier
             .size(Dimens.entityCardMoreSize)
-            .clip(CircleShape)
+            .clip(LocalMioStyleKit.current.tokens.shapes.pill)
             .clickable(onClick = onMore),
         contentAlignment = Alignment.Center,
     ) {

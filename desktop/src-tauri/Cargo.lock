@@ -1838,11 +1838,20 @@ dependencies = [
 name = "mio-desktop"
 version = "0.1.0"
 dependencies = [
- "getrandom 0.3.4",
+ "mio-desktop-host",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
+]
+
+[[package]]
+name = "mio-desktop-host"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.3.4",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

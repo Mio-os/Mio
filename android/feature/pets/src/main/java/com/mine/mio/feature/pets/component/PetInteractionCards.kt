@@ -1,8 +1,5 @@
 package com.mine.mio.feature.pets.component
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,23 +11,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,13 +30,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -52,14 +42,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioFilledIconButton
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -68,8 +62,6 @@ import com.mine.mio.feature.pets.PetsUiState
 import kotlinx.coroutines.flow.first
 
 private val InputCapsuleCorner = 24.dp
-private val InputCapsuleElevation = 6.dp
-private val InputCapsuleBorderWidth = 0.5.dp
 private val InputCapsulePaddingStart = 16.dp
 private val InputCapsulePaddingEnd = 8.dp
 private val InputCapsulePaddingV = 8.dp
@@ -82,25 +74,20 @@ private val InputSpinnerStroke = 2.dp
 internal fun PetTheme(settings: SettingsRepository, content: @Composable () -> Unit) {
     val theme by settings.themeSettings.collectAsStateWithLifecycle(settings.themeSettingsSnapshot())
     val effect by settings.effectSettings.collectAsStateWithLifecycle(settings.effectSettingsSnapshot())
+    val font by settings.fontSettings.collectAsStateWithLifecycle(settings.fontSettingsSnapshot())
     val dark = when (theme.colorMode) {
         ColorMode.System -> isSystemInDarkTheme()
         ColorMode.Dark -> true
         ColorMode.Light -> false
     }
-    val styleKit = rememberMioStyleKit(styleKitId = effect.styleKitId)
-    MioTheme(
-        themeId = theme.themeId,
-        darkTheme = dark,
-        dynamicColor = theme.dynamicColor,
-        customThemes = theme.customThemes,
-        scrollBounce = effect.scrollBounce,
-        styleKit = styleKit,
-    ) {
-        CompositionLocalProvider(
-            LocalSurfaceEngine provides rememberSurfaceEngine(effect.activeSurfacePack(), styleKit),
-            content = content,
-        )
-    }
+    ProvideMioStyleHost(
+        themeSettings = theme,
+        effectSettings = effect,
+        fontSettings = font,
+        isDark = dark,
+        allowGlass = true,
+        content = content,
+    )
 }
 
 @Composable
@@ -127,14 +114,24 @@ internal fun PetCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
-                    IconButton(onClick = onBack) { Icon(AppIcons.Back, "返回任务列表", Modifier.size(Dimens.iconMedium)) }
+                    MioIconButton(onClick = onBack) {
+                        Icon(
+                            LocalMioIconPack.current.resolve(MioIconKey.Back),
+                            "返回任务列表",
+                            Modifier.size(Dimens.iconMedium),
+                        )
+                    }
                 }
                 Text(
                     title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                 )
-                IconButton(onClick = close) {
-                    Icon(AppIcons.Close, "关闭小窗", Modifier.size(Dimens.iconMedium))
+                MioIconButton(onClick = close) {
+                    Icon(
+                        LocalMioIconPack.current.resolve(MioIconKey.Close),
+                        "关闭小窗",
+                        Modifier.size(Dimens.iconMedium),
+                    )
                 }
             }
             content()
@@ -181,7 +178,7 @@ internal fun PetInputCard(
             if (requester.requestFocus()) keyboard?.show()
         }
     }
-    val capsuleShape = RoundedCornerShape(InputCapsuleCorner)
+    val capsuleShape = LocalMioStyleKit.current.shapes.shapeFor(InputCapsuleCorner)
     val capsuleStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface)
     Box(
         modifier = modifier
@@ -255,7 +252,7 @@ internal fun PetInputCard(
                 )
             }
             if (fallback != null) {
-                TextButton(onClick = fallback) { Text("在 Mio 输入") }
+                MioTextButton(onClick = fallback) { Text("在 Mio 输入") }
             }
         }
     }
@@ -272,39 +269,48 @@ private fun PetInputActionCircle(
 ) {
     val scheme = MaterialTheme.colorScheme
     val showVoice = !hasText && !busy && canVoice
-    val container = when {
-        busy || canSend -> scheme.primary
-        showVoice -> scheme.surfaceContainerHighest
-        else -> scheme.surfaceContainerHighest.copy(alpha = 0.6f)
-    }
-    val tint = when {
-        busy || canSend -> scheme.onPrimary
-        showVoice -> scheme.onSurface
-        else -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
-    }
     val enabled = when {
         busy -> false
         showVoice -> true
         else -> canSend
     }
     val description = if (showVoice) "语音输入" else "发送"
-    Box(
+    val voiceColors = if (showVoice) {
+        IconButtonDefaults.iconButtonColors(
+            containerColor = scheme.surfaceContainerHighest,
+            contentColor = scheme.onSurface,
+            disabledContainerColor = scheme.surfaceContainerHighest,
+            disabledContentColor = scheme.onSurface,
+        )
+    } else {
+        null
+    }
+    MioFilledIconButton(
+        onClick = { if (showVoice) onVoice() else onSend() },
+        enabled = enabled,
+        active = busy || canSend,
+        colors = voiceColors,
         modifier = Modifier
             .size(InputActionButtonSize)
-            .clip(CircleShape)
-            .background(container)
-            .clickable(enabled = enabled, role = Role.Button, onClick = { if (showVoice) onVoice() else onSend() })
             .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
     ) {
+        val iconPack = LocalMioIconPack.current
         when {
-            busy -> CircularProgressIndicator(
+            busy -> MioCircularProgressIndicator(
                 modifier = Modifier.size(InputActionIconSize),
                 strokeWidth = InputSpinnerStroke,
-                color = tint,
+                color = LocalContentColor.current,
             )
-            showVoice -> Icon(AppIcons.Settings_Voice, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
-            else -> Icon(AppIcons.Chat_Send, contentDescription = null, tint = tint, modifier = Modifier.size(InputActionIconSize))
+            showVoice -> Icon(
+                iconPack.resolve(MioIconKey.SettingsVoice),
+                contentDescription = null,
+                modifier = Modifier.size(InputActionIconSize),
+            )
+            else -> Icon(
+                iconPack.resolve(MioIconKey.Send),
+                contentDescription = null,
+                modifier = Modifier.size(InputActionIconSize),
+            )
         }
     }
 }

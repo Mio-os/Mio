@@ -9,6 +9,7 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -21,8 +22,9 @@ fun HtmlBlockContainer(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val contentColors = rememberMarkdownContentColors()
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val inheritedStyle = if (htmlEnabled && block.style != null && !block.style.isEmpty) {
-        block.style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance)
+        block.style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance, codeFontFamily)
     } else null
     val content: @Composable () -> Unit = {
         val align = if (htmlEnabled) block.textAlign else null

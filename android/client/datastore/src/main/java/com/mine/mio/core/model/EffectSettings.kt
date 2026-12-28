@@ -1,7 +1,7 @@
 package com.mine.mio.core.model
 
 // 特效与外观架构偏好聚合：
-// - UI 风格本体（styleKitId）+ 各风格独立记忆的表面材质（surfaceByStyleKit）；
+// - UI 风格本体（styleKitId）+ 各风格声明式微调（tuningByStyleKit）+ 过渡期遗留表面材质（surfaceByStyleKit）；
 // - 交互动效与侧边栏偏好（头像涌动 / 消息动画 / 侧边栏模式 / 滚动回弹）。
 data class EffectSettings(
     // 消息生成头像涌动：生成期间助手头像轮廓为六瓣花边旋转（默认开）
@@ -11,13 +11,18 @@ data class EffectSettings(
     // 全局界面骨相风格 id（默认 mio_floating Mio 原风，内置 M3E / 新拟态 / 液态玻璃等；旧 mio_classic 静默迁移至默认）
     val styleKitId: String = DEFAULT_STYLE_KIT_ID,
     // 各 UI 风格独立记忆的表面材质微调（key = styleKitId，未登记则回落该风格出厂默认材质）
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
     val surfaceByStyleKit: Map<String, SurfacePackRecipe> = emptyMap(),
     // 侧边栏模式：覆盖（滑入盖住内容）/ 挤压（内容层随抽屉进度缩小右移）
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     // 滚动回弹（默认关）：开 = 弹性回弹 + 拉伸光效，关 = 硬边界（主题层全局一闸）
     val scrollBounce: Boolean = false,
+    // 各 UI 风格独立记忆的声明式微调表（key = styleKitId -> tuningKey -> StyleTuningValue）
+    val tuningByStyleKit: Map<String, Map<String, StyleTuningValue>> = emptyMap(),
 ) {
     /** 当前 UI 风格生效的表面材质配方（优先取本风格记忆值，否则回落该风格默认材质）。 */
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     fun activeSurfacePack(): SurfacePackRecipe {
         val kitId = normalizeStyleKitId(styleKitId)
         return surfaceByStyleKit[kitId]?.normalized("$kitId-surface")
@@ -25,6 +30,8 @@ data class EffectSettings(
     }
 
     /** 当前 UI 风格的表面材质是否偏离出厂默认。 */
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     fun isActiveSurfaceCustomized(): Boolean {
         val kitId = normalizeStyleKitId(styleKitId)
         return !activeSurfacePack().isOpticallyEqual(SurfacePackRecipes.defaultForStyleKit(kitId))

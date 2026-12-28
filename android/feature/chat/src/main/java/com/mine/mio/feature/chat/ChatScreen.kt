@@ -19,8 +19,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
+import com.mine.mio.core.designsystem.theme.style.resolveEffectiveEffectPreferences
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.SidebarMode
 import com.mine.mio.feature.chat.background.hasActiveChatRichBackground
@@ -109,10 +112,28 @@ fun ChatScreen(
     LaunchedEffect(Unit) { ChatWiring.ensureStarted() }
     val foreground = LocalNavForeground.current
 
-    // Route A/B 模糊分离：仅读 StyleKit 能力引脚（chromeBlurTarget）与材质基底壁纸挂起位（suspendsWallpaper），
+    // Route A/B 模糊分离：仅读 StyleKit 能力引脚（chromeBlurTarget）与非破坏性暂挂投影（LocalEffectiveEffectPreferences），
     // Route B 无富背景时传 null 触发颗粒+发丝降级；Route A 独立 chromeHazeState（背景 zIndex=0，消息列表 zIndex=1）。
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val suspendsWallpaper = LocalSurfaceEngine.current.suspendsWallpaper
+    val hostEffective = LocalEffectiveEffectPreferences.current
+    val kitSuspensions = LocalMioStyleKit.current.suspensions
+    val activeSuspensions = remember(hostEffective.suspensions, kitSuspensions) {
+        PreferenceSuspensions(
+            suspendWallpaper = hostEffective.suspensions.suspendWallpaper || kitSuspensions.suspendWallpaper,
+            suspendAvatarSurge = hostEffective.suspensions.suspendAvatarSurge || kitSuspensions.suspendAvatarSurge,
+            suspendMessageAnimation = hostEffective.suspensions.suspendMessageAnimation || kitSuspensions.suspendMessageAnimation,
+            suspendScrollBounce = hostEffective.suspensions.suspendScrollBounce || kitSuspensions.suspendScrollBounce,
+            suspendMessageBubble = hostEffective.suspensions.suspendMessageBubble || kitSuspensions.suspendMessageBubble,
+            suspendColorSchemeTransition = hostEffective.suspensions.suspendColorSchemeTransition || kitSuspensions.suspendColorSchemeTransition,
+        )
+    }
+    val effectiveEffects = remember(shell.effectSettings, activeSuspensions) {
+        resolveEffectiveEffectPreferences(
+            effectSettings = shell.effectSettings,
+            suspensions = activeSuspensions,
+        )
+    }
+    val suspendsWallpaper = !effectiveEffects.showWallpaper || LocalSurfaceEngine.current.suspendsWallpaper
     val chromeBlurTarget = LocalMioStyleKit.current.chromeBlurTarget
     val hasRichBg = hasActiveChatRichBackground(
         settings = shell.chatBackground,
@@ -134,8 +155,18 @@ fun ChatScreen(
         ChatChromeHazeSource.BackgroundOnly -> backgroundHazeState
         ChatChromeHazeSource.LiveContent -> chromeHazeState
     }
-    val displayConfig = remember(shell.displayConfigBase, effectiveBgHaze) {
-        shell.displayConfigBase.copy(hazeState = effectiveBgHaze)
+    val displayConfig = remember(shell.displayConfigBase, effectiveBgHaze, effectiveEffects) {
+        applyEffectivePreferences(
+            displayConfig = shell.displayConfigBase.copy(hazeState = effectiveBgHaze),
+            effective = effectiveEffects,
+        )
+    }
+    val projectedEffectSettings = remember(shell.effectSettings, effectiveEffects) {
+        shell.effectSettings.copy(
+            avatarSurge = effectiveEffects.avatarSurge,
+            messageAnimation = effectiveEffects.messageAnimation,
+            scrollBounce = effectiveEffects.scrollBounce,
+        )
     }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     // 浏览器面板激活态（全屏/浮窗在场）：激活期间关掉抽屉边缘手势，横向拖拽（含网页滑块验证）留给 WebView，
@@ -182,7 +213,7 @@ fun ChatScreen(
         thinking = shell.thinking,
         contextRing = chrome.contextRing,
         hazeState = chromeHaze,
-        effectSettings = shell.effectSettings,
+        effectSettings = projectedEffectSettings,
         sessionId = configOwner.sessionId.orEmpty(),
         assistants = shell.assistants,
         currentAssistant = shell.currentAssistant,

@@ -8,7 +8,6 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.MIO_CHANGELOG_URL
 import com.mine.mio.feature.settings.MIO_GUIDE_URL
@@ -105,7 +105,7 @@ internal fun AppUpdateCard() {
                 )
             },
             trailingContent = {
-                TextButton(
+                MioTextButton(
                     enabled = !checking,
                     onClick = {
                         checking = true

@@ -4,7 +4,6 @@ import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.respectMessageSurface
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.a2ui.A2uiSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,14 +26,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.feature.chat.message.parts.a2ui.A2uiEnvelopeReader
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioSpring
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.A2uiProtocol
 import com.mine.mio.core.model.ChatMessagePart
@@ -81,8 +82,8 @@ internal fun A2uiCard(
     }
     // 流式增长及降级展开沿用壳内的同一个尺寸节点；已完成的正常卡回屏时直接测量。
     val growth = when {
-        warning != null -> Modifier.animateContentSize(tween(A2uiFallbackResizeMillis, easing = LinearEasing))
-        streaming -> Modifier.animateContentSize()
+        warning != null -> Modifier.animateContentSize(mioTween(A2uiFallbackResizeMillis, easing = LinearEasing))
+        streaming -> Modifier.animateContentSize(mioSpring())
         else -> Modifier
     }
     A2uiShell(hazeState) {
@@ -161,7 +162,7 @@ private fun A2uiFallback(raw: String, caption: String) {
                 caption, modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
             )
-            TextButton(onClick = { if (!expanded) anchor?.enterReading(); expanded = !expanded }) {
+            MioTextButton(onClick = { if (!expanded) anchor?.enterReading(); expanded = !expanded }) {
                 Text(stringResource(if (expanded) R.string.chat_a2ui_hide_source else R.string.chat_a2ui_show_source))
             }
         }
@@ -170,7 +171,7 @@ private fun A2uiFallback(raw: String, caption: String) {
                 text = raw,
                 modifier = Modifier.padding(bottom = Dimens.spacingM),
                 style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = MaterialTheme.mioCodeFontFamily,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

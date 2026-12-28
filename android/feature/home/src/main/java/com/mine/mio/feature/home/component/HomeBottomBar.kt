@@ -1,12 +1,7 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -19,16 +14,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -39,15 +31,18 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
-import com.mine.mio.core.designsystem.component.liquidGlassNavBar
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.motion.mioPressFeedback
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.home.HomeTab
 import com.mine.mio.feature.home.R
@@ -56,14 +51,16 @@ import com.mine.mio.feature.home.homeBottomBarHeight
 import kotlin.math.roundToInt
 
 private val barHorizontalMargin = 16.dp
-internal val homeBarInnerPadding = 8.dp
-internal val homeSlotIconSize = 23.dp
-internal val homeChatOrbSize = 46.dp
-internal val homeIndicatorHeight = 44.dp
-internal val homeIndicatorHorizontalInset = 6.dp
+private val homeBarInnerPadding = 8.dp
+private val homeSlotIconSize = 23.dp
+private val homeChatOrbSize = 46.dp
+private val homeIndicatorHeight = 44.dp
+private val homeIndicatorHorizontalInset = 6.dp
 private val chatOrbIconSize = 22.dp
 private const val pressScaleOrb = 0.86f
 private const val pressScaleTab = 0.88f
+
+internal const val DEFAULT_HOME_INDICATOR_TAG = "mio_home_bar_indicator"
 
 @Composable
 internal fun HomeBottomBar(
@@ -113,6 +110,8 @@ internal fun HomeBottomBar(
         testTag = "mio_home_tab_chat",
         onClick = onPlusClick,
     )
+    // 100% 交由当前风格包的 chromeRenderer.HomeBottomBar 驱动；
+    // 外部 modifier 由 chromeRenderer 单次承接，defaultContent 不再重复挂载外层 modifier。
     LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
         tabs = tabs,
         selectedTabIndex = selectedTab.ordinal,
@@ -122,58 +121,42 @@ internal fun HomeBottomBar(
         modifier = modifier,
     ) {
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(start = barHorizontalMargin, end = barHorizontalMargin, bottom = homeBottomBarBottomGap),
         ) {
-            val engine = LocalSurfaceEngine.current
-            if (glassBackdrop != null && engine.navUsesChromaticLens) {
-                GlassHomeBottomBar(
-                    selectedTab = selectedTab,
-                    onHomeClick = onHomeClick,
-                    onPetsClick = onPetsClick,
-                    onPlusClick = onPlusClick,
-                    onCreationClick = onCreationClick,
-                    onSettingsClick = onSettingsClick,
-                    glassBackdrop = glassBackdrop,
-                    pagerPosition = pagerPosition,
-                )
-            } else {
-                NormalHomeBottomBar(
-                    selectedTab = selectedTab,
-                    onHomeClick = onHomeClick,
-                    onPetsClick = onPetsClick,
-                    onPlusClick = onPlusClick,
-                    onCreationClick = onCreationClick,
-                    onSettingsClick = onSettingsClick,
-                    glassBackdrop = glassBackdrop.takeIf { engine.navUsesGlass },
-                    pagerPosition = pagerPosition,
-                )
-            }
+            NormalHomeBottomBar(
+                selectedTab = selectedTab,
+                tabs = tabs,
+                centerAction = centerAction,
+                onHomeClick = onHomeClick,
+                onPetsClick = onPetsClick,
+                onCreationClick = onCreationClick,
+                onSettingsClick = onSettingsClick,
+                pagerPosition = pagerPosition,
+            )
         }
     }
 }
 
-// 普通模式底栏：单条底座内嵌与 SegmentTabRow 同款的 surfaceBright 选中滑块，
-// 点击/内容滑页/横拖均连续平滑滑动（绝不瞬切），中央聊天球浮在滑块之上。
+// 默认通用底栏：单条 SurfaceSlot.BottomBar 底座 + SurfaceSlot.ControlRaised 连续滑动指示块 + 中央聊天球，
+// 零具体材质或光学特判，点击/内容滑页/横拖均服从当前风格包动效范式与按压反馈协议。
 @Composable
 private fun NormalHomeBottomBar(
     selectedTab: HomeTab,
+    tabs: List<MioHomeNavTabItem>,
+    centerAction: MioHomeNavCenterAction,
     onHomeClick: () -> Unit,
     onPetsClick: () -> Unit,
-    onPlusClick: () -> Unit,
     onCreationClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    glassBackdrop: Backdrop?,
     pagerPosition: (() -> Float)?,
 ) {
-    val floatingStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
-    val barSurfaceMod = if (glassBackdrop != null) {
-        Modifier.liquidGlassNavBar(backdrop = glassBackdrop)
-    } else {
-        Modifier.surface(floatingStyle, CircleShape)
-    }
+    val engine = LocalSurfaceEngine.current
+    val iconPack = LocalMioIconPack.current
+    val pillShape = MaterialTheme.mioShapes.pill
+    val floatingStyle = engine.surface(SurfaceSlot.BottomBar, null)
     val (motion, displaySlot) = rememberHomeBarSlotMotion(selectedTab, pagerPosition)
     val selectSlot: (Int) -> Unit = { idx ->
         when {
@@ -188,14 +171,13 @@ private fun NormalHomeBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(homeBottomBarHeight)
-            .then(barSurfaceMod)
+            .surface(floatingStyle, pillShape)
             .padding(horizontal = homeBarInnerPadding)
             .homeBarSlotGesture(
                 motion = motion,
                 displaySlot = displaySlot,
                 selectedTab = selectedTab,
                 onSelectSlot = selectSlot,
-                handleTap = false,
                 pass = PointerEventPass.Initial,
             ),
         contentAlignment = Alignment.CenterStart,
@@ -206,41 +188,80 @@ private fun NormalHomeBottomBar(
         Box(
             modifier = Modifier
                 .offset { IntOffset((slotWidth.toPx() * displaySlot + indicatorInset.toPx()).roundToInt(), 0) }
+                .testTag(DEFAULT_HOME_INDICATOR_TAG)
                 .width(indicatorWidth)
                 .height(homeIndicatorHeight)
-                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), CircleShape),
+                .surface(engine.surface(SurfaceSlot.ControlRaised, null), pillShape),
         )
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            NormalTabSlot(slotEmphasis(displaySlot, 0), onHomeClick, AppIcons.Home_Tab, stringResource(R.string.home_tab_home), "mio_home_tab_home")
-            NormalTabSlot(slotEmphasis(displaySlot, 1), onPetsClick, AppIcons.Home_Pets, stringResource(R.string.home_tab_pets), "mio_home_tab_pets")
-            ChatOrb(onClick = onPlusClick, contentDescription = stringResource(R.string.home_chat_label))
-            NormalTabSlot(slotEmphasis(displaySlot, 3), onCreationClick, AppIcons.Home_Generation, stringResource(R.string.home_tab_creation), "mio_home_tab_creation")
-            NormalTabSlot(slotEmphasis(displaySlot, 4), onSettingsClick, AppIcons.Settings_Preference, stringResource(R.string.home_tab_settings), "mio_home_tab_settings")
+            NormalTabSlot(
+                emphasis = slotEmphasis(displaySlot, 0),
+                onClick = tabs[0].onClick,
+                icon = iconPack.resolve(tabs[0].iconKey),
+                contentDescription = tabs[0].contentDescription,
+                tag = tabs[0].testTag,
+            )
+            NormalTabSlot(
+                emphasis = slotEmphasis(displaySlot, 1),
+                onClick = tabs[1].onClick,
+                icon = iconPack.resolve(tabs[1].iconKey),
+                contentDescription = tabs[1].contentDescription,
+                tag = tabs[1].testTag,
+            )
+            ChatOrb(
+                onClick = centerAction.onClick,
+                contentDescription = centerAction.contentDescription,
+                icon = iconPack.resolve(centerAction.iconKey),
+                testTag = centerAction.testTag,
+            )
+            NormalTabSlot(
+                emphasis = slotEmphasis(displaySlot, 3),
+                onClick = tabs[2].onClick,
+                icon = iconPack.resolve(tabs[2].iconKey),
+                contentDescription = tabs[2].contentDescription,
+                tag = tabs[2].testTag,
+            )
+            NormalTabSlot(
+                emphasis = slotEmphasis(displaySlot, 4),
+                onClick = tabs[3].onClick,
+                icon = iconPack.resolve(tabs[3].iconKey),
+                contentDescription = tabs[3].contentDescription,
+                tag = tabs[3].testTag,
+            )
         }
     }
 }
 
 @Composable
-internal fun RowScope.ChatOrb(onClick: () -> Unit, contentDescription: String) {
+private fun RowScope.ChatOrb(
+    onClick: () -> Unit,
+    contentDescription: String,
+    icon: ImageVector,
+    testTag: String,
+) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressScaleOrb else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
-        label = "chatOrbScale",
-    )
+    val orbShape = MaterialTheme.mioShapes.pill
+    val orbSurface = SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary))
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
                 .size(homeChatOrbSize)
-                .testTag("mio_home_tab_chat")
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .testTag(testTag)
+                .mioPressFeedback(
+                    interactionSource = interaction,
+                    pressedScaleOverride = pressScaleOrb,
+                )
+                .surface(orbSurface, orbShape)
+                .clip(orbShape)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(AppIcons.Chat_Text, contentDescription = contentDescription, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(chatOrbIconSize))
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(chatOrbIconSize),
+            )
         }
     }
 }
@@ -254,19 +275,16 @@ private fun RowScope.NormalTabSlot(
     tag: String,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressScaleTab else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "tabScale",
-    )
     val tint = lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.primary, emphasis)
     Box(
         modifier = Modifier
             .weight(1f)
             .height(homeChatOrbSize)
             .testTag(tag)
-            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .mioPressFeedback(
+                interactionSource = interaction,
+                pressedScaleOverride = pressScaleTab,
+            )
             .clickable(interactionSource = interaction, indication = null, role = Role.Tab, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

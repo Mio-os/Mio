@@ -92,10 +92,36 @@
   --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));
   --mio-page-column: min(100%, clamp(640px, 95%, 1520px));
 
-  /* 9. 聊天正文排版变量（由 preferencesStore 实时同步） */
-  --mio-chat-font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  /* 9. 全局风格字体栈（由激活 StylePack 派发）、语义动效刻度与聊天正文阅读字号/字重 */
+  --mio-font-ui: system-ui, -apple-system, sans-serif;
+  --mio-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mio-motion-fast: 140ms;
+  --mio-motion-normal: 200ms;
+  --mio-motion-slow: 300ms;
+  --mio-press-duration: 160ms;
+  --mio-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --mio-color-transition-duration: 220ms;
+  --mio-chat-font-family: var(--mio-font-ui);
   --mio-chat-font-size: 14.5px;
   --mio-chat-font-weight: 400;
+
+  /* 9b. 通用画布底景与不透明覆盖表面引脚（由各 StylePack 明暗引脚覆写，彻底消除 surfaces.css 风格硬编码） */
+  --mio-canvas-bg:
+    radial-gradient(
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 6%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      720px 440px at 18% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 28%, transparent),
+      transparent 66%
+    ),
+    var(--mio-bg);
+  --mio-surface-opaque-bg: var(--mio-surface);
+  --mio-surface-opaque-border: var(--mio-border);
+  --mio-surface-opaque-float-shadow: var(--mio-highlight-top), var(--mio-shadow-float);
+  --mio-surface-opaque-pill-shadow: var(--mio-highlight-top), var(--mio-shadow-pill);
 
   /* 10. 物理光影层次：顶部微高光、接触/漫反射阴影与控件立体影 */
   --mio-highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
@@ -139,7 +165,6 @@
   --mio-btn-primary-active-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 1px 2px rgba(0, 0, 0, 0.14);
-  --mio-btn-primary-dot-display: none;
   --mio-btn-secondary-bg: var(--mio-field-bg);
   --mio-btn-secondary-bg-image: none;
   --mio-btn-secondary-bg-hover: var(--mio-hover-fill-strong);
@@ -161,7 +186,6 @@
   --mio-switch-thumb-size: 16px;
   --mio-switch-track-bg: var(--mio-segment-track);
   --mio-switch-track-checked-bg: var(--mio-accent);
-  --mio-switch-dot-display: none;
 
   --mio-seg-track-bg: var(--mio-segment-track);
   --mio-seg-track-border: var(--mio-hairline);
@@ -173,7 +197,6 @@
   --mio-seg-tab-active-color: var(--mio-text);
   --mio-seg-tab-active-weight: 500;
   --mio-seg-tab-active-shadow: var(--mio-shadow-control);
-  --mio-seg-dot-display: none;
 
   --mio-chip-bg: transparent;
   --mio-chip-border: var(--mio-hairline);
@@ -238,4 +261,18 @@
   --mio-shadow-nav-child:
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 2px 8px -2px rgba(0, 0, 0, 0.42);
+  --mio-canvas-bg:
+    radial-gradient(
+      760px 440px at 80% 42%,
+      color-mix(in srgb, var(--mio-accent) 7%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      680px 420px at 16% 108%,
+      color-mix(in srgb, var(--mio-accent-soft) 14%, transparent),
+      transparent 64%
+    ),
+    var(--mio-bg);
+  --mio-surface-opaque-bg: var(--mio-surface-elevated);
+  --mio-surface-opaque-border: color-mix(in srgb, var(--mio-outline) 38%, var(--mio-border));
 }

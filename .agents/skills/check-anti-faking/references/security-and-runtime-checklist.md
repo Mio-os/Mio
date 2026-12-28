@@ -2,7 +2,7 @@
 
 本清单由 `check-anti-faking` 在 Step 2 中按涉及端逐项核验，所有发现必须给出真实源码 `file:line` 与可执行路径证明，禁止空泛臆测。
 
-## 一、Rust 核心与安全边界（`core-rs/`）
+## 一、Rust 核心与安全边界（`core/`）
 
 - **唯一路径咽喉与旁路**：核查 `workenv_*`、`present_tool.rs`、`patch_git.rs`、`search*.rs`、`shell_tools.rs`、`code_mode_tool.rs`、`plugin_host_tools.rs` 是否全部走统一路径与权限网关；重点查 `SandboxMode::Off` 下有没有绕过 `resolve_tool_path` 的绝对路径/`file://` 分支。
 - **软链、悬空软链与删移根保护**：

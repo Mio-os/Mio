@@ -33,7 +33,7 @@ if ($env:CARGO_HOME -and (Test-Path (Join-Path $env:CARGO_HOME "bin"))) {
   }
 }
 
-# 2. 定位最新 Release 版 mio-server-rs.exe（按修改时间选最新，并校验不落后于 core-rs 源码）
+# 2. 定位最新 Release 版 mio-server-rs.exe（按修改时间选最新，并校验不落后于 core 源码）
 $serverCandidates = @()
 if ($ServerExe) {
   $serverCandidates += $ServerExe
@@ -41,10 +41,10 @@ if ($ServerExe) {
   $serverCandidates += (Join-Path $repoRoot "out\sidecar\mio-server-rs-x86_64-pc-windows-msvc.exe")
   if ($env:CARGO_TARGET_DIR) {
     $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "release\mio-server-rs.exe")
-    $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "core-rs\release\mio-server-rs.exe")
+    $serverCandidates += (Join-Path $env:CARGO_TARGET_DIR "core\release\mio-server-rs.exe")
   }
   $serverCandidates += "D:\CodeCache\target\release\mio-server-rs.exe"
-  $serverCandidates += (Join-Path $repoRoot "core-rs\target\release\mio-server-rs.exe")
+  $serverCandidates += (Join-Path $repoRoot "core\target\release\mio-server-rs.exe")
   $serverCandidates += (Join-Path $desktopDir "src-tauri\binaries\mio-server-rs-x86_64-pc-windows-msvc.exe")
   $serverCandidates += (Join-Path $desktopDir "src-tauri\binaries\mio-server-rs.exe")
 }
@@ -57,7 +57,7 @@ foreach ($c in $serverCandidates) {
 }
 $resolvedServerItem = $existingServers | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
 
-$latestCoreSrc = Get-ChildItem -Path (Join-Path $repoRoot "core-rs") -Recurse -File -Include "*.rs","Cargo.toml" |
+$latestCoreSrc = Get-ChildItem -Path (Join-Path $repoRoot "core") -Recurse -File -Include "*.rs","Cargo.toml" |
   Where-Object { $_.FullName -notmatch "\\target\\" } |
   Sort-Object LastWriteTimeUtc -Descending |
   Select-Object -First 1
@@ -67,12 +67,12 @@ $serverIsStale = (-not $resolvedServerItem) -or (
 )
 if ($serverIsStale -and -not $AllowStaleServer) {
   if ($SkipBuild) {
-    $srcInfo = if ($latestCoreSrc) { "$($latestCoreSrc.FullName) ($($latestCoreSrc.LastWriteTime))" } else { "core-rs" }
+    $srcInfo = if ($latestCoreSrc) { "$($latestCoreSrc.FullName) ($($latestCoreSrc.LastWriteTime))" } else { "core" }
     $binInfo = if ($resolvedServerItem) { "$($resolvedServerItem.FullName) ($($resolvedServerItem.LastWriteTime))" } else { "未找到" }
-    throw "拒绝打包过期内核！最新源码 $srcInfo 晚于当前二进制 $binInfo。请先在 core-rs 下执行 cargo build --release -p mio-server，或去掉 -SkipBuild 自动重编。"
+    throw "拒绝打包过期内核！最新源码 $srcInfo 晚于当前二进制 $binInfo。请先在 core 下执行 cargo build --release -p mio-server，或去掉 -SkipBuild 自动重编。"
   }
-  Write-Host "[1/4] 检测到 core-rs 源码已更新，自动重编 Release 版 mio-server-rs.exe..."
-  Push-Location (Join-Path $repoRoot "core-rs")
+  Write-Host "[1/4] 检测到 core 源码已更新，自动重编 Release 版 mio-server-rs.exe..."
+  Push-Location (Join-Path $repoRoot "core")
   try {
     & cargo build --release -p mio-server --bin mio-server-rs
     if ($LASTEXITCODE -ne 0) {
@@ -81,7 +81,7 @@ if ($serverIsStale -and -not $AllowStaleServer) {
   } finally {
     Pop-Location
   }
-  $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repoRoot "core-rs\target" }
+  $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $repoRoot "core\target" }
   $freshBin = Join-Path $targetDir "release\mio-server-rs.exe"
   if (-not (Test-Path -LiteralPath $freshBin -PathType Leaf)) {
     throw "自动编译后未找到 $freshBin"
@@ -89,7 +89,7 @@ if ($serverIsStale -and -not $AllowStaleServer) {
   $resolvedServerItem = Get-Item -LiteralPath $freshBin
 }
 if (-not $resolvedServerItem) {
-  throw "未找到 Release 版 mio-server-rs.exe，请先在 core-rs 下执行 cargo build --release -p mio-server，或通过 -ServerExe 指定路径。"
+  throw "未找到 Release 版 mio-server-rs.exe，请先在 core 下执行 cargo build --release -p mio-server，或通过 -ServerExe 指定路径。"
 }
 $resolvedServer = $resolvedServerItem.FullName
 Write-Host "[1/4] 命中最新 Rust 内核: $resolvedServer ($($resolvedServerItem.LastWriteTime))"

@@ -1,12 +1,12 @@
 ---
 trigger: model_decision
-description: 编写、修改或审查 Mio Rust 后端（core-rs/）代码时必须遵循的架构、安全边界与并发红线。
+description: 编写、修改或审查 Mio Rust 后端（core/）代码时必须遵循的架构、安全边界与并发红线。
 ---
 
-# Mio Rust 核心红线（`core-rs/`）
+# Mio Rust 核心红线（`core/`）
 
 ## 架构与平台边界
-- `core-rs/crates/*` 保持无头零 OS 业务特判，宿主机能力全部在 `core-rs/platforms/{android,desktop,windows}/` 实现并经 `PlatformAdapters` 注入。
+- `core/crates/*` 保持无头零 OS 业务特判，宿主机能力全部在 `core/platforms/{android,desktop,windows}/` 实现并经 `PlatformAdapters` 注入。
 - 涉及 OS 错误码（`raw_os_error`）或平台路径语义（如 Unix `/` 绝对路径、Windows 尾随 `.`/空格）必须用 `#[cfg(unix)]` / `#[cfg(windows)]` 显式隔离，严禁混写裸数字魔数。
 
 ## 安全咽喉与防旁路

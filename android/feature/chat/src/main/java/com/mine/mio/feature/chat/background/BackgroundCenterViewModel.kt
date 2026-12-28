@@ -32,7 +32,7 @@ class BackgroundCenterViewModel internal constructor(
     private val jobCenter: BackgroundJobCenter,
     private val presentation: AgentPresentation,
     // 删除子会话走唯一用例（墓碑/取消在飞/事务删库/附属清理），UI 只触发
-    private val sessionDeletion: com.mine.mio.feature.chat.SessionDeletion,
+    private val sessionDeletion: com.mine.mio.feature.chat.SessionDeletionPort,
 ) : ViewModel() {
 
     private val scoped = SessionBackgroundScope(sessions, jobCenter, presentation)

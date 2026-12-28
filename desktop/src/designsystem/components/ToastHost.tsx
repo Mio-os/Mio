@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AppIcons } from "../icons/AppIcons";
 import { Z_CLASS } from "../theme/layers";
+import { IconButton } from "./IconButton";
 
 export type ToastTone = "info" | "success" | "error";
 
@@ -61,6 +62,7 @@ export function ToastHost() {
   return createPortal(
     <div
       data-no-drag
+      aria-live="polite"
       className={`pointer-events-none fixed inset-x-0 top-[calc(max(var(--mio-top-bar-inset),calc(var(--mio-safe-top)+var(--mio-control-h-lg)))+var(--mio-space-md))] ${Z_CLASS.toast} flex flex-col items-center gap-2 px-4`}
     >
       {items.map((item) => {
@@ -71,11 +73,11 @@ export function ToastHost() {
               ? "border-[var(--mio-accent)]/40 text-[var(--mio-text)]"
               : "text-[var(--mio-text)]";
         return (
-          <button
+          <div
             key={item.id}
-            type="button"
+            data-mio-toast={item.tone}
             onClick={() => dismissToast(item.id)}
-            className={`mio-slot-float mio-pop-in pointer-events-auto flex max-w-[var(--mio-dialog-w-md)] cursor-pointer items-center gap-2 rounded-[var(--mio-radius-xl)] border px-4 py-2 text-left text-mio-sm font-medium ${toneCls}`}
+            className={`mio-slot-float mio-pop-in pointer-events-auto flex max-w-[var(--mio-dialog-w-md)] cursor-pointer items-center gap-2 rounded-[var(--mio-radius-xl)] border-mio-hairline py-2 pl-4 pr-2 text-left text-mio-sm font-medium ${toneCls}`}
           >
             {item.tone === "success" && (
               <AppIcons.Copied className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
@@ -83,8 +85,20 @@ export function ToastHost() {
             {item.tone === "error" && (
               <AppIcons.Close className="h-3.5 w-3.5 shrink-0 text-[var(--mio-danger)]" />
             )}
-            <span className="line-clamp-3 break-words">{item.message}</span>
-          </button>
+            <span className="line-clamp-3 min-w-0 flex-1 break-words">{item.message}</span>
+            <IconButton
+              label="关闭通知"
+              size="sm"
+              shape="circle"
+              className="h-6 w-6 text-current opacity-70 hover:opacity-100"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissToast(item.id);
+              }}
+            >
+              <AppIcons.Close className="h-3.5 w-3.5" />
+            </IconButton>
+          </div>
         );
       })}
     </div>,

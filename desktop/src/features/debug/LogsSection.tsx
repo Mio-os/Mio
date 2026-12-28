@@ -4,6 +4,7 @@ import { Button, CardGroup, EmptyState, Select, StatusBanner } from "@/designsys
 import { DisconnectedCard, useClientScope } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
+import { DevStylePackToggleCard } from "./DevStylePackToggleCard";
 
 /**
  * 功能调试 · 运行日志（独立模块 `features/debug`，会话运行日志与 Chromium DevTools 入口）。
@@ -111,6 +112,8 @@ export function LogsSection() {
           Console / Performance）。
         </div>
       </CardGroup>
+
+      <DevStylePackToggleCard />
 
       {!client ? (
         <DisconnectedCard />

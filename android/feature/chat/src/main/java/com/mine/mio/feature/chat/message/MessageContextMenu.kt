@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppPopover
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -59,18 +60,19 @@ internal fun MessageContextMenu(
             properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
             val menuShape = MaterialTheme.shapes.large
+        val iconPack = LocalMioIconPack.current
         Column(
             Modifier
                 .surface(style, menuShape, hazeState)
                 .clip(menuShape),
         ) {
-                onCopy?.let { MenuAction(AppIcons.Chat_CopyOutline, com.mine.mio.core.contentui.R.string.chat_copy, onClick = { onDismiss(); it() }) }
-                onRetry?.let { MenuAction(AppIcons.Chat_Retry, R.string.chat_message_retry) { onDismiss(); it() } }
+                onCopy?.let { MenuAction(iconPack.resolve(MioIconKey.Copy), com.mine.mio.core.contentui.R.string.chat_copy, onClick = { onDismiss(); it() }) }
+                onRetry?.let { MenuAction(iconPack.resolve(MioIconKey.Retry), R.string.chat_message_retry) { onDismiss(); it() } }
                 if (ttsPhase != null && onListen != null) VoiceMenuAction(ttsPhase) { onDismiss(); onListen() }
-                onSelect?.let { MenuAction(AppIcons.Chat_Text, R.string.chat_message_select_text, onClick = it) }
-                onEdit?.let { MenuAction(AppIcons.Chat_Edit, R.string.chat_edit) { onDismiss(); it() } }
+                onSelect?.let { MenuAction(iconPack.resolve(MioIconKey.ChatText), R.string.chat_message_select_text, onClick = it) }
+                onEdit?.let { MenuAction(iconPack.resolve(MioIconKey.Edit), R.string.chat_edit) { onDismiss(); it() } }
                 onDelete?.let {
-                    MenuAction(AppIcons.Settings_Delete, R.string.chat_delete, destructive = true) { onDismiss(); it() }
+                    MenuAction(iconPack.resolve(MioIconKey.Delete), R.string.chat_delete, destructive = true) { onDismiss(); it() }
                 }
             }
         }
@@ -79,7 +81,8 @@ internal fun MessageContextMenu(
 
 @Composable
 private fun VoiceMenuAction(phase: TtsPlaybackPhase, onClick: () -> Unit) {
-    val icon = if (phase == TtsPlaybackPhase.Playing) AppIcons.Chat_Stop else AppIcons.Settings_Voice
+    val iconPack = LocalMioIconPack.current
+    val icon = iconPack.resolve(if (phase == TtsPlaybackPhase.Playing) MioIconKey.Stop else MioIconKey.SettingsVoice)
     val label = when (phase) {
         TtsPlaybackPhase.Idle -> R.string.chat_message_voice
         TtsPlaybackPhase.Loading -> R.string.chat_listen_loading

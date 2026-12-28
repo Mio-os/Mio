@@ -42,9 +42,7 @@ import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.designsystem.component.LocalColdStartReady
 import com.mine.mio.core.designsystem.diagnostics.WindowFrameMetricsProbe
 import java.util.concurrent.atomic.AtomicBoolean
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.feature.chat.ChatSessionNavigator
 import com.mine.mio.feature.chat.bench.CHAT_BENCH_EXTRA_MODE
 import com.mine.mio.feature.chat.bench.ChatBenchHost
@@ -58,7 +56,6 @@ import com.mine.mio.infra.resolveSplashKeepOnScreen
 import com.mine.mio.navigation.AppNavHost
 import com.mine.mio.navigation.AppSnackbarRoot
 import com.mine.mio.navigation.SelectionRepairEffect
-import com.mine.mio.core.designsystem.theme.MioTheme
 import org.koin.android.ext.android.getKoin
 import org.koin.android.ext.android.inject
 
@@ -142,21 +139,21 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !darkTheme
                 }
             }
-            // 滚动回弹开关与骨相/面料配置（同步快照 ⇒ 首帧即真值，不闪）
+            // 滚动回弹开关、UI 风格与声明式微调 + 个人阅读排版（同步快照 ⇒ 首帧即真值，不闪）
             val effectSettings by settingsRepository.effectSettings.collectAsStateWithLifecycle(
                 initialValue = settingsRepository.effectSettingsSnapshot(),
             )
-            val styleKit = rememberMioStyleKit(styleKitId = effectSettings.styleKitId)
-            val activeSurfacePack = effectSettings.activeSurfacePack()
-            MioTheme(
-                themeId = themeSettings.themeId,
-                darkTheme = darkTheme,
-                dynamicColor = themeSettings.dynamicColor,
-                customThemes = themeSettings.customThemes,
-                scrollBounce = effectSettings.scrollBounce,
-                styleKit = styleKit,
+            val fontSettings by settingsRepository.fontSettings.collectAsStateWithLifecycle(
+                initialValue = settingsRepository.fontSettingsSnapshot(),
+            )
+            ProvideMioStyleHost(
+                themeSettings = themeSettings,
+                effectSettings = effectSettings,
+                fontSettings = fontSettings,
+                isDark = darkTheme,
+                allowGlass = true,
             ) {
-                // 根层注入：三层正交表面引擎（面料 × 骨相拓扑）与冷启动首帧就绪回调
+                // 根层注入：冷启动首帧就绪回调与安全外链处理器（StylePack 与 SurfaceEngine 已由 ProvideMioStyleHost 同源提供）
                 val markColdStartReady = remember {
                     {
                         if (coldStartReady.compareAndSet(false, true)) {
@@ -166,7 +163,6 @@ class MainActivity : ComponentActivity() {
                 }
                 val safeUriHandler = remember { SafeAndroidUriHandler(this@MainActivity) }
                 CompositionLocalProvider(
-                    LocalSurfaceEngine provides rememberSurfaceEngine(activeSurfacePack, styleKit),
                     LocalColdStartReady provides markColdStartReady,
                     LocalUriHandler provides safeUriHandler,
                 ) {

@@ -2,7 +2,6 @@ package com.mine.mio.core.designsystem.component
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,15 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,12 +33,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 
 internal const val SnackbarCollapsedMaxLines = 2
@@ -67,38 +69,37 @@ internal fun AppSnackbarContent(
         Modifier
     }
 
-    Surface(
+    Box(
         modifier = modifier
             .widthIn(max = Dimens.snackbarMaxWidth)
             .surface(style, shape)
+            .clip(shape)
             .then(tapModifier),
-        shape = shape,
-        // Surface 只做壳；柔和浅绿/浅红毛玻璃底、描边与投影全由 Modifier.surface 装配
-        color = Color.Transparent,
-        contentColor = accentColor,
     ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = Dimens.snackbarHPadding,
-                vertical = Dimens.snackbarVPadding,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.snackbarContentGap),
-        ) {
-            SnackbarStatusBadge(type = type, accentColor = accentColor)
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = SnackbarCollapsedMaxLines,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { overflowed = it.hasVisualOverflow },
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (overflowed) {
-                SnackbarDetailChip(
-                    accentColor = accentColor,
-                    onClick = onOpenDetail,
+        CompositionLocalProvider(LocalContentColor provides accentColor) {
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = Dimens.snackbarHPadding,
+                    vertical = Dimens.snackbarVPadding,
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.snackbarContentGap),
+            ) {
+                SnackbarStatusBadge(type = type, accentColor = accentColor)
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = SnackbarCollapsedMaxLines,
+                    overflow = TextOverflow.Ellipsis,
+                    onTextLayout = { overflowed = it.hasVisualOverflow },
+                    modifier = Modifier.weight(1f, fill = false),
                 )
+                if (overflowed) {
+                    SnackbarDetailChip(
+                        accentColor = accentColor,
+                        onClick = onOpenDetail,
+                    )
+                }
             }
         }
     }
@@ -142,7 +143,7 @@ internal fun SnackbarDetailDialog(
             }
         },
         dismissButton = {
-            TextButton(
+            MioTextButton(
                 onClick = {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard?.setPrimaryClip(ClipData.newPlainText("mio-notice", message))
@@ -153,7 +154,7 @@ internal fun SnackbarDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_close))
             }
         },
@@ -165,18 +166,21 @@ private fun SnackbarStatusBadge(
     type: AppSnackbarType,
     accentColor: Color,
 ) {
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val badgeSurface = SurfaceStyle(fill = SurfaceFill.Solid(accentColor.copy(alpha = 0.14f)))
     Box(
         modifier = Modifier
             .size(Dimens.snackbarBadgeSize)
-            .clip(CircleShape)
-            .background(accentColor.copy(alpha = 0.14f)),
+            .surface(badgeSurface, pillShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = when (type) {
-                AppSnackbarType.Success -> AppIcons.Settings_Check
-                AppSnackbarType.Error -> AppIcons.Close
-            },
+            imageVector = LocalMioIconPack.current.resolve(
+                when (type) {
+                    AppSnackbarType.Success -> MioIconKey.Check
+                    AppSnackbarType.Error -> MioIconKey.Close
+                },
+            ),
             contentDescription = null,
             tint = accentColor,
             modifier = Modifier.size(Dimens.snackbarBadgeIconSize),
@@ -189,13 +193,15 @@ private fun SnackbarDetailChip(
     accentColor: Color,
     onClick: () -> Unit,
 ) {
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val chipSurface = SurfaceStyle(fill = SurfaceFill.Solid(accentColor.copy(alpha = 0.12f)))
     Text(
         text = stringResource(R.string.snackbar_view),
         style = MaterialTheme.typography.labelMedium,
         color = accentColor,
         modifier = Modifier
-            .clip(CircleShape)
-            .background(accentColor.copy(alpha = 0.12f))
+            .surface(chipSurface, pillShape)
+            .clip(pillShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

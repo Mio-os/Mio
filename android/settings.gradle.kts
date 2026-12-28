@@ -21,7 +21,7 @@ rootProject.name = "Mio"
 include(":app")
 include(":app:baselineprofile")
 
-// ---- L0-L2：api/（纯 JVM Android 客户端契约、线协议与 REST/SSE 客户端；后端真核由 core-rs/ 唯一承载）----
+// ---- L0-L2：api/（纯 JVM Android 客户端契约、线协议与 REST/SSE 客户端；后端真核由 core/ 唯一承载）----
 include(":api:model")
 include(":api:contract")
 include(":api:protocol")

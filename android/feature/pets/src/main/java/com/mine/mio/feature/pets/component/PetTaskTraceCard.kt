@@ -25,9 +25,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.pets.PetTraceRow
@@ -94,7 +96,7 @@ private fun PetTraceTool(row: PetTraceRow.Tool, running: Boolean) {
     }
     val resultText = result?.text.orEmpty()
     val canExpand = resultText.isNotBlank()
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
+    Column(Modifier.fillMaxWidth().animateContentSize(animationSpec = mioSpring())) {
         Row(
             modifier = Modifier.fillMaxWidth().then(if (canExpand) Modifier.clickable { expanded = !expanded } else Modifier)
                 .padding(vertical = Dimens.spacingXs),
@@ -104,8 +106,11 @@ private fun PetTraceTool(row: PetTraceRow.Tool, running: Boolean) {
             Text("工具 · ${row.name.ifBlank { "未命名" }}", Modifier.weight(1f),
                 style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(state, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.textColors.secondary)
-            if (canExpand) Icon(AppIcons.Chevron_Right, if (expanded) "收起结果" else "展开结果",
-                Modifier.size(TraceChevronSize).rotate(if (expanded) 90f else 0f))
+            if (canExpand) Icon(
+                LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
+                if (expanded) "收起结果" else "展开结果",
+                Modifier.size(TraceChevronSize).rotate(if (expanded) 90f else 0f),
+            )
         }
         if (expanded && canExpand) {
             Text(resultText, Modifier.padding(start = Dimens.spacingS), style = MaterialTheme.typography.bodySmall)

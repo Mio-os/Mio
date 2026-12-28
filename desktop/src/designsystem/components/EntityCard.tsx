@@ -1,17 +1,15 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { useStylePackControl } from "../theme/stylePackContext";
 
-interface EntityCardProps extends HTMLAttributes<HTMLDivElement> {
+export interface EntityCardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   interactive?: boolean;
   active?: boolean;
   padding?: "none" | "sm" | "md";
 }
 
-/**
- * 全站唯一标准列表/面板卡片（对齐安卓端 `EntityCard`）：
- * 统一认领 `card` 材质槽，自动随全局「毛玻璃 / 细颗粒 / 极简纯色」材质包一致联动。
- */
-export function EntityCard({
+/** `EntityCard` 默认实现。 */
+export function DefaultEntityCard({
   children,
   interactive = false,
   active = false,
@@ -41,4 +39,14 @@ export function EntityCard({
       {children}
     </div>
   );
+}
+
+/**
+ * 全站唯一标准列表/面板卡片（对齐安卓端 `EntityCard`，支持 `StylePack.controls.EntityCard` 覆写）：
+ * 统一认领 `card` 材质槽，自动随当前风格包光学表面一致联动。
+ */
+export function EntityCard(props: EntityCardProps) {
+  const Override = useStylePackControl("EntityCard");
+  if (Override) return <Override {...props} />;
+  return <DefaultEntityCard {...props} />;
 }

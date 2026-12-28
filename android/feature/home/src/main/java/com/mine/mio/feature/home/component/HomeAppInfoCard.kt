@@ -1,7 +1,5 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,10 +19,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.format.compactNumber
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ClientActivityStats
@@ -37,9 +41,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val appCardCorner = 22.dp
 private val appTileCorner = 16.dp
@@ -48,8 +49,6 @@ private val appTileIconCircleSize = 22.dp
 private val appTileIconGlyphSize = 13.dp
 private val appTilePad = 12.dp
 private val appGridGap = 10.dp
-private val appIconSize = 16.dp
-private val appBorder = 1.dp
 
 // 应用与节点概况卡：使用天数 / 启动次数 / 累计会话 / 助手与模型 + 节点与耗时摘要
 @Composable
@@ -72,11 +71,11 @@ internal fun HomeAppInfoCard(
         }
     }
 
+    val iconPack = LocalMioIconPack.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(appBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(appCardPad),
         verticalArrangement = Arrangement.spacedBy(appGridGap),
     ) {
@@ -92,14 +91,14 @@ internal fun HomeAppInfoCard(
             horizontalArrangement = Arrangement.spacedBy(appGridGap),
         ) {
             AppInfoTile(
-                icon = AppIcons.History,
+                icon = iconPack.resolve(MioIconKey.History),
                 label = stringResource(R.string.home_app_active_days),
                 value = stringResource(R.string.home_app_days_value, displayDays),
                 sub = daysSub,
                 modifier = Modifier.weight(1f),
             )
             AppInfoTile(
-                icon = AppIcons.Chat_Gauge,
+                icon = iconPack.resolve(MioIconKey.ChatGauge),
                 label = stringResource(R.string.home_app_launches),
                 value = stringResource(R.string.home_app_times_value, clientActivity.launchCount.compactNumber()),
                 sub = if (isRemoteNode && remoteOsName.isNotBlank()) "$activeNodeName · $remoteOsName" else activeNodeName,
@@ -112,7 +111,7 @@ internal fun HomeAppInfoCard(
             horizontalArrangement = Arrangement.spacedBy(appGridGap),
         ) {
             AppInfoTile(
-                icon = AppIcons.Chat_Text,
+                icon = iconPack.resolve(MioIconKey.ChatText),
                 label = stringResource(R.string.home_app_sessions),
                 value = nodeProfile.totalSessionsCreated.compactNumber(),
                 sub = stringResource(
@@ -123,7 +122,7 @@ internal fun HomeAppInfoCard(
                 modifier = Modifier.weight(1f),
             )
             AppInfoTile(
-                icon = AppIcons.Settings_Assistant,
+                icon = iconPack.resolve(MioIconKey.SettingsAssistant),
                 label = stringResource(R.string.home_app_assets),
                 value = stringResource(
                     R.string.home_app_assets_value,
@@ -136,7 +135,7 @@ internal fun HomeAppInfoCard(
         }
 
         if (totalMetrics.modelTimeMs > 0L || totalMetrics.toolTimeMs > 0L) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            MioDivider()
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.l),
@@ -180,10 +179,12 @@ private fun AppInfoTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         ) {
+            val badgeShape = LocalMioStyleKit.current.tokens.shapes.pill
+            val badgeStyle = SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)))
             Box(
                 modifier = Modifier
                     .size(appTileIconCircleSize)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), CircleShape),
+                    .surface(badgeStyle, badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

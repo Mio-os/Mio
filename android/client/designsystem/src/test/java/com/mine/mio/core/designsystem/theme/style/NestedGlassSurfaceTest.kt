@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.SurfacePackRecipes
 import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -25,11 +24,11 @@ class NestedGlassSurfaceTest {
 
     @Test
     fun codeBlockInsideGlassBubbleDowngradesFromNestedBlurToTranslucentSolid() {
-        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         lateinit var outerCode: SurfaceStyle
         lateinit var nestedCode: SurfaceStyle
         compose.setContent {
-            MioTheme {
+            MioTheme(styleKit = StylePackRegistry.Original) {
+                val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val out = engine.surface(SurfaceSlot.CodeBlock, haze)
                 SideEffect { outerCode = out }

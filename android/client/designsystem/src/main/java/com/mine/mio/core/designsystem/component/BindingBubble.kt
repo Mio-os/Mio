@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -47,18 +49,20 @@ fun CardGroupScope.bindingItem(
     onLongClick: (() -> Unit)? = null,
     description: (@Composable () -> String)? = null,
     leadingIcon: ImageVector? = null,
+    leadingIconKey: MioIconKey? = null,
 ) {
     item(
         onClick = onClick,
         onLongClick = onLongClick,
         headlineContent = { Text(title()) },
         supportingContent = {
+            val resolvedIcon = leadingIcon ?: leadingIconKey?.let { LocalMioIconPack.current.resolve(it) }
             if (description != null) {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     Text(description(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.textColors.secondary)
-                    WideCapsule(text = boundName, noneText = noneText(), leadingIcon = leadingIcon)
+                    WideCapsule(text = boundName, noneText = noneText(), leadingIcon = resolvedIcon)
                 }
-            } else WideCapsule(text = boundName, noneText = noneText(), leadingIcon = leadingIcon)
+            } else WideCapsule(text = boundName, noneText = noneText(), leadingIcon = resolvedIcon)
         },
     )
 }

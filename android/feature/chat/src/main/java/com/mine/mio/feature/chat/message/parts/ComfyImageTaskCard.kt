@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,8 +19,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -100,7 +100,7 @@ private fun ComfyImageTaskContent(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        if (paused) TextButton(onClick = onResume) { Text("继续查询") }
+        if (paused) MioTextButton(onClick = onResume) { Text("继续查询") }
         previewUrl?.let { url ->
             MediaImageThumbnail(
                 source = url,
@@ -108,7 +108,7 @@ private fun ComfyImageTaskContent(
                 modifier = Modifier
                     .height(ComfyImageThumbHeight)
                     .fillMaxWidth()
-                    .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ComfyImageThumbCorner))
+                    .clip(LocalMioStyleKit.current.shapes.shapeFor(ComfyImageThumbCorner))
                     .clickable(onClick = onOpenImage),
             )
         }

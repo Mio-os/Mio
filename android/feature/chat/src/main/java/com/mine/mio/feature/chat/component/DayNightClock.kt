@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.component
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -38,6 +37,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.feature.chat.R
@@ -165,10 +165,11 @@ private fun BoundaryColumn(
     schedule: DaylightSchedule,
     modifier: Modifier = Modifier,
 ) {
+    val labelSwapSpec = mioTween<Float>(LabelSwapMillis)
     AnimatedContent(
         targetState = isNight,
         modifier = modifier,
-        transitionSpec = { fadeIn(tween(LabelSwapMillis)) togetherWith fadeOut(tween(LabelSwapMillis)) },
+        transitionSpec = { fadeIn(labelSwapSpec) togetherWith fadeOut(labelSwapSpec) },
         label = "boundarySwap",
     ) { night ->
         // 左列显示当前段起点（夜段起点=日落 / 日段起点=日出），右列显示将至边界（反之）

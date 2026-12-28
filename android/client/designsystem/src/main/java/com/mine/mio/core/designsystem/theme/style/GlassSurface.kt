@@ -72,7 +72,8 @@ fun GlassSurface(
                 .applyOuterShadows(style, shape, openTop, openBottom)
                 .background(tintColor, shape)
                 .applyInnerShadows(style, shape, openTop, openBottom)
-                .applyRimStroke(style, shape, openTop, openBottom),
+                .applyRimStroke(style, shape, openTop, openBottom)
+                .let { base -> style.customModifier?.let { fn -> base.fn(shape) } ?: base },
         ) {
             CompositionLocalProvider(
                 LocalContentColor provides contentColor,
@@ -98,7 +99,8 @@ fun GlassSurface(
                     ),
                 )
                 .applyInnerShadows(style, shape, openTop, openBottom)
-                .applyRimStroke(style, shape, openTop, openBottom),
+                .applyRimStroke(style, shape, openTop, openBottom)
+                .let { base -> style.customModifier?.let { fn -> base.fn(shape) } ?: base },
         ) {
             CompositionLocalProvider(
                 LocalContentColor provides contentColor,
@@ -135,7 +137,8 @@ fun GlassSurface(
         modifier = modifier
             .applyOuterShadows(style, shape, openTop, openBottom)
             .clip(shape)
-            .applyRimStroke(style, shape, openTop, openBottom),
+            .applyRimStroke(style, shape, openTop, openBottom)
+            .let { base -> style.customModifier?.let { fn -> base.fn(shape) } ?: base },
     ) { measurables, constraints ->
         val contentPlaceable = measurables[1].measure(constraints)
         val bubbleW = contentPlaceable.width

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -19,13 +18,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -70,12 +70,11 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
     }
     val shape = MaterialTheme.mioShapes.shapeFor(creationWorkCardCorner)
 
-    Surface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape),
-        shape = shape,
-        color = Color.Transparent,
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
+            .clip(shape),
     ) {
         Box(
             modifier = Modifier
@@ -112,7 +111,7 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
             title = task.prompt.ifBlank { task.profileName },
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     label = stringResource(DesignR.string.common_delete),
                     destructive = true,
                     onClick = { showMenu = false; confirmDelete = true },

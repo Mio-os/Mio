@@ -14,12 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.contentui.render.respectMessageSurface
+import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.GlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -31,7 +28,9 @@ import com.mine.mio.feature.chat.message.LocalReadPart
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.UserBodyBubble
-import com.mine.mio.feature.chat.message.chatBubbleShape
+import com.mine.mio.feature.chat.message.chatBubbleShapeForPack
+import com.mine.mio.feature.chat.message.effectiveInnerContentSurfaceVisible
+import com.mine.mio.feature.chat.message.effectiveMessageSurfaceVisible
 import com.mine.mio.feature.chat.message.extractAssistantBatches
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
@@ -123,8 +122,11 @@ internal fun BubbleParts(
     }
 
     val haze = config.hazeState
-    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
-    val shapes = LocalMioStyleKit.current.shapes
+    val kit = LocalMioStyleKit.current
+    val shapes = kit.shapes
+    val inheritedVisible = LocalMessageSurfaceVisible.current
+    val surfaceVisible = inheritedVisible && effectiveMessageSurfaceVisible(config)
+    val innerContentSurfaceVisible = inheritedVisible && effectiveInnerContentSurfaceVisible(config)
     val a2uiHost = if (renderParts.any { it is ChatMessagePart.A2ui }) {
         LocalChatRuntimeDeps.current.a2uiHostOf?.invoke(messageId)
     } else {
@@ -155,44 +157,45 @@ internal fun BubbleParts(
                         else -> BubbleGroupPosition.Middle
                     }
                 }
-                val shape = chatBubbleShape(
+                val shape = chatBubbleShapeForPack(
+                    tokens = kit.tokens,
                     isUser = false,
                     position = effectivePos,
-                    outerCorner = shapes.groupOuterCorner,
-                    innerCorner = shapes.groupInnerCorner,
-                    tailCorner = shapes.bubbleTailCorner,
-                    cornerCurve = shapes.cornerCurve,
                 )
-                GlassSurface(
-                    style = style,
-                    shape = shape,
+                kit.chatStageRenderer.MessageFrame(
+                    isUser = false,
+                    openTop = false,
+                    openBottom = false,
+                    isSliced = false,
+                    surfaceVisible = surfaceVisible,
                     hazeState = haze,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    isolateBackdropLayer = true,
+                    shape = shape,
                 ) {
-                    Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-                        Spacer(Modifier.height(BubbleVerticalPadding))
-                        if (batch.items.isNotEmpty()) {
-                            AssistantBodyItems(
-                                items = batch.items,
-                                prepared = prepared,
-                                config = config,
-                                messageId = messageId,
-                                a2uiHost = a2uiHost,
-                                a2uiOrdinals = a2uiOrdinals,
-                                contentKeys = docKeys,
-                                onUnfoldSummary = onUnfoldSummary,
-                            )
-                        }
-                        if (batch.replyImage != null) {
-                            InlineNonBodyContent {
-                                ReplyImageAttachment(
-                                    batch.replyImage,
-                                    topSpacing = if (batch.items.isNotEmpty()) BubbleBlockSpacing else BubbleZeroSpacing,
+                    CompositionLocalProvider(LocalMessageSurfaceVisible provides innerContentSurfaceVisible) {
+                        Column(Modifier.padding(horizontal = Dimens.spacingM)) {
+                            Spacer(Modifier.height(BubbleVerticalPadding))
+                            if (batch.items.isNotEmpty()) {
+                                AssistantBodyItems(
+                                    items = batch.items,
+                                    prepared = prepared,
+                                    config = config,
+                                    messageId = messageId,
+                                    a2uiHost = a2uiHost,
+                                    a2uiOrdinals = a2uiOrdinals,
+                                    contentKeys = docKeys,
+                                    onUnfoldSummary = onUnfoldSummary,
                                 )
                             }
+                            if (batch.replyImage != null) {
+                                InlineNonBodyContent {
+                                    ReplyImageAttachment(
+                                        batch.replyImage,
+                                        topSpacing = if (batch.items.isNotEmpty()) BubbleBlockSpacing else BubbleZeroSpacing,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(BubbleVerticalPadding))
                         }
-                        Spacer(Modifier.height(BubbleVerticalPadding))
                     }
                 }
             }

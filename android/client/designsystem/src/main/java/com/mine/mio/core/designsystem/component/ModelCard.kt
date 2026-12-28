@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -63,31 +62,15 @@ fun ModelCard(
     modifier: Modifier = Modifier,
 ) {
     val kit = LocalMioStyleKit.current
-    val shapes = kit.shapes
     val engine = LocalSurfaceEngine.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shape = if (kit.controlTheme.flattenGroupedCards) {
-        shapes.shapeFor(shapes.groupOuterCorner)
-    } else {
-        val cornerSpec = rememberCardCornerAnimationSpec()
-        val topCorner by animateDpAsState(
-            targetValue = if (isPressed || isFirst) shapes.groupOuterCorner else shapes.groupInnerCorner,
-            animationSpec = cornerSpec,
-            label = "ModelCardTopCorner",
-        )
-        val bottomCorner by animateDpAsState(
-            targetValue = if (isPressed || isLast) shapes.groupOuterCorner else shapes.groupInnerCorner,
-            animationSpec = cornerSpec,
-            label = "ModelCardBottomCorner",
-        )
-        shapes.shapeFor(
-            topStart = topCorner,
-            topEnd = topCorner,
-            bottomEnd = bottomCorner,
-            bottomStart = bottomCorner,
-        )
-    }
+    val shape = kit.controlRenderer.groupedCardShape(
+        grouped = true,
+        isFirst = isFirst,
+        isLast = isLast,
+        isPressed = isPressed,
+    )
     val cardSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
     val contentColor = if (selected) {
         kit.controlRenderer.selectedCardContentColor()

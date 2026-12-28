@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -17,9 +16,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -49,7 +50,7 @@ internal fun ConfigBoxPermissionRows(
                 leadingIcon = { PermissionModeIcon(mode) },
                 trailingIcon = {
                     if (isSelected) Icon(
-                        AppIcons.Settings_Check,
+                        LocalMioIconPack.current.resolve(MioIconKey.Check),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(permissionCheckSize),
@@ -108,7 +109,7 @@ internal fun PermissionModeIcon(mode: SessionPermission) {
     }
     val outline = MaterialTheme.colorScheme.onSurfaceVariant
     ConfigBoxIcon(
-        AppIcons.Chat_Permission,
+        LocalMioIconPack.current.resolve(MioIconKey.Security),
         Modifier.drawBehind {
             val radius = permissionDotRadius.toPx()
             drawCircle(outline, radius + permissionDotBorder.toPx())
@@ -122,7 +123,7 @@ internal fun PermissionModeIcon(mode: SessionPermission) {
 private fun PermissionMenuPreview() {
     MioTheme {
         val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
-        Column(Modifier.surface(style, RoundedCornerShape(permissionMenuCorner), null)) {
+        Column(Modifier.surface(style, LocalMioStyleKit.current.shapes.shapeFor(permissionMenuCorner), null)) {
             ConfigBoxPermissionRows(PermissionControls(SessionPermissionState(), true, {}), {})
         }
     }

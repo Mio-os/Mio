@@ -1,6 +1,12 @@
 import { memo } from "react";
 import type { ChatMessagePart } from "@/api/types";
-import { AppIcons, Surface, surfaceSlotClass } from "@/designsystem";
+import {
+  AppIcons,
+  Button,
+  DefaultChatMessageFrame,
+  Surface,
+  useStylePackChatStage,
+} from "@/designsystem";
 import { A2uiCard, MarkdownRenderer } from "@/shared";
 import { McpAppCard } from "./McpAppCard";
 import {
@@ -25,13 +31,6 @@ export interface AssistantBatchCardsProps {
   onEnterReading: () => void;
 }
 
-const BATCH_RADIUS_CLASS: Record<BubbleGroupPosition, string> = {
-  solo: "rounded-mio-xl rounded-tl-mio-xs",
-  first: "rounded-mio-xl rounded-tl-mio-xs rounded-b-mio-xs",
-  middle: "rounded-mio-xs",
-  last: "rounded-t-mio-xs rounded-b-mio-xl",
-};
-
 /**
  * 纯助手正文批次气泡组：
  * 仅渲染非过程类可见内容（Markdown/图片/文档/A2UI/摘要/MCP App/搜索报告），
@@ -48,6 +47,9 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
   onA2uiAction,
   onEnterReading,
 }: AssistantBatchCardsProps) {
+  const MessageFrame =
+    useStylePackChatStage("MessageFrame") ?? DefaultChatMessageFrame;
+
   if (batches.length === 0) return null;
 
   return (
@@ -55,15 +57,17 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
       {batches.map((batch, batchIdx) => {
         const position = batchPositions[batchIdx] ?? "solo";
         const isLastBatch = batchIdx === batches.length - 1;
-        const cardClass = showMessageBubble
-          ? `${surfaceSlotClass("assistantBubble")} w-full ${BATCH_RADIUS_CLASS[position]} px-5 py-4`
-          : "w-full px-1 py-1";
 
         return (
-          <div
+          <MessageFrame
             key={batch.proseAnchorKey}
-            data-prose-anchor={batch.proseAnchorKey}
-            className={cardClass}
+            role="Assistant"
+            messageId={messageId}
+            showBubble={showMessageBubble}
+            streaming={streaming}
+            surfaceSlot="assistantBubble"
+            batchPosition={position}
+            proseAnchor={batch.proseAnchorKey}
           >
             {batch.parts.map((part, partIdx) => {
               if (part.type === "text") {
@@ -111,16 +115,18 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
                     <div className="mb-1 flex select-none items-center justify-between gap-2">
                       <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
                       {onUnfoldSummary && !streaming && !sessionBusy && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          pill
                           onClick={() => {
                             onEnterReading();
                             onUnfoldSummary(messageId);
                           }}
-                          className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
+                          className="h-auto bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                         >
                           展开原文
-                        </button>
+                        </Button>
                       )}
                     </div>
                     <div className="select-text whitespace-pre-wrap">{part.content}</div>
@@ -144,7 +150,7 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
               }
               return null;
             })}
-          </div>
+          </MessageFrame>
         );
       })}
     </div>

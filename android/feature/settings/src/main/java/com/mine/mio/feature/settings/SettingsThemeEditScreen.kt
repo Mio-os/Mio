@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +21,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -85,7 +85,7 @@ internal fun SettingsThemeEditScreenContent(
         selectedTab = state.page.ordinal,
         onTabSelect = { onPageSelect(ThemePalettePage.entries[it]) },
         topBarActions = {
-            TextButton(onClick = onSave, enabled = state.canSave) {
+            MioTextButton(onClick = onSave, enabled = state.canSave) {
                 Text(stringResource(R.string.settings_theme_save))
             }
         },

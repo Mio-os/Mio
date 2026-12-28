@@ -2,9 +2,8 @@ package com.mine.mio.feature.chat.message.parts
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.model.ToolCallStatus
 import com.mine.mio.feature.chat.R
 
@@ -95,14 +94,14 @@ internal fun turnProcessPillLabel(summary: TurnProcessPillSummary): String = whe
     }
 }
 
-internal fun processPillIcon(summary: TurnProcessPillSummary): ImageVector = when (val act = summary.activity) {
-    is PillActivity.Tooling -> AppIcons.Settings_Mcp
-    is PillActivity.Hooking -> AppIcons.Settings_Tools
-    PillActivity.Thinking -> AppIcons.Model_Thinking
+internal fun processPillIconKey(summary: TurnProcessPillSummary): MioIconKey = when (val act = summary.activity) {
+    is PillActivity.Tooling -> MioIconKey.SettingsMcp
+    is PillActivity.Hooking -> MioIconKey.Tools
+    PillActivity.Thinking -> MioIconKey.Thinking
     is PillActivity.Done -> when {
-        summary.thinkingCount == 0 && act.tools > 0 -> AppIcons.Settings_Mcp
-        summary.thinkingCount == 0 && act.hooks > 0 -> AppIcons.Settings_Tools
-        summary.thinkingCount == 0 && summary.eventCount > 0 -> AppIcons.Model_TagArrow
-        else -> AppIcons.Model_Thinking
+        summary.thinkingCount == 0 && act.tools > 0 -> MioIconKey.SettingsMcp
+        summary.thinkingCount == 0 && act.hooks > 0 -> MioIconKey.Tools
+        summary.thinkingCount == 0 && summary.eventCount > 0 -> MioIconKey.ModelTagArrow
+        else -> MioIconKey.Thinking
     }
 }

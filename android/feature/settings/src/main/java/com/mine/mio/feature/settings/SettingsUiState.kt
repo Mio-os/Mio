@@ -9,8 +9,7 @@ import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.SidebarMode
-import com.mine.mio.core.model.SurfacePackRecipe
-import com.mine.mio.core.model.SurfacePackRecipes
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 
 // 设置页 UI 状态：颜色模式、主题、字体、动效与各偏好开关
@@ -29,12 +28,11 @@ data class SettingsUiState(
     // 当前所连节点的云端背景配置与横/竖双槽缓存
     val nodeBackground: NodeBackground = NodeBackground(),
     val nodeBackgroundError: String? = null,
-    // 特效与外观架构：头像涌动 + 消息过渡动画 + UI 风格骨相 + 当前风格生效材质 + 侧边栏模式
+    // 特效与外观架构：头像涌动 + 消息过渡动画 + UI 风格骨相 + 声明式微调 + 侧边栏模式
     val avatarSurge: Boolean = true,
-    val messageAnimation: Boolean = true,
+    val messageAnimation: Boolean = false,
     val styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
-    val activeSurfaceRecipe: SurfacePackRecipe = SurfacePackRecipes.defaultForStyleKit(EffectSettings.DEFAULT_STYLE_KIT_ID),
-    val isSurfaceCustomized: Boolean = false,
+    val styleTuningByStyleKit: Map<String, Map<String, StyleTuningValue>> = emptyMap(),
     val sidebarMode: SidebarMode = SidebarMode.Overlay,
     // 滚动回弹（默认关 = 硬边界）
     val scrollBounce: Boolean = false,

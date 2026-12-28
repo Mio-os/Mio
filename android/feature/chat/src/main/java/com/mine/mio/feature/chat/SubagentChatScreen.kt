@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +18,7 @@ import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -77,7 +77,7 @@ fun SubagentChatScreen(
         LoadableContent(
             loaded = false,
             modifier = Modifier.fillMaxSize(),
-            placeholder = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() } },
+            placeholder = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { MioCircularProgressIndicator() } },
         ) {}
         return
     }

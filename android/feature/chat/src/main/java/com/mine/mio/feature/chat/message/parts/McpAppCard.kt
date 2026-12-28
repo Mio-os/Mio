@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +24,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -72,6 +72,7 @@ private fun McpAppEntryRow(
 ) {
     val shapes = LocalMioStyleKit.current.shapes
     val cardShape = shapes.shapeFor(shapes.mediumCorner)
+    val iconPack = LocalMioIconPack.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -88,7 +89,7 @@ private fun McpAppEntryRow(
             horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
             Icon(
-                imageVector = AppIcons.Settings_Mcp,
+                imageVector = iconPack.resolve(MioIconKey.SettingsMcp),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(CardIconSize),
@@ -117,7 +118,7 @@ private fun McpAppEntryRow(
                 color = MaterialTheme.colorScheme.primary,
             )
             Icon(
-                imageVector = AppIcons.Chevron_Right,
+                imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(ChevronSize),

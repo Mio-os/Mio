@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { Z_CLASS } from "../theme/layers";
 
 interface ResizeHandleProps {
   side: "left" | "right";
@@ -80,7 +81,7 @@ export function ResizeHandle({
       data-dragging={dragging ? "true" : undefined}
       onPointerDown={handlePointerDown}
       onDoubleClick={onReset}
-      className={`mio-edge-resize-handle absolute inset-y-0 z-30 w-[9px] select-none ${
+      className={`mio-edge-resize-handle absolute inset-y-0 ${Z_CLASS.frame} w-[9px] select-none ${
         side === "right" ? "-right-[4px]" : "-left-[4px]"
       }`}
     />

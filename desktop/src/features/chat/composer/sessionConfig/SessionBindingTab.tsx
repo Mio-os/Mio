@@ -316,13 +316,14 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
           <div className="flex items-center justify-between text-mio-sm text-[var(--mio-text-muted)]">
             <span>挂载正则分组</span>
             {selectedRegexIds.length > 0 && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 onClick={() => void applyConfig({ regexGroupIds: [] })}
-                className="cursor-pointer text-mio-xs text-[var(--mio-accent)]"
+                className="h-auto px-1 py-0 text-mio-xs text-[var(--mio-accent)]"
               >
                 清空已选
-              </button>
+              </Button>
             )}
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -503,7 +504,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
             )}
 
             {strictSandboxOn && !sandbox.ready && (
-              <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-xs text-[var(--mio-danger)]">
+              <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-xs text-[var(--mio-danger)]">
                 当前节点沙箱（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed 拒绝执行 Shell 命令。
               </div>
             )}
@@ -525,7 +526,7 @@ export function SessionBindingTab({ onStatus }: SessionBindingTabProps) {
         </div>
 
         {hooksStatus?.exists && (
-          <div className="flex items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-2.5">
+          <div className="flex items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-hairline)] pt-2.5">
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-mio-sm text-[var(--mio-text)]">
                 <span>工作区钩子 (.mio/hooks.json)</span>

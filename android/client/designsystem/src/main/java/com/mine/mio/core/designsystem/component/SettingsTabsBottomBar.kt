@@ -1,6 +1,8 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,7 +23,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioTween
+
+private const val TabsBottomBarTransitionMillis = 200
 
 internal val LocalTabsGlassBackdrop = compositionLocalOf<Backdrop?> { null }
 
@@ -44,10 +52,19 @@ internal fun BoxScope.TabsBottomBar(
     glassBackdrop: Backdrop? = null,
 ) {
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val instant = LocalReducedMotion.current || LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
     AnimatedVisibility(
         visible = !keyboardVisible,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = if (instant) {
+            EnterTransition.None
+        } else {
+            expandVertically(mioTween(TabsBottomBarTransitionMillis)) + fadeIn(mioTween(TabsBottomBarTransitionMillis))
+        },
+        exit = if (instant) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(mioTween(TabsBottomBarTransitionMillis)) + fadeOut(mioTween(TabsBottomBarTransitionMillis))
+        },
         modifier = Modifier.align(Alignment.BottomCenter),
     ) {
         val barPadding = Modifier

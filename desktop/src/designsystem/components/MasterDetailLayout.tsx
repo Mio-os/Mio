@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AppIcon } from "../icons/AppIcon";
 import { type AppIconName } from "../icons/AppIcons";
+import { Z_CLASS } from "../theme/layers";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ResizeHandle } from "./ResizeHandle";
@@ -217,7 +218,7 @@ export function MasterDetailLayout({
       {showListPane && (
         <div className={`relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)] ${listOrderClass}`}>
           <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
-            <div className="flex min-h-mio-touch items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+            <div className="flex min-h-mio-touch items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-hairline)] px-3.5 py-2">
               <h3 className="m-0 truncate text-mio-sm font-semibold tracking-[0.01em] text-[var(--mio-text)]">
                 {listTitle}
               </h3>
@@ -240,7 +241,7 @@ export function MasterDetailLayout({
               )}
             </div>
             {listTop && (
-              <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
+              <div className="border-b-mio-hairline border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
             )}
             <div
               onClick={(e) => {
@@ -275,7 +276,7 @@ export function MasterDetailLayout({
       {showDetailPane && (
         <div className={`min-w-0 ${detailOrderClass}`}>
           {isMobileDrill && (hasDetail || detailPending) && (
-            <div className="sticky top-[var(--mio-settings-sticky-top,0px)] z-10 mb-2.5 flex items-center py-0.5">
+            <div className={`sticky top-[var(--mio-settings-sticky-top,0px)] ${Z_CLASS.content} mb-2.5 flex items-center py-0.5`}>
               <Surface
                 as="button"
                 type="button"

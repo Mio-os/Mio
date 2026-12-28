@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,8 +20,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.rememberCustomFonts
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -95,20 +95,25 @@ internal fun FontSlotGroup(
             },
             supportingContent = { Text(hint) },
             trailingContent = {
+                val iconPack = LocalMioIconPack.current
                 if (path.isBlank()) {
                     MioTonalButton(onClick = onPick) {
-                        Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(addIconSize))
+                        Icon(
+                            iconPack.resolve(MioIconKey.Add),
+                            contentDescription = null,
+                            modifier = Modifier.size(addIconSize),
+                        )
                         Spacer(Modifier.width(addLabelSpacing))
                         Text(stringResource(R.string.settings_font_add))
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onPick) {
+                        MioTextButton(onClick = onPick) {
                             Text(stringResource(R.string.settings_font_change))
                         }
-                        IconButton(onClick = onClear) {
+                        MioIconButton(onClick = onClear) {
                             Icon(
-                                imageVector = AppIcons.Close,
+                                imageVector = iconPack.resolve(MioIconKey.Close),
                                 contentDescription = stringResource(R.string.settings_font_remove),
                                 tint = MaterialTheme.colorScheme.error,
                             )

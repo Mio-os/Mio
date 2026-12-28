@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import type {
@@ -8,6 +8,12 @@ import type {
   NodeBackgroundSlot,
 } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/socketContract";
+import {
+  getAllStylePacks,
+  resolveStylePack,
+  subscribeStylePackRegistry,
+  type PreferenceSuspensions,
+} from "@/designsystem";
 import { optimizeImageForUpload } from "@/shared";
 import { captureEpoch } from "./epochGuard";
 import {
@@ -22,19 +28,25 @@ import {
 import { registerNodeScopeReset } from "./nodeScopeReset";
 import { isSameOriginWebNode, useNodeStore } from "./nodeStore";
 import {
+  applyMessageVisualSuspensions,
   applyPreferencesToDocument,
+  applyWallpaperSuspension,
   DEFAULT_PREFS,
   extractPreferencesData,
   loadPreferences,
   PREFERENCES_STORAGE_KEY,
   resolveEffectiveBgImage,
   resolveEffectiveBgView,
+  resolveEffectiveVisualPrefs,
   type AssistantHeaderMode,
   type BgImageSource,
   type BgSourcePolicy,
   type ChatBgMode,
   type DesktopPreferences,
   type EffectiveBackgroundView,
+  type EffectiveMessageVisualPrefs,
+  type EffectiveVisualPrefs,
+  type EffectiveVisualPrefsInput,
   type StartupPage,
 } from "./preferencesResolve";
 import { safeStorageGet, safeStorageSet } from "./safeStorage";
@@ -48,14 +60,19 @@ import { useWebAuthStore } from "./webAuthStore";
 
 export {
   applyPreferencesToDocument,
+  PREFERENCES_STORAGE_KEY,
   resolveEffectiveBgImage,
   resolveEffectiveBgView,
+  resolveEffectiveVisualPrefs,
   type AssistantHeaderMode,
   type BgImageSource,
   type BgSourcePolicy,
   type ChatBgMode,
   type DesktopPreferences,
   type EffectiveBackgroundView,
+  type EffectiveMessageVisualPrefs,
+  type EffectiveVisualPrefs,
+  type EffectiveVisualPrefsInput,
   type StartupPage,
 };
 
@@ -105,12 +122,17 @@ let activeNodeBgMutations = 0;
 let deferredSseSyncClient: MioBackendClient | null = null;
 
 function applyDocFromState(s: PreferencesState) {
-  applyPreferencesToDocument(extractPreferencesData(s), s.bgLocalObjectUrl, {
-    nodeBg: s.nodeBg,
-    nodeBgLandscapeUrl: s.nodeBgLandscapeUrl,
-    nodeBgPortraitUrl: s.nodeBgPortraitUrl,
-    viewportSlot: s.viewportSlot,
-  });
+  applyPreferencesToDocument(
+    extractPreferencesData(s),
+    s.bgLocalObjectUrl,
+    {
+      nodeBg: s.nodeBg,
+      nodeBgLandscapeUrl: s.nodeBgLandscapeUrl,
+      nodeBgPortraitUrl: s.nodeBgPortraitUrl,
+      viewportSlot: s.viewportSlot,
+    },
+    useThemeStore.getState().suspensions.suspendWallpaper,
+  );
 }
 
 function flushDeferredSseSync(scopeEpoch: number, get: () => PreferencesState) {
@@ -382,9 +404,84 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
   },
 }));
 
-/** 统一订阅当前生效的聊天/舞台背景（自动融合节点云端双槽壁纸、本机覆盖与材质包壁纸暂挂策略，零重复判断）。 */
+/**
+ * 唯一权威非破坏性有效视觉偏好 Hook：
+ * 融合用户持久化的背景/墨水/头像涌动/气泡设置与当前激活 `StylePack.suspensions`，
+ * 仅在读取侧投影暂挂态，绝不修改 `preferencesStore` / `themeStore` / `localStorage` 原始配置。
+ */
+export function useEffectiveVisualPrefs(): EffectiveVisualPrefs {
+  const registeredPacks = useSyncExternalStore(
+    subscribeStylePackRegistry,
+    getAllStylePacks,
+    getAllStylePacks,
+  );
+  const themeSlice = useThemeStore(
+    useShallow((s) => ({
+      styleKitId: s.styleKitId,
+      suspensions: s.suspensions,
+      inkPackId: s.inkPackId,
+    })),
+  );
+  const prefSlice = usePreferencesStore(
+    useShallow((s) => ({
+      bgSourcePolicy: s.bgSourcePolicy,
+      bgMode: s.bgMode,
+      bgSolidColor: s.bgSolidColor,
+      bgGradientId: s.bgGradientId,
+      bgImageSource: s.bgImageSource,
+      bgLocalObjectUrl: s.bgLocalObjectUrl,
+      bgImageUrl: s.bgImageUrl,
+      bgOpacity: s.bgOpacity,
+      nodeBg: s.nodeBg,
+      nodeBgLandscapeUrl: s.nodeBgLandscapeUrl,
+      nodeBgPortraitUrl: s.nodeBgPortraitUrl,
+      viewportSlot: s.viewportSlot,
+      avatarSurge: s.avatarSurge,
+      showMessageBubble: s.showMessageBubble,
+    })),
+  );
+
+  return useMemo(() => {
+    const pack = resolveStylePack(themeSlice.styleKitId, registeredPacks);
+    const background = resolveEffectiveBgView(prefSlice);
+    return resolveEffectiveVisualPrefs(
+      {
+        background,
+        inkPackId: themeSlice.inkPackId,
+        avatarSurge: prefSlice.avatarSurge,
+        showMessageBubble: prefSlice.showMessageBubble,
+        colorTransitionMs: pack.tokens.motion.colorTransitionMs,
+      },
+      themeSlice.suspensions,
+    );
+  }, [prefSlice, registeredPacks, themeSlice]);
+}
+
+/** 窄订阅：仅订阅当前激活风格包的 `PreferenceSuspensions` 声明（设置页横幅提示专用，零跨领域重渲染）。 */
+export function useStyleSuspensions(): PreferenceSuspensions {
+  return useThemeStore((s) => s.suspensions);
+}
+
+/** 窄订阅：仅订阅消息气泡与头像涌动 4 个布尔字段，隔离壁纸/墨水变更避免 60Hz 全历史气泡重渲染。 */
+export function useEffectiveMessageVisualPrefs(): EffectiveMessageVisualPrefs {
+  const showMessageBubble = usePreferencesStore((s) => s.showMessageBubble);
+  const avatarSurge = usePreferencesStore((s) => s.avatarSurge);
+  const suspendMessageBubble = useThemeStore((s) => s.suspensions.suspendMessageBubble);
+  const suspendAvatarSurge = useThemeStore((s) => s.suspensions.suspendAvatarSurge);
+
+  return useMemo(
+    () =>
+      applyMessageVisualSuspensions(
+        { showMessageBubble, avatarSurge },
+        { suspendMessageBubble, suspendAvatarSurge },
+      ),
+    [showMessageBubble, avatarSurge, suspendMessageBubble, suspendAvatarSurge],
+  );
+}
+
+/** 窄订阅：仅订阅背景解析后的 6 项字段与 `suspendWallpaper`，隔离头像涌动与墨水变更避免壳体误重渲染。 */
 export function useEffectiveBackground(): EffectiveBackgroundView {
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
+  const suspendWallpaper = useThemeStore((s) => s.suspensions.suspendWallpaper);
   const resolved = usePreferencesStore(
     useShallow((s) =>
       resolveEffectiveBgView({
@@ -404,13 +501,19 @@ export function useEffectiveBackground(): EffectiveBackgroundView {
     ),
   );
   return useMemo(
-    () =>
-      suspendsWallpaper
-        ? { ...resolved, bgMode: "default", activeImageUrl: "" }
-        : resolved,
-    [resolved, suspendsWallpaper],
+    () => applyWallpaperSuspension(resolved, suspendWallpaper),
+    [resolved, suspendWallpaper],
   );
 }
+
+let lastSuspendWallpaperForRichBg = useThemeStore.getState().suspensions.suspendWallpaper;
+useThemeStore.subscribe((state) => {
+  const next = state.suspensions.suspendWallpaper;
+  if (next !== lastSuspendWallpaperForRichBg) {
+    lastSuspendWallpaperForRichBg = next;
+    applyDocFromState(usePreferencesStore.getState());
+  }
+});
 
 registerNodeScopeReset((nextNodeId) => {
   nodeBgOpSeq += 1;

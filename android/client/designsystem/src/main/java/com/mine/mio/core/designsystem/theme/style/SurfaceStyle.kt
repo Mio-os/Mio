@@ -1,8 +1,11 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -92,6 +95,7 @@ data class SurfaceStyle(
     val outerShadows: List<SurfaceShadowLayer> = emptyList(),
     val innerShadows: List<SurfaceShadowLayer> = emptyList(),
     val rimStroke: SurfaceRimStroke? = null,
+    val customModifier: (@Composable Modifier.(Shape) -> Modifier)? = null,
 )
 
 // 「气泡关闭」变体：全部材质统一完全隐身（无填充、无模糊、无描边、无内外阴影）
@@ -102,4 +106,5 @@ fun SurfaceStyle.untinted(): SurfaceStyle = copy(
     outerShadows = emptyList(),
     innerShadows = emptyList(),
     rimStroke = null,
+    customModifier = null,
 )

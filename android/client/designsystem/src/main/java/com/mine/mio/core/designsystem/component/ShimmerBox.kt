@@ -6,16 +6,15 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -26,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioDurationMillis
 
 // 微光占位私有参数（集中声明，见 design/claude/ui-rules.md §3.7）
 // 一轮扫过（左→右）的毫秒数
@@ -35,21 +35,22 @@ private const val ShimmerBandFraction = 0.6f
 // 高光峰值透明度：浅色主题下灰底上提亮、深色主题下暗底上扫光，两态通用
 private const val ShimmerHighlightAlpha = 0.28f
 
-// 微光占位块（骨架屏样式，自绘 infiniteTransition）：灰底 + 主题高光带从左往右循环扫过；
+// 微光占位块（骨架屏样式，Instant / 减动效 / 退后台时停止循环扫光）：灰底 + 主题高光带从左往右循环扫过；
 // 尺寸由调用方 modifier 决定，本组件只管绘制不做测量
 @Composable
 fun ShimmerBox(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.medium,
 ) {
-    val animate = !LocalReducedMotion.current && LocalNavForeground.current
+    val sweepDurationMs = mioDurationMillis(ShimmerSweepMillis)
+    val animate = !LocalReducedMotion.current && LocalNavForeground.current && sweepDurationMs > 0
     val progressState = if (animate) {
         val transition = rememberInfiniteTransition(label = "shimmer")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(ShimmerSweepMillis, easing = LinearEasing),
+                animation = tween(sweepDurationMs, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "shimmerProgress",
@@ -65,7 +66,7 @@ fun ShimmerBox(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(base)
+            .drawBehind { drawRect(base) }
             .then(
                 if (progressState != null) {
                     Modifier.drawWithCache {

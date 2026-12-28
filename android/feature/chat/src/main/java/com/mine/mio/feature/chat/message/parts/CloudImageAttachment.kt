@@ -4,9 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,6 +17,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaRepository
 import com.mine.mio.core.mediaview.MediaImageThumbnail
@@ -65,14 +65,14 @@ internal fun CloudImageAttachment(
             description = stringResource(R.string.chat_attachment_preview_image),
             scale = if (userAttachment) ContentScale.Crop else ContentScale.Fit,
             modifier = imageSize
-                .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(corner))
+                .clip(LocalMioStyleKit.current.shapes.shapeFor(corner))
                 .clickable(role = Role.Button) { preview = true },
             isolated = true,
             onPainter = presentation::loaded,
             onFailure = { if (revision == 0) revision++ else loadFailed = true },
         )
         if (image.failed || loadFailed) {
-            TextButton(onClick = { revision++ }) { Text(stringResource(R.string.image_cloud_retry)) }
+            MioTextButton(onClick = { revision++ }) { Text(stringResource(R.string.image_cloud_retry)) }
         }
     }
     if (preview) ImagePreviewDialog(reference, onDismiss = { preview = false; revision++ },

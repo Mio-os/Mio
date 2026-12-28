@@ -11,6 +11,7 @@ import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.PreferenceSettings
 import com.mine.mio.core.model.SidebarMode
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.SurfacePackRecipe
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.UserProfile
@@ -80,14 +81,28 @@ class SettingsRepositoryImpl(
         settingsDataStore.setStyleKitId(id)
     }
 
+    override suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) {
+        settingsDataStore.setStyleTuningValue(styleKitId, key, value)
+    }
+
+    override suspend fun resetStyleTuning(styleKitId: String) {
+        settingsDataStore.resetStyleTuning(styleKitId)
+    }
+
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     override suspend fun selectStyleSurfacePreset(presetId: String) {
         settingsDataStore.selectStyleSurfacePreset(presetId)
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     override suspend fun updateStyleSurface(recipe: SurfacePackRecipe) {
         settingsDataStore.updateStyleSurface(recipe)
     }
 
+    @Deprecated("Migrating to StylePack tuningByStyleKit in Task A2")
+    @Suppress("DEPRECATION")
     override suspend fun resetStyleSurface() {
         settingsDataStore.resetStyleSurface()
     }

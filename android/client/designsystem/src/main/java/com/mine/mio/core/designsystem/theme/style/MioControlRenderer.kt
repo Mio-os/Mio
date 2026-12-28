@@ -1,47 +1,36 @@
 package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button as M3Button
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator as M3LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MultiChoiceSegmentedButtonRow
-import androidx.compose.material3.OutlinedButton as M3OutlinedButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.ProgressIndicatorDefaults
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider as M3Slider
-import androidx.compose.material3.Switch as M3Switch
-import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.ModalBottomSheetDefaults
+import androidx.compose.material3.ModalBottomSheetProperties
+import androidx.compose.material3.RadioButtonColors
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
-import com.mine.mio.core.designsystem.component.selectedEntityCardColor
-import com.mine.mio.core.designsystem.theme.LocalDarkMode
-
-private const val PlaceholderAlpha = 0.6f
+import androidx.compose.ui.window.DialogProperties
+import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.DefaultVisibleTabs
 
 /**
- * Interactive control rendering socket owned by `MioStyleKit`.
- * Implementations supply style-specific Material / Tactile / Liquid / Expressive widgets
- * without leaking concrete style IDs into shared components or feature modules.
+ * Interactive control and container rendering socket owned by `StylePack`.
+ * Extend [DefaultControlRenderer] to override only the controls customized by a style pack.
  */
 @Immutable
 interface MioControlRenderer {
@@ -85,6 +74,62 @@ interface MioControlRenderer {
         border: BorderStroke? = null,
         contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
         content: @Composable RowScope.() -> Unit,
+    )
+
+    @Composable
+    fun TextButton(
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        shape: Shape? = null,
+        colors: ButtonColors? = null,
+        contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+        content: @Composable RowScope.() -> Unit,
+    )
+
+    @Composable
+    fun IconButton(
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        colors: IconButtonColors? = null,
+        content: @Composable () -> Unit,
+    )
+
+    @Composable
+    fun FilledIconButton(
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        active: Boolean = enabled,
+        shape: Shape? = null,
+        colors: IconButtonColors? = null,
+        content: @Composable () -> Unit,
+    )
+
+    @Composable
+    fun Checkbox(
+        checked: Boolean,
+        onCheckedChange: ((Boolean) -> Unit)?,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        colors: CheckboxColors? = null,
+    )
+
+    @Composable
+    fun RadioButton(
+        selected: Boolean,
+        onClick: (() -> Unit)?,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true,
+        colors: RadioButtonColors? = null,
+    )
+
+    @Composable
+    fun Divider(
+        modifier: Modifier = Modifier,
+        thickness: Dp = Dp.Unspecified,
+        color: Color = Color.Unspecified,
     )
 
     @Composable
@@ -133,18 +178,16 @@ interface MioControlRenderer {
         size: Dp,
         strokeWidth: Dp,
         color: Color = Color.Unspecified,
-    ) {
-        val resolvedColor = if (color == Color.Unspecified) {
-            ProgressIndicatorDefaults.circularColor
-        } else {
-            color
-        }
-        CircularProgressIndicator(
-            modifier = modifier.size(size),
-            strokeWidth = strokeWidth,
-            color = resolvedColor,
-        )
-    }
+    )
+
+    @Composable
+    fun CircularProgressIndicator(
+        progress: (() -> Float)? = null,
+        modifier: Modifier = Modifier,
+        color: Color = Color.Unspecified,
+        strokeWidth: Dp = Dp.Unspecified,
+        trackColor: Color = Color.Unspecified,
+    )
 
     @Composable
     fun LinearProgressIndicator(
@@ -152,32 +195,91 @@ interface MioControlRenderer {
         modifier: Modifier = Modifier,
         color: Color = Color.Unspecified,
         trackColor: Color = Color.Unspecified,
-    ) {
-        val resolvedColor = if (color == Color.Unspecified) {
-            ProgressIndicatorDefaults.linearColor
-        } else {
-            color
-        }
-        val resolvedTrackColor = if (trackColor == Color.Unspecified) {
-            ProgressIndicatorDefaults.linearTrackColor
-        } else {
-            trackColor
-        }
-        if (progress != null) {
-            M3LinearProgressIndicator(
-                progress = progress,
-                modifier = modifier,
-                color = resolvedColor,
-                trackColor = resolvedTrackColor,
-            )
-        } else {
-            M3LinearProgressIndicator(
-                modifier = modifier,
-                color = resolvedColor,
-                trackColor = resolvedTrackColor,
-            )
-        }
-    }
+    )
+
+    @Composable
+    fun TextFieldFrame(
+        modifier: Modifier = Modifier,
+        label: String? = null,
+        labelStyle: TextStyle? = null,
+        supportingText: String? = null,
+        isError: Boolean = false,
+        shape: Shape? = null,
+        content: @Composable (
+            fieldModifier: Modifier,
+            inlineLabel: (@Composable () -> Unit)?,
+            inlineSupportingText: (@Composable () -> Unit)?,
+        ) -> Unit,
+    )
+
+    @Composable
+    fun AlertDialog(
+        onDismissRequest: () -> Unit,
+        confirmButton: @Composable () -> Unit,
+        modifier: Modifier = Modifier,
+        dismissButton: (@Composable () -> Unit)? = null,
+        icon: (@Composable () -> Unit)? = null,
+        title: (@Composable () -> Unit)? = null,
+        text: (@Composable () -> Unit)? = null,
+        shape: Shape? = null,
+        properties: DialogProperties = DialogProperties(),
+    )
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    fun ModalBottomSheet(
+        onDismissRequest: () -> Unit,
+        modifier: Modifier = Modifier,
+        sheetState: SheetState? = null,
+        shape: Shape? = null,
+        containerColor: Color? = null,
+        dragHandle: (@Composable () -> Unit)? = null,
+        contentWindowInsets: (@Composable () -> WindowInsets)? = null,
+        properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
+        content: @Composable ColumnScope.() -> Unit,
+    )
+
+    @Composable
+    fun CardGroup(
+        modifier: Modifier = Modifier,
+        title: (@Composable () -> Unit)? = null,
+        titleAction: (@Composable () -> Unit)? = null,
+        outerCorner: Dp? = null,
+        content: CardGroupScope.() -> Unit,
+    )
+
+    @Composable
+    fun SegmentTabRow(
+        tabs: List<String>,
+        selected: Int,
+        onSelect: (Int) -> Unit,
+        modifier: Modifier = Modifier,
+        maxVisible: Int = DefaultVisibleTabs,
+        position: State<Float>? = null,
+        onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
+        onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
+        glassBackdrop: Backdrop? = null,
+    )
+
+    @Composable
+    fun ValuePill(
+        text: String,
+        modifier: Modifier = Modifier,
+    )
+
+    @Composable
+    fun AccentIndicator(
+        color: Color = Color.Unspecified,
+        modifier: Modifier = Modifier,
+    )
+
+    @Composable
+    fun groupedCardShape(
+        grouped: Boolean,
+        isFirst: Boolean,
+        isLast: Boolean,
+        isPressed: Boolean,
+    ): Shape
 
     @Composable
     fun editorFieldColors(): TextFieldColors
@@ -186,236 +288,8 @@ interface MioControlRenderer {
     fun readOnlyEditorFieldColors(): TextFieldColors
 
     @Composable
-    fun selectedCardContentColor(): Color = MaterialTheme.colorScheme.onPrimaryContainer
+    fun selectedCardContentColor(): Color
 
     @Composable
-    fun selectedEntityCardStyle(): SurfaceStyle {
-        val base = MaterialTheme.colorScheme.surfaceBright
-        val dark = LocalDarkMode.current
-        val highlight = remember(base, dark) { selectedEntityCardColor(base, dark) }
-        return SurfaceStyle(fill = SurfaceFill.Solid(highlight))
-    }
-}
-
-object MaterialControlRenderer : MioControlRenderer {
-    @Composable
-    override fun Switch(
-        checked: Boolean,
-        onCheckedChange: ((Boolean) -> Unit)?,
-        modifier: Modifier,
-        enabled: Boolean,
-    ) {
-        M3Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = modifier,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(),
-        )
-    }
-
-    @Composable
-    override fun Button(
-        onClick: () -> Unit,
-        modifier: Modifier,
-        enabled: Boolean,
-        shape: Shape?,
-        colors: ButtonColors?,
-        contentPadding: PaddingValues,
-        content: @Composable RowScope.() -> Unit,
-    ) {
-        M3Button(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            shape = shape ?: ButtonDefaults.shape,
-            colors = colors ?: ButtonDefaults.buttonColors(),
-            contentPadding = contentPadding,
-            content = content,
-        )
-    }
-
-    @Composable
-    override fun TonalButton(
-        onClick: () -> Unit,
-        modifier: Modifier,
-        enabled: Boolean,
-        shape: Shape?,
-        colors: ButtonColors?,
-        contentPadding: PaddingValues,
-        content: @Composable RowScope.() -> Unit,
-    ) {
-        FilledTonalButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            shape = shape ?: ButtonDefaults.filledTonalShape,
-            colors = colors ?: ButtonDefaults.filledTonalButtonColors(),
-            contentPadding = contentPadding,
-            content = content,
-        )
-    }
-
-    @Composable
-    override fun OutlinedButton(
-        onClick: () -> Unit,
-        modifier: Modifier,
-        enabled: Boolean,
-        shape: Shape?,
-        colors: ButtonColors?,
-        border: BorderStroke?,
-        contentPadding: PaddingValues,
-        content: @Composable RowScope.() -> Unit,
-    ) {
-        M3OutlinedButton(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            shape = shape ?: ButtonDefaults.outlinedShape,
-            colors = colors ?: ButtonDefaults.outlinedButtonColors(),
-            border = border ?: ButtonDefaults.outlinedButtonBorder(enabled),
-            contentPadding = contentPadding,
-            content = content,
-        )
-    }
-
-    @Composable
-    override fun Chip(
-        selected: Boolean,
-        onClick: () -> Unit,
-        label: @Composable () -> Unit,
-        modifier: Modifier,
-        enabled: Boolean,
-        leadingIcon: (@Composable () -> Unit)?,
-    ) {
-        FilterChip(
-            selected = selected,
-            onClick = onClick,
-            label = label,
-            modifier = modifier,
-            enabled = enabled,
-            leadingIcon = leadingIcon,
-        )
-    }
-
-    @Composable
-    override fun Slider(
-        value: Float,
-        onValueChange: (Float) -> Unit,
-        modifier: Modifier,
-        enabled: Boolean,
-        valueRange: ClosedFloatingPointRange<Float>,
-        steps: Int,
-        onValueChangeFinished: (() -> Unit)?,
-    ) {
-        M3Slider(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier,
-            enabled = enabled,
-            valueRange = valueRange,
-            steps = steps,
-            onValueChangeFinished = onValueChangeFinished,
-        )
-    }
-
-    @Composable
-    override fun <T> SingleChoiceSegmented(
-        options: List<T>,
-        selected: T?,
-        onSelect: (T) -> Unit,
-        modifier: Modifier,
-        selectable: (T) -> Boolean,
-        label: @Composable (T) -> String,
-    ) {
-        SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    icon = {},
-                    label = {
-                        Text(
-                            text = label(option),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    selected = option == selected,
-                    enabled = selectable(option),
-                    onClick = { onSelect(option) },
-                )
-            }
-        }
-    }
-
-    @Composable
-    override fun <T> MultiChoiceSegmented(
-        options: List<T>,
-        selected: Set<T>,
-        onToggle: (T, Boolean) -> Unit,
-        modifier: Modifier,
-        label: @Composable (T) -> String,
-    ) {
-        MultiChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
-            options.forEachIndexed { index, option ->
-                SegmentedButton(
-                    checked = option in selected,
-                    onCheckedChange = { onToggle(option, it) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                    icon = {},
-                    label = {
-                        Text(
-                            text = label(option),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            }
-        }
-    }
-
-    @Composable
-    override fun editorFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = Color.Transparent,
-        unfocusedContainerColor = Color.Transparent,
-        disabledContainerColor = Color.Transparent,
-        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        disabledTextColor = MaterialTheme.colorScheme.outline,
-        cursorColor = MaterialTheme.colorScheme.primary,
-        focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-        disabledBorderColor = MaterialTheme.colorScheme.outline,
-        focusedLabelColor = MaterialTheme.colorScheme.primary,
-        unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-        focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-        unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-    )
-
-    @Composable
-    override fun readOnlyEditorFieldColors(): TextFieldColors {
-        val unfocusedBorder = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha)
-        return OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            focusedTextColor = MaterialTheme.colorScheme.outline,
-            unfocusedTextColor = MaterialTheme.colorScheme.outline,
-            disabledTextColor = MaterialTheme.colorScheme.outline,
-            cursorColor = Color.Transparent,
-            focusedBorderColor = unfocusedBorder,
-            unfocusedBorderColor = unfocusedBorder,
-            disabledBorderColor = unfocusedBorder,
-            focusedLabelColor = MaterialTheme.colorScheme.outline,
-            unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-            disabledLabelColor = MaterialTheme.colorScheme.outline,
-            focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-        )
-    }
+    fun selectedEntityCardStyle(): SurfaceStyle
 }

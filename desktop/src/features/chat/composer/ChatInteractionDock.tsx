@@ -157,14 +157,14 @@ export function ChatInteractionDock({
       <Surface slot="float" className="pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-mio-xl border-[var(--mio-accent)]/35 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
               <AppIcons.Terminal className="h-4 w-4" />
             </span>
             <span className="shrink-0 text-mio-base font-semibold text-[var(--mio-text)]">
               {resolveApprovalTitle(headApproval.toolName)}
             </span>
             {activeSessionId && headApproval.sessionId && headApproval.sessionId !== activeSessionId && (
-              <span className="truncate rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
+              <span className="truncate rounded-mio-pill bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
                 来自子代理 · {subagentTitleMap[headApproval.sessionId] || headApproval.sessionId.slice(0, 8)}
               </span>
             )}
@@ -173,7 +173,7 @@ export function ChatInteractionDock({
             </Badge>
           </div>
           {approvals.length > 1 && (
-            <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
+            <span className="shrink-0 rounded-mio-pill bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
               待审批 {approvals.length} 项
             </span>
           )}
@@ -186,7 +186,7 @@ export function ChatInteractionDock({
         )}
 
         {summary.riskWarning && (
-          <div className="mt-2 rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/75 px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+          <div className="mt-2 rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/75 px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {summary.riskWarning}
           </div>
         )}
@@ -197,13 +197,14 @@ export function ChatInteractionDock({
 
         {summary.expandable && (
           <div className="mt-1 flex justify-end">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => setExpandedApproval((v) => !v)}
-              className="cursor-pointer text-mio-xs font-medium text-[var(--mio-accent)] hover:underline"
+              className="h-auto px-1 py-0 text-mio-xs font-medium text-[var(--mio-accent)] hover:underline"
             >
               {expandedApproval ? "收起" : "展开完整内容"}
-            </button>
+            </Button>
           </div>
         )}
 
@@ -266,25 +267,25 @@ export function ChatInteractionDock({
       <Surface slot="float" className="pointer-events-auto mx-auto mb-2.5 w-full max-w-[var(--mio-chat-column)] rounded-mio-xl border-[var(--mio-accent)]/35 p-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
               <AppIcons.Chat className="h-4 w-4" />
             </span>
             <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
               {headQuestion.header?.trim() || "助手向你提问"}
             </span>
             {activeSessionId && headQuestion.sessionId && headQuestion.sessionId !== activeSessionId && (
-              <span className="truncate rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
+              <span className="truncate rounded-mio-pill bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
                 来自子代理 · {subagentTitleMap[headQuestion.sessionId] || headQuestion.sessionId.slice(0, 8)}
               </span>
             )}
             {multi && (
-              <span className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+              <span className="rounded-mio-pill bg-[var(--mio-surface-container)] px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                 可多选
               </span>
             )}
           </div>
           {questions.length > 1 && (
-            <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
+            <span className="shrink-0 rounded-mio-pill bg-[var(--mio-accent-soft)]/70 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
               待回答 {questions.length} 项
             </span>
           )}

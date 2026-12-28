@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { mioBrandSpritePlugin } from "./scripts/brandSpritePlugin.mjs";
+import { mioStripDevStylePacksPlugin } from "./scripts/devStylePackStripPlugin.mjs";
 import {
   filterShikiInfoArray,
   SHIKI_ALLOWED_LANGS,
@@ -128,11 +129,21 @@ function mioSlimShikiPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export { mioStripDevStylePacksPlugin };
+
+export default defineConfig(({ command }) => ({
   define: {
     __MIO_APP_VERSION__: JSON.stringify(DESKTOP_PKG_VERSION),
+    __MIO_DEV_STYLE_PACKS__: JSON.stringify(command === "serve"),
   },
-  plugins: [react(), tailwindcss(), mioBrandSpritePlugin(), mioDevProxyPlugin(), mioSlimShikiPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    mioBrandSpritePlugin(),
+    mioDevProxyPlugin(),
+    mioSlimShikiPlugin(),
+    mioStripDevStylePacksPlugin(),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -189,4 +200,4 @@ export default defineConfig({
       ignored: ["**/src-tauri/**", "**/out/**"],
     },
   },
-});
+}));

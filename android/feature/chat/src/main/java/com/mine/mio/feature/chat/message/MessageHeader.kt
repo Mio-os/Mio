@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.backdropHazeFor
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ModelInfo
@@ -98,7 +98,7 @@ internal fun MessageHeader(
             )
             Spacer(Modifier.width(HeaderAvatarGap))
             HeaderAvatarSurface(
-                shape = CircleShape,
+                shape = MaterialTheme.mioShapes.avatar,
                 hazeState = config.hazeState,
             ) {
                 EntityIcon(
@@ -188,7 +188,7 @@ private fun AssistantHeaderAvatar(
     // 不包 key(surging)：复用同一 EntityIcon 节点切换轮廓与形状，避免生成结束瞬间销毁重载头像/品牌 SVG。
     val iconName = ownModel?.wireId ?: config.modelWireName.ifBlank { config.modelName }
     val outline = if (surging) Modifier.rotatingAvatarOutline() else Modifier
-    val shape = if (surging) RectangleShape else CircleShape
+    val shape = if (surging) RectangleShape else MaterialTheme.mioShapes.avatar
     HeaderAvatarSurface(
         shape = shape,
         hazeState = config.hazeState,

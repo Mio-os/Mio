@@ -1,4 +1,10 @@
-/* Mio 锁屏竖向毛玻璃胶囊 & 二段式弹出登录层（零硬编码色值，严格遵循 L1 风格槽位 + L2 护栏 + L3 私有变量 `--_`） */
+/* Mio 锁屏竖向胶囊 & 二段式弹出登录层（零硬编码色值，严格遵循 L1 风格槽位 + L2 护栏 + L3 私有变量 `--_`） */
+
+:root {
+  --mio-lock-capsule-backdrop: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
+  --mio-lock-modal-backdrop: var(--mio-slot-float-backdrop, blur(26px) saturate(165%));
+  --mio-lock-scrim-backdrop: blur(8px);
+}
 
 .mio-lock-stage {
   position: relative;
@@ -84,8 +90,8 @@
     color-mix(in srgb, var(--mio-surface) 28%, transparent) 50%,
     color-mix(in srgb, var(--mio-surface) 44%, transparent) 100%
   );
-  backdrop-filter: blur(32px) saturate(175%);
-  -webkit-backdrop-filter: blur(32px) saturate(175%);
+  backdrop-filter: var(--mio-lock-capsule-backdrop);
+  -webkit-backdrop-filter: var(--mio-lock-capsule-backdrop);
   border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-surface) 58%, var(--mio-border) 42%);
   box-shadow:
     inset 0 1px 1px color-mix(in srgb, var(--mio-surface) 74%, transparent),
@@ -93,9 +99,9 @@
     0 24px 60px -18px color-mix(in srgb, var(--mio-text) 18%, transparent),
     0 6px 20px -8px color-mix(in srgb, var(--mio-text) 8%, transparent);
   transition:
-    transform 260ms var(--mio-ease-out),
-    opacity 220ms ease,
-    filter 240ms ease;
+    transform var(--mio-motion-slow) var(--mio-ease-out),
+    opacity var(--mio-motion-normal) ease,
+    filter var(--mio-motion-normal) ease;
 }
 
 :root[data-mode="dark"] .mio-lock-capsule {
@@ -167,7 +173,7 @@
   transition:
     transform var(--mio-press-duration) var(--mio-ease-out),
     opacity var(--mio-press-duration) ease,
-    box-shadow 180ms ease;
+    box-shadow var(--mio-motion-normal) ease;
 }
 
 .mio-lock-cta:active:not(:disabled) {
@@ -194,9 +200,9 @@
   overflow-y: auto;
   padding: var(--mio-safe-top) var(--mio-space-lg) var(--mio-safe-bottom);
   background: color-mix(in srgb, var(--mio-bg) 30%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  animation: mio-lock-fade 180ms ease-out;
+  backdrop-filter: var(--mio-lock-scrim-backdrop);
+  -webkit-backdrop-filter: var(--mio-lock-scrim-backdrop);
+  animation: mio-lock-fade var(--mio-motion-normal) var(--mio-ease-out);
 }
 
 .mio-lock-modal {
@@ -210,14 +216,14 @@
   border-radius: var(--mio-radius-xl);
   padding: var(--_modal-pad);
   background: color-mix(in srgb, var(--mio-surface) 84%, transparent);
-  backdrop-filter: blur(28px) saturate(165%);
-  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: var(--mio-lock-modal-backdrop);
+  -webkit-backdrop-filter: var(--mio-lock-modal-backdrop);
   border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-surface) 60%, var(--mio-border) 40%);
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mio-surface) 72%, transparent),
     0 24px 64px -16px color-mix(in srgb, var(--mio-text) 24%, transparent);
   transform-origin: center;
-  animation: mio-lock-modal-in 220ms var(--mio-ease-out);
+  animation: mio-lock-modal-in var(--mio-motion-normal) var(--mio-ease-out);
 }
 
 @media (max-width: 480px) {
@@ -274,7 +280,7 @@
 }
 
 .mio-lock-shake {
-  animation: mio-lock-shake 320ms var(--mio-ease-out);
+  animation: mio-lock-shake var(--mio-motion-slow) var(--mio-ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -283,6 +289,6 @@
   .mio-lock-modal-backdrop,
   .mio-lock-shake {
     animation: none !important;
-    transition: opacity 160ms ease !important;
+    transition: opacity var(--mio-motion-fast) ease !important;
   }
 }

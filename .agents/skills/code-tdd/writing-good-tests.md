@@ -14,7 +14,7 @@
 
 ## 二、Mio 各端真入口测试基线
 
-- **Rust（`core-rs/`）**：
+- **Rust（`core/`）**：
   - 优先使用真实临时目录、`MioDb` 内存/临时 SQLite、本地 TCP Mock LLM / Axum 路由跑真实工具与 Runner 入口；
   - 涉及路径/软链/权限的测试，必须同时测 `SandboxMode::Off` 与 `Strict`、相对路径与绝对路径、存在目标与悬空软链、正常用例与越权负向用例；
   - 跨平台差异（如 `errno`、`is_absolute`、尾随 `.`）必须显式写清平台条件与契约测试。

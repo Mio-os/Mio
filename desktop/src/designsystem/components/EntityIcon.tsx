@@ -50,7 +50,7 @@ export function EntityIcon({
   flat = false,
   className = "",
 }: EntityIconProps) {
-  const radiusClass = shape === "circle" ? "rounded-full" : "rounded-[var(--mio-radius-md)]";
+  const radiusClass = shape === "circle" ? "rounded-mio-pill" : "rounded-[var(--mio-radius-md)]";
   const fontSize = Math.round(size * 0.44);
   const imgSrc = image?.trim() || "";
   const isImageUrl = /^(https?:\/\/|data:image\/|blob:|\/)/i.test(imgSrc);
@@ -130,7 +130,7 @@ export function EntityIcon({
             ? "bg-[var(--mio-surface-elevated)] text-[var(--mio-text)]"
             : bareBrand
               ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
-              : "border border-[var(--mio-border)]/75 bg-[var(--mio-surface)] text-[var(--mio-text)]"
+              : "border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface)] text-[var(--mio-text)]"
       } ${className}`}
     >
       {isImageUrl ? (

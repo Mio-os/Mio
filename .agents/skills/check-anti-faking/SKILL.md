@@ -13,7 +13,7 @@ description: 面向 Mio（Rust 核心、Desktop/Tauri、Android/Compose 与契�
 
 ### Step 1：完整定界与多轨独立只读并行审查
 1. 解析完整提交区间（`git log --stat <base>..HEAD`）——特性跨越多个提交时，**严禁**只盯最后一个 commit 孤立审查；
-2. 凡改动跨 >1 个平台或 >15 个文件，必须按轨道拆分派发独立只读 `research` 子代理（如 `core-rs` 安全/路径轨、`core-rs` 技能/配置/记忆轨、Android Kotlin/JNI 轨、Desktop & Android UI/跨端契约轨），要求每个审查者**通读全部改动文件及周边真实宿主调用链**，再由主控对全部 Critical 项亲自回到源码逐行复核。
+2. 凡改动跨 >1 个平台或 >15 个文件，必须按轨道拆分派发独立只读 `research` 子代理（如 `core` 安全/路径轨、`core` 技能/配置/记忆轨、Android Kotlin/JNI 轨、Desktop & Android UI/跨端契约轨），要求每个审查者**通读全部改动文件及周边真实宿主调用链**，再由主控对全部 Critical 项亲自回到源码逐行复核。
 
 ### Step 2：跨文件运行时真相与安全越权对抗审计
 绝不只看 diff 本身的几行代码，必须沿真实宿主环境把调用链追踪到底，完整对照 [references/security-and-runtime-checklist.md](references/security-and-runtime-checklist.md) 逐项攻防排查：

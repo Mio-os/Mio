@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineStyleSpec
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -43,7 +45,7 @@ fun MarkdownDocumentBlock(
         is DocumentBlock.ListBlock -> MarkdownListBlock(block, level = 0, hazeState = hazeState, htmlEnabled = htmlEnabled)
         is DocumentBlock.Blockquote -> MarkdownBlockquoteBlock(block, hazeState, htmlEnabled)
         is DocumentBlock.Table -> MarkdownTable(block, htmlEnabled = htmlEnabled)
-        is DocumentBlock.ThematicBreak -> HorizontalDivider(
+        is DocumentBlock.ThematicBreak -> MioDivider(
             modifier = Modifier,
             color = rememberMarkdownContentColors().divider,
             thickness = MarkdownRuleThickness,
@@ -81,8 +83,9 @@ private fun WithOptionalBlockStyle(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val contentColors = rememberMarkdownContentColors()
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val spanStyle = if (htmlEnabled && style != null && !style.isEmpty) {
-        style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance)
+        style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance, codeFontFamily)
     } else null
     if (spanStyle != null) {
         ProvideTextStyle(LocalTextStyle.current.merge(spanStyle), content)
@@ -131,14 +134,18 @@ private fun MarkdownHeadingBlock(
     } else {
         Modifier.padding(vertical = vertical)
     }
+    val bodyFonts = LocalBodyFonts.current
+    val resolvedHeadingStyle = bodyFonts.applyToHeadingStyle(LocalTextStyle.current.merge(headingStyle))
     WithOptionalBlockStyle(block.style, htmlEnabled) {
-        ProvideTextStyle(LocalTextStyle.current.merge(headingStyle)) {
-            InlineParagraphBlock(
-                nodes = block.inlines,
-                modifier = modifier,
-                textAlign = align,
-                htmlEnabled = htmlEnabled,
-            )
+        CompositionLocalProvider(LocalInsideMarkdownHeading provides true) {
+            ProvideTextStyle(resolvedHeadingStyle) {
+                InlineParagraphBlock(
+                    nodes = block.inlines,
+                    modifier = modifier,
+                    textAlign = align,
+                    htmlEnabled = htmlEnabled,
+                )
+            }
         }
     }
 }
@@ -171,11 +178,12 @@ private fun MarkdownListBlock(
                 val bullet = if (block.ordered) "${item.ordinal ?: (block.startNumber + idx)}. " else "• "
                 val nestedLists = if (level >= MaxListIndentDepth) item.blocks.filterIsInstance<DocumentBlock.ListBlock>() else emptyList()
                 val rowBlocks = if (nestedLists.isEmpty()) item.blocks else item.blocks.filterNot { it is DocumentBlock.ListBlock }
+                val bodyFonts = LocalBodyFonts.current
                 Row(modifier = Modifier.padding(vertical = MarkdownListRowPadV)) {
                     Text(
-                        text = LocalBodyFonts.current.rememberText(bullet),
+                        text = bodyFonts.rememberText(bullet),
                         color = rememberMarkdownContentColors().listBullet,
-                        style = LocalTextStyle.current,
+                        style = bodyFonts.applyToStyle(LocalTextStyle.current),
                         modifier = Modifier.padding(end = ListBulletEndGap),
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(itemSpacing)) {

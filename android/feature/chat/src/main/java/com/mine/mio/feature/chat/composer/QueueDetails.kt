@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -21,8 +18,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.domain.session.PendingMessage
-import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunSource
 import com.mine.mio.feature.chat.R
@@ -81,7 +82,7 @@ private fun QueueDetails(
 ) {
     pending.forEachIndexed { index, item ->
         key(item.id) {
-            if (index != 0) HorizontalDivider()
+            if (index != 0) MioDivider()
             val turn = item.kind == PendingMessage.Kind.TURN
             QueueDetailRow(
                 item = item,
@@ -100,18 +101,19 @@ private fun QueueDetailRow(
     item: PendingMessage, onPromote: (() -> Unit)?, onStopAndSend: (() -> Unit)?,
     onEdit: (() -> Unit)?, onRemove: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Column(Modifier.fillMaxWidth().padding(vertical = rowPadding)) {
         Row(verticalAlignment = Alignment.Top) {
             QueueMessage(item, Modifier.weight(1f))
-            if (onEdit != null) QueueAction(AppIcons.Chat_Edit, R.string.chat_queue_edit, onEdit)
-            QueueAction(AppIcons.Close, R.string.chat_queue_remove, onRemove)
+            if (onEdit != null) QueueAction(iconPack.resolve(MioIconKey.Edit), R.string.chat_queue_edit, onEdit)
+            QueueAction(iconPack.resolve(MioIconKey.Close), R.string.chat_queue_remove, onRemove)
         }
         if (onPromote != null || onStopAndSend != null) FlowRow {
-            if (onPromote != null) TextButton(onClick = onPromote) {
-                Icon(AppIcons.Chat_Send, null, Modifier.size(actionIconSize))
+            if (onPromote != null) MioTextButton(onClick = onPromote) {
+                Icon(iconPack.resolve(MioIconKey.Send), null, Modifier.size(actionIconSize))
                 Text(stringResource(R.string.chat_queue_promote))
             }
-            if (onStopAndSend != null) TextButton(onClick = onStopAndSend) {
+            if (onStopAndSend != null) MioTextButton(onClick = onStopAndSend) {
                 Text(stringResource(R.string.chat_queue_stop_and_send))
             }
         }
@@ -144,7 +146,7 @@ private fun QueueNote(text: String) {
 
 @Composable
 private fun QueueAction(icon: ImageVector, description: Int, onClick: () -> Unit) {
-    IconButton(onClick, Modifier.size(actionSize)) {
+    MioIconButton(onClick, Modifier.size(actionSize)) {
         Icon(icon, stringResource(description), Modifier.size(actionIconSize))
     }
 }

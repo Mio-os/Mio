@@ -29,6 +29,65 @@ ALLOWED_DOCS_TOP = {
     "guides",
 }
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+LEGACY_CORE_DIR = "core" + "-rs"
+LEGACY_CORE_REF_RE = re.compile(
+    r"(?<![A-Za-z0-9_-])" + re.escape(LEGACY_CORE_DIR) + r"(?:/|\\|(?![A-Za-z0-9_-]))",
+    re.IGNORECASE,
+)
+LEGACY_FROZEN_ADR_RE = re.compile(r"^00(?:0[1-9]|10)-.*\.md$")
+LEGACY_SCAN_SKIP_DIRS = {
+    ".git",
+    ".gradle",
+    ".idea",
+    ".kotlin",
+    "__pycache__",
+    "build",
+    "node_modules",
+    "out",
+    "target",
+}
+LEGACY_SCAN_SKIP_REL_DIRS = {
+    "desktop/dist",
+    "desktop/src-tauri/gen",
+    "website/dist",
+}
+LEGACY_SCAN_BINARY_EXTS = {
+    ".a",
+    ".aab",
+    ".apk",
+    ".bin",
+    ".class",
+    ".db",
+    ".dll",
+    ".dylib",
+    ".exe",
+    ".gif",
+    ".gz",
+    ".icns",
+    ".ico",
+    ".jar",
+    ".jks",
+    ".jpeg",
+    ".jpg",
+    ".keystore",
+    ".mp3",
+    ".mp4",
+    ".o",
+    ".otf",
+    ".pdb",
+    ".pdf",
+    ".png",
+    ".rlib",
+    ".rmeta",
+    ".so",
+    ".sqlite",
+    ".ttf",
+    ".wav",
+    ".webp",
+    ".woff",
+    ".woff2",
+    ".zip",
+}
 
 
 def strip_fenced_code(text: str) -> str:
@@ -60,6 +119,8 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
 
     if (root / "design").exists():
         errors.append("docGate: 旧目录 `design/` 不允许复辟")
+
+    _check_no_legacy_core_rs(root, errors)
 
     claude_md = root / "CLAUDE.md"
     if not claude_md.is_file():
@@ -99,7 +160,7 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     # Verify zero broken relative links across root docs, optional sub-AGENTS.md, skills & docs/**/*.md
     skip_dirs = {"node_modules", "target", "build", ".git", ".gradle", "out"}
     sub_agents_files: list[Path] = []
-    for sub_name in ("core-rs", "desktop", "android", "website"):
+    for sub_name in ("core", "desktop", "android", "website"):
         sub_dir = root / sub_name
         if sub_dir.is_dir():
             for p in sorted(sub_dir.rglob("AGENTS.md")):
@@ -132,6 +193,65 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
                 errors.append(f"docGate: `{rel_md}` 存在断链 `{target}`")
 
     return errors
+
+
+def _decode_text_for_legacy_scan(raw: bytes) -> str | None:
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            return raw.decode("utf-16", errors="replace")
+    if b"\x00" in raw:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("utf-8", errors="replace")
+
+
+def _check_no_legacy_core_rs(root: Path, errors: list[str]) -> None:
+    def _walk(dir_path: Path) -> None:
+        try:
+            entries = sorted(dir_path.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+        for entry in entries:
+            name = entry.name
+            rel = entry.relative_to(root).as_posix()
+            if name.lower() == LEGACY_CORE_DIR and (entry.is_dir() or entry.is_symlink()):
+                errors.append(
+                    f"docGate: 旧目录/链接 `{rel}` 已统一收正为 `core/`，不允许复辟"
+                )
+                continue
+            if entry.is_symlink():
+                continue
+            if entry.is_dir():
+                if name in LEGACY_SCAN_SKIP_DIRS or rel in LEGACY_SCAN_SKIP_REL_DIRS:
+                    continue
+                _walk(entry)
+                continue
+            if not entry.is_file():
+                continue
+            if entry.suffix.lower() in LEGACY_SCAN_BINARY_EXTS:
+                continue
+            if rel.startswith("docs/adr/") and "/" not in rel[len("docs/adr/") :]:
+                if LEGACY_FROZEN_ADR_RE.match(name):
+                    continue
+            try:
+                raw = entry.read_bytes()
+            except OSError:
+                continue
+            text = _decode_text_for_legacy_scan(raw)
+            if text is None:
+                continue
+            for idx, line in enumerate(text.splitlines(), start=1):
+                if LEGACY_CORE_REF_RE.search(line):
+                    errors.append(
+                        f"docGate: `{rel}:{idx}` 仍引用已退役路径 `{LEGACY_CORE_DIR}`（已统一收正为 `core/`）"
+                    )
+                    break
+
+    _walk(root)
 
 
 def _validate_workspace_skills(root: Path, errors: list[str]) -> list[Path]:
@@ -235,8 +355,8 @@ def run_contract_gate() -> list[str]:
     exp_backends = set(spec["wireEnums"]["sandboxBackend"])
     exp_terminals = set(spec["wireEnums"]["terminalKind"])
 
-    # 1. Rust: core-rs/crates/mio-model/src/protocol.rs
-    rs_proto = (ROOT / "core-rs/crates/mio-model/src/protocol.rs").read_text(
+    # 1. Rust: core/crates/mio-model/src/protocol.rs
+    rs_proto = (ROOT / "core/crates/mio-model/src/protocol.rs").read_text(
         encoding="utf-8"
     )
     rs_caps = set(
@@ -301,7 +421,7 @@ def run_contract_gate() -> list[str]:
     compare_sets("Desktop SANDBOX_BACKEND_LABELS", exp_backends, ts_backends, errors)
 
     # 4. Rust background job state lowercase guard
-    rs_proc = (ROOT / "core-rs/crates/mio-tools/src/process.rs").read_text(
+    rs_proc = (ROOT / "core/crates/mio-tools/src/process.rs").read_text(
         encoding="utf-8"
     )
     snap_fn = extract_block(rs_proc, "pub fn snapshot_jobs")
@@ -318,7 +438,7 @@ def run_contract_gate() -> list[str]:
     # 4.5 ToolCallStatus 10-state wire enum parity across Rust / Kotlin / Desktop TS
     exp_tool_statuses = set(spec["wireEnums"].get("toolCallStatus", []))
     if exp_tool_statuses:
-        rs_chat = (ROOT / "core-rs/crates/mio-model/src/chat.rs").read_text(encoding="utf-8")
+        rs_chat = (ROOT / "core/crates/mio-model/src/chat.rs").read_text(encoding="utf-8")
         rs_tc_impl = extract_block(rs_chat, "impl ToolCallStatus")
         rs_tc_block = extract_block(rs_tc_impl, "pub fn as_db_str")
         rs_tc = set(re.findall(r'"([A-Z_]+)"', rs_tc_block))
@@ -392,33 +512,33 @@ def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
         errors.append("contractGate: `docs/specs/contracts.json` 缺少 `agentLimits` 段")
         return
     checks = [
-        ("Rust DEFAULT_CONTEXT_WINDOW_TOKENS", "core-rs/crates/mio-prompt/src/compression.rs", r"DEFAULT_CONTEXT_WINDOW_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
+        ("Rust DEFAULT_CONTEXT_WINDOW_TOKENS", "core/crates/mio-prompt/src/compression.rs", r"DEFAULT_CONTEXT_WINDOW_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
         ("Kotlin DEFAULT_CONTEXT_TOKENS", "android/api/model/src/main/java/com/mine/mio/core/model/ModelInfo.kt", r"const val DEFAULT_CONTEXT_TOKENS\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
         ("Desktop DEFAULT_CONTEXT_WINDOW_TOKENS", "desktop/src/api/capabilities.ts", r"export const DEFAULT_CONTEXT_WINDOW_TOKENS\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
-        ("Rust compressor defaultPrecompactPercent", "core-rs/crates/mio-kernel/src/compressor.rs", r'compressPrecompactPercent",\s*([0-9_]+)\)', limits["defaultPrecompactPercent"]),
-        ("Rust sessions_db defaultPrecompactPercent", "core-rs/crates/mio-db/src/sessions_db.rs", r'"compressPrecompactPercent":\s*([0-9_]+)', limits["defaultPrecompactPercent"]),
-        ("Rust runner/target defaultPrecompactPercent", "core-rs/crates/mio-kernel/src/runner/target.rs", r'compressPrecompactPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultPrecompactPercent"]),
+        ("Rust compressor defaultPrecompactPercent", "core/crates/mio-kernel/src/compressor.rs", r'compressPrecompactPercent",\s*([0-9_]+)\)', limits["defaultPrecompactPercent"]),
+        ("Rust sessions_db defaultPrecompactPercent", "core/crates/mio-db/src/sessions_db.rs", r'"compressPrecompactPercent":\s*([0-9_]+)', limits["defaultPrecompactPercent"]),
+        ("Rust runner/target defaultPrecompactPercent", "core/crates/mio-kernel/src/runner/target.rs", r'compressPrecompactPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultPrecompactPercent"]),
         ("Kotlin DEFAULT_COMPRESS_PRECOMPACT_PERCENT", "android/api/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT\s*=\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
         ("Desktop GlobalConfig precompact default", "desktop/src/features/settings/GlobalConfigSection.tsx", r"compressPrecompactPercent\s*\?\?\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
         ("Desktop SessionCompressTab precompact default", "desktop/src/features/chat/composer/sessionConfig/SessionCompressTab.tsx", r"compressPrecompactPercent\s*\?\?\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
-        ("Rust compressor defaultTriggerPercent", "core-rs/crates/mio-kernel/src/compressor.rs", r'compressTriggerPercent",\s*([0-9_]+)\)', limits["defaultTriggerPercent"]),
-        ("Rust sessions_db defaultTriggerPercent", "core-rs/crates/mio-db/src/sessions_db.rs", r'"compressTriggerPercent":\s*([0-9_]+)', limits["defaultTriggerPercent"]),
-        ("Rust runner/target defaultTriggerPercent", "core-rs/crates/mio-kernel/src/runner/target.rs", r'compressTriggerPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultTriggerPercent"]),
-        ("Rust runner/ports defaultTriggerPercent", "core-rs/crates/mio-kernel/src/runner/ports.rs", r'compressTriggerPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultTriggerPercent"]),
+        ("Rust compressor defaultTriggerPercent", "core/crates/mio-kernel/src/compressor.rs", r'compressTriggerPercent",\s*([0-9_]+)\)', limits["defaultTriggerPercent"]),
+        ("Rust sessions_db defaultTriggerPercent", "core/crates/mio-db/src/sessions_db.rs", r'"compressTriggerPercent":\s*([0-9_]+)', limits["defaultTriggerPercent"]),
+        ("Rust runner/target defaultTriggerPercent", "core/crates/mio-kernel/src/runner/target.rs", r'compressTriggerPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultTriggerPercent"]),
+        ("Rust runner/ports defaultTriggerPercent", "core/crates/mio-kernel/src/runner/ports.rs", r'compressTriggerPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultTriggerPercent"]),
         ("Kotlin DEFAULT_COMPRESS_TRIGGER_PERCENT", "android/api/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_TRIGGER_PERCENT\s*=\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Desktop GlobalConfig trigger default", "desktop/src/features/settings/GlobalConfigSection.tsx", r"compressTriggerPercent\s*\?\?\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Desktop SessionCompressTab trigger default", "desktop/src/features/chat/composer/sessionConfig/SessionCompressTab.tsx", r"compressTriggerPercent\s*\?\?\s*([0-9_]+)", limits["defaultTriggerPercent"]),
-        ("Rust SPILL_THRESHOLD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_THRESHOLD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
-        ("Rust SPILL_HEAD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_HEAD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillHeadChars"]),
-        ("Rust SPILL_TAIL_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_TAIL_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillTailChars"]),
-        ("Rust MAX_SUBAGENT_DEPTH", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_SUBAGENT_DEPTH:\s*i32\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
-        ("Rust MAX_CONCURRENT_SUBAGENTS_PER_PARENT", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_CONCURRENT_SUBAGENTS_PER_PARENT:\s*usize\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
-        ("Rust MAX_PINNED_MEMORY_INJECTION_BYTES", "core-rs/crates/mio-knowledge/src/memory_format.rs", r"MAX_PINNED_MEMORY_INJECTION_BYTES:\s*usize\s*=\s*([0-9_*\s]+);", limits["pinnedMemoryTotalBudgetBytes"]),
-        ("Rust DEFAULT_FIRST_BYTE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_FIRST_BYTE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmFirstByteTimeoutSecs"]),
-        ("Rust DEFAULT_STREAM_IDLE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_STREAM_IDLE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmStreamIdleTimeoutSecs"]),
-        ("Rust RetryPolicy.max_retries", "core-rs/crates/mio-llm/src/retry.rs", r"max_retries:\s*([0-9_]+),", limits["llmMaxRetries"]),
-        ("Rust Claude FALLBACK_MAX_TOKENS", "core-rs/crates/mio-llm/src/format/claude.rs", r"FALLBACK_MAX_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
-        ("Rust MAX_GREP_LINE_CHARS", "core-rs/crates/mio-tools/src/search.rs", r"MAX_GREP_LINE_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
+        ("Rust SPILL_THRESHOLD_CHARS", "core/crates/mio-kernel/src/tool_spills.rs", r"SPILL_THRESHOLD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
+        ("Rust SPILL_HEAD_CHARS", "core/crates/mio-kernel/src/tool_spills.rs", r"SPILL_HEAD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillHeadChars"]),
+        ("Rust SPILL_TAIL_CHARS", "core/crates/mio-kernel/src/tool_spills.rs", r"SPILL_TAIL_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillTailChars"]),
+        ("Rust MAX_SUBAGENT_DEPTH", "core/crates/mio-kernel/src/subagent.rs", r"MAX_SUBAGENT_DEPTH:\s*i32\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
+        ("Rust MAX_CONCURRENT_SUBAGENTS_PER_PARENT", "core/crates/mio-kernel/src/subagent.rs", r"MAX_CONCURRENT_SUBAGENTS_PER_PARENT:\s*usize\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
+        ("Rust MAX_PINNED_MEMORY_INJECTION_BYTES", "core/crates/mio-knowledge/src/memory_format.rs", r"MAX_PINNED_MEMORY_INJECTION_BYTES:\s*usize\s*=\s*([0-9_*\s]+);", limits["pinnedMemoryTotalBudgetBytes"]),
+        ("Rust DEFAULT_FIRST_BYTE_TIMEOUT", "core/crates/mio-llm/src/retry.rs", r"DEFAULT_FIRST_BYTE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmFirstByteTimeoutSecs"]),
+        ("Rust DEFAULT_STREAM_IDLE_TIMEOUT", "core/crates/mio-llm/src/retry.rs", r"DEFAULT_STREAM_IDLE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmStreamIdleTimeoutSecs"]),
+        ("Rust RetryPolicy.max_retries", "core/crates/mio-llm/src/retry.rs", r"max_retries:\s*([0-9_]+),", limits["llmMaxRetries"]),
+        ("Rust Claude FALLBACK_MAX_TOKENS", "core/crates/mio-llm/src/format/claude.rs", r"FALLBACK_MAX_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
+        ("Rust MAX_GREP_LINE_CHARS", "core/crates/mio-tools/src/search.rs", r"MAX_GREP_LINE_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
     ]
     for label, rel, pat, expected in checks:
         _assert_const(label, rel, pat, expected, errors)
@@ -441,9 +561,9 @@ def _verify_sqlite_tables(tables_spec: dict[str, list[str]], errors: list[str]) 
         errors.append("contractGate: `docs/specs/contracts.json` 缺少 `sqliteTables` 段")
         return
 
-    compare_sets("Rust mio.db tables", set(tables_spec["mio"]), _extract_rs_tables("core-rs/crates/mio-db/src/schema.rs"), errors)
-    compare_sets("Rust knowledge.db tables", set(tables_spec["knowledge"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/knowledge_schema.rs"), errors)
-    compare_sets("Rust memory.db tables", set(tables_spec["memory"]), _extract_rs_tables("core-rs/crates/mio-knowledge/src/memory_format.rs"), errors)
+    compare_sets("Rust mio.db tables", set(tables_spec["mio"]), _extract_rs_tables("core/crates/mio-db/src/schema.rs"), errors)
+    compare_sets("Rust knowledge.db tables", set(tables_spec["knowledge"]), _extract_rs_tables("core/crates/mio-knowledge/src/knowledge_schema.rs"), errors)
+    compare_sets("Rust memory.db tables", set(tables_spec["memory"]), _extract_rs_tables("core/crates/mio-knowledge/src/memory_format.rs"), errors)
 
 
 def main() -> int:

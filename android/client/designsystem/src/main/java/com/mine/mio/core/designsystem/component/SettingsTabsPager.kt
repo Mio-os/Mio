@@ -2,7 +2,6 @@ package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Column
@@ -18,6 +17,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.defaultTabPagerScrollSpec
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -38,6 +42,8 @@ internal sealed interface TabsDragCommand {
 internal suspend fun consumeTabsDragCommands(
     pagerState: PagerState,
     commands: Channel<TabsDragCommand>,
+    instantCut: () -> Boolean = { false },
+    settleSpec: () -> AnimationSpec<Float> = { TabPagerScrollSpec },
 ) = coroutineScope {
     var settleJob: Job? = null
     for (first in commands) {
@@ -72,7 +78,11 @@ internal suspend fun consumeTabsDragCommands(
             val target = pendingSettle
             settleJob = launch {
                 try {
-                    pagerState.animateScrollToPage(target, animationSpec = TabPagerScrollSpec)
+                    if (instantCut()) {
+                        pagerState.scrollToPage(target)
+                    } else {
+                        pagerState.animateScrollToPage(target, animationSpec = settleSpec())
+                    }
                 } catch (_: CancellationException) {
                     currentCoroutineContext().ensureActive()
                 }
@@ -85,11 +95,8 @@ internal suspend fun consumeTabsDragCommands(
 private const val SettleOffsetEpsilon = 0.001f
 
 // 全仓 HorizontalPager 点击切页统一动画规格（320ms 快出慢收，替代默认 stiffness=1500 过快切换）
-private const val TabPagerScrollMillis = 320
-val TabPagerScrollSpec: AnimationSpec<Float> = tween(
-    durationMillis = TabPagerScrollMillis,
-    easing = FastOutSlowInEasing,
-)
+internal const val TabPagerScrollMillis = 320
+val TabPagerScrollSpec: AnimationSpec<Float> = defaultTabPagerScrollSpec(TabPagerScrollMillis)
 
 // 翻页器与底部页签的同步闸（只判「谁有权回写页签」，不参与动画）：
 // 只认手势造成的落定（拖拽结束记「待消化手势」，落定消费后才回写）；药丸点击作废悬挂手势，程序化翻页静默
@@ -136,16 +143,28 @@ internal fun SwipeableTabsContent(
     val latestSelected by rememberUpdatedState(selectedTab)
     val latestOnSelect by rememberUpdatedState(onTabSelect)
     val focusManager = LocalFocusManager.current
+    val motion = LocalMioStyleKit.current.tokens.motion
+    val reducedMotion = LocalReducedMotion.current
+    val instantCut = reducedMotion || motion.paradigm == MotionParadigm.Instant
+    val pageScrollSpec = motion.tweenSpec<Float>(
+        durationMillis = TabPagerScrollMillis,
+        easing = FastOutSlowInEasing,
+        reducedMotion = reducedMotion,
+    )
 
     // ① 药丸点击 → 作废悬挂手势 + 立刻清焦点（防屏外 beyondViewportPageCount 页残留焦点，退后台重进顶出键盘）+ 送页
-    LaunchedEffect(pagerState, sync, selectedTab) {
+    LaunchedEffect(pagerState, sync, selectedTab, instantCut) {
         sync.invalidate()
         val atRest = !pagerState.isScrollInProgress &&
             pagerState.currentPage == selectedTab &&
             abs(pagerState.currentPageOffsetFraction) < SettleOffsetEpsilon
         if (!atRest) {
             focusManager.clearFocus()
-            pagerState.animateScrollToPage(selectedTab, animationSpec = TabPagerScrollSpec)
+            if (instantCut) {
+                pagerState.scrollToPage(selectedTab)
+            } else {
+                pagerState.animateScrollToPage(selectedTab, animationSpec = pageScrollSpec)
+            }
         }
     }
 

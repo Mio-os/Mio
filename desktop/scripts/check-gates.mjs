@@ -1,9 +1,35 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  KIT_PURE_ROOT_SELECTOR_RE,
+  findDesktopStyleSocketLeaks,
+  isPackOrKitCss,
+  isStylePinTableCss,
+  stripComments,
+  stripCssBlockComments,
+} from "./stylePackGates.mjs";
+import { findDevPackIsolationLeaks } from "./devPackIsolationGate.mjs";
+import {
+  classifyStylePurityScope,
+  evaluateStylePackBaseline,
+  scanStylePurityForFile,
+} from "./stylePurityScanner.mjs";
+
+export {
+  KIT_PURE_ROOT_SELECTOR_RE,
+  classifyStylePurityScope,
+  evaluateStylePackBaseline,
+  findDesktopStyleSocketLeaks,
+  findDevPackIsolationLeaks,
+  isPackOrKitCss,
+  isStylePinTableCss,
+  scanStylePurityForFile,
+};
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(__dirname, "..", "src");
+const stylePackBaselinePath = path.resolve(__dirname, "style-pack-baseline.json");
 
 const AD_HOC_CARD_RE =
   /rounded-\[(?:16|18|20|22|24)px\][^\n"']*bg-\[var\(--mio-surface\)\]|bg-\[var\(--mio-surface\)\]\/92/;
@@ -40,141 +66,13 @@ const CSS_LAYOUT_SIZE_PROP_NAME_RE =
 const CSS_NONZERO_LENGTH_RE =
   /(?<![\w.])(?!0+(?:\.0+)?(?:px|rem)\b)(?:\d+(?:\.\d+)?|\.(?!0+(?:px|rem)\b)\d+)(?:px|rem)\b/i;
 
-// 24. CPU 风格插槽守门：
-//     - designsystem/theme/ 之外严禁硬编码具体风格 ID、基底材质判断或专有光学类名/变量（一律走 suspendsWallpaper / shellVariant / <Surface> / 通用 --mio-* 引脚）；
-//     - kits/*.css 严禁包含任何非 `:root` / `:root[data-style-kit="..."]` 选择器（必须 100% 纯声明式 --mio-* 引脚表）；
-//     - surfaces.css 严禁按具体 data-style-kit 分支（一律走 data-canvas-theme / data-surface-canvas / data-group-card / data-corner-curve 能力属性）。
-const DESKTOP_STYLE_SOCKET_TS_RE =
-  /["'](?:mio_neumorphism|mio_liquid_glass|mio_fluid)["']|\bbaseKind\s*(?:===|!==|==|!=)\s*["'](?:solid|grain|glass|monolith|liquid_glass)["']|--mio-(?:neu|lg)-[a-z0-9-]+|\bmio-(?:neu|lg)-[a-z0-9-]+/g;
-const KIT_PURE_ROOT_SELECTOR_RE = /^:root(?:\[data-style-kit=["'][^"']+["']\])?$/;
-const SURFACES_CSS_KIT_LEAK_RE = /:root\[data-style-kit=/;
-
-function findNonRootKitCssSelectors(cleanCss) {
-  const bad = [];
-  let token = "";
-  let parenDepth = 0;
-  let braceDepth = 0;
-  let quote = "";
-  for (let i = 0; i < cleanCss.length; i++) {
-    const ch = cleanCss[i];
-    if (quote) {
-      token += ch;
-      if (ch === "\\" && i + 1 < cleanCss.length) token += cleanCss[++i];
-      else if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      token += ch;
-      continue;
-    }
-    if (ch === "(") {
-      parenDepth++;
-      token += ch;
-      continue;
-    }
-    if (ch === ")") {
-      parenDepth = Math.max(0, parenDepth - 1);
-      token += ch;
-      continue;
-    }
-    if (parenDepth === 0 && ch === "{") {
-      const header = token.trim();
-      if (braceDepth === 0) {
-        const parts = header.split(",").map((s) => s.trim()).filter(Boolean);
-        if (parts.length === 0 || !parts.every((p) => KIT_PURE_ROOT_SELECTOR_RE.test(p))) {
-          bad.push(header);
-        }
-      } else {
-        bad.push(header || "<nested rule>");
-      }
-      braceDepth++;
-      token = "";
-      continue;
-    }
-    if (parenDepth === 0 && ch === "}") {
-      braceDepth = Math.max(0, braceDepth - 1);
-      token = "";
-      continue;
-    }
-    if (ch === ";" && parenDepth === 0) {
-      token = "";
-      continue;
-    }
-    token += ch;
-  }
-  return bad;
-}
-
-export function findDesktopStyleSocketLeaks(rel, rawText) {
-  const hits = [];
-  if (rel.endsWith(".css")) {
-    const cleanCss = stripCssBlockComments(rawText);
-    if (rel.startsWith("designsystem/theme/kits/")) {
-      for (const sel of findNonRootKitCssSelectors(cleanCss)) {
-        hits.push(`${rel} (kit CSS contains non-root selector "${sel}" instead of pure --mio-* pin table)`);
-      }
-    }
-    if (rel === "designsystem/theme/surfaces.css" && SURFACES_CSS_KIT_LEAK_RE.test(cleanCss)) {
-      hits.push(`${rel} (uses data-style-kit instead of capability attribute data-canvas-theme)`);
-    }
-    if (!rel.startsWith("designsystem/theme/")) {
-      for (const m of cleanCss.matchAll(DESKTOP_STYLE_SOCKET_TS_RE)) {
-        hits.push(`${rel} (${m[0]})`);
-      }
-    }
-    return hits;
-  }
-  const code = stripComments(rawText);
-  if (!rel.startsWith("designsystem/theme/") && rel !== "designsystem/index.ts") {
-    for (const m of code.matchAll(DESKTOP_STYLE_SOCKET_TS_RE)) {
-      hits.push(`${rel} (${m[0]})`);
-    }
-  }
-  return hits;
-}
-
-function stripCssBlockComments(cssText) {
-  let out = "";
-  let quote = "";
-  for (let i = 0; i < cssText.length; i++) {
-    const ch = cssText[i];
-    if (quote) {
-      out += ch;
-      if (ch === "\\" && i + 1 < cssText.length) {
-        out += cssText[++i];
-      } else if (ch === quote) {
-        quote = "";
-      }
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      out += ch;
-      continue;
-    }
-    if (ch === "/" && cssText[i + 1] === "*") {
-      i += 2;
-      while (i < cssText.length && !(cssText[i] === "*" && cssText[i + 1] === "/")) {
-        if (cssText[i] === "\n") out += "\n";
-        i++;
-      }
-      i++; // skip '/'
-      out += " ";
-      continue;
-    }
-    out += ch;
-  }
-  return out;
-}
-
 export function findTsxHardcodedSizes(tsxCode) {
   const code = stripComments(tsxCode);
   const re = new RegExp(HARDCODED_TSX_SIZE_RE.source, "g");
   return Array.from(code.matchAll(re), (m) => m[0]);
 }
 
-export function findCssHardcodedSizes(cssText) {
+export function findCssHardcodedSizes(cssText, { allowPrivateVars = true } = {}) {
   const clean = stripCssBlockComments(cssText);
   const hits = [];
   const blockStack = []; // "rule" | "at" | "keyframes"
@@ -193,7 +91,8 @@ export function findCssHardcodedSizes(cssText) {
     const val = decl.slice(colonIdx + 1).trim();
     if (!prop || !val) return;
     if (prop.startsWith("--")) {
-      if (!prop.startsWith("--mio-") && !prop.startsWith("--_") && CSS_NONZERO_LENGTH_RE.test(val)) {
+      const allowed = prop.startsWith("--mio-") || (allowPrivateVars && prop.startsWith("--_"));
+      if (!allowed && CSS_NONZERO_LENGTH_RE.test(val)) {
         hits.push(`${prop}: ${val}`);
       }
       return;
@@ -334,7 +233,11 @@ const results = {
   hardcodedSizeLeaks: [],
   styleSocketLeaks: [],
   rawImgLeaks: [],
+  mainPathStylePurityLeaks: [],
+  devPackIsolationLeaks: [],
 };
+
+const featureStylePurityCounts = {};
 
 /**
  * 机械检查 `SETTINGS_ROUTE_TREE` 嵌套深度（1 级分组 -> 2 级业务页，严禁出现 3 级 `children:`）。
@@ -422,11 +325,6 @@ function checkSettingsRouteTreeDepth(rel, text) {
   }
 }
 
-/** 剥离注释避免注释里的示例文本触发源码门禁误报。 */
-function stripComments(source) {
-  return source.replace(/\/\*[\s\S]*?\*\/|(?<![:\\])\/\/.*$/gm, "");
-}
-
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
@@ -448,30 +346,39 @@ function walk(dir) {
       if (
         rel !== "designsystem/theme/controls.css" &&
         rel !== "designsystem/theme/lockscreen.css" &&
-        /\bwill-change\s*:/.test(stripComments(cssRaw))
+        /\bwill-change\s*:/.test(stripCssBlockComments(cssRaw))
       ) {
         results.scrollJankLeaks.push(`${rel} (static will-change)`);
       }
       // 22a. 禁止在 controls.css 为全局选项选中态套回 --mio-accent-soft 外层背景框
       if (
         rel === "designsystem/theme/controls.css" &&
-        SELECTED_CSS_ACCENT_BG_RE.test(stripComments(cssRaw))
+        SELECTED_CSS_ACCENT_BG_RE.test(stripCssBlockComments(cssRaw))
       ) {
         results.selectionMenuLeaks.push(`${rel} (selected option accent-soft background)`);
       }
-      // 23b. 禁止非 Token/非风格套件 CSS 规则属性裸写非零尺寸像素（须用 var(--mio-*) 或组件私有 var(--_*)）
-      if (
-        rel !== "designsystem/theme/tokens.css" &&
-        rel !== "designsystem/theme/index.css" &&
-        !rel.startsWith("designsystem/theme/kits/")
-      ) {
-        const cssHits = findCssHardcodedSizes(cssRaw);
+      // 23b. 禁止 CSS 规则属性裸写非零尺寸像素（tokens.css / kits/*.css / packs/**/*.css 仅豁免 --mio-* 变量声明表，组件 CSS 仅豁免 --mio-* / --_*）
+      if (rel !== "designsystem/theme/index.css") {
+        const cssHits = findCssHardcodedSizes(cssRaw, {
+          allowPrivateVars: !isStylePinTableCss(rel),
+        });
         if (cssHits.length > 0) {
           results.hardcodedSizeLeaks.push(`${rel} (${cssHits.slice(0, 3).join("; ")})`);
         }
       }
-      // 24b. CSS 风格插槽纯度守门
+      // 24b. CSS 风格插槽纯度守门（覆盖 kits/*.css 与 packs/**/*.css）
       results.styleSocketLeaks.push(...findDesktopStyleSocketLeaks(rel, cssRaw));
+      // 26. 主路径 6 维视觉纯度（含 liveFlow.css 与 shared/render/markdown.css）及非主路径业务模块 Ratchet
+      const cssScope = classifyStylePurityScope(rel);
+      if (cssScope.kind === "main") {
+        results.mainPathStylePurityLeaks.push(...scanStylePurityForFile(rel, cssRaw));
+      } else if (cssScope.kind === "feature") {
+        const hits = scanStylePurityForFile(rel, cssRaw);
+        featureStylePurityCounts[cssScope.module] =
+          (featureStylePurityCounts[cssScope.module] ?? 0) + hits.length;
+      }
+      // 27. Dev 试金石风格包隔离守门（packs/dev 禁 .css，外部禁字面量与 @import）
+      results.devPackIsolationLeaks.push(...findDevPackIsolationLeaks(rel, cssRaw));
       continue;
     }
     if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
@@ -530,7 +437,7 @@ function walk(dir) {
         results.settingsModalLeaks.push(rel);
       }
     }
-    // 9. 禁止散落硬编码黑白与十六进制色值（统一归口 designsystem/theme/）
+    // 9. 禁止散落硬编码黑白与十六进制色值（统一归口 designsystem/theme/，含 kits/ 与 packs/）
     if (
       !rel.startsWith("designsystem/theme/") &&
       !rel.endsWith("builtInMioPack.ts") &&
@@ -603,12 +510,52 @@ function walk(dir) {
     ) {
       results.rawImgLeaks.push(rel);
     }
+    // 26. 主路径 5 模块 6 维视觉纯度 0 违规 + 13 非主路径业务模块 Ratchet 基线统计
+    const tsScope = classifyStylePurityScope(rel);
+    if (tsScope.kind === "main") {
+      results.mainPathStylePurityLeaks.push(...scanStylePurityForFile(rel, text));
+    } else if (tsScope.kind === "feature") {
+      const hits = scanStylePurityForFile(rel, text);
+      featureStylePurityCounts[tsScope.module] =
+        (featureStylePurityCounts[tsScope.module] ?? 0) + hits.length;
+    }
+    // 27. Dev 试金石风格包隔离守门（禁静态引 packs/dev、禁未守卫动态引、禁字面量泄漏）
+    results.devPackIsolationLeaks.push(...findDevPackIsolationLeaks(rel, text));
   }
+}
+
+function loadStylePackBaseline() {
+  if (!fs.existsSync(stylePackBaselinePath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(stylePackBaselinePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function listExistingFeatureModules() {
+  const featuresDir = path.join(srcRoot, "features");
+  if (!fs.existsSync(featuresDir)) return [];
+  return fs
+    .readdirSync(featuresDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   walk(srcRoot);
+
+  const baselineReport = evaluateStylePackBaseline(
+    featureStylePurityCounts,
+    loadStylePackBaseline(),
+    { existingModules: listExistingFeatureModules() },
+  );
+  if (!baselineReport.ok) {
+    results.mainPathStylePurityLeaks.push(...baselineReport.violations);
+  } else if (baselineReport.improved.length > 0) {
+    console.log(`stylePackBaselineImproved=[${baselineReport.improved.join(", ")}]`);
+  }
 
   let failed = false;
   for (const [name, list] of Object.entries(results)) {
@@ -620,5 +567,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 25 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 27 DESKTOP ARCHITECTURE GATES PASSED");
 }

@@ -69,23 +69,23 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(flatComposed.slots.card.bg).toBe(glassPack.slots.card.opaqueBg);
   });
 
-  it("细颗粒与纯色面料在所有 9 槽均零模糊，且由 CSS 变量真实派发纸纹贴图与圆角/动效刻度", () => {
-    applyMioThemeToDocument("claude", "light", "grain", null, "tonal_spot", "standard", "mio_fluid");
+  it("原风锁定单基调不接受跨基底切换，且纯函数合成器下细颗粒与纯色面料在所有 9 槽均零模糊", () => {
+    applyMioThemeToDocument("claude", "light", null, null, "tonal_spot", "standard", "mio_fluid");
     const root = document.documentElement;
 
     expect(root.dataset.styleKit).toBe("mio_fluid");
     expect(root.dataset.shellVariant).toBe("folder_frame");
-    expect(root.dataset.surfacePack).toBe("grain");
-    expect(root.dataset.surfaceCanvas).toBe("grain");
+    expect(root.dataset.surfacePack).toBe("mio_fluid");
+    expect(root.dataset.surfaceCanvas).toBe("ambient");
     // 风格几何与动效刻度现由 kits/mio-fluid.css 按 [data-style-kit] 原生级联接管，不写内联 style 覆写
     expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("");
-    expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toBe("none");
-    expect(root.style.getPropertyValue("--mio-slot-card-grain-image")).toContain("data:image/svg+xml");
-    expect(root.style.getPropertyValue("--mio-slot-inset-grain-image")).toBe("none");
+    expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toContain("blur(20px)");
+    expect(root.style.getPropertyValue("--mio-slot-inset-backdrop")).toBe("none");
 
+    // 传入旧跨基底 ID（grain/clean）不得绕过 StylePack 单基调边界
     applyMioThemeToDocument("claude", "dark", "clean", null, "tonal_spot", "standard", "mio_fluid");
-    expect(root.dataset.surfaceCanvas).toBe("solid");
-    expect(root.style.getPropertyValue("--mio-slot-card-grain-image")).toBe("none");
+    expect(root.dataset.surfacePack).toBe("mio_fluid");
+    expect(root.dataset.surfaceCanvas).toBe("ambient");
 
     for (const slot of SURFACE_SLOTS) {
       const cleanSpec = composeSurfacePack(
@@ -93,6 +93,11 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
         resolveStyleKit("mio_fluid"),
       ).slots[slot];
       expect(cleanSpec.blurPx).toBe(0);
+      const grainSpec = composeSurfacePack(
+        resolveSurfaceMaterialPack("grain", false),
+        resolveStyleKit("mio_fluid"),
+      ).slots[slot];
+      expect(grainSpec.blurPx).toBe(0);
     }
   });
 
@@ -124,17 +129,17 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(state.styleKitId).toBe("mio_fluid");
     unmountGeneral();
 
-    // Store 底层三层正交与持久化仍完整可用
-    useThemeStore.getState().selectStyleSurfacePreset("clean");
+    // Store 底层四层正交与 v4 声明式微调持久化完整可用
+    useThemeStore.getState().setStyleTuningValue("surface_blur", 28);
     state = useThemeStore.getState();
-    expect(state.activeSurfaceRecipe.baseKind).toBe("solid");
-    expect(state.isSurfaceCustomized).toBe(true);
+    expect(state.activeTuning.surface_blur).toBe(28);
+    expect(state.isTuningCustomized).toBe(true);
     expect(state.presetId).toBe("pine_ink");
     useThemeStore.getState().reloadFromStorage();
-    expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("solid");
-    useThemeStore.getState().resetStyleSurface();
-    expect(useThemeStore.getState().isSurfaceCustomized).toBe(false);
-    expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("glass");
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(28);
+    useThemeStore.getState().resetStyleTuning();
+    expect(useThemeStore.getState().isTuningCustomized).toBe(false);
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(20);
 
     // 模型编辑「基本配置」三卡精排且不回流旧 max_tokens 提示
     render(
@@ -299,7 +304,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(useThemeStore.getState().presetId).toBe("holst");
     useThemeStore.getState().selectPresetColor("claude");
 
-    useThemeStore.getState().selectStyleSurfacePreset("grain");
+    useThemeStore.getState().setStyleTuningValue("surface_blur", 26);
     render(<PreferenceVisualPanel />);
     const claudeBtn = screen.getByRole("button", { name: "Claude" });
     const holstBtn = screen.getByRole("button", { name: "Holst（暮紫）" });
@@ -312,7 +317,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
 
     fireEvent.click(holstBtn);
     expect(useThemeStore.getState().presetId).toBe("holst");
-    expect(useThemeStore.getState().activeSurfaceRecipe.baseKind).toBe("grain");
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(26);
     expect(holstBtn.getAttribute("data-active")).toBe("true");
     expect(claudeBtn.getAttribute("data-active")).toBe("false");
 

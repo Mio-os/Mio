@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -31,6 +30,7 @@ import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioSlider
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 private val WallpaperPreviewHeight = 160.dp
 
@@ -113,7 +113,7 @@ internal fun NodeBackgroundSettingsGroup(
                         Text(if (nodeBg.hasLandscape) "更换" else "上传")
                     }
                     if (nodeBg.hasLandscape) {
-                        TextButton(onClick = { onDeleteSlot(NodeBackgroundSlot.LANDSCAPE) }) {
+                        MioTextButton(onClick = { onDeleteSlot(NodeBackgroundSlot.LANDSCAPE) }) {
                             Text("清除")
                         }
                     }
@@ -137,7 +137,7 @@ internal fun NodeBackgroundSettingsGroup(
                         Text(if (nodeBg.hasPortrait) "更换" else "上传")
                     }
                     if (nodeBg.hasPortrait) {
-                        TextButton(onClick = { onDeleteSlot(NodeBackgroundSlot.PORTRAIT) }) {
+                        MioTextButton(onClick = { onDeleteSlot(NodeBackgroundSlot.PORTRAIT) }) {
                             Text("清除")
                         }
                     }

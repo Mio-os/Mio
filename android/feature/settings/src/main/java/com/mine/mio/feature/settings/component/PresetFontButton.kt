@@ -1,8 +1,6 @@
 package com.mine.mio.feature.settings.component
 
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -27,17 +24,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetFontGroup
 import com.mine.mio.core.designsystem.theme.PresetFontGroups
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
@@ -56,7 +53,8 @@ internal fun PresetFontButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val boxShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(PresetFontBoxCorner)
+    val boxShape = LocalMioStyleKit.current.shapes.shapeFor(PresetFontBoxCorner)
+    val surfaceSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.ControlInset
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
@@ -73,19 +71,18 @@ internal fun PresetFontButton(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = PresetFontBoxWidth, height = PresetFontBoxHeight)
-                .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), boxShape)
-                .border(
-                    width = MaterialTheme.mioBorders.strong,
-                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = boxShape,
-                )
+                .surface(LocalSurfaceEngine.current.surface(surfaceSlot, null), boxShape)
                 .clip(boxShape),
         ) {
             Text(
                 text = "你好,Mine",
                 fontFamily = group.family,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.textColors.primary,
+                color = if (selected) {
+                    LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
+                } else {
+                    MaterialTheme.textColors.primary
+                },
             )
             if (selected) {
                 PresetFontCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
@@ -97,21 +94,23 @@ internal fun PresetFontButton(
     }
 }
 
-// 选中角标：右上角主色小圆 + 白勾
+// 选中角标：右上角 Badge 槽位 + 勾
 @Composable
 private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
+    val badgeShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val engine = LocalSurfaceEngine.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .padding(Dimens.spacingXs)
             .size(PresetFontCheckSize)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary),
+            .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
+            .clip(badgeShape),
     ) {
         Icon(
-            imageVector = AppIcons.Settings_Check,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(PresetFontCheckIconSize),
         )
     }

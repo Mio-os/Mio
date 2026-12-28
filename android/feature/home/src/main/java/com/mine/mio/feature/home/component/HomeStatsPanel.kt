@@ -1,10 +1,5 @@
 package com.mine.mio.feature.home.component
 
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,21 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +29,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioBorders
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.UsageMetrics
@@ -47,9 +44,6 @@ import com.mine.mio.feature.home.HomeRange
 import com.mine.mio.feature.home.R
 import java.util.Locale
 import kotlin.math.roundToInt
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val panelGap = 12.dp
 private val rangeTrackPad = 3.dp
@@ -67,7 +61,6 @@ private val splitDividerHeight = 28.dp
 private val StatBarTrackHeight = 6.dp
 private val StatLegendDotGap = 5.dp
 private val StatLegendDotSize = 6.dp
-private val borderWidth = 1.dp
 
 // 主页总览区：时间范围分段切换 + 紧凑 Token 主卡（含输入/输出/缓存拆分）+ 三格核心指标栏
 @Composable
@@ -93,10 +86,11 @@ private fun HomeRangeSelector(
     onSelect: (HomeRange) -> Unit,
 ) {
     val engine = LocalSurfaceEngine.current
+    val pillShape = MaterialTheme.mioShapes.pill
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape)
+            .surface(engine.surface(SurfaceSlot.ControlInset, null), pillShape)
             .padding(rangeTrackPad),
         horizontalArrangement = Arrangement.spacedBy(rangeTrackPad),
     ) {
@@ -109,7 +103,7 @@ private fun HomeRangeSelector(
                 HomeRange.All -> stringResource(R.string.home_range_all)
             }
             val activeMod = if (active) {
-                Modifier.surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape)
+                Modifier.surface(engine.surface(SurfaceSlot.ControlRaised, null), pillShape)
             } else {
                 Modifier
             }
@@ -117,6 +111,7 @@ private fun HomeRangeSelector(
                 modifier = Modifier
                     .weight(1f)
                     .then(activeMod)
+                    .clip(pillShape)
                     .clickable(role = Role.Tab, onClick = { onSelect(item) })
                     .padding(vertical = rangeItemPadV),
                 contentAlignment = Alignment.Center,
@@ -139,12 +134,7 @@ private fun HomeTokenHero(
     range: HomeRange,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(heroCorner)
-    val startArgb = MaterialTheme.colorScheme.primaryContainer
-        .copy(alpha = 0.50f)
-        .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
-        .toArgb()
-    val endArgb = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(heroCorner)
     val title = when (range) {
         HomeRange.Today -> stringResource(R.string.home_stats_today_usage)
         HomeRange.Days7 -> stringResource(R.string.home_stats_7d_usage)
@@ -160,9 +150,7 @@ private fun HomeTokenHero(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .ditheredDiagonalGradient(startArgb, endArgb)
-            .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
             .padding(horizontal = heroPadH, vertical = heroPadV),
         verticalArrangement = Arrangement.spacedBy(heroGap),
     ) {
@@ -205,7 +193,7 @@ private fun HomeTokenHero(
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier
-                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge), CircleShape)
+                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge), MaterialTheme.mioShapes.pill)
                         .padding(horizontal = MaterialTheme.mioSpacing.compact, vertical = MaterialTheme.mioSpacing.xs),
                 )
             }
@@ -259,23 +247,24 @@ private fun TokenCompositionBar(
     cacheColor: Color,
 ) {
     val total = (input + output + cached).coerceAtLeast(0L)
+    val pillShape = MaterialTheme.mioShapes.pill
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(StatBarTrackHeight)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape)
-            .clip(CircleShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), pillShape)
+            .clip(pillShape),
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
     ) {
         if (total > 0L) {
             if (input > 0L) {
-                Box(Modifier.weight(input.toFloat()).fillMaxHeight().background(inputColor))
+                Box(Modifier.weight(input.toFloat()).fillMaxHeight().drawBehind { drawRect(inputColor) })
             }
             if (output > 0L) {
-                Box(Modifier.weight(output.toFloat()).fillMaxHeight().background(outputColor))
+                Box(Modifier.weight(output.toFloat()).fillMaxHeight().drawBehind { drawRect(outputColor) })
             }
             if (cached > 0L) {
-                Box(Modifier.weight(cached.toFloat()).fillMaxHeight().background(cacheColor))
+                Box(Modifier.weight(cached.toFloat()).fillMaxHeight().drawBehind { drawRect(cacheColor) })
             }
         }
     }
@@ -299,8 +288,7 @@ private fun TokenSubColumn(
             Box(
                 modifier = Modifier
                     .size(StatLegendDotSize)
-                    .clip(CircleShape)
-                    .background(dotColor),
+                    .drawBehind { drawCircle(dotColor) },
             )
             Text(
                 text = label,
@@ -325,7 +313,9 @@ private fun HomeCoreMetricsStrip(
     metrics: UsageMetrics,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(splitCorner)
+    val engine = LocalSurfaceEngine.current
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(splitCorner)
+    val dividerColor = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
     val speedOrTtftLabel: String
     val speedOrTtftValue: String
     if (metrics.tokensPerSec >= 0.1) {
@@ -342,8 +332,7 @@ private fun HomeCoreMetricsStrip(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(borderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+            .surface(engine.surface(SurfaceSlot.Card, null), shape)
             .padding(horizontal = splitPadH, vertical = splitPadV),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -352,18 +341,24 @@ private fun HomeCoreMetricsStrip(
             value = metrics.totalMessages.compactNumber(),
             modifier = Modifier.weight(1f),
         )
-        VerticalDivider(
-            modifier = Modifier.height(splitDividerHeight),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        val dividerSurface = SurfaceStyle(fill = SurfaceFill.Solid(dividerColor))
+        val dividerWidth = MaterialTheme.mioBorders.hairline
+        Box(
+            modifier = Modifier
+                .width(dividerWidth)
+                .height(splitDividerHeight)
+                .surface(dividerSurface, RectangleShape),
         )
         CompactMetricCell(
             label = stringResource(R.string.home_stats_requests),
             value = metrics.requestCount.compactNumber(),
             modifier = Modifier.weight(1f),
         )
-        VerticalDivider(
-            modifier = Modifier.height(splitDividerHeight),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        Box(
+            modifier = Modifier
+                .width(dividerWidth)
+                .height(splitDividerHeight)
+                .surface(dividerSurface, RectangleShape),
         )
         CompactMetricCell(
             label = speedOrTtftLabel,
@@ -398,25 +393,6 @@ private fun CompactMetricCell(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-    }
-}
-
-private fun Modifier.ditheredDiagonalGradient(
-    startArgb: Int,
-    endArgb: Int,
-): Modifier = drawWithCache {
-    val paint = if (size.width > 0f && size.height > 0f) {
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, size.width, size.height,
-                startArgb, endArgb, Shader.TileMode.CLAMP,
-            )
-        }
-    } else null
-    onDrawBehind {
-        if (paint != null) {
-            drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
-        }
     }
 }
 

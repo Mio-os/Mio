@@ -3,8 +3,6 @@ package com.mine.mio.feature.chat.component
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +32,8 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.mioSpring
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.Assistant
@@ -86,6 +86,12 @@ internal fun SessionDrawerList(
             )
         }
     } else {
+        val fadeSpec = mioTween<Float>(drawerItemFadeMillis, easing = FastOutSlowInEasing)
+        val placementSpec = mioSpring<IntOffset>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+            visibilityThreshold = IntOffset.VisibilityThreshold,
+        )
         LazyColumn(
             state = listState,
             modifier = modifier
@@ -106,13 +112,9 @@ internal fun SessionDrawerList(
                 val itemModifier = Modifier
                     .fillMaxWidth()
                     .animateItem(
-                        fadeInSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
-                        placementSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                            visibilityThreshold = IntOffset.VisibilityThreshold,
-                        ),
-                        fadeOutSpec = tween(drawerItemFadeMillis, easing = FastOutSlowInEasing),
+                        fadeInSpec = fadeSpec,
+                        placementSpec = placementSpec,
+                        fadeOutSpec = fadeSpec,
                     )
                 when (item) {
                     is SessionListItem.Header -> when (val header = item.header) {

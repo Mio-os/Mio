@@ -1,6 +1,5 @@
 package com.mine.mio.infra
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,10 +67,12 @@ internal fun GpuShaderWarmupOverlay(
 ) {
     if (!active) return
     val hazeState = rememberHazeState()
-    val style = LocalSurfaceEngine.current.surface(
+    val engine = LocalSurfaceEngine.current
+    val style = engine.surface(
         slot = SurfaceSlot.Composer,
         hazeState = hazeState,
     )
+    val warmupBackdropColor = engine.pageCanvasColor(MaterialTheme.colorScheme.background)
     val shape = LocalMioStyleKit.current.shapes.shapeFor(WarmupCorner)
     val warmupHazeStyle = glassHazeStyle(
         tint = MaterialTheme.colorScheme.surfaceContainer,
@@ -121,7 +123,7 @@ internal fun GpuShaderWarmupOverlay(
             modifier = Modifier
                 .matchParentSize()
                 .hazeSource(hazeState)
-                .background(MaterialTheme.colorScheme.background),
+                .drawBehind { drawRect(warmupBackdropColor) },
         )
         Box(
             modifier = Modifier

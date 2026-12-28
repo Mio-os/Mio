@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -30,7 +30,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -39,18 +38,22 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.ControlSkin
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -59,7 +62,19 @@ private const val GlassLensScaleX = 1.12f
 private const val GlassLensScaleY = 1.24f
 private const val GlassLabelScale = 1.06f
 
-// 公共分段页签支持点击、横拖和外部 pager 驱动，玻璃模式使用三层透镜。
+/** 悬浮顶/底条共享投影收口：仅对声明了正 elevation 的风格按 `Dimens.segmentTabElevation` 限高，
+ * 严禁向 0dp 零阴影（如 E-Ink）或自带 `outerShadows`（新拟态/粗野主义）风格强塞 M3 阴影。 */
+@Composable
+internal fun floatingBarSurfaceStyle(surfaceEngine: SurfaceEngine): SurfaceStyle {
+    val rawBarStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
+    return if (rawBarStyle.elevation > 0.dp) {
+        rawBarStyle.copy(elevation = minOf(rawBarStyle.elevation, Dimens.segmentTabElevation))
+    } else {
+        rawBarStyle
+    }
+}
+
+// 公共分段页签支持点击、横拖和外部 pager 驱动，容器与轨道视觉委托当前 StylePack 的 controlRenderer.SegmentTabRow。
 @Composable
 fun SegmentTabRow(
     tabs: List<String>,
@@ -71,6 +86,32 @@ fun SegmentTabRow(
     onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
     onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
     glassBackdrop: Backdrop? = null,
+) {
+    LocalMioStyleKit.current.controlRenderer.SegmentTabRow(
+        tabs = tabs,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+        maxVisible = maxVisible,
+        position = position,
+        onPositionDrag = onPositionDrag,
+        onPositionDragEnd = onPositionDragEnd,
+        glassBackdrop = glassBackdrop,
+    )
+}
+
+@Composable
+internal fun DefaultSegmentTabRow(
+    tabs: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    maxVisible: Int = DefaultVisibleTabs,
+    position: State<Float>? = null,
+    onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
+    onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
+    glassBackdrop: Backdrop? = null,
+    useInsetTrack: Boolean = false,
 ) {
     val count = tabs.size
     if (count == 0) return
@@ -86,11 +127,13 @@ fun SegmentTabRow(
     LaunchedEffect(selected) {
         if (!selfDragging) selfTarget = selected.coerceIn(0, count - 1)
     }
-    LaunchedEffect(selfTarget, external == null, selfDragging) {
+    val kit = LocalMioStyleKit.current
+    val instantCut = LocalReducedMotion.current || kit.tokens.motion.paradigm == MotionParadigm.Instant
+    LaunchedEffect(selfTarget, external == null, selfDragging, instantCut) {
         if (external == null && !selfDragging) {
             selfFollow.animateTo(
                 targetValue = selfTarget.toFloat(),
-                animationSpec = TabPagerScrollSpec,
+                animationSpec = if (instantCut) snap() else TabPagerScrollSpec,
             )
         }
     }
@@ -118,34 +161,27 @@ fun SegmentTabRow(
         rememberCombinedBackdrop(resolvedBackdrop, tabsBackdrop)
     } else null
 
-    val trackShape = RoundedCornerShape(Dimens.segmentTabCorner)
-    val thumbShape = RoundedCornerShape(Dimens.segmentTabButtonCorner)
-    val trackSurfaceMod = if (resolvedBackdrop != null) {
-        val baseGlass = Modifier.liquidGlassNavBar(
-            backdrop = resolvedBackdrop,
-            pressProgress = { if (chromaticLensNav) pressProgress.value else 0f },
-        )
-        if (chromaticLensNav) {
-            baseGlass.liquidGlassTouchGlow(
-                pressProgress = { pressProgress.value },
-                touchPosition = { touchPosition },
+    val trackShape = kit.shapes.shapeFor(Dimens.segmentTabCorner)
+    val thumbShape = kit.shapes.shapeFor(Dimens.segmentTabButtonCorner)
+    val trackSurfaceMod = when {
+        resolvedBackdrop != null -> {
+            val baseGlass = Modifier.liquidGlassNavBar(
+                backdrop = resolvedBackdrop,
+                pressProgress = { if (chromaticLensNav) pressProgress.value else 0f },
             )
-        } else {
-            baseGlass
+            if (chromaticLensNav) {
+                baseGlass.liquidGlassTouchGlow(
+                    pressProgress = { pressProgress.value },
+                    touchPosition = { touchPosition },
+                )
+            } else {
+                baseGlass
+            }
         }
-    } else if (LocalMioStyleKit.current.controlTheme.skin == ControlSkin.TactileMonolith) {
-        Modifier.surface(
-            surfaceEngine.surface(SurfaceSlot.ControlInset, null),
-            trackShape,
-        )
-    } else {
-        val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-            .copy(elevation = Dimens.segmentTabElevation)
-        Modifier.surface(barStyle, trackShape)
+        useInsetTrack -> Modifier.surface(surfaceEngine.surface(SurfaceSlot.ControlInset, null), trackShape)
+        else -> Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), trackShape)
     }
 
-    // Initial 立即鼓起水滴，Final 在子项 clickable 写完 expectTarget 后再触发释放，确保滑到位才落平；
-    // finally 兜底保证手势协程被外部取消时绝不遗留 holding = true。
     val touchTrackMod = if (chromaticLensNav) {
         Modifier.pointerInput(lensLift) {
             awaitEachGesture {
@@ -196,11 +232,9 @@ fun SegmentTabRow(
             val span = SegmentTabMath.indicatorSpan(localPos, stridePx, slotPx, direction)
             val hitStart = windowStart.roundToInt().coerceIn(0, count - visible)
 
-            // Layer 1：可见导航栏底座（铺满含内边距的整条药丸轨道）
             Box(modifier = Modifier.fillMaxSize().then(trackSurfaceMod))
 
             if (resolvedBackdrop != null && tabsBackdrop != null && combinedBackdrop != null) {
-                // Layer 2：满尺寸纯绘制门板采样层（与 Layer 1 药丸完全同框；不挂 clickable，防透镜戳穿露出清晰底图）
                 Box(
                     modifier = Modifier
                         .clearAndSetSemantics {}
@@ -234,7 +268,6 @@ fun SegmentTabRow(
                             if (onPositionDragEnd != null) {
                                 onPositionDragEnd(target)
                             } else if (external == null) {
-                                // 先更新 selfTarget 再结束拖拽，避免松手瞬间用旧 selected 触发一次往回弹的动画
                                 selfTarget = target
                                 selfDragging = false
                                 onSelect(target)

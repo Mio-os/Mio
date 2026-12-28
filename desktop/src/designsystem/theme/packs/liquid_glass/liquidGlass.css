@@ -1,0 +1,17 @@
+/* 液态玻璃（mio_liquid_glass）包级明暗引脚：
+ * 以 (0,3,0) 选择器覆盖 tokens.css 默认暗色规则，使不透明浮层与画布自动消费通用引脚。
+ */
+
+:root[data-style-kit="mio_liquid_glass"],
+:root[data-style-kit="mio_liquid_glass"][data-mode="light"],
+:root[data-style-kit="mio_liquid_glass"][data-mode="dark"] {
+  --mio-canvas-bg: var(--mio-lg-canvas);
+  --mio-surface-opaque-bg: var(--mio-lg-sheet);
+  --mio-surface-opaque-border: var(--mio-lg-glass-border);
+  --mio-surface-opaque-float-shadow: var(--mio-lg-shadow-float);
+  --mio-surface-opaque-pill-shadow: var(--mio-lg-shadow-float);
+  --mio-modal-bg: var(--mio-lg-sheet);
+  --mio-modal-bg-image: none;
+  --mio-modal-border: var(--mio-lg-glass-border);
+  --mio-modal-shadow: var(--mio-lg-shadow-float);
+}

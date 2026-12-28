@@ -1,18 +1,15 @@
 package com.mine.mio.infra
 
 import android.app.Application
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onRoot
-import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.ThemeSettings
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
@@ -49,30 +46,26 @@ class GpuShaderWarmupOverlayLayoutTest {
         var drawCountAtCompletion = -1
 
         compose.setContent {
-            val defaultEffect = EffectSettings()
-            val styleKit = rememberMioStyleKit(styleKitId = defaultEffect.styleKitId)
-            val surfacePack = defaultEffect.activeSurfacePack()
-            MioTheme(
-                styleKit = styleKit,
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(),
+                effectSettings = EffectSettings(),
+                isDark = false,
+                allowGlass = true,
             ) {
-                CompositionLocalProvider(
-                    LocalSurfaceEngine provides rememberSurfaceEngine(surfacePack, styleKit),
-                ) {
-                    GpuShaderWarmupOverlay(
-                        active = active,
-                        onCompleted = {
-                            drawCountAtCompletion = drawPasses.get()
-                            completedCalls.incrementAndGet()
-                            active = false
-                        },
-                        onWarmupDrawPass = { count, hazeAttached ->
-                            drawPasses.set(count)
-                            if (hazeAttached) {
-                                hazeWarmupAttached.set(true)
-                            }
-                        },
-                    )
-                }
+                GpuShaderWarmupOverlay(
+                    active = active,
+                    onCompleted = {
+                        drawCountAtCompletion = drawPasses.get()
+                        completedCalls.incrementAndGet()
+                        active = false
+                    },
+                    onWarmupDrawPass = { count, hazeAttached ->
+                        drawPasses.set(count)
+                        if (hazeAttached) {
+                            hazeWarmupAttached.set(true)
+                        }
+                    },
+                )
             }
         }
 
@@ -115,19 +108,17 @@ class GpuShaderWarmupOverlayLayoutTest {
         val completedCalls = AtomicInteger(0)
 
         compose.setContent {
-            val defaultEffect = EffectSettings()
-            val styleKit = rememberMioStyleKit(styleKitId = defaultEffect.styleKitId)
-            val surfacePack = defaultEffect.activeSurfacePack()
-            MioTheme(styleKit = styleKit) {
-                CompositionLocalProvider(
-                    LocalSurfaceEngine provides rememberSurfaceEngine(surfacePack, styleKit),
-                ) {
-                    GpuShaderWarmupOverlay(
-                        active = false,
-                        onCompleted = { completedCalls.incrementAndGet() },
-                        onWarmupDrawPass = { count, _ -> drawPasses.set(count) },
-                    )
-                }
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(),
+                effectSettings = EffectSettings(),
+                isDark = false,
+                allowGlass = true,
+            ) {
+                GpuShaderWarmupOverlay(
+                    active = false,
+                    onCompleted = { completedCalls.incrementAndGet() },
+                    onWarmupDrawPass = { count, _ -> drawPasses.set(count) },
+                )
             }
         }
 

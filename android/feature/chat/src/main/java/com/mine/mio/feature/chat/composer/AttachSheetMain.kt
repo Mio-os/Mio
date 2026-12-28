@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,7 +27,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.feature.chat.R
 
@@ -51,6 +51,7 @@ internal fun AttachSheetMain(
     onFile: () -> Unit,
     onInApp: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Column {
         Row(
             modifier = Modifier
@@ -59,22 +60,22 @@ internal fun AttachSheetMain(
             horizontalArrangement = Arrangement.spacedBy(attachButtonGap, Alignment.CenterHorizontally),
         ) {
             AttachButton(
-                icon = AppIcons.Composer_Camera,
+                icon = iconPack.resolve(MioIconKey.AttachCamera),
                 label = stringResource(R.string.chat_attach_camera),
                 onClick = onCamera,
             )
             AttachButton(
-                icon = AppIcons.Composer_Image,
+                icon = iconPack.resolve(MioIconKey.AttachImage),
                 label = stringResource(R.string.chat_attach_gallery),
                 onClick = onGallery,
             )
             AttachButton(
-                icon = AppIcons.Composer_File,
+                icon = iconPack.resolve(MioIconKey.AttachFile),
                 label = stringResource(R.string.chat_attach_file),
                 onClick = onFile,
             )
             AttachButton(
-                icon = AppIcons.History,
+                icon = iconPack.resolve(MioIconKey.History),
                 label = stringResource(R.string.chat_attach_inapp),
                 onClick = onInApp,
             )

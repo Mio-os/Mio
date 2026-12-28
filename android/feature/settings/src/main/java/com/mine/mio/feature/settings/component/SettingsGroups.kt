@@ -7,7 +7,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.settingsEntryItem
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.feature.settings.R
@@ -23,6 +24,7 @@ internal fun SettingsGeneralGroup(
     onGlobalConfigClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_general)) }) {
         item(
             leadingContent = { ColorModeIcon(colorMode = colorMode) },
@@ -37,13 +39,13 @@ internal fun SettingsGeneralGroup(
         )
         settingsEntryItem(
             onClick = onPreferencesClick,
-            icon = AppIcons.Settings_Preference,
+            icon = iconPack.resolve(MioIconKey.HomeSettings),
             headlineRes = R.string.settings_preferences,
             supportingRes = R.string.settings_preferences_desc,
         )
         settingsEntryItem(
             onClick = onGlobalConfigClick,
-            icon = AppIcons.Settings_Config,
+            icon = iconPack.resolve(MioIconKey.SettingsConfig),
             headlineRes = R.string.settings_global_config,
             supportingRes = R.string.settings_global_config_desc,
         )
@@ -68,18 +70,19 @@ internal fun SettingsFeatureGroup(
     showWorkEnv: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_feature)) }) {
         // 本地工具 + MCP 合并成「工具集合」入口
         settingsEntryItem(
             onClick = onToolsClick,
-            icon = AppIcons.Settings_Mcp,
+            icon = iconPack.resolve(MioIconKey.SettingsMcp),
             headlineRes = R.string.settings_tools_hub,
             supportingRes = R.string.settings_tools_hub_desc,
         )
         if (showKnowledge) {
             settingsEntryItem(
                 onClick = onKnowledgeClick,
-                icon = AppIcons.Settings_Knowledge,
+                icon = iconPack.resolve(MioIconKey.SettingsKnowledge),
                 headlineRes = R.string.settings_knowledge,
                 supportingRes = R.string.settings_knowledge_desc,
             )
@@ -87,7 +90,7 @@ internal fun SettingsFeatureGroup(
         if (showSkills) {
             settingsEntryItem(
                 onClick = onSkillClick,
-                icon = AppIcons.Settings_Skill,
+                icon = iconPack.resolve(MioIconKey.SettingsSkill),
                 headlineRes = R.string.settings_skill,
                 supportingRes = R.string.settings_skill_desc,
             )
@@ -95,7 +98,7 @@ internal fun SettingsFeatureGroup(
         if (showMemory) {
             settingsEntryItem(
                 onClick = onMemoryClick,
-                icon = AppIcons.Settings_Memory,
+                icon = iconPack.resolve(MioIconKey.SettingsMemory),
                 headlineRes = R.string.settings_memory,
                 supportingRes = R.string.settings_memory_desc,
             )
@@ -103,7 +106,7 @@ internal fun SettingsFeatureGroup(
         if (showAutomation) {
             settingsEntryItem(
                 onClick = onAutomationClick,
-                icon = AppIcons.Agent,
+                icon = iconPack.resolve(MioIconKey.AiAgent),
                 headlineRes = R.string.settings_automation_flow,
                 supportingRes = R.string.settings_automation_flow_desc,
             )
@@ -111,14 +114,14 @@ internal fun SettingsFeatureGroup(
         if (showWorkEnv) {
             settingsEntryItem(
                 onClick = onWorkEnvClick,
-                icon = AppIcons.Settings_WorkEnv,
+                icon = iconPack.resolve(MioIconKey.SettingsWorkEnv),
                 headlineRes = R.string.settings_workenv,
                 supportingRes = R.string.settings_workenv_desc,
             )
         }
         settingsEntryItem(
             onClick = onPermissionsClick,
-            icon = AppIcons.Chat_Permission,
+            icon = iconPack.resolve(MioIconKey.Security),
             headlineRes = R.string.settings_permissions,
             supportingRes = R.string.settings_permissions_desc,
         )
@@ -133,22 +136,23 @@ internal fun SettingsDataGroup(
     modifier: Modifier = Modifier,
     onMediaClick: () -> Unit = {},
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_data)) }) {
         settingsEntryItem(
             onClick = onDataUsageClick,
-            icon = AppIcons.Settings_DataUsage,
+            icon = iconPack.resolve(MioIconKey.SettingsDataUsage),
             headlineRes = R.string.settings_data_details,
             supportingRes = R.string.settings_data_details_desc,
         )
         settingsEntryItem(
             onClick = onDataManageClick,
-            icon = AppIcons.Settings_Knowledge,
+            icon = iconPack.resolve(MioIconKey.SettingsKnowledge),
             headlineRes = R.string.settings_data_manage,
             supportingRes = R.string.settings_data_manage_desc,
         )
         settingsEntryItem(
             onClick = onMediaClick,
-            icon = AppIcons.Settings_MediaRelay,
+            icon = iconPack.resolve(MioIconKey.SettingsMediaRelay),
             headlineRes = R.string.settings_media_title,
             supportingRes = R.string.settings_media_desc,
         )
@@ -162,16 +166,17 @@ internal fun SettingsDebugGroup(
     onLogcatClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup(modifier = modifier, title = { Text(stringResource(R.string.settings_section_debug)) }) {
         settingsEntryItem(
             onClick = onNetcaptureClick,
-            icon = AppIcons.Settings_Netcapture,
+            icon = iconPack.resolve(MioIconKey.SettingsNetcapture),
             headlineRes = R.string.settings_netcapture,
             supportingRes = R.string.settings_netcapture_desc,
         )
         settingsEntryItem(
             onClick = onLogcatClick,
-            icon = AppIcons.Settings_Logcat,
+            icon = iconPack.resolve(MioIconKey.SettingsLogcat),
             headlineRes = R.string.settings_logcat,
             supportingRes = R.string.settings_logcat_desc,
         )

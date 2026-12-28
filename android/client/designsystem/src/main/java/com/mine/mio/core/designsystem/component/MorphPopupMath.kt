@@ -4,7 +4,6 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.core.spring
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -18,6 +17,9 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.mine.mio.core.designsystem.theme.style.DefaultSmoothMotionTokens
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.springSpec
 
 // 统一容器变形物理规格：同一套临界阻尼弹簧（无超调、亚像素收尾），按容器尺度分小浮层与全屏两档。
 // 局部门板（MorphPopup）与全屏路由（HomeZoomPane）共享同一套弹簧物理、时长推导与帧几何算法。
@@ -33,11 +35,17 @@ enum class ContainerMorphPreset(
     FullScreen(openStiffness = 340f, closeStiffness = 420f, visibilityThreshold = 0.003f),
     ;
 
-    fun openSpec(): FiniteAnimationSpec<Float> =
-        spring(Spring.DampingRatioNoBouncy, openStiffness, visibilityThreshold)
+    fun openSpec(
+        motion: StyleMotionTokens = DefaultSmoothMotionTokens,
+        reducedMotion: Boolean = false,
+    ): FiniteAnimationSpec<Float> =
+        motion.springSpec(Spring.DampingRatioNoBouncy, openStiffness, visibilityThreshold, reducedMotion)
 
-    fun closeSpec(): FiniteAnimationSpec<Float> =
-        spring(Spring.DampingRatioNoBouncy, closeStiffness, visibilityThreshold)
+    fun closeSpec(
+        motion: StyleMotionTokens = DefaultSmoothMotionTokens,
+        reducedMotion: Boolean = false,
+    ): FiniteAnimationSpec<Float> =
+        motion.springSpec(Spring.DampingRatioNoBouncy, closeStiffness, visibilityThreshold, reducedMotion)
 
     fun openDurationMillis(): Int = springDurationMillis(openSpec())
 

@@ -10,8 +10,10 @@ import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuData
 import androidx.compose.foundation.text.contextmenu.provider.TextContextMenuProvider
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -24,6 +26,8 @@ import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.model.ChatRole
 import com.mine.mio.feature.chat.message.parts.richtext.wholeMarkdownSelectionText
+
+internal val LocalNativeSelectionContainerColors = compositionLocalOf<TextSelectionColors?> { null }
 
 @Composable
 internal fun NativeMessageSelection(
@@ -43,7 +47,10 @@ internal fun NativeMessageSelection(
     val currentContent by rememberUpdatedState(content)
     val body = remember { movableContentOf { currentContent() } }
     if (!selecting) {
-        CompositionLocalProvider(LocalSelectionContainerActive provides false) {
+        CompositionLocalProvider(
+            LocalSelectionContainerActive provides false,
+            LocalNativeSelectionContainerColors provides null,
+        ) {
             body()
         }
         return
@@ -76,6 +83,7 @@ internal fun NativeMessageSelection(
                 LocalTextContextMenuDropdownProvider provides dropdown,
                 LocalTextSelectionColors provides originalSelectionColors,
                 LocalSelectionContainerActive provides true,
+                LocalNativeSelectionContainerColors provides containerSelectionColors,
             ) {
                 body()
             }

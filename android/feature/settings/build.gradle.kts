@@ -54,7 +54,8 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
 
-    // 纯 JVM 单测（VM 契约：自定义主题/字体组 CRUD 的替换-追加-回退三分支——仓库 fake）
+    // 纯 JVM 单测（VM 契约 + T05/T06 真实 DataStore 闭环）
+    testImplementation(project(":client:datastore"))
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.kotlinx.coroutines.test) // Dispatchers.setMain（viewModelScope 落虚拟主调度器）
     testRuntimeOnly(libs.junit.jupiter.engine)

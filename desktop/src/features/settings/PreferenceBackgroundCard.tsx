@@ -21,6 +21,7 @@ import { useNodeStore } from "@/store/nodeStore";
 import {
   resolveEffectiveBgImage,
   usePreferencesStore,
+  useStyleSuspensions,
   type BgSourcePolicy,
   type ChatBgMode,
 } from "@/store/preferencesStore";
@@ -80,7 +81,7 @@ function nodeBgToUiMode(nb: NodeBackground): ChatBgMode {
 /** 外观设置 · 聊天背景卡片（支持云端节点双槽同步 + 原生端可选本机按节点覆盖）。 */
 export function PreferenceBackgroundCard() {
   const resolvedMode = useThemeStore((s) => s.resolvedMode);
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
+  const suspendsWallpaper = useStyleSuspensions().suspendWallpaper;
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const isWeb = isBrowserWebRuntime();
@@ -283,12 +284,12 @@ export function PreferenceBackgroundCard() {
       <CardGroup title="聊天背景" bodyClassName="flex flex-col gap-4">
         {suspendsWallpaper && (
           <StatusBanner
-            notice="当前 UI 风格使用一体同色母板，已暂挂自定义背景展示；你保存的壁纸与配置完好无损，切回其他 UI 风格后将自动恢复。"
+            notice="当前 UI 风格已暂挂自定义背景展示；你保存的壁纸与配置完好无损，切回其他 UI 风格后将自动恢复。"
             noticeTone="info"
           />
         )}
         {!isWeb && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-hairline)] pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b-mio-hairline border-[var(--mio-hairline)] pb-3.5">
             <div>
               <div className="text-mio-base font-medium text-[var(--mio-text)]">背景来源</div>
               <div className="mt-0.5 text-mio-xs text-[var(--mio-text-muted)]">
@@ -329,7 +330,7 @@ export function PreferenceBackgroundCard() {
         <StatusBanner error={bgError} onDismiss={() => setBgError(null)} />
 
         {activeUiMode === "solid" && (
-          <div className="flex items-center gap-3 border-t border-[var(--mio-hairline)] pt-3.5">
+          <div className="flex items-center gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3.5">
             <input
               type="color"
               aria-label="聊天纯色背景"
@@ -346,7 +347,7 @@ export function PreferenceBackgroundCard() {
                   prefs.update("bgSolidColor", v);
                 }
               }}
-              className="h-9 w-11 cursor-pointer rounded-[var(--mio-radius-sm)] border border-[var(--mio-border)] bg-transparent p-0.5"
+              className="h-9 w-11 cursor-pointer rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-border)] bg-transparent p-0.5"
             />
             <TextInput
               value={manageNode ? (solidDraft ?? activeSolidColor) : activeSolidColor}
@@ -378,14 +379,15 @@ export function PreferenceBackgroundCard() {
         )}
 
         {activeUiMode === "gradient" && (
-          <div className="grid grid-cols-2 gap-3 border-t border-[var(--mio-hairline)] pt-3.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3.5 sm:grid-cols-4">
             {GRADIENT_PRESETS.map((g) => {
               const active = activeGradientId === g.id;
               const isDark = resolvedMode === "dark";
               return (
-                <button
+                <Button
                   key={g.id}
-                  type="button"
+                  variant="ghost"
+                  pressFeedback="pressable"
                   onClick={() => {
                     if (manageNode) {
                       void patchNode({ mode: "gradient", gradientId: g.id });
@@ -393,18 +395,18 @@ export function PreferenceBackgroundCard() {
                       prefs.update("bgGradientId", g.id);
                     }
                   }}
-                  className={`mio-pressable flex cursor-pointer flex-col gap-2 rounded-[var(--mio-radius-md)] border p-2.5 text-left ${
+                  className={`flex h-auto flex-col items-stretch justify-start gap-2 rounded-[var(--mio-radius-md)] border-mio-hairline p-2.5 text-left ${
                     active ? "border-[var(--mio-accent)]" : "border-[var(--mio-border)]"
                   }`}
                 >
                   <div
                     style={{ background: isDark ? g.darkCss : g.lightCss }}
-                    className="h-12 w-full rounded-[var(--mio-radius-sm)] border border-[var(--mio-swatch-ring)]"
+                    className="h-12 w-full rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-swatch-ring)]"
                   />
                   <span className="text-mio-sm font-medium text-[var(--mio-text)]">
                     {g.label}
                   </span>
-                </button>
+                </Button>
               );
             })}
           </div>
@@ -429,7 +431,7 @@ export function PreferenceBackgroundCard() {
         )}
 
         {activeUiMode === "image" && !manageNode && (
-          <div className="flex flex-col gap-3.5 border-t border-[var(--mio-hairline)] pt-3.5">
+          <div className="flex flex-col gap-3.5 border-t-mio-hairline border-[var(--mio-hairline)] pt-3.5">
             <input
               ref={bgFileInputRef}
               type="file"
@@ -472,7 +474,7 @@ export function PreferenceBackgroundCard() {
             </div>
 
             {localPreview && (
-              <div className="relative h-28 w-full overflow-hidden rounded-[var(--mio-radius-md)] border border-[var(--mio-border)] bg-[var(--mio-bg)]">
+              <div className="relative h-28 w-full overflow-hidden rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-border)] bg-[var(--mio-bg)]">
                 <ImageWithFallback
                   src={localPreview}
                   alt="当前背景预览"

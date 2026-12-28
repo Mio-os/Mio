@@ -1,6 +1,12 @@
 package com.mine.mio.core.comfyeditor
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,12 +37,15 @@ import com.mine.mio.core.comfy.ComfyField
 import com.mine.mio.core.comfy.ComfyWorkflow
 import com.mine.mio.core.comfy.WorkflowImport
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.Json
@@ -55,6 +64,7 @@ private val ParamExposePadH = 9.dp
 
 private val ParamCardCorner = 12.dp
 private val ExposePillCorner = 999.dp
+private const val ExposeExpandTransitionMillis = 180
 
 @Composable
 internal fun ComfyInspectorParamCard(
@@ -103,7 +113,21 @@ internal fun ComfyInspectorParamCard(
                 choices = choices,
                 change = change,
             )
-            AnimatedVisibility(visible = expandExpose) {
+            val instant = LocalReducedMotion.current ||
+                LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+            AnimatedVisibility(
+                visible = expandExpose,
+                enter = if (instant) {
+                    EnterTransition.None
+                } else {
+                    expandVertically(mioTween(ExposeExpandTransitionMillis)) + fadeIn(mioTween(ExposeExpandTransitionMillis))
+                },
+                exit = if (instant) {
+                    ExitTransition.None
+                } else {
+                    shrinkVertically(mioTween(ExposeExpandTransitionMillis)) + fadeOut(mioTween(ExposeExpandTransitionMillis))
+                },
+            ) {
                 ExposeParameterInlineEditor(
                     doc = doc,
                     nodeId = nodeId,

@@ -1,18 +1,18 @@
 package com.mine.mio.feature.chat.composer
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppPopover
@@ -21,8 +21,10 @@ import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.EntityIconStyle
 import com.mine.mio.core.designsystem.component.ModelSelectMenu
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
@@ -46,28 +48,27 @@ internal fun ModelChipMenu(
 ) {
     val popover = rememberAppPopoverState()
     AppPopover(state = popover, modifier = modifier) {
-        Surface(
-            onClick = popover::toggle,
-            modifier = Modifier.size(ComposerDimens.buttonSize),
-            shape = CircleShape,
-            color = Color.Transparent,
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(ComposerDimens.buttonSize)
+                .clip(MaterialTheme.mioShapes.pill)
+                .clickable(role = Role.Button, onClick = popover::toggle),
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (modelName.isBlank()) {
-                    Icon(
-                        imageVector = AppIcons.Settings_Model,
-                        contentDescription = stringResource(R.string.chat_select_model),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(modelChipIconSize),
-                    )
-                } else {
-                    EntityIcon(
-                        name = modelName,
-                        type = BrandIconType.Model,
-                        contentDescription = stringResource(R.string.chat_select_model),
-                        style = EntityIconStyle(size = modelChipIconSize, contentSize = modelChipIconSize),
-                    )
-                }
+            if (modelName.isBlank()) {
+                Icon(
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.SettingsModel),
+                    contentDescription = stringResource(R.string.chat_select_model),
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(modelChipIconSize),
+                )
+            } else {
+                EntityIcon(
+                    name = modelName,
+                    type = BrandIconType.Model,
+                    contentDescription = stringResource(R.string.chat_select_model),
+                    style = EntityIconStyle(size = modelChipIconSize, contentSize = modelChipIconSize),
+                )
             }
         }
         ModelSelectMenu(

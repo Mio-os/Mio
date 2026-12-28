@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -36,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
@@ -59,7 +59,7 @@ internal fun NativeSearchSources(snapshot: NativeSearchReport) {
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), boxShape),
     ) {
-        Column(Modifier.fillMaxWidth().animateContentSize().padding(Dimens.spacingM), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
+        Column(Modifier.fillMaxWidth().animateContentSize(mioSpring()).padding(Dimens.spacingM), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
             val status = report.error ?: when {
                 report.running -> if (report.channel == NativeWebSearch.GEMINI) "正在生成" else "正在搜索"
                 report.channel == NativeWebSearch.GEMINI && report.used && report.answer.isEmpty() -> "此轮联网回答仅在生成时显示"

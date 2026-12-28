@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -22,9 +20,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.textColors
 
 // 实体动作弹层私有尺寸：头部头像（弹层头 40dp，见 design/claude/ui-rules.md §3.7）
@@ -62,7 +62,7 @@ fun EntityActionSheet(
                 avatarImage = avatarImage,
                 onAvatarClick = onAvatarClick,
             )
-            HorizontalDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
+            MioDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
             actions.forEach { action ->
                 ListItem(
                     leadingContent = {
@@ -113,7 +113,7 @@ private fun SheetHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val avatarModifier = if (onAvatarClick != null) {
-            Modifier.clip(CircleShape).clickable(onClick = onAvatarClick)
+            Modifier.clip(LocalMioStyleKit.current.tokens.shapes.avatar).clickable(onClick = onAvatarClick)
         } else {
             Modifier
         }
@@ -131,12 +131,13 @@ private fun SheetHeader(
 @Composable
 private fun EntityActionSheetPreview() {
     MioTheme {
+        val iconPack = LocalMioIconPack.current
         EntityActionSheet(
             title = "角色扮演增强",
             avatarText = "角",
             actions = listOf(
-                SheetAction(icon = AppIcons.Chat_CopyOutline, label = "复制", onClick = {}),
-                SheetAction(icon = AppIcons.Settings_Delete, label = "删除", destructive = true, onClick = {}),
+                SheetAction(icon = iconPack.resolve(MioIconKey.Copy), label = "复制", onClick = {}),
+                SheetAction(icon = iconPack.resolve(MioIconKey.Delete), label = "删除", destructive = true, onClick = {}),
             ),
             onDismiss = {},
         )

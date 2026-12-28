@@ -1,20 +1,29 @@
-import {
-  buildLiquidGlassSlotSpecs,
-  buildMonolithSlotSpecs,
-  LIQUID_GLASS_ELEVATION_SHADOW_MAP,
-  MONOLITH_ELEVATION_SHADOW_MAP,
-} from "./surfaceLighting";
+import type { CanvasThemeMode } from "./styleKits";
 import type {
   SurfaceBaseKind,
   SurfaceCanvasMode,
   SurfaceMaterialPack,
   SurfacePackRecipe,
 } from "./surfaceEngine";
+import type {
+  SemanticSurfacePaletteInput,
+  SemanticSurfaceVars,
+} from "./surfaceLighting";
+import { buildFluidGlassOpticalSlots } from "./packs/fluid/fluidSurface";
+import {
+  buildLiquidGlassSlotSpecs,
+  deriveLiquidGlassPalette,
+  LIQUID_GLASS_ELEVATION_SHADOW_MAP,
+} from "./packs/liquid_glass/liquidGlassPalette";
+import {
+  buildMonolithSlotSpecs,
+  deriveMonolithPalette,
+  MONOLITH_ELEVATION_SHADOW_MAP,
+} from "./packs/neumorphism/monolithPalette";
 
 /**
- * 单基底声明式光学能力与编译描述表（零 `if (baseKind === ...)` 阶梯分支）：
- * 每个材质基底声明自身的通道开关（模糊 / 颗粒 / 锁满不透明 / 暂挂壁纸 / 画布模式）与 9 槽光学构建器，
- * `normalizeSurfacePackRecipe`、`surfaceRecipeSuspendsWallpaper` 与 `buildSurfaceMaterialPack` 统一查表驱动。
+ * 过渡期单基底声明式光学能力与编译描述表（供尚在 Task D2 迁出前的旧 `surfaceEngine` 与兼容单测使用）：
+ * 具体风格色学与 9 槽编译器的唯一真相源均归属 `packs/{fluid,neumorphism,liquid_glass}/`，零双份公式复制。
  */
 export interface SurfaceBaseProfile {
   readonly supportsBlur: boolean;
@@ -123,80 +132,15 @@ function buildGrainPack(r: SurfacePackRecipe, isDark: boolean): SurfaceMaterialP
 }
 
 function buildGlassPack(r: SurfacePackRecipe, isDark: boolean): SurfaceMaterialPack {
-  const darkShift = isDark ? -0.06 : 0;
-  const stroke = resolveStroke(r.borderOpacity, isDark, 78, 0.085);
-  const softStroke = resolveStroke(r.borderOpacity, isDark, 72, 0.055);
-  const glassBase = isDark ? "var(--mio-surface-container)" : "var(--mio-surface)";
-  const panelBlur = roundInt(r.blurPx * 1.2);
-  const cardBlur = roundInt(r.blurPx);
-  const floatBlur = roundInt(r.blurPx * 1.3);
-  const assistantBlur = roundInt(r.blurPx * 0.9);
-  const userBlur = roundInt(r.blurPx * 0.7);
-  const pillBlur = roundInt(r.blurPx * 0.8);
-  const insetBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.24 + (isDark ? -0.1 : 0), 0.3, 0.88));
-  const thinkingBg = mixPct("var(--mio-surface-low)", clamp(r.opacity - 0.14 + (isDark ? -0.08 : 0), 0.35, 0.92));
-  const codeBg = mixPct("var(--mio-bg)", clamp(r.opacity - 0.1 + (isDark ? -0.08 : 0), 0.35, 0.92));
-
+  const optical = buildFluidGlassOpticalSlots(r.opacity, r.blurPx, r.borderOpacity, isDark);
   return {
     id: r.id,
     label: r.name,
     canvasMode: "ambient",
     suspendsWallpaper: false,
-    fallbackGrainOpacity: 0.028,
-    frameBorder: stroke,
-    slots: {
-      panel: {
-        bg: mixPct(glassBase, clamp(r.opacity - 0.08 + darkShift, 0.35, 0.96)),
-        opaqueBg: "var(--mio-surface-low)",
-        blurPx: panelBlur,
-        saturatePct: 160,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      card: {
-        bg: mixPct(glassBase, clamp(r.opacity + darkShift, 0.38, 0.98)),
-        opaqueBg: glassBase,
-        blurPx: cardBlur,
-        saturatePct: 150,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      float: {
-        bg: mixPct("var(--mio-surface)", clamp(r.opacity + 0.12 + (isDark ? -0.04 : 0), 0.48, 0.98)),
-        opaqueBg: "var(--mio-surface)",
-        blurPx: floatBlur,
-        saturatePct: 165,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      inset: { bg: insetBg, opaqueBg: insetBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
-      assistantBubble: {
-        bg: mixPct(glassBase, clamp(r.opacity + 0.04 + (isDark ? -0.08 : 0), 0.4, 0.98)),
-        opaqueBg: "var(--mio-assistant-bubble)",
-        blurPx: assistantBlur,
-        saturatePct: 148,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      userBubble: {
-        bg: mixPct("var(--mio-user-bubble)", clamp(r.opacity + 0.14 + darkShift, 0.48, 0.98)),
-        opaqueBg: "var(--mio-user-bubble)",
-        blurPx: userBlur,
-        saturatePct: 150,
-        border: resolveAccentStroke(r.borderOpacity, 26),
-        grainOpacity: 0,
-      },
-      pill: {
-        bg: mixPct(glassBase, clamp(r.opacity + 0.08 + darkShift, 0.42, 0.98)),
-        opaqueBg: "var(--mio-surface-elevated)",
-        blurPx: pillBlur,
-        saturatePct: 145,
-        border: stroke,
-        grainOpacity: 0,
-      },
-      thinking: { bg: thinkingBg, opaqueBg: thinkingBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
-      codeBlock: { bg: codeBg, opaqueBg: codeBg, blurPx: 0, border: softStroke, grainOpacity: 0 },
-    },
+    fallbackGrainOpacity: optical.fallbackGrainOpacity,
+    frameBorder: optical.frameBorder,
+    slots: optical.slots,
   };
 }
 
@@ -271,4 +215,46 @@ export const SURFACE_BASE_PROFILES: Readonly<Record<SurfaceBaseKind, SurfaceBase
 
 export function isSurfaceBaseKind(value: unknown): value is SurfaceBaseKind {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(SURFACE_BASE_PROFILES, value);
+}
+
+/**
+ * 过渡期语义表面色校准器（供尚在 Task D2 迁出前的旧预览组件与历史正交单测复用）：
+ * 优先级：monolith 材质 > 骨相 canvasThemeMode。
+ */
+export function resolveSemanticSurfaceVars(
+  palette: SemanticSurfacePaletteInput,
+  isDark: boolean,
+  canvasMode: SurfaceCanvasMode,
+  canvasThemeMode: CanvasThemeMode,
+): SemanticSurfaceVars {
+  if (canvasMode === "monolith") {
+    const neu = deriveMonolithPalette(palette, isDark);
+    return {
+      bg: neu.base,
+      surface: neu.base,
+      surfaceLow: neu.base,
+      surfaceContainer: neu.base,
+      surfaceElevated: neu.base,
+      border: neu.etchDark,
+    };
+  }
+  if (canvasThemeMode === "liquid_glass_oled") {
+    const lg = deriveLiquidGlassPalette(palette, isDark);
+    return {
+      bg: lg.canvas,
+      surface: lg.sheet,
+      surfaceLow: lg.codeBg,
+      surfaceContainer: lg.codeBg,
+      surfaceElevated: lg.knob,
+      border: lg.separator,
+    };
+  }
+  return {
+    bg: palette.bg,
+    surface: palette.surface,
+    surfaceLow: palette.surfaceLow,
+    surfaceContainer: palette.surfaceContainer,
+    surfaceElevated: palette.surfaceHigh,
+    border: palette.border,
+  };
 }

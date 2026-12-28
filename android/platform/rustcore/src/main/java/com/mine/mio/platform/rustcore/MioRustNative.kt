@@ -20,7 +20,7 @@ data class RustServerStartResult(
 /**
  * Rust `libmio_ffi.so` 的 Android JNI 薄入口。
  *
- * 对应 Rust 符号位于 `core-rs/crates/mio-ffi/src/android_jni.rs`。
+ * 对应 Rust 符号位于 `core/crates/mio-ffi/src/android_jni.rs`。
  */
 @Keep
 object MioRustNative {

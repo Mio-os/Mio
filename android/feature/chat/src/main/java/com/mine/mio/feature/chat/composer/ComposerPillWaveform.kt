@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.composer
 
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -18,12 +17,13 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.audio.VoiceInputState
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 
 private const val SampleIntervalMillis = 50L
-private val levelAnimation = tween<Float>(durationMillis = 70, easing = LinearOutSlowInEasing)
+private const val LevelAnimationMillis = 70
 private val barWidth = 3.dp
 private val barGap = 3.dp
 private val barHeightMax = 20.dp
@@ -49,6 +49,7 @@ internal object ComposerPillWaveform {
                 delay(SampleIntervalMillis)
             }
         }
+        val levelAnimation = mioTween<Float>(durationMillis = LevelAnimationMillis, easing = LinearOutSlowInEasing)
         return List(SampleCount) { index ->
             animateFloatAsState(
                 targetValue = history[index],

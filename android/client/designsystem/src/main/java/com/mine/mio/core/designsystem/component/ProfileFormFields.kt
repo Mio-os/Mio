@@ -14,7 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.PopupProperties
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -76,7 +77,7 @@ fun ProfileChoiceRow(label: String, value: String, choices: List<Pair<String, St
                     trailingIcon = if (selected) {
                         {
                             Icon(
-                                imageVector = AppIcons.Settings_Check,
+                                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                             )

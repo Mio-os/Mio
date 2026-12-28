@@ -1,10 +1,7 @@
 package com.mine.mio.feature.chat.background
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,6 +12,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 
 private val rowCorner = 10.dp
 private val rowPadding = 12.dp
@@ -33,7 +35,7 @@ internal fun BackgroundWorkRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth()
-            .clip(com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(rowCorner))
+            .clip(LocalMioStyleKit.current.shapes.shapeFor(rowCorner))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = rowPadding, vertical = if (trailing == null) rowVerticalPadding else 0.dp),
         horizontalArrangement = Arrangement.spacedBy(rowPadding),
@@ -46,7 +48,11 @@ internal fun BackgroundWorkRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         if (running) {
-            Box(Modifier.size(runningDotSize).background(MaterialTheme.colorScheme.primary, CircleShape))
+            Box(
+                Modifier
+                    .size(runningDotSize)
+                    .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary)), MaterialTheme.mioShapes.pill),
+            )
         }
         trailing?.invoke()
     }

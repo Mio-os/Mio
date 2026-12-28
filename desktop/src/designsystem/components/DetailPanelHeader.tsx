@@ -31,7 +31,7 @@ export function DetailPanelHeader({
 }: DetailPanelHeaderProps) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-3 border-b border-[var(--mio-hairline)] pb-3.5 ${className ?? ""}`}
+      className={`flex flex-wrap items-center justify-between gap-3 border-b-mio-hairline border-[var(--mio-hairline)] pb-3.5 ${className ?? ""}`}
     >
       <div className="flex min-w-0 items-center gap-2.5">
         {onBack && (

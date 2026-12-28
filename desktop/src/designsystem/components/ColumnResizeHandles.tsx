@@ -6,6 +6,7 @@ import {
   type RefObject,
   type WheelEvent as ReactWheelEvent,
 } from "react";
+import { Z_CLASS } from "../theme/layers";
 import { showToast } from "./ToastHost";
 
 export interface ColumnResizeHandlesProps {
@@ -169,7 +170,7 @@ export function ColumnResizeHandles({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 bottom-0 ${topOffsetClass} z-10 ${padClassName}`}
+      className={`pointer-events-none absolute inset-x-0 bottom-0 ${topOffsetClass} ${Z_CLASS.content} ${padClassName}`}
     >
       <div
         ref={frameRef}
@@ -201,7 +202,7 @@ export function ColumnResizeHandles({
         />
 
         {dragging && liveWidth != null && (
-          <div className="mio-slot-pill absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 font-mono text-mio-xs text-[var(--mio-text)]">
+          <div className="mio-slot-pill absolute left-1/2 top-3 -translate-x-1/2 rounded-mio-pill px-3 py-1 font-mono text-mio-xs text-[var(--mio-text)]">
             {liveWidth} px · 双击复位
           </div>
         )}

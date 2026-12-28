@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,16 +52,23 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
 
 // 昼夜轨道/滑块尺寸（私有集中）：滑块下挂随行小时间（8sp），轨道区加高到 46dp 装下它；其余为用户已拍数值，勿动
 private val TrackHeight = 6.dp
 private val TrackGap = 16.dp              // 滑块两侧轨道让位
-private val TrackShape = RoundedCornerShape(percent = 50)
 private val ThumbSize = 32.dp
 private val ThumbIconSize = 22.dp
 private val ThumbTextGap = 2.dp           // 滑块底 → 随行小时间
@@ -104,22 +109,27 @@ internal fun DayTrack(
     modifier: Modifier = Modifier,
 ) {
     val thumb = remember { Animatable(0f) }
+    val firstRunSpec = mioTween<Float>(FirstRunMillis, easing = EaseOutCubic)
+    val thumbAnimSpec = mioTween<Float>(ThumbAnimMillis, easing = EaseOutCubic)
     var firstRun by remember { mutableStateOf(true) }
     LaunchedEffect(progress) {
         when {
             firstRun -> {
                 firstRun = false
-                thumb.animateTo(progress, tween(FirstRunMillis, easing = EaseOutCubic))
+                thumb.animateTo(progress, firstRunSpec)
             }
             abs(progress - thumb.value) > SnapThreshold -> thumb.snapTo(progress)
-            else -> thumb.animateTo(progress, tween(ThumbAnimMillis, easing = EaseOutCubic))
+            else -> thumb.animateTo(progress, thumbAnimSpec)
         }
     }
     val scheme = MaterialTheme.colorScheme
-    val leftBrush = Brush.horizontalGradient(
-        listOf(scheme.primary.copy(alpha = TrackLeftStartAlpha), scheme.primary.copy(alpha = TrackLeftEndAlpha)),
+    val trackShape = MaterialTheme.mioShapes.pill
+    val leftStyle = SurfaceStyle(
+        fill = SurfaceFill.Gradient(
+            listOf(scheme.primary.copy(alpha = TrackLeftStartAlpha), scheme.primary.copy(alpha = TrackLeftEndAlpha)),
+        ),
     )
-    val rightColor = scheme.onSurface.copy(alpha = TrackRightAlpha)
+    val rightStyle = SurfaceStyle(fill = SurfaceFill.Solid(scheme.onSurface.copy(alpha = TrackRightAlpha)))
     BoxWithConstraints(modifier.height(ThumbZoneHeight)) {
         val trackWidth = maxWidth
         val thumbX = trackWidth * thumb.value
@@ -129,7 +139,7 @@ internal fun DayTrack(
                 .offset(y = SegmentTopOffset)
                 .height(TrackHeight)
                 .width((thumbX - TrackGap).coerceAtLeast(0.dp))
-                .background(leftBrush, TrackShape),
+                .surface(leftStyle, trackShape),
         )
         val rightStart = (thumbX + TrackGap).coerceAtMost(trackWidth)
         Box(
@@ -138,7 +148,7 @@ internal fun DayTrack(
                 .offset(x = rightStart, y = SegmentTopOffset)
                 .height(TrackHeight)
                 .width(trackWidth - rightStart)
-                .background(rightColor, TrackShape),
+                .surface(rightStyle, trackShape),
         )
         DayThumb(
             isNight = isNight,
@@ -181,7 +191,8 @@ private fun DayThumb(
 ) {
     val scaleState: androidx.compose.runtime.State<Float>?
     val alphaState: androidx.compose.runtime.State<Float>?
-    val animate = active && !LocalReducedMotion.current && LocalNavForeground.current
+    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
+    val animate = active && !instant && LocalNavForeground.current
     if (animate) {
         val breath = rememberInfiniteTransition(label = "dayNightBreath")
         val breathSpec = infiniteRepeatable<Float>(
@@ -220,17 +231,20 @@ private fun DayThumb(
                     }
                 },
         )
+        val swapFadeSpec = mioTween<Float>(IconSwapMillis)
+        val swapPopSpec = mioTween<Float>(IconSwapMillis, easing = IconPopEasing)
+        val iconPack = LocalMioIconPack.current
         AnimatedContent(
             targetState = isNight,
             modifier = Modifier.align(Alignment.Center),
             transitionSpec = {
-                (fadeIn(tween(IconSwapMillis)) + scaleIn(tween(IconSwapMillis, easing = IconPopEasing), initialScale = 0.55f))
-                    .togetherWith(fadeOut(tween(IconSwapMillis)) + scaleOut(tween(IconSwapMillis), targetScale = 0.55f))
+                (fadeIn(swapFadeSpec) + scaleIn(swapPopSpec, initialScale = 0.55f))
+                    .togetherWith(fadeOut(swapFadeSpec) + scaleOut(swapFadeSpec, targetScale = 0.55f))
             },
             label = "dayNightIcon",
         ) { night ->
             Icon(
-                imageVector = if (night) AppIcons.Time_Moon else AppIcons.Time_Sun,
+                imageVector = iconPack.resolve(if (night) MioIconKey.TimeMoon else MioIconKey.TimeSun),
                 contentDescription = null,
                 tint = scheme.primary,
                 modifier = Modifier.size(ThumbIconSize),

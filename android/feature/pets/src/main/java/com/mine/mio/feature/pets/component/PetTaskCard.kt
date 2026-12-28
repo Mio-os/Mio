@@ -20,7 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -87,7 +88,11 @@ private fun PetTaskRow(run: PetTask, label: String, select: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.secondary)
             }
         }
-        Icon(AppIcons.Chevron_Right, contentDescription = null, Modifier.size(Dimens.iconMedium))
+        Icon(
+            LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
+            contentDescription = null,
+            Modifier.size(Dimens.iconMedium),
+        )
     }
 }
 

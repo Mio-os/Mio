@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -37,7 +35,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.domain.repository.McpServerRepository
@@ -110,6 +111,7 @@ internal fun McpAppFullscreenDialog(
         }
     }
 
+    val iconPack = LocalMioIconPack.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -125,13 +127,13 @@ internal fun McpAppFullscreenDialog(
                         )
                     },
                     navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(AppIcons.Close, contentDescription = stringResource(R.string.chat_mcp_app_close), modifier = Modifier.size(DialogIconSize))
+                        MioIconButton(onClick = onDismiss) {
+                            Icon(iconPack.resolve(MioIconKey.Close), contentDescription = stringResource(R.string.chat_mcp_app_close), modifier = Modifier.size(DialogIconSize))
                         }
                     },
                     actions = {
-                        IconButton(onClick = { reloadNonce++ }) {
-                            Icon(AppIcons.Refresh, contentDescription = stringResource(R.string.chat_mcp_app_reload), modifier = Modifier.size(DialogIconSize))
+                        MioIconButton(onClick = { reloadNonce++ }) {
+                            Icon(iconPack.resolve(MioIconKey.Refresh), contentDescription = stringResource(R.string.chat_mcp_app_reload), modifier = Modifier.size(DialogIconSize))
                         }
                     },
                 )
@@ -146,7 +148,7 @@ internal fun McpAppFullscreenDialog(
             ) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when (val state = loadState) {
-                        McpAppLoadState.Loading -> CircularProgressIndicator()
+                        McpAppLoadState.Loading -> MioCircularProgressIndicator()
                         is McpAppLoadState.Error -> Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),

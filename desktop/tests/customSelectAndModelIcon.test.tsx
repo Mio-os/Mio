@@ -294,15 +294,24 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     // 反例：绝不能出现无 length: 前缀的 text-[var(--mio-text-*)]（Tailwind v4 会误编译为 color: 导致掉回 16px）
     expect(html).not.toMatch(/text-\[var\(--mio-text-(?:2xs|xs|sm|base|md|lg|xl|2xl)\)\]/);
 
-    // 正例：SettingRow 与 SwitchRow 标题/说明严格对齐同一字阶 Token；Badge / Button / TextInput 走 @theme inline 语义类
+    // 正例：SettingRow 与 SwitchRow 标题/说明严格对齐同一字阶 Token；Badge / Button / TextInput 经 @layer components 绑定字阶 Token
     expect(screen.getByText("设置行标题").className).toContain("text-[length:var(--mio-text-base)]");
     expect(screen.getByText("开关行标题").className).toContain("text-[length:var(--mio-text-base)]");
     expect(screen.getByText("设置行说明").className).toContain("text-[length:var(--mio-text-xs)]");
     expect(screen.getByText("开关行说明").className).toContain("text-[length:var(--mio-text-xs)]");
-    expect(screen.getByText("状态徽标").className).toContain("text-mio-xs");
-    expect(screen.getByRole("button", { name: "确定" }).className).toContain("text-mio-sm");
-    expect(screen.getByLabelText("输入框").className).toContain("text-mio-base");
+    expect(screen.getByText("状态徽标").className).toContain("mio-badge-sm");
+    expect(screen.getByRole("button", { name: "确定" }).className).toContain("mio-btn-md");
+    expect(screen.getByLabelText("输入框").className).toContain("mio-field");
     expect(screen.getByRole("status").className).toContain("text-[length:var(--mio-text-sm)]");
+
+    const controlsCss = fs.readFileSync(
+      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      "utf8",
+    );
+    expect(controlsCss).toContain("@layer components {");
+    expect(controlsCss).toMatch(/\.mio-badge-sm\s*\{[^}]*font-size:\s*var\(--mio-text-xs\);/);
+    expect(controlsCss).toMatch(/\.mio-btn-md\s*\{[^}]*font-size:\s*var\(--mio-text-sm\);/);
+    expect(controlsCss).toMatch(/\.mio-field\s*\{[^}]*font-size:\s*var\(--mio-text-base\);/);
   });
 
   it("全仓 CSS 变量防呆：所有引用的 --mio-* Token 必须在主题系统中真实定义，禁止未定义幽灵变量（如 --mio-warning）", () => {

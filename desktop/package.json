@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/verify-release-strip.mjs",
+    "verify:strip": "node scripts/verify-release-strip.mjs",
     "typecheck": "tsc --noEmit",
     "gates": "node scripts/check-gates.mjs",
     "test": "vitest run",

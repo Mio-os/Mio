@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,12 +34,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CornerCountBadge
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
@@ -125,6 +126,8 @@ internal fun BackgroundCenterPillSlot(
 
     // 保留原毛玻璃 / 噪声颗粒 / 发丝描边材质：同窗 Overlay 下直接采样聊天背景，零跨窗错位
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
+    val iconPack = LocalMioIconPack.current
+    val pillShape = MaterialTheme.mioShapes.pill
     MorphPopup(
         state = popover,
         modifier = modifier,
@@ -138,13 +141,13 @@ internal fun BackgroundCenterPillSlot(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(pillSlotSize)
-                    .clip(CircleShape)
+                    .clip(pillShape)
                     .clickable(onClick = popover::toggle),
             ) {
                 // 定尺寸图标盒：角标裸数字外溢画不撑槽（同提供商页获取模型，无气泡不被裁）
                 Box(Modifier.size(pillSlotIconSize)) {
                     Icon(
-                        imageVector = AppIcons.Chat_Task,
+                        imageVector = iconPack.resolve(MioIconKey.ChatTask),
                         contentDescription = stringResource(R.string.chat_background_center),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(pillSlotIconSize),
@@ -160,27 +163,26 @@ internal fun BackgroundCenterPillSlot(
                 .widthIn(max = MenuMaxWidth),
         ) {
             MenuRow(
-                icon = AppIcons.Agent,
+                icon = iconPack.resolve(MioIconKey.AiAgent),
                 title = stringResource(R.string.chat_background_subagents),
                 status = subagentMenuLine(children.size, runningSubagents),
             ) { popover.dismiss(); dialog = BackgroundDialog.Subagents }
             MenuRow(
-                icon = AppIcons.Chat_Task,
+                icon = iconPack.resolve(MioIconKey.ChatTask),
                 title = stringResource(R.string.chat_background_jobs),
                 status = jobsMenuLine(jobs.size, runningJobs),
             ) { popover.dismiss(); dialog = BackgroundDialog.Jobs }
             MenuRow(
-                icon = AppIcons.History,
+                icon = iconPack.resolve(MioIconKey.History),
                 title = "代码快照",
                 status = if (checkpoints.isNotEmpty()) "${checkpoints.size} 个" else "",
             ) { popover.dismiss(); dialog = BackgroundDialog.Checkpoints }
             if (browserEntry != null) {
-                HorizontalDivider(
+                MioDivider(
                     modifier = Modifier.padding(horizontal = MenuRowStartPadding),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .5f),
                 )
                 MenuRow(
-                    icon = AppIcons.Open_External,
+                    icon = iconPack.resolve(MioIconKey.OpenExternal),
                     title = stringResource(R.string.chat_background_browser),
                     status = browserMenuLine(browserStatus.pageCount, browserStatus.working),
                 ) { popover.dismiss(); browserEntry.onOpen() }
@@ -299,9 +301,10 @@ private fun browserMenuLine(pageCount: Int, working: Boolean): String = when {
 @Composable
 private fun MenuRowPreview() {
     MioTheme {
+        val iconPack = LocalMioIconPack.current
         Column(Modifier.width(IntrinsicSize.Max)) {
-            MenuRow(icon = AppIcons.Agent, title = "子代理", status = "暂无", onClick = {})
-            MenuRow(icon = AppIcons.Chat_Task, title = "后台任务", status = "运行中 1/3", onClick = {})
+            MenuRow(icon = iconPack.resolve(MioIconKey.AiAgent), title = "子代理", status = "暂无", onClick = {})
+            MenuRow(icon = iconPack.resolve(MioIconKey.ChatTask), title = "后台任务", status = "运行中 1/3", onClick = {})
         }
     }
 }

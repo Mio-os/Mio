@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -21,6 +21,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.contextRingColors
+import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -28,6 +31,8 @@ import com.mine.mio.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
 // 输入栏底部按钮行：模型 chip（左）+ 胶囊和附件菜单（中）+ 发送/停止（右）。
+// 当宿主 ComposerChrome 声明 LocalComposerSupportsPillCutout=true（已开启离屏层）时，
+// 在本行同级绘制 1dp 装饰胶囊挖格线与上下文环；自定义硬框壳自动关闭挖孔防击穿。
 @Composable
 internal fun ComposerBottomRow(
     modelChip: @Composable () -> Unit,
@@ -48,14 +53,31 @@ internal fun ComposerBottomRow(
     pillAmplitude: StateFlow<Float>? = null,
     // 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。
     canSend: Boolean = false,
+    // 上下文环动画态；null = 不画（生成中让位 / 窗口未知）。
+    contextRing: ContextRingState? = null,
     // 吸收输入框下缝与气泡底边距：视觉位置与总高不变，把居中胶囊纵向热区扩至 ~47dp
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
+    val ringColors = contextRingColors()
+    val supportsPillCutout = LocalComposerSupportsPillCutout.current
+    val cutoutModifier = if (supportsPillCutout) {
+        Modifier.drawWithCache {
+            val ring = decorPillRingGeometry(bottomInset = bottomInset)
+            onDrawWithContent {
+                drawContent()
+                drawDecorPillHole(ring)
+                drawPillContextRing(ring, contextRing, ringColors)
+            }
+        }
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .then(cutoutModifier)
             .padding(horizontal = ComposerDimens.barMargin)
             .height(ComposerDimens.buttonSize + topInset + bottomInset),
     ) {
@@ -89,7 +111,7 @@ internal fun ComposerBottomRow(
     }
 }
 
-// 发送/停止按钮：右下灰圆外壳 + 箭头↔方块旋转交叉淡入淡出。
+// 发送/停止按钮：右下外壳跟随当前 StylePack pill 形状 + 箭头↔方块旋转交叉淡入淡出。
 // 单键双态：空闲有内容 = 发送；生成中有内容 = 入队；生成中无内容 = 停止（判据是「有没有内容」）。
 @Composable
 private fun ComposerSendStopButton(
@@ -103,16 +125,17 @@ private fun ComposerSendStopButton(
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
     val sendStopAction = if (showStop) onCancelGenerate else onSendClick
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     // 外层 Box 不裁剪保留外阴影，内层 Box 裁剪涟漪并响应 clickable（绕开 M3 Surface 48dp 最小触达膨胀）
     Box(
         modifier = modifier
             .size(ComposerDimens.buttonSize)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), CircleShape),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), pillShape),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .clip(pillShape)
                 .clickable(role = Role.Button, onClick = sendStopAction)
                 .testTag("mio_chat_send_stop")
                 .semantics { contentDescription = sendStopLabel },

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.contentui.rememberStablePrepared
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -79,7 +79,7 @@ private fun VideoTaskContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
         if (playableSeconds != null) {
-            TextButton(onClick = onPlay) { Text("播放视频 · $playableSeconds 秒") }
+            MioTextButton(onClick = onPlay) { Text("播放视频 · $playableSeconds 秒") }
         } else {
             Text(
                 text = status,
@@ -93,7 +93,7 @@ private fun VideoTaskContent(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            if (paused) TextButton(onClick = onResume) { Text("继续查询") }
+            if (paused) MioTextButton(onClick = onResume) { Text("继续查询") }
         }
     }
 }

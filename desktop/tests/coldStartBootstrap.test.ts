@@ -199,7 +199,7 @@ describe("coldStartBootstrap & real GPU warmup", () => {
     const floatSlot = host!.querySelector<HTMLElement>(".mio-slot-float.rounded-mio-xl");
     expect(floatSlot).not.toBeNull();
     expect(host!.querySelector(".mio-slot-panel.rounded-mio-xl")).not.toBeNull();
-    expect(host!.querySelector(".mio-slot-pill.rounded-full")).not.toBeNull();
+    expect(host!.querySelector(".mio-slot-pill.rounded-mio-pill")).not.toBeNull();
     expect(host!.querySelector(".mio-modal-backdrop")).not.toBeNull();
     expect(host!.textContent).toContain("AaBb0123模型提供商");
     expect(floatSlot!.style.transform).toContain("scale(0.92)");

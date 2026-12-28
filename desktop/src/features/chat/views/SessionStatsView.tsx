@@ -1,10 +1,9 @@
 import { memo, useEffect, useMemo } from "react";
 import { effectiveContextWindowTokens } from "@/api/capabilities";
 import type { ChatMessage, ModelInfo } from "@/api/types";
-import { EmptyState, EntityCard, resolveStyleKit } from "@/designsystem";
+import { EmptyState, EntityCard, useActiveStylePack } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePageCacheStore } from "@/store/pageCacheStore";
-import { useThemeStore } from "@/store/themeStore";
 
 interface ToolStatRow {
   name: string;
@@ -37,8 +36,7 @@ export const SessionStatsView = memo(function SessionStatsView({
   visible = true,
 }: SessionStatsViewProps) {
   const client = useNodeStore((s) => s.client);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const isLiveContentChrome = resolveStyleKit(styleKitId).chromeBlurTarget === "live_content";
+  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const cachedLogs = usePageCacheStore((s) => (sessionId ? s.sessionLogs[sessionId]?.records : undefined));
   const ensureSessionInsights = usePageCacheStore((s) => s.ensureSessionInsights);
@@ -238,10 +236,10 @@ export const SessionStatsView = memo(function SessionStatsView({
                 {contextPct.toFixed(1)}%)
               </span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+            <div className="h-2.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
               <div
                 style={{ width: `${Math.max(contextPct > 0 ? 1.5 : 0, contextPct)}%` }}
-                className={`h-full rounded-full transition-all ${
+                className={`h-full rounded-mio-pill transition-all ${
                   contextPct >= 80 ? "bg-[var(--mio-danger)]" : "bg-[var(--mio-accent)]"
                 }`}
               />
@@ -274,15 +272,15 @@ export const SessionStatsView = memo(function SessionStatsView({
                 return (
                   <div
                     key={row.name}
-                    className="grid grid-cols-[minmax(140px,1.2fr)_minmax(120px,1.5fr)_76px_76px_68px] items-center gap-3 rounded-mio-sm border border-[var(--mio-border)]/60 px-3 py-2 text-mio-sm"
+                    className="grid grid-cols-[minmax(140px,1.2fr)_minmax(120px,1.5fr)_76px_76px_68px] items-center gap-3 rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/60 px-3 py-2 text-mio-sm"
                   >
                     <span className="truncate font-mono font-medium text-[var(--mio-text)]">
                       {row.name}
                     </span>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+                    <div className="h-2 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
                       <div
                         style={{ width: `${Math.max(4, ratio)}%` }}
-                        className={`h-full rounded-full ${
+                        className={`h-full rounded-mio-pill ${
                           row.errors > 0 ? "bg-[var(--mio-danger)]" : "bg-[var(--mio-accent)]"
                         }`}
                       />
@@ -337,7 +335,7 @@ export const SessionStatsView = memo(function SessionStatsView({
                   return (
                     <div
                       key={m.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-border)]/55 px-3 py-1.5 font-mono text-mio-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/55 px-3 py-1.5 font-mono text-mio-xs"
                     >
                       <span className="font-sans font-medium text-[var(--mio-text)]">
                         回复 #{turnNo}

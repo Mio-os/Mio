@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,7 +25,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.tool.PendingQuestion
@@ -34,6 +34,7 @@ import com.mine.mio.core.domain.tool.QuestionOption
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 本文件私有尺寸（页面级不进 theme/Dimens）
 private val optionsMaxHeight = 260.dp
@@ -59,7 +60,7 @@ internal fun AskUserDialog(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
                 Icon(
-                    imageVector = AppIcons.Chat_Task,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChatTask),
                     contentDescription = null,
                     modifier = Modifier.size(titleIconSize),
                 )
@@ -107,7 +108,7 @@ internal fun AskUserDialog(
                 } else {
                     // 单选：点选项即回；带说明的选项在按钮内补一行小字
                     question.options.forEach { option ->
-                        TextButton(
+                        MioTextButton(
                             onClick = { onAnswer(option.label) },
                             modifier = Modifier.fillMaxWidth(),
                         ) {
@@ -133,7 +134,7 @@ internal fun AskUserDialog(
             }
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 onClick = {
                     val answer = custom.trim()
                         .ifEmpty { if (question.multiSelect) selected.joinToString("、") else "" }

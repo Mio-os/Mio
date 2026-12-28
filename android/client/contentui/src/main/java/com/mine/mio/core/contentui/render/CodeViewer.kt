@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,20 +29,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.R
@@ -149,7 +150,7 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
             color = MaterialTheme.textColors.primary,
             modifier = Modifier.weight(1f),
         )
-        IconButton(
+        MioIconButton(
             onClick = {
                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("code", code))
@@ -157,15 +158,15 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
             },
         ) {
             Icon(
-                imageVector = AppIcons.Chat_CopyOutline,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Copy),
                 contentDescription = stringResource(R.string.chat_copy),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(MaterialTheme.mioIcons.md),
             )
         }
-        IconButton(onClick = onDismiss) {
+        MioIconButton(onClick = onDismiss) {
             Icon(
-                imageVector = AppIcons.Close,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                 contentDescription = stringResource(R.string.chat_subagent_close),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(MaterialTheme.mioIcons.md),
@@ -179,6 +180,7 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
 @Composable
 private fun CodeViewerBody(code: String, language: String, totalLines: Int, index: CodeLineIndex, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.codeHighlightColors
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val highlightedLines = com.mine.mio.core.contentui.rememberStablePrepared(
         ownerKey = code to language,
         syncGet = {
@@ -218,7 +220,7 @@ private fun CodeViewerBody(code: String, language: String, totalLines: Int, inde
                 Row {
                     Text(
                         seg.gutter,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = codeFontFamily,
                         fontSize = ViewerCodeFontSize,
                         lineHeight = ViewerCodeLineHeight,
                         color = MaterialTheme.textColors.tertiary,
@@ -226,7 +228,7 @@ private fun CodeViewerBody(code: String, language: String, totalLines: Int, inde
                     )
                     Text(
                         slice,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = codeFontFamily,
                         fontSize = ViewerCodeFontSize,
                         lineHeight = ViewerCodeLineHeight,
                         color = MaterialTheme.textColors.primary,

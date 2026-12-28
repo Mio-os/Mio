@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,8 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.ceil
@@ -137,12 +136,10 @@ internal fun TopLevelFloatingOverlayBar(
 @Composable
 private fun Modifier.topLevelFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
     val surfaceEngine = LocalSurfaceEngine.current
-    if (surfaceEngine.isGlass) {
+    if (surfaceEngine.navUsesGlass) {
         return this.liquidGlassNavBar(backdrop = glassBackdrop)
     }
-    val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
-        .copy(elevation = Dimens.segmentTabElevation)
-    return this.surface(barStyle, CircleShape)
+    return this.surface(floatingBarSurfaceStyle(surfaceEngine), LocalMioStyleKit.current.tokens.shapes.pill)
 }
 
 @Composable

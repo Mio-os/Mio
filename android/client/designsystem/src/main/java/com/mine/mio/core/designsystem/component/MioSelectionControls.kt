@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.material3.CheckboxColors
+import androidx.compose.material3.RadioButtonColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -43,5 +45,41 @@ fun MioSlider(
         valueRange = valueRange,
         steps = steps,
         onValueChangeFinished = onValueChangeFinished,
+    )
+}
+
+/** 全站标准复选框原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioCheckbox(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: CheckboxColors? = null,
+) {
+    LocalMioStyleKit.current.controlRenderer.Checkbox(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        colors = colors,
+    )
+}
+
+/** 全站标准单选按钮原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioRadioButton(
+    selected: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: RadioButtonColors? = null,
+) {
+    LocalMioStyleKit.current.controlRenderer.RadioButton(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = colors,
     )
 }

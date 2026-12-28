@@ -165,7 +165,7 @@ export function SessionToolsTab({ onStatus }: SessionToolsTabProps) {
                 key={meta.id}
                 appearance="grouped"
                 leading={
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
                     <Icon className="h-[17px] w-[17px]" />
                   </span>
                 }

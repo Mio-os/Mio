@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
-import { AppIcons } from "@/designsystem";
+import { AppIcons, Button, IconButton, Z_CLASS } from "@/designsystem";
 import {
   SETTINGS_ROUTE_TREE,
   findSettingsSectionLabel,
@@ -157,15 +157,15 @@ export function SettingsTreeNav({
       <div className="flex h-full flex-col">
         <div className="flex h-[48px] shrink-0 flex-col items-center justify-center gap-1.5 pt-1">
           {onToggleCollapsed && (
-            <button
-              type="button"
+            <IconButton
               onClick={onToggleCollapsed}
-              aria-label="展开设置导航"
+              label="展开设置导航"
               title="展开完整设置目录"
-              className="mio-icon-btn mio-tactile flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+              shape="circle"
+              className="h-8 w-8 hover:text-[var(--mio-text)]"
             >
               <AppIcons.ChevronRight className="h-4 w-4" />
-            </button>
+            </IconButton>
           )}
           <span aria-hidden="true" className="h-px w-6 bg-[var(--mio-hairline)]" />
         </div>
@@ -182,20 +182,20 @@ export function SettingsTreeNav({
 
             return (
               <div key={group.id} className="flex flex-col items-center">
-                <button
-                  type="button"
-                  aria-label={group.label}
+                <IconButton
+                  label={group.label}
                   aria-expanded={isBranchActive}
-                  title={group.label}
+                  shape="circle"
+                  pressFeedback={isBranchActive ? "tactile" : "pressable"}
                   onClick={() => handleRailGroupClick(group)}
-                  className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full ${
+                  className={`h-9 w-9 ${
                     isBranchActive
-                      ? "mio-tactile mio-nav-parent-active"
-                      : "mio-pressable text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                      ? "mio-nav-parent-active"
+                      : "hover:text-[var(--mio-text)]"
                   }`}
                 >
                   <GroupIcon className="h-mio-icon-sm w-mio-icon-sm shrink-0" />
-                </button>
+                </IconButton>
 
                 {isBranchActive && children.length > 0 && (
                   <div className="relative flex flex-col items-center gap-1.5 py-2">
@@ -207,24 +207,26 @@ export function SettingsTreeNav({
                       const ChildIcon = AppIcons[child.icon];
                       const active = child.section === activeSection;
                       return (
-                        <button
+                        <IconButton
                           key={child.id}
-                          type="button"
-                          aria-label={child.label}
+                          label={child.label}
                           aria-current={active ? "page" : undefined}
-                          title={child.label}
+                          shape="circle"
+                          size="sm"
+                          active={active}
+                          pressFeedback={active ? "tactile" : "pressable"}
                           onClick={() => handleNodeClick(child)}
                           style={
                             active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined
                           }
-                          className={`relative z-10 flex h-mio-control-xs w-mio-control-xs cursor-pointer items-center justify-center rounded-full border ${
+                          className={`relative ${Z_CLASS.content} border-mio-hairline ${
                             active
-                              ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-accent)]"
-                              : "mio-pressable border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                              ? "border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-accent)]"
+                              : "border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] hover:text-[var(--mio-text)]"
                           }`}
                         >
                           <ChildIcon className="h-mio-icon-xs w-mio-icon-xs shrink-0" />
-                        </button>
+                        </IconButton>
                       );
                     })}
                   </div>
@@ -239,9 +241,9 @@ export function SettingsTreeNav({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-mio-touch shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5">
+      <div className="flex h-mio-touch shrink-0 items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-hairline)] px-3.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/80 text-[var(--mio-accent)]">
             <AppIcons.Settings className="h-3.5 w-3.5" />
           </span>
           <span className="truncate text-mio-base font-semibold tracking-[-0.01em] text-[var(--mio-text)]">
@@ -249,26 +251,25 @@ export function SettingsTreeNav({
           </span>
         </div>
         {onToggleCollapsed && (
-          <button
-            type="button"
+          <IconButton
             onClick={onToggleCollapsed}
-            aria-label="收起设置导航"
+            label="收起设置导航"
             title="收起为图标窄条"
-            className="mio-icon-btn mio-tactile flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+            shape="circle"
+            className="h-7 w-7 hover:text-[var(--mio-text)]"
           >
             <AppIcons.ChevronLeft className="h-3.5 w-3.5" />
-          </button>
+          </IconButton>
         )}
         {!onToggleCollapsed && onCloseDrawer && (
-          <button
-            type="button"
+          <IconButton
             onClick={onCloseDrawer}
-            aria-label="关闭设置目录"
-            title="关闭设置目录"
-            className="mio-icon-btn mio-tactile flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+            label="关闭设置目录"
+            shape="circle"
+            className="h-8 w-8 hover:text-[var(--mio-text)]"
           >
             <AppIcons.Close className="h-4 w-4" />
-          </button>
+          </IconButton>
         )}
       </div>
 
@@ -285,16 +286,18 @@ export function SettingsTreeNav({
 
           return (
             <div key={group.id} className="flex flex-col">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                pill
+                pressFeedback={isParentHighlighted ? "tactile" : "pressable"}
                 aria-expanded={isOpen}
                 onClick={() => handleNodeClick(group)}
-                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-full px-3 py-mio-md text-left text-mio-base font-medium ${
+                className={`h-auto w-full justify-between gap-2 px-3 py-mio-md text-left text-mio-base font-medium ${
                   isParentHighlighted
-                    ? "mio-tactile mio-nav-parent-active"
+                    ? "mio-nav-parent-active"
                     : isBranchActive
-                      ? "mio-pressable font-semibold text-[var(--mio-accent)]"
-                      : "mio-pressable text-[var(--mio-text)]/85 hover:text-[var(--mio-text)]"
+                      ? "font-semibold text-[var(--mio-accent)]"
+                      : "text-[var(--mio-text)]/85 hover:text-[var(--mio-text)]"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -316,12 +319,12 @@ export function SettingsTreeNav({
                     <AppIcons.Add className="h-3.5 w-3.5" />
                   )}
                 </span>
-              </button>
+              </Button>
 
               <div
                 aria-hidden={!isOpen}
                 inert={!isOpen || undefined}
-                className={`grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-[var(--mio-ease-out)] ${
+                className={`grid transition-[grid-template-rows,opacity,visibility] duration-mio-normal ease-mio-out ${
                   isOpen
                     ? "visible grid-rows-[1fr] opacity-100"
                     : "invisible pointer-events-none grid-rows-[0fr] opacity-0"
@@ -341,21 +344,23 @@ export function SettingsTreeNav({
                           {active && (
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute -left-[16.5px] top-1/2 h-[6px] w-[6px] -translate-y-1/2 rounded-full bg-[var(--mio-accent)] ring-2 ring-[var(--mio-surface)]"
+                              className="pointer-events-none absolute -left-[16.5px] top-1/2 h-[6px] w-[6px] -translate-y-1/2 rounded-mio-pill bg-[var(--mio-accent)] ring-2 ring-[var(--mio-surface)]"
                             />
                           )}
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            pill
+                            pressFeedback={active ? "tactile" : "pressable"}
                             tabIndex={isOpen ? 0 : -1}
                             aria-current={active ? "page" : undefined}
                             onClick={() => handleNodeClick(child)}
                             style={
                               active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined
                             }
-                            className={`flex w-full cursor-pointer items-center gap-2.5 rounded-full border px-3 py-mio-sm text-left text-mio-sm ${
+                            className={`h-auto w-full justify-start gap-2.5 border-mio-hairline px-3 py-mio-sm text-left text-mio-sm ${
                               active
-                                ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] font-medium text-[var(--mio-text)]"
-                                : "mio-pressable border-transparent text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                                ? "border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] font-medium text-[var(--mio-text)]"
+                                : "border-transparent font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                             }`}
                           >
                             <ChildIcon
@@ -364,7 +369,7 @@ export function SettingsTreeNav({
                               }`}
                             />
                             <span className="truncate">{child.label}</span>
-                          </button>
+                          </Button>
                         </div>
                       );
                     })}

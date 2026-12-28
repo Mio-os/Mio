@@ -107,9 +107,9 @@ export function LiveFlowHud({
       {/* 左侧：状态徽章 + 核心指标串 */}
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium ${statusToneClass}`}
+          className={`inline-flex items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium ${statusToneClass}`}
         >
-          <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+          <span className={`h-2 w-2 rounded-mio-pill ${dotClass}`} />
           {error
             ? "探针重连中"
             : connecting
@@ -119,7 +119,7 @@ export function LiveFlowHud({
                 : "活体探针在线"}
         </span>
 
-        <Surface slot="inset" className="hidden items-center divide-x divide-[var(--mio-border)]/70 rounded-full py-0.5 md:flex">
+        <Surface slot="inset" className="hidden items-center divide-x-mio-hairline divide-[var(--mio-border)]/70 rounded-mio-pill py-0.5 md:flex">
           <HudStat label="在飞" value={String(metrics.activeCount)} highlight={metrics.activeCount > 0} />
           <HudStat label="光纤" value={String(metrics.edgeCount)} />
           <HudStat label="工具" value={String(metrics.toolCallCount)} />
@@ -135,11 +135,11 @@ export function LiveFlowHud({
       {/* 右侧：视角切换 + 模型/权限胶囊 + 清尾迹 + 刷新 + 详情抽屉开关 */}
       <div className="flex flex-wrap items-center gap-2">
         {activeModel && (
-          <Surface as="span" slot="pill" className="hidden max-w-[180px] truncate rounded-full px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)] xl:inline-block">
+          <Surface as="span" slot="pill" className="hidden max-w-[180px] truncate rounded-mio-pill px-2.5 py-0.5 font-mono text-mio-xs text-[var(--mio-text-muted)] xl:inline-block">
             {activeModel.name}
           </Surface>
         )}
-        <Surface as="span" slot="pill" className="hidden rounded-full px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)] 2xl:inline-block">
+        <Surface as="span" slot="pill" className="hidden rounded-mio-pill px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)] 2xl:inline-block">
           {permissionMode === "FULL"
             ? "完全授权"
             : permissionMode === "PLAN"

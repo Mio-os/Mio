@@ -1,39 +1,36 @@
 package com.mine.mio.core.designsystem.theme.style.packs.neumorphism
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonColors
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.RadioButtonColors
 import androidx.compose.material3.Slider as M3Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,39 +38,46 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ControlLedDotSize
+import com.mine.mio.core.designsystem.component.DefaultSegmentTabRow
+import com.mine.mio.core.designsystem.component.DefaultValuePill
 import com.mine.mio.core.designsystem.component.DisabledControlAlpha
+import com.mine.mio.core.designsystem.component.EtchedCardGroupDivider
 import com.mine.mio.core.designsystem.component.SocketSegmentItem
 import com.mine.mio.core.designsystem.component.SocketSegmentedTrack
-import com.mine.mio.core.designsystem.component.SwitchTrackHeight
-import com.mine.mio.core.designsystem.component.SwitchTrackWidth
+import com.mine.mio.core.designsystem.component.UnifiedShellCardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioControlRenderer
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.abs
 
-private val SwitchTrackPad = 4.dp
-private val SwitchThumbSize = 20.dp
-private val ButtonMinHeight = 40.dp
-private val ButtonPadH = 18.dp
-private val ButtonPadV = 9.dp
 private val ChipMinHeight = 34.dp
 private val ChipPadH = 12.dp
 private val ChipPadV = 6.dp
 private val SliderTrackHeight = 8.dp
 private val SliderThumbSize = 22.dp
-private const val LedOffAlpha = 0.34f
+private val EtchedLineHalfHeight = 1.dp
 private const val SliderSyncEpsilon = 1e-4f
 private const val MonolithFocusedBorderAlpha = 0.45f
 private const val PlaceholderAlpha = 0.6f
 
-object NeumorphismControlRenderer : MioControlRenderer {
+/**
+ * 纯新拟态控件渲染器：自持 5dp 实体指示灯、按压翻内凹、内凹输入框井、2dp 蚀刻缝整壳分组、
+ * 压平分组圆角与内凹分段轨道，零布尔位泄漏至内核与业务层。
+ */
+object NeumorphismControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun Switch(
         checked: Boolean,
@@ -81,57 +85,7 @@ object NeumorphismControlRenderer : MioControlRenderer {
         modifier: Modifier,
         enabled: Boolean,
     ) {
-        val controlTheme = LocalMioStyleKit.current.controlTheme
-        val engine = LocalSurfaceEngine.current
-        val travel = SwitchTrackWidth - SwitchTrackPad * 2 - SwitchThumbSize
-        val thumbOffset by animateDpAsState(
-            targetValue = if (checked) travel else 0.dp,
-            label = "MioMonolithSwitchThumb",
-        )
-        val trackStyle = engine.surface(SurfaceSlot.ControlInset, null)
-        val thumbStyle = engine.surface(SurfaceSlot.ControlRaised, null)
-        val toggleMod = if (onCheckedChange != null) {
-            Modifier.toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                onValueChange = onCheckedChange,
-            )
-        } else {
-            Modifier
-        }
-        Box(
-            modifier = modifier
-                .alpha(if (enabled) 1f else DisabledControlAlpha)
-                .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
-                .surface(trackStyle, CircleShape)
-                .then(toggleMod)
-                .padding(SwitchTrackPad),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .size(SwitchThumbSize)
-                    .surface(thumbStyle, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (controlTheme.accentIndicatorDot) {
-                    Box(
-                        modifier = Modifier
-                            .size(ControlLedDotSize)
-                            .clip(CircleShape)
-                            .background(
-                                if (checked) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LedOffAlpha)
-                                },
-                            ),
-                    )
-                }
-            }
-        }
+        TactileSwitch(checked, onCheckedChange, modifier, enabled)
     }
 
     @Composable
@@ -152,8 +106,7 @@ object NeumorphismControlRenderer : MioControlRenderer {
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
             contentColor = MaterialTheme.colorScheme.primary,
-            showAccentDot = kit.controlTheme.accentIndicatorDot,
-            pressFlipsToInset = kit.controlTheme.pressFlipsToInset,
+            showAccentDot = true,
             content = content,
         )
     }
@@ -177,7 +130,6 @@ object NeumorphismControlRenderer : MioControlRenderer {
             contentPadding = contentPadding,
             contentColor = MaterialTheme.colorScheme.onSurface,
             showAccentDot = false,
-            pressFlipsToInset = kit.controlTheme.pressFlipsToInset,
             content = content,
         )
     }
@@ -202,9 +154,124 @@ object NeumorphismControlRenderer : MioControlRenderer {
             contentPadding = contentPadding,
             contentColor = MaterialTheme.colorScheme.onSurface,
             showAccentDot = false,
-            pressFlipsToInset = kit.controlTheme.pressFlipsToInset,
             content = content,
         )
+    }
+
+    @Composable
+    override fun TextButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        shape: Shape?,
+        colors: ButtonColors?,
+        contentPadding: PaddingValues,
+        content: @Composable RowScope.() -> Unit,
+    ) {
+        val kit = LocalMioStyleKit.current
+        val defaultColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
+        val resolvedColor = (if (enabled) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { defaultColor } ?: defaultColor
+        TactileTextButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
+            contentPadding = contentPadding,
+            contentColor = resolvedColor,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun IconButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        colors: IconButtonColors?,
+        content: @Composable () -> Unit,
+    ) {
+        val defaultColor = if (enabled) LocalContentColor.current else MaterialTheme.textColors.disabled
+        val resolvedColor = (if (enabled) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { defaultColor } ?: defaultColor
+        TactileIconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            contentColor = resolvedColor,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun FilledIconButton(
+        onClick: () -> Unit,
+        modifier: Modifier,
+        enabled: Boolean,
+        active: Boolean,
+        shape: Shape?,
+        colors: IconButtonColors?,
+        content: @Composable () -> Unit,
+    ) {
+        val kit = LocalMioStyleKit.current
+        val scheme = MaterialTheme.colorScheme
+        val defaultColor = if (active) scheme.primary else MaterialTheme.textColors.disabled
+        val candidateContent = if (active) colors?.contentColor else colors?.disabledContentColor
+        val candidateContainer = if (active) colors?.containerColor else colors?.disabledContainerColor
+        val resolvedColor = if (active) {
+            resolveMonolithIconTint(
+                plateColor = scheme.surface,
+                candidateContent = candidateContent,
+                candidateContainer = candidateContainer,
+                fallback = defaultColor,
+            )
+        } else {
+            candidateContent?.takeOrElse { defaultColor } ?: defaultColor
+        }
+        TactileFilledIconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            active = active,
+            shape = shape ?: kit.tokens.shapes.pill,
+            contentColor = resolvedColor,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun Checkbox(
+        checked: Boolean,
+        onCheckedChange: ((Boolean) -> Unit)?,
+        modifier: Modifier,
+        enabled: Boolean,
+        colors: CheckboxColors?,
+    ) {
+        TactileCheckbox(checked, onCheckedChange, modifier, enabled)
+    }
+
+    @Composable
+    override fun RadioButton(
+        selected: Boolean,
+        onClick: (() -> Unit)?,
+        modifier: Modifier,
+        enabled: Boolean,
+        colors: RadioButtonColors?,
+    ) {
+        TactileRadioButton(selected, onClick, modifier, enabled)
+    }
+
+    @Composable
+    override fun Divider(modifier: Modifier, thickness: Dp, color: Color) {
+        if (color != Color.Unspecified || thickness != Dp.Unspecified) {
+            super.Divider(modifier, thickness, color)
+            return
+        }
+        val (etchDark, etchLight) = LocalSurfaceEngine.current.etchedDividerColors()
+        Column(modifier = modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth().height(EtchedLineHalfHeight).background(etchDark))
+            Box(modifier = Modifier.fillMaxWidth().height(EtchedLineHalfHeight).background(etchLight))
+        }
     }
 
     @Composable
@@ -216,7 +283,6 @@ object NeumorphismControlRenderer : MioControlRenderer {
         enabled: Boolean,
         leadingIcon: (@Composable () -> Unit)?,
     ) {
-        val kit = LocalMioStyleKit.current
         val engine = LocalSurfaceEngine.current
         val shape = CircleShape
         val slot = if (selected) SurfaceSlot.ControlInset else SurfaceSlot.ControlRaised
@@ -236,7 +302,7 @@ object NeumorphismControlRenderer : MioControlRenderer {
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (selected && kit.controlTheme.accentIndicatorDot && leadingIcon == null) {
+                if (selected && leadingIcon == null) {
                     Box(
                         modifier = Modifier
                             .size(ControlLedDotSize)
@@ -246,9 +312,7 @@ object NeumorphismControlRenderer : MioControlRenderer {
                 }
                 CompositionLocalProvider(LocalContentColor provides contentColor) {
                     leadingIcon?.invoke()
-                    ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                        label()
-                    }
+                    ProvideTextStyle(MaterialTheme.typography.labelLarge) { label() }
                 }
             }
         }
@@ -265,7 +329,6 @@ object NeumorphismControlRenderer : MioControlRenderer {
         steps: Int,
         onValueChangeFinished: (() -> Unit)?,
     ) {
-        val kit = LocalMioStyleKit.current
         val engine = LocalSurfaceEngine.current
         val clampedExternal = value.coerceIn(valueRange.start, valueRange.endInclusive)
         val sliderState = remember(steps, valueRange) {
@@ -295,14 +358,12 @@ object NeumorphismControlRenderer : MioControlRenderer {
                         .surface(thumbStyle, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (kit.controlTheme.accentIndicatorDot) {
-                        Box(
-                            modifier = Modifier
-                                .size(ControlLedDotSize)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .size(ControlLedDotSize)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
                 }
             },
             track = { st ->
@@ -337,14 +398,13 @@ object NeumorphismControlRenderer : MioControlRenderer {
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
-        val accentDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
         SocketSegmentedTrack(modifier = modifier) {
             options.forEach { option ->
                 SocketSegmentItem(
                     text = label(option),
                     active = option == selected,
                     enabled = selectable(option),
-                    showAccentDot = accentDot,
+                    showAccentDot = true,
                     onClick = { onSelect(option) },
                     modifier = Modifier.weight(1f),
                 )
@@ -360,7 +420,6 @@ object NeumorphismControlRenderer : MioControlRenderer {
         modifier: Modifier,
         label: @Composable (T) -> String,
     ) {
-        val accentDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
         SocketSegmentedTrack(modifier = modifier) {
             options.forEach { option ->
                 val checked = option in selected
@@ -368,12 +427,92 @@ object NeumorphismControlRenderer : MioControlRenderer {
                     text = label(option),
                     active = checked,
                     enabled = true,
-                    showAccentDot = accentDot,
+                    showAccentDot = true,
                     onClick = { onToggle(option, !checked) },
                     modifier = Modifier.weight(1f),
                 )
             }
         }
+    }
+
+    @Composable
+    override fun TextFieldFrame(
+        modifier: Modifier,
+        label: String?,
+        labelStyle: TextStyle?,
+        supportingText: String?,
+        isError: Boolean,
+        shape: Shape?,
+        content: @Composable (Modifier, (@Composable () -> Unit)?, (@Composable () -> Unit)?) -> Unit,
+    ) {
+        val resolvedShape = shape ?: LocalMioStyleKit.current.tokens.shapes.control
+        TactileTextFieldFrame(modifier, label, labelStyle, supportingText, isError, resolvedShape, content)
+    }
+
+    @Composable
+    override fun CardGroup(
+        modifier: Modifier,
+        title: (@Composable () -> Unit)?,
+        titleAction: (@Composable () -> Unit)?,
+        outerCorner: Dp?,
+        content: CardGroupScope.() -> Unit,
+    ) {
+        UnifiedShellCardGroup(
+            modifier = modifier,
+            title = title,
+            titleAction = titleAction,
+            outerCorner = outerCorner,
+            divider = { EtchedCardGroupDivider() },
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun SegmentTabRow(
+        tabs: List<String>,
+        selected: Int,
+        onSelect: (Int) -> Unit,
+        modifier: Modifier,
+        maxVisible: Int,
+        position: State<Float>?,
+        onPositionDrag: ((Float) -> Unit)?,
+        onPositionDragEnd: ((Int) -> Unit)?,
+        glassBackdrop: Backdrop?,
+    ) {
+        DefaultSegmentTabRow(
+            tabs = tabs,
+            selected = selected,
+            onSelect = onSelect,
+            modifier = modifier,
+            maxVisible = maxVisible,
+            position = position,
+            onPositionDrag = onPositionDrag,
+            onPositionDragEnd = onPositionDragEnd,
+            glassBackdrop = glassBackdrop,
+            useInsetTrack = true,
+        )
+    }
+
+    @Composable
+    override fun ValuePill(text: String, modifier: Modifier) {
+        DefaultValuePill(text = text, modifier = modifier, showAccentDot = true)
+    }
+
+    @Composable
+    override fun AccentIndicator(color: Color, modifier: Modifier) {
+        val resolvedColor = if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color
+        Box(
+            modifier = modifier
+                .size(ControlLedDotSize)
+                .clip(CircleShape)
+                .background(resolvedColor),
+        )
+    }
+
+    @Composable
+    override fun groupedCardShape(grouped: Boolean, isFirst: Boolean, isLast: Boolean, isPressed: Boolean): Shape {
+        val shapes = LocalMioStyleKit.current.shapes
+        return shapes.shapeFor(if (grouped) shapes.groupOuterCorner else shapes.mediumCorner)
     }
 
     @Composable
@@ -421,64 +560,4 @@ object NeumorphismControlRenderer : MioControlRenderer {
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle =
         LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
-}
-
-@Composable
-private fun TactileSocketButton(
-    onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    shape: Shape,
-    contentPadding: PaddingValues,
-    contentColor: Color,
-    showAccentDot: Boolean,
-    pressFlipsToInset: Boolean,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val engine = LocalSurfaceEngine.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val slot = if (pressed && enabled && pressFlipsToInset) SurfaceSlot.ControlInset else SurfaceSlot.ControlRaised
-    val surfaceStyle = engine.surface(slot, null)
-    val effectivePadding = if (contentPadding == ButtonDefaults.ContentPadding) {
-        PaddingValues(horizontal = ButtonPadH, vertical = ButtonPadV)
-    } else {
-        contentPadding
-    }
-    Box(
-        modifier = modifier
-            .alpha(if (enabled) 1f else DisabledControlAlpha)
-            .defaultMinSize(minHeight = ButtonMinHeight)
-            .surface(surfaceStyle, shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(shape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = LocalIndication.current,
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .padding(effectivePadding),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (showAccentDot) {
-                Box(
-                    modifier = Modifier
-                        .size(ControlLedDotSize)
-                        .clip(CircleShape)
-                        .background(contentColor),
-                )
-            }
-            CompositionLocalProvider(LocalContentColor provides contentColor) {
-                ProvideTextStyle(MaterialTheme.typography.labelLarge) {
-                    content()
-                }
-            }
-        }
-    }
 }

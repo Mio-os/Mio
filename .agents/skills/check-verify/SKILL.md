@@ -26,7 +26,7 @@ description: 在准备宣称工作已完成、Bug 已修复、测试已通过，
 |---|---|---|
 | **全仓通用（必跑）** | `python tools/check_docs_and_contracts.py` | 退出码 `0`（`docGate` / `contractGate` / `hygieneGate` 全绿） |
 | **改动 `tools/` 或门禁/规则** | `python tools/test_gates.py; python tools/test_doc_gate.py` | 全部 `OK`，退出码 `0` |
-| **Rust 核心（`core-rs/`）** | `cd core-rs; cargo test --workspace` 与 `cd core-rs; cargo clippy --workspace --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
+| **Rust 核心（`core/`）** | `cd core; cargo test --workspace` 与 `cd core; cargo clippy --workspace --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
 | **Desktop / Web（`desktop/`）** | `cd desktop; pnpm.cmd check; pnpm.cmd build` | 类型/单测/构建全过，退出码 `0` |
 | **Tauri 原生壳（`desktop/src-tauri/`）** | `cd desktop\src-tauri; cargo test; cargo clippy --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
 | **Android（`android/`：`app/` `api/` `feature/` `client/` `platform/`）** | `cd android; .\gradlew.bat :app:compileDebugKotlin <受影响模块测试 --rerun> lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate --console=plain` | **每个受影响测试任务后必须单独附 `--rerun`**（注意 Gradle `--rerun` 仅作用于紧邻前一个任务！）；0 failures、0 errors，5 大门禁全绿 |

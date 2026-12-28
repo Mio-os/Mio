@@ -10,7 +10,6 @@ import com.mine.mio.feature.settings.PreferenceLayoutScreen
 import com.mine.mio.feature.settings.PreferenceVisualScreen
 import com.mine.mio.feature.settings.SettingsBackgroundScreen
 import com.mine.mio.feature.settings.SettingsFontConfigScreen
-import com.mine.mio.feature.settings.SettingsFontCreateScreen
 import com.mine.mio.feature.settings.SettingsPreferencesScreen
 import com.mine.mio.feature.settings.SettingsThemeConfigScreen
 import com.mine.mio.feature.settings.SettingsThemeCreateScreen
@@ -22,7 +21,6 @@ import com.mine.mio.feature.settings.navigation.PreferenceLayoutRoute
 import com.mine.mio.feature.settings.navigation.PreferenceVisualRoute
 import com.mine.mio.feature.settings.navigation.SettingsBackgroundRoute
 import com.mine.mio.feature.settings.navigation.SettingsFontConfigRoute
-import com.mine.mio.feature.settings.navigation.SettingsFontCreateRoute
 import com.mine.mio.feature.settings.navigation.SettingsPreferencesRoute
 import com.mine.mio.feature.settings.navigation.SettingsThemeConfigRoute
 import com.mine.mio.feature.settings.navigation.SettingsThemeCreateRoute
@@ -44,7 +42,6 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
         PreferenceVisualScreen(
             onBack = { backStack.popIfTop(key) },
             onThemeConfigClick = { backStack.add(SettingsThemeConfigRoute) },
-            onFontConfigClick = { backStack.add(SettingsFontConfigRoute) },
             onBackgroundClick = { backStack.add(SettingsBackgroundRoute) },
         )
     }
@@ -84,14 +81,6 @@ internal fun EntryProviderScope<NavKey>.preferenceEntries(backStack: NavBackStac
     }
     entry<SettingsFontConfigRoute> { key ->
         SettingsFontConfigScreen(
-            onBack = { backStack.popIfTop(key) },
-            onCreateClick = { backStack.add(SettingsFontCreateRoute()) },
-            onEditClick = { id -> backStack.add(SettingsFontCreateRoute(fontGroupId = id)) },
-        )
-    }
-    entry<SettingsFontCreateRoute> { key ->
-        SettingsFontCreateScreen(
-            fontGroupId = key.fontGroupId,
             onBack = { backStack.popIfTop(key) },
         )
     }

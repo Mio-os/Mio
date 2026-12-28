@@ -13,13 +13,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.theme.LocalBodyFonts
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
-import com.mine.mio.core.designsystem.theme.rememberSelectedTextFonts
+import com.mine.mio.core.designsystem.theme.rememberStylePackBodyFonts
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.editor.source.LocalEditorSessions
 import com.mine.mio.core.model.FontSettings
-import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageTextEditorSource
-import com.mine.mio.core.contentui.render.LocalBodyFonts
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.LocalRichContentActivator
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentActivationLayer
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.RichContentHost
@@ -62,8 +62,10 @@ internal fun ChatScreenMounts(
             viewModel.ttsPlayback.clearError()
         }
     }
+    val packFontFamily = LocalMioStyleKit.current.tokens.typography.fontFamily
+    val bodyFonts = rememberStylePackBodyFonts(packFontFamily, fontSettings)
     CompositionLocalProvider(
-        LocalBodyFonts provides rememberSelectedTextFonts(fontSettings),
+        LocalBodyFonts provides bodyFonts,
         LocalRichContentActivator provides richHost::requestActivation,
         LocalTtsPlayback provides viewModel.ttsPlayback,
         LocalChatRuntimeDeps provides runtimeDeps,

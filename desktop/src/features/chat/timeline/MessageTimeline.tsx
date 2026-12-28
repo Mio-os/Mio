@@ -1,10 +1,9 @@
-import { AppIcons, resolveStyleKit, Surface } from "@/designsystem";
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
+import { AppIcons, IconButton, Surface, useActiveStylePack, Z_CLASS } from "@/designsystem";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
 import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
-import { useThemeStore } from "@/store/themeStore";
 import { ListAnchorProvider } from "./ListAnchorContext";
 import { EventTriggerCard } from "./EventTriggerCard";
 import { MessageBubble } from "./MessageBubble";
@@ -91,19 +90,25 @@ export function MessageTimeline({
   const showMessageNav = usePreferencesStore((s) => s.showMessageNav);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
-  const styleKitId = useThemeStore((s) => s.styleKitId);
-  const styleKit = resolveStyleKit(styleKitId);
-  const isLiveContentChrome = styleKit.chromeBlurTarget === "live_content";
-  const topInset = (() => {
+  const activeStylePack = useActiveStylePack();
+  const isLiveContentChrome = activeStylePack.chromeMeta.bleedsLiveContent;
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const readTopInset = useCallback(() => {
     if (!isLiveContentChrome) return 0;
     if (typeof window !== "undefined" && typeof getComputedStyle === "function") {
-      const parsed = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue("--mio-top-bar-inset"),
-      );
+      const target = scrollContainerRef.current ?? document.documentElement;
+      const parsed = Number.parseFloat(getComputedStyle(target).getPropertyValue("--mio-top-bar-inset"));
       if (Number.isFinite(parsed)) return parsed;
+      for (let cur: HTMLElement | null = scrollContainerRef.current; cur; cur = cur.parentElement) {
+        const inlineVal = Number.parseFloat(cur.style.getPropertyValue("--mio-top-bar-inset"));
+        if (Number.isFinite(inlineVal)) return inlineVal;
+      }
+      const rootVal = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mio-top-bar-inset"));
+      if (Number.isFinite(rootVal)) return rootVal;
     }
-    return styleKit.chrome.topBarHeightPx;
-  })();
+    return activeStylePack.chromeMeta.topBarHeightPx;
+  }, [isLiveContentChrome, activeStylePack.chromeMeta.topBarHeightPx]);
+  const [topInset, setTopInset] = useState(readTopInset);
   const { bgMode, bgSolidColor } = useEffectiveBackground();
 
   const modelMap = useMemo(() => {
@@ -285,9 +290,15 @@ export function MessageTimeline({
     onProcessTurnsChange(processTurns);
   }, [onProcessTurnsChange, processTurns]);
 
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const flashedNodeRef = useRef<HTMLElement | null>(null);
+  const hasScrollHost = !loading && allItems.length > 0;
+  useLayoutEffect(() => {
+    const sync = () => setTopInset(readTopInset());
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [readTopInset, hasScrollHost]);
   const setScrollNode = useCallback(
     (node: HTMLDivElement | null) => {
       scrollContainerRef.current = node;
@@ -411,7 +422,7 @@ export function MessageTimeline({
           <div
             aria-hidden="true"
             style={topFadeStyle}
-            className="mio-scroll-top-fade-overlay pointer-events-none absolute left-0 z-10"
+            className={`mio-scroll-top-fade-overlay pointer-events-none absolute left-0 ${Z_CLASS.content}`}
           />
         )}
         <div
@@ -443,7 +454,7 @@ export function MessageTimeline({
                   type="button"
                   slot="pill"
                   onClick={scroll.loadOlderWindow}
-                  className="mio-tactile cursor-pointer rounded-full px-3.5 py-1 text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                  className="mio-tactile cursor-pointer rounded-mio-pill px-3.5 py-1 text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                 >
                   加载更早消息（剩余 {scroll.hiddenOlderCount} 条）
                 </Surface>
@@ -539,28 +550,26 @@ export function MessageTimeline({
 
         <div
           style={{ bottom: isLiveContentChrome ? `${bottomInset}px` : "var(--mio-space-lg)" }}
-          className="pointer-events-none absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
+          className={`pointer-events-none absolute right-4 ${Z_CLASS.floating} flex flex-col items-center gap-2 sm:right-7`}
         >
           {showNavPill && (
-            <Surface slot="pill" className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-full p-1">
-              <button
-                type="button"
+            <Surface slot="pill" className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-mio-pill p-1">
+              <IconButton
+                label="上一条提问"
+                shape="circle"
                 onClick={() => scroll.jumpRelativeUser(-1)}
-                aria-label="上一条提问"
-                title="上一条提问"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+                className="h-8 w-8 text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
-              </button>
-              <button
-                type="button"
+              </IconButton>
+              <IconButton
+                label="下一条提问"
+                shape="circle"
                 onClick={() => scroll.jumpRelativeUser(1)}
-                aria-label="下一条提问"
-                title="下一条提问"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+                className="h-8 w-8 text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
-              </button>
+              </IconButton>
             </Surface>
           )}
 
@@ -574,7 +583,7 @@ export function MessageTimeline({
             tabIndex={scroll.showJumpBottom ? 0 : -1}
             disabled={!scroll.showJumpBottom}
             onClick={scroll.handleJumpBottom}
-            className={`mio-tactile inline-flex h-10 w-10 select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-150 ${
+            className={`mio-tactile inline-flex h-10 w-10 select-none items-center justify-center rounded-mio-pill text-[var(--mio-text)] transition-[opacity,transform] duration-mio-fast ${
               scroll.showJumpBottom
                 ? "pointer-events-auto translate-y-0 cursor-pointer opacity-100"
                 : "pointer-events-none translate-y-1.5 opacity-0"

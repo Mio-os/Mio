@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Z_CLASS } from "../theme/layers";
+import { useStylePackControl } from "../theme/stylePackContext";
 import type { SegmentedOption } from "./SegmentedPill";
 import { Surface } from "./Surface";
 
-export interface SettingsSubTabsProps<T extends string> {
+export interface SettingsSubTabsProps<T extends string = string> {
   value: T;
   options: readonly SegmentedOption<T>[];
   onChange: (value: T) => void;
@@ -11,13 +13,8 @@ export interface SettingsSubTabsProps<T extends string> {
   className?: string;
 }
 
-/**
- * 设置二级页吸顶胶囊分段栏（用于偏好设置 5 分层、提供商 5 渠道、提示注入 2 页签、工具集合 4 分段）：
- * - 44px 视觉高度与左侧设置侧栏顶条严格齐平，滚动时平滑吸顶且消费全局 `pill` 材质槽；
- * - 选中页签采用与左侧导航激活项同源的浮起圆角胶囊语言，右侧保持纯净不杂糅局部新建按钮；
- * - 窄屏溢出可横向滑动时自动呈现边缘柔光渐隐提示。
- */
-export function SettingsSubTabs<T extends string>({
+/** `SettingsSubTabs` 默认实现。 */
+export function DefaultSettingsSubTabs<T extends string>({
   value,
   options,
   onChange,
@@ -96,7 +93,7 @@ export function SettingsSubTabs<T extends string>({
 
   return (
     <div
-      className={`sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 pb-1 ${className ?? ""}`.trim()}
+      className={`sticky top-0 ${Z_CLASS.floating} flex flex-wrap items-center justify-between gap-2.5 pb-1 ${className ?? ""}`.trim()}
     >
       <Surface
         ref={tablistRef}
@@ -120,7 +117,7 @@ export function SettingsSubTabs<T extends string>({
               aria-selected={active}
               onClick={() => onChange(opt.value)}
               style={active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined}
-              className={`inline-flex h-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-mio-sm font-medium ${
+              className={`inline-flex h-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-mio-pill border-mio-hairline px-3.5 text-mio-sm font-medium ${
                 active
                   ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-text)]"
                   : "mio-pressable border-transparent text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
@@ -144,4 +141,16 @@ export function SettingsSubTabs<T extends string>({
       {trailing && <div className="flex shrink-0 items-center gap-2">{trailing}</div>}
     </div>
   );
+}
+
+/**
+ * 设置二级页吸顶胶囊分段栏（支持 `StylePack.controls.SettingsSubTabs` 覆写）：
+ * - 44px 视觉高度与左侧设置侧栏顶条严格齐平，滚动时平滑吸顶且消费全局 `pill` 材质槽；
+ * - 选中页签采用与左侧导航激活项同源的浮起圆角胶囊语言，右侧保持纯净不杂糅局部新建按钮；
+ * - 窄屏溢出可横向滑动时自动呈现边缘柔光渐隐提示。
+ */
+export function SettingsSubTabs<T extends string>(props: SettingsSubTabsProps<T>) {
+  const Override = useStylePackControl("SettingsSubTabs");
+  if (Override) return <Override {...props} />;
+  return <DefaultSettingsSubTabs {...props} />;
 }

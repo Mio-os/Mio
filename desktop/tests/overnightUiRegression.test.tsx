@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpMioClient } from "@/api/httpMioClient";
@@ -126,18 +128,24 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     expect(resolveProviderBrandAsset("NV")?.file).toBe("nvidia-color.svg");
     expect(resolveProviderBrandAsset("英伟达")?.file).toBe("nvidia-color.svg");
 
+    const controlsCss = fs.readFileSync(
+      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      "utf8",
+    );
+    const mioBtnRule = controlsCss.match(/\.mio-btn\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(mioBtnRule).toContain("flex-shrink: 0;");
+    expect(mioBtnRule).toContain("white-space: nowrap;");
+
     const variants: readonly ButtonVariant[] = ["primary", "secondary", "ghost", "danger", "danger-solid"];
     for (const v of variants) {
       const { container, unmount } = render(<Button variant={v}>检索</Button>);
       const btn = container.querySelector("button");
-      expect(btn?.className).toContain("shrink-0");
-      expect(btn?.className).toContain("whitespace-nowrap");
+      expect(btn?.className).toContain("mio-btn");
       unmount();
     }
     const labelView = render(<ButtonLabel variant="secondary">上传</ButtonLabel>);
     const lbl = labelView.container.querySelector("label");
-    expect(lbl?.className).toContain("shrink-0");
-    expect(lbl?.className).toContain("whitespace-nowrap");
+    expect(lbl?.className).toContain("mio-btn");
     labelView.unmount();
 
     // 统一空态组件默认在气泡容器内上下左右双轴居中

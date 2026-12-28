@@ -1,19 +1,11 @@
+import type { InkPackId } from "./inkEngine";
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
-import {
-  applyComposedSurfaceToDocument,
-  composeSurfacePack,
-  resolveSurfaceMaterialPack,
-  type SurfacePackId,
-  type SurfacePackRecipe,
-} from "./surfaceEngine";
-import {
-  applyStyleKitToDocument,
-  DEFAULT_STYLE_KIT_ID,
-  resolveStyleKit,
-  type StyleKitId,
-} from "./styleKits";
-import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
-import { applyOpticalTokensToDocument, resolveSemanticSurfaceVars } from "./surfaceLighting";
+import { DEFAULT_STYLE_KIT_ID, type StyleKitId } from "./styleKits";
+import { applyResolvedStylePackToDocument } from "./stylePackApplier";
+import { resolveStylePack } from "./stylePackRegistry";
+import type { SurfacePackId } from "./surfaceEngine";
+
+export { applyResolvedStylePackToDocument };
 
 export type ThemePresetId = "claude" | "holst" | "pine_ink" | "inkstone" | "indigo";
 export type ColorMode = "system" | "light" | "dark";
@@ -323,60 +315,46 @@ export const THEME_PRESET_LIST: ThemePresetDefinition[] = [
   THEME_PRESETS.indigo,
 ];
 
-export function applyMioThemeToDocument(
+/** 解析当前明暗与预设/自定义 M3 种子色对应的唯一基础语义色板。 */
+export function resolveThemePalette(
   presetId: ThemePresetId,
-  colorMode: ColorMode,
-  surfacePackId: SurfacePackId,
+  isDark: boolean,
   customSeedHex: string | null = null,
   m3Variant: M3SchemeVariant = "tonal_spot",
-  inkPackId: InkPackId = "standard",
-  styleKitId: StyleKitId = DEFAULT_STYLE_KIT_ID,
-  customSurfacePacks: readonly SurfacePackRecipe[] = [],
-) {
-  const root = document.documentElement;
-  const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-  const isDark = colorMode === "dark" || (colorMode === "system" && prefersDark);
+): MioPalette {
   const preset = THEME_PRESETS[presetId] ?? THEME_PRESETS.claude;
-  const p = customSeedHex
+  return customSeedHex
     ? generateM3Palette(customSeedHex, isDark, m3Variant)
     : isDark
       ? preset.dark
       : preset.light;
-  const styleKit = resolveStyleKit(styleKitId);
-  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark, customSurfacePacks);
+}
 
-  const composed = composeSurfacePack(materialPack, styleKit);
-  const sem = resolveSemanticSurfaceVars(p, isDark, composed.canvasMode, styleKit.canvasThemeMode);
+/** 唯一主题文档派发入口：100% 经 `applyResolvedStylePackToDocument` 单基调管线派发，无任何跨基底旁路。 */
+export function applyMioThemeToDocument(
+  presetId: ThemePresetId,
+  colorMode: ColorMode,
+  tuningOrLegacySurface: Record<string, unknown> | SurfacePackId | null = null,
+  customSeedHex: string | null = null,
+  m3Variant: M3SchemeVariant = "tonal_spot",
+  inkPackId: InkPackId = "standard",
+  styleKitId: StyleKitId = DEFAULT_STYLE_KIT_ID,
+) {
+  const root = document.documentElement;
+  const prefersDark =
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false;
+  const isDark = colorMode === "dark" || (colorMode === "system" && prefersDark);
+  const p = resolveThemePalette(presetId, isDark, customSeedHex, m3Variant);
+  const pack = resolveStylePack(styleKitId);
+  const rawTuning =
+    tuningOrLegacySurface &&
+    typeof tuningOrLegacySurface === "object" &&
+    !Array.isArray(tuningOrLegacySurface)
+      ? tuningOrLegacySurface
+      : null;
 
   root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
-  root.dataset.mode = isDark ? "dark" : "light";
-  root.style.colorScheme = isDark ? "dark" : "light";
-
-  root.style.setProperty("--mio-bg", sem.bg);
-  root.style.setProperty("--mio-surface", sem.surface);
-  root.style.setProperty("--mio-surface-low", sem.surfaceLow);
-  root.style.setProperty("--mio-surface-container", sem.surfaceContainer);
-  root.style.setProperty("--mio-surface-elevated", sem.surfaceElevated);
-  root.style.setProperty("--mio-border", sem.border);
-  root.style.setProperty("--mio-outline", p.outline);
-  root.style.setProperty("--mio-text", p.text);
-  root.style.setProperty("--mio-text-muted", p.textMuted);
-  root.style.setProperty("--mio-accent", p.primary);
-  root.style.setProperty("--mio-accent-fg", p.onPrimary);
-  root.style.setProperty("--mio-accent-soft", p.primaryContainer);
-  root.style.setProperty("--mio-accent-soft-fg", p.onPrimaryContainer);
-
-  root.style.setProperty("--mio-user-bubble", p.primaryContainer);
-  root.style.setProperty("--mio-user-bubble-fg", composed.userBubbleFg ?? p.onPrimaryContainer);
-  root.style.setProperty("--mio-assistant-bubble", isDark ? sem.surfaceContainer : sem.surface);
-  root.style.setProperty("--mio-danger", p.danger);
-  root.style.setProperty("--mio-danger-fg", p.onDanger);
-  root.style.setProperty("--mio-danger-soft", p.dangerContainer);
-  root.style.setProperty("--mio-success", p.success);
-
-  // 三层正交同步派发：4 通道光学色学变量 + 骨相刻度 + （面料 × 骨相拓扑）合成材质 + 文字墨水包
-  applyOpticalTokensToDocument(p, isDark);
-  applyStyleKitToDocument(styleKit);
-  applyComposedSurfaceToDocument(composed);
-  applyInkPackToDocument(inkPackId, isDark);
+  applyResolvedStylePackToDocument(pack, p, isDark, rawTuning, inkPackId);
 }

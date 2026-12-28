@@ -2,7 +2,6 @@ package com.mine.mio.core.contentui.component
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -14,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import kotlin.math.roundToInt
 
 // 揭示容器：满尺寸测一次 + 高度插值 + 绘制期动态 clip，展开/收起共用且不拆装 Modifier 节点链。
@@ -25,7 +25,7 @@ fun ContentReveal(
 ) {
     val progressState = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = spring(
+        animationSpec = mioSpring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow,
             visibilityThreshold = 0.001f,

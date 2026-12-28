@@ -1,17 +1,12 @@
 package com.mine.mio.feature.chat.history
 
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,22 +14,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,9 +32,15 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
@@ -66,7 +62,6 @@ private val CardPadH = 16.dp
 private val CardPadV = 14.dp
 private val StripPadH = 12.dp
 private val StripDividerHeight = 28.dp
-private val CardBorderWidth = 1.dp
 private val BreakdownBarHeight = 8.dp
 private val LegendDotSize = 8.dp
 private val UnitGap = 6.dp
@@ -160,18 +155,12 @@ private fun buildSessionSummary(page: HistoryPage): SessionStatsSummary {
 @Composable
 private fun SessionTokenHeroCard(summary: SessionStatsSummary) {
     val shape = MaterialTheme.mioShapes.shapeFor(HeroCorner)
-    val startArgb = MaterialTheme.colorScheme.primaryContainer
-        .copy(alpha = 0.50f)
-        .compositeOver(MaterialTheme.colorScheme.surfaceContainerLow)
-        .toArgb()
-    val endArgb = MaterialTheme.colorScheme.surfaceContainerHigh.toArgb()
-
+    val engine = LocalSurfaceEngine.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .surface(engine.surface(SurfaceSlot.Card, null), shape)
             .clip(shape)
-            .diagonalCardGradient(startArgb, endArgb)
-            .border(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), shape)
             .padding(HeroPad),
         verticalArrangement = Arrangement.spacedBy(PanelGap),
     ) {
@@ -193,7 +182,7 @@ private fun SessionTokenHeroCard(summary: SessionStatsSummary) {
                 )
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        MioDivider()
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             HeroSubColumn("输入", formatCompactTokens(summary.inputTokens), Modifier.weight(1f))
             HeroSubColumn("输出", formatCompactTokens(summary.outputTokens), Modifier.weight(1f))
@@ -242,23 +231,29 @@ internal fun MetricStripCard(
     thirdDanger: Boolean = false,
 ) {
     val shape = MaterialTheme.mioShapes.shapeFor(CardCorner)
+    val engine = LocalSurfaceEngine.current
+    val dividerColor = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val dividerStyle = SurfaceStyle(fill = SurfaceFill.Solid(dividerColor))
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
+            .surface(engine.surface(SurfaceSlot.Card, null), shape)
             .padding(horizontal = StripPadH, vertical = CardPadV),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         StripMetricCell(first.first, first.second, Modifier.weight(1f))
-        VerticalDivider(
-            modifier = Modifier.height(StripDividerHeight),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        Box(
+            modifier = Modifier
+                .width(MaterialTheme.mioBorders.hairline)
+                .height(StripDividerHeight)
+                .surface(dividerStyle, RectangleShape),
         )
         StripMetricCell(second.first, second.second, Modifier.weight(1f))
-        VerticalDivider(
-            modifier = Modifier.height(StripDividerHeight),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        Box(
+            modifier = Modifier
+                .width(MaterialTheme.mioBorders.hairline)
+                .height(StripDividerHeight)
+                .surface(dividerStyle, RectangleShape),
         )
         StripMetricCell(third.first, third.second, Modifier.weight(1f), danger = thirdDanger)
     }
@@ -333,14 +328,13 @@ private fun SessionDetailCard(summary: SessionStatsSummary) {
         modifier = Modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(CardBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(horizontal = CardPadH, vertical = CardPadV),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         if (modelMs + toolMs + waitMs > 0L) {
             TimeBreakdownBar(modelMs = modelMs, toolMs = toolMs, waitMs = waitMs)
             if (rows.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                MioDivider()
             }
         }
         if (rows.isNotEmpty()) {
@@ -358,7 +352,7 @@ internal fun FlatKvList(
         rows.forEachIndexed { index, (label, value) ->
             FlatKvRow(label = label, value = value, danger = label in dangerLabels)
             if (index < rows.lastIndex) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                MioDivider()
             }
         }
     }
@@ -383,7 +377,7 @@ internal fun FlatKvRow(label: String, value: String, danger: Boolean = false) {
             modifier = Modifier.weight(1f),
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.bodyMedium,
-            fontFamily = if (value.any { it.isDigit() }) FontFamily.Monospace else null,
+            fontFamily = if (value.any { it.isDigit() }) MaterialTheme.mioCodeFontFamily else null,
             color = if (danger) MaterialTheme.textColors.danger else MaterialTheme.textColors.primary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -397,17 +391,32 @@ private fun TimeBreakdownBar(modelMs: Long, toolMs: Long, waitMs: Long) {
     val modelColor = MaterialTheme.colorScheme.primary
     val toolColor = MaterialTheme.colorScheme.tertiary
     val waitColor = MaterialTheme.colorScheme.outline
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val gapDp = MaterialTheme.mioSpacing.xxs
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS), modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(BreakdownBarHeight)
-                .clip(CircleShape),
-            horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.xxs),
+                .clip(pillShape),
         ) {
-            if (modelMs > 0L) Box(Modifier.weight(modelMs / total).fillMaxHeight().background(modelColor))
-            if (toolMs > 0L) Box(Modifier.weight(toolMs / total).fillMaxHeight().background(toolColor))
-            if (waitMs > 0L) Box(Modifier.weight(waitMs / total).fillMaxHeight().background(waitColor))
+            val segments = buildList {
+                if (modelMs > 0L) add((modelMs / total) to modelColor)
+                if (toolMs > 0L) add((toolMs / total) to toolColor)
+                if (waitMs > 0L) add((waitMs / total) to waitColor)
+            }
+            if (segments.isEmpty()) return@Canvas
+            val gapPx = gapDp.toPx()
+            val totalGap = gapPx * (segments.size - 1)
+            val usableW = (size.width - totalGap).coerceAtLeast(0f)
+            var x = 0f
+            segments.forEachIndexed { idx, (fraction, color) ->
+                val segW = if (idx == segments.lastIndex) (size.width - x).coerceAtLeast(0f) else usableW * fraction
+                if (segW > 0f) {
+                    drawRect(color = color, topLeft = Offset(x, 0f), size = Size(segW, size.height))
+                }
+                x += segW + gapPx
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM)) {
             if (modelMs > 0L) BreakdownLegend("模型", formatDuration(modelMs), modelColor)
@@ -420,24 +429,13 @@ private fun TimeBreakdownBar(modelMs: Long, toolMs: Long, waitMs: Long) {
 @Composable
 private fun BreakdownLegend(label: String, value: String, color: Color) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
-        Box(Modifier.size(LegendDotSize).clip(CircleShape).background(color))
+        Canvas(Modifier.size(LegendDotSize)) { drawCircle(color = color) }
         Text(
             text = "$label $value",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.textColors.secondary,
             maxLines = 1,
         )
-    }
-}
-
-private fun Modifier.diagonalCardGradient(startArgb: Int, endArgb: Int): Modifier = drawWithCache {
-    val paint = if (size.width > 0f && size.height > 0f) {
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply {
-            shader = LinearGradient(0f, 0f, size.width, size.height, startArgb, endArgb, Shader.TileMode.CLAMP)
-        }
-    } else null
-    onDrawBehind {
-        if (paint != null) drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
     }
 }
 

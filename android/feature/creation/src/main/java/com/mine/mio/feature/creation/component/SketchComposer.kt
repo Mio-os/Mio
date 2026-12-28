@@ -1,45 +1,41 @@
 package com.mine.mio.feature.creation.component
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioFilledIconButton
+import com.mine.mio.core.designsystem.component.MioLoadingIndicator
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.solidColor
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.CreationFeedback
@@ -124,13 +120,13 @@ internal fun CreationComposerCard(
     extraFields: (@Composable () -> Unit)? = null,
 ) {
     CreationSurfaceCard(
-        shape = RoundedCornerShape(composerCorner),
+        shape = LocalMioStyleKit.current.shapes.shapeFor(composerCorner),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize()
+                .animateContentSize(animationSpec = mioSpring())
                 .padding(top = composerPaddingTop, bottom = composerPaddingBottom),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
@@ -209,9 +205,10 @@ private fun ComposerFooter(
         ) {
             SourceSelectorPill(sourceText, sourceReady, sourceMissing, onOpenSources)
             val badgeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge)
+            val pillShape = MaterialTheme.mioShapes.pill
             paramTags.forEach { tag ->
                 Box(
-                    modifier = Modifier.surface(badgeStyle, CircleShape),
+                    modifier = Modifier.surface(badgeStyle, pillShape),
                 ) {
                     Text(
                         text = tag,
@@ -224,49 +221,24 @@ private fun ComposerFooter(
             }
         }
         val active = canSubmit || busy
-        val accentDot = LocalMioStyleKit.current.controlTheme.accentIndicatorDot
-        val engine = LocalSurfaceEngine.current
-        if (accentDot) {
-            val btnFg = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
-            val slot = if (active) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
-            Box(
-                modifier = Modifier
-                    .size(sendButtonSize)
-                    .surface(engine.surface(slot), CircleShape),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape)
-                        .clickable(enabled = canSubmit, role = Role.Button, onClick = onSubmit),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.size(sendProgressSize), strokeWidth = progressStroke, color = btnFg)
-                    } else {
-                        Icon(AppIcons.Chat_Send, contentDescription = submitContentDescription, tint = btnFg, modifier = Modifier.size(sendIconSize))
-                    }
-                }
-            }
-        } else {
-            val btnBg = if (active) MaterialTheme.colorScheme.primary else solidColor(SchemeColorSlot.SurfaceContainerHigh)
-            val btnFg = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.textColors.disabled
-            Surface(
-                onClick = onSubmit,
-                enabled = canSubmit,
-                shape = CircleShape,
-                color = btnBg,
-                contentColor = btnFg,
-                border = if (active) null else creationHairlineBorder(),
-                modifier = Modifier.size(sendButtonSize),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.size(sendProgressSize), strokeWidth = progressStroke, color = btnFg)
-                    } else {
-                        Icon(AppIcons.Chat_Send, contentDescription = submitContentDescription, modifier = Modifier.size(sendIconSize))
-                    }
-                }
+        MioFilledIconButton(
+            onClick = onSubmit,
+            enabled = canSubmit,
+            active = active,
+            modifier = Modifier.size(sendButtonSize),
+        ) {
+            if (busy) {
+                MioLoadingIndicator(
+                    size = sendProgressSize,
+                    strokeWidth = progressStroke,
+                    color = LocalContentColor.current,
+                )
+            } else {
+                Icon(
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Send),
+                    contentDescription = submitContentDescription,
+                    modifier = Modifier.size(sendIconSize),
+                )
             }
         }
     }

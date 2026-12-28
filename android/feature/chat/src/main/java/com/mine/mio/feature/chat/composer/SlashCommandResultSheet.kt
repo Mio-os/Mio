@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,18 +31,22 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.command.SlashCommand
@@ -73,7 +74,6 @@ private val rowChevronSize = 16.dp
 private val kvHorizontal = 14.dp
 private val kvVertical = 7.dp
 private val emptyMinHeight = 96.dp
-private const val dividerAlpha = 0.45f
 private const val shortReplyMaxChars = 64
 
 // 聊天页斜杠命令宿主状态：草稿以 `/` 开头时按需拉取全量命令（内置/插件/技能），点击条目后显式触发执行。
@@ -256,8 +256,7 @@ private fun SlashCommandOverlayCard(
     modifier: Modifier = Modifier,
 ) {
     val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
-    val panelShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(panelCorner)
-    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = dividerAlpha)
+    val panelShape = LocalMioStyleKit.current.shapes.shapeFor(panelCorner)
     val title = when (overlay) {
         is SlashCommandOverlayState.HelpList -> stringResource(R.string.chat_slash_commands_title)
         is SlashCommandOverlayState.SkillList -> stringResource(R.string.chat_slash_skills_title)
@@ -277,7 +276,7 @@ private fun SlashCommandOverlayCard(
             onCopy = copyPayload?.let { text -> { onCopy(text) } },
             onClose = onClose,
         )
-        HorizontalDivider(color = dividerColor)
+        MioDivider()
         when (overlay) {
             is SlashCommandOverlayState.HelpList -> HelpCommandListBody(overlay.commands, onRunCommand)
             is SlashCommandOverlayState.SkillList -> SkillCommandListBody(overlay.skills, onRunCommand)
@@ -293,6 +292,7 @@ private fun OverlayHeader(
     onCopy: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -303,7 +303,7 @@ private fun OverlayHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
-            fontFamily = if (monospaceTitle) FontFamily.Monospace else FontFamily.Default,
+            fontFamily = if (monospaceTitle) MaterialTheme.mioCodeFontFamily else null,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.textColors.primary,
             maxLines = 1,
@@ -312,13 +312,13 @@ private fun OverlayHeader(
         )
         if (onCopy != null) {
             OverlayIconButton(
-                icon = AppIcons.Chat_CopyOutline,
+                icon = iconPack.resolve(MioIconKey.Copy),
                 contentDescription = stringResource(R.string.chat_slash_result_copy),
                 onClick = onCopy,
             )
         }
         OverlayIconButton(
-            icon = AppIcons.Close,
+            icon = iconPack.resolve(MioIconKey.Close),
             contentDescription = stringResource(R.string.chat_slash_result_close),
             onClick = onClose,
         )
@@ -335,7 +335,7 @@ private fun OverlayIconButton(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(actionButtonSize)
-            .clip(CircleShape)
+            .clip(MaterialTheme.mioShapes.pill)
             .clickable(onClick = onClick),
     ) {
         Icon(
@@ -437,6 +437,7 @@ private fun CommandActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        val codeFont = MaterialTheme.mioCodeFontFamily
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -445,7 +446,7 @@ private fun CommandActionRow(
                 Text(
                     text = "/${command.name}",
                     style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = codeFont,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.textColors.primary,
                     maxLines = 1,
@@ -455,7 +456,7 @@ private fun CommandActionRow(
                     Text(
                         text = usageSuffix,
                         style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = codeFont,
                         color = MaterialTheme.textColors.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -473,7 +474,7 @@ private fun CommandActionRow(
             }
         }
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(rowChevronSize),

@@ -9,7 +9,7 @@ Enforces:
      - test files <= 800
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
-  5. Desktop 24 architecture gates when any `desktop/src/` file is staged.
+  5. Desktop architecture gates when any `desktop/src/` or `desktop/scripts/` gate/baseline file is staged.
   6. Android `styleSocketGate` when any Android `.kt` file is staged.
 """
 
@@ -22,6 +22,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 RUST_TEST_MOD_RE = re.compile(r"#\[cfg\((?:test|all\([^)]*\btest\b[^)]*\))\)\]")
+TEST_SOURCE_DIR_RE = re.compile(
+    r"(^|/)src/(?:test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/"
+)
+DESKTOP_GATE_SCRIPTS = frozenset(
+    {
+        "desktop/scripts/check-gates.mjs",
+        "desktop/scripts/stylePackGates.mjs",
+        "desktop/scripts/stylePurityScanner.mjs",
+        "desktop/scripts/devPackIsolationGate.mjs",
+        "desktop/scripts/verify-release-strip.mjs",
+        "desktop/scripts/style-pack-baseline.json",
+    }
+)
 PROD_RS_WARN_THRESHOLD = 680   # 85% of 800
 PROD_UI_WARN_THRESHOLD = 510   # 85% of 600
 LINE_EXEMPT_PREFIXES = (
@@ -81,10 +94,9 @@ def check_staged_line_limits(
         raw = path.read_text(encoding="utf-8", errors="ignore")
         lines = raw.splitlines()
         is_test = (
-            "/test/" in rel
+            bool(TEST_SOURCE_DIR_RE.search(rel))
+            or "/test/" in rel
             or "/tests/" in rel
-            or "/androidTest/" in rel
-            or "/jvmTest/" in rel
             or rel.startswith("android/app/baselineprofile/")
             or rel.startswith("desktop/tests/")
         )
@@ -114,12 +126,26 @@ def check_staged_line_limits(
                 )
 
 
+def needs_desktop_gates(files: list[str]) -> bool:
+    for raw in files:
+        rel = raw.replace("\\", "/")
+        if rel.startswith("desktop/src/") or rel in DESKTOP_GATE_SCRIPTS:
+            return True
+    return False
+
+
 def needs_android_style_socket_gate(files: list[str]) -> bool:
-    return any(
-        f.replace("\\", "/").endswith(".kt")
-        and f.replace("\\", "/").startswith(("android/app/", "android/feature/", "android/client/"))
-        for f in files
-    )
+    for raw in files:
+        rel = raw.replace("\\", "/")
+        if rel == "tools/style_socket_baseline.json":
+            return True
+        if rel.startswith("tools/style_socket_") and rel.endswith(".py"):
+            return True
+        if rel.endswith(".kt") and rel.startswith(
+            ("android/app/", "android/feature/", "android/client/", "android/platform/", "android/api/")
+        ):
+            return True
+    return False
 
 
 def main() -> int:
@@ -157,8 +183,8 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ changed, run Desktop 24 architecture gates (~0.3s)
-    if any(f.startswith("desktop/src/") for f in files):
+    # If desktop/src/ or desktop gate scripts/baseline changed, run Desktop architecture gates (~0.3s)
+    if needs_desktop_gates(files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],
             cwd=ROOT / "desktop",

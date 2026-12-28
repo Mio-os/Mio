@@ -104,7 +104,7 @@ def resolve_cargo_target_dir(root: Path = ROOT) -> Path:
     env_dir = os.environ.get("CARGO_TARGET_DIR", "").strip()
     if env_dir:
         return Path(env_dir)
-    return root / "core-rs" / "target"
+    return root / "core" / "target"
 
 
 def prune_dev_cache(

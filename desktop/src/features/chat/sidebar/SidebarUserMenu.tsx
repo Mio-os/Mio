@@ -1,4 +1,4 @@
-import { AppIcons, EntityIcon } from "@/designsystem";
+import { AppIcons, Button, EntityIcon } from "@/designsystem";
 import type { LocalUserProfile } from "./UserProfileModal";
 
 interface SidebarUserMenuProps {
@@ -13,11 +13,12 @@ interface SidebarUserMenuProps {
 export function SidebarUserMenu({ profile, avatarUrl, onEditProfile }: SidebarUserMenuProps) {
   return (
     <div className="p-2.5">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        pressFeedback="pressable"
         onClick={onEditProfile}
         aria-label="编辑用户名称与介绍"
-        className="mio-pressable flex w-full cursor-pointer items-center gap-2.5 rounded-mio-md px-2.5 py-2 text-left"
+        className="flex h-auto w-full justify-start gap-2.5 rounded-mio-md border-0 px-2.5 py-2 text-left font-normal"
       >
         <EntityIcon
           name={profile.name}
@@ -37,7 +38,7 @@ export function SidebarUserMenu({ profile, avatarUrl, onEditProfile }: SidebarUs
           )}
         </div>
         <AppIcons.Edit className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
-      </button>
+      </Button>
     </div>
   );
 }

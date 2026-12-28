@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +16,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
@@ -44,6 +44,7 @@ fun NewEntryDialog(
                     value = name,
                     onValueChange = { name = it },
                 )
+                val iconPack = LocalMioIconPack.current
                 Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                     MioChip(
                         selected = !folder,
@@ -51,7 +52,7 @@ fun NewEntryDialog(
                         label = { Text(stringResource(R.string.common_new_choice_file)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = AppIcons.Workenv_File,
+                                imageVector = iconPack.resolve(MioIconKey.File),
                                 contentDescription = null,
                                 modifier = Modifier.size(choiceIconSize),
                             )
@@ -64,7 +65,7 @@ fun NewEntryDialog(
                         label = { Text(stringResource(R.string.common_new_choice_folder)) },
                         leadingIcon = {
                             Icon(
-                                imageVector = AppIcons.Workenv_Folder,
+                                imageVector = iconPack.resolve(MioIconKey.Folder),
                                 contentDescription = null,
                                 modifier = Modifier.size(choiceIconSize),
                             )
@@ -75,12 +76,12 @@ fun NewEntryDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(name.trim(), folder) }, enabled = name.isNotBlank()) {
+            MioTextButton(onClick = { onConfirm(name.trim(), folder) }, enabled = name.isNotBlank()) {
                 Text(stringResource(R.string.common_create))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
             }
         },

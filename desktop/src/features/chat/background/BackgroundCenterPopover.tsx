@@ -302,7 +302,7 @@ export function BackgroundCenterPopover({
         onClose={() => setDialog(null)}
         maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
-        <div className="flex h-[50px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+        <div className="flex h-[50px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 px-5">
           <div className="flex items-center gap-2">
             <span className="text-mio-md font-semibold">子代理会话</span>
             {subagents.length > 0 && (
@@ -322,7 +322,7 @@ export function BackgroundCenterPopover({
         </div>
         <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-3">
           {loadError && (
-            <div className="mb-2.5 rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+            <div className="mb-2.5 rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               {loadError}
             </div>
           )}
@@ -335,18 +335,19 @@ export function BackgroundCenterPopover({
                 return (
                   <div
                     key={sub.id}
-                    className="mio-pressable flex items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2.5"
+                    className="mio-pressable flex items-center justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 px-3 py-2.5"
                   >
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      pressFeedback="none"
                       onClick={() => {
                         setDialog(null);
                         onOpenSubagent?.(sub);
                       }}
-                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
+                      className="h-auto min-w-0 flex-1 justify-start gap-2.5 border-0 px-0 py-0 text-left font-normal"
                     >
                       <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${
+                        className={`h-2 w-2 shrink-0 rounded-mio-pill ${
                           running ? "animate-pulse bg-[var(--mio-accent)]" : "bg-[var(--mio-success)]"
                         }`}
                       />
@@ -361,7 +362,7 @@ export function BackgroundCenterPopover({
                           )}
                         </div>
                       </div>
-                    </button>
+                    </Button>
                     <div className="flex shrink-0 items-center gap-1">
                       {running && client && (
                         <Button
@@ -406,7 +407,7 @@ export function BackgroundCenterPopover({
         onClose={() => setDialog(null)}
         maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
-        <div className="flex h-[50px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+        <div className="flex h-[50px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 px-5">
           <span className="text-mio-md font-semibold">后台任务</span>
           <div className="flex items-center gap-1">
             <IconButton label="刷新" size="sm" onClick={() => void refresh()}>
@@ -419,7 +420,7 @@ export function BackgroundCenterPopover({
         </div>
         <div className="mio-scroll-hidden min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
           {loadError && (
-            <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+            <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               {loadError}
             </div>
           )}
@@ -430,14 +431,15 @@ export function BackgroundCenterPopover({
                 运行中的自动化 ({automations.length})
               </div>
               {automations.map((run) => (
-                <button
+                <Button
                   key={run.runId}
-                  type="button"
+                  variant="ghost"
+                  pressFeedback="pressable"
                   onClick={() => {
                     setDialog(null);
                     onOpenSessionId?.(run.sessionId);
                   }}
-                  className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-left text-mio-sm"
+                  className="flex h-auto w-full justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-left text-mio-sm font-normal"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <AppIcons.Schedule className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -451,7 +453,7 @@ export function BackgroundCenterPopover({
                     </div>
                   </div>
                   <AppIcons.ChevronRight className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)]" />
-                </button>
+                </Button>
               ))}
             </div>
           )}

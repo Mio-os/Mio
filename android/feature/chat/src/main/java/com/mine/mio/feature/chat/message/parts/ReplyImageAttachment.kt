@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.message.parts
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.model.ChatMessagePart
 
@@ -22,9 +22,10 @@ internal fun ChatMessagePart.Image.isReplyImage(): Boolean =
 internal fun ReplyImageAttachment(image: ChatMessagePart.Image?, topSpacing: Dp) {
     var prior by remember { mutableStateOf(image) }
     val scale = remember { Animatable(if (image == null) InitialWidth else 1f) }
+    val scaleSpec = mioTween<Float>(durationMillis = 360, easing = LinearEasing)
     LaunchedEffect(image) {
         if (prior == null && image != null) {
-            scale.animateTo(1f, tween(durationMillis = 360, easing = LinearEasing))
+            scale.animateTo(1f, scaleSpec)
         } else if (image == null) {
             scale.snapTo(InitialWidth)
         }

@@ -1,21 +1,22 @@
 package com.mine.mio.feature.chat.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 
 // 把手私有尺寸（集中声明；照抄 M3 1.5 BottomSheetDefaults.DragHandle 默认值：32×4 横条 + 上下各 22dp 留白）
 private val HandleWidth = 32.dp
@@ -46,8 +47,7 @@ internal fun InertSheetDragHandle(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .size(width = HandleWidth, height = HandleHeight)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant),
+                .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.onSurfaceVariant)), MaterialTheme.mioShapes.pill),
         )
     }
 }

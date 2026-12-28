@@ -1,0 +1,17 @@
+/* 纯新拟态（mio_neumorphism）包级明暗引脚：
+ * 以 (0,3,0) 选择器稳压 tokens.css 默认 :root[data-mode="dark"]，彻底替代 surfaces.css 中的风格硬编码分支。
+ */
+
+:root[data-style-kit="mio_neumorphism"],
+:root[data-style-kit="mio_neumorphism"][data-mode="light"],
+:root[data-style-kit="mio_neumorphism"][data-mode="dark"] {
+  --mio-canvas-bg: var(--mio-neu-base);
+  --mio-surface-opaque-bg: var(--mio-neu-base);
+  --mio-surface-opaque-border: transparent;
+  --mio-surface-opaque-float-shadow: var(--mio-neu-shadow-float);
+  --mio-surface-opaque-pill-shadow: var(--mio-neu-shadow-float);
+  --mio-modal-bg: var(--mio-neu-base);
+  --mio-modal-bg-image: var(--mio-neu-bevel-raised);
+  --mio-modal-border: transparent;
+  --mio-modal-shadow: var(--mio-neu-shadow-float);
+}

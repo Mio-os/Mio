@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -13,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import com.mine.mio.core.designsystem.theme.ContextRingColors
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import kotlin.math.PI
 
 // 数值变化扫弧动画（切换会话 / 新回复落库后扫到新值）
@@ -57,11 +57,12 @@ internal fun rememberContextRingState(data: ContextRingData?): ContextRingState 
     )
     val inputDeg = remember { Animatable(0f) }
     val outputDeg = remember { Animatable(0f) }
+    val sweepSpec = mioTween<Float>(ContextRingAnimMs, easing = FastOutSlowInEasing)
     LaunchedEffect(target.inputDeg) {
-        inputDeg.animateTo(target.inputDeg, tween(ContextRingAnimMs, easing = FastOutSlowInEasing))
+        inputDeg.animateTo(target.inputDeg, sweepSpec)
     }
     LaunchedEffect(target.outputDeg) {
-        outputDeg.animateTo(target.outputDeg, tween(ContextRingAnimMs, easing = FastOutSlowInEasing))
+        outputDeg.animateTo(target.outputDeg, sweepSpec)
     }
     return remember(inputDeg, outputDeg) { ContextRingState(inputDeg, outputDeg) }
 }

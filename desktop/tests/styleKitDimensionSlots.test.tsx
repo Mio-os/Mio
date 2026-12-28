@@ -338,15 +338,28 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
         ':root[data-style-kit="custom"] { --mio-btn-primary-bg: var(--mio-neu-base); }',
       ),
     ).toEqual([]);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/packs/custom/custom.css",
+        ':root[data-style-kit="custom"][data-mode="dark"] { --mio-canvas-bg: #000000; }',
+      ),
+    ).toEqual([]);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/packs/custom/custom.css",
+        ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
+      ).length,
+    ).toBe(1);
   });
 
-  it("Tailwind v4 级联防反压回归：IconButton / Button / EmptyState / TextInput 覆写类与默认槽位严格互斥", () => {
+  it("Tailwind v4 级联防反压回归：5 基础组件默认几何归入 @layer components，外部覆写类零正则干净生效", () => {
     const iconView = render(
       <IconButton label="圆钮" className="h-8 w-8 rounded-full">
         x
       </IconButton>,
     );
     const iconBtn = iconView.getByRole("button", { name: "圆钮" });
+    expect(iconBtn.className).toContain("mio-icon-btn");
     expect(iconBtn.className).toContain("rounded-full");
     expect(iconBtn.className).not.toContain("rounded-mio-sm");
     expect(iconBtn.className).not.toContain("h-mio-control-");
@@ -355,12 +368,14 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
 
     const pillView = render(<Button pill>胶囊</Button>);
     const pillBtn = pillView.getByRole("button", { name: "胶囊" });
+    expect(pillBtn.className).toContain("mio-btn");
     expect(pillBtn.className).toContain("rounded-mio-pill");
     expect(pillBtn.className).not.toContain("rounded-mio-sm");
     pillView.unmount();
 
     const emptyView = render(<EmptyState label="空" className="min-h-0 text-mio-xs" />);
     const emptyEl = emptyView.getByText("空");
+    expect(emptyEl.className).toContain("mio-empty-compact");
     expect(emptyEl.className).toContain("min-h-0");
     expect(emptyEl.className).not.toContain("min-h-mio-touch");
     expect(emptyEl.className).toContain("text-mio-xs");
@@ -369,18 +384,21 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
 
     const inputView = render(<TextInput aria-label="输入框" className="py-1 text-mio-xs" />);
     const inputEl = inputView.getByLabelText("输入框");
+    expect(inputEl.className).toContain("mio-field");
     expect(inputEl.className).toContain("py-1");
     expect(inputEl.className).not.toContain("py-mio-sm");
     expect(inputEl.className).not.toContain("text-mio-base");
     inputView.unmount();
 
-    // 单侧 pl-8 / 单角 rounded-t-md 不得剥离对侧 px-3 / 全角 rounded-mio-sm；TextArea resize-none 必须剔除默认 resize-y
+    // 单侧 pl-8 / 单角 rounded-t-mio-sm 仅覆写对应侧，基础几何由 @layer components (.mio-field / .mio-btn-md) 兜底保留
     const searchInput = render(<TextInput aria-label="搜索框" className="pl-8" />);
-    expect(searchInput.getByLabelText("搜索框").className).toContain("px-3");
+    expect(searchInput.getByLabelText("搜索框").className).toContain("mio-field");
+    expect(searchInput.getByLabelText("搜索框").className).toContain("pl-8");
     searchInput.unmount();
 
     const tabBtn = render(<Button className="rounded-t-mio-sm">单角</Button>);
-    expect(tabBtn.getByRole("button", { name: "单角" }).className).toContain("rounded-mio-sm");
+    expect(tabBtn.getByRole("button", { name: "单角" }).className).toContain("mio-btn-md");
+    expect(tabBtn.getByRole("button", { name: "单角" }).className).toContain("rounded-t-mio-sm");
     tabBtn.unmount();
 
     const badgeView = render(
@@ -389,6 +407,8 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
       </Badge>,
     );
     const badgeEl = badgeView.getByText("徽标");
+    expect(badgeEl.className).toContain("mio-badge");
+    expect(badgeEl.className).toContain("mio-badge-sm");
     expect(badgeEl.className).toContain("text-mio-sm");
     expect(badgeEl.className).toContain("text-[var(--mio-text)]");
     expect(badgeEl.className).not.toContain("text-[var(--mio-text-muted)]");
@@ -402,16 +422,18 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
         mcp__very_long_tool_name
       </Badge>,
     );
-    const innerTrunc = truncBadge.getByText("mcp__very_long_tool_name");
-    expect(innerTrunc.className).toContain("truncate");
-    expect(innerTrunc.parentElement?.className).toContain("min-w-0");
-    expect(innerTrunc.parentElement?.className).not.toContain("shrink-0");
-    expect(innerTrunc.parentElement?.className).not.toContain("whitespace-nowrap");
+    const truncEl = truncBadge.getByText("mcp__very_long_tool_name");
+    expect(truncEl.className).toContain("mio-badge");
+    expect(truncEl.className).toContain("truncate");
+    expect(truncEl.className).not.toContain("shrink-0");
+    expect(truncEl.className).not.toContain("whitespace-nowrap");
     truncBadge.unmount();
 
     const betweenBtn = render(
       <Button className="w-full justify-between gap-1">分布</Button>,
     );
+    expect(betweenBtn.getByRole("button", { name: "分布" }).className).toContain("mio-btn");
+    expect(betweenBtn.getByRole("button", { name: "分布" }).className).toContain("justify-between");
     expect(betweenBtn.getByRole("button", { name: "分布" }).className).not.toContain("justify-center");
     expect(betweenBtn.getByRole("button", { name: "分布" }).className).not.toContain("gap-1.5");
     betweenBtn.unmount();
@@ -420,6 +442,7 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
       <SwitchRow label="紧凑开关" checked={false} onChange={() => {}} className="gap-3 py-0" />,
     );
     const switchRoot = tightSwitch.container.firstElementChild as HTMLElement;
+    expect(switchRoot.className).toContain("mio-switch-row");
     expect(switchRoot.className).not.toContain("py-1.5");
     expect(switchRoot.className).not.toContain("gap-4");
     tightSwitch.unmount();
@@ -427,13 +450,15 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
     expect(findTsxHardcodedSizes('<div className="rounded-lg text-sm" />').length).toBeGreaterThan(0);
 
     const areaView = render(<TextArea aria-label="文本域" className="resize-none" />);
+    expect(areaView.getByLabelText("文本域").className).toContain("mio-textarea");
     expect(areaView.getByLabelText("文本域").className).toContain("resize-none");
     expect(areaView.getByLabelText("文本域").className).not.toContain("resize-y");
     areaView.unmount();
 
-    // controls.css 必须将控件基础类包裹在 @layer components 中，同时保留 .mio-pressable:hover 无层悬停反馈
+    // controls.css 必须将 5 基础组件与控件类包裹在 @layer components 中，同时保留 .mio-pressable:hover 无层悬停反馈
     const controlsCss = fs.readFileSync(path.join(themeDir, "controls.css"), "utf8");
     expect(controlsCss).toContain("@layer components {");
+    expect(controlsCss).toContain(".mio-badge.truncate");
     const layerEndIdx = controlsCss.indexOf("\n}\n\n/* 列表行/卡片通用悬停底色");
     const pressableHoverIdx = controlsCss.indexOf(".mio-pressable:hover:not(:disabled)");
     expect(layerEndIdx).toBeGreaterThan(0);

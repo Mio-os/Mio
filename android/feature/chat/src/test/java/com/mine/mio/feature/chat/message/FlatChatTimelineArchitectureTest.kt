@@ -24,13 +24,11 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
-import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
-import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.feature.chat.bench.CHAT_BENCH_MODE_SCROLL
 import com.mine.mio.feature.chat.bench.ChatBenchHost
 import com.mine.mio.feature.chat.bench.buildBenchSessionMessages
@@ -217,14 +215,12 @@ class FlatChatTimelineArchitectureTest {
             updateBounds(Offset.Zero, IntSize(786, 1600))
             setPassthroughTint()
         }
-        val glassEngine = SurfaceEngine(SurfacePackRecipes.Glass)
         val benchMessages = buildBenchSessionMessages(turns = 10)
         assertTrue(benchMessages.size >= 21)
 
         compose.setContent {
-            MioTheme {
+            MioTheme(styleKit = StylePackRegistry.Original) {
                 CompositionLocalProvider(
-                    LocalSurfaceEngine provides glassEngine,
                     LocalStaticBlurredBackdrop provides backdrop,
                 ) {
                     Box(Modifier.width(393.dp).height(760.dp)) {

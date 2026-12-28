@@ -1,9 +1,11 @@
 package com.mine.mio.core.designsystem.theme
 
+import android.content.Context
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
@@ -13,7 +15,6 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -24,58 +25,56 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
-import com.mine.mio.core.designsystem.theme.style.CanvasThemeMode
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.MioMotionMode
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
 import com.mine.mio.core.designsystem.theme.style.MioStyleControls
 import com.mine.mio.core.designsystem.theme.style.MioStyleIcons
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
-import com.mine.mio.core.designsystem.theme.style.MioTypographyMode
-import com.mine.mio.core.designsystem.theme.style.deriveLiquidGlassColors
-import com.mine.mio.core.designsystem.theme.style.deriveMonolithColors
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.ResolvedStylePack
+import com.mine.mio.core.designsystem.theme.style.StyleResolver
+import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.prewarmGrainNoiseSource
+import com.mine.mio.core.designsystem.theme.style.resolveEffectiveEffectPreferences
 import com.mine.mio.core.model.CustomTheme
+import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// 当前是否处于深色模式（供需要分辨明暗的组件读取）
 val LocalDarkMode = compositionLocalOf { false }
 
-// 扩展色板（聊天气泡/代码高亮等语义色），读取 MaterialTheme.extendColors
 val LocalExtendColors = compositionLocalOf { lightExtendColors() }
 
-// 明暗/主题切换时整屏配色的渐变时长（毫秒），与颜色模式图标的旋转动画时长保持一致
-private const val ThemeAnimMs = 360
-// 把目标 ColorScheme 做单进度渐变：一个 Animatable 0→1，逐帧 lerp 出整套色板（取代 48 条独立动画）
 @Composable
-private fun animatedColorScheme(target: ColorScheme): ColorScheme {
+private fun animatedColorScheme(
+    target: ColorScheme,
+    durationMs: Int,
+): ColorScheme {
     val progress = remember { Animatable(1f) }
     var from by remember { mutableStateOf(target) }
     var to by remember { mutableStateOf(target) }
-    LaunchedEffect(target) {
+    LaunchedEffect(target, durationMs) {
         if (to != target) {
-            // 从「当前正在显示的颜色」起步：快速连点切换时不会跳回上一轮起点
             from = lerpScheme(from, to, progress.value)
             to = target
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(ThemeAnimMs, easing = FastOutSlowInEasing))
+            progress.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing))
         }
     }
     return lerpScheme(from, to, progress.value)
 }
 
-// 整套色板逐槽 lerp（t=1 直接返回目标，省一次构造）
 private fun lerpScheme(a: ColorScheme, b: ColorScheme, t: Float): ColorScheme {
     if (t >= 1f) return b
     if (t <= 0f) return a
@@ -130,8 +129,8 @@ private fun lerpScheme(a: ColorScheme, b: ColorScheme, t: Float): ColorScheme {
         onTertiaryFixedVariant = lerp(a.onTertiaryFixedVariant, b.onTertiaryFixedVariant, t),
     )
 }
-// 按 themeId 解析目标色板：先查预设主题，再读自定义主题的冻结产物，均未命中回退默认品牌蓝
-private fun resolveColorScheme(
+
+internal fun resolveColorScheme(
     themeId: String,
     customThemes: List<CustomTheme>,
     dark: Boolean,
@@ -141,79 +140,104 @@ private fun resolveColorScheme(
     return PresetThemes.first().getColorScheme(dark)
 }
 
+internal fun resolveBaseColorScheme(
+    context: Context,
+    themeId: String,
+    customThemes: List<CustomTheme>,
+    darkTheme: Boolean,
+    dynamicColor: Boolean,
+): ColorScheme = when {
+    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    }
+    else -> resolveColorScheme(themeId, customThemes, darkTheme)
+}
+
 @Composable
 fun MioTheme(
     themeId: String = ThemeSettings.DEFAULT_THEME_ID,
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = false,
     customThemes: List<CustomTheme> = emptyList(),
-    // 滚动回弹（overscroll）全局一闸：默认关（false = 硬边界无光效无回弹；true = Compose 默认弹性）
     scrollBounce: Boolean = false,
     styleKit: MioStyleKit = LocalMioStyleKit.current,
+    tuning: Map<String, StyleTuningValue> = emptyMap(),
+    allowGlass: Boolean = true,
+    resolvedStylePack: ResolvedStylePack? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    // 后台一次性预解码细颗粒基础噪点贴图，避免任意页面首帧进入组合时在主线程同步解码资源
     LaunchedEffect(context.applicationContext) {
         withContext(Dispatchers.Default) {
             runCatching { prewarmGrainNoiseSource(context.applicationContext) }
         }
     }
-    // 解析目标色板：动态颜色优先（取壁纸配色），否则按 themeId 选预设/自定义主题；
-    // 按 styleKit.canvasThemeMode 协议覆写画布背景与卡片亮面槽位（零风格 ID 硬编码），且不篡改 surfaceContainer* 源槽。
-    val target: ColorScheme = remember(context, themeId, customThemes, darkTheme, dynamicColor, styleKit.canvasThemeMode) {
-        val base = when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-                if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-            }
-            else -> resolveColorScheme(themeId, customThemes, darkTheme)
-        }
-        when (styleKit.canvasThemeMode) {
-            CanvasThemeMode.MonolithBase -> {
-                val mono = deriveMonolithColors(base.surfaceContainerHigh, base.surfaceContainer, darkTheme)
-                base.copy(background = mono.base, surface = mono.base)
-            }
-            CanvasThemeMode.LiquidGlassOled -> {
-                val lg = deriveLiquidGlassColors(base.surfaceContainer, darkTheme)
-                base.copy(background = lg.canvas, surface = lg.canvas, surfaceBright = lg.sheet)
-            }
-            CanvasThemeMode.Standard -> base
-        }
+
+    val resolved: ResolvedStylePack = resolvedStylePack ?: remember(
+        context, themeId, customThemes, darkTheme, dynamicColor, styleKit, tuning, allowGlass,
+    ) {
+        val baseScheme = resolveBaseColorScheme(context, themeId, customThemes, darkTheme, dynamicColor)
+        val baseExtend = if (darkTheme) darkExtendColors() else lightExtendColors()
+        StyleResolver.resolve(
+            pack = styleKit,
+            rawTuning = tuning,
+            baseScheme = baseScheme,
+            extendColors = baseExtend,
+            isDark = darkTheme,
+            allowGlass = allowGlass,
+        )
     }
 
-    val extendColors = if (darkTheme) darkExtendColors() else lightExtendColors()
-    // 文字颜色语义层：随动画色板逐帧派生（8 色 + 钳制，微秒级）；animatedColorScheme 只调一次，两处共用
-    val animated = animatedColorScheme(target)
+    val activePack = resolved.pack
+    val target = resolved.palette.colorScheme
+    val extendColors = resolved.palette.extendColors
+    val transitionMs = if (activePack.suspensions.suspendColorSchemeTransition) {
+        0
+    } else {
+        activePack.tokens.motion.colorTransitionMs
+    }
+    val animated = if (transitionMs <= 0) target else animatedColorScheme(target, transitionMs)
     val appTextColors = textColors(animated, extendColors)
-    // 代码高亮色板的 fallback 槽取主题正文前景色（未着色文本需与气泡正文同色，见 CodeHighlightColors）
     val codeHighlightColors = if (darkTheme) {
         darkCodeHighlightColors(bodyText = target.onSurface)
     } else {
         lightCodeHighlightColors(bodyText = target.onSurface)
     }
 
-    // 回弹闸：关 = 提供空效果 factory（provides null 会回落旧配置仍回弹）
-    val overscrollFactory = if (scrollBounce) LocalOverscrollFactory.current else NoOverscrollFactory
-    val shapes = remember(styleKit.shapes) { styleKit.shapes.toMaterialShapes() }
-    val resolvedTypography = remember(styleKit.typographyMode) {
-        if (styleKit.typographyMode == MioTypographyMode.Expressive) expressiveTypography() else AppTypography
+    val effectiveScrollBounce = if (activePack.suspensions.suspendScrollBounce) false else scrollBounce
+    val fallbackEffectiveEffects = remember(activePack.id, activePack.suspensions, scrollBounce) {
+        resolveEffectiveEffectPreferences(
+            effectSettings = EffectSettings(
+                styleKitId = activePack.id,
+                scrollBounce = scrollBounce,
+            ),
+            suspensions = activePack.suspensions,
+        )
     }
+    val overscrollFactory = if (effectiveScrollBounce) LocalOverscrollFactory.current else NoOverscrollFactory
+    val shapes = remember(activePack.tokens.shapes) { activePack.tokens.shapes.toMaterialShapes() }
+    val resolvedTypography = remember(activePack.tokens.typography) {
+        buildPackTypography(activePack.tokens.typography)
+    }
+    val surfaceEngine = remember(resolved) { SurfaceEngine(resolved) }
     val reducedMotion = rememberSystemReducedMotion()
     val currentContent by rememberUpdatedState(content)
     val stableContent = remember { movableContentOf { currentContent() } }
+
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
-        LocalMioStyleKit provides styleKit,
-        LocalMioIconPack provides styleKit.iconPack,
+        LocalMioStyleKit provides activePack,
+        LocalSurfaceEngine provides surfaceEngine,
+        LocalEffectiveEffectPreferences provides fallbackEffectiveEffects,
+        LocalMioIconPack provides activePack.iconPack,
         LocalExtendColors provides extendColors,
         LocalCodeHighlightColors provides codeHighlightColors,
         LocalTextColors provides appTextColors,
-        // 全局正文兜底：不在任何 Surface 内的文字不再回落 Compose 默认黑（深色主题黑字隐患）
         LocalContentColor provides appTextColors.primary,
         LocalOverscrollFactory provides overscrollFactory,
         LocalReducedMotion provides reducedMotion,
     ) {
-        if (styleKit.motionMode == MioMotionMode.Expressive) {
+        if (activePack.tokens.motion.paradigm == MotionParadigm.Expressive) {
             MaterialExpressiveTheme(
                 colorScheme = animated,
                 motionScheme = MotionScheme.expressive(),
@@ -233,13 +257,11 @@ fun MioTheme(
     }
 }
 
-// 读取扩展色板（聊天气泡/代码高亮等语义色），随 LocalDarkMode 明暗自动切换
 val MaterialTheme.extendColors: ExtendColors
     @Composable
     @ReadOnlyComposable
     get() = LocalExtendColors.current
 
-// 读取当前激活 UI 风格（StyleKit）的可替换几何槽位（切换第二套风格时整树实时生效）
 val MaterialTheme.mioSpacing: MioStyleSpacing
     @Composable
     @ReadOnlyComposable

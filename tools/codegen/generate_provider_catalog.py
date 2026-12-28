@@ -5,7 +5,7 @@ Source of truth: `docs/specs/provider_catalog.json`
 Generates deterministically (LF line endings):
   - `android/api/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt`
   - `desktop/src/api/generated/providerCatalog.generated.ts`
-(Rust `core-rs/crates/mio-model/src/provider_catalog.rs` embeds the JSON directly via `include_str!`.)
+(Rust `core/crates/mio-model/src/provider_catalog.rs` embeds the JSON directly via `include_str!`.)
 
 Usage:
   python tools/codegen/generate_provider_catalog.py          # validate & write generated files
@@ -26,9 +26,9 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 CATALOG_REL = Path("docs/specs/provider_catalog.json")
 OUT_KT_REL = Path("android/api/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt")
 OUT_TS_REL = Path("desktop/src/api/generated/providerCatalog.generated.ts")
-RUST_PROVIDER_REL = Path("core-rs/crates/mio-model/src/provider.rs")
-RUST_DIALECT_REL = Path("core-rs/crates/mio-model/src/dialect.rs")
-RUST_DIALECT_CODEC_REL = Path("core-rs/crates/mio-model/src/dialect_codec.rs")
+RUST_PROVIDER_REL = Path("core/crates/mio-model/src/provider.rs")
+RUST_DIALECT_REL = Path("core/crates/mio-model/src/dialect.rs")
+RUST_DIALECT_CODEC_REL = Path("core/crates/mio-model/src/dialect_codec.rs")
 
 PROVIDER_TYPE_ORDER: tuple[str, ...] = (
     "OpenAI",

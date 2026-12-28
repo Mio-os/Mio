@@ -23,7 +23,8 @@ import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.designsystem.component.WideCapsule
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -96,7 +97,7 @@ private fun PetTargetGroup(state: PetConfigUiState, onPick: (PetTargetMode) -> U
                     WideCapsule(
                         text = state.targetLabel,
                         noneText = if (state.binding == null) "选择助手或会话" else "目标已不可用",
-                        leadingIcon = AppIcons.Settings_Assistant,
+                        leadingIcon = LocalMioIconPack.current.resolve(MioIconKey.SettingsAssistant),
                     )
                 }
             },

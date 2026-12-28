@@ -4,7 +4,7 @@
 
 ## 影响范围
 
-- [ ] `core-rs/`（Rust 无头核心 / 平台适配层）
+- [ ] `core/`（Rust 无头核心 / 平台适配层）
 - [ ] `android/`（`app/` · `api/` · `client/` · `feature/` · `platform/`，Android 客户端）
 - [ ] `desktop/`（Desktop / Web 客户端）
 - [ ] `website/`（产品官网与 R2/D1 分发站）
@@ -13,7 +13,7 @@
 ## 验证与门禁检查
 
 - [ ] 文档、契约与代码卫生：`python tools/check_docs_and_contracts.py`、`python tools/test_gates.py`、`python tools/test_doc_gate.py`
-- [ ] Rust 核心（如涉及）：`cd core-rs; cargo test --workspace` & `cargo clippy --workspace --all-targets -- -D warnings`
+- [ ] Rust 核心（如涉及）：`cd core; cargo test --workspace` & `cargo clippy --workspace --all-targets -- -D warnings`
 - [ ] Android（如涉及）：`cd android; .\gradlew.bat :app:compileDebugKotlin :api:remote:test --rerun lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate`
 - [ ] Desktop（如涉及）：`cd desktop; pnpm check; pnpm build`
 - [ ] Website（如涉及）：`cd website; pnpm.cmd test; pnpm.cmd build`

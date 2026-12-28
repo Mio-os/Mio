@@ -1,7 +1,10 @@
 package com.mine.mio.feature.chat.history
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.border
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,14 +15,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -40,10 +40,14 @@ import com.mine.mio.core.contentui.render.MarkdownCodeBlock
 import com.mine.mio.core.designsystem.component.CardGroupSkeleton
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SheetDetailSection
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
@@ -63,8 +67,8 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private const val SyncJsonFormatThreshold = 4_000
+private const val TraceRawExpandMillis = 200
 private val DetailCardCorner = 20.dp
-private val DetailCardBorder = 1.dp
 private val DetailCardPadH = 16.dp
 private val DetailCardPadV = 14.dp
 private val ChevronSize = 16.dp
@@ -231,7 +235,6 @@ private fun DetailFlatCard(
         modifier = Modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(DetailCardBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(horizontal = DetailCardPadH, vertical = DetailCardPadV),
     ) {
         FlatKvList(rows = rows, dangerLabels = dangerLabels)
@@ -300,9 +303,9 @@ private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> U
             modifier = Modifier
                 .fillMaxWidth()
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-                .border(DetailCardBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
                 .clip(shape),
         ) {
+            val chevronIcon = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight)
             rawEvents.forEachIndexed { index, raw ->
                 val isOpen = expanded[raw.key] == true
                 val synthetic = SessionEvent(0, raw.ts, "", raw.type)
@@ -325,13 +328,17 @@ private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> U
                             )
                         }
                         Icon(
-                            imageVector = AppIcons.Chevron_Right,
+                            imageVector = chevronIcon,
                             contentDescription = null,
                             tint = MaterialTheme.textColors.tertiary,
                             modifier = Modifier.size(ChevronSize).rotate(if (isOpen) 90f else 0f),
                         )
                     }
-                    AnimatedVisibility(visible = isOpen) {
+                    AnimatedVisibility(
+                        visible = isOpen,
+                        enter = fadeIn(mioTween(TraceRawExpandMillis)) + expandVertically(mioTween(TraceRawExpandMillis)),
+                        exit = fadeOut(mioTween(TraceRawExpandMillis)) + shrinkVertically(mioTween(TraceRawExpandMillis)),
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -340,14 +347,13 @@ private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> U
                         ) {
                             TraceCodeBody(rawText = raw.json, forceJson = true)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { onCopy(raw.json) }) { Text("复制 JSON") }
+                                MioTextButton(onClick = { onCopy(raw.json) }) { Text("复制 JSON") }
                             }
                         }
                     }
                     if (index < rawEvents.lastIndex) {
-                        HorizontalDivider(
+                        MioDivider(
                             modifier = Modifier.padding(horizontal = DetailCardPadH),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
                         )
                     }
                 }

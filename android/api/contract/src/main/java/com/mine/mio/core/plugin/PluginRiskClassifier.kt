@@ -16,7 +16,7 @@ data class PluginRiskReport(
     val warnings: List<String> = emptyList(),
 )
 
-// JVM 核插件风险分类单一权威实现（与 Rust `core-rs/crates/mio-plugin/src/manifest.rs::classify_risk` 严格 1:1 对齐）：
+// JVM 核插件风险分类单一权威实现（与 Rust `core/crates/mio-plugin/src/manifest.rs::classify_risk` 严格 1:1 对齐）：
 // 覆盖全部标准权限（含大小写不敏感匹配）、通用宿主高敏/隐私别名、未申报 agent.hooks 的钩子及 STDIO/HTTP/SSE MCP 服务。
 object PluginRiskClassifier {
 

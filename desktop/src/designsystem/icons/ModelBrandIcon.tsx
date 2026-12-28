@@ -111,7 +111,7 @@ export function ModelBrandIcon({
       <span
         aria-hidden="true"
         data-model-icon-fallback="badge"
-        className={`inline-flex shrink-0 select-none items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-mio-2xs font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${extraClass} ${className}`}
+        className={`inline-flex shrink-0 select-none items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)] text-mio-2xs font-semibold leading-none text-[var(--mio-accent-soft-fg)] ${extraClass} ${className}`}
       >
         {letter}
       </span>

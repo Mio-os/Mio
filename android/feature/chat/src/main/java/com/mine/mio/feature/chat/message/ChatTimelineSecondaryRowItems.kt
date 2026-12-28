@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.message
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.audio.TtsPlaybackPhase
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.feature.chat.message.parts.BubbleParts
 import com.mine.mio.feature.chat.message.parts.DeliverableBar
@@ -62,7 +62,7 @@ internal fun TurnFooterRowItem(
     val listenPhase = ttsPhase?.takeIf { hasCopyable }
     val listenCb = remember(onListen, actionCopy) { onListen?.let { play -> { play(actionCopy) } } }
 
-    CompositionLocalProvider(LocalMessageSurfaceVisible provides config.messageBubble) {
+    CompositionLocalProvider(LocalMessageSurfaceVisible provides effectiveInnerContentSurfaceVisible(config)) {
         Column(
             modifier = modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(SecondaryActionGap),
@@ -92,9 +92,9 @@ internal fun TurnFooterRowItem(
             } else {
                 AnimatedVisibility(
                     visible = !row.turnActive && !readOnly,
-                    enter = expandVertically(tween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
-                        fadeIn(tween(SecondaryChromeEnterMillis)),
-                    exit = shrinkVertically(tween(SecondaryChromeExitMillis)) + fadeOut(tween(SecondaryChromeExitMillis)),
+                    enter = expandVertically(mioTween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
+                        fadeIn(mioTween(SecondaryChromeEnterMillis)),
+                    exit = shrinkVertically(mioTween(SecondaryChromeExitMillis)) + fadeOut(mioTween(SecondaryChromeExitMillis)),
                 ) {
                     DisableSelection {
                         MessageActions(
@@ -122,9 +122,9 @@ internal fun TurnFooterRowItem(
                         statsVisibility.targetState = true
                         AnimatedVisibility(
                             visibleState = statsVisibility,
-                            enter = expandVertically(tween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
-                                fadeIn(tween(SecondaryChromeEnterMillis)),
-                            exit = shrinkVertically(tween(SecondaryChromeExitMillis)) + fadeOut(tween(SecondaryChromeExitMillis)),
+                            enter = expandVertically(mioTween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
+                                fadeIn(mioTween(SecondaryChromeEnterMillis)),
+                            exit = shrinkVertically(mioTween(SecondaryChromeExitMillis)) + fadeOut(mioTween(SecondaryChromeExitMillis)),
                         ) {
                             DisableSelection { LiveTurnStatsSlot(row.turnHeadMessageId, row.statsMessage) }
                         }
@@ -140,9 +140,9 @@ internal fun TurnFooterRowItem(
                             statsVisibility.targetState = hasStats
                             AnimatedVisibility(
                                 visibleState = statsVisibility,
-                                enter = expandVertically(tween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
-                                    fadeIn(tween(SecondaryChromeEnterMillis)),
-                                exit = shrinkVertically(tween(SecondaryChromeExitMillis)) + fadeOut(tween(SecondaryChromeExitMillis)),
+                                enter = expandVertically(mioTween(SecondaryChromeEnterMillis), expandFrom = Alignment.Top) +
+                                    fadeIn(mioTween(SecondaryChromeEnterMillis)),
+                                exit = shrinkVertically(mioTween(SecondaryChromeExitMillis)) + fadeOut(mioTween(SecondaryChromeExitMillis)),
                             ) {
                                 DisableSelection { MessageStatsLine(statsMessage, singleLineFixedHeight = false) }
                             }
@@ -185,7 +185,7 @@ internal fun UserBubbleRowItem(
     CompositionLocalProvider(
         LocalMessagePhase provides phase,
         LocalBodyStreaming provides false,
-        LocalMessageSurfaceVisible provides config.messageBubble,
+        LocalMessageSurfaceVisible provides effectiveInnerContentSurfaceVisible(config),
     ) {
         Column(
             modifier = modifier.fillMaxWidth(),
@@ -272,7 +272,7 @@ internal fun SummaryCardRowItem(
     CompositionLocalProvider(
         LocalMessagePhase provides MessagePhase.Settled,
         LocalBodyStreaming provides false,
-        LocalMessageSurfaceVisible provides config.messageBubble,
+        LocalMessageSurfaceVisible provides effectiveInnerContentSurfaceVisible(config),
         LocalReadPart provides ReadPart(row.messageId, row.partIndex),
         LocalContentDocumentKey provides docKeys.getOrNull(row.partIndex),
     ) {

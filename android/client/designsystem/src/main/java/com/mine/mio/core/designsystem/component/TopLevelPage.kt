@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -241,7 +240,7 @@ private fun SimpleTopLevelHeader(
             )
         }
         if (collapsible) {
-            HorizontalDivider(
+            MioDivider(
                 color = MaterialTheme.colorScheme.outlineVariant,
                 modifier = Modifier.graphicsLayer {
                     alpha = TopLevelSimpleTitleDividerAlpha * collapseProgress()

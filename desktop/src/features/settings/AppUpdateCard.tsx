@@ -108,7 +108,7 @@ export function AppUpdateCard() {
             href={MIO_GUIDE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-mio-sm border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="inline-flex items-center gap-1 rounded-mio-sm border-mio-hairline border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             <span>使用指南</span>
             <AppIcons.OpenExternal className="h-3 w-3" />
@@ -117,7 +117,7 @@ export function AppUpdateCard() {
             href={MIO_CHANGELOG_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-mio-sm border border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="inline-flex items-center gap-1 rounded-mio-sm border-mio-hairline border-[var(--mio-border)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             <span>更新日志</span>
             <AppIcons.OpenExternal className="h-3 w-3" />
@@ -153,23 +153,24 @@ export function AppUpdateCard() {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => handleCopySha(result.artifact.sha256)}
-              className="inline-flex items-center gap-1.5 font-mono text-mio-xs text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+              className="h-auto px-1 font-mono text-mio-xs text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
               title={result.artifact.sha256}
             >
               <AppIcons.Copy className="h-3 w-3" />
               <span>
                 SHA-256: {result.artifact.sha256.slice(0, 12)}…{result.artifact.sha256.slice(-8)}
               </span>
-            </button>
+            </Button>
 
             <a
               href={result.downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-mio-sm border border-[var(--mio-accent)] px-3 py-1.5 text-mio-sm font-medium text-[var(--mio-accent)] transition-opacity hover:opacity-85"
+              className="inline-flex items-center gap-1.5 rounded-mio-sm border-mio-hairline border-[var(--mio-accent)] px-3 py-1.5 text-mio-sm font-medium text-[var(--mio-accent)] transition-opacity hover:opacity-85"
             >
               <span>{result.status === "update_available" ? "前往下载新版" : "重新下载便携包"}</span>
               <AppIcons.OpenExternal className="h-3.5 w-3.5" />

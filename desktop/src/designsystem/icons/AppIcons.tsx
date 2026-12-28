@@ -1,3 +1,4 @@
+import type { ComponentType, SVGProps } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -22,6 +23,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
+import { useStylePackIcon } from "../theme/stylePackContext";
 import {
   MioAddIcon,
   MioAgentIcon,
@@ -108,11 +110,16 @@ import {
   MioWorkIcon,
 } from "./MioVectors";
 
-/**
- * 全站唯一图标收口出口（1:1 对齐安卓端 `client:designsystem/.../AppIcons.kt`）。
- * 全站可见核心图标（73 枚）全部使用安卓原版 Mio 手工矢量；业务组件严禁直接 import `lucide-react`。
- */
-export const AppIcons = {
+/** 全站图标组件统一 Props 契约（同时兼容标准 SVGProps 与 LucideProps）。 */
+export interface AppIconSlotProps extends SVGProps<SVGSVGElement> {
+  size?: string | number;
+  strokeWidth?: string | number;
+  absoluteStrokeWidth?: boolean;
+}
+
+export type AppIconComponent = ComponentType<AppIconSlotProps>;
+
+const DEFAULT_APP_ICONS = {
   // 顶层页面导航 & 返回（原版 Mio 矢量）
   Back: MioBackIcon,
   Work: MioWorkIcon,
@@ -239,6 +246,30 @@ export const AppIcons = {
   LogOut,
   Eye,
   EyeOff,
-} as const;
+} as const satisfies Record<string, AppIconComponent>;
 
-export type AppIconName = keyof typeof AppIcons;
+export type AppIconKey = keyof typeof DEFAULT_APP_ICONS;
+export type AppIconName = AppIconKey;
+
+function createIconSlot(key: AppIconKey, DefaultIcon: AppIconComponent): AppIconComponent {
+  function AppIconSlot(props: AppIconSlotProps) {
+    const OverrideIcon = useStylePackIcon(key);
+    const ActiveIcon = OverrideIcon ?? DefaultIcon;
+    return <ActiveIcon {...props} />;
+  }
+  AppIconSlot.displayName = `AppIcons.${key}`;
+  return AppIconSlot;
+}
+
+const BUILT_APP_ICONS = {} as Record<AppIconKey, AppIconComponent>;
+for (const key of Object.keys(DEFAULT_APP_ICONS) as AppIconKey[]) {
+  BUILT_APP_ICONS[key] = createIconSlot(key, DEFAULT_APP_ICONS[key]);
+}
+
+/**
+ * 全站唯一图标收口出口（1:1 对齐安卓端 `client:designsystem/.../AppIcons.kt`）：
+ * - 109 个槽位在模块加载期一次性预建固定函数引用（严禁动态 JS Proxy），100% 保活 `React.memo` 与模块级表；
+ * - 渲染期窄订阅当前激活 `StylePack.iconPack`，命中覆写时热替换，未覆写透明回退默认矢量。
+ */
+export const AppIcons: Readonly<Record<AppIconKey, AppIconComponent>> =
+  Object.freeze(BUILT_APP_ICONS);

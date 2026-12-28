@@ -3,9 +3,8 @@ package com.mine.mio.feature.chat.message.parts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -462,9 +461,9 @@ internal fun processTimelineLabel(timeline: AssistantProcessTimeline): String = 
 internal fun turnProcessPillLabel(timeline: AssistantProcessTimeline): String =
     turnProcessPillLabel(timeline.toPillSummary())
 
-// 统一图标选择：只用 AppIcons.*，严禁 Unicode Emoji（委托唯一单源 TurnProcessPillSummary）。
-internal fun processTimelineIcon(timeline: AssistantProcessTimeline): ImageVector =
-    processPillIcon(timeline.toPillSummary())
+// 统一图标选择：只用 MioIconKey.* 经 LocalMioIconPack 解析，严禁 Unicode Emoji（委托唯一单源 TurnProcessPillSummary）。
+internal fun processTimelineIconKey(timeline: AssistantProcessTimeline): MioIconKey =
+    processPillIconKey(timeline.toPillSummary())
 
 internal fun formatToolArgBytes(bytes: Int): String = when {
     bytes < 1024 -> "$bytes B"

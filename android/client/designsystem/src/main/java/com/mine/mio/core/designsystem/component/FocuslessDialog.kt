@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -11,12 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
@@ -27,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
@@ -64,7 +61,7 @@ fun FocuslessScrimDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(scrimColor)
+                .drawBehind { drawRect(scrimColor) }
                 .imePadding()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -86,39 +83,39 @@ fun FocuslessScrimDialog(
     }
 }
 
-// 公共弹窗表面收口：统一消费 CPU 插槽 SurfaceSlot.DialogSurface（外阴影零裁切，内层 clip 裁切内容）
+// 公共弹窗表面收口：统一消费 CPU 插槽 SurfaceSlot.DialogSurface 与 tokens.shapes.overlay（外阴影零裁切，内层 clip 裁切内容）
 @Composable
 fun AppDialogSurface(
     modifier: Modifier = Modifier,
     shape: Shape? = null,
     content: @Composable () -> Unit,
 ) {
-    val shapes = LocalMioStyleKit.current.shapes
-    val resolvedShape = shape ?: shapes.shapeFor(shapes.largeCorner)
+    val resolvedShape = shape ?: LocalMioStyleKit.current.tokens.shapes.overlay
     val engine = LocalSurfaceEngine.current
     Box(
-        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogSurface, null), resolvedShape),
+        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogSurface, null), resolvedShape, hazeState = null),
+        propagateMinConstraints = true,
     ) {
-        Box(modifier = Modifier.clip(resolvedShape)) {
+        Box(modifier = Modifier.clip(resolvedShape), propagateMinConstraints = true) {
             content()
         }
     }
 }
 
-// 弹窗内嵌容器统一收口：统一消费 CPU 插槽 SurfaceSlot.DialogInset（纯新拟态呈内凹槽、经典保持 surfaceContainer + 细描边）
+// 弹窗内嵌容器统一收口：统一消费 CPU 插槽 SurfaceSlot.DialogInset 与 tokens.shapes.control
 @Composable
 fun AppDialogInsetSurface(
     modifier: Modifier = Modifier,
     shape: Shape? = null,
     content: @Composable () -> Unit,
 ) {
-    val shapes = LocalMioStyleKit.current.shapes
-    val resolvedShape = shape ?: shapes.shapeFor(shapes.mediumCorner)
+    val resolvedShape = shape ?: LocalMioStyleKit.current.tokens.shapes.control
     val engine = LocalSurfaceEngine.current
     Box(
-        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogInset, null), resolvedShape),
+        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogInset, null), resolvedShape, hazeState = null),
+        propagateMinConstraints = true,
     ) {
-        Box(modifier = Modifier.clip(resolvedShape)) {
+        Box(modifier = Modifier.clip(resolvedShape), propagateMinConstraints = true) {
             content()
         }
     }
@@ -126,8 +123,8 @@ fun AppDialogInsetSurface(
 
 /**
  * 全站标准弹窗原语（替代裸 `AlertDialog`）：
- * 容器底色与圆角自动由 `LocalSurfaceEngine.current.dialogContainerColor` 与 `LocalMioStyleKit.current.shapes` 派生，
- * 严禁各弹窗手写 `surfaceContainerHigh` 或脱离风格包。
+ * 委托当前 [LocalMioStyleKit] 的 `controlRenderer.AlertDialog`，真实挂载 `Modifier.surface(SurfaceSlot.DialogSurface, overlayShape)`，
+ * 并严守 `LocalNavForeground` 后台自动隐藏守卫。
  */
 @Composable
 fun MioAlertDialog(
@@ -142,10 +139,7 @@ fun MioAlertDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     if (!LocalNavForeground.current) return
-    val shapes = LocalMioStyleKit.current.shapes
-    val resolvedShape = shape ?: shapes.shapeFor(shapes.largeCorner)
-    val containerColor = LocalSurfaceEngine.current.dialogContainerColor(AlertDialogDefaults.containerColor)
-    AlertDialog(
+    LocalMioStyleKit.current.controlRenderer.AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
         modifier = modifier,
@@ -153,15 +147,15 @@ fun MioAlertDialog(
         icon = icon,
         title = title,
         text = text,
-        shape = resolvedShape,
-        containerColor = containerColor,
+        shape = shape,
         properties = properties,
     )
 }
 
 /**
  * 全站标准底部抽屉原语（替代裸 `ModalBottomSheet`）：
- * 容器底色自动从 `LocalSurfaceEngine.current.dialogContainerColor` 派生（纯新拟态锁母板底、液态玻璃锁 OLED 炭灰/纯白实底）。
+ * 委托当前 [LocalMioStyleKit] 的 `controlRenderer.ModalBottomSheet`，真实挂载 `Modifier.surface(SurfaceSlot.DialogSurface, overlayShape)`，
+ * 并严守 `LocalNavForeground` 后台自动隐藏守卫。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,7 +163,7 @@ fun MioModalBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(),
-    shape: Shape = BottomSheetDefaults.ExpandedShape,
+    shape: Shape? = null,
     containerColor: Color? = null,
     dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
@@ -177,14 +171,12 @@ fun MioModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!LocalNavForeground.current) return
-    val resolvedColor = containerColor
-        ?: LocalSurfaceEngine.current.dialogContainerColor(BottomSheetDefaults.ContainerColor)
-    ModalBottomSheet(
+    LocalMioStyleKit.current.controlRenderer.ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         sheetState = sheetState,
         shape = shape,
-        containerColor = resolvedColor,
+        containerColor = containerColor,
         dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets,
         properties = properties,

@@ -1,8 +1,5 @@
 package com.mine.mio.feature.creation.component
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,18 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,18 +25,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.glassBorderColor
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.solidColor
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.R
 
-private val creationHairlineWidth = 1.dp
 private val modeTrackPad = 3.dp
 private val modeOptionGap = 2.dp
 private val modeOptionPadH = 12.dp
@@ -60,22 +53,15 @@ internal fun CreationSurfaceCard(
     content: @Composable () -> Unit,
 ) {
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
-    Surface(
-        modifier = modifier.surface(style, shape),
-        shape = shape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        content = content,
-    )
-}
-
-// 与当前激活材质包的描边强度联动：borderOpacity 归零时无描边，否则按比例缩放发丝描边。
-@Composable
-internal fun creationHairlineBorder(): BorderStroke? {
-    val borderOpacity = LocalSurfaceEngine.current.activePack.borderOpacity
-    if (borderOpacity <= 0.01f) return null
-    val base = glassBorderColor()
-    return BorderStroke(creationHairlineWidth, base.copy(alpha = base.alpha * borderOpacity))
+    Box(
+        modifier = modifier
+            .surface(style, shape)
+            .clip(shape),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            content()
+        }
+    }
 }
 
 @Composable
@@ -108,10 +94,11 @@ internal fun MediaKindRow(
     modifier: Modifier = Modifier,
 ) {
     val trackStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
-    Surface(
-        modifier = modifier.surface(trackStyle, CircleShape),
-        shape = CircleShape,
-        color = Color.Transparent,
+    val pillShape = MaterialTheme.mioShapes.pill
+    Box(
+        modifier = modifier
+            .surface(trackStyle, pillShape)
+            .clip(pillShape),
     ) {
         Row(
             modifier = Modifier.padding(modeTrackPad),
@@ -134,17 +121,14 @@ internal fun MediaKindRow(
 
 @Composable
 private fun MediaKindOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    val bg = if (selected) solidColor(SchemeColorSlot.PrimaryContainer) else Color.Transparent
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.textColors.secondary
-    val borderMod = if (selected) {
-        creationHairlineBorder()?.let { Modifier.border(it, CircleShape) } ?: Modifier
-    } else Modifier
+    val pillShape = MaterialTheme.mioShapes.pill
+    val selectedSurface = if (selected) LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null) else null
+    val fg = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.textColors.secondary
     CompositionLocalProvider(LocalContentColor provides fg) {
         Box(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(bg)
-                .then(borderMod)
+                .then(if (selectedSurface != null) Modifier.surface(selectedSurface, pillShape) else Modifier)
+                .clip(pillShape)
                 .semantics { this.selected = selected }
                 .clickable(role = Role.Tab, onClick = onClick)
                 .padding(horizontal = modeOptionPadH, vertical = modeOptionPadV),
@@ -167,19 +151,19 @@ internal fun SourceSelectorPill(label: String, isReady: Boolean, isMissing: Bool
         else -> MaterialTheme.colorScheme.outline
     }
     val textColor = if (isReady) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary
-    val pillBorder = creationHairlineBorder()?.let { Modifier.border(it, CircleShape) } ?: Modifier
+    val pillShape = MaterialTheme.mioShapes.pill
+    val pillStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
     CompositionLocalProvider(LocalContentColor provides textColor) {
         Row(
             modifier = Modifier
-                .clip(CircleShape)
-                .background(solidColor(SchemeColorSlot.SurfaceContainerHigh))
-                .then(pillBorder)
+                .surface(pillStyle, pillShape)
+                .clip(pillShape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = sourcePillPadH, vertical = sourcePillPadV),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(sourcePillGap),
         ) {
-            Box(modifier = Modifier.size(sourceDotSize).clip(CircleShape).background(dotColor))
+            Box(modifier = Modifier.size(sourceDotSize).drawBehind { drawCircle(dotColor) })
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -188,7 +172,11 @@ internal fun SourceSelectorPill(label: String, isReady: Boolean, isMissing: Bool
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Icon(AppIcons.Chevron_Right, contentDescription = null, modifier = Modifier.size(sourceChevronSize))
+            Icon(
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
+                contentDescription = null,
+                modifier = Modifier.size(sourceChevronSize),
+            )
         }
     }
 }

@@ -1,6 +1,6 @@
 /* eslint-disable */
-// AUTO-GENERATED FROM `core-rs/crates/mio-model/src/*.rs` — DO NOT EDIT MANUALLY.
-// Regenerate with: `python tools/codegen/generate_ts_contracts.py`
+// MIRRORED FROM `core/crates/mio-model/src/*.rs` — DO NOT EDIT WITHOUT UPDATING RUST CONTRACT.
+// Verified by: `python tools/check_docs_and_contracts.py` (schema_contract_gate + contractGate)
 // Coverage: 312 serializable Rust structs/enums out of 315 total public mio-model types.
 
 export type JsonValue =
@@ -11,13 +11,13 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-// Source: core-rs/crates/mio-model/src/chat.rs:22
+// Source: core/crates/mio-model/src/chat.rs:22
 export type ChatRole = "User" | "Assistant";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:53
+// Source: core/crates/mio-model/src/chat.rs:53
 export type ReceiptPlacement = "SAME_RUN" | "NEW_RUN";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:64
+// Source: core/crates/mio-model/src/chat.rs:64
 export type ToolCallStatus =
   | "STREAMING_ARGS"
   | "AWAITING_APPROVAL"
@@ -30,7 +30,7 @@ export type ToolCallStatus =
   | "DENIED"
   | "INTERRUPTED";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:80
+// Source: core/crates/mio-model/src/chat.rs:80
 export type ChatMessagePart =
   | { type: "thinking"; content: string; createdAt: number; finishedAt?: number | null; signature?: string | null }
   | { type: "text"; content: string }
@@ -45,7 +45,7 @@ export type ChatMessagePart =
   | { type: "hook"; hookId: string; stage: string; title: string; detail: string; status: string; durationMs?: number | null; running: boolean }
   | { type: "native_state"; protocol: string; originProviderId: string; originModelId: string; payload: JsonValue; blockOrder?: string[] | null };
 
-// Source: core-rs/crates/mio-model/src/chat.rs:216
+// Source: core/crates/mio-model/src/chat.rs:216
 export interface ChatMessage {
   id: string;
   role: ChatRole;
@@ -81,16 +81,16 @@ export interface ChatMessageInput {
   receiptPlacement?: ReceiptPlacement | null;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:256
+// Source: core/crates/mio-model/src/chat.rs:256
 export interface SessionTimeline {
   messages: ChatMessage[];
   versions: Record<string, string[]>;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:262
+// Source: core/crates/mio-model/src/chat.rs:262
 export type TimelineWindowMode = "Around" | "Before" | "After" | "Refresh";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:272
+// Source: core/crates/mio-model/src/chat.rs:272
 export interface TimelineWindowRequest {
   anchorId?: string | null;
   mode: TimelineWindowMode;
@@ -104,7 +104,7 @@ export interface TimelineWindowRequestInput {
   fallbackId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:285
+// Source: core/crates/mio-model/src/chat.rs:285
 export interface TimelineWindow {
   timeline: SessionTimeline;
   hasOlder: boolean;
@@ -112,7 +112,7 @@ export interface TimelineWindow {
   restoredAnchorId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:295
+// Source: core/crates/mio-model/src/chat.rs:295
 export interface Assistant {
   id: string;
   name: string;
@@ -136,10 +136,10 @@ export interface AssistantInput {
   alternateGreetings?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/chat.rs:317
+// Source: core/crates/mio-model/src/chat.rs:317
 export type SessionType = "MAIN" | "SUBAGENT";
 
-// Source: core-rs/crates/mio-model/src/chat.rs:334
+// Source: core/crates/mio-model/src/chat.rs:334
 export interface ChatSession {
   id: string;
   title: string;
@@ -171,7 +171,7 @@ export interface ChatSessionInput {
   dispatchedByAutomation?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:11
+// Source: core/crates/mio-model/src/creation_dtos.rs:11
 export interface AsrTranscribeRequestDto {
   provider: Provider;
   modelName: string;
@@ -191,7 +191,7 @@ export interface AsrTranscribeRequestDtoInput {
   protocol?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:35
+// Source: core/crates/mio-model/src/creation_dtos.rs:35
 export interface TtsSynthesizeRequestDto {
   provider: Provider;
   modelName: string;
@@ -211,19 +211,19 @@ export interface TtsSynthesizeRequestDtoInput {
   instruction?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:54
+// Source: core/crates/mio-model/src/creation_dtos.rs:54
 export interface GeminiVoiceDto {
   id: string;
   displayName: string;
   type: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:63
+// Source: core/crates/mio-model/src/creation_dtos.rs:63
 export interface GeminiVoicesListRequestDto {
   profile: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:69
+// Source: core/crates/mio-model/src/creation_dtos.rs:69
 export interface GeminiVoiceReplicateRequestDto {
   profile: JsonValue;
   name: string;
@@ -231,7 +231,7 @@ export interface GeminiVoiceReplicateRequestDto {
   consentBase64: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:80
+// Source: core/crates/mio-model/src/creation_dtos.rs:80
 export interface AdvancedImageAccessDto {
   profile: JsonValue;
   apiKey: string;
@@ -241,7 +241,7 @@ export interface AdvancedImageAccessDtoInput {
   apiKey?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:88
+// Source: core/crates/mio-model/src/creation_dtos.rs:88
 export interface VideoAccessDto {
   profile: JsonValue;
   apiKey: string;
@@ -251,14 +251,14 @@ export interface VideoAccessDtoInput {
   apiKey?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:96
+// Source: core/crates/mio-model/src/creation_dtos.rs:96
 export interface SimpleImageGenRequestDto {
   provider: Provider;
   modelName: string;
   prompt: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:104
+// Source: core/crates/mio-model/src/creation_dtos.rs:104
 export interface AdvancedImageGenRequestDto {
   profile: JsonValue;
   apiKey: string;
@@ -272,7 +272,7 @@ export interface AdvancedImageGenRequestDtoInput {
   aspectRatio?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:115
+// Source: core/crates/mio-model/src/creation_dtos.rs:115
 export interface ComfyDefinitionsRequestDto {
   base: string;
   key: string;
@@ -282,7 +282,7 @@ export interface ComfyDefinitionsRequestDtoInput {
   key?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:123
+// Source: core/crates/mio-model/src/creation_dtos.rs:123
 export interface ComfyProfileTestRequestDto {
   base: string;
   key: string;
@@ -298,7 +298,7 @@ export interface ComfyProfileTestRequestDtoInput {
   video?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:136
+// Source: core/crates/mio-model/src/creation_dtos.rs:136
 export interface ComfyImageJobDto {
   id: string;
   owner: string;
@@ -314,7 +314,7 @@ export interface ComfyImageJobDtoInput {
   image?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:148
+// Source: core/crates/mio-model/src/creation_dtos.rs:148
 export interface ComfyImageJobSubmitDto {
   source: JsonValue;
   args: Record<string, JsonValue>;
@@ -330,7 +330,7 @@ export interface ComfyImageJobSubmitDtoInput {
   offer?: JsonValue | null;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:162
+// Source: core/crates/mio-model/src/creation_dtos.rs:162
 export interface VideoTaskDto {
   id: string;
   owner: string;
@@ -356,7 +356,7 @@ export interface VideoTaskDtoInput {
   height?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/creation_dtos.rs:182
+// Source: core/crates/mio-model/src/creation_dtos.rs:182
 export interface VideoSubmitDto {
   profileId: string;
   prompt: string;
@@ -374,43 +374,43 @@ export interface VideoSubmitDtoInput {
   offer?: JsonValue | null;
 }
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:56
+// Source: core/crates/mio-model/src/dialect.rs:56
 export type MaxTokensField = "max_tokens" | "max_completion_tokens" | "max_output_tokens";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:64
+// Source: core/crates/mio-model/src/dialect.rs:64
 export type SystemRoleMode = "system" | "developer" | "top_level_system" | "system_instruction" | "interactions_system_input";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:74
+// Source: core/crates/mio-model/src/dialect.rs:74
 export type AuthStyle = "bearer" | "x_api_key" | "goog_api_key";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:82
+// Source: core/crates/mio-model/src/dialect.rs:82
 export type ThinkingDisplayMode = "summarized" | "omitted";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:89
+// Source: core/crates/mio-model/src/dialect.rs:89
 export type ThinkingSummariesMode = "auto" | "none";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:96
+// Source: core/crates/mio-model/src/dialect.rs:96
 export type PromptCacheTtl = "disabled" | "ephemeral5m" | "ephemeral1h";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:104
+// Source: core/crates/mio-model/src/dialect.rs:104
 export type PromptCacheRetention = "default" | "disabled" | "in_memory" | "24h";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:115
+// Source: core/crates/mio-model/src/dialect.rs:115
 export type TruncationMode = "disabled" | "auto";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:122
+// Source: core/crates/mio-model/src/dialect.rs:122
 export type ServerStateMode = "stateless" | "chained_if_eligible";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:129
+// Source: core/crates/mio-model/src/dialect.rs:129
 export type ReasoningSummaryMode = "omit" | "auto" | "concise" | "detailed";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:138
+// Source: core/crates/mio-model/src/dialect.rs:138
 export type ClaudeWebSearchVersion = "web_search20250305" | "web_search20260209" | "web_search20260318";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:157
+// Source: core/crates/mio-model/src/dialect.rs:157
 export type StreamTransportKind = "http_sse" | "http_sse_resumable" | "web_socket";
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:165
+// Source: core/crates/mio-model/src/dialect.rs:165
 export type ThinkingWireMode =
   | { mode: "omit" }
   | { mode: "explicit_disabled" }
@@ -420,7 +420,7 @@ export type ThinkingWireMode =
   | { mode: "open_ai_effort" }
   | { mode: "deep_seek_reasoning_content" };
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:178
+// Source: core/crates/mio-model/src/dialect.rs:178
 export interface ProtocolDialectPatch {
   schemaVersion?: number | null;
   presetId?: string | null;
@@ -452,7 +452,7 @@ export interface ProtocolDialectPatch {
   retryableHttpStatuses?: number[] | null;
 }
 
-// Source: core-rs/crates/mio-model/src/dialect.rs:240
+// Source: core/crates/mio-model/src/dialect.rs:240
 export interface DialectProfile {
   schemaVersion: number;
   presetId?: string | null;
@@ -484,7 +484,7 @@ export interface DialectProfile {
   retryableHttpStatuses: number[];
 }
 
-// Source: core-rs/crates/mio-model/src/flow.rs:97
+// Source: core/crates/mio-model/src/flow.rs:97
 export interface FlowSignal {
   flowId: string;
   seq: number;
@@ -505,7 +505,7 @@ export interface FlowSignal {
   detail?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/flow.rs:130
+// Source: core/crates/mio-model/src/flow.rs:130
 export interface FlowSnapshot {
   topologyVersion: number;
   serverTimeMs: number;
@@ -519,7 +519,7 @@ export interface FlowSnapshotInput {
   recentFlows?: FlowSignal[];
 }
 
-// Source: core-rs/crates/mio-model/src/flow.rs:142
+// Source: core/crates/mio-model/src/flow.rs:142
 export interface NetworkLogEntry {
   id: string;
   timestamp: number;
@@ -567,7 +567,7 @@ export interface NetworkLogEntryInput {
   error?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:8
+// Source: core/crates/mio-model/src/knowledge.rs:8
 export interface KnowledgeBase {
   id: string;
   name: string;
@@ -589,10 +589,10 @@ export interface KnowledgeBaseInput {
   createdAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:35
+// Source: core/crates/mio-model/src/knowledge.rs:35
 export type KnowledgeDocumentStatus = "PENDING" | "INDEXING" | "READY" | "FAILED";
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:65
+// Source: core/crates/mio-model/src/knowledge.rs:65
 export interface KnowledgeDocument {
   id: string;
   kbId: string;
@@ -614,7 +614,7 @@ export interface KnowledgeDocumentInput {
   createdAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:83
+// Source: core/crates/mio-model/src/knowledge.rs:83
 export interface KnowledgeSearchHit {
   chunkId: string;
   docName: string;
@@ -622,13 +622,13 @@ export interface KnowledgeSearchHit {
   score: number;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:92
+// Source: core/crates/mio-model/src/knowledge.rs:92
 export interface RerankHit {
   index: number;
   relevanceScore: number;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:99
+// Source: core/crates/mio-model/src/knowledge.rs:99
 export interface KnowledgeSearchResult {
   hits: KnowledgeSearchHit[];
   embeddedCount: number;
@@ -642,13 +642,13 @@ export interface KnowledgeSearchResultInput {
   bestScore?: number | null;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:112
+// Source: core/crates/mio-model/src/knowledge.rs:112
 export interface KnowledgeDocSourceDto {
   name: string;
   text: string;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:119
+// Source: core/crates/mio-model/src/knowledge.rs:119
 export interface KnowledgeUploadDto {
   fileName: string;
   mime: string;
@@ -660,20 +660,20 @@ export interface KnowledgeUploadDtoInput {
   base64: string;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:132
+// Source: core/crates/mio-model/src/knowledge.rs:132
 export interface KnowledgeSearchQueryDto {
   query: string;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:138
+// Source: core/crates/mio-model/src/knowledge.rs:138
 export interface IntValueDto {
   value: number;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:148
+// Source: core/crates/mio-model/src/knowledge.rs:148
 export type MemoryScopeType = "WORKSPACE" | "GLOBAL";
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:172
+// Source: core/crates/mio-model/src/knowledge.rs:172
 export interface MemoryScope {
   type: MemoryScopeType;
   id: string;
@@ -683,10 +683,10 @@ export interface MemoryScopeInput {
   id?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:204
+// Source: core/crates/mio-model/src/knowledge.rs:204
 export type MemoryCategory = "PROFILE" | "COMPREHENSIVE";
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:228
+// Source: core/crates/mio-model/src/knowledge.rs:228
 export interface MemoryFile {
   category: MemoryCategory;
   name: string;
@@ -712,13 +712,13 @@ export interface MemoryFileInput {
   version?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:262
+// Source: core/crates/mio-model/src/knowledge.rs:262
 export type MemoryWriteResult =
   | { type: "success"; file?: MemoryFile | null }
   | { type: "conflict"; current?: MemoryFile | null }
   | { type: "rejected"; reason: string };
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:273
+// Source: core/crates/mio-model/src/knowledge.rs:273
 export interface MemoryWriteDto {
   scope: MemoryScope;
   category: MemoryCategory;
@@ -727,7 +727,7 @@ export interface MemoryWriteDto {
   ifVersion?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:284
+// Source: core/crates/mio-model/src/knowledge.rs:284
 export interface MemoryReplaceDto {
   scope: MemoryScope;
   category: MemoryCategory;
@@ -737,7 +737,7 @@ export interface MemoryReplaceDto {
   ifVersion?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:296
+// Source: core/crates/mio-model/src/knowledge.rs:296
 export interface MemoryAppendDto {
   scope: MemoryScope;
   category: MemoryCategory;
@@ -746,7 +746,7 @@ export interface MemoryAppendDto {
   ifVersion?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:307
+// Source: core/crates/mio-model/src/knowledge.rs:307
 export interface MemoryFieldsDto {
   scope: MemoryScope;
   category: MemoryCategory;
@@ -766,7 +766,7 @@ export interface MemoryFieldsDtoInput {
   body: string;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:320
+// Source: core/crates/mio-model/src/knowledge.rs:320
 export interface MemoryDeleteDto {
   scope: MemoryScope;
   category: MemoryCategory;
@@ -774,7 +774,7 @@ export interface MemoryDeleteDto {
   ifVersion?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:330
+// Source: core/crates/mio-model/src/knowledge.rs:330
 export interface MemoryPinDto {
   scope: MemoryScope;
   category: MemoryCategory;
@@ -782,14 +782,14 @@ export interface MemoryPinDto {
   pinned: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:339
+// Source: core/crates/mio-model/src/knowledge.rs:339
 export interface MemoryReorderDto {
   scope: MemoryScope;
   category: MemoryCategory;
   orderedNames: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:349
+// Source: core/crates/mio-model/src/knowledge.rs:349
 export interface SessionEvent {
   seq: number;
   ts: number;
@@ -805,14 +805,14 @@ export interface SessionEventInput {
   payload?: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/knowledge.rs:361
+// Source: core/crates/mio-model/src/knowledge.rs:361
 export interface PromptSnapshot {
   hash: string;
   bytes: number;
   gzip: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:12
+// Source: core/crates/mio-model/src/mcp_ext.rs:12
 export interface McpSkillFileEntryDto {
   path: string;
   sha256?: string | null;
@@ -820,7 +820,7 @@ export interface McpSkillFileEntryDto {
   mimeType?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:24
+// Source: core/crates/mio-model/src/mcp_ext.rs:24
 export interface McpSkillEntryDto {
   uri: string;
   name: string;
@@ -836,7 +836,7 @@ export interface McpSkillEntryDtoInput {
   files?: McpSkillFileEntryDto[];
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:37
+// Source: core/crates/mio-model/src/mcp_ext.rs:37
 export interface McpSkillListResultDto {
   skills: McpSkillEntryDto[];
   nextCursor?: string | null;
@@ -846,25 +846,25 @@ export interface McpSkillListResultDtoInput {
   nextCursor?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:46
+// Source: core/crates/mio-model/src/mcp_ext.rs:46
 export interface McpListSkillsRequestDto {
   server: McpServer;
   cursor?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:54
+// Source: core/crates/mio-model/src/mcp_ext.rs:54
 export interface McpGetSkillRequestDto {
   server: McpServer;
   uri: string;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:61
+// Source: core/crates/mio-model/src/mcp_ext.rs:61
 export interface McpReadDirectoryRequestDto {
   server: McpServer;
   uri: string;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:68
+// Source: core/crates/mio-model/src/mcp_ext.rs:68
 export interface McpDirectoryEntryDto {
   uri: string;
   name: string;
@@ -880,14 +880,14 @@ export interface McpDirectoryEntryDtoInput {
   mimeType?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:81
+// Source: core/crates/mio-model/src/mcp_ext.rs:81
 export interface McpReadSkillFileRequestDto {
   server: McpServer;
   uri: string;
   expectedSha256?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:90
+// Source: core/crates/mio-model/src/mcp_ext.rs:90
 export interface McpReadSkillFileResponseDto {
   uri: string;
   text: string;
@@ -895,7 +895,7 @@ export interface McpReadSkillFileResponseDto {
   verified: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:100
+// Source: core/crates/mio-model/src/mcp_ext.rs:100
 export interface UnifiedSkillItemDto {
   uri: string;
   source: string;
@@ -913,7 +913,7 @@ export interface UnifiedSkillItemDtoInput {
   toolNames?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:114
+// Source: core/crates/mio-model/src/mcp_ext.rs:114
 export interface McpPromptArgumentDto {
   name: string;
   description?: string | null;
@@ -925,7 +925,7 @@ export interface McpPromptArgumentDtoInput {
   required?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:124
+// Source: core/crates/mio-model/src/mcp_ext.rs:124
 export interface McpPromptDto {
   name: string;
   description?: string | null;
@@ -937,7 +937,7 @@ export interface McpPromptDtoInput {
   arguments?: McpPromptArgumentDto[];
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:134
+// Source: core/crates/mio-model/src/mcp_ext.rs:134
 export interface McpGetPromptRequestDto {
   server: McpServer;
   name: string;
@@ -949,13 +949,13 @@ export interface McpGetPromptRequestDtoInput {
   arguments?: Record<string, string>;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:143
+// Source: core/crates/mio-model/src/mcp_ext.rs:143
 export interface McpPromptMessageDto {
   role: string;
   content: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:150
+// Source: core/crates/mio-model/src/mcp_ext.rs:150
 export interface McpGetPromptResultDto {
   description?: string | null;
   messages: McpPromptMessageDto[];
@@ -965,7 +965,7 @@ export interface McpGetPromptResultDtoInput {
   messages?: McpPromptMessageDto[];
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:159
+// Source: core/crates/mio-model/src/mcp_ext.rs:159
 export interface McpResourceEntryDto {
   uri: string;
   name: string;
@@ -973,7 +973,7 @@ export interface McpResourceEntryDto {
   mimeType?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:172
+// Source: core/crates/mio-model/src/mcp_ext.rs:172
 export interface WorkspaceCheckpointDto {
   id: string;
   sessionId: string;
@@ -989,7 +989,7 @@ export interface WorkspaceCheckpointDto {
   createdAt: number;
 }
 
-// Source: core-rs/crates/mio-model/src/mcp_ext.rs:190
+// Source: core/crates/mio-model/src/mcp_ext.rs:190
 export interface RestoreCheckpointResponseDto {
   restoredCheckpointId: string;
   safetyCheckpointId: string;
@@ -997,19 +997,19 @@ export interface RestoreCheckpointResponseDto {
   removedFiles: number;
 }
 
-// Source: core-rs/crates/mio-model/src/model_capabilities.rs:10
+// Source: core/crates/mio-model/src/model_capabilities.rs:10
 export type VideoInputMode = "Auto" | "Disabled" | "Enabled";
 
-// Source: core-rs/crates/mio-model/src/model_capabilities.rs:17
+// Source: core/crates/mio-model/src/model_capabilities.rs:17
 export type VideoInputFormat = "ChatVideoUrl" | "GeminiInline";
 
-// Source: core-rs/crates/mio-model/src/model_capabilities.rs:24
+// Source: core/crates/mio-model/src/model_capabilities.rs:24
 export type NativeWebSearch = "OPEN_AI" | "GEMINI" | "CLAUDE";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:8
+// Source: core/crates/mio-model/src/ops.rs:8
 export type SubagentStatus = "RUNNING" | "COMPLETED" | "ABORTED" | "FAILED" | "LOST";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:18
+// Source: core/crates/mio-model/src/ops.rs:18
 export interface SubagentSnapshot {
   agentId: string;
   parentSessionId: string;
@@ -1022,7 +1022,7 @@ export interface SubagentSnapshot {
   resultSummary?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:34
+// Source: core/crates/mio-model/src/ops.rs:34
 export interface SubagentDispatchDto {
   parentSessionId: string;
   title: string;
@@ -1044,7 +1044,7 @@ export interface SubagentDispatchDtoInput {
   maxSteps?: number | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:55
+// Source: core/crates/mio-model/src/ops.rs:55
 export interface RunCheckpoint {
   runId: string;
   sessionId: string;
@@ -1066,19 +1066,19 @@ export interface RunCheckpointInput {
   metadata?: Record<string, string>;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:73
+// Source: core/crates/mio-model/src/ops.rs:73
 export type AutomationKind = "SYSTEM" | "USER";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:81
+// Source: core/crates/mio-model/src/ops.rs:81
 export type ExecutionKind = "SESSION_WAKE" | "CHILD" | "INJECT";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:90
+// Source: core/crates/mio-model/src/ops.rs:90
 export type AutomationPosition = "BEFORE_REPLY" | "AFTER_REPLY";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:98
+// Source: core/crates/mio-model/src/ops.rs:98
 export type AutomationAction = "PROMPT" | "STORY_SCENE";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:106
+// Source: core/crates/mio-model/src/ops.rs:106
 export type AutomationTrigger =
   | { type: "at"; instant: number }
   | { type: "after"; delaySeconds: number }
@@ -1088,7 +1088,7 @@ export type AutomationTrigger =
   | { type: "cron"; expression: string; zone: string }
   | { type: "rounds"; everyNTurns: number };
 
-// Source: core-rs/crates/mio-model/src/ops.rs:132
+// Source: core/crates/mio-model/src/ops.rs:132
 export interface AutomationTask {
   id: string;
   title: string;
@@ -1152,12 +1152,12 @@ export interface AutomationTaskInput {
   cancelOnJobId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:201
+// Source: core/crates/mio-model/src/ops.rs:201
 export interface AutomationConfigBaseResponseDto {
   baseline?: JsonValue | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:208
+// Source: core/crates/mio-model/src/ops.rs:208
 export interface AutomationCreateDto {
   task: AutomationTask;
   overrides: JsonValue;
@@ -1169,7 +1169,7 @@ export interface AutomationCreateDtoInput {
   sessionAssistantId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:218
+// Source: core/crates/mio-model/src/ops.rs:218
 export interface AutomationScopeDto {
   anchorType: string;
   anchorId: string;
@@ -1181,13 +1181,13 @@ export interface AutomationScopeDtoInput {
   assistantId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:228
+// Source: core/crates/mio-model/src/ops.rs:228
 export interface AutomationBindingPatchDto {
   fieldName: string;
   values?: JsonValue | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:236
+// Source: core/crates/mio-model/src/ops.rs:236
 export interface AutomationManualRunDto {
   sessionId: string;
 }
@@ -1195,10 +1195,10 @@ export interface AutomationManualRunDtoInput {
   sessionId?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:252
+// Source: core/crates/mio-model/src/ops.rs:252
 export type PluginPermissionTier = "TIER1_ROUTINE" | "TIER2_PRIVACY" | "TIER3_HIGH_RISK";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:261
+// Source: core/crates/mio-model/src/ops.rs:261
 export interface PluginToolSpec {
   name: string;
   description: string;
@@ -1220,7 +1220,7 @@ export interface PluginToolSpecInput {
   [extra: string]: unknown;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:285
+// Source: core/crates/mio-model/src/ops.rs:285
 export interface PluginManifest {
   schema?: string | null;
   id: string;
@@ -1258,7 +1258,7 @@ export interface PluginManifestInput {
   [extra: string]: unknown;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:327
+// Source: core/crates/mio-model/src/ops.rs:327
 export interface PluginRiskReport {
   tier: PluginPermissionTier;
   requiresSecondConfirm: boolean;
@@ -1270,7 +1270,7 @@ export interface PluginRiskReportInput {
   warnings?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:337
+// Source: core/crates/mio-model/src/ops.rs:337
 export interface InstalledPluginDto {
   manifestJson: string;
   script: string;
@@ -1292,7 +1292,7 @@ export interface InstalledPluginDtoInput {
   risk?: PluginRiskReport | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:357
+// Source: core/crates/mio-model/src/ops.rs:357
 export interface BrokenPluginDto {
   id: string;
   dirPath: string;
@@ -1304,7 +1304,7 @@ export interface BrokenPluginDtoInput {
   reason?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:367
+// Source: core/crates/mio-model/src/ops.rs:367
 export interface PluginListResponseDto {
   plugins: InstalledPluginDto[];
   broken: BrokenPluginDto[];
@@ -1314,7 +1314,7 @@ export interface PluginListResponseDtoInput {
   broken?: BrokenPluginDto[];
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:376
+// Source: core/crates/mio-model/src/ops.rs:376
 export interface StagedPluginDto {
   manifestJson: string;
   stagingPath: string;
@@ -1332,7 +1332,7 @@ export interface StagedPluginDtoInput {
   risk?: PluginRiskReport | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:391
+// Source: core/crates/mio-model/src/ops.rs:391
 export interface DevPluginDto {
   manifestJson: string;
   dirPath: string;
@@ -1346,7 +1346,7 @@ export interface DevPluginDtoInput {
   skillNames?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:401
+// Source: core/crates/mio-model/src/ops.rs:401
 export interface PluginInstallRequestDto {
   stagingPath: string;
   existingToolNames: string[];
@@ -1360,22 +1360,22 @@ export interface PluginInstallRequestDtoInput {
   confirmHighRisk?: boolean | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:413
+// Source: core/crates/mio-model/src/ops.rs:413
 export interface PluginStageCleanupDto {
   stagingPath: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:419
+// Source: core/crates/mio-model/src/ops.rs:419
 export interface PluginToggleDto {
   enabled: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:425
+// Source: core/crates/mio-model/src/ops.rs:425
 export interface PluginConfigValueDto {
   value: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:431
+// Source: core/crates/mio-model/src/ops.rs:431
 export interface PluginUiInvokeRequestDto {
   args: Record<string, JsonValue>;
 }
@@ -1383,12 +1383,12 @@ export interface PluginUiInvokeRequestDtoInput {
   args?: Record<string, JsonValue>;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:438
+// Source: core/crates/mio-model/src/ops.rs:438
 export interface PluginUiInvokeResponseDto {
   result: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:444
+// Source: core/crates/mio-model/src/ops.rs:444
 export interface PluginRuntimeStatusDto {
   pluginId: string;
   state: string;
@@ -1402,13 +1402,13 @@ export interface PluginRuntimeStatusDtoInput {
   lastActivityAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:457
+// Source: core/crates/mio-model/src/ops.rs:457
 export type ImageCreationMode = "SIMPLE" | "ADVANCED";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:464
+// Source: core/crates/mio-model/src/ops.rs:464
 export type ImageCreationOrigin = "LIBRARY" | "TOOLCALL";
 
-// Source: core-rs/crates/mio-model/src/ops.rs:471
+// Source: core/crates/mio-model/src/ops.rs:471
 export interface ImageCreationSource {
   mode: ImageCreationMode;
   bindingId: string;
@@ -1418,7 +1418,7 @@ export interface ImageCreationSource {
   operationId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:484
+// Source: core/crates/mio-model/src/ops.rs:484
 export interface MediaImageEntryDto {
   reference: string;
   time?: number | null;
@@ -1427,7 +1427,7 @@ export interface MediaImageEntryDto {
   creation?: ImageCreationSource | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:498
+// Source: core/crates/mio-model/src/ops.rs:498
 export interface MediaPublishCreationDto {
   base64: string;
   mime: string;
@@ -1439,7 +1439,7 @@ export interface MediaPublishCreationDtoInput {
   source: ImageCreationSource;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:507
+// Source: core/crates/mio-model/src/ops.rs:507
 export interface MediaSettingsDto {
   cloudOutput: boolean;
   r2Endpoint: string;
@@ -1453,7 +1453,7 @@ export interface MediaSettingsDtoInput {
   connected?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:520
+// Source: core/crates/mio-model/src/ops.rs:520
 export interface ConnectR2Dto {
   endpoint: string;
   bucket: string;
@@ -1461,12 +1461,12 @@ export interface ConnectR2Dto {
   secret: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:529
+// Source: core/crates/mio-model/src/ops.rs:529
 export interface CloudOutputDto {
   enabled: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:535
+// Source: core/crates/mio-model/src/ops.rs:535
 export interface MediaUploadDto {
   name: string;
   mime: string;
@@ -1478,19 +1478,19 @@ export interface MediaUploadDtoInput {
   base64: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:548
+// Source: core/crates/mio-model/src/ops.rs:548
 export interface MediaUploadResponseDto {
   reference: string;
   signedPath: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:555
+// Source: core/crates/mio-model/src/ops.rs:555
 export interface SignedMediaUrlDto {
   path: string;
   expiresAtEpochSec: number;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:566
+// Source: core/crates/mio-model/src/ops.rs:566
 export interface BackupDatabaseInfo {
   name: string;
   schemaVersion: number;
@@ -1499,7 +1499,7 @@ export interface BackupDatabaseInfo {
   sha256: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:576
+// Source: core/crates/mio-model/src/ops.rs:576
 export interface BackupSection {
   name: string;
   fileCount: number;
@@ -1507,7 +1507,7 @@ export interface BackupSection {
   sha256: string;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:585
+// Source: core/crates/mio-model/src/ops.rs:585
 export interface DataBackupManifest {
   formatVersion: number;
   appVersionName: string;
@@ -1531,14 +1531,14 @@ export interface DataBackupManifestInput {
   refs?: Record<string, number>;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:612
+// Source: core/crates/mio-model/src/ops.rs:612
 export interface BackupSectionEstimate {
   name: string;
   bytes: number;
   fileCount: number;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:620
+// Source: core/crates/mio-model/src/ops.rs:620
 export interface DataBackupEstimate {
   totalBytes: number;
   sections: BackupSectionEstimate[];
@@ -1548,19 +1548,19 @@ export interface DataBackupEstimateInput {
   sections?: BackupSectionEstimate[];
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:628
+// Source: core/crates/mio-model/src/ops.rs:628
 export interface DataBackupInspection {
   manifest: DataBackupManifest;
   formatVersion: number;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:635
+// Source: core/crates/mio-model/src/ops.rs:635
 export type DataBackupResult =
   | { type: "exported"; bytes: number }
   | { type: "needs_restart"; message?: string | null }
   | { type: "failed"; message: string };
 
-// Source: core-rs/crates/mio-model/src/ops.rs:651
+// Source: core/crates/mio-model/src/ops.rs:651
 export interface HostDirectoryRoot {
   id: string;
   label: string;
@@ -1578,7 +1578,7 @@ export interface HostDirectoryRootInput {
   accessible?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:665
+// Source: core/crates/mio-model/src/ops.rs:665
 export interface HostDirectoryRoots {
   osName: string;
   defaultPath: string;
@@ -1594,7 +1594,7 @@ export interface HostDirectoryRootsInput {
   permissionHint?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:680
+// Source: core/crates/mio-model/src/ops.rs:680
 export interface HostDirectoryEntry {
   name: string;
   path: string;
@@ -1612,7 +1612,7 @@ export interface HostDirectoryEntryInput {
   writable?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:695
+// Source: core/crates/mio-model/src/ops.rs:695
 export interface HostDirectoryListing {
   currentPath: string;
   parentPath?: string | null;
@@ -1628,7 +1628,7 @@ export interface HostDirectoryListingInput {
   error?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/ops.rs:709
+// Source: core/crates/mio-model/src/ops.rs:709
 export interface HostDirectoryCreateDto {
   workenvId: string;
   parentPath: string;
@@ -1640,7 +1640,7 @@ export interface HostDirectoryCreateDtoInput {
   name: string;
 }
 
-// Source: core-rs/crates/mio-model/src/part_patch.rs:9
+// Source: core/crates/mio-model/src/part_patch.rs:9
 export type PartPatch =
   | { type: "append_text"; index: number; delta: string }
   | { type: "append_thinking"; index: number; delta: string; finishedAt?: number | null }
@@ -1649,7 +1649,7 @@ export type PartPatch =
   | { type: "replace_part"; index: number; part: ChatMessagePart }
   | { type: "reset"; parts: ChatMessagePart[] };
 
-// Source: core-rs/crates/mio-model/src/prompt.rs:25
+// Source: core/crates/mio-model/src/prompt.rs:25
 export interface TavernPreset {
   id: string;
   name: string;
@@ -1663,7 +1663,7 @@ export interface TavernPresetInput {
   entries?: PresetEntry[];
 }
 
-// Source: core-rs/crates/mio-model/src/prompt.rs:38
+// Source: core/crates/mio-model/src/prompt.rs:38
 export interface PresetEntry {
   entryIndex: number;
   identifier: string;
@@ -1695,13 +1695,13 @@ export interface PresetEntryInput {
   mounted?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/prompt.rs:76
+// Source: core/crates/mio-model/src/prompt.rs:76
 export type RegexScope = "GLOBAL" | "SCOPED";
 
-// Source: core-rs/crates/mio-model/src/prompt.rs:102
+// Source: core/crates/mio-model/src/prompt.rs:102
 export type RegexPlacement = "USER_INPUT" | "AI_OUTPUT" | "REASONING";
 
-// Source: core-rs/crates/mio-model/src/prompt.rs:138
+// Source: core/crates/mio-model/src/prompt.rs:138
 export interface RegexGroup {
   id: string;
   name: string;
@@ -1715,7 +1715,7 @@ export interface RegexGroupInput {
   scriptCount?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/prompt.rs:150
+// Source: core/crates/mio-model/src/prompt.rs:150
 export interface RegexScript {
   id: string;
   name: string;
@@ -1747,16 +1747,16 @@ export interface RegexScriptInput {
   sortOrder?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:43
+// Source: core/crates/mio-model/src/protocol.rs:43
 export type SandboxMode = "off" | "strict";
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:72
+// Source: core/crates/mio-model/src/protocol.rs:72
 export type SandboxNetworkPolicy = "inherit" | "deny";
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:137
+// Source: core/crates/mio-model/src/protocol.rs:137
 export type RunSource = "USER" | "SCHEDULE" | "JOB" | "SUBAGENT" | "EXTERNAL" | "GOAL" | "MEMORY";
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:185
+// Source: core/crates/mio-model/src/protocol.rs:185
 export interface ApiError {
   code: string;
   message: string;
@@ -1768,13 +1768,13 @@ export interface ApiErrorInput {
   retryable?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:204
+// Source: core/crates/mio-model/src/protocol.rs:204
 export interface HealthResponse {
   ok: boolean;
   protocolVersion: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:220
+// Source: core/crates/mio-model/src/protocol.rs:220
 export interface ServerInfoResponse {
   nodeId: string;
   name: string;
@@ -1800,14 +1800,14 @@ export interface ServerInfoResponseInput {
   sandboxReady?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:244
+// Source: core/crates/mio-model/src/protocol.rs:244
 export interface ServerEventEnvelope {
   seq: number;
   timestampMs: number;
   event: ServerEvent;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:252
+// Source: core/crates/mio-model/src/protocol.rs:252
 export type ServerEvent =
   | { type: "heartbeat"; serverTimeMs: number; resumed: boolean }
   | { type: "invalidate"; scope: string; id?: string | null; replyId?: string | null; message?: ChatMessage | null; versions?: string[] | null }
@@ -1826,7 +1826,7 @@ export type ServerEvent =
   | { type: "session_snapshot"; snapshot: SessionSnapshotDto }
   | { type: "hook_executed"; sessionId: string; hookId: string; event: string; outcome: string; durationMs: number; detail?: string | null; runId?: string | null };
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:405
+// Source: core/crates/mio-model/src/protocol.rs:405
 export interface ReportedTokens {
   input?: number | null;
   output?: number | null;
@@ -1842,7 +1842,7 @@ export interface ReportedTokensInput {
   exclusiveInput?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:420
+// Source: core/crates/mio-model/src/protocol.rs:420
 export interface WireTokenUsage {
   promptTokens: number;
   cachedTokens: number;
@@ -1856,7 +1856,7 @@ export interface WireTokenUsageInput {
   reported?: ReportedTokens | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:433
+// Source: core/crates/mio-model/src/protocol.rs:433
 export interface ReplyContextBudget {
   promptTokens: number;
   completionTokens: number;
@@ -1868,7 +1868,7 @@ export interface ReplyContextBudgetInput {
   coveredReplyTokens?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:445
+// Source: core/crates/mio-model/src/protocol.rs:445
 export interface GenerationStats {
   requestCount: number;
   modelTimeMs: number;
@@ -1888,43 +1888,43 @@ export interface GenerationStatsInput {
   contextBudget?: ReplyContextBudget | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:466
+// Source: core/crates/mio-model/src/protocol.rs:466
 export interface IdListDto {
   ids: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:472
+// Source: core/crates/mio-model/src/protocol.rs:472
 export interface BoolResponseDto {
   ok: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:478
+// Source: core/crates/mio-model/src/protocol.rs:478
 export interface RenameDto {
   title: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:484
+// Source: core/crates/mio-model/src/protocol.rs:484
 export interface NameDto {
   name: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:490
+// Source: core/crates/mio-model/src/protocol.rs:490
 export interface StringValueDto {
   value?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:509
+// Source: core/crates/mio-model/src/protocol.rs:509
 export interface SetPinnedDto {
   pinned: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:515
+// Source: core/crates/mio-model/src/protocol.rs:515
 export interface BatchPinnedDto {
   ids: string[];
   pinned: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:522
+// Source: core/crates/mio-model/src/protocol.rs:522
 export interface AppendUserDto {
   id: string;
   parts: ChatMessagePart[];
@@ -1936,22 +1936,22 @@ export interface AppendUserDtoInput {
   source?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:535
+// Source: core/crates/mio-model/src/protocol.rs:535
 export interface EditPartsDto {
   parts: ChatMessagePart[];
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:541
+// Source: core/crates/mio-model/src/protocol.rs:541
 export interface UnfoldSummaryDto {
   summaryId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:547
+// Source: core/crates/mio-model/src/protocol.rs:547
 export interface AttachmentRefQueryDto {
   path: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:553
+// Source: core/crates/mio-model/src/protocol.rs:553
 export interface SelectionDto {
   modelId: string;
   assistantId: string;
@@ -1965,14 +1965,14 @@ export interface SelectionDtoInput {
   restoreLastSession?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:581
+// Source: core/crates/mio-model/src/protocol.rs:581
 export interface SetSelectionDto {
   modelId?: string | null;
   assistantId?: string | null;
   sessionId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:591
+// Source: core/crates/mio-model/src/protocol.rs:591
 export interface NewChatDto {
   assistantId: string;
   modelId: string;
@@ -1990,7 +1990,7 @@ export interface NewChatDtoInput {
   permissionMode?: SessionPermission | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:609
+// Source: core/crates/mio-model/src/protocol.rs:609
 export interface GreetingPreviewDto {
   texts: string[];
   selectedIndex: number;
@@ -2000,7 +2000,7 @@ export interface GreetingPreviewDtoInput {
   selectedIndex?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:618
+// Source: core/crates/mio-model/src/protocol.rs:618
 export interface SendChatDto {
   sessionId?: string | null;
   newChat: NewChatDto;
@@ -2016,7 +2016,7 @@ export interface SendChatDtoInput {
   greeting?: GreetingPreviewDto | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:632
+// Source: core/crates/mio-model/src/protocol.rs:632
 export interface SendChatResponseDto {
   accepted: boolean;
   sessionId: string;
@@ -2032,17 +2032,17 @@ export interface SendChatResponseDtoInput {
   message?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:646
+// Source: core/crates/mio-model/src/protocol.rs:646
 export interface SubmitExternalDto {
   parts: ChatMessagePart[];
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:652
+// Source: core/crates/mio-model/src/protocol.rs:652
 export interface RunIdResponseDto {
   runId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:658
+// Source: core/crates/mio-model/src/protocol.rs:658
 export interface RegenerateDto {
   messageId: string;
   replyId: string;
@@ -2052,28 +2052,28 @@ export interface RegenerateDtoInput {
   replyId?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:666
+// Source: core/crates/mio-model/src/protocol.rs:666
 export interface RegenerateResponseDto {
   runId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:673
+// Source: core/crates/mio-model/src/protocol.rs:673
 export interface EditMessageDto {
   messageId: string;
   text: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:680
+// Source: core/crates/mio-model/src/protocol.rs:680
 export interface DeleteMessageDto {
   messageId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:686
+// Source: core/crates/mio-model/src/protocol.rs:686
 export interface SelectVersionDto {
   versionId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:692
+// Source: core/crates/mio-model/src/protocol.rs:692
 export interface RetryDto {
   attempt: number;
   maxAttempts: number;
@@ -2081,14 +2081,14 @@ export interface RetryDto {
   delayMs: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:701
+// Source: core/crates/mio-model/src/protocol.rs:701
 export interface ActivityDto {
   hookId: string;
   stage: string;
   label: string;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:709
+// Source: core/crates/mio-model/src/protocol.rs:709
 export interface LiveViewDto {
   replyId?: string | null;
   phase: string;
@@ -2110,7 +2110,7 @@ export interface LiveViewDtoInput {
   activity?: ActivityDto | null;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:729
+// Source: core/crates/mio-model/src/protocol.rs:729
 export interface RunViewDto {
   runId: string;
   sessionId: string;
@@ -2130,7 +2130,7 @@ export interface RunViewDtoInput {
   startedAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:744
+// Source: core/crates/mio-model/src/protocol.rs:744
 export interface PendingMessageDto {
   id: string;
   preview: string;
@@ -2148,7 +2148,7 @@ export interface PendingMessageDtoInput {
   texts?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/protocol.rs:757
+// Source: core/crates/mio-model/src/protocol.rs:757
 export interface SessionSnapshotDto {
   sessionId: string;
   running: boolean;
@@ -2178,13 +2178,13 @@ export interface SessionSnapshotDtoInput {
   liveReplyRev?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/provider.rs:5
+// Source: core/crates/mio-model/src/provider.rs:5
 export type ProviderType = "OpenAI" | "OpenAIResponses" | "Google" | "GeminiInteractions" | "Claude";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:56
+// Source: core/crates/mio-model/src/provider.rs:56
 export type ProviderKind = "MODEL" | "VOICE";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:124
+// Source: core/crates/mio-model/src/provider.rs:124
 export interface Provider {
   id: string;
   name: string;
@@ -2210,13 +2210,13 @@ export interface ProviderInput {
   protocolConfig?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/provider.rs:201
+// Source: core/crates/mio-model/src/provider.rs:201
 export type ModelType = "CHAT" | "EMBEDDING" | "IMAGE" | "RERANK" | "TTS" | "ASR";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:237
+// Source: core/crates/mio-model/src/provider.rs:237
 export type Modality = "TEXT" | "IMAGE" | "AUDIO";
 
-// Source: core-rs/crates/mio-model/src/provider.rs:283
+// Source: core/crates/mio-model/src/provider.rs:283
 export interface ModelInfo {
   id: string;
   wireId: string;
@@ -2250,13 +2250,13 @@ export interface ModelInfoInput {
   maxOutputTokens?: number | null;
 }
 
-// Source: core-rs/crates/mio-model/src/session_config.rs:14
+// Source: core/crates/mio-model/src/session_config.rs:14
 export interface WorkspaceConfigDto {
   effective: JsonValue;
   overrides: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:11
+// Source: core/crates/mio-model/src/sync_dtos.rs:11
 export interface RemoteModelsRequestDto {
   provider: Provider;
   forceRefresh: boolean;
@@ -2266,7 +2266,7 @@ export interface RemoteModelsRequestDtoInput {
   forceRefresh?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:19
+// Source: core/crates/mio-model/src/sync_dtos.rs:19
 export interface ProviderTestRequestDto {
   provider: Provider;
   modelId: string;
@@ -2280,7 +2280,7 @@ export interface ProviderTestRequestDtoInput {
   maxTokens?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:38
+// Source: core/crates/mio-model/src/sync_dtos.rs:38
 export interface ProviderTestResponseDto {
   ok: boolean;
   text: string;
@@ -2292,12 +2292,12 @@ export interface ProviderTestResponseDtoInput {
   error?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:50
+// Source: core/crates/mio-model/src/sync_dtos.rs:50
 export interface SessionBranchResponseDto {
   sessionId?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:57
+// Source: core/crates/mio-model/src/sync_dtos.rs:57
 export interface ChooseModelDto {
   sessionId?: string | null;
   assistantId: string;
@@ -2309,23 +2309,23 @@ export interface ChooseModelDtoInput {
   modelId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:67
+// Source: core/crates/mio-model/src/sync_dtos.rs:67
 export interface StopAndSendPendingDto {
   expectedRunId: string;
   pendingId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:74
+// Source: core/crates/mio-model/src/sync_dtos.rs:74
 export interface SubmitCardDto {
   text: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:80
+// Source: core/crates/mio-model/src/sync_dtos.rs:80
 export interface TakePendingResponseDto {
   parts?: ChatMessagePart[] | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:87
+// Source: core/crates/mio-model/src/sync_dtos.rs:87
 export interface CompressResponseDto {
   outcome: string;
   foldedCount: number;
@@ -2343,7 +2343,7 @@ export interface CompressResponseDtoInput {
   freedTokens?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:105
+// Source: core/crates/mio-model/src/sync_dtos.rs:105
 export interface JobArtifactDto {
   kind: string;
   uri: string;
@@ -2355,7 +2355,7 @@ export interface JobArtifactDtoInput {
   label?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:114
+// Source: core/crates/mio-model/src/sync_dtos.rs:114
 export interface BackgroundJobSnapshotDto {
   id: string;
   envId: string;
@@ -2389,7 +2389,7 @@ export interface BackgroundJobSnapshotDtoInput {
   cancelAction?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:152
+// Source: core/crates/mio-model/src/sync_dtos.rs:152
 export interface JobOutputResponseDto {
   output: string;
 }
@@ -2397,7 +2397,7 @@ export interface JobOutputResponseDtoInput {
   output?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:159
+// Source: core/crates/mio-model/src/sync_dtos.rs:159
 export interface ActiveBackgroundRunDto {
   runId: string;
   sessionId: string;
@@ -2405,7 +2405,7 @@ export interface ActiveBackgroundRunDto {
   startedAt: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:170
+// Source: core/crates/mio-model/src/sync_dtos.rs:170
 export interface UserProfileDto {
   name: string;
   persona: string;
@@ -2419,7 +2419,7 @@ export interface UserProfileDtoInput {
   hasAvatar?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:193
+// Source: core/crates/mio-model/src/sync_dtos.rs:193
 export interface UserProfilePatchDto {
   name?: string | null;
   persona?: string | null;
@@ -2431,7 +2431,7 @@ export interface UserProfilePatchDtoInput {
   clearAvatar?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:206
+// Source: core/crates/mio-model/src/sync_dtos.rs:206
 export interface ToolSettingsDto {
   vercelGatewayApiKey: string;
   hanimeCookie: string;
@@ -2445,25 +2445,25 @@ export interface ToolSettingsDtoInput {
   mcpOAuthTokens?: Record<string, string>;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:219
+// Source: core/crates/mio-model/src/sync_dtos.rs:219
 export interface McpLongTaskToggleDto {
   serverId: string;
   enabled: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:226
+// Source: core/crates/mio-model/src/sync_dtos.rs:226
 export interface McpOAuthTokenDto {
   serverId: string;
   tokenJson?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:234
+// Source: core/crates/mio-model/src/sync_dtos.rs:234
 export interface VercelGatewayRequestDto {
   query?: string | null;
   url?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:243
+// Source: core/crates/mio-model/src/sync_dtos.rs:243
 export interface VercelGatewayResponseDto {
   ok: boolean;
   text: string;
@@ -2477,7 +2477,7 @@ export interface VercelGatewayResponseDtoInput {
   failure?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:257
+// Source: core/crates/mio-model/src/sync_dtos.rs:257
 export interface PermissionEnvironmentDto {
   workspaceId: string;
   storage: string;
@@ -2495,7 +2495,7 @@ export interface PermissionEnvironmentDtoInput {
   workspacePath?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:291
+// Source: core/crates/mio-model/src/sync_dtos.rs:291
 export interface WorkspaceSourcesRequestDto {
   sessionId: string;
   config: JsonValue;
@@ -2505,19 +2505,19 @@ export interface WorkspaceSourcesRequestDtoInput {
   config?: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:300
+// Source: core/crates/mio-model/src/sync_dtos.rs:300
 export interface WorkspaceInstructionEntryDto {
   path: string;
   enabled: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:307
+// Source: core/crates/mio-model/src/sync_dtos.rs:307
 export interface WorkspaceNoticeDto {
   path: string;
   reason: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:314
+// Source: core/crates/mio-model/src/sync_dtos.rs:314
 export interface WorkspaceSourcesResponseDto {
   available: boolean;
   instructions: WorkspaceInstructionEntryDto[];
@@ -2531,7 +2531,7 @@ export interface WorkspaceSourcesResponseDtoInput {
   notices?: WorkspaceNoticeDto[];
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:333
+// Source: core/crates/mio-model/src/sync_dtos.rs:333
 export interface UsageMetrics {
   promptTokens: number;
   completionTokens: number;
@@ -2557,7 +2557,7 @@ export interface UsageMetricsInput {
   ttftCount?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:358
+// Source: core/crates/mio-model/src/sync_dtos.rs:358
 export interface DailyUsagePoint {
   day: string;
   promptTokens: number;
@@ -2577,7 +2577,7 @@ export interface DailyUsagePointInput {
   requestCount?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:376
+// Source: core/crates/mio-model/src/sync_dtos.rs:376
 export interface AssistantUsageSummary {
   assistantId: string;
   name: string;
@@ -2603,7 +2603,7 @@ export interface AssistantUsageSummaryInput {
   sessionCount?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:399
+// Source: core/crates/mio-model/src/sync_dtos.rs:399
 export interface ModelUsageSummary {
   modelWireId: string;
   displayName: string;
@@ -2627,7 +2627,7 @@ export interface ModelUsageSummaryInput {
   modelTimeMs?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:421
+// Source: core/crates/mio-model/src/sync_dtos.rs:421
 export interface UsageNodeProfile {
   firstUsedAt: number;
   activeDays: number;
@@ -2649,7 +2649,7 @@ export interface UsageNodeProfileInput {
   providerCount?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:442
+// Source: core/crates/mio-model/src/sync_dtos.rs:442
 export interface UsageStats {
   today: UsageMetrics;
   last7Days: UsageMetrics;
@@ -2683,7 +2683,7 @@ export interface UsageStatsInput {
   nodeProfile?: UsageNodeProfile;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:475
+// Source: core/crates/mio-model/src/sync_dtos.rs:475
 export interface AssistantUsage {
   assistantId: string;
   assistantName: string;
@@ -2701,7 +2701,7 @@ export interface AssistantUsageInput {
   documentBytes?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:490
+// Source: core/crates/mio-model/src/sync_dtos.rs:490
 export interface StorageStats {
   textBytes: number;
   imageBytes: number;
@@ -2721,14 +2721,14 @@ export interface StorageStatsInput {
   assistantUsages?: AssistantUsage[];
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:511
+// Source: core/crates/mio-model/src/sync_dtos.rs:511
 export interface OrphanCategoryReportDto {
   category: string;
   itemCount: number;
   bytes: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:519
+// Source: core/crates/mio-model/src/sync_dtos.rs:519
 export interface OrphanScanReportDto {
   categories: OrphanCategoryReportDto[];
   scannedAt: number;
@@ -2738,7 +2738,7 @@ export interface OrphanScanReportDtoInput {
   scannedAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:528
+// Source: core/crates/mio-model/src/sync_dtos.rs:528
 export interface OrphanCleanRequestDto {
   categories: string[];
 }
@@ -2746,7 +2746,7 @@ export interface OrphanCleanRequestDtoInput {
   categories?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:535
+// Source: core/crates/mio-model/src/sync_dtos.rs:535
 export interface OrphanCleanResultDto {
   deletedItems: number;
   freedBytes: number;
@@ -2756,13 +2756,13 @@ export interface OrphanCleanResultDtoInput {
   freedBytes?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:544
+// Source: core/crates/mio-model/src/sync_dtos.rs:544
 export interface GalleryImageStorageDto {
   count: number;
   localBytes: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:551
+// Source: core/crates/mio-model/src/sync_dtos.rs:551
 export interface MediaImageInfoDto {
   title: string;
   sha256?: string | null;
@@ -2792,7 +2792,7 @@ export interface MediaImageInfoDtoInput {
   originalFileName?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:579
+// Source: core/crates/mio-model/src/sync_dtos.rs:579
 export interface SweepOrphansRequestDto {
   keepYoungerThanMs: number;
 }
@@ -2800,7 +2800,7 @@ export interface SweepOrphansRequestDtoInput {
   keepYoungerThanMs?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:598
+// Source: core/crates/mio-model/src/sync_dtos.rs:598
 export interface SweepOrphansResponseDto {
   deleted: number;
 }
@@ -2808,7 +2808,7 @@ export interface SweepOrphansResponseDtoInput {
   deleted?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:605
+// Source: core/crates/mio-model/src/sync_dtos.rs:605
 export interface StoredDocumentDto {
   url: string;
   name: string;
@@ -2816,7 +2816,7 @@ export interface StoredDocumentDto {
   lastModified: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:616
+// Source: core/crates/mio-model/src/sync_dtos.rs:616
 export interface McpServerStatusDto {
   protocolVersion?: string | null;
   mode?: string | null;
@@ -2836,7 +2836,7 @@ export interface McpServerStatusDtoInput {
   errorMessage?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:635
+// Source: core/crates/mio-model/src/sync_dtos.rs:635
 export interface McpRuntimeSnapshotDto {
   connectionStates: Record<string, string>;
   serverStatuses: Record<string, McpServerStatusDto>;
@@ -2850,12 +2850,12 @@ export interface McpRuntimeSnapshotDtoInput {
   cachedTools?: ToolDefinitionDto[];
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:648
+// Source: core/crates/mio-model/src/sync_dtos.rs:648
 export interface McpServerActionDto {
   server: McpServer;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:654
+// Source: core/crates/mio-model/src/sync_dtos.rs:654
 export interface McpAppResourceDto {
   uri: string;
   html: string;
@@ -2871,13 +2871,13 @@ export interface McpAppResourceDtoInput {
   resourceDomains?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:671
+// Source: core/crates/mio-model/src/sync_dtos.rs:671
 export interface McpReadResourceDto {
   server: McpServer;
   uri: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:678
+// Source: core/crates/mio-model/src/sync_dtos.rs:678
 export interface McpCallAppToolDto {
   server: McpServer;
   name: string;
@@ -2889,12 +2889,12 @@ export interface McpCallAppToolDtoInput {
   arguments?: Record<string, JsonValue>;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:687
+// Source: core/crates/mio-model/src/sync_dtos.rs:687
 export interface McpCallAppToolResponseDto {
   result: JsonValue;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:693
+// Source: core/crates/mio-model/src/sync_dtos.rs:693
 export interface McpOAuthStateDto {
   authorizedServerIds: string[];
 }
@@ -2902,23 +2902,23 @@ export interface McpOAuthStateDtoInput {
   authorizedServerIds?: string[];
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:700
+// Source: core/crates/mio-model/src/sync_dtos.rs:700
 export interface McpOAuthStartRequestDto {
   server: McpServer;
   wwwAuthenticate?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:708
+// Source: core/crates/mio-model/src/sync_dtos.rs:708
 export interface McpOAuthStartResponseDto {
   authorizeUrl: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:714
+// Source: core/crates/mio-model/src/sync_dtos.rs:714
 export interface McpOAuthCallbackRequestDto {
   uri: string;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:720
+// Source: core/crates/mio-model/src/sync_dtos.rs:720
 export interface McpOAuthCallbackResponseDto {
   handled: boolean;
   serverId?: string | null;
@@ -2932,7 +2932,7 @@ export interface McpOAuthCallbackResponseDtoInput {
   errorMessage?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:734
+// Source: core/crates/mio-model/src/sync_dtos.rs:734
 export interface IndexedSessionEventDto {
   event: SessionEvent;
   segment: number;
@@ -2940,7 +2940,7 @@ export interface IndexedSessionEventDto {
   bytes: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:743
+// Source: core/crates/mio-model/src/sync_dtos.rs:743
 export interface SessionLogPageRequestDto {
   before?: IndexedSessionEventDto | null;
   limit: number;
@@ -2950,12 +2950,12 @@ export interface SessionLogPageRequestDtoInput {
   limit?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/sync_dtos.rs:756
+// Source: core/crates/mio-model/src/sync_dtos.rs:756
 export interface SessionLogDetailRequestDto {
   entry: IndexedSessionEventDto;
 }
 
-// Source: core-rs/crates/mio-model/src/thinking.rs:26
+// Source: core/crates/mio-model/src/thinking.rs:26
 export interface ThinkingLevel {
   label: string;
   value: string;
@@ -2965,7 +2965,7 @@ export interface ThinkingLevelInput {
   value?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/thinking.rs:53
+// Source: core/crates/mio-model/src/thinking.rs:53
 export interface ThinkingConfig {
   template: string;
   levels: ThinkingLevel[];
@@ -2977,16 +2977,16 @@ export interface ThinkingConfigInput {
   selectedIndex?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:6
+// Source: core/crates/mio-model/src/tools.rs:6
 export type SessionPermission = "PLAN" | "GUARDED" | "FULL";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:34
+// Source: core/crates/mio-model/src/tools.rs:34
 export type ToolAccess = "READ" | "WRITE" | "CHANGE" | "SHELL" | "NATIVE" | "ALWAYS_ASK" | "UNKNOWN";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:51
+// Source: core/crates/mio-model/src/tools.rs:51
 export type ToolExecutionMode = "AUTO" | "PARALLEL" | "EXCLUSIVE";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:85
+// Source: core/crates/mio-model/src/tools.rs:85
 export interface SessionPermissionState {
   mode: SessionPermission;
   challengeId?: string | null;
@@ -2998,13 +2998,13 @@ export interface SessionPermissionStateInput {
   stopping?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:96
+// Source: core/crates/mio-model/src/tools.rs:96
 export type TodoStatus = "PENDING" | "IN_PROGRESS" | "COMPLETED" | "SKIPPED" | "FAILED";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:107
+// Source: core/crates/mio-model/src/tools.rs:107
 export type TodoPriority = "HIGH" | "MEDIUM" | "LOW";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:116
+// Source: core/crates/mio-model/src/tools.rs:116
 export interface TodoItem {
   text: string;
   status: TodoStatus;
@@ -3016,13 +3016,13 @@ export interface TodoItemInput {
   priority?: TodoPriority;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:126
+// Source: core/crates/mio-model/src/tools.rs:126
 export interface ApprovalRememberOptionDto {
   pattern: string;
   label: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:133
+// Source: core/crates/mio-model/src/tools.rs:133
 export interface ToolApprovalDto {
   id: string;
   sessionId: string;
@@ -3032,13 +3032,13 @@ export interface ToolApprovalDto {
   riskWarning?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:146
+// Source: core/crates/mio-model/src/tools.rs:146
 export interface QuestionOptionDto {
   label: string;
   description?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:154
+// Source: core/crates/mio-model/src/tools.rs:154
 export interface PendingQuestionDto {
   id: string;
   question: string;
@@ -3060,33 +3060,33 @@ export interface PendingQuestionDtoInput {
   rootSessionId?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:173
+// Source: core/crates/mio-model/src/tools.rs:173
 export interface ApprovalResolveDto {
   sessionId: string;
   allow: boolean;
   rememberPattern?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:182
+// Source: core/crates/mio-model/src/tools.rs:182
 export interface QuestionAnswerDto {
   sessionId: string;
   answer: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:189
+// Source: core/crates/mio-model/src/tools.rs:189
 export interface PermissionChangeRequestDto {
   mode: SessionPermission;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:195
+// Source: core/crates/mio-model/src/tools.rs:195
 export interface PermissionChallengeDto {
   challengeId: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:202
+// Source: core/crates/mio-model/src/tools.rs:202
 export type McpTransport = "HTTP" | "SSE" | "STDIO";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:230
+// Source: core/crates/mio-model/src/tools.rs:230
 export interface McpServer {
   id: string;
   name: string;
@@ -3108,7 +3108,7 @@ export interface McpServerInput {
   enabled?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:254
+// Source: core/crates/mio-model/src/tools.rs:254
 export interface Workspace {
   id: string;
   name: string;
@@ -3126,13 +3126,13 @@ export interface WorkspaceInput {
   updatedAt?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:268
+// Source: core/crates/mio-model/src/tools.rs:268
 export interface CreateWorkspaceDto {
   name: string;
   path: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:276
+// Source: core/crates/mio-model/src/tools.rs:276
 export interface SkillSummary {
   name: string;
   description: string;
@@ -3148,7 +3148,7 @@ export interface SkillSummaryInput {
   lastModifiedMillis?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:290
+// Source: core/crates/mio-model/src/tools.rs:290
 export interface SkillFileEntry {
   relPath: string;
   name: string;
@@ -3162,7 +3162,7 @@ export interface SkillFileEntryInput {
   sizeBytes?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:300
+// Source: core/crates/mio-model/src/tools.rs:300
 export interface BundledSkillDto {
   id: string;
   name: string;
@@ -3176,24 +3176,24 @@ export interface BundledSkillDtoInput {
   sourceLabel?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:311
+// Source: core/crates/mio-model/src/tools.rs:311
 export interface SkillPathDto {
   relPath: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:317
+// Source: core/crates/mio-model/src/tools.rs:317
 export interface SkillListDto {
   summaries: SkillSummary[];
   errorMessage?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:325
+// Source: core/crates/mio-model/src/tools.rs:325
 export interface SkillTextWriteDto {
   relPath: string;
   content: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:335
+// Source: core/crates/mio-model/src/tools.rs:335
 export interface McpAppUiMeta {
   resourceUri: string;
   visibility: string[];
@@ -3205,7 +3205,7 @@ export interface McpAppUiMetaInput {
   title?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:347
+// Source: core/crates/mio-model/src/tools.rs:347
 export interface ToolDefinitionDto {
   name: string;
   description: string;
@@ -3235,16 +3235,16 @@ export interface ToolDefinitionDtoInput {
   hiddenFromModelCatalog?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:385
+// Source: core/crates/mio-model/src/tools.rs:385
 export interface ToolDescriptionOverrideDto {
   toolName: string;
   description: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:394
+// Source: core/crates/mio-model/src/tools.rs:394
 export type WebSearchEngine = "ZHIPU" | "BRAVE" | "EXA" | "DEEPSEEK" | "SEARXNG";
 
-// Source: core-rs/crates/mio-model/src/tools.rs:405
+// Source: core/crates/mio-model/src/tools.rs:405
 export interface WebSearchConnection {
   engine: WebSearchEngine;
   apiKey: string;
@@ -3258,7 +3258,7 @@ export interface WebSearchConnectionInput {
   zhipuEngine?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:422
+// Source: core/crates/mio-model/src/tools.rs:422
 export interface WebSearchService {
   id: string;
   toolName: string;
@@ -3276,7 +3276,7 @@ export interface WebSearchServiceInput {
   enabled?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:435
+// Source: core/crates/mio-model/src/tools.rs:435
 export interface WebSearchSettings {
   services: WebSearchService[];
 }
@@ -3284,7 +3284,7 @@ export interface WebSearchSettingsInput {
   services?: WebSearchService[];
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:442
+// Source: core/crates/mio-model/src/tools.rs:442
 export interface WebSearchSaveDto {
   service: WebSearchService;
   creating: boolean;
@@ -3294,12 +3294,12 @@ export interface WebSearchSaveDtoInput {
   creating?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:450
+// Source: core/crates/mio-model/src/tools.rs:450
 export interface WebSearchToggleDto {
   enabled: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:456
+// Source: core/crates/mio-model/src/tools.rs:456
 export interface WebSearchExecuteDto {
   connection: WebSearchConnection;
   query: string;
@@ -3311,7 +3311,7 @@ export interface WebSearchExecuteDtoInput {
   limit?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:469
+// Source: core/crates/mio-model/src/tools.rs:469
 export interface WebSearchHit {
   title: string;
   url: string;
@@ -3325,7 +3325,7 @@ export interface WebSearchHitInput {
   publishedAt?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/tools.rs:480
+// Source: core/crates/mio-model/src/tools.rs:480
 export interface WebSearchQueryResult {
   query: string;
   results: WebSearchHit[];
@@ -3337,13 +3337,13 @@ export interface WebSearchQueryResultInput {
   error?: string | null;
 }
 
-// Source: core-rs/crates/mio-model/src/voice_protocol.rs:39
+// Source: core/crates/mio-model/src/voice_protocol.rs:39
 export type VoiceProtocol = "OpenAICompat" | "MiMo" | "Gemini" | "DeepSeek" | "MiniMax" | "Qwen" | "Grok" | "ElevenLabs" | "StepFun" | "FishAudio" | "Doubao";
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:8
+// Source: core/crates/mio-model/src/workenv_dtos.rs:8
 export type WorkEnvKind = "ANDROID_PROOT" | "HOST_SANDBOX" | "HOST_DIRECT";
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:17
+// Source: core/crates/mio-model/src/workenv_dtos.rs:17
 export interface WorkEnv {
   id: string;
   name: string;
@@ -3361,7 +3361,7 @@ export interface WorkEnvInput {
   hostPath?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:32
+// Source: core/crates/mio-model/src/workenv_dtos.rs:32
 export interface WorkEnvExtension {
   global: boolean;
   nativeShell: boolean;
@@ -3371,7 +3371,7 @@ export interface WorkEnvExtensionInput {
   nativeShell?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:41
+// Source: core/crates/mio-model/src/workenv_dtos.rs:41
 export interface WorkEnvCapability {
   abi: string;
   ripgrep: boolean;
@@ -3395,13 +3395,13 @@ export interface WorkEnvCapabilityInput {
   supportsContainer?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:65
+// Source: core/crates/mio-model/src/workenv_dtos.rs:65
 export interface WorkEnvStats {
   fileCount: number;
   totalBytes: number;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:72
+// Source: core/crates/mio-model/src/workenv_dtos.rs:72
 export interface WorkEnvFileEntry {
   name: string;
   relPath: string;
@@ -3417,7 +3417,7 @@ export interface WorkEnvFileEntryInput {
   lastModified?: number;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:84
+// Source: core/crates/mio-model/src/workenv_dtos.rs:84
 export interface WorkEnvFileText {
   text: string;
   truncated: boolean;
@@ -3433,7 +3433,7 @@ export interface WorkEnvFileTextInput {
   encoding?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:102
+// Source: core/crates/mio-model/src/workenv_dtos.rs:102
 export interface CreateHostWorkEnvDto {
   name: string;
   hostPath: string;
@@ -3445,7 +3445,7 @@ export interface CreateHostWorkEnvDtoInput {
   directAccess?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:111
+// Source: core/crates/mio-model/src/workenv_dtos.rs:111
 export interface WorkEnvWriteTextDto {
   relPath: string;
   content: string;
@@ -3457,21 +3457,21 @@ export interface WorkEnvWriteTextDtoInput {
   encodingName?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:120
+// Source: core/crates/mio-model/src/workenv_dtos.rs:120
 export interface WorkEnvCreateEntryDto {
   relDir: string;
   name: string;
   isDirectory: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:128
+// Source: core/crates/mio-model/src/workenv_dtos.rs:128
 export interface WorkEnvImportDto {
   relDir: string;
   name: string;
   base64: string;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:136
+// Source: core/crates/mio-model/src/workenv_dtos.rs:136
 export interface NodeFileStat {
   path: string;
   name: string;
@@ -3491,7 +3491,7 @@ export interface NodeFileStatInput {
   etag?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:150
+// Source: core/crates/mio-model/src/workenv_dtos.rs:150
 export interface NodeFileText {
   path: string;
   name: string;
@@ -3509,7 +3509,7 @@ export interface NodeFileTextInput {
   truncated?: boolean;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:166
+// Source: core/crates/mio-model/src/workenv_dtos.rs:166
 export interface LinuxEnvSnapshotDto {
   defaultContainerUrl: string;
   statuses: Record<string, JsonValue>;
@@ -3521,7 +3521,7 @@ export interface LinuxEnvSnapshotDtoInput {
   installFailures?: Record<string, string>;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:177
+// Source: core/crates/mio-model/src/workenv_dtos.rs:177
 export interface LinuxEnvActionRequestDto {
   url: string;
 }
@@ -3529,7 +3529,7 @@ export interface LinuxEnvActionRequestDtoInput {
   url?: string;
 }
 
-// Source: core-rs/crates/mio-model/src/workenv_dtos.rs:184
+// Source: core/crates/mio-model/src/workenv_dtos.rs:184
 export interface LinuxEnvActionResponseDto {
   error?: string | null;
   accepted: boolean;

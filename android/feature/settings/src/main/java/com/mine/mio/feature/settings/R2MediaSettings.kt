@@ -2,9 +2,7 @@ package com.mine.mio.feature.settings
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +19,7 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MediaSettings
+import com.mine.mio.core.designsystem.component.MioLoadingIndicator
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioButton
 
@@ -161,7 +160,7 @@ internal fun MediaActionButton(
 ) {
     MioButton(onClick = onClick, enabled = enabled) {
         if (busy) {
-            CircularProgressIndicator(modifier = Modifier.size(ActionSpinnerSize), strokeWidth = ActionSpinnerStroke)
+            MioLoadingIndicator(size = ActionSpinnerSize, strokeWidth = ActionSpinnerStroke)
             Spacer(Modifier.width(Dimens.spacingS))
             Text(busyText)
         } else {

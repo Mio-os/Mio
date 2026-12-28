@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialShapes
@@ -24,6 +23,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -34,6 +34,11 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -47,7 +52,8 @@ private val PreviewAvatarSize = 32.dp
 @Composable
 internal fun Modifier.rotatingAvatarOutline(): Modifier {
     val cookie = MaterialShapes.Cookie6Sided.toShape()
-    val animate = !LocalReducedMotion.current && LocalNavForeground.current
+    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
+    val animate = !instant && LocalNavForeground.current
     val rotateAngle = if (animate) {
         val transition = rememberInfiniteTransition(label = "avatarSurge")
         transition.animateFloat(
@@ -113,7 +119,7 @@ private fun AvatarSurgeShapePreview() {
             modifier = Modifier
                 .size(PreviewAvatarSize)
                 .rotatingAvatarOutline()
-                .background(MaterialTheme.colorScheme.surfaceBright),
+                .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.surfaceBright)), RectangleShape),
         )
     }
 }

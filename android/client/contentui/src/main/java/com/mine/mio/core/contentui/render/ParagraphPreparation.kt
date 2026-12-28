@@ -10,12 +10,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import com.mine.mio.core.contentui.SharedPreparation
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 
 internal class ParagraphDraftSlot {
     @Volatile var prepared: Pair<InlineCacheKey, RenderedParagraph>? = null
@@ -36,15 +39,16 @@ internal data class ParagraphEnvironment(
     val colors: ColorScheme, val style: TextStyle, val color: Color,
     val math: LatexInlineMeasurer?, val fonts: CustomTextFonts, val html: Boolean,
     val contentColors: MarkdownContentColors = defaultMarkdownContentColors(colors),
+    val codeFontFamily: FontFamily = JetBrainsMono,
 ) {
     fun key(nodes: List<InlineNode>, signature: String = inlineContentSignature(nodes)) = InlineCacheKey(
         signature, html, style, color,
         contentColors.link, contentColors.inlineCode, contentColors.inlineCodeBackground,
         colors.secondaryContainer, colors.onSecondaryContainer, contentColors.surfaceLuminance,
-        math?.cacheKey?.takeIf { hasInlineMath(nodes) }, fonts,
+        math?.cacheKey?.takeIf { hasInlineMath(nodes) }, fonts, codeFontFamily,
     )
     fun build(nodes: List<InlineNode>): RenderedParagraph = buildRenderedParagraph(
-        nodes, colors, style, html, contentColors.surfaceLuminance, math, color, contentColors,
+        nodes, colors, style, html, contentColors.surfaceLuminance, math, color, contentColors, codeFontFamily,
     )
 }
 
@@ -59,15 +63,19 @@ internal fun hasInlineMath(nodes: List<InlineNode>): Boolean = nodes.any { node 
 } }
 
 @Composable
-internal fun paragraphEnvironment(html: Boolean) = ParagraphEnvironment(
-    MaterialTheme.colorScheme,
-    LocalTextStyle.current,
-    LocalContentColor.current,
-    LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer(),
-    LocalBodyFonts.current,
-    html,
-    rememberMarkdownContentColors(),
-)
+internal fun paragraphEnvironment(html: Boolean): ParagraphEnvironment {
+    val bodyFonts = LocalBodyFonts.current
+    return ParagraphEnvironment(
+        MaterialTheme.colorScheme,
+        bodyFonts.applyToStyle(LocalTextStyle.current),
+        LocalContentColor.current,
+        LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer(),
+        bodyFonts,
+        html,
+        rememberMarkdownContentColors(),
+        MaterialTheme.mioCodeFontFamily,
+    )
+}
 
 internal fun paragraphPlaceholders(text: AnnotatedString, contents: Map<String, InlineTextContent>) =
     text.getStringAnnotations(0, text.length).mapNotNull { range ->

@@ -1,6 +1,5 @@
 package com.mine.mio.feature.pets.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,29 +11,30 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.feature.pets.overlay.PetBadgeState
@@ -52,7 +52,7 @@ internal fun PetActionBar(
 ) {
     val barStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar)
     Box(
-        modifier = modifier.surface(barStyle, CircleShape),
+        modifier = modifier.surface(barStyle, MaterialTheme.mioShapes.pill),
     ) {
         Row(
             modifier = Modifier.padding(ActionBarPadding),
@@ -76,33 +76,39 @@ private fun PetActionBarButton(
     highlighted: Boolean,
     onClick: () -> Unit,
 ) {
-    val (description, icon) = when (item) {
-        PetShortcut.Input -> "输入" to AppIcons.Chat_Edit
-        PetShortcut.Voice -> "语音" to AppIcons.Settings_Voice
-        PetShortcut.Actions -> "动作" to AppIcons.Home_Pets
-        PetShortcut.Stop -> "停止桌宠" to AppIcons.Close
+    val (description, iconKey) = when (item) {
+        PetShortcut.Input -> "输入" to MioIconKey.Edit
+        PetShortcut.Voice -> "语音" to MioIconKey.SettingsVoice
+        PetShortcut.Actions -> "动作" to MioIconKey.HomePets
+        PetShortcut.Stop -> "停止桌宠" to MioIconKey.Close
     }
     val scheme = MaterialTheme.colorScheme
-    val container = when {
-        item == PetShortcut.Input -> scheme.primary
-        highlighted -> scheme.primaryContainer
-        else -> Color.Transparent
+    val pillShape = MaterialTheme.mioShapes.pill
+    val buttonSurface = when {
+        item == PetShortcut.Input -> SurfaceStyle(fill = SurfaceFill.Solid(scheme.primary))
+        highlighted -> LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
+        else -> null
     }
     val content = when {
         item == PetShortcut.Input -> scheme.onPrimary
-        highlighted -> scheme.onPrimaryContainer
+        highlighted -> LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
         else -> scheme.onSurface
     }
     Box(
         modifier = Modifier
             .size(ActionBarButtonSize)
-            .clip(CircleShape)
-            .background(container)
+            .then(if (buttonSurface != null) Modifier.surface(buttonSurface, pillShape) else Modifier)
+            .clip(pillShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(ActionBarIconSize))
+        Icon(
+            imageVector = LocalMioIconPack.current.resolve(iconKey),
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(ActionBarIconSize),
+        )
     }
 }
 
@@ -126,11 +132,12 @@ internal fun PetClipStrip(
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
             val chipStyle = engine.surface(SurfaceSlot.ControlRaised)
+            val pillShape = MaterialTheme.mioShapes.pill
             clips.forEach { clip ->
                 Box(
                     modifier = Modifier
-                        .surface(chipStyle, CircleShape)
-                        .clip(CircleShape)
+                        .surface(chipStyle, pillShape)
+                        .clip(pillShape)
                         .clickable(role = Role.Button, onClick = { onSelectClip(clip) })
                         .padding(horizontal = ClipChipPaddingH, vertical = ClipChipPaddingV),
                     contentAlignment = Alignment.Center,
@@ -172,7 +179,7 @@ internal fun PetRunBadge(state: PetBadgeState, onClickBubble: () -> Unit = {}) {
                 }
             }
             state.label != null -> {
-                Box(modifier = Modifier.surface(engine.surface(SurfaceSlot.Pill), CircleShape)) {
+                Box(modifier = Modifier.surface(engine.surface(SurfaceSlot.Pill), MaterialTheme.mioShapes.pill)) {
                     Text(
                         state.label,
                         Modifier.padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
@@ -183,10 +190,11 @@ internal fun PetRunBadge(state: PetBadgeState, onClickBubble: () -> Unit = {}) {
                 }
             }
             state.unread -> {
+                val dotColor = MaterialTheme.colorScheme.primary
                 Box(
                     Modifier
                         .size(StatusDotSize)
-                        .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        .drawBehind { drawCircle(dotColor) }
                         .semantics { contentDescription = "任务有新结果" },
                 )
             }
@@ -198,13 +206,11 @@ private val ActionBarPadding = 4.dp
 private val ActionBarItemGap = 4.dp
 private val ActionBarButtonSize = 40.dp
 private val ActionBarIconSize = 18.dp
-private val ActionBarElevation = 4.dp
 private val ClipStripCorner = 18.dp
 private val ClipChipPaddingH = 12.dp
 private val ClipChipPaddingV = 6.dp
 private val StatusDotSize = 8.dp
 private val BubbleCorner = 16.dp
-private val BubbleElevation = 3.dp
 
 @Preview
 @Composable

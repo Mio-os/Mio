@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 
+@Suppress("DEPRECATION")
 class SurfacePackDataStoreTest {
     @TempDir
     lateinit var directory: Path
@@ -241,25 +242,28 @@ class SurfacePackDataStoreTest {
             scope.cancel()
         }
     }
+}
 
-    private class InMemorySyncMirrorPrefs : SyncMirrorPrefs {
-        private val files = mutableMapOf<String, MutableMap<String, Any>>()
+internal class InMemorySyncMirrorPrefs : SyncMirrorPrefs {
+    private val files = mutableMapOf<String, MutableMap<String, Any>>()
 
-        override fun getString(file: String, key: String, default: String?): String? =
-            files[file]?.get(key) as? String ?: default
+    @Synchronized
+    override fun getString(file: String, key: String, default: String?): String? =
+        files[file]?.get(key) as? String ?: default
 
-        override fun getBoolean(file: String, key: String, default: Boolean): Boolean =
-            files[file]?.get(key) as? Boolean ?: default
+    @Synchronized
+    override fun getBoolean(file: String, key: String, default: Boolean): Boolean =
+        files[file]?.get(key) as? Boolean ?: default
 
-        override fun edit(file: String, commit: Boolean, block: SyncMirrorEditor.() -> Unit): Boolean {
-            val map = files.getOrPut(file) { mutableMapOf() }
-            val editor = object : SyncMirrorEditor {
-                override fun putString(key: String, value: String) = apply { map[key] = value }
-                override fun putBoolean(key: String, value: Boolean) = apply { map[key] = value }
-                override fun remove(key: String) = apply { map.remove(key) }
-            }
-            block(editor)
-            return true
+    @Synchronized
+    override fun edit(file: String, commit: Boolean, block: SyncMirrorEditor.() -> Unit): Boolean {
+        val map = files.getOrPut(file) { mutableMapOf() }
+        val editor = object : SyncMirrorEditor {
+            override fun putString(key: String, value: String) = apply { map[key] = value }
+            override fun putBoolean(key: String, value: Boolean) = apply { map[key] = value }
+            override fun remove(key: String) = apply { map.remove(key) }
         }
+        block(editor)
+        return true
     }
 }

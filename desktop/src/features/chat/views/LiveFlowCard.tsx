@@ -1,4 +1,4 @@
-import { Surface } from "@/designsystem";
+import { Button, Surface } from "@/designsystem";
 import type { ContextBusChannel, ContextBusSlice } from "@/store/flowTapStore";
 import {
   toneCssVar,
@@ -29,7 +29,7 @@ function PinSocket({
   const toneColor = toneCssVar(pin.tone);
   const dot = (
     <span
-      className="h-2.5 w-2.5 shrink-0 rounded-full border transition-transform duration-150"
+      className="h-2.5 w-2.5 shrink-0 rounded-mio-pill border-mio-hairline transition-transform duration-mio-fast"
       style={{
         borderColor: pin.active || selected ? toneColor : "var(--mio-border)",
         backgroundColor:
@@ -44,11 +44,12 @@ function PinSocket({
   );
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      pressFeedback="pressable"
       onClick={onClick}
-      className={`mio-pressable flex h-mio-control-xs w-full cursor-pointer items-center justify-between gap-1.5 rounded-mio-xs px-2 text-left text-mio-xs ${
-        selected ? "font-semibold text-[var(--mio-accent)]" : "text-[var(--mio-text)]"
+      className={`flex h-mio-control-xs w-full justify-between gap-1.5 rounded-mio-xs border-0 px-2 py-0 text-left text-mio-xs ${
+        selected ? "font-semibold text-[var(--mio-accent)]" : "font-normal text-[var(--mio-text)]"
       }`}
     >
       {pin.side === "left" ? (
@@ -78,7 +79,7 @@ function PinSocket({
           </span>
         </>
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -130,11 +131,12 @@ export function LiveFlowCard({
       }}
       slot="card"
       noBackdrop
-      className="absolute flex flex-col overflow-hidden rounded-mio-md transition-[opacity,border-color,box-shadow] duration-200"
+      className="absolute flex flex-col overflow-hidden rounded-mio-md transition-[opacity,border-color,box-shadow] duration-mio-normal"
     >
-      <div className="flex h-mio-control-lg shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-2.5">
-        <button
-          type="button"
+      <div className="flex h-mio-control-lg shrink-0 items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/60 px-2.5">
+        <Button
+          variant="ghost"
+          pressFeedback="pressable"
           onClick={(e) => {
             e.stopPropagation();
             onSelect({
@@ -146,7 +148,7 @@ export function LiveFlowCard({
               subagentId: card.subagentId ?? null,
             });
           }}
-          className="mio-pressable flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          className="flex h-full min-w-0 flex-1 justify-start gap-2 rounded-none border-0 px-0 py-0 text-left font-normal"
         >
           <span
             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-mio-xs ${
@@ -169,26 +171,29 @@ export function LiveFlowCard({
               {card.subtitle}
             </div>
           </div>
-        </button>
+        </Button>
 
         {card.kind === "subagent" && card.subagentId ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
+            pill
+            pressFeedback="pressable"
             onClick={(e) => {
               e.stopPropagation();
               onOpenSubagent(card.subagentId!);
             }}
-            className="mio-pressable shrink-0 cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
+            className="h-auto border-0 bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
           >
             进入→
-          </button>
+          </Button>
         ) : card.badge ? (
-          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
+          <span className="shrink-0 rounded-mio-pill bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
             {card.badge}
           </span>
         ) : (
           <span
-            className={`h-2 w-2 shrink-0 rounded-full ${
+            className={`h-2 w-2 shrink-0 rounded-mio-pill ${
               hasWait
                 ? "animate-pulse bg-[var(--mio-flow-wait)]"
                 : hasActive
@@ -203,7 +208,7 @@ export function LiveFlowCard({
 
       <div className="relative flex-1">
         {isBus && totalContextBytes > 0 && (
-          <div className="mx-2.5 mt-2 flex h-1.5 overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+          <div className="mx-2.5 mt-2 flex h-1.5 overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
             {BUS_BAR_SEGMENTS.map((seg) => {
               const bytes = contextBreakdown[seg.key]?.bytes ?? 0;
               if (bytes <= 0) return null;
@@ -211,7 +216,7 @@ export function LiveFlowCard({
                 <div
                   key={seg.key}
                   style={{ width: `${Math.max(3, (bytes / busTotalBytes) * 100)}%`, backgroundColor: seg.color }}
-                  className="h-full transition-all duration-300"
+                  className="h-full transition-all duration-mio-slow"
                 />
               );
             })}

@@ -120,7 +120,6 @@
   --mio-btn-primary-shadow: var(--mio-neu-shadow-sm);
   --mio-btn-primary-active-bg-image: none;
   --mio-btn-primary-active-shadow: var(--mio-neu-shadow-inset-sm);
-  --mio-btn-primary-dot-display: inline-block;
 
   --mio-btn-secondary-bg: var(--mio-neu-base);
   --mio-btn-secondary-bg-image: var(--mio-neu-bevel-raised);
@@ -145,7 +144,6 @@
   --mio-switch-thumb-size: 16px;
   --mio-switch-track-bg: var(--mio-neu-base);
   --mio-switch-track-checked-bg: var(--mio-neu-base);
-  --mio-switch-dot-display: block;
 
   --mio-seg-track-bg: var(--mio-neu-base);
   --mio-seg-track-border: transparent;
@@ -157,7 +155,6 @@
   --mio-seg-tab-active-color: var(--mio-accent);
   --mio-seg-tab-active-weight: 500;
   --mio-seg-tab-active-shadow: var(--mio-neu-shadow-sm);
-  --mio-seg-dot-display: inline-block;
 
   --mio-chip-bg: var(--mio-neu-base);
   --mio-chip-border: transparent;

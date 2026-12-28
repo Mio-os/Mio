@@ -1,7 +1,5 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,14 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -27,6 +24,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ShimmerBox
 import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantUsageSummary
@@ -43,14 +44,11 @@ import com.mine.mio.feature.home.HomeTrendWindow
 import com.mine.mio.feature.home.HomeUiState
 import com.mine.mio.feature.home.R
 import com.mine.mio.feature.home.homeBottomBarTotalInset
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val nodeBadgeDotSize = 7.dp
 private val nodeBadgeGap = 6.dp
 private val nodeBadgePadH = 10.dp
 private val nodeBadgePadV = 5.dp
-private val nodeBadgeBorder = 1.dp
 private val skeletonGap = 14.dp
 private val skeletonHeroHeight = 152.dp
 private val skeletonChartHeight = 196.dp
@@ -126,12 +124,12 @@ private fun HomeNodeBadge(
     isRemote: Boolean,
 ) {
     val engine = LocalSurfaceEngine.current
+    val pillShape = MaterialTheme.mioShapes.pill
     val dotColor = if (isRemote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
     Row(
         modifier = Modifier
-            .surface(engine.surface(SurfaceSlot.Badge, null), CircleShape)
-            .border(nodeBadgeBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
-            .clip(CircleShape)
+            .surface(engine.surface(SurfaceSlot.Badge, null), pillShape)
+            .clip(pillShape)
             .padding(horizontal = nodeBadgePadH, vertical = nodeBadgePadV),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(nodeBadgeGap),
@@ -139,8 +137,7 @@ private fun HomeNodeBadge(
         Box(
             modifier = Modifier
                 .size(nodeBadgeDotSize)
-                .clip(CircleShape)
-                .background(dotColor),
+                .drawBehind { drawCircle(dotColor) },
         )
         Text(
             text = nodeName.ifBlank { stringResource(R.string.home_app_node_local) },
@@ -155,7 +152,7 @@ private fun HomeNodeBadge(
 
 @Composable
 private fun HomeLoadingSkeleton() {
-    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(skeletonCorner)
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(skeletonCorner)
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(skeletonGap),

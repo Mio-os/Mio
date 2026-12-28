@@ -1,7 +1,6 @@
 package com.mine.mio.feature.home
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -19,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -110,7 +110,7 @@ internal fun HomeFamilyContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(pageBg)
+                .drawBehind { drawRect(pageBg) }
                 .then(if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier),
         ) {
             HorizontalPager(
@@ -166,7 +166,8 @@ private fun HomeFamilyContentPreview() {
             onTabSelect = {},
             onPlusClick = {},
             settingsSlot = { _ ->
-                Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow))
+                val previewBg = MaterialTheme.colorScheme.surfaceContainerLow
+                Box(modifier = Modifier.fillMaxSize().drawBehind { drawRect(previewBg) })
             },
         )
     }

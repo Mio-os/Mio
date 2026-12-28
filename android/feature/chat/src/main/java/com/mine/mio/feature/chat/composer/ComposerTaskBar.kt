@@ -6,11 +6,9 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,10 +23,8 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -52,10 +49,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.model.Goal
@@ -232,7 +235,7 @@ private fun AnimatedTaskPanel(
 
     val progress by animateFloatAsState(
         targetValue = if (panel != null) 1f else 0f,
-        animationSpec = tween(if (panel != null) panelExpandMs else panelCollapseMs, easing = FastOutSlowInEasing),
+        animationSpec = mioTween(if (panel != null) panelExpandMs else panelCollapseMs, easing = FastOutSlowInEasing),
         label = "taskPanelReveal",
     )
     val shown = panel ?: lastPanel
@@ -241,6 +244,8 @@ private fun AnimatedTaskPanel(
     val surfaceAlpha = (progress / surfaceFadeThreshold).coerceIn(0f, 1f)
     val contentAlpha = ((progress - contentFadeDelay) / (1f - contentFadeDelay)).coerceIn(0f, 1f)
     val settled = progress >= 0.999f
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
 
     Box(Modifier.fillMaxWidth().padding(bottom = ComposerDimens.cardBottomGap * progress).graphicsLayer { alpha = surfaceAlpha }) {
         TaskSurface(Modifier.fillMaxWidth()) {
@@ -249,9 +254,13 @@ private fun AnimatedTaskPanel(
                     targetState = shown,
                     contentKey = { it.key },
                     transitionSpec = {
-                        (fadeIn(tween(panelSwitchFadeInMs, easing = FastOutSlowInEasing)) togetherWith
-                            fadeOut(tween(panelSwitchFadeOutMs, easing = FastOutSlowInEasing)))
-                            .using(SizeTransform(clip = true) { _, _ -> tween(panelSwitchSizeMs, easing = FastOutSlowInEasing) })
+                        (fadeIn(motion.tweenSpec(panelSwitchFadeInMs, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)) togetherWith
+                            fadeOut(motion.tweenSpec(panelSwitchFadeOutMs, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)))
+                            .using(
+                                SizeTransform(clip = true) { _, _ ->
+                                    motion.tweenSpec(panelSwitchSizeMs, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)
+                                },
+                            )
                     },
                     label = "taskPanelContent",
                 ) { current ->
@@ -276,7 +285,7 @@ private fun TaskPanelContent(
     task: TaskItem, bodyHeight: Dp, alpha: Float, animateChanges: Boolean, onClose: () -> Unit,
 ) {
     val sizeMod = if (animateChanges) {
-        Modifier.animateContentSize(tween(panelSwitchSizeMs, easing = FastOutSlowInEasing))
+        Modifier.animateContentSize(mioTween(panelSwitchSizeMs, easing = FastOutSlowInEasing))
     } else {
         Modifier
     }
@@ -300,17 +309,17 @@ private fun TaskPanelContent(
 private fun TaskChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val borderColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else Color.Transparent,
-        animationSpec = tween(chipColorAnimMs, easing = FastOutSlowInEasing),
+        animationSpec = mioTween(chipColorAnimMs, easing = FastOutSlowInEasing),
         label = "taskChipBorder",
     )
     val textColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        animationSpec = tween(chipColorAnimMs, easing = FastOutSlowInEasing),
+        animationSpec = mioTween(chipColorAnimMs, easing = FastOutSlowInEasing),
         label = "taskChipText",
     )
     TaskSurface(
         modifier = Modifier.widthIn(max = chipMaxWidth).semantics { this.selected = selected },
-        border = BorderStroke(chipSelectedBorderWidth, borderColor).takeIf { borderColor.alpha > 0f },
+        borderColor = borderColor.takeIf { it.alpha > 0f },
     ) {
         Row(
             Modifier.heightIn(min = chipHeight).clickable(role = Role.Button, onClick = onClick)
@@ -323,11 +332,18 @@ private fun TaskChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TaskSurface(modifier: Modifier, border: BorderStroke? = null, content: @Composable () -> Unit) {
+private fun TaskSurface(modifier: Modifier, borderColor: Color? = null, content: @Composable () -> Unit) {
     val glass = LocalComposerGlass.current
-    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
-    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ComposerDimens.cardCorner)
-    Surface(modifier.surface(style, shape, glass.hazeState), shape = shape, color = Color.Transparent, border = border, content = content)
+    val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
+    val style = if (borderColor != null) {
+        baseStyle.copy(stroke = SurfaceStroke(chipSelectedBorderWidth, borderColor), rimStroke = null)
+    } else {
+        baseStyle
+    }
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(ComposerDimens.cardCorner)
+    Box(modifier = modifier.surface(style, shape, glass.hazeState).clip(shape)) {
+        content()
+    }
 }
 
 @Preview
