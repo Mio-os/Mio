@@ -1,5 +1,6 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
 import { useStylePackControl } from "../theme/stylePackContext";
+import type { ButtonPressFeedback } from "./buttonBase";
 
 export interface IconButtonProps extends ComponentPropsWithRef<"button"> {
   label: string;
@@ -7,6 +8,7 @@ export interface IconButtonProps extends ComponentPropsWithRef<"button"> {
   danger?: boolean;
   size?: "sm" | "md" | "lg";
   shape?: "rounded" | "circle";
+  pressFeedback?: ButtonPressFeedback;
   children: ReactNode;
 }
 
@@ -21,13 +23,20 @@ const SHAPE_CLS: Record<NonNullable<IconButtonProps["shape"]>, string> = {
   circle: "mio-icon-btn-circle",
 };
 
-/** `IconButton` 默认实现（默认宽高/圆角/配色归入 `@layer components`，外部工具类零正则直接覆写）。 */
+const PRESS_FEEDBACK_CLS: Record<ButtonPressFeedback, string> = {
+  tactile: "mio-tactile",
+  pressable: "mio-pressable",
+  none: "",
+};
+
+/** `IconButton` 默认实现（默认宽高/圆角/配色/禁用态归入 `@layer components`，外部工具类零正则直接覆写）。 */
 export function DefaultIconButton({
   label,
   active = false,
   danger = false,
   size = "md",
   shape = "rounded",
+  pressFeedback = "tactile",
   type = "button",
   className = "",
   children,
@@ -40,8 +49,10 @@ export function DefaultIconButton({
       type={type}
       title={label}
       aria-label={label}
+      data-press-feedback={pressFeedback === "none" ? "none" : undefined}
       className={[
-        "mio-tactile mio-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center disabled:cursor-default disabled:opacity-40",
+        PRESS_FEEDBACK_CLS[pressFeedback],
+        "mio-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center",
         SIZE_CLS[size],
         SHAPE_CLS[shape],
         stateCls,

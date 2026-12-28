@@ -157,7 +157,7 @@
   .mio-process-sheet {
     --_sheet-h-half: 62dvh;
     --_sheet-h-full: 92dvh;
-    --_sheet-radius: 24px;
+    --_sheet-radius: var(--mio-radius-xl);
     height: var(--_sheet-h-half);
     border-top-left-radius: var(--_sheet-radius);
     border-top-right-radius: var(--_sheet-radius);

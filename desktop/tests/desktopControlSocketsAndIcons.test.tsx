@@ -284,6 +284,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
   describe("2. 5 基础组件零正则剥离 + @layer components 级联 + @theme inline 边框宽令牌", () => {
     it("5 基础组件源码彻底清除全部 HAS_*_CLS_RE 正则，外部 Tailwind 类原样保留且不与默认工具类冲突", () => {
       const fiveComponents = [
+        "buttonBase.tsx",
         "Button.tsx",
         "IconButton.tsx",
         "Badge.tsx",
@@ -294,6 +295,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       for (const file of fiveComponents) {
         const src = fs.readFileSync(path.join(COMP_DIR, file), "utf8");
         expect(src, `${file} 仍残留 HAS_*_CLS_RE 类名正则`).not.toMatch(/\bHAS_[A-Z0-9_]+_CLS_RE\b/);
+        expect(src, `${file} 仍残留针对 className 的正则检测`).not.toMatch(/\.test\s*\(\s*className\s*\)/);
       }
 
       const controlsCss = fs.readFileSync(path.join(THEME_DIR, "controls.css"), "utf8");

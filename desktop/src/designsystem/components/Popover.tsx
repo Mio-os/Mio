@@ -323,7 +323,7 @@ export function Popover({
         rafRef.current = null;
         if (openRef.current && shellRef.current) {
           shellRef.current.style.transition =
-            "height 180ms cubic-bezier(0.2, 0.8, 0.2, 1), top 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+            "height var(--mio-motion-normal) var(--mio-ease-out), top var(--mio-motion-normal) var(--mio-ease-out)";
         }
         if (!openRef.current) {
           setMounted(false);

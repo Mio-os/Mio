@@ -28,6 +28,10 @@
 .mio-pressable:active:not(:disabled) {
   opacity: 0.82;
 }
+/* 防退化兜底：若历史或第三方类同时挂 mio-tactile 与 mio-pressable，禁止 0ms 跳缩变形 */
+.mio-tactile.mio-pressable:active:not(:disabled) {
+  transform: none;
+}
 
 /* 5 基础组件（Button / IconButton / Badge / FormControls / EmptyState）默认几何下沉至 @layer components，
  * 确保调用方传入的任意 @layer utilities（如 rounded-mio-pill / h-10 / px-1 / text-mio-xs）零正则即可干净覆写。
@@ -39,7 +43,12 @@
   align-items: center;
   justify-content: center;
   gap: var(--_btn-gap);
+  white-space: nowrap;
   font-weight: 500;
+}
+.mio-btn:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 .mio-btn-xs {
   --_btn-h-xs: 24px;
@@ -68,6 +77,10 @@
 
 .mio-icon-btn {
   color: var(--mio-text-muted);
+}
+.mio-icon-btn:disabled {
+  cursor: default;
+  opacity: 0.4;
 }
 .mio-icon-btn-sm {
   height: var(--mio-control-h-xs);
@@ -466,7 +479,7 @@ input[type="number"].mio-field,
     border-color: color-mix(in srgb, var(--mio-hairline) 85%, transparent);
   }
   .mio-icon-btn:hover:not(:disabled) {
-    background: var(--mio-hover-fill-strong);
+    background-color: var(--mio-hover-fill-strong);
     color: var(--mio-text);
   }
   .mio-icon-btn-active:hover:not(:disabled) {

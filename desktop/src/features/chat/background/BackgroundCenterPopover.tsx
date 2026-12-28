@@ -339,6 +339,7 @@ export function BackgroundCenterPopover({
                   >
                     <Button
                       variant="ghost"
+                      pressFeedback="none"
                       onClick={() => {
                         setDialog(null);
                         onOpenSubagent?.(sub);
@@ -433,11 +434,12 @@ export function BackgroundCenterPopover({
                 <Button
                   key={run.runId}
                   variant="ghost"
+                  pressFeedback="pressable"
                   onClick={() => {
                     setDialog(null);
                     onOpenSessionId?.(run.sessionId);
                   }}
-                  className="mio-pressable flex h-auto w-full justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-left text-mio-sm font-normal"
+                  className="flex h-auto w-full justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-left text-mio-sm font-normal"
                 >
                   <div className="flex min-w-0 items-center gap-2">
                     <AppIcons.Schedule className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />

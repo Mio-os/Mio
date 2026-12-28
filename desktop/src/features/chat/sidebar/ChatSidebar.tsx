@@ -262,6 +262,7 @@ export function ChatSidebar({
             <Button
               variant="ghost"
               pill
+              pressFeedback="none"
               onClick={() => (batchMode ? toggleSelectId(s.id) : onSelectSession(s.id))}
               aria-current={active ? "page" : undefined}
               aria-pressed={batchMode ? checked : undefined}

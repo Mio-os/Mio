@@ -81,16 +81,19 @@
       border-color: var(--mio-btn-secondary-border-hover);
     }
     .mio-btn-ghost:hover:not(:disabled) {
-      background: var(--mio-hover-fill);
+      background-color: var(--mio-hover-fill);
       color: var(--mio-text);
     }
+    .mio-btn-ghost[data-press-feedback="none"]:hover:not(:disabled) {
+      background-color: transparent;
+    }
     .mio-btn-danger:hover:not(:disabled) {
-      background: var(--mio-danger-soft);
+      background-color: var(--mio-danger-soft);
       border-color: color-mix(in srgb, var(--mio-danger) 48%, transparent);
     }
     .mio-btn-danger-solid:hover:not(:disabled) {
       filter: brightness(1.06);
-      background: var(--mio-danger);
+      background-color: var(--mio-danger);
       color: var(--mio-danger-fg);
     }
   }
@@ -210,6 +213,12 @@
     box-shadow: var(--mio-shadow-nav-parent);
   }
   @media (hover: hover) and (pointer: fine) {
+    .mio-icon-btn.mio-action-orb:hover:not(:disabled) {
+      background-color: var(--mio-action-orb-bg);
+      background-image: var(--mio-action-orb-bg-image);
+      color: var(--mio-text);
+      filter: brightness(1.04);
+    }
     .mio-btn-ghost.mio-nav-parent-active:hover:not(:disabled),
     .mio-icon-btn.mio-nav-parent-active:hover:not(:disabled) {
       background-color: var(--mio-nav-parent-active-bg);

@@ -289,6 +289,6 @@
   .mio-lock-modal-backdrop,
   .mio-lock-shake {
     animation: none !important;
-    transition: opacity 160ms ease !important;
+    transition: opacity var(--mio-motion-fast) ease !important;
   }
 }

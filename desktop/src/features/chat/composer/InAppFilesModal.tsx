@@ -237,8 +237,9 @@ function InAppFilesModalContent({
                         <Button
                           key={img.reference}
                           variant="ghost"
+                          pressFeedback="pressable"
                           onClick={() => toggleImg(img.reference)}
-                          className={`mio-pressable relative aspect-square h-auto w-full overflow-hidden rounded-mio-md border-mio-hairline bg-[var(--mio-surface-container)]/50 p-0 ${
+                          className={`relative aspect-square h-auto w-full overflow-hidden rounded-mio-md border-mio-hairline bg-[var(--mio-surface-container)]/50 p-0 ${
                             active
                               ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/35"
                               : "border-[var(--mio-border)]/75"

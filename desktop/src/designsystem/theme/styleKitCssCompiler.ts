@@ -210,6 +210,8 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
     ? motion.easeOut.trim()
     : DEFAULT_EASE_OUT;
 
+  const isInstantMotion = Boolean(packMeta?.isInstantMotion);
+
   lines.push(
     `  --mio-dialog-ideal-sm: ${finiteOr(overlays.dialogIdealSm, 400)}px;`,
     `  --mio-dialog-ideal-md: ${finiteOr(overlays.dialogIdealMd, 480)}px;`,
@@ -222,9 +224,9 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
     `  --mio-border-hairline: ${finiteOr(borders.hairline, 1)}px;`,
     `  --mio-border-strong: ${finiteOr(borders.strong, 2)}px;`,
     `  --mio-ease-out: ${safeEaseOut};`,
-    `  --mio-press-duration: ${finiteOr(motion.pressDurationMs, 140)}ms;`,
+    `  --mio-press-duration: ${isInstantMotion ? 0 : finiteOr(motion.pressDurationMs, 140)}ms;`,
     `  --mio-press-scale: ${finiteOr(motion.pressScale, 0.985)};`,
-    `  --mio-view-fade-duration: ${finiteOr(motion.viewFadeDurationMs, 160)}ms;`,
+    `  --mio-view-fade-duration: ${isInstantMotion ? 0 : finiteOr(motion.viewFadeDurationMs, 160)}ms;`,
   );
 
   if (packMeta) {

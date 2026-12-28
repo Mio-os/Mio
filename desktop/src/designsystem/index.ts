@@ -371,6 +371,7 @@ export {
   ButtonLabel,
   type ButtonProps,
   type ButtonLabelProps,
+  type ButtonPressFeedback,
   type ButtonVariant,
   type ButtonSize,
 } from "./components/Button";

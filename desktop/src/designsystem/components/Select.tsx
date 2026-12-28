@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { AppIcons } from "../icons/AppIcons";
 import { Z_CLASS } from "../theme/layers";
 import { pushEscapeHandler } from "./escapeStack";
+import { IconButton } from "./IconButton";
 import {
   computeSelectMenuCoords,
   DEFAULT_POPOVER_IDEAL_MAX_H,
@@ -421,17 +422,17 @@ export function Select({
                     className="w-full border-0 bg-transparent text-mio-sm text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/70"
                   />
                   {query && (
-                    <button
-                      type="button"
-                      aria-label="清空搜索"
+                    <IconButton
+                      label="清空搜索"
+                      size="sm"
+                      shape="circle"
                       onClick={() => {
                         setQuery("");
                         searchRef.current?.focus();
                       }}
-                      className="mio-icon-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-mio-pill text-[var(--mio-text-muted)]"
                     >
                       <AppIcons.Close className="h-3.5 w-3.5" />
-                    </button>
+                    </IconButton>
                   )}
                 </div>
               )}

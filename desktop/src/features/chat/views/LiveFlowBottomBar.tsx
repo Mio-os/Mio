@@ -174,8 +174,9 @@ export function LiveFlowBottomBar({
                     <Button
                       key={`${sig.flowId}-${sig.seq}-${idx}`}
                       variant="ghost"
+                      pressFeedback="pressable"
                       onClick={() => onSelectSignalFiber(sig)}
-                      className={`mio-pressable flex h-auto w-full justify-between gap-2 rounded-mio-sm px-2 py-1 text-left text-mio-xs ${surfaceSlotClass("inset")} ${
+                      className={`flex h-auto w-full justify-between gap-2 rounded-mio-sm px-2 py-1 text-left text-mio-xs ${surfaceSlotClass("inset")} ${
                         isSelected
                           ? "font-semibold text-[var(--mio-accent)]"
                           : "font-normal text-[var(--mio-text)]"

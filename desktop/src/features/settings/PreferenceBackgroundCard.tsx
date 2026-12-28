@@ -387,6 +387,7 @@ export function PreferenceBackgroundCard() {
                 <Button
                   key={g.id}
                   variant="ghost"
+                  pressFeedback="pressable"
                   onClick={() => {
                     if (manageNode) {
                       void patchNode({ mode: "gradient", gradientId: g.id });
@@ -394,7 +395,7 @@ export function PreferenceBackgroundCard() {
                       prefs.update("bgGradientId", g.id);
                     }
                   }}
-                  className={`mio-pressable flex h-auto flex-col items-stretch justify-start gap-2 rounded-[var(--mio-radius-md)] border-mio-hairline p-2.5 text-left ${
+                  className={`flex h-auto flex-col items-stretch justify-start gap-2 rounded-[var(--mio-radius-md)] border-mio-hairline p-2.5 text-left ${
                     active ? "border-[var(--mio-accent)]" : "border-[var(--mio-border)]"
                   }`}
                 >

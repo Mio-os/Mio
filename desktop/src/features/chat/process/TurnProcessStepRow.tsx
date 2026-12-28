@@ -145,9 +145,10 @@ function ProseMarkerRow({
   return (
     <Button
       variant="ghost"
+      pressFeedback="pressable"
       data-process-entry="prose_marker"
       onClick={() => onJumpToProse(entry.proseAnchorKey)}
-      className="mio-pressable flex h-auto w-full justify-start gap-2 rounded-mio-sm border-0 px-1 py-2 text-left text-mio-xs font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+      className="flex h-auto w-full justify-start gap-2 rounded-mio-sm border-0 px-1 py-2 text-left text-mio-xs font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
     >
       {content}
     </Button>
@@ -196,9 +197,10 @@ function EventMarkerRow({
         {hasBody ? (
           <Button
             variant="ghost"
+            pressFeedback="pressable"
             aria-expanded={expanded}
             onClick={onToggle}
-            className={`mio-pressable flex h-auto w-full select-none justify-start gap-2 rounded-none border-0 px-3 py-2 text-left text-mio-sm font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)] ${heightCls}`}
+            className={`flex h-auto w-full select-none justify-start gap-2 rounded-none border-0 px-3 py-2 text-left text-mio-sm font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)] ${heightCls}`}
           >
             {headerInner}
           </Button>

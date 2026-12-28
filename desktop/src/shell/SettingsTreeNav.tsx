@@ -186,11 +186,12 @@ export function SettingsTreeNav({
                   label={group.label}
                   aria-expanded={isBranchActive}
                   shape="circle"
+                  pressFeedback={isBranchActive ? "tactile" : "pressable"}
                   onClick={() => handleRailGroupClick(group)}
                   className={`h-9 w-9 ${
                     isBranchActive
                       ? "mio-nav-parent-active"
-                      : "mio-pressable hover:text-[var(--mio-text)]"
+                      : "hover:text-[var(--mio-text)]"
                   }`}
                 >
                   <GroupIcon className="h-mio-icon-sm w-mio-icon-sm shrink-0" />
@@ -213,6 +214,7 @@ export function SettingsTreeNav({
                           shape="circle"
                           size="sm"
                           active={active}
+                          pressFeedback={active ? "tactile" : "pressable"}
                           onClick={() => handleNodeClick(child)}
                           style={
                             active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined
@@ -220,7 +222,7 @@ export function SettingsTreeNav({
                           className={`relative z-10 border-mio-hairline ${
                             active
                               ? "border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-accent)]"
-                              : "mio-pressable border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] hover:text-[var(--mio-text)]"
+                              : "border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] hover:text-[var(--mio-text)]"
                           }`}
                         >
                           <ChildIcon className="h-mio-icon-xs w-mio-icon-xs shrink-0" />
@@ -287,14 +289,15 @@ export function SettingsTreeNav({
               <Button
                 variant="ghost"
                 pill
+                pressFeedback={isParentHighlighted ? "tactile" : "pressable"}
                 aria-expanded={isOpen}
                 onClick={() => handleNodeClick(group)}
                 className={`h-auto w-full justify-between gap-2 px-3 py-mio-md text-left text-mio-base font-medium ${
                   isParentHighlighted
                     ? "mio-nav-parent-active"
                     : isBranchActive
-                      ? "mio-pressable font-semibold text-[var(--mio-accent)]"
-                      : "mio-pressable text-[var(--mio-text)]/85 hover:text-[var(--mio-text)]"
+                      ? "font-semibold text-[var(--mio-accent)]"
+                      : "text-[var(--mio-text)]/85 hover:text-[var(--mio-text)]"
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2.5">
@@ -347,6 +350,7 @@ export function SettingsTreeNav({
                           <Button
                             variant="ghost"
                             pill
+                            pressFeedback={active ? "tactile" : "pressable"}
                             tabIndex={isOpen ? 0 : -1}
                             aria-current={active ? "page" : undefined}
                             onClick={() => handleNodeClick(child)}
@@ -356,7 +360,7 @@ export function SettingsTreeNav({
                             className={`h-auto w-full justify-start gap-2.5 border-mio-hairline px-3 py-mio-sm text-left text-mio-sm ${
                               active
                                 ? "border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] font-medium text-[var(--mio-text)]"
-                                : "mio-pressable border-transparent font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                                : "border-transparent font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                             }`}
                           >
                             <ChildIcon

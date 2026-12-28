@@ -137,9 +137,10 @@ export function TurnProcessContent({
       <Button
         variant="ghost"
         size="xs"
+        pressFeedback="pressable"
         aria-pressed={followLive}
         onClick={onToggleFollowLive}
-        className={`mio-pressable rounded-mio-sm border-mio-hairline text-mio-xs font-medium ${
+        className={`rounded-mio-sm border-mio-hairline text-mio-xs font-medium ${
           isMobile ? "h-auto min-h-mio-control-sm px-2.5" : "h-mio-control-xs px-2"
         } ${
           followLive

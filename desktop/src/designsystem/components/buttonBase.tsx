@@ -2,6 +2,7 @@ import type { ComponentPropsWithRef, ReactNode } from "react";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
 export type ButtonSize = "xs" | "sm" | "md";
+export type ButtonPressFeedback = "tactile" | "pressable" | "none";
 
 const VARIANT_CLS: Record<ButtonVariant, string> = {
   primary: "mio-btn-primary",
@@ -17,20 +18,22 @@ const SIZE_CLS: Record<ButtonSize, string> = {
   md: "mio-btn-md",
 };
 
+const PRESS_FEEDBACK_CLS: Record<ButtonPressFeedback, string> = {
+  tactile: "mio-tactile",
+  pressable: "mio-pressable",
+  none: "",
+};
+
 export function buildButtonClass(
   variant: ButtonVariant,
   size: ButtonSize,
   pill: boolean,
   className: string,
+  pressFeedback: ButtonPressFeedback = "tactile",
 ): string {
-  const hasWhitespaceOverride = /\bwhitespace-(?:normal|pre|pre-line|pre-wrap|break-spaces)\b/.test(
-    className,
-  );
-  const hasShrinkOverride = /\bshrink\b/.test(className);
   return [
-    "mio-tactile mio-btn cursor-pointer disabled:cursor-default disabled:opacity-45",
-    hasShrinkOverride ? "" : "shrink-0",
-    hasWhitespaceOverride ? "" : "whitespace-nowrap",
+    PRESS_FEEDBACK_CLS[pressFeedback],
+    "mio-btn cursor-pointer",
     VARIANT_CLS[variant],
     SIZE_CLS[size],
     pill ? "rounded-mio-pill" : "",
@@ -44,6 +47,7 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   pill?: boolean;
+  pressFeedback?: ButtonPressFeedback;
   children: ReactNode;
 }
 
@@ -52,6 +56,7 @@ export function DefaultButton({
   variant = "secondary",
   size = "md",
   pill = false,
+  pressFeedback = "tactile",
   type = "button",
   className = "",
   children,
@@ -60,7 +65,8 @@ export function DefaultButton({
   return (
     <button
       type={type}
-      className={buildButtonClass(variant, size, pill, className)}
+      data-press-feedback={pressFeedback === "none" ? "none" : undefined}
+      className={buildButtonClass(variant, size, pill, className, pressFeedback)}
       {...rest}
     >
       {children}
@@ -72,6 +78,7 @@ export interface ButtonLabelProps extends ComponentPropsWithRef<"label"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   pill?: boolean;
+  pressFeedback?: ButtonPressFeedback;
   children: ReactNode;
 }
 
@@ -82,12 +89,17 @@ export function ButtonLabel({
   variant = "secondary",
   size = "md",
   pill = false,
+  pressFeedback = "tactile",
   className = "",
   children,
   ...rest
 }: ButtonLabelProps) {
   return (
-    <label className={buildButtonClass(variant, size, pill, className)} {...rest}>
+    <label
+      data-press-feedback={pressFeedback === "none" ? "none" : undefined}
+      className={buildButtonClass(variant, size, pill, className, pressFeedback)}
+      {...rest}
+    >
       {children}
     </label>
   );

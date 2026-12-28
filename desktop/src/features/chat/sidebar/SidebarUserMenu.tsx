@@ -15,9 +15,10 @@ export function SidebarUserMenu({ profile, avatarUrl, onEditProfile }: SidebarUs
     <div className="p-2.5">
       <Button
         variant="ghost"
+        pressFeedback="pressable"
         onClick={onEditProfile}
         aria-label="编辑用户名称与介绍"
-        className="mio-pressable flex h-auto w-full justify-start gap-2.5 rounded-mio-md border-0 px-2.5 py-2 text-left font-normal"
+        className="flex h-auto w-full justify-start gap-2.5 rounded-mio-md border-0 px-2.5 py-2 text-left font-normal"
       >
         <EntityIcon
           name={profile.name}

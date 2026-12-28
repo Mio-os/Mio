@@ -46,8 +46,9 @@ function PinSocket({
   return (
     <Button
       variant="ghost"
+      pressFeedback="pressable"
       onClick={onClick}
-      className={`mio-pressable flex h-mio-control-xs w-full justify-between gap-1.5 rounded-mio-xs border-0 px-2 py-0 text-left text-mio-xs ${
+      className={`flex h-mio-control-xs w-full justify-between gap-1.5 rounded-mio-xs border-0 px-2 py-0 text-left text-mio-xs ${
         selected ? "font-semibold text-[var(--mio-accent)]" : "font-normal text-[var(--mio-text)]"
       }`}
     >
@@ -135,6 +136,7 @@ export function LiveFlowCard({
       <div className="flex h-mio-control-lg shrink-0 items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/60 px-2.5">
         <Button
           variant="ghost"
+          pressFeedback="pressable"
           onClick={(e) => {
             e.stopPropagation();
             onSelect({
@@ -146,7 +148,7 @@ export function LiveFlowCard({
               subagentId: card.subagentId ?? null,
             });
           }}
-          className="mio-pressable flex h-full min-w-0 flex-1 justify-start gap-2 rounded-none border-0 px-0 py-0 text-left font-normal"
+          className="flex h-full min-w-0 flex-1 justify-start gap-2 rounded-none border-0 px-0 py-0 text-left font-normal"
         >
           <span
             className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-mio-xs ${
@@ -176,11 +178,12 @@ export function LiveFlowCard({
             variant="ghost"
             size="xs"
             pill
+            pressFeedback="pressable"
             onClick={(e) => {
               e.stopPropagation();
               onOpenSubagent(card.subagentId!);
             }}
-            className="mio-pressable h-auto border-0 bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
+            className="h-auto border-0 bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 font-mono text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]"
           >
             进入→
           </Button>

@@ -54,7 +54,16 @@
 }
 
 .mio-flow-trail-fade {
-  animation: mio-flow-trail-fade 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: mio-flow-trail-fade calc(var(--mio-motion-slow) * 2) var(--mio-ease-out) forwards;
+}
+
+:root[data-motion-mode="instant"] .mio-flow-dash,
+:root[data-motion-mode="instant"] .mio-flow-dash-fast,
+:root[data-motion-mode="instant"] .mio-flow-wait-pulse,
+:root[data-motion-mode="instant"] .mio-flow-trail-fade {
+  animation: none !important;
+  animation-duration: 0ms !important;
+  animation-iteration-count: 1 !important;
 }
 
 :root[data-motion-mode="instant"] .mio-flow-motion-particle {

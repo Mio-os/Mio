@@ -67,9 +67,10 @@ export function PreferenceUiStyleCard() {
             <Button
               key={pack.id}
               variant="ghost"
+              pressFeedback="pressable"
               aria-pressed={active}
               onClick={() => theme.setStyleKitId(pack.id)}
-              className={`mio-pressable flex h-auto flex-col items-stretch justify-start gap-mio-compact whitespace-normal rounded-[var(--mio-radius-lg)] border-mio-hairline bg-[var(--mio-slot-card-bg)] p-mio-base text-left font-normal ${
+              className={`flex h-auto flex-col items-stretch justify-start gap-mio-compact whitespace-normal rounded-[var(--mio-radius-lg)] border-mio-hairline bg-[var(--mio-slot-card-bg)] p-mio-base text-left font-normal ${
                 active
                   ? "border-[var(--mio-accent)] ring-1 ring-[var(--mio-accent)]/20"
                   : "border-[var(--mio-hairline)]"

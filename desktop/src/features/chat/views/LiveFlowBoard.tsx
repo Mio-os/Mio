@@ -420,9 +420,10 @@ export function LiveFlowBoard({
           variant="ghost"
           size="xs"
           pill
+          pressFeedback="pressable"
           onClick={() => fitToViewport(true)}
           title="复位并自适应居中画布"
-          className="mio-pressable h-auto border-0 px-2 py-0.5 font-mono text-mio-2xs font-normal text-[var(--mio-text-muted)]"
+          className="h-auto border-0 px-2 py-0.5 font-mono text-mio-2xs font-normal text-[var(--mio-text-muted)]"
         >
           {Math.round(zoom * 100)}%
         </Button>
