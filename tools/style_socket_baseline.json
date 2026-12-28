@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "dimensions": [
+    "s1_extended",
+    "s6_shapes",
+    "s6_motion",
+    "s6_icons",
+    "s6_fonts",
+    "s6_animated_visibility"
+  ],
+  "modules": {
+    "android/client/comfyeditor": {
+      "s1_extended": 10,
+      "s6_shapes": 17,
+      "s6_motion": 0,
+      "s6_icons": 14,
+      "s6_fonts": 4,
+      "s6_animated_visibility": 2
+    },
+    "android/client/editor": {
+      "s1_extended": 3,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 0,
+      "s6_fonts": 4,
+      "s6_animated_visibility": 0
+    },
+    "android/client/mediaview": {
+      "s1_extended": 7,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 2,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 1
+    },
+    "android/client/websandbox": {
+      "s1_extended": 1,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 0,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/assistant": {
+      "s1_extended": 4,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 12,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/automation": {
+      "s1_extended": 21,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 7,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/browser": {
+      "s1_extended": 34,
+      "s6_shapes": 18,
+      "s6_motion": 3,
+      "s6_icons": 35,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/datadetails": {
+      "s1_extended": 12,
+      "s6_shapes": 0,
+      "s6_motion": 1,
+      "s6_icons": 8,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/datamanage": {
+      "s1_extended": 7,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 2,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/imagegen": {
+      "s1_extended": 2,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 1,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/knowledge": {
+      "s1_extended": 5,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 7,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/logcat": {
+      "s1_extended": 10,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 2,
+      "s6_fonts": 2,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/memory": {
+      "s1_extended": 3,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 3,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/netcapture": {
+      "s1_extended": 4,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 4,
+      "s6_fonts": 6,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/preset": {
+      "s1_extended": 5,
+      "s6_shapes": 2,
+      "s6_motion": 0,
+      "s6_icons": 10,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/provider": {
+      "s1_extended": 8,
+      "s6_shapes": 1,
+      "s6_motion": 1,
+      "s6_icons": 9,
+      "s6_fonts": 2,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/regex": {
+      "s1_extended": 4,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 5,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/skill": {
+      "s1_extended": 2,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 5,
+      "s6_fonts": 1,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/tools": {
+      "s1_extended": 37,
+      "s6_shapes": 6,
+      "s6_motion": 0,
+      "s6_icons": 45,
+      "s6_fonts": 2,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/userprofile": {
+      "s1_extended": 1,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 0,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/videogen": {
+      "s1_extended": 1,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 1,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/voice": {
+      "s1_extended": 5,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 2,
+      "s6_fonts": 0,
+      "s6_animated_visibility": 0
+    },
+    "android/feature/workenv": {
+      "s1_extended": 2,
+      "s6_shapes": 0,
+      "s6_motion": 0,
+      "s6_icons": 10,
+      "s6_fonts": 1,
+      "s6_animated_visibility": 0
+    }
+  }
+}

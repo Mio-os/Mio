@@ -2,16 +2,11 @@ package com.mine.mio.navigation
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.Scene
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
-import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import com.mine.mio.core.model.log.MineLog
 
 // Navigation 3 全局页面转场：按当前 StylePack 动效范式与系统减动效动态解析；
@@ -31,10 +26,10 @@ object NavTransitions {
     val Instant: ContentTransform = StyleNavTransitions.Instant.fade
 
     // 进主页（chat → home）：缩放载体，时长 HomeEnterMillis（两层同长）
-    val HomePush: ContentTransform = zoomDurationCarrier(HomeEnterMillis)
+    val HomePush: ContentTransform = StyleNavTransitions.durationCarrier(HomeEnterMillis)
 
     // 回聊天（home → chat）：镜像回放载体，时长 HomeExitMillis
-    val HomePop: ContentTransform = zoomDurationCarrier(HomeExitMillis)
+    val HomePop: ContentTransform = StyleNavTransitions.durationCarrier(HomeExitMillis)
 
     fun resolve(motion: StyleMotionTokens, reducedMotion: Boolean): StyleNavTransitions =
         motion.resolveNavTransitions(reducedMotion)
@@ -44,13 +39,6 @@ object NavTransitions {
 
     fun homePopFor(motion: StyleMotionTokens, reducedMotion: Boolean): ContentTransform =
         if (reducedMotion || motion.paradigm == MotionParadigm.Instant) Instant else HomePop
-
-    // chat ↔ home 零视觉时长载体：不产生像素变化，只为按统一弹簧时长撑满转场时钟
-    private fun zoomDurationCarrier(millis: Int): ContentTransform {
-        val carrierSpec = StyleMotionTokens().tweenSpec<Float>(durationMillis = millis, easing = LinearEasing)
-        return scaleIn(initialScale = 1f, animationSpec = carrierSpec) togetherWith
-            scaleOut(targetScale = 1f, animationSpec = carrierSpec)
-    }
 }
 
 internal fun AnimatedContentTransitionScope<Scene<NavKey>>.resolvePopTransition(

@@ -20,7 +20,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
-import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.defaultTabPagerScrollSpec
 import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -96,10 +96,7 @@ private const val SettleOffsetEpsilon = 0.001f
 
 // 全仓 HorizontalPager 点击切页统一动画规格（320ms 快出慢收，替代默认 stiffness=1500 过快切换）
 internal const val TabPagerScrollMillis = 320
-val TabPagerScrollSpec: AnimationSpec<Float> = StyleMotionTokens(MotionParadigm.Smooth).tweenSpec<Float>(
-    durationMillis = TabPagerScrollMillis,
-    easing = FastOutSlowInEasing,
-)
+val TabPagerScrollSpec: AnimationSpec<Float> = defaultTabPagerScrollSpec(TabPagerScrollMillis)
 
 // 翻页器与底部页签的同步闸（只判「谁有权回写页签」，不参与动画）：
 // 只认手势造成的落定（拖拽结束记「待消化手势」，落定消费后才回写）；药丸点击作废悬挂手势，程序化翻页静默

@@ -18,7 +18,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.springSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,10 +40,6 @@ private const val GlassLiftUpDamping = 0.72f
 private const val GlassLiftUpStiffness = 360f
 private const val GlassLiftDropDamping = 0.80f
 private const val GlassLiftDropStiffness = 340f
-private val DefaultGlassLiftUpSpec: FiniteAnimationSpec<Float> =
-    StyleMotionTokens().springSpec(dampingRatio = GlassLiftUpDamping, stiffness = GlassLiftUpStiffness)
-private val DefaultGlassLiftDropSpec: FiniteAnimationSpec<Float> =
-    StyleMotionTokens().springSpec(dampingRatio = GlassLiftDropDamping, stiffness = GlassLiftDropStiffness)
 
 data class SpringStepResult(val position: Float, val velocity: Float)
 
@@ -166,8 +161,8 @@ fun rememberGlassDragFollower(initialPosition: Float): GlassDragFollower {
 class GlassLensLiftState internal constructor(
     private val scope: CoroutineScope,
     initialTarget: Float,
-    internal var upSpec: FiniteAnimationSpec<Float> = DefaultGlassLiftUpSpec,
-    internal var dropSpec: FiniteAnimationSpec<Float> = DefaultGlassLiftDropSpec,
+    internal var upSpec: FiniteAnimationSpec<Float>,
+    internal var dropSpec: FiniteAnimationSpec<Float>,
 ) {
     val pressProgress = Animatable(0f)
     internal var holding by mutableStateOf(false)

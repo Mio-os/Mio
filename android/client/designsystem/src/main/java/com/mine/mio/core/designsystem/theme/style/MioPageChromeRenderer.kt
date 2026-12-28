@@ -89,11 +89,7 @@ interface MioPageChromeRenderer {
         glassBackdrop: Backdrop? = null,
         modifier: Modifier = Modifier,
         defaultContent: @Composable () -> Unit,
-    ) {
-        Box(modifier = modifier) {
-            defaultContent()
-        }
-    }
+    )
 }
 
 /**
@@ -265,6 +261,21 @@ object ClassicPageChromeRenderer : MioPageChromeRenderer {
             content = content,
         )
     }
+
+    @Composable
+    override fun HomeBottomBar(
+        tabs: List<MioHomeNavTabItem>,
+        selectedTabIndex: Int,
+        centerAction: MioHomeNavCenterAction,
+        pagerPosition: (() -> Float)?,
+        glassBackdrop: Backdrop?,
+        modifier: Modifier,
+        defaultContent: @Composable () -> Unit,
+    ) {
+        Box(modifier = modifier) {
+            defaultContent()
+        }
+    }
 }
 
 object FloatingPageChromeRenderer : MioPageChromeRenderer {
@@ -339,5 +350,20 @@ object FloatingPageChromeRenderer : MioPageChromeRenderer {
             applyHorizontalPadding = applyHorizontalPadding,
             content = content,
         )
+    }
+
+    @Composable
+    override fun HomeBottomBar(
+        tabs: List<MioHomeNavTabItem>,
+        selectedTabIndex: Int,
+        centerAction: MioHomeNavCenterAction,
+        pagerPosition: (() -> Float)?,
+        glassBackdrop: Backdrop?,
+        modifier: Modifier,
+        defaultContent: @Composable () -> Unit,
+    ) {
+        Box(modifier = modifier) {
+            defaultContent()
+        }
     }
 }

@@ -3,6 +3,8 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -159,6 +161,13 @@ data class StyleNavTransitions(
             pop = EnterTransition.None togetherWith ExitTransition.None,
             fade = EnterTransition.None togetherWith ExitTransition.None,
         )
+
+        /** 零视觉时长载体：不产生像素变化，只按统一时长撑满转场时钟（如 chat ↔ home 缩放容器）。 */
+        fun durationCarrier(durationMillis: Int): ContentTransform {
+            val carrierSpec = tween<Float>(durationMillis = durationMillis, easing = LinearEasing)
+            return scaleIn(initialScale = 1f, animationSpec = carrierSpec) togetherWith
+                scaleOut(targetScale = 1f, animationSpec = carrierSpec)
+        }
     }
 }
 

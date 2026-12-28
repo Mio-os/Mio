@@ -129,3 +129,7 @@ fun mioDurationMillis(durationMillis: Int): Int =
     } else {
         durationMillis.coerceAtLeast(0)
     }
+
+/** 内部标准 Smooth 翻页落定补间规格（供 designsystem 翻页器在非 Instant 路径消费，禁止业务层直构匿名 StyleMotionTokens）。 */
+internal fun defaultTabPagerScrollSpec(durationMillis: Int): FiniteAnimationSpec<Float> =
+    tween(durationMillis = durationMillis, easing = FastOutSlowInEasing)
