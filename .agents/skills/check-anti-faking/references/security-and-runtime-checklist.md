@@ -38,3 +38,16 @@
 - **状态流、冷流与跨端契约**：核查 SSE 失效流（如 `projectSkillsRevision`）是否在 `ON_STOP`/切页退订后丢事件、`SessionConfigScreen` 是否订阅、`revokeHooks` 级联是否同步刷新、空白 `workspaceId` 是否静默门禁、空 `sha256` 禁用条件是否与后端对齐、路径编码与 HTTP 501 降级。
 - **渲染、缓存键与进程生命周期**：核查默认主题与真实 `drawWithContent` 绘制（不把 `withFrameNanos` / `graphicsLayer` 当实绘）；预热器 `ImageLoader`/URI/尺寸/精度与 UI 渲染一致；交叉核对 `AndroidManifest.xml` 主进程共享服务/广播（无头唤醒不卡死启动标志）、多崩溃+升级热修复轨迹、避免主线程 `SharedPreferences.commit()` 与递归删目录。
 - **基准测试与 UI Automator**：拒绝静默空操作（`findObject(...)?.click()`），必须 `checkNotNull` 且测试名诚实匹配实际路径。
+
+## 四、跨端 UI 解耦、机械门禁与测试真伪专项
+
+- **换皮绕门禁与只写不读（API Aliasing / Write-Only Token）**：
+  - 核查所有视觉封装助手（如 `shapeFor(radius)`、悬浮条 `.copy(elevation = ...)`、弹层遮罩 CSS）在极端风格（0dp 直角、零阴影、零模糊）下是否仍暗中硬覆写不变量；
+  - 核查每个新增协议字段/DOM 属性/枚举值（如 `data-press-feedback`、`popoverTransition: "fade"`）在下游真实渲染器（CSS、Compose Modifier、组件动画分支）中是否存在**可执行的消费路径**，拒绝“写入即测绿、渲染 0 消费”的空转协议。
+- **静态机械门禁自身反绕过**：
+  - 核查门禁扫描作用域是否自我阉割（如仅扫描 `designsystem/` 却漏放 `shell/` 与 `features/` 的裸 `z-index`）；
+  - 核查导入与调用匹配是否覆盖通配符 `*`、别名 `as Alias`（含反引号关键字）、多行拆分、无参默认转场调用与非简写内联样式（`transitionDuration` / `animation` / 模板 `fontFamily`）；
+  - 核查双端门禁脚本与 Ratchet 基线（拒绝主路径/幽灵模块偷渡）是否**对称接入 `tools/pre_commit_check.py`**，且测试源码集路径正则（含 `testDebug`/`testRelease`/`androidTest*`）全仓单源一致。
+- **Release 物理裁剪真验与防自我治愈测试**：
+  - Android 核查 `testReleaseUnitTest` 是否已在模块 `build.gradle.kts` 显式启用并接入 `qualityCheck`（在真 Release classpath 用 `Class.forName` 实证 `ClassNotFoundException`）；Desktop 核查 `pnpm build` 是否实扫真实 `dist/**/*`；
+  - 逐文件扫查测试中的自我治愈断言（`actual ?: expected` 再 `assertEquals(expected, actual)`）、无状态回流假仓库、复制生产胶水代码进测试文件，以及未上抛异常的 `CompletableDeferred`。

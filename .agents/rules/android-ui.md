@@ -11,6 +11,7 @@ description: 编写、修改或审查 Mio Android 客户端（android/ 下的 ap
 - **100% 走风格插槽（`styleSocketGate`）**：业务模块禁止裸写 M3 控件绕过 StylePack、禁止按具体风格 ID/基底写 `if/when` 特判、禁止 `solidStyle(...)` 绕过。
 - **零魔法尺寸（`dimensGate`）**：生产 Kotlin 禁止裸写 `.dp`/`.sp` 字面量（全局走 `StyleKit`/`Dimens`，组件私有走文件顶层/`object`/`companion object` 命名 `private val`）。
 - **弹窗与表面规范**：所有菜单锚点必须挂在 `AppPopover` 下（`popoverGate`）；`feature/*` 弹窗禁止裸用 `surfaceContainerLowest`（H7）。
+- **Compose K2 接口纯抽象红线**：风格渲染器等 `interface` 中的 `@Composable fun` 严禁带默认方法体（否则触发 Compose K2 `ComposableDefaultParamLowering` 编译/运行崩溃，由 `styleSocketGate` S5 强拦）。
 
 ## 模块依赖边界（`cd android; .\gradlew.bat architectureBoundaryGate`）
 - **禁止 `:core:*` 复辟**：所有 Android 模块位于 `android/` 四层架构内。
