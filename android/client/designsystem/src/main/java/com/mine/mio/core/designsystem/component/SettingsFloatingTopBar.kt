@@ -39,8 +39,6 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.ceil
 
 // 悬浮顶栏尺寸：按钮与底部 SegmentTabAction（Dimens.segmentTabActionSize = 44dp）严格同大，图标 20dp
@@ -71,14 +69,16 @@ internal fun settingsFloatingLargeTitleHeight(): Dp {
     return maxOf(SettingsFloatingLargeTitleHeight, textHeight + LargeTitleBottomPadding)
 }
 
-// 悬浮胶囊统一材质：接入全局三档材质——玻璃走液态玻璃，纯色/质感与底部 SegmentTabRow/SegmentTabAction 完全同源
+// 悬浮胶囊统一材质：委托当前风格包 chromeRenderer.floatingNavChromeModifier 渲染，与底部 SegmentTabAction 同源
 @Composable
 private fun Modifier.settingsFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
-    val surfaceEngine = LocalSurfaceEngine.current
-    if (surfaceEngine.navUsesGlass) {
-        return this.liquidGlassNavBar(backdrop = glassBackdrop)
-    }
-    return this.surface(floatingBarSurfaceStyle(surfaceEngine), LocalMioStyleKit.current.tokens.shapes.pill)
+    val kit = LocalMioStyleKit.current
+    return this.then(
+        kit.chromeRenderer.floatingNavChromeModifier(
+            shape = kit.tokens.shapes.pill,
+            glassBackdrop = glassBackdrop,
+        ),
+    )
 }
 
 // 设置页签页悬浮透明顶栏：无整条挡板底色；独立返回圆钮 + 常驻交替标题胶囊 + 自适应右侧操作胶囊。

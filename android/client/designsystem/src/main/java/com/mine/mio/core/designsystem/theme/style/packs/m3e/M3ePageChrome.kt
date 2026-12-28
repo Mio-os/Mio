@@ -48,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -60,16 +61,19 @@ import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.component.SwipeTabSync
 import com.mine.mio.core.designsystem.component.SwipeableTabsContent
+import com.mine.mio.core.designsystem.component.floatingBarSurfaceStyle
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.MioPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.surface
 
 private val BackButtonStartPadding = 8.dp
 private val BackButtonTouchSize = 44.dp
@@ -232,6 +236,12 @@ object M3ePageChromeRenderer : MioPageChromeRenderer {
             modifier = modifier,
         )
     }
+
+    @Composable
+    override fun floatingNavChromeModifier(
+        shape: Shape,
+        glassBackdrop: Backdrop?,
+    ): Modifier = Modifier.surface(floatingBarSurfaceStyle(LocalSurfaceEngine.current), shape)
 }
 
 @Composable

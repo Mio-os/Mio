@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.glassLensSurfaceAlphas
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.glassNavTintAlpha
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

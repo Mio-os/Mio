@@ -18,8 +18,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.toPixelMap
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -29,15 +33,18 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioLinearProgressIndicator
@@ -57,7 +64,10 @@ import com.mine.mio.core.designsystem.theme.lightExtendColors
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.EffectSpec
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
@@ -73,6 +83,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -394,6 +405,111 @@ class M3eStylePackLayoutTest {
         for ((label, color) in resolvedOther) {
             assertEquals("Non-tonal badgeContentColor must preserve fallback on $label", fallback, color)
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun t16_m3eHomeBottomBarSnapsSlotAndSuppressesPressScaleAndMorphUnderReducedMotion() {
+        var selectedTab by mutableIntStateOf(0)
+        var reducedMotion by mutableStateOf(true)
+        val tabs = listOf(
+            MioHomeNavTabItem("home", MioIconKey.HomeTab, "主页", "t16_m3e_tab_0") {},
+            MioHomeNavTabItem("pets", MioIconKey.HomePets, "桌宠", "t16_m3e_tab_1") {},
+            MioHomeNavTabItem("create", MioIconKey.HomeCreation, "创作", "t16_m3e_tab_2") {},
+            MioHomeNavTabItem("settings", MioIconKey.HomeSettings, "设置", "t16_m3e_tab_3") {},
+        )
+        val centerAction = MioHomeNavCenterAction(MioIconKey.ChatText, "聊天", "t16_m3e_orb") {}
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                MioTheme(styleKit = StylePackRegistry.M3e) {
+                    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                        LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
+                            tabs = tabs,
+                            selectedTabIndex = selectedTab,
+                            centerAction = centerAction,
+                            pagerPosition = null,
+                        ) {}
+                    }
+                }
+            }
+            compose.mainClock.advanceTimeByFrame()
+
+            val initLeft = compose.onNodeWithTag(M3E_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().left.value
+            compose.runOnIdle {
+                selectedTab = 3
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            val oneFrameLeft = compose.onNodeWithTag(M3E_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().left.value
+            compose.mainClock.advanceTimeBy(1_000L)
+            val settledLeft = compose.onNodeWithTag(M3E_HOME_INDICATOR_TAG).getUnclippedBoundsInRoot().left.value
+
+            assertTrue("M3E indicator must move on tab change (init=$initLeft, settled=$settledLeft)", settledLeft > initLeft + 40f)
+            assertEquals("T16: M3E indicator must snap immediately under LocalReducedMotion=true", settledLeft, oneFrameLeft, 0.5f)
+
+            // Under LocalReducedMotion=true, pressing center orb and tab must cause zero scale/morph pixel change
+            val orbIdle = compose.onNodeWithTag("t16_m3e_orb").captureToImage().toPixelMap()
+            compose.onNodeWithTag("t16_m3e_orb").performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(300L)
+            val orbPressedReduced = compose.onNodeWithTag("t16_m3e_orb").captureToImage().toPixelMap()
+            compose.onNodeWithTag("t16_m3e_orb").performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(300L)
+            assertEquals(
+                "T16: M3E center orb must not scale or morph under LocalReducedMotion=true",
+                0,
+                countDiffPixels(orbIdle, orbPressedReduced),
+            )
+
+            val tabIdle = compose.onNodeWithTag("t16_m3e_tab_0").captureToImage().toPixelMap()
+            compose.onNodeWithTag("t16_m3e_tab_0").performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(300L)
+            val tabPressedReduced = compose.onNodeWithTag("t16_m3e_tab_0").captureToImage().toPixelMap()
+            compose.onNodeWithTag("t16_m3e_tab_0").performTouchInput { up() }
+            compose.mainClock.advanceTimeBy(300L)
+            assertEquals(
+                "T16: M3E tab button must not scale under LocalReducedMotion=true",
+                0,
+                countDiffPixels(tabIdle, tabPressedReduced),
+            )
+
+            // Control check: with LocalReducedMotion=false, pressing center orb visibly scales/morphs
+            compose.runOnIdle {
+                reducedMotion = false
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            val orbIdleNormal = compose.onNodeWithTag("t16_m3e_orb").captureToImage().toPixelMap()
+            compose.onNodeWithTag("t16_m3e_orb").performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(300L)
+            val orbPressedNormal = compose.onNodeWithTag("t16_m3e_orb").captureToImage().toPixelMap()
+            compose.onNodeWithTag("t16_m3e_orb").performTouchInput { up() }
+            assertTrue(
+                "Control: M3E center orb must visibly deform under normal motion",
+                countDiffPixels(orbIdleNormal, orbPressedNormal) > 20,
+            )
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    private fun countDiffPixels(a: PixelMap, b: PixelMap): Int {
+        if (a.width != b.width || a.height != b.height) {
+            return maxOf(a.width * a.height, b.width * b.height)
+        }
+        var diff = 0
+        for (y in 0 until a.height) {
+            for (x in 0 until a.width) {
+                val ca = a[x, y]
+                val cb = b[x, y]
+                if (abs(ca.red - cb.red) > 0.02f || abs(ca.green - cb.green) > 0.02f || abs(ca.blue - cb.blue) > 0.02f) {
+                    diff++
+                }
+            }
+        }
+        return diff
     }
 
     private fun wcagContrast(a: Color, b: Color): Double {

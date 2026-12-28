@@ -66,7 +66,7 @@ fun PageBackdrop(
     var decodedBitmap by remember(imageModel) { mutableStateOf<Bitmap?>(null) }
     val surfaceEngine = LocalSurfaceEngine.current
     val blurRadiusPx = with(LocalDensity.current) {
-        if (surfaceEngine.isGlass) {
+        if (surfaceEngine.staticBackdropBlurDp > 0f) {
             surfaceEngine.staticBackdropBlurDp.coerceAtLeast(MinStaticBackdropBlurDp) * density
         } else {
             StaticBackdropBlurRadius.toPx()

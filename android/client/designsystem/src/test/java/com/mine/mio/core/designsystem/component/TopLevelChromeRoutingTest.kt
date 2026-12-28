@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +53,9 @@ import com.mine.mio.core.designsystem.motion.mioPressFeedback
 import com.mine.mio.core.designsystem.motion.pressScale
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.Backdrop as StyleBackdrop
+import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
+import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
+import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
@@ -64,6 +68,8 @@ import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LIQUID_GLASS_SEGMENT_TRACK_TAG
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -674,5 +680,101 @@ class TopLevelChromeRoutingTest {
         compose.waitForIdle()
         compose.onNodeWithTag("custom_chrome_home_bar").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("默认底栏兜底").fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun t10_floatingNavAndSegmentTabRowRouteViaPackRenderersOnly() {
+        var scenario by mutableIntStateOf(0)
+        val opaquePack = StylePackRegistry.Original.copy(
+            id = "test_t10_opaque_classic",
+            chromeBlurTarget = ChromeBlurTarget.None,
+            chromeRenderer = ClassicPageChromeRenderer,
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = StylePackRegistry.Original.surfaceCompiler(palette, isDark, tuning, allowGlass)
+                base.copy(semantics = base.semantics.copy(supportsGlass = false, staticBackdropBlurDp = 0f))
+            },
+        )
+        val lgWithPlainRenderers = StylePackRegistry.LiquidGlass.copy(
+            id = "test_t10_lg_plain_renderers",
+            chromeRenderer = FloatingPageChromeRenderer,
+            controlRenderer = DefaultControlRenderer(),
+        )
+        compose.setContent {
+            val pack = when (scenario) {
+                0 -> StylePackRegistry.Original
+                1 -> opaquePack
+                2, 4 -> StylePackRegistry.LiquidGlass
+                else -> lgWithPlainRenderers
+            }
+            val allowGlass = scenario != 4
+            MioTheme(styleKit = pack, allowGlass = allowGlass) {
+                val backdrop = if (LocalSurfaceEngine.current.navUsesGlass) {
+                    rememberCanvasBackdrop { drawRect(Color.White) }
+                } else {
+                    null
+                }
+                CompositionLocalProvider(LocalTabsGlassBackdrop provides backdrop) {
+                    Column(Modifier.fillMaxSize()) {
+                        TopLevelFloatingOverlayBar(
+                            title = "T10顶层",
+                            collapseProgress = { 1f },
+                            topBarActions = {},
+                            glassBackdrop = backdrop,
+                        )
+                        SettingsFloatingTopBar(
+                            title = "T10设置",
+                            onBack = {},
+                            collapseProgress = { 1f },
+                            topBarActions = {},
+                            glassBackdrop = backdrop,
+                        )
+                        SegmentTabRow(
+                            tabs = listOf("T10甲", "T10乙"),
+                            selected = 0,
+                            onSelect = {},
+                            glassBackdrop = backdrop,
+                        )
+                        SegmentTabAction(
+                            icon = LocalMioIconPack.current.resolve(MioIconKey.Add),
+                            contentDescription = "T10动作",
+                            onClick = {},
+                            modifier = Modifier.testTag("t10_tab_action"),
+                        )
+                    }
+                }
+            }
+        }
+        fun assertAllBackdrop(expected: Boolean, label: String) {
+            compose.waitForIdle()
+            val topNode = compose.onNodeWithText("T10顶层").fetchSemanticsNode()
+            val settingsNode = compose.onNodeWithText("T10设置").fetchSemanticsNode()
+            val actionNode = compose.onNodeWithTag("t10_tab_action").fetchSemanticsNode()
+            val segTrackNodes = compose.onAllNodesWithTag(LIQUID_GLASS_SEGMENT_TRACK_TAG).fetchSemanticsNodes()
+            assertEquals("$label TopLevelFloatingOverlayBar", expected, hasLiquidGlassBackdropModifier(topNode))
+            assertEquals("$label SettingsFloatingTopBar", expected, hasLiquidGlassBackdropModifier(settingsNode))
+            assertEquals("$label SegmentTabAction", expected, hasLiquidGlassBackdropModifier(actionNode))
+            if (expected) {
+                assertEquals("$label SegmentTabRow must render LiquidGlass track", 1, segTrackNodes.size)
+                assertTrue("$label SegmentTabRow track must mount backdrop", hasLiquidGlassBackdropModifier(segTrackNodes.single()))
+            } else {
+                assertTrue("$label SegmentTabRow must NOT render LiquidGlass track", segTrackNodes.isEmpty())
+                val segLabelNode = compose.onNodeWithText("T10甲").fetchSemanticsNode()
+                assertFalse("$label SegmentTabRow must NOT mount backdrop", hasLiquidGlassBackdropModifier(segLabelNode))
+            }
+        }
+        // 0: MioOriginalPack -> no backdrop
+        assertAllBackdrop(false, "MioOriginalPack")
+        // 1: opaque Classic pack -> no backdrop
+        compose.runOnIdle { scenario = 1 }
+        assertAllBackdrop(false, "OpaqueClassicPack")
+        // 2: LiquidGlassPack(allowGlass=true) -> all 4 mount real backdrop via pack renderers
+        compose.runOnIdle { scenario = 2 }
+        assertAllBackdrop(true, "LiquidGlassPack(allowGlass=true)")
+        // 3: navUsesGlass=true BUT plain FloatingPageChromeRenderer + DefaultControlRenderer -> zero backdrop leak!
+        compose.runOnIdle { scenario = 3 }
+        assertAllBackdrop(false, "PlainRenderersEvenWhenNavUsesGlassTrue")
+        // 4: LiquidGlassPack(allowGlass=false) -> degrades to zero backdrop
+        compose.runOnIdle { scenario = 4 }
+        assertAllBackdrop(false, "LiquidGlassPack(allowGlass=false)")
     }
 }

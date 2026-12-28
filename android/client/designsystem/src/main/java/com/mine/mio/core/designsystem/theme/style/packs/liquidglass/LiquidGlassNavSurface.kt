@@ -1,4 +1,4 @@
-package com.mine.mio.core.designsystem.component
+package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
@@ -9,14 +9,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.colorControls
@@ -89,29 +88,14 @@ internal fun glassLensSurfaceAlphas(pressProgress: Float, supportsLens: Boolean)
     }
 }
 
-/**
- * 悬浮导航栏玻璃采样源标准插槽：统一由设计系统根据当前表面引擎是否启用透光模糊创建 [LayerBackdrop]，
- * 业务页面（如 `HomeScreen`）只声明页面底色即可消费，无需查询具体材质基底属性。
- */
-@Composable
-fun rememberNavGlassBackdrop(
-    pageBg: Color,
-    enabled: Boolean = true,
-): LayerBackdrop? {
-    if (!enabled || !LocalSurfaceEngine.current.navUsesGlass) return null
-    return rememberLayerBackdrop {
-        drawRect(pageBg)
-        drawContent()
-    }
-}
-
 // 悬浮导航栏 / 分段轨道液态玻璃底座：
 // 玻璃本体色调取自 scheme.surfaceBright（保留深浅主题底色），镜面高光与激活透镜光泽走 liquidGlassHighlightColor(isDark) 纯白高光，
 // 避免深色 OLED 主题（surfaceBright = #1C1C1E）导致高光发暗发灰；API < 31 自动退化为高可读雾面遮罩；
 // samplingLayer = true 用于隐藏的 Layer 2 门板采样层（去外阴影，静止期无多余描边，按住时同步淡入折射与高光）
 @Composable
-fun Modifier.liquidGlassNavBar(
+internal fun Modifier.liquidGlassNavBar(
     backdrop: Backdrop? = null,
+    shape: Shape = LocalMioStyleKit.current.tokens.shapes.pill,
     blurRadius: Dp = DefaultGlassBlur,
     refractionHeight: Dp = DefaultRefractionHeight,
     refractionAmount: Dp = DefaultRefractionAmount,
@@ -131,7 +115,6 @@ fun Modifier.liquidGlassNavBar(
     val highlightStyle = HighlightStyle.Default(
         color = liquidGlassHighlightColor(isDark),
     )
-    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val barShadow = Shadow(
         radius = NavBarShadowRadius,
         offset = DpOffset(0.dp, NavBarShadowOffsetY),
@@ -139,7 +122,7 @@ fun Modifier.liquidGlassNavBar(
     )
     return drawBackdrop(
         backdrop = resolvedBackdrop,
-        shape = { pillShape },
+        shape = { shape },
         effects = {
             if (supportsBlur) {
                 vibrancy()
@@ -181,7 +164,7 @@ fun Modifier.liquidGlassNavBar(
 // 镜面高光与激活态亮斑显式走 liquidGlassHighlightColor(isDark)（纯白 alpha），避免深色 OLED 发灰；
 // API 33+ 按住/拖动期爆发色散折射；API < 33 保持胶囊可见 + 高光微亮，避免滑动指示器消失
 @Composable
-fun Modifier.liquidGlassInteractiveLens(
+internal fun Modifier.liquidGlassInteractiveLens(
     backdrop: Backdrop,
     pressProgress: () -> Float,
     scaleXProvider: () -> Float,
@@ -242,7 +225,7 @@ fun Modifier.liquidGlassInteractiveLens(
 
 // 手指落点径向亮斑（使用 liquidGlassTouchGlowColor 纯白光学高光，纯 Compose 硬件加速全版本可用）
 @Composable
-fun Modifier.liquidGlassTouchGlow(
+internal fun Modifier.liquidGlassTouchGlow(
     pressProgress: () -> Float,
     touchPosition: () -> Offset,
 ): Modifier {

@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.neumorphism
 
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ControlLedDotSize
 import com.mine.mio.core.designsystem.component.DisabledControlAlpha
@@ -51,6 +53,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 
@@ -76,6 +79,7 @@ internal fun TactileSwitch(
     val travel = SwitchTrackWidth - TactileSwitchTrackPad * 2 - TactileSwitchThumbSize
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) travel else 0.dp,
+        animationSpec = mioSpring(visibilityThreshold = Dp.VisibilityThreshold),
         label = "MioMonolithSwitchThumb",
     )
     val trackStyle = engine.surface(SurfaceSlot.ControlInset, null)

@@ -28,8 +28,6 @@ import androidx.compose.ui.unit.isSpecified
 import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.ceil
 
@@ -135,11 +133,13 @@ internal fun TopLevelFloatingOverlayBar(
 
 @Composable
 private fun Modifier.topLevelFloatingCapsule(glassBackdrop: Backdrop?): Modifier {
-    val surfaceEngine = LocalSurfaceEngine.current
-    if (surfaceEngine.navUsesGlass) {
-        return this.liquidGlassNavBar(backdrop = glassBackdrop)
-    }
-    return this.surface(floatingBarSurfaceStyle(surfaceEngine), LocalMioStyleKit.current.tokens.shapes.pill)
+    val kit = LocalMioStyleKit.current
+    return this.then(
+        kit.chromeRenderer.floatingNavChromeModifier(
+            shape = kit.tokens.shapes.pill,
+            glassBackdrop = glassBackdrop,
+        ),
+    )
 }
 
 @Composable

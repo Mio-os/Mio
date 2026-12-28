@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -49,9 +51,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.Backdrop
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.ControlIosShadowOffsetY
 import com.mine.mio.core.designsystem.component.ControlIosShadowRadius
+import com.mine.mio.core.designsystem.component.DefaultSegmentTabRow
 import com.mine.mio.core.designsystem.component.DisabledControlAlpha
 import com.mine.mio.core.designsystem.component.HairlineInsetCardGroupDivider
 import com.mine.mio.core.designsystem.component.IosThumbShadowAlpha
@@ -67,6 +71,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import kotlin.math.abs
 
 private val SwitchIosPad = 2.dp
@@ -91,6 +96,7 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
         val travel = SwitchTrackWidth - SwitchIosPad * 2 - SwitchIosThumbSize
         val thumbOffset by animateDpAsState(
             targetValue = if (checked) travel else 0.dp,
+            animationSpec = mioSpring(visibilityThreshold = Dp.VisibilityThreshold),
             label = "MioLiquidSwitchThumb",
         )
         val trackColor = if (checked) {
@@ -254,6 +260,46 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
             divider = { HairlineInsetCardGroupDivider() },
             content = content,
         )
+    }
+
+    @Composable
+    override fun SegmentTabRow(
+        tabs: List<String>,
+        selected: Int,
+        onSelect: (Int) -> Unit,
+        modifier: Modifier,
+        maxVisible: Int,
+        position: State<Float>?,
+        onPositionDrag: ((Float) -> Unit)?,
+        onPositionDragEnd: ((Int) -> Unit)?,
+        glassBackdrop: Backdrop?,
+    ) {
+        if (LocalSurfaceEngine.current.navUsesGlass) {
+            LiquidGlassSegmentTabRow(
+                tabs = tabs,
+                selected = selected,
+                onSelect = onSelect,
+                modifier = modifier,
+                maxVisible = maxVisible,
+                position = position,
+                onPositionDrag = onPositionDrag,
+                onPositionDragEnd = onPositionDragEnd,
+                glassBackdrop = glassBackdrop,
+            )
+        } else {
+            DefaultSegmentTabRow(
+                tabs = tabs,
+                selected = selected,
+                onSelect = onSelect,
+                modifier = modifier,
+                maxVisible = maxVisible,
+                position = position,
+                onPositionDrag = onPositionDrag,
+                onPositionDragEnd = onPositionDragEnd,
+                glassBackdrop = glassBackdrop,
+                useInsetTrack = false,
+            )
+        }
     }
 
     @Composable

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -16,6 +17,7 @@ import com.mine.mio.core.designsystem.component.FloatingSettingsTabsPage
 import com.mine.mio.core.designsystem.component.SimpleSettingsPage
 import com.mine.mio.core.designsystem.component.SimpleSettingsTabsPage
 import com.mine.mio.core.designsystem.component.SimpleTopLevelPage
+import com.mine.mio.core.designsystem.component.floatingBarSurfaceStyle
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 
@@ -90,6 +92,12 @@ interface MioPageChromeRenderer {
         modifier: Modifier = Modifier,
         defaultContent: @Composable () -> Unit,
     )
+
+    @Composable
+    fun floatingNavChromeModifier(
+        shape: Shape,
+        glassBackdrop: Backdrop?,
+    ): Modifier
 }
 
 /**
@@ -186,6 +194,12 @@ open class DelegatingPageChromeRenderer(
         modifier = modifier,
         defaultContent = defaultContent,
     )
+
+    @Composable
+    override fun floatingNavChromeModifier(
+        shape: Shape,
+        glassBackdrop: Backdrop?,
+    ): Modifier = delegate.floatingNavChromeModifier(shape = shape, glassBackdrop = glassBackdrop)
 }
 
 object ClassicPageChromeRenderer : MioPageChromeRenderer {
@@ -276,6 +290,12 @@ object ClassicPageChromeRenderer : MioPageChromeRenderer {
             defaultContent()
         }
     }
+
+    @Composable
+    override fun floatingNavChromeModifier(
+        shape: Shape,
+        glassBackdrop: Backdrop?,
+    ): Modifier = Modifier.surface(floatingBarSurfaceStyle(LocalSurfaceEngine.current), shape)
 }
 
 object FloatingPageChromeRenderer : MioPageChromeRenderer {
@@ -366,4 +386,10 @@ object FloatingPageChromeRenderer : MioPageChromeRenderer {
             defaultContent()
         }
     }
+
+    @Composable
+    override fun floatingNavChromeModifier(
+        shape: Shape,
+        glassBackdrop: Backdrop?,
+    ): Modifier = Modifier.surface(floatingBarSurfaceStyle(LocalSurfaceEngine.current), shape)
 }

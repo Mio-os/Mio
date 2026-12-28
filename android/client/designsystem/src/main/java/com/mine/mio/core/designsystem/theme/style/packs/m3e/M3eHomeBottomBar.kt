@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style.packs.m3e
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,8 +48,11 @@ import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.rectangle
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -87,12 +91,14 @@ internal fun M3eHomeBottomBar(
     pagerPosition: (() -> Float)?,
     modifier: Modifier = Modifier,
 ) {
+    val instant = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
     val slotProvider: () -> Float = if (pagerPosition != null) {
         remember(pagerPosition) { { pagePositionToM3eSlot(pagerPosition()) } }
     } else {
         val animatedSlot = animateFloatAsState(
             targetValue = tabIndexToSlot(selectedTabIndex).toFloat(),
-            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+            animationSpec = if (instant) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "m3eHomeBarSlot",
         )
         remember(animatedSlot) { { animatedSlot.value } }
@@ -143,9 +149,11 @@ internal fun M3eHomeBottomBar(
 private fun RowScope.M3eHomeTabButton(tab: MioHomeNavTabItem, emphasis: Float) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val instant = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
     val scale by animateFloatAsState(
-        targetValue = if (pressed) HomeBarPressScaleTab else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        targetValue = if (pressed && !instant) HomeBarPressScaleTab else 1f,
+        animationSpec = if (instant) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "m3eTabScale",
     )
     val tint = lerp(
@@ -176,14 +184,16 @@ private fun RowScope.M3eHomeTabButton(tab: MioHomeNavTabItem, emphasis: Float) {
 private fun RowScope.M3eHomeCenterOrb(action: MioHomeNavCenterAction) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val springSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+    val instant = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+    val springSpec = if (instant) snap<Float>() else MaterialTheme.motionScheme.fastSpatialSpec<Float>()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) HomeBarPressScaleOrb else 1f,
+        targetValue = if (pressed && !instant) HomeBarPressScaleOrb else 1f,
         animationSpec = springSpec,
         label = "m3eOrbScale",
     )
     val morphProgress by animateFloatAsState(
-        targetValue = if (pressed) 1f else 0f,
+        targetValue = if (pressed && !instant) 1f else 0f,
         animationSpec = springSpec,
         label = "m3eOrbMorph",
     )

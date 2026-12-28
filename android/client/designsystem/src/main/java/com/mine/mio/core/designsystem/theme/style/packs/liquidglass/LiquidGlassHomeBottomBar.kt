@@ -2,7 +2,7 @@ package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -54,15 +54,14 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.component.TabPagerScrollSpec
-import com.mine.mio.core.designsystem.component.liquidGlassInteractiveLens
-import com.mine.mio.core.designsystem.component.liquidGlassNavBar
-import com.mine.mio.core.designsystem.component.liquidGlassTouchGlow
 import com.mine.mio.core.designsystem.component.rememberGlassDragFollower
-import com.mine.mio.core.designsystem.component.rememberGlassLensLift
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -104,18 +103,22 @@ internal fun LiquidGlassHomeBottomBar(
     val clampedTabIndex = selectedTabIndex.coerceIn(0, tabs.lastIndex)
     val settledSlot = tabIndexToSlot(clampedTabIndex, centerSlot)
 
+    val instantCut = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+    val currentInstantCut by rememberUpdatedState(instantCut)
     val tabsBackdrop = rememberLayerBackdrop()
     val combinedBackdrop = rememberCombinedBackdrop(glassBackdrop, tabsBackdrop)
     val follower = rememberGlassDragFollower(settledSlot.toFloat())
     val fallbackSlot by animateFloatAsState(
         targetValue = settledSlot.toFloat(),
-        animationSpec = TabPagerScrollSpec,
+        animationSpec = if (instantCut) snap() else TabPagerScrollSpec,
         label = "liquidGlassHomeBarSlot",
     )
     val liveSlot = pagerPosition?.let { pagePositionToSlot(it(), centerSlot, tabs.size) }
     val lensSlot = when {
         follower.active -> follower.value
         liveSlot != null -> liveSlot
+        instantCut -> settledSlot.toFloat()
         else -> fallbackSlot
     }
     val lensLift = rememberGlassLensLift(
@@ -123,6 +126,7 @@ internal fun LiquidGlassHomeBottomBar(
         settledTarget = settledSlot.toFloat(),
     )
     val pressProgress = lensLift.pressProgress
+    val effectivePressProgress: () -> Float = { if (instantCut) 0f else pressProgress.value }
     var dragVelocity by remember { mutableFloatStateOf(0f) }
     var touchPosition by remember { mutableStateOf(Offset.Zero) }
 
@@ -157,8 +161,8 @@ internal fun LiquidGlassHomeBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .liquidGlassNavBar(backdrop = glassBackdrop, pressProgress = { pressProgress.value })
-                    .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
+                    .liquidGlassNavBar(backdrop = glassBackdrop, pressProgress = effectivePressProgress)
+                    .liquidGlassTouchGlow(pressProgress = effectivePressProgress, touchPosition = { touchPosition })
                     .padding(horizontal = HomeBarInnerPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -179,10 +183,10 @@ internal fun LiquidGlassHomeBottomBar(
                     .layerBackdrop(tabsBackdrop)
                     .liquidGlassNavBar(
                         backdrop = glassBackdrop,
-                        pressProgress = { pressProgress.value },
+                        pressProgress = effectivePressProgress,
                         samplingLayer = true,
                     )
-                    .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
+                    .liquidGlassTouchGlow(pressProgress = effectivePressProgress, touchPosition = { touchPosition })
                     .padding(horizontal = HomeBarInnerPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -190,7 +194,7 @@ internal fun LiquidGlassHomeBottomBar(
                     tabs = tabs,
                     centerSlot = centerSlot,
                     tint = MaterialTheme.colorScheme.primary,
-                    iconScale = { lerp(1f, GlassIconPressedScale, pressProgress.value) },
+                    iconScale = { lerp(1f, GlassIconPressedScale, effectivePressProgress()) },
                 )
             }
 
@@ -204,18 +208,28 @@ internal fun LiquidGlassHomeBottomBar(
                     .height(HomeBarIndicatorHeight)
                     .liquidGlassInteractiveLens(
                         backdrop = combinedBackdrop,
-                        pressProgress = { pressProgress.value },
+                        pressProgress = effectivePressProgress,
                         scaleXProvider = {
-                            val base = lerp(1f, GlassLensPressedScale, pressProgress.value)
-                            val stretch = (dragVelocity * DragStretchXFactor)
-                                .coerceIn(-GlassDragStretchLimit, GlassDragStretchLimit)
-                            base * (1f + abs(stretch))
+                            val p = effectivePressProgress()
+                            if (p <= 0f) {
+                                1f
+                            } else {
+                                val base = lerp(1f, GlassLensPressedScale, p)
+                                val stretch = (dragVelocity * DragStretchXFactor)
+                                    .coerceIn(-GlassDragStretchLimit, GlassDragStretchLimit)
+                                base * (1f + abs(stretch))
+                            }
                         },
                         scaleYProvider = {
-                            val base = lerp(1f, GlassLensPressedScale, pressProgress.value)
-                            val stretch = (dragVelocity * DragStretchYFactor)
-                                .coerceIn(-GlassDragStretchLimit / 2f, GlassDragStretchLimit / 2f)
-                            base * (1f - abs(stretch))
+                            val p = effectivePressProgress()
+                            if (p <= 0f) {
+                                1f
+                            } else {
+                                val base = lerp(1f, GlassLensPressedScale, p)
+                                val stretch = (dragVelocity * DragStretchYFactor)
+                                    .coerceIn(-GlassDragStretchLimit / 2f, GlassDragStretchLimit / 2f)
+                                base * (1f - abs(stretch))
+                            }
                         },
                     ),
             )
@@ -258,7 +272,10 @@ internal fun LiquidGlassHomeBottomBar(
                                             lensLift.expectTarget(target.toFloat())
                                             latestSelect(target)
                                             dragVelocity = 0f
-                                            follower.settleTo(target.toFloat(), TabPagerScrollSpec)
+                                            follower.settleTo(
+                                                target.toFloat(),
+                                                if (currentInstantCut) snap() else TabPagerScrollSpec,
+                                            )
                                             lensLift.onPressRelease()
                                             change.consume()
                                         }
@@ -363,10 +380,14 @@ private fun RowScope.LiquidGlassIconCell(
 private fun RowScope.LiquidGlassChatOrb(action: MioHomeNavCenterAction) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val reducedMotion = LocalReducedMotion.current
+    val instantCut = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
     val scale by animateFloatAsState(
-        targetValue = if (pressed && !reducedMotion) PressScaleOrb else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed && !instantCut) PressScaleOrb else 1f,
+        animationSpec = mioSpring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
         label = "liquidGlassChatOrbScale",
     )
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {

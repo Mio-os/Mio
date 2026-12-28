@@ -3,8 +3,6 @@ package com.mine.mio.core.designsystem.component
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
@@ -16,8 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -29,22 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -57,10 +44,6 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
-
-private const val GlassLensScaleX = 1.12f
-private const val GlassLensScaleY = 1.24f
-private const val GlassLabelScale = 1.06f
 
 /** 悬浮顶/底条共享投影收口：仅对声明了正 elevation 的风格按 `Dimens.segmentTabElevation` 限高，
  * 严禁向 0dp 零阴影（如 E-Ink）或自带 `outerShadows`（新拟态/粗野主义）风格强塞 M3 阴影。 */
@@ -110,7 +93,7 @@ internal fun DefaultSegmentTabRow(
     position: State<Float>? = null,
     onPositionDrag: ((deltaPages: Float) -> Unit)? = null,
     onPositionDragEnd: ((targetPage: Int) -> Unit)? = null,
-    glassBackdrop: Backdrop? = null,
+    @Suppress("UNUSED_PARAMETER") glassBackdrop: Backdrop? = null,
     useInsetTrack: Boolean = false,
 ) {
     val count = tabs.size
@@ -140,74 +123,19 @@ internal fun DefaultSegmentTabRow(
     val pos = (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex)
     val direction = rememberTabDirection(pos)
     val surfaceEngine = LocalSurfaceEngine.current
-    val glassNav = surfaceEngine.navUsesGlass
-    val chromaticLensNav = surfaceEngine.navUsesChromaticLens
-    val lensLift = rememberGlassLensLift(
-        currentPos = { (external?.value ?: selfFollow.value).coerceIn(0f, lastIndex) },
-        settledTarget = selected.coerceIn(0, count - 1).toFloat(),
-    )
-    val pressProgress = lensLift.pressProgress
-    var touchPosition by remember { mutableStateOf(Offset.Zero) }
-    val onSelectTracked: (Int) -> Unit = { idx ->
-        if (chromaticLensNav) lensLift.expectTarget(idx.toFloat())
-        onSelect(idx)
-    }
-    val fallbackBg = surfaceEngine.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
-    val resolvedBackdrop = if (glassNav) {
-        glassBackdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
-    } else null
-    val tabsBackdrop = if (chromaticLensNav) rememberLayerBackdrop() else null
-    val combinedBackdrop = if (resolvedBackdrop != null && tabsBackdrop != null) {
-        rememberCombinedBackdrop(resolvedBackdrop, tabsBackdrop)
-    } else null
-
     val trackShape = kit.shapes.shapeFor(Dimens.segmentTabCorner)
     val thumbShape = kit.shapes.shapeFor(Dimens.segmentTabButtonCorner)
-    val trackSurfaceMod = when {
-        resolvedBackdrop != null -> {
-            val baseGlass = Modifier.liquidGlassNavBar(
-                backdrop = resolvedBackdrop,
-                pressProgress = { if (chromaticLensNav) pressProgress.value else 0f },
-            )
-            if (chromaticLensNav) {
-                baseGlass.liquidGlassTouchGlow(
-                    pressProgress = { pressProgress.value },
-                    touchPosition = { touchPosition },
-                )
-            } else {
-                baseGlass
-            }
-        }
-        useInsetTrack -> Modifier.surface(surfaceEngine.surface(SurfaceSlot.ControlInset, null), trackShape)
-        else -> Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), trackShape)
+    val trackSurfaceMod = if (useInsetTrack) {
+        Modifier.surface(surfaceEngine.surface(SurfaceSlot.ControlInset, null), trackShape)
+    } else {
+        Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), trackShape)
     }
 
-    val touchTrackMod = if (chromaticLensNav) {
-        Modifier.pointerInput(lensLift) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                touchPosition = down.position
-                lensLift.onPressDown()
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Final)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        touchPosition = change.position
-                        if (!change.pressed) break
-                    }
-                } finally {
-                    lensLift.onPressRelease()
-                }
-            }
-        }
-    } else Modifier
-
-    CompositionLocalProvider(LocalMinimumInteractiveComponentEnforcement provides false) {
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxWidth()
-                .height(Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2)
-                .then(touchTrackMod),
+                .height(Dimens.segmentTabHeight + Dimens.segmentTabInnerPadding * 2),
         ) {
             val gapPx = with(density) { Dimens.segmentTabGap.toPx() }
             val innerPx = with(density) { (maxWidth - Dimens.segmentTabInnerPadding * 2).toPx() }
@@ -234,26 +162,6 @@ internal fun DefaultSegmentTabRow(
 
             Box(modifier = Modifier.fillMaxSize().then(trackSurfaceMod))
 
-            if (resolvedBackdrop != null && tabsBackdrop != null && combinedBackdrop != null) {
-                Box(
-                    modifier = Modifier
-                        .clearAndSetSemantics {}
-                        .fillMaxSize()
-                        .alpha(0f)
-                        .layerBackdrop(tabsBackdrop)
-                        .liquidGlassNavBar(backdrop = resolvedBackdrop, pressProgress = { pressProgress.value }, samplingLayer = true)
-                        .liquidGlassTouchGlow(pressProgress = { pressProgress.value }, touchPosition = { touchPosition })
-                        .padding(Dimens.segmentTabInnerPadding),
-                ) {
-                    Box(Modifier.fillMaxSize().graphicsLayer {
-                        val s = lerp(1f, GlassLabelScale, pressProgress.value)
-                        scaleX = s; scaleY = s
-                    }) {
-                        SegmentLabelStrip(tabs, selected, pos, stripOffset, slotDp, hitStart, visible, onSelect = null)
-                    }
-                }
-            }
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -264,7 +172,6 @@ internal fun DefaultSegmentTabRow(
                         onDragStopped = { velocityPxPerSec ->
                             val target = SegmentTabMath.settlePage(pos, velocityPxPerSec, stridePx)
                                 .coerceIn(0, count - 1)
-                            lensLift.expectTarget(target.toFloat())
                             if (onPositionDragEnd != null) {
                                 onPositionDragEnd(target)
                             } else if (external == null) {
@@ -275,35 +182,18 @@ internal fun DefaultSegmentTabRow(
                         },
                     ),
             ) {
-                if (!chromaticLensNav) {
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
-                            .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
-                            .height(Dimens.segmentTabHeight)
-                            .surface(
-                                surfaceEngine.surface(SurfaceSlot.ControlRaised, null),
-                                thumbShape,
-                            ),
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
+                        .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
+                        .height(Dimens.segmentTabHeight)
+                        .surface(
+                            surfaceEngine.surface(SurfaceSlot.ControlRaised, null),
+                            thumbShape,
+                        ),
+                )
 
-                SegmentLabelStrip(tabs, selected, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelectTracked)
-
-                if (tabsBackdrop != null && combinedBackdrop != null) {
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(x = span.left.roundToInt(), y = 0) }
-                            .width(with(density) { span.width.coerceAtLeast(0f).toDp() })
-                            .height(Dimens.segmentTabHeight)
-                            .liquidGlassInteractiveLens(
-                                backdrop = combinedBackdrop,
-                                pressProgress = { pressProgress.value },
-                                scaleXProvider = { lerp(1f, GlassLensScaleX, pressProgress.value) },
-                                scaleYProvider = { lerp(1f, GlassLensScaleY, pressProgress.value) },
-                            ),
-                    )
-                }
+                SegmentLabelStrip(tabs, selected, pos, stripOffset, slotDp, hitStart, visible, onSelect = onSelect)
             }
         }
     }

@@ -17,9 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.mioTween
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
@@ -41,13 +39,12 @@ fun SegmentTabAction(
     loading: Boolean = false,
     badgeCount: Int = 0,
 ) {
-    val surfaceEngine = LocalSurfaceEngine.current
-    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    val surfaceMod = if (surfaceEngine.navUsesGlass) {
-        Modifier.liquidGlassNavBar(backdrop = LocalTabsGlassBackdrop.current)
-    } else {
-        Modifier.surface(floatingBarSurfaceStyle(surfaceEngine), pillShape)
-    }
+    val kit = LocalMioStyleKit.current
+    val pillShape = kit.tokens.shapes.pill
+    val surfaceMod = kit.chromeRenderer.floatingNavChromeModifier(
+        shape = pillShape,
+        glassBackdrop = LocalTabsGlassBackdrop.current,
+    )
     Box(
         modifier = modifier
             .size(Dimens.segmentTabActionSize)
