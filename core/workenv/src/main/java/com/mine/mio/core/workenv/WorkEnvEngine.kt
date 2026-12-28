@@ -25,10 +25,6 @@ import com.mine.mio.core.workenv.linuxenv.RootfsRegistry
 import com.mine.mio.core.workenv.linuxenv.ShellExecutor
 import com.mine.mio.core.workenv.probe.BinaryLocator
 import com.mine.mio.core.workenv.probe.CapabilityProbe
-import com.mine.mio.core.workenv.probe.RipgrepRunner
-import com.mine.mio.core.workenv.probe.SearchEngines
-import com.mine.mio.core.workenv.process.ProcessSessionManager
-import com.mine.mio.core.workenv.process.PtyProcessProvider
 import com.mine.mio.core.workenv.store.WorkEnvStore
 import com.mine.mio.core.workenv.store.WorkspaceStore
 import java.io.File
@@ -59,8 +55,7 @@ class WorkEnvEngine(
     private val symlinker: (target: String, link: String) -> Unit = { t, l ->
         Files.createSymbolicLink(Paths.get(l), Paths.get(t))
     },
-    val ptyProvider: PtyProcessProvider? = null,
-    // 默认用户工作目录提供者（与存放元数据的 baseDir 拆开：Linux/Windows 落用户目录，Android 授权后落 /storage/emulated/0/Mio）
+    // 默认用户工作目录提供者（与存放元数据的 baseDir 拆开：Android 授权后落 /storage/emulated/0/Mio）
     private val defaultWorkingDirProvider: (() -> File?)? = null,
 ) {
 
@@ -99,8 +94,6 @@ class WorkEnvEngine(
             { backend.isAvailable("") }
         },
     )
-
-    val search: SearchEngines = SearchEngines(RipgrepRunner { binaryLocator.ripgrep }, privilegedFileBridge)
 
     val linuxEnv: LinuxEnvRepositoryImpl by lazy { LinuxEnvRepositoryImpl(rootfsInstaller) }
 
@@ -148,9 +141,6 @@ class WorkEnvEngine(
 
     // 统一命令执行后端入口（兼容既有直接调用）
     val shellBackend: ShellBackend get() = shellRouter
-
-    // 统一受管终端进程管理器（前台超时自动转后台、直写 jobs/<id>.log、实时读与 stdin 交互）
-    val processes: ProcessSessionManager by lazy { ProcessSessionManager(jobsDir = jobsDir) }
 
     fun rootFor(envId: String): File? = store.filesDirFor(envId)
 

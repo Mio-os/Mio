@@ -238,7 +238,7 @@ class FileOpsTest {
     }
 
     @Test
-    fun `delete_stats_和_ZipExporter_均不跟随目录符号链接或联接逃逸删除外部文件`() {
+    fun `delete_和_stats_均不跟随目录符号链接或联接逃逸删除外部文件`() {
         val outside = kotlin.io.path.createTempDirectory("mio-outside-").toFile()
         try {
             val secret = File(outside, "secret.txt").apply { writeText("KEEP_ME") }
@@ -262,19 +262,7 @@ class FileOpsTest {
             assertEquals(1, st.fileCount)
             assertEquals(2L, st.totalBytes)
 
-            // 2. ZipExporter 必须跳过联接/软链，不把外部 secret.txt 打包泄漏
-            val zipBytes = com.mine.mio.core.workenv.store.ZipExporter.export(root)
-            val entryNames = mutableListOf<String>()
-            java.util.zip.ZipInputStream(zipBytes.inputStream()).use { zis ->
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    entryNames += entry.name
-                }
-            }
-            assertTrue(entryNames.contains("sub/local.txt"))
-            assertFalse(entryNames.any { it.contains("secret.txt") || it.contains("escape_dir") })
-
-            // 3. FileOps.delete 删除 sub 时仅卸载联接本身，外部 secret.txt 必须完好无损
+            // 2. FileOps.delete 删除 sub 时仅卸载联接本身，外部 secret.txt 必须完好无损
             FileOps.delete(root, "sub")
             assertFalse(sub.exists())
             assertTrue(secret.isFile, "outside secret must survive delete of directory containing symlink/junction")

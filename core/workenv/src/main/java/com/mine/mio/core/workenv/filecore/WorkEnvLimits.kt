@@ -72,9 +72,6 @@ object WorkEnvLimits {
     // grep 引擎单次扫描命中硬顶（offset+head_limit 的钳制上限；护机底线）
     const val SEARCH_HARD_CAP: Int = 1_000
 
-    // 搜索结果单行展示上限（字符，对齐 docs/specs/agent-limits.md），超出截断加省略号
-    const val MAX_LINE_CHARS: Int = 500
-
     // workenv_read_file 单行展示上限（字符），超长压缩行按行内截断并显式标注
     const val READ_MAX_LINE_CHARS: Int = 4_000
 

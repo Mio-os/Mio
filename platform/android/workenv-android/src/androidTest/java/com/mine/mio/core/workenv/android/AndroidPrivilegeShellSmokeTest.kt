@@ -7,9 +7,6 @@ import com.mine.mio.core.workenv.env.ShellBackendRouter
 import com.mine.mio.core.workenv.env.ShellExecRequest
 import com.mine.mio.core.workenv.env.ShellTarget
 import com.mine.mio.core.workenv.linuxenv.WorkEnvShellException
-import com.mine.mio.core.workenv.process.ProcessLauncher
-import com.mine.mio.core.workenv.process.ProcessSessionManager
-import com.mine.mio.core.workenv.process.ProcessStartOutcome
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -81,28 +78,6 @@ class AndroidPrivilegeShellSmokeTest {
                 guardBlocked = e.message.orEmpty().contains("防变砖")
             }
             assertTrue("防变砖护栏必须拦截 rm -rf /", guardBlocked)
-
-            // 4. 后台进程托管：超短前台等待自动晋升后台，可正常停止并收口
-            val jobsDir = File(ctx.cacheDir, "m1_root_smoke_jobs").apply { mkdirs() }
-            val processes = ProcessSessionManager(jobsDir)
-            val spec = router.prepareLaunch(baseReq.copy(target = ShellTarget.ROOT, command = "echo M1_BG_OK; sleep 20"))!!
-            val outcome = processes.launch(
-                envId = "",
-                sessionId = "smoke",
-                workspaceBindingId = "smoke",
-                command = "echo M1_BG_OK; sleep 20",
-                cwd = "/data/local/tmp",
-                mode = spec.mode,
-                runInBackground = false,
-                isDaemon = false,
-                waitMs = 1_000L,
-                backgroundTimeoutMs = 60_000L,
-            ) { logFile -> ProcessLauncher.start(spec, logFile) }
-            assertTrue("长耗时 Root 命令应自动晋升后台", outcome is ProcessStartOutcome.Backgrounded)
-            val snap = (outcome as ProcessStartOutcome.Backgrounded).snapshot
-            val stopResult = processes.stop(snap.id)
-            assertTrue("后台 Root 进程应可正常终止", stopResult != null)
-            processes.shutdown()
         } finally {
             // 恢复默认 STANDARD 档，不污染测试机偏好
             manager.setConfiguredTier(AndroidPrivilegeTier.STANDARD)

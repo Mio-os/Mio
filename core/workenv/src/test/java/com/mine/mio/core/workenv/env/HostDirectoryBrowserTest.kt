@@ -23,11 +23,12 @@ class HostDirectoryBrowserTest {
         val projectDir = File(userWorkspace, "demo-app").apply { mkdirs() }
         File(projectDir, "AGENTS.md").writeText("# Demo")
 
-        val engine = HostWorkEnvFactory.create(
+        val engine = WorkEnvEngine(
             baseDir = internalBase,
-            defaultDirectAccess = true,
-            platform = HostPlatform.LINUX,
-            defaultWorkingDir = userWorkspace,
+            nativeLibraryDir = File(tmp, "lib"),
+            allFilesGranted = { true },
+            platformProfile = PlatformWorkEnvProfile.posix().copy(defaultKind = WorkEnvKind.HOST_DIRECT),
+            defaultWorkingDirProvider = { userWorkspace },
         )
         val repo = WorkEnvRepositoryImpl(engine)
 
@@ -97,11 +98,12 @@ class HostDirectoryBrowserTest {
     fun `listDirectories and createDirectory reject UNC, device paths, NTFS ADS, illegal chars, trailing dots-spaces, and Windows reserved names`(@TempDir tmp: File) = runBlocking {
         val internalBase = File(tmp, "workenv").apply { mkdirs() }
         val workspace = File(tmp, "workspace").apply { mkdirs() }
-        val engine = HostWorkEnvFactory.create(
+        val engine = WorkEnvEngine(
             baseDir = internalBase,
-            defaultDirectAccess = true,
-            platform = HostPlatform.LINUX,
-            defaultWorkingDir = workspace,
+            nativeLibraryDir = File(tmp, "lib"),
+            allFilesGranted = { true },
+            platformProfile = PlatformWorkEnvProfile.posix().copy(defaultKind = WorkEnvKind.HOST_DIRECT),
+            defaultWorkingDirProvider = { workspace },
         )
         val repo = WorkEnvRepositoryImpl(engine)
 

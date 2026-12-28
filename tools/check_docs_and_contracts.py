@@ -415,7 +415,6 @@ def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
         ("Rust RetryPolicy.max_retries", "core-rs/crates/mio-llm/src/retry.rs", r"max_retries:\s*([0-9_]+),", limits["llmMaxRetries"]),
         ("Rust Claude FALLBACK_MAX_TOKENS", "core-rs/crates/mio-llm/src/format/claude.rs", r"FALLBACK_MAX_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["claudeFallbackMaxTokens"]),
         ("Rust MAX_GREP_LINE_CHARS", "core-rs/crates/mio-tools/src/search.rs", r"MAX_GREP_LINE_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
-        ("Kotlin WorkEnvLimits.MAX_LINE_CHARS", "core/workenv/src/main/java/com/mine/mio/core/workenv/filecore/WorkEnvLimits.kt", r"const val MAX_LINE_CHARS:\s*Int\s*=\s*([0-9_]+)", limits["grepMaxLineChars"]),
     ]
     for label, rel, pat, expected in checks:
         _assert_const(label, rel, pat, expected, errors)

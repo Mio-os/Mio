@@ -3,7 +3,6 @@ package com.mine.mio.core.workenv.android
 import com.mine.mio.core.domain.workenv.AdbShellExecutor
 import com.mine.mio.core.domain.workenv.AndroidPrivilegeRepository
 import com.mine.mio.core.domain.workenv.PrivilegedShellExecutor
-import com.mine.mio.core.workenv.di.workenvCoreModule
 import com.mine.mio.core.workenv.env.HostPrivilegeGateway
 import org.koin.android.ext.koin.androidContext
 import org.koin.dsl.module
@@ -23,5 +22,4 @@ val workenvAndroidModule = module {
             privilegeGateway = get(),
         )
     }
-    includes(workenvCoreModule)
 }

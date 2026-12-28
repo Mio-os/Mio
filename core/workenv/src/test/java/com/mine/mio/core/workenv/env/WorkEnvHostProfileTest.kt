@@ -73,13 +73,6 @@ class WorkEnvHostProfileTest {
         assertEquals("自定义存储权限提示", browsed.permissionHint)
         assertTrue(browsed.roots.any { it.id == "custom_quick" })
 
-        val locator = SystemPathBinaryLocator(
-            bundledBinDir = customBinDir,
-            pathEnvProvider = { "" },
-            platformProfile = customProfile,
-        )
-        assertEquals(customTool.canonicalFile, locator.locate("demo")?.canonicalFile)
-
         // 反例：即使 osName 写成 "Android"，注入默认 PosixWorkEnvBehavior 也不得泄露 Android 特权目录或提示
         val spoofedAndroidName = PlatformWorkEnvProfile(
             osName = "Android",
@@ -99,21 +92,5 @@ class WorkEnvHostProfileTest {
         assertNull(posixBrowsed.permissionHint)
         assertTrue(posixBrowsed.roots.none { it.id.startsWith("android_") })
         assertNull(posixEngine.defaultNativeRoots().paths.directory("/data/local/tmp"))
-
-        // 反例：POSIX 策略不得拼装 .exe 扩展名命中 Windows 可执行文件
-        val winExeDir = File(tmp, "winbin").apply { mkdirs() }
-        File(winExeDir, "onlywin.exe").writeText("exe")
-        val posixLocator = SystemPathBinaryLocator(
-            bundledBinDir = winExeDir,
-            pathEnvProvider = { "" },
-            platformProfile = PlatformWorkEnvProfile.posix(),
-        )
-        assertNull(posixLocator.locate("onlywin"))
-        val winLocator = SystemPathBinaryLocator(
-            bundledBinDir = winExeDir,
-            pathEnvProvider = { "" },
-            platformProfile = PlatformWorkEnvProfile.windows(),
-        )
-        assertNotNull(winLocator.locate("onlywin"))
     }
 }

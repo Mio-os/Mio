@@ -5,8 +5,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.mine.mio.core.model.AndroidPrivilegeTier
 import com.mine.mio.core.workenv.WorkEnvRepositoryImpl
 import com.mine.mio.core.workenv.env.PrivilegedFileOps
-import com.mine.mio.core.workenv.filecore.EditPatcher
-import com.mine.mio.core.workenv.probe.SearchEngines
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -75,8 +73,8 @@ class AndroidPrivilegeM2SmokeTest {
             val range = PrivilegedFileOps.readTextRange(smokeDir, "notes/demo.txt", offset = 2, limit = 1, bridge = bridge)
             assertEquals(listOf("TARGET_TOKEN=alpha_value"), range.lines)
 
-            val edited = EditPatcher.applyDetailed(whole.text, "TARGET_TOKEN=alpha_value", "TARGET_TOKEN=beta_value", false)
-            PrivilegedFileOps.write(smokeDir, "notes/demo.txt", edited.newText, bridge)
+            val editedText = whole.text.replace("TARGET_TOKEN=alpha_value", "TARGET_TOKEN=beta_value")
+            PrivilegedFileOps.write(smokeDir, "notes/demo.txt", editedText, bridge)
             val afterEdit = PrivilegedFileOps.readTextRange(smokeDir, "notes/demo.txt", offset = 2, limit = 1, bridge = bridge)
             assertEquals(listOf("TARGET_TOKEN=beta_value"), afterEdit.lines)
 
@@ -84,19 +82,7 @@ class AndroidPrivilegeM2SmokeTest {
             val listEntries = PrivilegedFileOps.list(smokeDir, "notes", bridge)
             assertEquals(listOf("renamed.txt"), listEntries.map { it.name })
 
-            // 5. 高权限直调内置 librg.so 做 glob & grep
-            val globRes = engine.search.glob(smokeDir, null, "*.txt")
-            println("DIAG m2 glob: engine=${globRes.engine} entries=${globRes.entries.map { it.relPath }}")
-            assertEquals(SearchEngines.ENGINE_RIPGREP, globRes.engine)
-            assertTrue(globRes.entries.any { it.relPath.endsWith("renamed.txt") })
-
-            val grepRes = engine.search.grep(smokeDir, null, "TARGET_TOKEN=beta_value", ignoreCase = false, globPattern = "*.txt")
-            println("DIAG m2 grep: engine=${grepRes.engine} hits=${grepRes.hits.size}")
-            assertEquals(SearchEngines.ENGINE_RIPGREP, grepRes.engine)
-            assertEquals(1, grepRes.hits.size)
-            assertEquals(2, grepRes.hits.first().lineNumber)
-
-            // 6. 普通应用私有目录验证可正常读写
+            // 5. 普通应用私有目录验证可正常读写
             val privLocal = engine.privateDefaultDir
             PrivilegedFileOps.write(privLocal, "m2_local_check.txt", "local_ok", bridge)
             assertEquals("local_ok", PrivilegedFileOps.readText(privLocal, "m2_local_check.txt", bridge = bridge).text)
