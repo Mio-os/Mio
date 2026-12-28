@@ -17,9 +17,9 @@ import com.mine.mio.core.designsystem.icon.MioIconPack
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.MioMotionMode
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
-import com.mine.mio.core.designsystem.theme.style.MioTypographyMode
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
@@ -41,16 +41,20 @@ class MioThemeExpressiveIsolationTest {
         val customIconPack = object : MioIconPack {
             override fun resolve(key: MioIconKey): ImageVector = DefaultMioIconPack.resolve(key)
         }
-        val expressiveKit = MioStyleKits.Floating.copy(
+        val expressiveKit = StylePackRegistry.Floating.copy(
             id = "test_expressive",
-            motionMode = MioMotionMode.Expressive,
-            typographyMode = MioTypographyMode.Expressive,
+            tokens = StylePackRegistry.Floating.tokens.copy(
+                motion = StylePackRegistry.Floating.tokens.motion.copy(paradigm = MotionParadigm.Expressive),
+                typography = StyleTypographyTokens(useExpressiveTypography = true),
+            ),
             iconPack = customIconPack,
         )
-        val standardKit = MioStyleKits.Floating.copy(
+        val standardKit = StylePackRegistry.Floating.copy(
             id = "test_standard",
-            motionMode = MioMotionMode.Standard,
-            typographyMode = MioTypographyMode.Standard,
+            tokens = StylePackRegistry.Floating.tokens.copy(
+                motion = StylePackRegistry.Floating.tokens.motion.copy(paradigm = MotionParadigm.Smooth),
+                typography = StyleTypographyTokens(useExpressiveTypography = false),
+            ),
             iconPack = DefaultMioIconPack,
         )
         val selectedPreset = PresetThemes[1]
@@ -104,12 +108,12 @@ class MioThemeExpressiveIsolationTest {
 
     @Test
     fun builtInStyleKitsExposeExpectedBlurTargetsAndChromeRenderers() {
-        assertEquals(ChromeBlurTarget.None, MioStyleKits.Neumorphism.chromeBlurTarget)
-        assertEquals(ChromeBlurTarget.BackgroundOnly, MioStyleKits.Original.chromeBlurTarget)
-        assertEquals(ChromeBlurTarget.LiveContent, MioStyleKits.LiquidGlass.chromeBlurTarget)
+        assertEquals(ChromeBlurTarget.None, StylePackRegistry.Neumorphism.chromeBlurTarget)
+        assertEquals(ChromeBlurTarget.BackgroundOnly, StylePackRegistry.Original.chromeBlurTarget)
+        assertEquals(ChromeBlurTarget.LiveContent, StylePackRegistry.LiquidGlass.chromeBlurTarget)
 
-        assertSame(ClassicPageChromeRenderer, MioStyleKits.Neumorphism.chromeRenderer)
-        assertSame(FloatingPageChromeRenderer, MioStyleKits.Original.chromeRenderer)
-        assertSame(FloatingPageChromeRenderer, MioStyleKits.LiquidGlass.chromeRenderer)
+        assertSame(ClassicPageChromeRenderer, StylePackRegistry.Neumorphism.chromeRenderer)
+        assertSame(FloatingPageChromeRenderer, StylePackRegistry.Original.chromeRenderer)
+        assertSame(FloatingPageChromeRenderer, StylePackRegistry.LiquidGlass.chromeRenderer)
     }
 }

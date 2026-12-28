@@ -20,14 +20,16 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.lightExtendColors
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleResolver
 import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatMessagePart
-import com.mine.mio.core.model.SurfacePackRecipes
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.feature.chat.message.parts.TurnProcessPill
 import com.mine.mio.feature.chat.message.parts.extractAssistantProcessTimeline
 import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
@@ -82,14 +84,20 @@ class MessageHeaderGlassSurfaceTest {
     fun modelAndAssistantAvatarsAndProcessPillBleedFrostedWallpaperInsteadOfOpaqueWhite() {
         val haze = HazeState()
         val backdrop = solidBlueBackdrop()
-        val glassEngine = SurfaceEngine(
-            SurfacePackRecipes.Glass.copy(opacity = 0.45f),
-            MioStyleKits.Default,
-        )
         val colors = lightColorScheme(
             surfaceBright = Color.White,
             surfaceContainerHigh = Color(0xFFF5F5F5),
             onSurface = Color.Black,
+        )
+        val glassEngine = SurfaceEngine(
+            StyleResolver.resolve(
+                pack = StylePackRegistry.Original,
+                rawTuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
+                baseScheme = colors,
+                extendColors = lightExtendColors(),
+                isDark = false,
+                allowGlass = true,
+            ),
         )
         val baseConfig = MessageDisplayConfig(
             hazeState = haze,
@@ -165,14 +173,20 @@ class MessageHeaderGlassSurfaceTest {
     fun modelAvatarConsumesCrystalGlassInLiquidGlassPack() {
         val haze = HazeState()
         val backdrop = solidBlueBackdrop()
-        val liquidEngine = SurfaceEngine(
-            SurfacePackRecipes.LiquidGlass.copy(opacity = 0.45f),
-            MioStyleKits.LiquidGlass,
-        )
         val colors = lightColorScheme(
             surfaceBright = Color.White,
             surfaceContainer = Color(0xFFF5F5F5),
             onSurface = Color.Black,
+        )
+        val liquidEngine = SurfaceEngine(
+            StyleResolver.resolve(
+                pack = StylePackRegistry.LiquidGlass,
+                rawTuning = mapOf("glass_opacity" to StyleTuningValue.FloatVal(0.45f)),
+                baseScheme = colors,
+                extendColors = lightExtendColors(),
+                isDark = false,
+                allowGlass = true,
+            ),
         )
 
         compose.setContent {

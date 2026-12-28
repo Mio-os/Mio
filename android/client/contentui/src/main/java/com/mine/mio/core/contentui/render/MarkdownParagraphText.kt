@@ -44,13 +44,15 @@ internal fun InlineParagraphText(
     htmlEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val bodyFonts = LocalBodyFonts.current
+    val insideHeading = LocalInsideMarkdownHeading.current
+    val rawTextStyle = LocalTextStyle.current
+    val textStyle = if (insideHeading) rawTextStyle else bodyFonts.applyToStyle(rawTextStyle)
     // 纯单文本段（占常规段落/标题/列表项半数以上）直通 StableText，跳过环境对象分配与全局同步缓存锁。
     val singleTextNode = nodes.singleOrNull() as? InlineNode.Text
     if (singleTextNode != null) {
         val raw = singleTextNode.value
         if (raw.isNotEmpty()) {
-            val textStyle = LocalTextStyle.current
-            val bodyFonts = LocalBodyFonts.current
             val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
             val measureTrace = if (raw.length > 4096) Modifier.traceLargeTextMeasure() else Modifier
             val annotated = remember(raw) { AnnotatedString(raw) }
@@ -67,10 +69,8 @@ internal fun InlineParagraphText(
         return
     }
     val colorScheme = MaterialTheme.colorScheme
-    val textStyle = LocalTextStyle.current
     val contentColor = LocalContentColor.current
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
-    val bodyFonts = LocalBodyFonts.current
     val contentColors = rememberMarkdownContentColors()
 
     val environment = ParagraphEnvironment(colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors)

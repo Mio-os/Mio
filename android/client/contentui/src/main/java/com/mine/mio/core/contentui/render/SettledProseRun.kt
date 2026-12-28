@@ -390,8 +390,9 @@ internal fun buildPreparedProseRun(
     contentColors: MarkdownContentColors = defaultMarkdownContentColors(colorScheme, linkColor),
 ): PreparedProseRun {
     val preparedEntries = ArrayList<PreparedProseEntry>(entries.size)
+    val bodyBaseStyle = bodyFonts.applyToStyle(baseStyle)
     val quoteColor = contentColors.quoteText
-    val quoteBaseStyle = baseStyle.copy(fontStyle = FontStyle.Italic, color = quoteColor)
+    val quoteBaseStyle = bodyBaseStyle.copy(fontStyle = FontStyle.Italic, color = quoteColor)
     var anyLinks = false
 
     val semantics = buildAnnotatedString {
@@ -428,7 +429,7 @@ internal fun buildPreparedProseRun(
             if (entry.hasLinks) anyLinks = true
             val inQuote = entry.quoteDepth > 0
             val textColor = if (inQuote) quoteColor else resolvedColor
-            val effectiveBase = if (inQuote) quoteBaseStyle else baseStyle
+            val effectiveBase = if (inQuote) quoteBaseStyle else bodyBaseStyle
 
             when (entry) {
                 is FlattenedProseEntry.Divider -> {
@@ -466,7 +467,7 @@ internal fun buildPreparedProseRun(
                     appendSemantics(entry.bullet, styled)
                 }
                 is FlattenedProseEntry.Heading -> {
-                    val headingStyle = effectiveBase.merge(
+                    val rawHeading = baseStyle.merge(
                         when (entry.level) {
                             1 -> typography.headlineSmall
                             2 -> typography.titleLarge
@@ -474,6 +475,9 @@ internal fun buildPreparedProseRun(
                             4 -> typography.titleSmall
                             else -> typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
                         },
+                    )
+                    val headingStyle = bodyFonts.applyToHeadingStyle(
+                        if (inQuote) rawHeading.copy(fontStyle = FontStyle.Italic, color = quoteColor) else rawHeading,
                     )
                     val vPadDp = when (entry.level) {
                         1 -> 12f

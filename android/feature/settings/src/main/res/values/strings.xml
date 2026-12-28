@@ -46,6 +46,8 @@
 
     <!-- 视觉组 item -->
     <string name="settings_item_font_family">字体家族</string>
+    <string name="settings_font_pack_unified_title">风格随包字体</string>
+    <string name="settings_font_pack_unified_desc">字体由当前 UI 风格包统一决定，下方仅调节个人阅读字号与字重</string>
     <string name="settings_item_font_size">字体大小</string>
     <string name="settings_item_font_weight">字体粗细</string>
     <string name="settings_item_effect_avatar_surge">消息生成头像涌动</string>

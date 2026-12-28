@@ -3,14 +3,13 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.model.SurfaceBaseKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * StyleKit 尺寸槽位架构契约单测：
+ * StylePack 尺寸槽位架构契约单测：
  * 验证 5 组可替换几何槽位（shapes / spacing / icons / controls / borders）默认对齐 Dimens，
  * 且第二套风格可直接整体覆写并映射至 Material Shapes，不耦合固定底线。
  */
@@ -18,7 +17,7 @@ class MioStyleKitDimensionSlotsTest {
 
     @Test
     fun defaultStyleKitExposesAllFiveGeometrySlotBlocksMatchingDimens() {
-        val kit = MioStyleKits.Default
+        val kit = StylePackRegistry.Default
 
         assertEquals(Dimens.radiusXs, kit.shapes.xsCorner)
         assertEquals(Dimens.spacingXxs, kit.spacing.xxs)
@@ -48,28 +47,28 @@ class MioStyleKitDimensionSlotsTest {
 
     @Test
     fun secondStyleKitCanSwapGeometrySlotsWithoutTouchingBusinessCode() {
-        val sharpCompactKit = MioStyleKits.Default.copy(
+        val sharpShapes = StylePackRegistry.Default.shapes.copy(
+            xsCorner = 2.dp,
+            smallCorner = 4.dp,
+            mediumCorner = 6.dp,
+            largeCorner = 10.dp,
+        )
+        val sharpCompactKit = StylePackRegistry.Default.copy(
             id = "sharp_compact",
             label = "利落硬朗",
-            shapes = MioStyleKits.Default.shapes.copy(
-                xsCorner = 2.dp,
-                smallCorner = 4.dp,
-                mediumCorner = 6.dp,
-                largeCorner = 10.dp,
-            ),
-            spacing = MioStyleKits.Default.spacing.copy(m = 10.dp, l = 14.dp),
-            borders = MioStyleKits.Default.borders.copy(hairline = 1.5.dp, strong = 2.5.dp),
-            surfaceCapabilities = MioStyleSurfaceCapabilities(
-                defaultPresetId = "solid",
-                supportedKinds = listOf(SurfaceBaseKind.Solid),
+            tokens = StylePackRegistry.Default.tokens.copy(
+                shapes = sharpShapes.toStyleShapeTokens(),
+                geometry = sharpShapes,
+                spacing = StylePackRegistry.Default.spacing.copy(m = 10.dp, l = 14.dp),
+                borders = StylePackRegistry.Default.borders.copy(hairline = 1.5.dp, strong = 2.5.dp),
             ),
         )
 
-        assertNotEquals(MioStyleKits.Default.shapes.mediumCorner, sharpCompactKit.shapes.mediumCorner)
+        assertNotEquals(StylePackRegistry.Default.shapes.mediumCorner, sharpCompactKit.shapes.mediumCorner)
         assertEquals(10.dp, sharpCompactKit.spacing.m)
         assertEquals(1.5.dp, sharpCompactKit.borders.hairline)
 
-        val m3Shapes = sharpCompactKit.shapes.toMaterialShapes()
+        val m3Shapes = sharpCompactKit.tokens.shapes.toMaterialShapes()
         assertEquals(RoundedCornerShape(2.dp), m3Shapes.extraSmall)
         assertEquals(RoundedCornerShape(4.dp), m3Shapes.small)
         assertEquals(RoundedCornerShape(6.dp), m3Shapes.medium)
@@ -79,6 +78,6 @@ class MioStyleKitDimensionSlotsTest {
     @Test
     fun fixedSystemTouchFloorStaysPositiveAndIndependentOfStyleKit() {
         assertTrue(Dimens.touchTargetMin >= 44.dp)
-        assertEquals(MioStyleKits.Default, MioStyleKits.resolve("nonexistent_kit_id"))
+        assertEquals(StylePackRegistry.Default, StylePackRegistry.resolve("nonexistent_kit_id"))
     }
 }

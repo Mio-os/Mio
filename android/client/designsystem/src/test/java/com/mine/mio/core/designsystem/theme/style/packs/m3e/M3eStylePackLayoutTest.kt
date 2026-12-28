@@ -53,21 +53,20 @@ import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.TopLevelPage
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetThemes
+import com.mine.mio.core.designsystem.theme.lightExtendColors
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
+import com.mine.mio.core.designsystem.theme.style.EffectSpec
 import com.mine.mio.core.designsystem.theme.style.GroupCardVariant
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
-import com.mine.mio.core.designsystem.theme.style.MioPageChrome
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
-import com.mine.mio.core.designsystem.theme.style.MioTypographyMode
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleResolver
 import com.mine.mio.core.designsystem.theme.style.SurfaceElevation
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceTranslucency
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.core.model.EffectSettings
-import com.mine.mio.core.model.SurfaceBaseKind
-import com.mine.mio.core.model.SurfacePackRecipes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -87,24 +86,21 @@ class M3eStylePackLayoutTest {
     fun builtInRegistryIncludesM3eInExactTwoByTwoOrderWithContractMetadata() {
         assertEquals(
             listOf("mio_floating", "mio_neumorphism", "mio_liquid_glass", "mio_m3e"),
-            MioStyleKits.builtIn.map { it.id },
+            StylePackRegistry.builtIn.map { it.id },
         )
         assertEquals(
             listOf("Mio 原风", "纯新拟态", "液态玻璃", "Material 3 Expressive"),
-            MioStyleKits.builtIn.map { it.label },
+            StylePackRegistry.builtIn.map { it.label },
         )
-        assertEquals(EffectSettings.M3E_STYLE_KIT_ID, MioStyleKits.ID_M3E)
+        assertEquals(EffectSettings.M3E_STYLE_KIT_ID, StylePackRegistry.ID_M3E)
 
-        val m3e = MioStyleKits.M3e
-        assertEquals(MioPageChrome.Expressive, m3e.pageChrome)
+        val m3e = StylePackRegistry.M3e
+        assertEquals(M3ePageChromeRenderer, m3e.chromeRenderer)
         assertEquals(ChromeBlurTarget.None, m3e.chromeBlurTarget)
         assertEquals(MioMotionMode.Expressive, m3e.motionMode)
-        assertEquals(MioTypographyMode.Expressive, m3e.typographyMode)
-        assertEquals(SurfacePackRecipes.ID_TONAL, m3e.surfaceCapabilities.defaultPresetId)
-        assertEquals(
-            listOf(SurfaceBaseKind.Tonal, SurfaceBaseKind.Solid),
-            m3e.surfaceCapabilities.supportedKinds,
-        )
+        assertEquals(MotionParadigm.Expressive, m3e.tokens.motion.paradigm)
+        assertTrue(m3e.tokens.typography.useExpressiveTypography)
+        assertTrue(m3e.tuningSchema.isEmpty())
 
         val shapes = m3e.shapes
         assertEquals(8.dp, shapes.xsCorner)
@@ -118,16 +114,25 @@ class M3eStylePackLayoutTest {
         assertEquals(GroupCardVariant.Split, shapes.groupCardVariant)
         assertEquals(CornerCurve.Circular, shapes.cornerCurve)
 
-        assertEquals(SurfaceSlot.entries.toSet(), m3e.slotTopology.keys)
+        val resolved = StyleResolver.resolve(
+            pack = m3e,
+            rawTuning = emptyMap(),
+            baseScheme = PresetThemes.first().getColorScheme(false),
+            extendColors = lightExtendColors(),
+            isDark = false,
+            allowGlass = true,
+        )
+        val compiledSlots = resolved.compiledSurface.glassAllowedSlots
+        assertEquals(SurfaceSlot.entries.toSet(), compiledSlots.slots.keys)
         for (slot in SurfaceSlot.entries) {
-            val topo = m3e.topologyFor(slot)
-            assertEquals("Slot $slot must be Opaque", SurfaceTranslucency.Opaque, topo.translucency)
+            val spec = compiledSlots[slot]
+            assertTrue("Slot $slot must be Opaque (no glass)", spec.effects.none { it is EffectSpec.Glass })
             val expectedElevation = when (slot) {
-                SurfaceSlot.BottomBar -> SurfaceElevation.FloatingBar
-                SurfaceSlot.SnackbarSuccess, SurfaceSlot.SnackbarError -> SurfaceElevation.Raised
-                else -> SurfaceElevation.None
+                SurfaceSlot.BottomBar -> SurfaceElevation.FloatingBar.dp
+                SurfaceSlot.SnackbarSuccess, SurfaceSlot.SnackbarError -> SurfaceElevation.Raised.dp
+                else -> SurfaceElevation.None.dp
             }
-            assertEquals("Slot $slot elevation mismatch", expectedElevation, topo.elevation)
+            assertEquals("Slot $slot elevation mismatch", expectedElevation, spec.elevationDp, 1e-4f)
         }
     }
 
@@ -150,8 +155,8 @@ class M3eStylePackLayoutTest {
         // Indeterminate M3E LoadingIndicator / WavyProgressIndicator animate infinitely on frame clock.
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
-                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            MioTheme(styleKit = StylePackRegistry.M3e) {
+                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
                 CompositionLocalProvider(LocalSurfaceEngine provides engine) {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -283,8 +288,8 @@ class M3eStylePackLayoutTest {
     fun m3eSettingsPageRendersAndInvokesBack() {
         var backClicks = 0
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
-                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            MioTheme(styleKit = StylePackRegistry.M3e) {
+                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
                 CompositionLocalProvider(LocalSurfaceEngine provides engine) {
                     SettingsPage(title = "M3E 设置页", onBack = { backClicks++ }) {
                         Text("SettingsBody")
@@ -302,8 +307,8 @@ class M3eStylePackLayoutTest {
     fun m3eSettingsTabsPageRendersAndSwitchesTabs() {
         var selectedTab by mutableIntStateOf(0)
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
-                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            MioTheme(styleKit = StylePackRegistry.M3e) {
+                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
                 CompositionLocalProvider(LocalSurfaceEngine provides engine) {
                     SettingsTabsPage(
                         title = "M3E 页签页",
@@ -330,8 +335,8 @@ class M3eStylePackLayoutTest {
     @Test
     fun m3eTopLevelPageRendersContent() {
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
-                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            MioTheme(styleKit = StylePackRegistry.M3e) {
+                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
                 CompositionLocalProvider(LocalSurfaceEngine provides engine) {
                     TopLevelPage(title = "M3E 顶层页", bottomOverlayInset = 80.dp) { _, _ ->
                         Text("TopLevelBody")
@@ -351,15 +356,15 @@ class M3eStylePackLayoutTest {
         val expectedTonal = mutableListOf<Pair<String, Color>>()
 
         compose.setContent {
-            val tonalEngine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
-            val glassEngine = rememberSurfaceEngine(SurfacePackRecipes.Glass, MioStyleKits.Original)
-            val monoEngine = rememberSurfaceEngine(SurfacePackRecipes.Neumorphism, MioStyleKits.Neumorphism)
-            val lgEngine = rememberSurfaceEngine(SurfacePackRecipes.LiquidGlass, MioStyleKits.LiquidGlass)
             for (preset in PresetThemes) {
                 for (dark in listOf(false, true)) {
                     val label = "${preset.id}/dark=$dark"
-                    MioTheme(themeId = preset.id, darkTheme = dark, styleKit = MioStyleKits.M3e) {
+                    MioTheme(themeId = preset.id, darkTheme = dark, styleKit = StylePackRegistry.M3e) {
                         val scheme = MaterialTheme.colorScheme
+                        val tonalEngine = rememberSurfaceEngine(StylePackRegistry.M3e)
+                        val glassEngine = rememberSurfaceEngine(StylePackRegistry.Original)
+                        val monoEngine = rememberSurfaceEngine(StylePackRegistry.Neumorphism)
+                        val lgEngine = rememberSurfaceEngine(StylePackRegistry.LiquidGlass)
                         expectedTonal.add(label to scheme.onTertiaryContainer)
                         resolvedTonal.add(
                             Triple(

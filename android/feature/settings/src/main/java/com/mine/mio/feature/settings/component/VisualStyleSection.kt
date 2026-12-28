@@ -12,20 +12,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.StyleTuningPanel
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.feature.settings.R
 
-// UI 风格选择区：2 列网格展示全部内置骨相骨架预览卡（Mio 原风 / 纯新拟态 / 液态玻璃 / Material 3 Expressive），
-// 360dp 窄屏每行两卡保证视觉清晰不挤压；颜色模式唯一入口留在「设置主页 → 通用设置」。
+// UI 风格选择区：遍历 StylePackRegistry.allVisible() 渲染 2 列自持缩略预览卡，
+// 并在其下接入声明式 StyleTuningPanel（空 schema 时严格零渲染，无旧材质大类切换）。
 @Composable
 internal fun VisualStyleSection(
     styleKitId: String,
+    styleTuningByStyleKit: Map<String, Map<String, StyleTuningValue>> = emptyMap(),
     onStyleKitSelect: (String) -> Unit,
+    onUpdateStyleTuning: (String, StyleTuningValue) -> Unit = { _, _ -> },
+    onResetStyleTuning: () -> Unit = {},
 ) {
-    val activeKit = MioStyleKits.resolve(styleKitId)
+    val activePack = StylePackRegistry.resolve(styleKitId)
+    val activeTuning = styleTuningByStyleKit[activePack.id].orEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
         Text(
@@ -39,24 +45,31 @@ internal fun VisualStyleSection(
             ),
         )
 
-        MioStyleKits.all().chunked(2).forEach { rowKits ->
+        StylePackRegistry.allVisible().chunked(2).forEach { rowPacks ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                rowKits.forEach { kit ->
+                rowPacks.forEach { pack ->
                     StyleKitWireframeCard(
-                        kit = kit,
-                        selected = kit.id == activeKit.id,
-                        onClick = { onStyleKitSelect(kit.id) },
+                        pack = pack,
+                        selected = pack.id == activePack.id,
+                        onClick = { onStyleKitSelect(pack.id) },
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (rowKits.size == 1) {
+                if (rowPacks.size == 1) {
                     Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }
+
+        StyleTuningPanel(
+            schema = activePack.tuningSchema,
+            values = activeTuning,
+            onValueChange = onUpdateStyleTuning,
+            onReset = onResetStyleTuning,
+        )
     }
 }
 
@@ -66,7 +79,7 @@ private fun VisualStyleSectionPreview() {
     MioTheme {
         Column(modifier = Modifier.padding(Dimens.spacingL)) {
             VisualStyleSection(
-                styleKitId = MioStyleKits.ID_FLOATING,
+                styleKitId = StylePackRegistry.DEFAULT_ID,
                 onStyleKitSelect = {},
             )
         }

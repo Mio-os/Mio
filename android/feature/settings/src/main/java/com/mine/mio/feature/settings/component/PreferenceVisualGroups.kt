@@ -6,19 +6,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.ValuePill
-import com.mine.mio.core.designsystem.theme.PresetFontGroups
 import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.model.ChatBackgroundSettings
-import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
+import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.feature.settings.R
-import com.mine.mio.core.designsystem.component.MioSwitch
 
-// 偏好·外观子页的外置共用分区（第 3 层色彩系统 / 第 4 层背景与字体 / 动效）：
-// 第 1 层明暗与第 2 层 UI 风格见同包 VisualStyleSection.kt。
+// 偏好·外观子页的外置共用分区（主题配色 / 背景与阅读排版 / 动效）：
+// UI 风格与声明式风格微调见同包 VisualStyleSection.kt。
 
-// 第 3 层：外置主题配色（跨所有 UI 风格共用：动态颜色 + 配色方案入口）
 @Composable
 internal fun VisualColorGroup(
     dynamicColor: Boolean,
@@ -30,7 +28,6 @@ internal fun VisualColorGroup(
     val activeCustom = customThemes.firstOrNull { it.id == themeId }
     val activePreset = PresetThemes.firstOrNull { it.id == themeId }
     CardGroup(title = { Text(stringResource(R.string.settings_sub_color_system)) }) {
-        // Android 12+ (API 31) 才支持系统壁纸动态取色；旧系统隐藏开关，避免无效开关锁死主题选择
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             item(
                 headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
@@ -55,25 +52,22 @@ internal fun VisualColorGroup(
     }
 }
 
-// 第 4 层：外置个人画布与阅读习惯（跨所有风格和配色共用：聊天背景 + 字体排版）
+// 1 包 1 字体：字体由当前 UI 风格包统一决定，外观页仅保留聊天背景与个人阅读字号/字重调节。
 @Composable
 internal fun VisualPersonalGroup(
     chatBackground: ChatBackgroundSettings,
-    nodeBackground: com.mine.mio.core.model.NodeBackground = com.mine.mio.core.model.NodeBackground(),
+    nodeBackground: NodeBackground = NodeBackground(),
     fontSize: Int,
     fontWeight: Int,
-    fontGroupId: String,
-    customFontGroups: List<CustomFontGroup>,
     onBackgroundClick: () -> Unit,
-    onFontConfigClick: () -> Unit,
     onFontSizeClick: () -> Unit,
     onFontWeightClick: () -> Unit,
 ) {
     val bgLabel = if (chatBackground.followNodeBackground) {
         when {
-            nodeBackground.mode == com.mine.mio.core.model.NodeBackground.MODE_GRADIENT ->
+            nodeBackground.mode == NodeBackground.MODE_GRADIENT ->
                 stringResource(R.string.settings_background_mode_gradient)
-            nodeBackground.mode == com.mine.mio.core.model.NodeBackground.MODE_IMAGE &&
+            nodeBackground.mode == NodeBackground.MODE_IMAGE &&
                 (nodeBackground.hasLandscape || nodeBackground.hasPortrait) ->
                 stringResource(R.string.settings_background_mode_image)
             else -> stringResource(R.string.settings_background_mode_solid)
@@ -93,12 +87,8 @@ internal fun VisualPersonalGroup(
             trailingContent = { ValuePill(text = bgLabel) },
         )
         item(
-            onClick = onFontConfigClick,
-            headlineContent = { Text(stringResource(R.string.settings_item_font_family)) },
-            supportingContent = { Text(stringResource(R.string.settings_item_font_family_desc)) },
-            trailingContent = {
-                ValuePill(text = fontGroupDisplayName(fontGroupId, customFontGroups))
-            },
+            headlineContent = { Text(stringResource(R.string.settings_font_pack_unified_title)) },
+            supportingContent = { Text(stringResource(R.string.settings_font_pack_unified_desc)) },
         )
         item(
             onClick = onFontSizeClick,
@@ -119,7 +109,6 @@ internal fun VisualPersonalGroup(
     }
 }
 
-// 动效气泡：头像涌动 + 过渡动画 + 滚动回弹
 @Composable
 internal fun VisualEffectGroup(
     avatarSurge: Boolean,
@@ -145,21 +134,6 @@ internal fun VisualEffectGroup(
             supportingContent = { Text(stringResource(R.string.settings_item_effect_scroll_bounce_desc)) },
             trailingContent = { MioSwitch(checked = scrollBounce, onCheckedChange = onScrollBounceToggle) },
         )
-    }
-}
-
-@Composable
-private fun fontGroupDisplayName(
-    fontGroupId: String,
-    customFontGroups: List<CustomFontGroup>,
-): String {
-    PresetFontGroups.firstOrNull { it.id == fontGroupId }
-        ?.let { return stringResource(it.nameRes) }
-    val custom = customFontGroups.firstOrNull { it.id == fontGroupId }
-    return if (custom == null) {
-        stringResource(PresetFontGroups.first().nameRes)
-    } else {
-        custom.name.ifBlank { stringResource(R.string.settings_unnamed_font) }
     }
 }
 

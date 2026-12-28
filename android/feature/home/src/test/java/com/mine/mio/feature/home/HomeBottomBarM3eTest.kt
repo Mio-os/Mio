@@ -17,9 +17,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
-import com.mine.mio.core.model.SurfacePackRecipes
 import com.mine.mio.feature.home.component.HomeBottomBar
 import com.mine.mio.feature.home.component.HomeTabSwitchState
 import com.mine.mio.feature.home.component.rememberHomeTabSwitchState
@@ -48,8 +47,8 @@ class HomeBottomBarM3eTest {
         var settingsClicks = 0
 
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
-                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            MioTheme(styleKit = StylePackRegistry.M3e) {
+                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
                 CompositionLocalProvider(LocalSurfaceEngine provides engine) {
                     HomeBottomBar(
                         selectedTab = selectedTab,
@@ -115,8 +114,8 @@ class HomeBottomBarM3eTest {
 
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
-                val engine = rememberSurfaceEngine(SurfacePackRecipes.Tonal, MioStyleKits.M3e)
+            MioTheme(styleKit = StylePackRegistry.M3e) {
+                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
                 CompositionLocalProvider(LocalSurfaceEngine provides engine) {
                     HomeBottomBar(
                         selectedTab = HomeTab.Home,
@@ -160,7 +159,7 @@ class HomeBottomBarM3eTest {
         lateinit var switchState: HomeTabSwitchState
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.M3e) {
+            MioTheme(styleKit = StylePackRegistry.M3e) {
                 val pagerState = rememberPagerState(initialPage = 0, pageCount = { HomeTab.entries.size })
                 switchState = rememberHomeTabSwitchState(pagerState)
             }

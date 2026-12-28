@@ -29,7 +29,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.model.SurfacePackRecipes
+import com.mine.mio.core.model.StyleTuningValue
 import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -86,9 +86,9 @@ class StaticBlurredBackdropTest {
             setPassthroughTint()
         }
         var insideGlass = false
-        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         compose.setContent {
-            MioTheme {
+            MioTheme(styleKit = StylePackRegistry.Original) {
+                val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val glassStyle = engine.surface(SurfaceSlot.AssistantBubble, haze)
                 CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
@@ -121,9 +121,9 @@ class StaticBlurredBackdropTest {
         var outerRecomposeCount = 0
         var outerDrawCount = 0
         var backdropDrawCount = 0
-        val engine = SurfaceEngine(SurfacePackRecipes.Glass)
         compose.setContent {
-            MioTheme {
+            MioTheme(styleKit = StylePackRegistry.Original) {
+                val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val glassStyle = engine.surface(SurfaceSlot.AssistantBubble, haze)
                 CompositionLocalProvider(
@@ -188,9 +188,12 @@ class StaticBlurredBackdropTest {
             setPreBlurredImage(baked)
         }
         var insideGlass = false
-        val engine = SurfaceEngine(SurfacePackRecipes.Glass.copy(opacity = 0.45f))
         compose.setContent {
-            MioTheme {
+            MioTheme(
+                styleKit = StylePackRegistry.Original,
+                tuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
+            ) {
+                val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val style = engine.surface(SurfaceSlot.Pill, haze)
                 CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {
@@ -226,9 +229,12 @@ class StaticBlurredBackdropTest {
             updateBounds(Offset.Zero, IntSize(400, 400))
             setPreBlurredImage(baked)
         }
-        val engine = SurfaceEngine(SurfacePackRecipes.Glass.copy(opacity = 0.45f))
         compose.setContent {
-            MioTheme {
+            MioTheme(
+                styleKit = StylePackRegistry.Original,
+                tuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
+            ) {
+                val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val style = engine.surface(SurfaceSlot.AssistantBubble, haze)
                 CompositionLocalProvider(LocalStaticBlurredBackdrop provides backdrop) {

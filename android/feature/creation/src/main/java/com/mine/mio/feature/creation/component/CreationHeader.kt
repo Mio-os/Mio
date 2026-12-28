@@ -32,16 +32,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.glassBorderColor
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceRimStroke
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.R
 
-private val creationHairlineWidth = 1.dp
 private val modeTrackPad = 3.dp
 private val modeOptionGap = 2.dp
 private val modeOptionPadH = 12.dp
@@ -69,13 +68,19 @@ internal fun CreationSurfaceCard(
     )
 }
 
-// 与当前激活材质包的描边强度联动：borderOpacity 归零时无描边，否则按比例缩放发丝描边。
+// 与当前激活风格包的通用描边能力联动：消费 Composer 槽位描边/匀质边缘光（无描边或 alpha 归零时返回 null）。
 @Composable
 internal fun creationHairlineBorder(): BorderStroke? {
-    val borderOpacity = LocalSurfaceEngine.current.activePack.borderOpacity
-    if (borderOpacity <= 0.01f) return null
-    val base = glassBorderColor()
-    return BorderStroke(creationHairlineWidth, base.copy(alpha = base.alpha * borderOpacity))
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
+    style.stroke?.takeIf { it.color.alpha > 0.01f }?.let { stroke ->
+        return BorderStroke(stroke.width, stroke.color)
+    }
+    return when (val rim = style.rimStroke) {
+        is SurfaceRimStroke.Uniform -> rim.takeIf { it.color.alpha > 0.01f }?.let {
+            BorderStroke(it.width, it.color)
+        }
+        else -> null
+    }
 }
 
 @Composable

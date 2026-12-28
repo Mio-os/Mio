@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 // 布局冒烟测试专用夹具：SettingsRepository 空实现（四条设置流 + 写入口全 no-op）+ SettingsViewModel 构造器
 // 纯 JVM 测试无 Koin 容器，显式传入本仓库让 Screen 拿到全默认 UiState 完成测量
-internal class SettingsLayoutRepo(
+internal open class SettingsLayoutRepo(
     theme: ThemeSettings = ThemeSettings(),
     effect: EffectSettings = EffectSettings(),
     preference: PreferenceSettings = PreferenceSettings(),

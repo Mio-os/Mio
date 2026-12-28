@@ -12,9 +12,7 @@ import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
-import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
-import com.mine.mio.core.model.SurfacePackRecipes
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -41,23 +39,17 @@ class UserBodyBubbleLiquidGlassContrastTest {
         var capturedScheme: ColorScheme? = null
 
         compose.setContent {
-            val engine = SurfaceEngine(
-                activePack = SurfacePackRecipes.LiquidGlass,
-                styleKit = MioStyleKits.LiquidGlass,
-            )
             MioTheme(
                 themeId = PresetThemes.first().id,
                 darkTheme = false,
-                styleKit = MioStyleKits.LiquidGlass,
+                styleKit = StylePackRegistry.LiquidGlass,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
-                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
-                    UserBodyBubble(
-                        content = sample,
-                        config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false),
-                        preparedArtifact = artifact,
-                    )
-                }
+                UserBodyBubble(
+                    content = sample,
+                    config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false),
+                    preparedArtifact = artifact,
+                )
             }
         }
         compose.waitForIdle()
@@ -100,23 +92,17 @@ class UserBodyBubbleLiquidGlassContrastTest {
         var capturedScheme: ColorScheme? = null
 
         compose.setContent {
-            val engine = SurfaceEngine(
-                activePack = SurfacePackRecipes.LiquidGlass,
-                styleKit = MioStyleKits.LiquidGlass,
-            )
             MioTheme(
                 themeId = PresetThemes.last().id,
                 darkTheme = true,
-                styleKit = MioStyleKits.LiquidGlass,
+                styleKit = StylePackRegistry.LiquidGlass,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
-                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
-                    UserBodyBubble(
-                        content = sample,
-                        config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false),
-                        preparedArtifact = artifact,
-                    )
-                }
+                UserBodyBubble(
+                    content = sample,
+                    config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false),
+                    preparedArtifact = artifact,
+                )
             }
         }
         compose.waitForIdle()
@@ -142,27 +128,21 @@ class UserBodyBubbleLiquidGlassContrastTest {
         var capturedScheme: ColorScheme? = null
 
         compose.setContent {
-            val engine = SurfaceEngine(
-                activePack = SurfacePackRecipes.LiquidGlass,
-                styleKit = MioStyleKits.LiquidGlass,
-            )
             MioTheme(
                 themeId = PresetThemes.first().id,
                 darkTheme = false,
-                styleKit = MioStyleKits.LiquidGlass,
+                styleKit = StylePackRegistry.LiquidGlass,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
-                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
-                    UserBodyBubble(
-                        content = sample,
-                        config = MessageDisplayConfig(
-                            markdownEnabled = true,
-                            latexEnabled = false,
-                            htmlEnabled = true,
-                        ),
-                        preparedArtifact = artifact,
-                    )
-                }
+                UserBodyBubble(
+                    content = sample,
+                    config = MessageDisplayConfig(
+                        markdownEnabled = true,
+                        latexEnabled = false,
+                        htmlEnabled = true,
+                    ),
+                    preparedArtifact = artifact,
+                )
             }
         }
         compose.waitForIdle()
@@ -187,19 +167,14 @@ class UserBodyBubbleLiquidGlassContrastTest {
         var hiddenBubbleContentColor: Color? = null
 
         compose.setContent {
-            val engine = SurfaceEngine(
-                activePack = SurfacePackRecipes.LiquidGlass,
-                styleKit = MioStyleKits.LiquidGlass,
-            )
             MioTheme(
                 themeId = PresetThemes.first().id,
                 darkTheme = false,
-                styleKit = MioStyleKits.LiquidGlass,
+                styleKit = StylePackRegistry.LiquidGlass,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
-                hiddenBubbleContentColor = engine.userBubbleContentColor(surfaceVisible = false)
+                hiddenBubbleContentColor = LocalSurfaceEngine.current.userBubbleContentColor(surfaceVisible = false)
                 CompositionLocalProvider(
-                    LocalSurfaceEngine provides engine,
                     LocalMessageSurfaceVisible provides false,
                 ) {
                     UserBodyBubble(

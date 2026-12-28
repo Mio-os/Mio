@@ -67,7 +67,7 @@ fun PageBackdrop(
     val surfaceEngine = LocalSurfaceEngine.current
     val blurRadiusPx = with(LocalDensity.current) {
         if (surfaceEngine.isGlass) {
-            surfaceEngine.activePack.blurPx.coerceAtLeast(MinStaticBackdropBlurDp) * density
+            surfaceEngine.staticBackdropBlurDp.coerceAtLeast(MinStaticBackdropBlurDp) * density
         } else {
             StaticBackdropBlurRadius.toPx()
         }

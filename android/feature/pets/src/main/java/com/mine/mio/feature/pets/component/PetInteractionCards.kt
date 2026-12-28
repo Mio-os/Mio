@@ -30,7 +30,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -55,11 +54,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.rememberMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.SettingsRepository
@@ -82,25 +80,20 @@ private val InputSpinnerStroke = 2.dp
 internal fun PetTheme(settings: SettingsRepository, content: @Composable () -> Unit) {
     val theme by settings.themeSettings.collectAsStateWithLifecycle(settings.themeSettingsSnapshot())
     val effect by settings.effectSettings.collectAsStateWithLifecycle(settings.effectSettingsSnapshot())
+    val font by settings.fontSettings.collectAsStateWithLifecycle(settings.fontSettingsSnapshot())
     val dark = when (theme.colorMode) {
         ColorMode.System -> isSystemInDarkTheme()
         ColorMode.Dark -> true
         ColorMode.Light -> false
     }
-    val styleKit = rememberMioStyleKit(styleKitId = effect.styleKitId)
-    MioTheme(
-        themeId = theme.themeId,
-        darkTheme = dark,
-        dynamicColor = theme.dynamicColor,
-        customThemes = theme.customThemes,
-        scrollBounce = effect.scrollBounce,
-        styleKit = styleKit,
-    ) {
-        CompositionLocalProvider(
-            LocalSurfaceEngine provides rememberSurfaceEngine(effect.activeSurfacePack(), styleKit),
-            content = content,
-        )
-    }
+    ProvideMioStyleHost(
+        themeSettings = theme,
+        effectSettings = effect,
+        fontSettings = font,
+        isDark = dark,
+        allowGlass = true,
+        content = content,
+    )
 }
 
 @Composable

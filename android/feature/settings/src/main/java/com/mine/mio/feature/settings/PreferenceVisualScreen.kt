@@ -12,11 +12,11 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatBackgroundSettings
-import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.NodeBackground
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.feature.settings.component.VisualColorGroup
 import com.mine.mio.feature.settings.component.VisualEffectGroup
@@ -25,13 +25,12 @@ import com.mine.mio.feature.settings.component.VisualStyleSection
 import com.mine.mio.feature.settings.component.fontWeightLabelRes
 import org.koin.androidx.compose.koinViewModel
 
-// 偏好·外观子页：UI 风格 / 主题配色 / 背景与字体 / 动效（颜色模式保留在设置主页·通用设置唯一入口）。
+// 偏好·外观子页：UI 风格与声明式微调 / 主题配色 / 背景与阅读排版 / 动效（颜色模式保留在设置主页·通用设置唯一入口）。
 @Composable
 fun PreferenceVisualScreen(
     viewModel: SettingsViewModel = koinViewModel(),
     onBack: () -> Unit = {},
     onThemeConfigClick: () -> Unit = {},
-    onFontConfigClick: () -> Unit = {},
     onBackgroundClick: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -39,6 +38,7 @@ fun PreferenceVisualScreen(
     var showFontWeightSheet by remember { mutableStateOf(false) }
     PreferenceVisualScreenContent(
         styleKitId = uiState.styleKitId,
+        styleTuningByStyleKit = uiState.styleTuningByStyleKit,
         dynamicColor = uiState.dynamicColor,
         themeId = uiState.themeId,
         customThemes = uiState.customThemes,
@@ -46,20 +46,19 @@ fun PreferenceVisualScreen(
         nodeBackground = uiState.nodeBackground,
         fontSize = uiState.fontSize,
         fontWeight = uiState.fontWeight,
-        fontGroupId = uiState.fontGroupId,
-        customFontGroups = uiState.customFontGroups,
         avatarSurge = uiState.avatarSurge,
         messageAnimation = uiState.messageAnimation,
         scrollBounce = uiState.scrollBounce,
         onBack = onBack,
         onStyleKitSelect = viewModel::onStyleKitSelect,
+        onUpdateStyleTuning = viewModel::onUpdateStyleTuning,
+        onResetStyleTuning = viewModel::onResetStyleTuning,
         onDynamicColorToggle = viewModel::onDynamicColorToggle,
         onAvatarSurgeToggle = viewModel::onAvatarSurgeToggle,
         onMessageAnimationToggle = viewModel::onMessageAnimationToggle,
         onScrollBounceToggle = viewModel::onScrollBounceToggle,
         onThemeConfigClick = onThemeConfigClick,
         onBackgroundClick = onBackgroundClick,
-        onFontConfigClick = onFontConfigClick,
         onFontSizeClick = { showFontSizeSheet = true },
         onFontWeightClick = { showFontWeightSheet = true },
     )
@@ -68,7 +67,10 @@ fun PreferenceVisualScreen(
         WheelSheet(
             title = stringResource(R.string.settings_item_font_size),
             entries = (FontSettings.MIN_FONT_SIZE..FontSettings.MAX_FONT_SIZE).map(Int::toString),
-            initialIndex = uiState.fontSize - FontSettings.MIN_FONT_SIZE,
+            initialIndex = (uiState.fontSize - FontSettings.MIN_FONT_SIZE).coerceIn(
+                0,
+                FontSettings.MAX_FONT_SIZE - FontSettings.MIN_FONT_SIZE,
+            ),
             onConfirm = { index ->
                 viewModel.onFontSizeSelect(FontSettings.MIN_FONT_SIZE + index)
                 showFontSizeSheet = false
@@ -94,6 +96,7 @@ fun PreferenceVisualScreen(
 @Composable
 private fun PreferenceVisualScreenContent(
     styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
+    styleTuningByStyleKit: Map<String, Map<String, StyleTuningValue>> = emptyMap(),
     dynamicColor: Boolean,
     themeId: String = ThemeSettings.DEFAULT_THEME_ID,
     customThemes: List<CustomTheme> = emptyList(),
@@ -101,20 +104,19 @@ private fun PreferenceVisualScreenContent(
     nodeBackground: NodeBackground = NodeBackground(),
     fontSize: Int,
     fontWeight: Int,
-    fontGroupId: String,
-    customFontGroups: List<CustomFontGroup>,
     avatarSurge: Boolean,
     messageAnimation: Boolean,
     scrollBounce: Boolean,
     onBack: () -> Unit,
     onStyleKitSelect: (String) -> Unit = {},
+    onUpdateStyleTuning: (String, StyleTuningValue) -> Unit = { _, _ -> },
+    onResetStyleTuning: () -> Unit = {},
     onDynamicColorToggle: (Boolean) -> Unit,
     onAvatarSurgeToggle: (Boolean) -> Unit,
     onMessageAnimationToggle: (Boolean) -> Unit,
     onScrollBounceToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
     onBackgroundClick: () -> Unit = {},
-    onFontConfigClick: () -> Unit,
     onFontSizeClick: () -> Unit,
     onFontWeightClick: () -> Unit,
 ) {
@@ -124,7 +126,10 @@ private fun PreferenceVisualScreenContent(
     ) {
         VisualStyleSection(
             styleKitId = styleKitId,
+            styleTuningByStyleKit = styleTuningByStyleKit,
             onStyleKitSelect = onStyleKitSelect,
+            onUpdateStyleTuning = onUpdateStyleTuning,
+            onResetStyleTuning = onResetStyleTuning,
         )
         VisualColorGroup(
             dynamicColor = dynamicColor,
@@ -138,10 +143,7 @@ private fun PreferenceVisualScreenContent(
             nodeBackground = nodeBackground,
             fontSize = fontSize,
             fontWeight = fontWeight,
-            fontGroupId = fontGroupId,
-            customFontGroups = customFontGroups,
             onBackgroundClick = onBackgroundClick,
-            onFontConfigClick = onFontConfigClick,
             onFontSizeClick = onFontSizeClick,
             onFontWeightClick = onFontWeightClick,
         )
@@ -164,8 +166,6 @@ private fun PreferenceVisualScreenPreview() {
             dynamicColor = false,
             fontSize = 16,
             fontWeight = 400,
-            fontGroupId = "serif",
-            customFontGroups = emptyList(),
             avatarSurge = true,
             messageAnimation = true,
             scrollBounce = false,
@@ -175,7 +175,6 @@ private fun PreferenceVisualScreenPreview() {
             onMessageAnimationToggle = {},
             onScrollBounceToggle = {},
             onThemeConfigClick = {},
-            onFontConfigClick = {},
             onFontSizeClick = {},
             onFontWeightClick = {},
         )

@@ -3,19 +3,29 @@ package com.mine.mio.core.designsystem.theme
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
+import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.cache.SynchronizedLruCache
 import com.mine.mio.core.model.cache.WeightedLruCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+
+private const val MinFontWeightValue = 100
+private const val MaxFontWeightValue = 900
+private const val DefaultBodyLineHeightRatio = 1.5f
 
 private class ImportedFont(val style: SpanStyle, val coverage: FontGlyphCoverage) {
     fun covers(text: String, start: Int, end: Int): Boolean {
@@ -36,12 +46,72 @@ class CustomTextFonts private constructor(
     private val latin: ImportedFont?,
     private val cjk: ImportedFont?,
     private val presetStyle: SpanStyle? = null,
+    val fontFamily: FontFamily? = null,
+    val fontSizeSp: Int? = null,
+    val fontWeightValue: Int? = null,
 ) {
+    val fontSize: TextUnit
+        get() = fontSizeSp?.let { TextUnit(it.toFloat(), TextUnitType.Sp) } ?: TextUnit.Unspecified
+
+    val fontWeight: FontWeight?
+        get() = fontWeightValue?.let(::FontWeight)
+
+    val fontScaleFactor: Float
+        get() = (fontSizeSp ?: FontSettings.DEFAULT_FONT_SIZE).toFloat() / FontSettings.DEFAULT_FONT_SIZE.toFloat()
+
+    /** 将 1 包 1 字体与用户个人阅读字号/字重真实投影到正文 [TextStyle]（保持行高比例协调）。 */
+    fun applyToStyle(base: TextStyle): TextStyle {
+        if (this === System) return base
+        val resolvedFamily = fontFamily ?: base.fontFamily
+        val sizeSp = fontSizeSp
+        val resolvedSize = if (sizeSp != null) TextUnit(sizeSp.toFloat(), TextUnitType.Sp) else base.fontSize
+        val resolvedWeight = fontWeightValue?.let(::FontWeight) ?: base.fontWeight
+        val resolvedLineHeight = if (sizeSp != null) {
+            if (base.lineHeight.isSp && base.fontSize.isSp && base.fontSize.value > 0f) {
+                val ratio = base.lineHeight.value / base.fontSize.value
+                TextUnit(sizeSp.toFloat() * ratio, TextUnitType.Sp)
+            } else {
+                TextUnit(sizeSp.toFloat() * DefaultBodyLineHeightRatio, TextUnitType.Sp)
+            }
+        } else {
+            base.lineHeight
+        }
+        return base.copy(
+            fontFamily = resolvedFamily,
+            fontSize = resolvedSize,
+            fontWeight = resolvedWeight,
+            lineHeight = resolvedLineHeight,
+        )
+    }
+
+    /** 标题层级按用户字号等比缩放（保留标题自身加粗层级，防止被压成正文字号）。 */
+    fun applyToHeadingStyle(base: TextStyle): TextStyle {
+        if (this === System) return base
+        val resolvedFamily = fontFamily ?: base.fontFamily
+        val scale = fontScaleFactor
+        val resolvedSize = if (fontSizeSp != null && base.fontSize.isSp) {
+            TextUnit(base.fontSize.value * scale, TextUnitType.Sp)
+        } else {
+            base.fontSize
+        }
+        val resolvedLineHeight = if (fontSizeSp != null && base.lineHeight.isSp) {
+            TextUnit(base.lineHeight.value * scale, TextUnitType.Sp)
+        } else {
+            base.lineHeight
+        }
+        return base.copy(
+            fontFamily = resolvedFamily,
+            fontSize = resolvedSize,
+            lineHeight = resolvedLineHeight,
+        )
+    }
+
     @Composable
     fun rememberText(text: String): AnnotatedString = remember(this, text) { applyTo(AnnotatedString(text)) }
 
     fun applyTo(text: AnnotatedString, cacheable: Boolean = true): AnnotatedString {
         if (this === System || text.isEmpty()) return text
+        if (presetStyle == null && latin == null && cjk == null) return text
         val key = FontTextKey(this, text)
         fontRuns.get(key)?.let { return it }
         val styled = AnnotatedString.Builder(text.length)
@@ -79,11 +149,59 @@ class CustomTextFonts private constructor(
         return styled.toAnnotatedString().also { if (cacheable) fontRuns.put(key, it) }
     }
 
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CustomTextFonts) return false
+        if (latin != null || cjk != null || other.latin != null || other.cjk != null) return false
+        return presetStyle == other.presetStyle &&
+            fontFamily == other.fontFamily &&
+            fontSizeSp == other.fontSizeSp &&
+            fontWeightValue == other.fontWeightValue
+    }
+
+    override fun hashCode(): Int {
+        if (latin != null || cjk != null) return java.lang.System.identityHashCode(this)
+        var result = presetStyle?.hashCode() ?: 0
+        result = 31 * result + (fontFamily?.hashCode() ?: 0)
+        result = 31 * result + (fontSizeSp ?: 0)
+        result = 31 * result + (fontWeightValue ?: 0)
+        return result
+    }
+
     companion object {
         val System = CustomTextFonts(null, null)
 
         fun preset(family: FontFamily): CustomTextFonts =
-            if (family == FontFamily.Default) System else CustomTextFonts(null, null, SpanStyle(fontFamily = family))
+            if (family == FontFamily.Default) {
+                System
+            } else {
+                CustomTextFonts(
+                    latin = null,
+                    cjk = null,
+                    presetStyle = SpanStyle(fontFamily = family),
+                    fontFamily = family,
+                )
+            }
+
+        /**
+         * 1 包 1 字体正文排版配置：绑定当前 StylePack 主字体 + 个人阅读字号（10..32）与字重（100..900）。
+         */
+        fun forStylePack(
+            fontFamily: FontFamily,
+            fontSizeSp: Int = FontSettings.DEFAULT_FONT_SIZE,
+            fontWeight: Int = FontSettings.DEFAULT_FONT_WEIGHT,
+        ): CustomTextFonts {
+            val clampedSize = fontSizeSp.coerceIn(FontSettings.MIN_FONT_SIZE, FontSettings.MAX_FONT_SIZE)
+            val clampedWeight = fontWeight.coerceIn(MinFontWeightValue, MaxFontWeightValue)
+            return CustomTextFonts(
+                latin = null,
+                cjk = null,
+                presetStyle = if (fontFamily == FontFamily.Default) null else SpanStyle(fontFamily = fontFamily),
+                fontFamily = fontFamily,
+                fontSizeSp = clampedSize,
+                fontWeightValue = clampedWeight,
+            )
+        }
 
         internal fun load(latinPath: String, cjkPath: String): CustomTextFonts {
             val latin = loadFont(latinPath)
@@ -110,11 +228,9 @@ private fun loadFont(path: String): ImportedFont? {
     if (!file.isFile) return null
     val typeface = Typeface.Builder(file).build() ?: return null
     val coverage = FontGlyphCoverage.load(file, typeface) ?: return null
-    // 单文件 FontFamily 让 Compose 按正文样式合成粗体和斜体。
     return ImportedFont(SpanStyle(fontFamily = FontFamily(Font(file))), coverage)
 }
 
-// 导入的文件路径是不可变的。预览与聊天共用最近解析的组，返回聊天时可直接使用。
 private val loadedGroups = SynchronizedLruCache<Pair<String, String>, CustomTextFonts>(4)
 
 fun resolveCustomFonts(latinPath: String, cjkPath: String): CustomTextFonts {
@@ -132,4 +248,19 @@ fun rememberCustomFonts(latinPath: String, cjkPath: String): CustomTextFonts {
             value = withContext(Dispatchers.IO) { resolveCustomFonts(latinPath, cjkPath) }
         }.value
     }
+}
+
+/** 全应用唯一正文排版 Local（由 `ProvideMioStyleHost` 与 `ChatScreenMounts` 同源注入）。 */
+val LocalBodyFonts = compositionLocalOf { CustomTextFonts.System }
+
+@Composable
+fun rememberStylePackBodyFonts(
+    fontFamily: FontFamily,
+    fontSettings: FontSettings,
+): CustomTextFonts = remember(fontFamily, fontSettings.fontSize, fontSettings.fontWeight) {
+    CustomTextFonts.forStylePack(
+        fontFamily = fontFamily,
+        fontSizeSp = fontSettings.fontSize,
+        fontWeight = fontSettings.fontWeight,
+    )
 }

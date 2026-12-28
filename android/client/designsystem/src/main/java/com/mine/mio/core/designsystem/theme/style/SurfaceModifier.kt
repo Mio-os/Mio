@@ -97,11 +97,13 @@ fun Modifier.surface(
             }
         is SurfaceFill.Solid -> Modifier.background(f.color, shape)
     }
-    return this
+    val composed = this
         .applyOuterShadows(style, shape, openTop, openBottom)
         .then(fill)
         .applyInnerShadows(style, shape, openTop, openBottom)
         .applyRimStroke(style, shape, openTop, openBottom)
+    val customMod = style.customModifier
+    return if (customMod != null) composed.customMod(shape) else composed
 }
 
 /** 外阴影独立挂点：供内层需开启 `CompositingStrategy.Offscreen` 挖孔的气泡将外阴影前置到离屏 FBO 之外，防止外影被硬裁切。 */
