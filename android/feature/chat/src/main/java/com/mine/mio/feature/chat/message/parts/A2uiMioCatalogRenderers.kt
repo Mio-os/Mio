@@ -18,17 +18,22 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +53,7 @@ import com.mine.mio.core.designsystem.component.MioRadioButton
 import com.mine.mio.core.designsystem.component.MioSlider
 import com.mine.mio.core.designsystem.component.MioSurfaceDialog
 import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
@@ -62,8 +68,11 @@ import kotlin.math.roundToInt
 
 private val A2uiCardContentPadding = 16.dp
 private val A2uiModalContentPadding = 20.dp
+private val A2uiModalMaxWidth = Dimens.dialogMaxWidthMd
 private val A2uiRowMinHeight = 48.dp
 private const val A2uiSliderIntegerEpsilon = 0.001f
+
+private val LocalA2uiCardDepth = staticCompositionLocalOf { 0 }
 
 /**
  * A2UI v1 基础目录 Mio 风格包覆写集：
@@ -77,16 +86,25 @@ internal object MioA2uiCard : A2uiBasicCatalogV1.Card {
         accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?,
         modifier: Modifier,
     ) {
-        val shape = MaterialTheme.mioShapes.container
-        val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null).respectMessageSurface()
-        Box(
-            modifier = modifier
+        val depth = LocalA2uiCardDepth.current
+        val cardModifier = if (depth == 0) {
+            // 顶层卡片直接复用外层 A2uiShell 的 SurfaceSlot.CodeBlock 壳，避免双层套卡盖死玻璃/颗粒表面。
+            modifier
+                .accessibilityModifier(accessibility)
+                .padding(A2uiCardContentPadding)
+        } else {
+            val shape = MaterialTheme.mioShapes.container
+            val style = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogInset, null).respectMessageSurface()
+            modifier
                 .accessibilityModifier(accessibility)
                 .surface(style, shape, hazeState = null)
                 .clip(shape)
-                .padding(A2uiCardContentPadding),
-        ) {
-            A2uiObservedChild(childId)
+                .padding(A2uiCardContentPadding)
+        }
+        Box(modifier = cardModifier) {
+            CompositionLocalProvider(LocalA2uiCardDepth provides depth + 1) {
+                A2uiObservedChild(childId)
+            }
         }
     }
 }
@@ -189,8 +207,7 @@ internal object MioA2uiSlider : A2uiBasicCatalogV1.Slider {
         checks: List<A2uiBasicCatalogV1.CheckRule>,
         modifier: Modifier,
     ) {
-        val safeMax = if (max > min) max else min + 1f
-        val clamped = value.coerceIn(min, safeMax)
+        val (safeMin, safeMax, clamped) = sanitizeA2uiSliderRange(min, max, value)
         val error = checks.firstOrNull { !it.condition }?.message
         Column(
             modifier = modifier
@@ -223,7 +240,7 @@ internal object MioA2uiSlider : A2uiBasicCatalogV1.Slider {
                 value = clamped,
                 onValueChange = onValueChange,
                 enabled = enabled,
-                valueRange = min..safeMax,
+                valueRange = safeMin..safeMax,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (!error.isNullOrBlank()) {
@@ -423,9 +440,17 @@ internal object MioA2uiModal : A2uiBasicCatalogV1.Modal {
             }
         }
         if (isDialogOpen) {
-            MioSurfaceDialog(onDismissRequest = { isDialogOpen = false }) {
+            MioSurfaceDialog(
+                onDismissRequest = { isDialogOpen = false },
+                modifier = Modifier
+                    .padding(horizontal = Dimens.pageSideInset)
+                    .widthIn(min = Dimens.dialogMinWidth, max = A2uiModalMaxWidth)
+                    .fillMaxWidth(),
+            ) {
                 Box(
                     modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(A2uiModalContentPadding)
                         .accessibilityModifier(accessibility),
                 ) {
@@ -453,6 +478,18 @@ private fun A2uiValidationErrorText(message: String) {
         color = MaterialTheme.colorScheme.error,
         modifier = Modifier.padding(top = MaterialTheme.mioSpacing.xxs),
     )
+}
+
+internal fun sanitizeA2uiSliderRange(min: Float, max: Float, value: Float): Triple<Float, Float, Float> {
+    val safeMin = if (min.isFinite()) min else 0f
+    val rawMax = if (max.isFinite() && max > safeMin) max else safeMin + 1f
+    val (finalMin, finalMax) = if ((rawMax - safeMin).isFinite() && rawMax > safeMin) {
+        safeMin to rawMax
+    } else {
+        0f to 1f
+    }
+    val clamped = (if (value.isFinite()) value else finalMin).coerceIn(finalMin, finalMax)
+    return Triple(finalMin, finalMax, clamped)
 }
 
 private fun formatA2uiSliderValue(value: Float): String {

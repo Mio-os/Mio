@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioFilledIconButton
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -32,7 +33,6 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.pets.pack.PetClipId
@@ -81,17 +81,32 @@ private fun PetActionBarButton(
         PetShortcut.Actions -> "动作" to MioIconKey.HomePets
         PetShortcut.Stop -> "停止桌宠" to MioIconKey.Close
     }
+    if (item == PetShortcut.Input) {
+        MioFilledIconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(ActionBarButtonSize)
+                .semantics { contentDescription = description },
+        ) {
+            Icon(
+                imageVector = LocalMioIconPack.current.resolve(iconKey),
+                contentDescription = null,
+                modifier = Modifier.size(ActionBarIconSize),
+            )
+        }
+        return
+    }
     val scheme = MaterialTheme.colorScheme
     val pillShape = MaterialTheme.mioShapes.pill
-    val buttonSurface = when {
-        item == PetShortcut.Input -> colorSwatchSurface(scheme.primary)
-        highlighted -> LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
-        else -> null
+    val buttonSurface = if (highlighted) {
+        LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
+    } else {
+        null
     }
-    val content = when {
-        item == PetShortcut.Input -> scheme.onPrimary
-        highlighted -> LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
-        else -> scheme.onSurface
+    val content = if (highlighted) {
+        LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
+    } else {
+        scheme.onSurface
     }
     Box(
         modifier = Modifier

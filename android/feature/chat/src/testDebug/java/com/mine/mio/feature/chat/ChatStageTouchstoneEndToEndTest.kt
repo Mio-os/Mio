@@ -53,12 +53,14 @@ import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
+import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioControlRenderer
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
@@ -90,12 +92,16 @@ import com.mine.mio.feature.chat.message.parts.McpAppFullscreenDialog
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetContent
 import com.mine.mio.feature.chat.message.parts.ProcessTimelineEntry
 import com.mine.mio.feature.chat.message.parts.SegmentActivity
+import com.mine.mio.feature.chat.message.parts.sanitizeA2uiSliderRange
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -139,14 +145,26 @@ class ChatStageTouchstoneEndToEndTest {
         val host = A2uiCardHost(context, A2uiActionBus())
         val spyControls = SpyControlRenderer(DevBrutalistPack.controlRenderer)
         val brutalistSurfaces = mutableListOf<Pair<SurfaceSlot, Shape>>()
+        val brutalistDialogFills = mutableListOf<SurfaceFill>()
         val spyBrutalist = wrapPackWithSurfaceSpy(DevBrutalistPack.copy(controlRenderer = spyControls)) { slot, shape ->
             brutalistSurfaces += slot to shape
+            if (slot == SurfaceSlot.DialogSurface) {
+                brutalistDialogFills += LocalSurfaceEngine.current.surface(slot, null).fill
+            }
+        }
+        val einkDialogFills = mutableListOf<SurfaceFill>()
+        val spyEink = wrapPackWithSurfaceSpy(DevEinkPack) { slot, _ ->
+            if (slot == SurfaceSlot.DialogSurface) {
+                einkDialogFills += LocalSurfaceEngine.current.surface(slot, null).fill
+            }
         }
         val distinctContainer = CutCornerShape(6.dp)
         val probeSurfaces = mutableListOf<Pair<SurfaceSlot, Shape>>()
+        val probeControls = SpyControlRenderer(StylePackRegistry.Original.controlRenderer)
         val probePack = wrapPackWithSurfaceSpy(
             StylePackRegistry.Original.copy(
                 id = "test_a2ui_container_probe",
+                controlRenderer = probeControls,
                 tokens = StylePackRegistry.Original.tokens.copy(
                     shapes = StylePackRegistry.Original.tokens.shapes.copy(container = distinctContainer),
                 ),
@@ -177,16 +195,34 @@ class ChatStageTouchstoneEndToEndTest {
                 probeSurfaces.any { it.first == SurfaceSlot.CodeBlock && it.second == distinctContainer },
             )
             assertTrue(
-                "MioA2uiCard (Card) must consume mioShapes.container, got $probeSurfaces",
-                probeSurfaces.any { it.first == SurfaceSlot.Card && it.second == distinctContainer },
+                "Top-level MioA2uiCard (depth=0) must NOT double-box with SurfaceSlot.Card, got $probeSurfaces",
+                probeSurfaces.none { it.first == SurfaceSlot.Card },
+            )
+            assertTrue(
+                "Nested MioA2uiCard (depth>0) must consume DialogInset + mioShapes.container, got $probeSurfaces",
+                probeSurfaces.any { it.first == SurfaceSlot.DialogInset && it.second == distinctContainer },
+            )
+            compose.onNodeWithText("嵌套子卡内容", useUnmergedTree = true).assertExists()
+            assertEquals(
+                "A2uiShell must NOT poison colorScheme.surface to transparent inside A2uiCard",
+                1f,
+                requireNotNull(probeControls.lastSurfaceColor).alpha,
+                0.001f,
+            )
+            assertTrue(
+                "A2uiShell must NOT poison colorScheme.outline to transparent inside A2uiCard",
+                requireNotNull(probeControls.lastOutlineColor).alpha > 0f,
             )
 
             // 热切风格包至 DevBrutalistPack（不重建 A2uiCardHost）
             spyControls.reset()
             brutalistSurfaces.clear()
+            brutalistDialogFills.clear()
             compose.runOnIdle { activePack = spyBrutalist }
             compose.waitForIdle()
 
+            assertEquals(1f, requireNotNull(spyControls.lastSurfaceColor).alpha, 0.001f)
+            assertTrue(requireNotNull(spyControls.lastOutlineColor).alpha > 0f)
             assertTrue("MioA2uiButton(Primary) -> controlRenderer.Button", spyControls.buttonCalls > 0)
             assertTrue(
                 "MioA2uiButton(Secondary) -> controlRenderer.OutlinedButton/TonalButton",
@@ -208,11 +244,25 @@ class ChatStageTouchstoneEndToEndTest {
                 brutalistSurfaces.isNotEmpty() && brutalistSurfaces.all { (_, s) -> isSharpZeroCornerOutline(s) },
             )
 
-            // MioA2uiModal 走 MioSurfaceDialog（SurfaceSlot.DialogSurface）并服从 LocalNavForeground
+            // MioA2uiModal 走 MioSurfaceDialog（SurfaceSlot.DialogSurface）不透明底色，且服从 LocalNavForeground
             compose.onNodeWithText("打开弹窗", useUnmergedTree = true).performScrollTo().performClick()
             compose.waitForIdle()
             compose.onNodeWithText("弹窗正文内容", useUnmergedTree = true).assertIsDisplayed()
             assertTrue("MioA2uiModal must paint DialogSurface", brutalistSurfaces.any { it.first == SurfaceSlot.DialogSurface })
+            val brutalistModalSolid = requireNotNull(brutalistDialogFills.lastOrNull() as? SurfaceFill.Solid) {
+                "DevBrutalist MioA2uiModal DialogSurface must resolve to SurfaceFill.Solid, got $brutalistDialogFills"
+            }
+            assertEquals("DevBrutalist MioA2uiModal DialogSurface must be opaque (alpha=1f)", 1f, brutalistModalSolid.color.alpha, 0.001f)
+
+            // 热切至 DevEinkPack 后弹窗表面同样必须不透明（杜绝 colorScheme.surface 透明穿底）
+            einkDialogFills.clear()
+            compose.runOnIdle { activePack = spyEink }
+            compose.waitForIdle()
+            compose.onNodeWithText("弹窗正文内容", useUnmergedTree = true).assertIsDisplayed()
+            val einkModalSolid = requireNotNull(einkDialogFills.lastOrNull() as? SurfaceFill.Solid) {
+                "DevEink MioA2uiModal DialogSurface must resolve to SurfaceFill.Solid, got $einkDialogFills"
+            }
+            assertEquals("DevEink MioA2uiModal DialogSurface must be opaque (alpha=1f)", 1f, einkModalSolid.color.alpha, 0.001f)
 
             compose.runOnIdle { navForeground = false }
             compose.waitForIdle()
@@ -220,6 +270,70 @@ class ChatStageTouchstoneEndToEndTest {
                 "MioA2uiModal must unmount when LocalNavForeground=false",
                 compose.onAllNodesWithText("弹窗正文内容", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
             )
+        } finally {
+            host.dispose()
+        }
+    }
+
+    @Test
+    fun t14_a2uiSliderGuardsNonFiniteValuesAndTouchstoneSnackbarBadgeContrastMeetsWcag() {
+        val (nanMin, nanMax, nanVal) = sanitizeA2uiSliderRange(Float.NaN, Float.NaN, Float.NaN)
+        assertTrue(nanMin.isFinite() && nanMax.isFinite() && nanMax > nanMin && nanVal in nanMin..nanMax)
+        val (infMin, infMax, infVal) = sanitizeA2uiSliderRange(Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        assertTrue(infMin.isFinite() && infMax.isFinite() && infMax > infMin && infVal in infMin..infMax)
+        val (invMin, invMax, invVal) = sanitizeA2uiSliderRange(10f, 5f, 99f)
+        assertEquals(10f, invMin, 0.001f)
+        assertEquals(11f, invMax, 0.001f)
+        assertEquals(11f, invVal, 0.001f)
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val host = A2uiCardHost(context, A2uiActionBus())
+        val nonFiniteSliderPayload = ChatMessagePart.A2ui(
+            raw = """
+                <a2ui-json>
+                [
+                  {"version":"v0.9","createSurface":{"surfaceId":"s-inf","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
+                  {"version":"v0.9","updateComponents":{"surfaceId":"s-inf","components":[
+                    {"id":"root","component":"Card","child":"sl_inf"},
+                    {"id":"sl_inf","component":"Slider","label":"极值滑块","min":-1e39,"max":1e39,"value":1e39}
+                  ]}}
+                ]
+                </a2ui-json>
+            """.trimIndent(),
+        )
+        val contrastChecks = mutableListOf<Pair<String, Double>>()
+        try {
+            compose.setContent {
+                Column(Modifier.fillMaxSize()) {
+                    MioTheme(styleKit = DevBrutalistPack, darkTheme = false) {
+                        A2uiCard(part = nonFiniteSliderPayload, partIndex = 0, ordinal = 0, host = host, hazeState = null)
+                    }
+                    for (pack in listOf(DevBrutalistPack, DevEinkPack)) {
+                        for (dark in listOf(false, true)) {
+                            MioTheme(styleKit = pack, darkTheme = dark) {
+                                val engine = LocalSurfaceEngine.current
+                                val ext = MaterialTheme.extendColors
+                                val badgeBg = (engine.surface(SurfaceSlot.DialogInset, null).fill as SurfaceFill.Solid).color
+                                val okHost = (engine.surface(SurfaceSlot.SnackbarSuccess, null).fill as SurfaceFill.Solid).color
+                                val errHost = (engine.surface(SurfaceSlot.SnackbarError, null).fill as SurfaceFill.Solid).color
+                                assertEquals(1f, badgeBg.alpha, 0.001f)
+                                contrastChecks += "${pack.id}/dark=$dark/ok_badge" to wcagContrast(ext.green9, badgeBg)
+                                contrastChecks += "${pack.id}/dark=$dark/ok_host" to wcagContrast(ext.green9, okHost)
+                                contrastChecks += "${pack.id}/dark=$dark/err_badge" to wcagContrast(ext.red8, badgeBg)
+                                contrastChecks += "${pack.id}/dark=$dark/err_host" to wcagContrast(ext.red8, errHost)
+                            }
+                        }
+                    }
+                }
+            }
+            compose.waitUntil(10_000) {
+                compose.onAllNodesWithText("极值滑块", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("极值滑块", useUnmergedTree = true).assertIsDisplayed()
+            assertEquals(16, contrastChecks.size)
+            for ((label, ratio) in contrastChecks) {
+                assertTrue("Expected $label WCAG contrast >= 4.5, got $ratio", ratio >= 4.5)
+            }
         } finally {
             host.dispose()
         }
@@ -485,7 +599,9 @@ class ChatStageTouchstoneEndToEndTest {
           {"version":"v0.9","createSurface":{"surfaceId":"s-full","catalogId":"https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"}},
           {"version":"v0.9","updateComponents":{"surfaceId":"s-full","components":[
             {"id":"root","component":"Card","child":"col"},
-            {"id":"col","component":"Column","children":["btn_p","btn_s","btn_b","cb_a","sl_t","div_h","pk_c","pk_r","tabs","tf_n","modal"]},
+            {"id":"col","component":"Column","children":["nested_card","btn_p","btn_s","btn_b","cb_a","sl_t","div_h","pk_c","pk_r","tabs","tf_n","modal"]},
+            {"id":"nested_card","component":"Card","child":"nested_card_lbl"},
+            {"id":"nested_card_lbl","component":"Text","text":"嵌套子卡内容"},
             {"id":"btn_p","component":"Button","variant":"primary","child":"btn_p_l","action":{"event":{"name":"p"}}},
             {"id":"btn_p_l","component":"Text","text":"主操作按钮"},
             {"id":"btn_s","component":"Button","variant":"default","child":"btn_s_l","action":{"event":{"name":"s"}}},
@@ -537,6 +653,19 @@ class ChatStageTouchstoneEndToEndTest {
             is Outline.Generic -> false
         }
 
+    private fun wcagContrast(a: Color, b: Color): Double {
+        fun lum(c: Color): Double {
+            fun ch(v: Float): Double {
+                val s = v.coerceIn(0f, 1f).toDouble()
+                return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+            }
+            return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
+        }
+        val la = lum(a)
+        val lb = lum(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
     private class SpyControlRenderer(private val delegate: MioControlRenderer) : DefaultControlRenderer() {
         var buttonCalls = 0
         var tonalButtonCalls = 0
@@ -548,14 +677,19 @@ class ChatStageTouchstoneEndToEndTest {
         var dividerCalls = 0
         var chipCalls = 0
         var textFieldFrameCalls = 0
+        var lastSurfaceColor: Color? = null
+        var lastOutlineColor: Color? = null
 
         fun reset() {
             buttonCalls = 0; tonalButtonCalls = 0; outlinedButtonCalls = 0; textButtonCalls = 0
             checkboxCalls = 0; radioButtonCalls = 0; sliderCalls = 0; dividerCalls = 0; chipCalls = 0; textFieldFrameCalls = 0
+            lastSurfaceColor = null; lastOutlineColor = null
         }
 
         @Composable
         override fun Button(onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?, colors: ButtonColors?, contentPadding: PaddingValues, content: @Composable RowScope.() -> Unit) {
+            lastSurfaceColor = MaterialTheme.colorScheme.surface
+            lastOutlineColor = MaterialTheme.colorScheme.outline
             buttonCalls += 1; delegate.Button(onClick, modifier, enabled, shape, colors, contentPadding, content)
         }
 

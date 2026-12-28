@@ -307,7 +307,7 @@ internal fun ShellApprovalCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .surface(
-                            LocalSurfaceEngine.current.surface(SurfaceSlot.SnackbarError, null),
+                            LocalSurfaceEngine.current.surface(SurfaceSlot.DialogInset, null),
                             riskShape,
                         ),
                 ) {

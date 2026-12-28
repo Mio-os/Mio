@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -25,8 +24,6 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-
-private const val DefaultReloadContentDescription = "刷新"
 
 /**
  * 统一 Web / 沙箱宿主脚手架（供 `McpAppDialog` 与 `PluginUiScreen` 共用）：
@@ -53,9 +50,9 @@ fun MioWebHostScaffold(
     val resolvedNavDescription = navigationContentDescription ?: stringResource(
         if (navigationIconKey == MioIconKey.Close) R.string.common_close else R.string.settings_back,
     )
-    val resolvedReloadDescription = reloadContentDescription ?: DefaultReloadContentDescription
+    val resolvedReloadDescription = reloadContentDescription ?: stringResource(R.string.dir_browser_refresh)
 
-    Scaffold(
+    MioScaffold(
         modifier = modifier,
         containerColor = canvasColor,
         topBar = {

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
@@ -39,11 +40,13 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.DelegatingMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.icon.MioIconPack
+import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
 import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.ShadowLayerSpec
 import com.mine.mio.core.designsystem.theme.style.StrokeSpec
@@ -64,7 +67,12 @@ import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
+import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.ThemeSettings
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -548,6 +556,114 @@ class MioThinPrimitivesTest {
         val track = dataTrackSurface(trackColor)
         assertZeroShadowSolid(track, trackColor)
         assertNull(track.stroke)
+    }
+
+    @Test
+    fun t15_appSnackbarBadgeAndDetailChipMeetWcagContrastAcrossAllBuiltInPacksLightAndDark() {
+        val observedContrasts = mutableListOf<Triple<String, Double, Double>>()
+        val overflowMsg = "这是一条非常长的提示消息，用于触发两行截断并显示右侧查看操作芯片，验证全部内置风格包在亮暗双模式下徽标与芯片的高对比可读性。"
+        var renderPackIndex by mutableIntStateOf(0)
+        var renderDark by mutableStateOf(false)
+        var renderType by mutableStateOf(AppSnackbarType.Success)
+        val builtIns = StylePackRegistry.builtIn
+        assertEquals(4, builtIns.size)
+
+        compose.setContent {
+            for (pack in builtIns) {
+                for (preset in PresetThemes) {
+                    for (isDark in listOf(false, true)) {
+                        ProvideMioStyleHost(
+                            themeSettings = ThemeSettings(
+                                colorMode = if (isDark) ColorMode.Dark else ColorMode.Light,
+                                themeId = preset.id,
+                            ),
+                            effectSettings = EffectSettings(styleKitId = pack.id),
+                            isDark = isDark,
+                        ) {
+                            val engine = LocalSurfaceEngine.current
+                            val badgeStyle = engine.surface(SnackbarBadgeSurfaceSlot, null)
+                            val badgeFill = requireNotNull(badgeStyle.fill as? SurfaceFill.Solid) {
+                                "Snackbar badge/chip (${pack.id}/${preset.id}/dark=$isDark) must use opaque Solid fill"
+                            }
+                            assertEquals(
+                                "Snackbar badge/chip (${pack.id}/${preset.id}/dark=$isDark) must be opaque to prevent primary tint bleed",
+                                1f,
+                                badgeFill.color.alpha,
+                                0.001f,
+                            )
+                            for (type in AppSnackbarType.entries) {
+                                val fg = snackbarAccentColor(type)
+                                val hostStyle = snackbarSurface(type)
+                                val hostColor = when (val fill = hostStyle.fill) {
+                                    is SurfaceFill.Solid -> fill.color
+                                    is SurfaceFill.Grain -> fill.color
+                                    else -> error("Unexpected snackbar host fill $fill for ${pack.id}")
+                                }
+                                val badgeCr = wcagContrast(fg, badgeFill.color)
+                                val hostCr = wcagContrast(fg, hostColor)
+                                observedContrasts += Triple(
+                                    "${pack.id}/${preset.id}/dark=$isDark/$type",
+                                    badgeCr,
+                                    hostCr,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            val activePack = builtIns[renderPackIndex]
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(
+                    colorMode = if (renderDark) ColorMode.Dark else ColorMode.Light,
+                    themeId = PresetThemes.first().id,
+                ),
+                effectSettings = EffectSettings(styleKitId = activePack.id),
+                isDark = renderDark,
+            ) {
+                MioScaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
+                    Box(modifier = Modifier.padding(inner).width(240.dp)) {
+                        AppSnackbarContent(
+                            message = overflowMsg,
+                            type = renderType,
+                            onOpenDetail = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(builtIns.size * PresetThemes.size * 2 * AppSnackbarType.entries.size, observedContrasts.size)
+        for ((label, badgeCr, hostCr) in observedContrasts) {
+            assertTrue("Expected badge/chip WCAG contrast >= 4.5 for $label, got $badgeCr", badgeCr >= 4.5)
+            assertTrue("Expected snackbar host WCAG contrast >= 4.5 for $label, got $hostCr", hostCr >= 4.5)
+        }
+        for (i in builtIns.indices) {
+            for (dark in listOf(false, true)) {
+                for (type in AppSnackbarType.entries) {
+                    compose.runOnIdle {
+                        renderPackIndex = i
+                        renderDark = dark
+                        renderType = type
+                    }
+                    compose.waitForIdle()
+                    compose.onNodeWithText("查看").assertIsDisplayed()
+                }
+            }
+        }
+    }
+
+    private fun wcagContrast(a: Color, b: Color): Double {
+        fun lum(c: Color): Double {
+            fun ch(v: Float): Double {
+                val s = v.coerceIn(0f, 1f).toDouble()
+                return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
+            }
+            return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
+        }
+        val la = lum(a)
+        val lb = lum(b)
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
     }
 
     private fun assertZeroShadowSolid(style: SurfaceStyle, expectedColor: Color) {

@@ -73,7 +73,7 @@ internal fun TraceRow(row: TraceRecord, time: String, onClick: () -> Unit) {
 private fun ActorTag(actor: TraceActor, error: Boolean) {
     val engine = LocalSurfaceEngine.current
     val slot = when {
-        error -> SurfaceSlot.SnackbarError
+        error -> SurfaceSlot.DialogInset
         actor == TraceActor.Assistant -> SurfaceSlot.Badge
         else -> SurfaceSlot.DialogInset
     }

@@ -44,6 +44,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 
 internal const val SnackbarCollapsedMaxLines = 2
+internal val SnackbarBadgeSurfaceSlot: SurfaceSlot = SurfaceSlot.DialogInset
 
 @Composable
 internal fun AppSnackbarContent(
@@ -165,7 +166,7 @@ private fun SnackbarStatusBadge(
     accentColor: Color,
 ) {
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    val badgeSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null)
+    val badgeSurface = LocalSurfaceEngine.current.surface(SnackbarBadgeSurfaceSlot, null)
     Box(
         modifier = Modifier
             .size(Dimens.snackbarBadgeSize)
@@ -192,7 +193,7 @@ private fun SnackbarDetailChip(
     onClick: () -> Unit,
 ) {
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    val chipSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null)
+    val chipSurface = LocalSurfaceEngine.current.surface(SnackbarBadgeSurfaceSlot, null)
     Text(
         text = stringResource(R.string.snackbar_view),
         style = MaterialTheme.typography.labelMedium,
@@ -213,10 +214,12 @@ private fun SnackbarDetailChip(
     )
 }
 
+// 选用高对比语义档（green9 / red8），配合中性不透明内嵌槽 SnackbarBadgeSurfaceSlot（DialogInset）：
+// 在全部内置与试金石风格包（明/暗双模式）下均杜绝原风主色串色与 M3E TertiaryContainer 撞色，稳定满足 WCAG >= 4.5:1。
 @Composable
 internal fun snackbarAccentColor(type: AppSnackbarType): Color = when (type) {
-    AppSnackbarType.Success -> MaterialTheme.extendColors.green7
-    AppSnackbarType.Error -> MaterialTheme.extendColors.red6
+    AppSnackbarType.Success -> MaterialTheme.extendColors.green9
+    AppSnackbarType.Error -> MaterialTheme.extendColors.red8
 }
 
 @Composable

@@ -34,7 +34,6 @@ private val DatePickerDialogMaxWidth = 360.dp
 private val DatePickerDialogMaxHeight = 568.dp
 private val PickerButtonsHorizontalPadding = 12.dp
 private val PickerButtonsBottomPadding = 8.dp
-private const val DefaultPickerConfirmText = "确定"
 
 /**
  * 全站标准日期选择弹窗薄封装（状态驱动版）：
@@ -48,7 +47,7 @@ fun MioDatePickerDialog(
     onDismissRequest: () -> Unit,
     onConfirm: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    confirmText: String = DefaultPickerConfirmText,
+    confirmText: String = stringResource(R.string.dir_browser_confirm),
     dismissText: String = stringResource(R.string.common_cancel),
     shape: Shape? = null,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
@@ -145,7 +144,7 @@ fun MioTimePickerDialog(
     onConfirm: (hour: Int, minute: Int) -> Unit,
     modifier: Modifier = Modifier,
     title: String? = null,
-    confirmText: String = DefaultPickerConfirmText,
+    confirmText: String = stringResource(R.string.dir_browser_confirm),
     dismissText: String = stringResource(R.string.common_cancel),
     shape: Shape? = null,
     properties: DialogProperties = DialogProperties(),
