@@ -123,7 +123,7 @@ internal fun transformEinkPalette(
         EinkColorKeys.BORDER to scheme.outline,
         EinkColorKeys.INK to scheme.onSurface,
         EinkColorKeys.PAPER to scheme.surface,
-        EinkColorKeys.BADGE_CONTENT to scheme.onPrimary,
+        EinkColorKeys.BADGE_CONTENT to scheme.onPrimaryContainer,
     )
     return ResolvedPackPalette(
         colorScheme = scheme,
@@ -285,7 +285,7 @@ internal fun compileEinkSurfaces(
             SurfaceSlot.ControlInset to paperSlot(SchemeColorSlot.SurfaceContainerLow),
             SurfaceSlot.DialogSurface to paperSlot(SchemeColorSlot.Surface),
             SurfaceSlot.DialogInset to paperSlot(SchemeColorSlot.SurfaceContainerLow),
-            SurfaceSlot.Badge to paperSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.Badge to paperSlot(SchemeColorSlot.PrimaryContainer),
         ),
     )
 

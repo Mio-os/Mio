@@ -266,7 +266,7 @@ private fun resolveButtonContainer(
     fallback: Color,
 ): Color {
     val raw = if (enabled) colors?.containerColor else colors?.disabledContainerColor
-    return raw?.takeOrElse { fallback } ?: fallback
+    return raw?.takeIf { it != Color.Unspecified && it.alpha > 0f } ?: fallback
 }
 
 private fun resolveButtonContent(

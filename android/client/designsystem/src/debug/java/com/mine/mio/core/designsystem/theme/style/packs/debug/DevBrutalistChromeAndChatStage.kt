@@ -52,6 +52,7 @@ import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
@@ -156,15 +157,16 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
                 )
                 .drawWithContent {
                     drawContent()
+                    val borderPx = borderWidth.toPx()
                     val stripePx = BrutalistUserStripeWidth.toPx()
                     drawRect(
                         color = stripeColor,
-                        topLeft = Offset.Zero,
+                        topLeft = Offset(borderPx, 0f),
                         size = Size(stripePx, size.height),
                     )
                 }
                 .padding(
-                    start = BrutalistUserStripeWidth + BrutalistMessagePadH,
+                    start = borderWidth + BrutalistUserStripeWidth + BrutalistMessagePadH,
                     end = BrutalistMessagePadH,
                     top = if (openTop) 0.dp else BrutalistMessagePadV,
                     bottom = if (openBottom) 0.dp else BrutalistMessagePadV,
@@ -247,7 +249,7 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         val fg = when {
             failed -> Color.White
             expanded -> MaterialTheme.colorScheme.inverseOnSurface
-            else -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
         }
         Row(
             modifier = modifier

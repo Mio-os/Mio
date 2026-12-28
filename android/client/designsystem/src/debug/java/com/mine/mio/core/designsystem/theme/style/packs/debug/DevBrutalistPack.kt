@@ -276,7 +276,7 @@ internal fun transformBrutalistPalette(
         BrutalistColorKeys.BORDER to if (isDark) BrutalistYellow else Color.Black,
         BrutalistColorKeys.SHADOW to if (isDark) BrutalistYellow else Color.Black,
         BrutalistColorKeys.ACCENT to BrutalistYellow,
-        BrutalistColorKeys.BADGE_CONTENT to scheme.onPrimary,
+        BrutalistColorKeys.BADGE_CONTENT to if (isDark) scheme.onSecondaryContainer else scheme.onPrimaryContainer,
     )
     return ResolvedPackPalette(colorScheme = scheme, extendColors = adjustedExtend, namedColors = named)
 }
@@ -341,14 +341,14 @@ internal fun compileBrutalistSurfaces(
             SurfaceSlot.BottomBar to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.FoldedBox to flatSlot(SchemeColorSlot.SurfaceVariant),
             SurfaceSlot.FoldedBoxDialog to raisedSlot(SchemeColorSlot.Surface),
-            SurfaceSlot.Pill to raisedSlot(SchemeColorSlot.PrimaryContainer),
+            SurfaceSlot.Pill to raisedSlot(cardSelectedSlot),
             SurfaceSlot.Card to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.CardSelected to raisedSlot(cardSelectedSlot),
             SurfaceSlot.ControlRaised to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.ControlInset to flatSlot(SchemeColorSlot.SurfaceVariant),
             SurfaceSlot.DialogSurface to raisedSlot(SchemeColorSlot.Surface),
             SurfaceSlot.DialogInset to flatSlot(SchemeColorSlot.SurfaceVariant),
-            SurfaceSlot.Badge to flatSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.Badge to flatSlot(cardSelectedSlot),
         ),
     )
 
