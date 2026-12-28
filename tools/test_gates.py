@@ -72,6 +72,50 @@ class PreCommitGateTests(unittest.TestCase):
         self.assertFalse(pc.needs_android_style_socket_gate(["desktop/src/App.tsx"]))
         self.assertFalse(pc.needs_android_style_socket_gate(["core/crates/mio-kernel/src/lib.rs"]))
 
+    def test_desktop_gate_trigger_covers_src_and_gate_scripts_and_baseline(self) -> None:
+        self.assertTrue(pc.needs_desktop_gates(["desktop/src/App.tsx"]))
+        self.assertTrue(pc.needs_desktop_gates([r"desktop\src\App.tsx"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/check-gates.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/stylePackGates.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates([r"desktop\scripts\stylePackGates.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/stylePurityScanner.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/devPackIsolationGate.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/verify-release-strip.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/style-pack-baseline.json"]))
+        self.assertFalse(pc.needs_desktop_gates(["desktop/scripts/build-portable.ps1"]))
+        self.assertFalse(pc.needs_desktop_gates(["android/feature/chat/Demo.kt"]))
+        self.assertFalse(pc.needs_desktop_gates(["tools/pre_commit_check.py"]))
+
+    def test_line_limits_recognize_variant_test_source_sets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            allowed_rels = [
+                "android/client/designsystem/src/testDebug/java/demo/DebugOkTest.kt",
+                "android/client/designsystem/src/testRelease/java/demo/RelOkTest.kt",
+                "android/feature/chat/src/androidTest/java/demo/AndroidOkTest.kt",
+                "android/feature/chat/src/androidTestDebug/java/demo/AndroidDebugOkTest.kt",
+                "android/feature/chat/src/androidTestRelease/java/demo/AndroidRelOkTest.kt",
+                "android/feature/chat/src/commonTest/kotlin/demo/CommonOkTest.kt",
+                "android/feature/chat/src/jvmTest/kotlin/demo/JvmOkTest.kt",
+            ]
+            for rel in allowed_rels:
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("\n".join(["val x = 1"] * 650), encoding="utf-8")
+
+            over_cap_rel = "android/client/designsystem/src/testDebug/java/demo/DebugTooLongTest.kt"
+            p_over = root / over_cap_rel
+            p_over.parent.mkdir(parents=True, exist_ok=True)
+            p_over.write_text("\n".join(["val x = 1"] * 801), encoding="utf-8")
+
+            errors: list[str] = []
+            warnings: list[str] = []
+            pc.check_staged_line_limits(allowed_rels + [over_cap_rel], errors, warnings, root=root)
+            self.assertEqual(len(errors), 1, f"expected only 801-line testDebug file blocked, got: {errors}")
+            self.assertIn("DebugTooLongTest.kt", errors[0])
+            self.assertIn("800", errors[0])
+            self.assertEqual(warnings, [], f"test files must not trigger prod 85% warnings, got: {warnings}")
+
     def test_line_limits_enforce_hard_cap_and_emit_85_percent_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1425,6 +1469,10 @@ fun BadS6(show: Boolean) {
     val f4 = FontFamily.Default
     AnimatedVisibility(visible = show) {}
     AnimatedVisibility(visible = show, enter = fadeIn()) {}
+    AnimatedVisibility(visible = show, enter = fadeIn(), exit = fadeOut()) {}
+    AnimatedVisibility(visible = show, enter = fadeIn(mioTween()) + scaleIn(), exit = fadeOut(mioTween())) {}
+    AnimatedVisibility(visible = show, enter = expandVertically() + fadeIn(mioTween()), exit = shrinkVertically() + fadeOut(mioTween())) {}
+    AnimatedVisibility(visible = show, enter = slideInVertically { it / 2 }, exit = ExitTransition.None) {}
 }
 """
         hits = ssg.scan_kotlin_source(bad_s6, "android/feature/chat/src/main/java/BadS6.kt")
@@ -1432,23 +1480,30 @@ fun BadS6(show: Boolean) {
         self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 6, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 1, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits), 4, f"hits={hits}")
-        self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in hits), 2, f"hits={hits}")
+        self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in hits), 6, f"hits={hits}")
 
         good_s6 = """
 package demo
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
+import com.example.math.tween as mathTween
+import com.example.physics.spring as physicsSpring
 
 @Composable
 fun GoodS6(token: Any, show: Boolean, motion: StyleMotionTokens) {
     Modifier.clip(CircleShape) // geometric-primitive: circular swatch
     // geometric-primitive: circular canvas badge
     Modifier.clip(CircleShape)
-    if (token is RoundedCornerShape || token !is RoundedCornerShape) {
+    // geometric-primitive: chamfered mask
+    val chamfer = CutCornerShape(4)
+    if (token is RoundedCornerShape || token !is RoundedCornerShape || token is CutCornerShape) {
         val casted = token as? RoundedCornerShape
+        val castedAbs = token as? AbsoluteRoundedCornerShape
     }
     val loop1 = infiniteRepeatable<Float>(animation = tween(2000), repeatMode = RepeatMode.Reverse)
     val loop2 = infiniteRepeatable(animation = spring())
@@ -1457,7 +1512,13 @@ fun GoodS6(token: Any, show: Boolean, motion: StyleMotionTokens) {
     val m3 = motion.tweenSpec<Float>(200)
     val icon = LocalMioIconPack.current.resolve(MioIconKey.Check)
     val font = MaterialTheme.mioCodeFontFamily
-    AnimatedVisibility(visible = show, enter = fadeIn(), exit = fadeOut()) {}
+    AnimatedVisibility(visible = show, enter = fadeIn(mioTween()), exit = fadeOut(mioTween())) {}
+    AnimatedVisibility(visible = show, enter = EnterTransition.None, exit = ExitTransition.None) {}
+    AnimatedVisibility(
+        visible = show,
+        enter = fadeIn(animationSpec = mioTween(200)) + slideInVertically(mioTween(200)) { it / 2 },
+        exit = fadeOut(animationSpec = mioTween(200)) + slideOutVertically(mioTween(200)) { it / 2 },
+    ) {}
 }
 
 @Preview
@@ -1786,21 +1847,29 @@ fun SneakyBacktick() {
         self.assertEqual(sum("[S1 raw-m3]" in h for h in kw_hits), 3, f"expected 3 Button hits despite backtick keywords: {kw_hits}")
         self.assertEqual(sum("[S6 s6_shapes]" in h for h in kw_hits), 1, f"expected CircleShape hit despite `package`: {kw_hits}")
 
-        # 5) R1/R2/R3: Backticked `as` alias (`as `in``), nullable/generic preceding line (no false positive),
+        # 5) R1/R2/R3: Backticked `as` alias (`as `in``, regex metacharacters `a+b`, spaces `My Button`),
+        #    nullable/generic preceding line (no false positive),
         #    and `@Preview(group = `fun`)` Multipreview annotation class (must NOT swallow ProdUi)
         r1_backtick_alias = (
             "package demo\n"
             "import androidx.compose.material3.Button as `in`\n"
+            "import androidx.compose.material3.Surface as `a+b`\n"
+            "import androidx.compose.material3.Button as `My Button`\n"
             "import com.mine.mio.core.designsystem.icon.AppIcons as `in`\n"
             "import androidx.compose.ui.text.font.FontFamily as `in`\n"
+            "import androidx.compose.ui.text.font.FontFamily.Companion as `in`\n"
             "@Composable fun AliasTrap() {\n"
             "    `in`(onClick = {}) {}\n"
+            "    `a+b` {}\n"
+            "    `ab` {}\n"
+            "    `My Button`(onClick = {}) {}\n"
             "}\n"
         )
         r1_hits = ssg.scan_kotlin_source(r1_backtick_alias, "android/feature/chat/src/main/java/R1Alias.kt")
-        self.assertEqual(sum("[S1 raw-m3]" in h for h in r1_hits), 1, f"expected `in`(onClick) S1 hit: {r1_hits}")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in r1_hits), 2, f"expected `in` and `My Button` S1 hits: {r1_hits}")
+        self.assertEqual(sum("[S1 raw-m3-extended]" in h for h in r1_hits), 1, f"expected exact `a+b` S1-ext hit (not `ab`): {r1_hits}")
         self.assertEqual(sum("[S6 s6_icons]" in h for h in r1_hits), 1, f"expected AppIcons as `in` hit: {r1_hits}")
-        self.assertEqual(sum("[S6 s6_fonts]" in h for h in r1_hits), 1, f"expected FontFamily as `in` hit: {r1_hits}")
+        self.assertEqual(sum("[S6 s6_fonts]" in h for h in r1_hits), 2, f"expected FontFamily & Companion as `in` hits: {r1_hits}")
 
         r2_no_false_positive = (
             "package demo\n"
@@ -1925,17 +1994,63 @@ fun badPacks(kit: Any, kitId: String) {
                 "inner class InnerRenderer {\n"
                 "    @Composable\n"
                 "    fun NormalInnerImpl() { Unit }\n"
+                "}\n"
+                "class HostWithCompanion {\n"
+                "    interface MarkerBeforeCompanion\n"
+                "    companion object {\n"
+                "        @Composable\n"
+                "        fun CompanionHelper() { Unit }\n"
+                "    }\n"
+                "    interface MarkerBeforeProtected\n"
+                "    protected class ProtectedChild {\n"
+                "        @Composable\n"
+                "        fun ProtectedImpl() { Unit }\n"
+                "    }\n"
+                "    interface MarkerBeforeInline\n"
+                "    inline fun inlineHelper(block: () -> Unit) { block() }\n"
                 "}\n",
             )
             errs = ssg.run_style_socket_gate(root)
             i1_hits = [e for e in errs if "[S5 composable-interface-default-body]" in e and "CustomSlots.kt" in e]
-            self.assertEqual(len(i1_hits), 18, f"expected all 18 I1 bypasses caught (0 false positive on classes), got: {errs}")
+            self.assertEqual(len(i1_hits), 18, f"expected all 18 I1 bypasses caught (0 false positive on classes/companions), got: {errs}")
             self.assertTrue(any("fun FollowingBodyMethod`" in e for e in i1_hits))
             self.assertFalse(any("fun LegitAbstract`" in e for e in i1_hits))
             self.assertFalse(any("fun LegitComposableRet`" in e for e in i1_hits))
             self.assertFalse(any("fun NormalClassImpl`" in e for e in i1_hits))
             self.assertFalse(any("fun NormalInnerImpl`" in e for e in i1_hits))
+            self.assertFalse(any("fun CompanionHelper`" in e for e in i1_hits))
+            self.assertFalse(any("fun ProtectedImpl`" in e for e in i1_hits))
             (root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/CustomSlots.kt").unlink()
+
+            # S5 exact path allowlist: decoy StylePackRegistry.kt in theme/ root or theme/style/sub/ MUST NOT get allowlisted
+            decoy_root = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/StylePackRegistry.kt",
+                "package com.mine.mio.core.designsystem.theme\n"
+                "val smuggled1 = MioOriginalPack\n"
+                "val smuggled2 = StylePackRegistry.M3e\n"
+                "val smuggled3 = MioStyleKits.ID_M3E\n",
+            )
+            decoy_sub = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/sub/MioStyleKit.kt",
+                "package com.mine.mio.core.designsystem.theme.style.sub\n"
+                "val smuggled4 = StylePackRegistry.M3e\n"
+                "val smuggled5 = MioStyleKits.ID_M3E\n",
+            )
+            errs_decoy = ssg.run_style_socket_gate(root)
+            self.assertEqual(
+                sum("[S5" in e and "theme/StylePackRegistry.kt" in e for e in errs_decoy),
+                3,
+                f"theme/StylePackRegistry.kt decoy must not bypass S5 allowlist: {errs_decoy}",
+            )
+            self.assertEqual(
+                sum("[S5" in e and "theme/style/sub/MioStyleKit.kt" in e for e in errs_decoy),
+                2,
+                f"theme/style/sub/MioStyleKit.kt decoy must not bypass S5 allowlist: {errs_decoy}",
+            )
+            decoy_root.unlink()
+            decoy_sub.unlink()
 
             # I3: theme/ direct files (Theme.kt, ProvideMioStyleHost.kt) must be scanned by S5
             theme_leak = self._write(
@@ -1998,6 +2113,27 @@ fun BadI2() {
         self.assertEqual(sum("[S6 s6_icons]" in h for h in wc_hits), 1, f"expected AppIcons.* caught: {wc_hits}")
         self.assertEqual(sum("[S6 s6_fonts]" in h for h in wc_hits), 3, f"expected FontFamily.* + Companion.* + Companion as FFC caught (plain FontFamily allowed): {wc_hits}")
 
+        # S6 shape/motion/AnimatedVisibility alias imports + CutCornerShape/AbsoluteRoundedCornerShape
+        s6_alias_and_shapes = (
+            "package demo\n"
+            "import androidx.compose.foundation.shape.CircleShape as Pill\n"
+            "import androidx.compose.foundation.shape.RoundedCornerShape as Rcs\n"
+            "import androidx.compose.foundation.shape.CutCornerShape as Ccs\n"
+            "import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape as `a+b`\n"
+            "import androidx.compose.animation.core.tween as tw\n"
+            "import androidx.compose.animation.core.spring as sp\n"
+            "import androidx.compose.animation.AnimatedVisibility as AV\n"
+            "import androidx.compose.animation.AnimatedVisibility as `My AV`\n"
+            "@Composable fun S6AliasTrap() {\n"
+            "    val a = CutCornerShape(4)\n"
+            "    val b = AbsoluteRoundedCornerShape(8)\n"
+            "}\n"
+        )
+        s6_alias_hits = ssg.scan_kotlin_source(s6_alias_and_shapes, "android/feature/chat/src/main/java/S6Alias.kt")
+        self.assertEqual(sum("[S6 s6_shapes]" in h for h in s6_alias_hits), 6, f"expected 4 shape aliases + CutCornerShape + AbsoluteRoundedCornerShape: {s6_alias_hits}")
+        self.assertEqual(sum("[S6 s6_motion]" in h for h in s6_alias_hits), 2, f"expected tween as tw + spring as sp: {s6_alias_hits}")
+        self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in s6_alias_hits), 2, f"expected AnimatedVisibility aliases: {s6_alias_hits}")
+
     def test_i4_s7_and_s7b_hardened_stub_all_non_debug_variants_and_test_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = self._make_synthetic_android_repo(Path(tmp))
@@ -2049,6 +2185,31 @@ fun BadI2() {
             errs = ssg.run_style_socket_gate(root)
             self.assertTrue(any("[S7b" in e and "BadRelTest.kt" in e for e in errs), f"errs={errs}")
             bad_test_rel.unlink()
+
+            # S7b also scans non-debug androidTest and androidTestRelease, while allowing androidTestDebug
+            ok_android_test_dbg = self._write(
+                root,
+                "android/client/designsystem/src/androidTestDebug/java/demo/OkAndroidDebugTest.kt",
+                "package demo\nval x = DevBrutalistPack\n",
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+            ok_android_test_dbg.unlink()
+
+            bad_android_test = self._write(
+                root,
+                "android/feature/settings/src/androidTest/java/demo/BadAndroidTest.kt",
+                "package demo\nval x = DevBrutalistPack\n",
+            )
+            bad_android_rel = self._write(
+                root,
+                "android/feature/settings/src/androidTestRelease/java/demo/BadAndroidRelTest.kt",
+                "package demo\nval x = DevEinkPack\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            self.assertTrue(any("[S7b" in e and "BadAndroidTest.kt" in e for e in errs), f"errs={errs}")
+            self.assertTrue(any("[S7b" in e and "BadAndroidRelTest.kt" in e for e in errs), f"errs={errs}")
+            bad_android_test.unlink()
+            bad_android_rel.unlink()
             self.assertEqual(ssg.run_style_socket_gate(root), [])
 
     def test_i6_and_minor_main_path_end_to_end_s4_named_style_chain_and_strict_schema(self) -> None:

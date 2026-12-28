@@ -157,9 +157,21 @@ FUN_MODIFIER_RE = re.compile(
 IDENT_OR_BACKTICK_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`")
 
 # S6 visual primitive purity
-S6_SHAPES_RE = re.compile(r"\bCircleShape\b|\bRoundedCornerShape\s*\(")
+S6_SHAPES_RE = re.compile(
+    r"\bCircleShape\b|\b(?:RoundedCornerShape|CutCornerShape|AbsoluteRoundedCornerShape)\s*\("
+)
+S6_IMPORT_SHAPE_ALIAS_RE = re.compile(
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*(?:CircleShape|RoundedCornerShape|CutCornerShape|AbsoluteRoundedCornerShape)\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r"(?![A-Za-z0-9_])"
+)
 S6_BARE_MOTION_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_.])|\bandroidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*core\s*\.\s*)(?:tween|spring)\s*(?:<[^>]+>\s*)?\("
+)
+S6_IMPORT_MOTION_ALIAS_RE = re.compile(
+    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*core\s*\.\s*(?:tween|spring)\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r"(?![A-Za-z0-9_])"
 )
 S6_ANON_MOTION_RE = re.compile(r"\bStyleMotionTokens\s*\(")
 S6_INFINITE_REPEATABLE_RE = re.compile(r"\binfiniteRepeatable\s*(?:<[^>]+>\s*)?\(")
@@ -174,9 +186,24 @@ S6_IMPORT_FONT_RE = re.compile(
     r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*FontFamily(?:\.(?:Companion(?:\.(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+" + _ALIAS_IDENT_PAT + r")?|\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])"
 )
 S6_ANIMATED_VISIBILITY_RE = re.compile(r"(?<![A-Za-z0-9_])AnimatedVisibility\s*\(")
+S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE = re.compile(
+    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*AnimatedVisibility\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r"(?![A-Za-z0-9_])"
+)
 S6_ENTER_ARG_RE = re.compile(r"^enter\s*=")
 S6_EXIT_ARG_RE = re.compile(r"^exit\s*=")
+S6_BARE_TRANSITION_RE = re.compile(
+    r"(?<![A-Za-z0-9_])("
+    r"fadeIn|fadeOut|scaleIn|scaleOut"
+    r"|expandVertically|shrinkVertically|expandHorizontally|shrinkHorizontally"
+    r"|slideInVertically|slideOutVertically|slideInHorizontally|slideOutHorizontally"
+    r"|slideIn|slideOut"
+    r")\s*(?:\(\s*\)|\{)"
+)
 GEOMETRIC_PRIMITIVE_RE = re.compile(r"//\s*geometric-primitive:\s*\S")
+S5_REGISTRY_SUFFIX = "theme/style/StylePackRegistry.kt"
+S5_KIT_SUFFIX = "theme/style/MioStyleKit.kt"
 
 # S7 / S7b isolation
 S7_PROD_FORBIDDEN_RE = re.compile(
@@ -338,6 +365,14 @@ def scan_business_file(
     if include_s6:
         for idx in sorted(import_or_pkg_lines):
             ln = clean_lines[idx]
+            if S6_IMPORT_SHAPE_ALIAS_RE.match(ln):
+                ratchet["s6_shapes"].append(
+                    f"[S6 s6_shapes] {rel}:{idx + 1} (alias shape import — consume MaterialTheme.mioShapes.* instead of aliasing CircleShape/RoundedCornerShape/CutCornerShape/AbsoluteRoundedCornerShape)"
+                )
+            if S6_IMPORT_MOTION_ALIAS_RE.match(ln):
+                ratchet["s6_motion"].append(
+                    f"[S6 s6_motion] {rel}:{idx + 1} (alias tween/spring import — use mioTween / mioSpring / motion.tweenSpec / motion.springSpec)"
+                )
             if S6_IMPORT_ICON_RE.match(ln):
                 ratchet["s6_icons"].append(
                     f"[S6 s6_icons] {rel}:{idx + 1} (static/alias AppIcons import — resolve via LocalMioIconPack.current.resolve(MioIconKey.*))"
@@ -345,6 +380,10 @@ def scan_business_file(
             if S6_IMPORT_FONT_RE.match(ln):
                 ratchet["s6_fonts"].append(
                     f"[S6 s6_fonts] {rel}:{idx + 1} (static/alias FontFamily import — consume MaterialTheme.typography / MaterialTheme.mioCodeFontFamily)"
+                )
+            if S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE.match(ln):
+                ratchet["s6_animated_visibility"].append(
+                    f"[S6 s6_animated_visibility] {rel}:{idx + 1} (alias AnimatedVisibility import — import directly so enter=/exit= spec audit is enforced)"
                 )
 
         for m in S6_SHAPES_RE.finditer(clean_norm):
@@ -408,9 +447,26 @@ def scan_business_file(
             if args_end is None:
                 continue
             top_args = split_top_level_args(clean_norm[m.end() : args_end - 1])
-            if not (any(S6_ENTER_ARG_RE.match(a) for a in top_args) and any(S6_EXIT_ARG_RE.match(a) for a in top_args)):
+            enter_args = [a for a in top_args if S6_ENTER_ARG_RE.match(a)]
+            exit_args = [a for a in top_args if S6_EXIT_ARG_RE.match(a)]
+            if not (enter_args and exit_args):
                 ratchet["s6_animated_visibility"].append(
                     f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedVisibility missing explicit enter=/exit= leaks default spring into Instant/reducedMotion)"
+                )
+                continue
+            bare_transitions: list[str] = []
+            for arg in enter_args + exit_args:
+                for tm in S6_BARE_TRANSITION_RE.finditer(arg):
+                    label = (
+                        f"{tm.group(1)} {{...}}"
+                        if tm.group(0).rstrip().endswith("{")
+                        else f"{tm.group(1)}()"
+                    )
+                    if label not in bare_transitions:
+                        bare_transitions.append(label)
+            if bare_transitions:
+                ratchet["s6_animated_visibility"].append(
+                    f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedVisibility bare {', '.join(bare_transitions)} without animationSpec leaks default spring into Instant/reducedMotion — pass mioTween/mioSpring or EnterTransition.None/ExitTransition.None)"
                 )
 
     return hard, ratchet
@@ -545,7 +601,7 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
             if ch in ";}" or (
                 ch == "\n"
                 and re.match(
-                    r"\s*(?:@|package\b|import\b|class\b|interface\b|object\b|fun\b|val\b|var\b|typealias\b|private\b|internal\b|public\b|open\b|abstract\b|final\b|sealed\b|data\b|enum\b|inner\b|value\b|annotation\b|expect\b|actual\b)",
+                    r"\s*(?:@|package\b|import\b|class\b|interface\b|object\b|companion\b|fun\b|val\b|var\b|typealias\b|private\b|internal\b|public\b|protected\b|inline\b|open\b|abstract\b|final\b|sealed\b|data\b|enum\b|inner\b|value\b|annotation\b|expect\b|actual\b)",
                     clean[j + 1 :],
                 )
             ):
@@ -658,7 +714,15 @@ def scan_s5_style_core(src: str, rel: str) -> list[str]:
     src = normalize_newlines(src)
     clean = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(src))
     no_comments = strip_kotlin_comments_only(src)
-    basename = rel.rsplit("/", 1)[-1]
+    rel_norm = rel.replace("\\", "/")
+    is_registry = (
+        rel_norm == S5_REGISTRY_SUFFIX
+        or (rel_norm.endswith("/" + S5_REGISTRY_SUFFIX) and rel_norm.count("/theme/style/") == 1)
+    )
+    is_kit = (
+        rel_norm == S5_KIT_SUFFIX
+        or (rel_norm.endswith("/" + S5_KIT_SUFFIX) and rel_norm.count("/theme/style/") == 1)
+    )
     errors: list[str] = []
 
     for m in S5_PSEUDO_ENUM_RE.finditer(clean):
@@ -671,7 +735,7 @@ def scan_s5_style_core(src: str, rel: str) -> list[str]:
         errors.append(
             f"[S5 style-core-leak] {rel}:{lineno} ({' '.join(m.group(0).split())} — forbidden concrete palette or debug pack ref in style core)"
         )
-    if basename != "StylePackRegistry.kt":
+    if not is_registry:
         for m in S5_BUILTIN_PACK_REF_RE.finditer(clean):
             lineno = clean.count("\n", 0, m.start()) + 1
             errors.append(
@@ -679,9 +743,9 @@ def scan_s5_style_core(src: str, rel: str) -> list[str]:
             )
     for m in CONCRETE_PACK_PROP_RE.finditer(clean):
         tok = " ".join(m.group(0).split())
-        if basename == "StylePackRegistry.kt":
+        if is_registry:
             continue
-        if basename == "MioStyleKit.kt" and tok.startswith("StylePackRegistry"):
+        if is_kit and tok.startswith("StylePackRegistry"):
             continue
         lineno = clean.count("\n", 0, m.start()) + 1
         errors.append(
@@ -689,9 +753,9 @@ def scan_s5_style_core(src: str, rel: str) -> list[str]:
         )
     for m in S5_CONCRETE_ID_CONST_RE.finditer(clean):
         tok = m.group(0)
-        if basename == "StylePackRegistry.kt" and tok in S5_REGISTRY_ALLOWED_IDS:
+        if is_registry and tok in S5_REGISTRY_ALLOWED_IDS:
             continue
-        if basename == "MioStyleKit.kt" and tok in S5_KIT_ALLOWED_IDS:
+        if is_kit and tok in S5_KIT_ALLOWED_IDS:
             continue
         lineno = clean.count("\n", 0, m.start()) + 1
         errors.append(
@@ -734,7 +798,7 @@ def verify_s7_release_stub(stub_path: Path, rel: str) -> list[str]:
 
 
 def scan_s7b_shared_test(src: str, rel: str) -> list[str]:
-    """Enforce S7b: shared `src/test/` & `src/testRelease/` must never reference debug-only touchstone symbols.
+    """Enforce S7b: non-debug test sourceSets (`src/test/`, `src/testRelease/`, `src/androidTest/`, `src/androidTestRelease/`) must never reference debug-only touchstone symbols.
 
     Strips comments and string literals so runtime absence assertions like
     `Class.forName("...DevBrutalistPackKt")` in `testRelease` remain allowed while

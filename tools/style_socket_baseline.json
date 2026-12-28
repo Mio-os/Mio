@@ -15,7 +15,7 @@
       "s6_motion": 0,
       "s6_icons": 14,
       "s6_fonts": 4,
-      "s6_animated_visibility": 2
+      "s6_animated_visibility": 0
     },
     "android/client/editor": {
       "s1_extended": 3,
@@ -31,7 +31,7 @@
       "s6_motion": 0,
       "s6_icons": 2,
       "s6_fonts": 0,
-      "s6_animated_visibility": 1
+      "s6_animated_visibility": 0
     },
     "android/client/websandbox": {
       "s1_extended": 1,

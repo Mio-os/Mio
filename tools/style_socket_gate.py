@@ -21,9 +21,9 @@ Enforces Mio's StylePack socket architecture across Android modules:
       * `s6_shapes`, `s6_motion`, `s6_icons`, `s6_fonts`, `s6_animated_visibility`.
   - S7 & S7b (Release 0-Byte Physical Isolation & Variant Test Safety): zero tolerance for
     touchstone pack references across all non-debug production sourceSets (`src/main/`,
-    `src/release/`, `src/baseline/`, etc.) and shared/release test sourceSets (`src/test/`,
-    `src/testRelease/`), Release stub integrity check, and `designsystem/src/debug/` strict
-    containment under `packs/debug/`.
+    `src/release/`, `src/baseline/`, etc.) and non-debug test sourceSets (`src/test/`,
+    `src/testRelease/`, `src/androidTest/`, `src/androidTestRelease/`), Release stub
+    integrity check, and `designsystem/src/debug/` strict containment under `packs/debug/`.
 """
 
 from __future__ import annotations
@@ -317,15 +317,21 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
             if not m_var:
                 continue
             variant = m_var.group(1)
-            if variant in ("test", "testRelease", "commonTest", "jvmTest"):
-                errors.extend(rules.scan_s7b_shared_test(kt_file.read_text(encoding="utf-8"), rel))
-            elif (
-                variant == "debug"
-                or variant.startswith("debug")
-                or "Debug" in variant
-                or variant.startswith("androidTest")
+            if variant in (
+                "test",
+                "testRelease",
+                "androidTest",
+                "androidTestRelease",
+                "commonTest",
+                "jvmTest",
+                "androidUnitTest",
+                "androidInstrumentedTest",
             ):
+                errors.extend(rules.scan_s7b_shared_test(kt_file.read_text(encoding="utf-8"), rel))
+            elif variant == "debug" or variant.startswith("debug") or "Debug" in variant:
                 continue
+            elif variant.startswith("test") or variant.startswith("androidTest"):
+                errors.extend(rules.scan_s7b_shared_test(kt_file.read_text(encoding="utf-8"), rel))
             else:
                 errors.extend(rules.scan_s7_prod_source(kt_file.read_text(encoding="utf-8"), rel))
 
