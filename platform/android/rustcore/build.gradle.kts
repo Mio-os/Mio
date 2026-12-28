@@ -23,9 +23,9 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:device"))
-    implementation(project(":core:browser-core"))
-    implementation(project(":core:tools"))
+    implementation(project(":platform:android:mobile"))
+    implementation(project(":platform:android:browser"))
+    implementation(project(":platform:android:tools-android"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

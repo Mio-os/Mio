@@ -34,7 +34,6 @@ android {
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:tools"))
     implementation(project(":client:websandbox"))
     implementation(project(":client:designsystem"))
 

@@ -25,10 +25,6 @@ include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 �
 include(":core:model")
 include(":core:domain")
 include(":core:server-api")
-include(":core:tools")
-include(":core:workenv")
-include(":core:device")
-include(":core:browser-core")
 include(":core:remote")
 
 // ---- 领地 2：client/（跨 feature 共享 UI 与端侧表现层，Server 绝对禁止依赖）----

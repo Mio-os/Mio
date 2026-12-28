@@ -27,7 +27,6 @@ android {
 }
 
 dependencies {
-    api(project(":core:device"))
     implementation(project(":core:domain"))
     implementation(project(":core:model"))
 

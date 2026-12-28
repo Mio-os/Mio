@@ -80,13 +80,19 @@ object OneShotRunner {
         }
     }
 
-    // 尽量递归收割子进程树（Windows/Linux JVM 9+ 与 Android 14+ 生效；低版本 Android 静默退回 destroyForcibly）
+    // 尽量递归收割子进程树（JVM 9+ 单测与支持 Process.toHandle 的运行时生效；低版本 Android 静默退回 destroyForcibly）
     private fun destroyProcessTree(process: Process) {
         runCatching {
-            process.toHandle().descendants().forEach { child ->
-                runCatching { child.destroyForcibly() }
+            val handle = Process::class.java.getMethod("toHandle").invoke(process)
+            val descendants = handle.javaClass.getMethod("descendants").invoke(handle) as? java.util.stream.Stream<*>
+            descendants?.use { stream ->
+                stream.forEach { child ->
+                    if (child != null) {
+                        runCatching { child.javaClass.getMethod("destroyForcibly").invoke(child) }.getOrNull()
+                    }
+                }
             }
-        }
+        }.getOrNull()
         process.destroyForcibly()
     }
 }

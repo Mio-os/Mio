@@ -16,10 +16,8 @@ android {
 }
 
 dependencies {
-    api(project(":core:browser-core"))
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
-    implementation(project(":core:tools"))
     implementation(project(":platform:android:tools-android"))
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.core)
