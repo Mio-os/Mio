@@ -19,6 +19,7 @@ import com.mine.mio.core.designsystem.component.StyleTuningPanel
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.feature.settings.R
@@ -34,11 +35,12 @@ internal fun VisualStyleSection(
     onResetStyleTuning: () -> Unit = {},
 ) {
     val registryRevision by StylePackRegistry.revision.collectAsState()
+    val debugPacksEnabled by DebugStylePackRegistry.enabled.collectAsState()
     val activePack = remember(styleKitId, registryRevision) {
         StylePackRegistry.resolve(styleKitId)
     }
-    val visiblePackRows = remember(registryRevision) {
-        StylePackRegistry.allVisible().chunked(2)
+    val visiblePackRows = remember(registryRevision, debugPacksEnabled) {
+        StylePackRegistry.allVisible(includeDebug = debugPacksEnabled).chunked(2)
     }
     val activeTuning = styleTuningByStyleKit[activePack.id].orEmpty()
 

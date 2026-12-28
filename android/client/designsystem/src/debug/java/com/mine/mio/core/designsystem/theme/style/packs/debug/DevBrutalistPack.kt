@@ -1,0 +1,363 @@
+package com.mine.mio.core.designsystem.theme.style.packs.debug
+
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.ExtendColors
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
+import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
+import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
+import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
+import com.mine.mio.core.designsystem.theme.style.PressFeedback
+import com.mine.mio.core.designsystem.theme.style.ResolvedPackPalette
+import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.ShadowLayerSpec
+import com.mine.mio.core.designsystem.theme.style.StrokeSpec
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
+import com.mine.mio.core.designsystem.theme.style.StylePack
+import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
+import com.mine.mio.core.designsystem.theme.style.StyleTuningParam
+import com.mine.mio.core.designsystem.theme.style.StyleTuningSchema
+import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
+import com.mine.mio.core.designsystem.theme.style.floatTuning
+import com.mine.mio.core.model.StyleTuningValue
+
+internal const val DevBrutalistId = "dev_brutalist"
+internal const val BrutalistKeyBorderWidthDp = "border_width_dp"
+internal const val BrutalistKeyShadowOffsetDp = "shadow_offset_dp"
+internal const val DefaultBrutalistBorderWidthDp = 2.0f
+internal const val DefaultBrutalistShadowOffsetDp = 4.0f
+internal const val MinBrutalistBorderWidthDp = 1.0f
+internal const val MaxBrutalistBorderWidthDp = 4.0f
+internal const val MinBrutalistShadowOffsetDp = 0.0f
+internal const val MaxBrutalistShadowOffsetDp = 8.0f
+private const val BorderWidthStepDp = 0.5f
+private const val ShadowOffsetStepDp = 1.0f
+
+private val ZeroCornerDp = 0.dp
+private val BrutalistGroupItemSpacingDp = 8.dp
+private val BrutalistHairlineDp = 2.dp
+private val BrutalistStrongBorderDp = 3.dp
+private val BrutalistPressOffsetDp = 3.dp
+
+private val BrutalistYellow = Color(0xFFFFE600)
+private val BrutalistCreamBg = Color(0xFFFFF8D6)
+private val BrutalistLightSurfaceLow = Color(0xFFFFFBE6)
+private val BrutalistLightSurfaceHigh = Color(0xFFFFF199)
+private val BrutalistLightVariant = Color(0xFFF3F0DC)
+private val BrutalistLightSecondaryText = Color(0xFF1A1A1A)
+private val BrutalistLightError = Color(0xFFD50000)
+private val BrutalistLightErrorContainer = Color(0xFFFFCDD2)
+private val BrutalistAccentRed = Color(0xFFFF3B00)
+
+private val BrutalistDarkBg = Color(0xFF0E0E0E)
+private val BrutalistDarkSurface = Color(0xFF161616)
+private val BrutalistDarkSurfaceHigh = Color(0xFF222222)
+private val BrutalistDarkSurfaceHighest = Color(0xFF302D00)
+private val BrutalistDarkVariant = Color(0xFF1F1F1F)
+private val BrutalistDarkSecondaryText = Color(0xFFE6E6E6)
+private val BrutalistDarkError = Color(0xFFFF5252)
+private val BrutalistDarkErrorContainer = Color(0xFF5A0000)
+
+internal object BrutalistColorKeys {
+    const val BORDER = "brutalist.border"
+    const val SHADOW = "brutalist.shadow"
+    const val ACCENT = "brutalist.accent"
+    const val BADGE_CONTENT = "brutalist.badgeContent"
+}
+
+val DevBrutalistTuningSchema: StyleTuningSchema = StyleTuningSchema(
+    listOf(
+        StyleTuningParam.FloatRange(
+            key = BrutalistKeyBorderWidthDp,
+            label = "硬描边宽度",
+            description = "调节新粗野主义纯硬边框线宽",
+            min = MinBrutalistBorderWidthDp,
+            max = MaxBrutalistBorderWidthDp,
+            step = BorderWidthStepDp,
+            defaultValue = DefaultBrutalistBorderWidthDp,
+            unit = "dp",
+        ),
+        StyleTuningParam.FloatRange(
+            key = BrutalistKeyShadowOffsetDp,
+            label = "硬阴影偏移",
+            description = "调节 0 模糊纯色硬偏移投影位移",
+            min = MinBrutalistShadowOffsetDp,
+            max = MaxBrutalistShadowOffsetDp,
+            step = ShadowOffsetStepDp,
+            defaultValue = DefaultBrutalistShadowOffsetDp,
+            unit = "dp",
+        ),
+    ),
+)
+
+private val DevBrutalistShapes = MioStyleShapes(
+    xsCorner = ZeroCornerDp,
+    smallCorner = ZeroCornerDp,
+    mediumCorner = ZeroCornerDp,
+    largeCorner = ZeroCornerDp,
+    groupOuterCorner = ZeroCornerDp,
+    groupInnerCorner = ZeroCornerDp,
+    groupItemSpacing = BrutalistGroupItemSpacingDp,
+    bubbleTailCorner = ZeroCornerDp,
+)
+
+private val ZeroCornerShape = RoundedCornerShape(ZeroCornerDp)
+
+private val DevBrutalistShapeTokens = StyleShapeTokens(
+    container = RectangleShape,
+    control = RectangleShape,
+    pill = RectangleShape,
+    avatar = RectangleShape,
+    bubble = RectangleShape,
+    overlay = RectangleShape,
+    materialExtraSmall = ZeroCornerShape,
+    materialSmall = ZeroCornerShape,
+    materialMedium = ZeroCornerShape,
+    materialLarge = ZeroCornerShape,
+    materialExtraLarge = ZeroCornerShape,
+    sliceShape = { _, _ -> RectangleShape },
+)
+
+private val DevBrutalistTokens = StylePackTokens(
+    shapes = DevBrutalistShapeTokens,
+    geometry = DevBrutalistShapes,
+    borders = MioStyleBorders(
+        hairline = BrutalistHairlineDp,
+        strong = BrutalistStrongBorderDp,
+    ),
+    typography = StyleTypographyTokens(
+        fontFamily = JetBrainsMono,
+        codeFontFamily = JetBrainsMono,
+        useExpressiveTypography = false,
+    ),
+    motion = StyleMotionTokens(
+        paradigm = MotionParadigm.Stepped,
+        pressFeedback = PressFeedback.HardOffset(dx = BrutalistPressOffsetDp, dy = BrutalistPressOffsetDp),
+        colorTransitionMs = DefaultColorTransitionMs,
+        navTransitions = StyleNavTransitions.Standard,
+    ),
+)
+
+internal fun transformBrutalistPalette(
+    baseScheme: ColorScheme,
+    extendColors: ExtendColors,
+    isDark: Boolean,
+    @Suppress("UNUSED_PARAMETER") tuning: Map<String, StyleTuningValue>,
+): ResolvedPackPalette {
+    val scheme = if (isDark) {
+        baseScheme.copy(
+            primary = BrutalistYellow,
+            onPrimary = Color.Black,
+            primaryContainer = BrutalistYellow,
+            onPrimaryContainer = Color.Black,
+            inversePrimary = Color.Black,
+            secondary = Color.White,
+            onSecondary = Color.Black,
+            secondaryContainer = BrutalistDarkSurfaceHighest,
+            onSecondaryContainer = BrutalistYellow,
+            tertiary = BrutalistAccentRed,
+            onTertiary = Color.White,
+            tertiaryContainer = BrutalistYellow,
+            onTertiaryContainer = Color.Black,
+            background = BrutalistDarkBg,
+            onBackground = Color.White,
+            surface = BrutalistDarkSurface,
+            onSurface = Color.White,
+            surfaceVariant = BrutalistDarkVariant,
+            onSurfaceVariant = BrutalistDarkSecondaryText,
+            surfaceTint = BrutalistYellow,
+            inverseSurface = BrutalistYellow,
+            inverseOnSurface = Color.Black,
+            error = BrutalistDarkError,
+            onError = Color.Black,
+            errorContainer = BrutalistDarkErrorContainer,
+            onErrorContainer = Color.White,
+            outline = BrutalistYellow,
+            outlineVariant = Color.White,
+            surfaceBright = BrutalistDarkSurfaceHigh,
+            surfaceDim = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = BrutalistDarkSurface,
+            surfaceContainer = BrutalistDarkSurface,
+            surfaceContainerHigh = BrutalistDarkSurfaceHigh,
+            surfaceContainerHighest = BrutalistDarkSurfaceHighest,
+        )
+    } else {
+        baseScheme.copy(
+            primary = BrutalistYellow,
+            onPrimary = Color.Black,
+            primaryContainer = BrutalistYellow,
+            onPrimaryContainer = Color.Black,
+            inversePrimary = BrutalistYellow,
+            secondary = Color.Black,
+            onSecondary = BrutalistYellow,
+            secondaryContainer = BrutalistLightSurfaceHigh,
+            onSecondaryContainer = Color.Black,
+            tertiary = BrutalistAccentRed,
+            onTertiary = Color.White,
+            tertiaryContainer = BrutalistYellow,
+            onTertiaryContainer = Color.Black,
+            background = BrutalistCreamBg,
+            onBackground = Color.Black,
+            surface = Color.White,
+            onSurface = Color.Black,
+            surfaceVariant = BrutalistLightVariant,
+            onSurfaceVariant = BrutalistLightSecondaryText,
+            surfaceTint = Color.Black,
+            inverseSurface = Color.Black,
+            inverseOnSurface = BrutalistYellow,
+            error = BrutalistLightError,
+            onError = Color.White,
+            errorContainer = BrutalistLightErrorContainer,
+            onErrorContainer = Color.Black,
+            outline = Color.Black,
+            outlineVariant = Color.Black,
+            surfaceBright = Color.White,
+            surfaceDim = BrutalistLightVariant,
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = BrutalistLightSurfaceLow,
+            surfaceContainer = Color.White,
+            surfaceContainerHigh = BrutalistLightSurfaceHigh,
+            surfaceContainerHighest = BrutalistYellow,
+        )
+    }
+    val named = mapOf(
+        BrutalistColorKeys.BORDER to if (isDark) BrutalistYellow else Color.Black,
+        BrutalistColorKeys.SHADOW to if (isDark) BrutalistYellow else Color.Black,
+        BrutalistColorKeys.ACCENT to BrutalistYellow,
+        BrutalistColorKeys.BADGE_CONTENT to scheme.onPrimaryContainer,
+    )
+    return ResolvedPackPalette(
+        colorScheme = scheme,
+        extendColors = extendColors,
+        namedColors = named,
+    )
+}
+
+internal fun compileBrutalistSurfaces(
+    @Suppress("UNUSED_PARAMETER") palette: ResolvedPackPalette,
+    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    tuning: Map<String, StyleTuningValue>,
+    @Suppress("UNUSED_PARAMETER") allowGlass: Boolean,
+): CompiledSurfacePack {
+    val borderWidth = tuning
+        .floatTuning(BrutalistKeyBorderWidthDp, DefaultBrutalistBorderWidthDp)
+        .coerceIn(MinBrutalistBorderWidthDp, MaxBrutalistBorderWidthDp)
+    val shadowOffset = tuning
+        .floatTuning(BrutalistKeyShadowOffsetDp, DefaultBrutalistShadowOffsetDp)
+        .coerceIn(MinBrutalistShadowOffsetDp, MaxBrutalistShadowOffsetDp)
+
+    val borderSpec = StrokeSpec(
+        widthDp = borderWidth,
+        color = ColorSpec.Named(BrutalistColorKeys.BORDER),
+        alpha = 1f,
+    )
+    val hardShadow: List<ShadowLayerSpec> = if (shadowOffset > 0f) {
+        listOf(
+            ShadowLayerSpec(
+                radiusDp = 0f,
+                spreadDp = 0f,
+                offsetXDp = shadowOffset,
+                offsetYDp = shadowOffset,
+                color = ColorSpec.Named(BrutalistColorKeys.SHADOW),
+                alpha = 1f,
+            ),
+        )
+    } else {
+        emptyList()
+    }
+
+    fun raisedSlot(colorSlot: SchemeColorSlot): SurfaceSpec = SurfaceSpec(
+        fill = FillSpec.Solid(ColorSpec.Scheme(colorSlot)),
+        stroke = borderSpec,
+        outerShadows = hardShadow,
+    )
+
+    fun flatSlot(colorSlot: SchemeColorSlot): SurfaceSpec = SurfaceSpec(
+        fill = FillSpec.Solid(ColorSpec.Scheme(colorSlot)),
+        stroke = borderSpec,
+    )
+
+    val slots = SurfaceSpecPack(
+        mapOf(
+            SurfaceSlot.AssistantBubble to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.UserBubble to raisedSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.Composer to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.Thinking to flatSlot(SchemeColorSlot.SurfaceVariant),
+            SurfaceSlot.Summary to flatSlot(SchemeColorSlot.SurfaceContainerHigh),
+            SurfaceSlot.CodeBlock to flatSlot(SchemeColorSlot.SurfaceVariant),
+            SurfaceSlot.Details to flatSlot(SchemeColorSlot.SurfaceContainerLow),
+            SurfaceSlot.ImageBlock to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.SnackbarSuccess to raisedSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.SnackbarError to raisedSlot(SchemeColorSlot.Error),
+            SurfaceSlot.BottomBar to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.FoldedBox to flatSlot(SchemeColorSlot.SurfaceVariant),
+            SurfaceSlot.FoldedBoxDialog to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.Pill to raisedSlot(SchemeColorSlot.PrimaryContainer),
+            SurfaceSlot.Card to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.CardSelected to raisedSlot(SchemeColorSlot.Primary),
+            SurfaceSlot.ControlRaised to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.ControlInset to flatSlot(SchemeColorSlot.SurfaceVariant),
+            SurfaceSlot.DialogSurface to raisedSlot(SchemeColorSlot.Surface),
+            SurfaceSlot.DialogInset to flatSlot(SchemeColorSlot.SurfaceVariant),
+            SurfaceSlot.Badge to flatSlot(SchemeColorSlot.Primary),
+        ),
+    )
+
+    return CompiledSurfacePack(
+        glassAllowedSlots = slots,
+        opaqueFallbackSlots = slots,
+        semantics = CompiledSurfaceSemantics(
+            supportsGlass = false,
+            usesChromaticNavLens = false,
+            pageCanvasColor = ColorSpec.Scheme(SchemeColorSlot.Background),
+            cardContainerColor = ColorSpec.Scheme(SchemeColorSlot.Surface),
+            insetContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceVariant),
+            dialogContainerColor = ColorSpec.Scheme(SchemeColorSlot.Surface),
+            dividerColor = ColorSpec.Named(BrutalistColorKeys.BORDER),
+            badgeContentColor = ColorSpec.Named(BrutalistColorKeys.BADGE_CONTENT),
+            userBubbleNeutralOnSurface = false,
+        ),
+    )
+}
+
+/**
+ * 开发态极端试金石 1（仅 Debug 编入）：新粗野主义（Neo-Brutalism）。
+ * 0dp 绝对直角、可调纯黑硬描边、0-blur 硬偏移阴影、阶梯动效、等宽字体与文档流硬框聊天舞台。
+ */
+val DevBrutalistPack: StylePack = StylePack(
+    id = DevBrutalistId,
+    label = "Brutalist（试金石）",
+    description = "0dp 绝对直角、纯黑硬描边、0 模糊硬偏移阴影与文档流等宽视觉（仅 Debug）",
+    tuningSchema = DevBrutalistTuningSchema,
+    suspensions = PreferenceSuspensions(
+        suspendWallpaper = true,
+        suspendAvatarSurge = true,
+        suspendScrollBounce = true,
+        suspendMessageBubble = true,
+    ),
+    tokens = DevBrutalistTokens,
+    chromeBlurTarget = ChromeBlurTarget.None,
+    controlRenderer = DevBrutalistControlRenderer,
+    chromeRenderer = DevBrutalistPageChromeRenderer,
+    chatStageRenderer = DevBrutalistChatStageRenderer,
+    paletteTransform = ::transformBrutalistPalette,
+    surfaceCompiler = ::compileBrutalistSurfaces,
+    previewCard = { palette, isDark -> DevBrutalistPreviewCard(palette, isDark) },
+    isDebugOnly = true,
+)

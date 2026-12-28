@@ -91,6 +91,7 @@
     <string name="settings_item_ui_perf_probe">界面性能探针</string>
     <string name="settings_item_scroll_trace_probe">滚动逐帧追踪</string>
     <string name="settings_item_agent_debug_probe">后台代理调试日志</string>
+    <string name="settings_item_debug_touchstone_styles">启用开发态极端试金石风格</string>
     <string name="settings_item_probe_log_title">探针日志</string>
     <string name="settings_item_probe_export">导出日志</string>
     <string name="settings_item_probe_clear">清理日志</string>
@@ -377,6 +378,7 @@
     <string name="settings_item_ui_perf_probe_desc">记录页面渲染耗时与帧率</string>
     <string name="settings_item_scroll_trace_probe_desc">记录聊天列表滚动与缓存</string>
     <string name="settings_item_agent_debug_probe_desc">记录模型调用与压缩过程</string>
+    <string name="settings_item_debug_touchstone_styles_desc">在外观页显示开发态极端试金石风格包，用于验证风格插槽完备性（仅 Debug 可见）</string>
 
     <!-- 材质编辑器（P5） -->
     <string name="settings_media_title">媒体中转</string>

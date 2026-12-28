@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -28,6 +29,8 @@ import org.koin.androidx.compose.koinViewModel
 import java.util.Locale
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry
 
 // 偏好·调试子页：网络调试（持久化本机偏好）+ 界面/代理探针（纯内存态，重启应用自动关闭，明细入旁路文件）
 @Composable
@@ -37,6 +40,7 @@ fun PreferenceDebugScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val probeState by viewModel.uiProbeState.collectAsStateWithLifecycle()
+    val debugTouchstoneStylesEnabled by DebugStylePackRegistry.enabled.collectAsStateWithLifecycle()
     val snackbar = rememberAppSnackbarState()
     val context = LocalContext.current
     val exportLauncher = rememberLauncherForActivityResult(
@@ -57,11 +61,14 @@ fun PreferenceDebugScreen(
     PreferenceDebugScreenContent(
         httpBody = uiState.httpBody,
         probeState = probeState,
+        debugTouchstoneStylesAvailable = DebugStylePackRegistry.isAvailable,
+        debugTouchstoneStylesEnabled = debugTouchstoneStylesEnabled,
         onBack = onBack,
         onHttpBodyToggle = viewModel::onHttpBodyToggle,
         onUiPerfToggle = viewModel::onUiPerfProbeToggle,
         onScrollTraceToggle = viewModel::onScrollTraceProbeToggle,
         onAgentDebugToggle = viewModel::onAgentDebugProbeToggle,
+        onDebugTouchstoneStylesToggle = DebugStylePackRegistry::setEnabled,
         onExportProbeLogs = { exportLauncher.launch(probeState.exportFileName) },
         onClearProbeLogs = {
             viewModel.onClearUiProbeLogs()
@@ -77,11 +84,14 @@ fun PreferenceDebugScreen(
 private fun PreferenceDebugScreenContent(
     httpBody: Boolean,
     probeState: UiProbeState,
+    debugTouchstoneStylesAvailable: Boolean = false,
+    debugTouchstoneStylesEnabled: Boolean = false,
     onBack: () -> Unit,
     onHttpBodyToggle: (Boolean) -> Unit,
     onUiPerfToggle: (Boolean) -> Unit,
     onScrollTraceToggle: (Boolean) -> Unit,
     onAgentDebugToggle: (Boolean) -> Unit,
+    onDebugTouchstoneStylesToggle: (Boolean) -> Unit = {},
     onExportProbeLogs: () -> Unit,
     onClearProbeLogs: () -> Unit,
 ) {
@@ -111,6 +121,19 @@ private fun PreferenceDebugScreenContent(
                 probeState.agentDebugOn,
                 onAgentDebugToggle,
             )
+            if (debugTouchstoneStylesAvailable) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.settings_item_debug_touchstone_styles)) },
+                    supportingContent = { Text(stringResource(R.string.settings_item_debug_touchstone_styles_desc)) },
+                    trailingContent = {
+                        MioSwitch(
+                            checked = debugTouchstoneStylesEnabled,
+                            onCheckedChange = onDebugTouchstoneStylesToggle,
+                            modifier = Modifier.testTag("debug_touchstone_styles_switch"),
+                        )
+                    },
+                )
+            }
         }
         CardGroup(title = { Text(stringResource(R.string.settings_sub_probe_file)) }) {
             item(
