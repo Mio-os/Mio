@@ -67,7 +67,6 @@ private val BadgeHorizontal = 7.dp
 private val BadgeVertical = 2.dp
 private val ProgressSize = 22.dp
 private val ProgressStroke = 2.dp
-private const val DividerAlpha = 0.45f
 private const val DisabledIconAlpha = 0.38f
 
 // 全应用统一的宿主机目录/文件浏览面板（供主聊天左上角「工作目录」文件浏览与侧边栏「新建工作区」选目录共用）。
@@ -111,7 +110,6 @@ fun HostDirectoryBrowserPanel(
     val switchableRoots = remember(roots.roots, currentPath) {
         filterSwitchableHostRoots(roots.roots, currentPath)
     }
-    val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DividerAlpha)
     val slowLoading = rememberDelayedLoading(loading)
     val panelModifier = if (panelWidth != null) modifier.widthIn(max = panelWidth).fillMaxWidth() else modifier.fillMaxWidth()
 
@@ -123,10 +121,10 @@ fun HostDirectoryBrowserPanel(
             onNewFolderClick = { showCreateDialog = true },
             onRefresh = onRefresh,
         )
-        MioDivider(color = dividerColor)
+        MioDivider()
         if (topContent != null) {
             topContent()
-            MioDivider(color = dividerColor)
+            MioDivider()
         }
         HostDirectoryBreadcrumbBar(
             currentPath = currentPath,
@@ -147,7 +145,7 @@ fun HostDirectoryBrowserPanel(
                 onGrant = grantAction,
             )
         }
-        MioDivider(color = dividerColor)
+        MioDivider()
         DirectoryBrowserList(
             loaded = loaded,
             entries = listing.entries,
@@ -158,7 +156,7 @@ fun HostDirectoryBrowserPanel(
             onOpenFile = onFileClick,
         )
         if (footer != null) {
-            MioDivider(color = dividerColor)
+            MioDivider()
             footer()
         }
     }

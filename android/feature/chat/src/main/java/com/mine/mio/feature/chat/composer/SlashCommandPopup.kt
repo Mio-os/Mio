@@ -197,7 +197,7 @@ private fun SlashPopupHeader(count: Int) {
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimary),
+                color = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
             )
         }
         Box(Modifier.weight(1f))

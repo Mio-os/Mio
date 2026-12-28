@@ -14,13 +14,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -29,10 +29,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -338,18 +341,24 @@ private fun HomeCoreMetricsStrip(
             value = metrics.totalMessages.compactNumber(),
             modifier = Modifier.weight(1f),
         )
-        VerticalDivider(
-            modifier = Modifier.height(splitDividerHeight),
-            color = dividerColor,
+        val dividerSurface = SurfaceStyle(fill = SurfaceFill.Solid(dividerColor))
+        val dividerWidth = MaterialTheme.mioBorders.hairline
+        Box(
+            modifier = Modifier
+                .width(dividerWidth)
+                .height(splitDividerHeight)
+                .surface(dividerSurface, RectangleShape),
         )
         CompactMetricCell(
             label = stringResource(R.string.home_stats_requests),
             value = metrics.requestCount.compactNumber(),
             modifier = Modifier.weight(1f),
         )
-        VerticalDivider(
-            modifier = Modifier.height(splitDividerHeight),
-            color = dividerColor,
+        Box(
+            modifier = Modifier
+                .width(dividerWidth)
+                .height(splitDividerHeight)
+                .surface(dividerSurface, RectangleShape),
         )
         CompactMetricCell(
             label = speedOrTtftLabel,

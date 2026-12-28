@@ -46,8 +46,10 @@ class StyleMotionHelpersTest {
     val compose = createComposeRule()
 
     @Test
-    fun `tweenSpec and springSpec return real specs in Smooth and snap in Instant or reducedMotion`() {
+    fun `tweenSpec and springSpec cover Smooth Expressive Stepped Instant and reducedMotion with zero delay`() {
         val smooth = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+        val expressive = StyleMotionTokens(paradigm = MotionParadigm.Expressive)
+        val stepped = StyleMotionTokens(paradigm = MotionParadigm.Stepped)
         val instant = StyleMotionTokens(paradigm = MotionParadigm.Instant)
 
         val smoothTween = smooth.tweenSpec<Float>(
@@ -75,12 +77,49 @@ class StyleMotionHelpersTest {
             smoothSpring,
         )
 
-        assertEquals(snap<Float>(), instant.tweenSpec<Float>(220, reducedMotion = false))
-        assertEquals(snap<Float>(), instant.springSpec<Float>(reducedMotion = false))
-        assertEquals(snap<Float>(), smooth.tweenSpec<Float>(220, reducedMotion = true))
-        assertEquals(snap<Float>(), smooth.springSpec<Float>(reducedMotion = true))
-        assertEquals(snap<Float>(), smooth.tweenSpec<Float>(0, reducedMotion = false))
-        assertEquals(snap<Float>(), smooth.tweenSpec<Float>(-10, reducedMotion = false))
+        // Expressive：在 Smooth 基础上适度降低阻尼比，保留 stiffness 与 visibilityThreshold
+        val expressiveSpring = expressive.springSpec<Float>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+            visibilityThreshold = 0.005f,
+            reducedMotion = false,
+        ) as SpringSpec<Float>
+        assertTrue(
+            "Expressive 阻尼比应低于 Smooth 1.0f，实际=${expressiveSpring.dampingRatio}",
+            expressiveSpring.dampingRatio < Spring.DampingRatioNoBouncy,
+        )
+        assertEquals(Spring.StiffnessMedium, expressiveSpring.stiffness)
+        assertEquals(0.005f, expressiveSpring.visibilityThreshold)
+
+        // Stepped：tween 与 spring 均须转为离散步进量化曲线，不得退回连续插值
+        val steppedTween = stepped.tweenSpec<Float>(
+            durationMillis = 240,
+            delayMillis = 20,
+            easing = LinearEasing,
+            reducedMotion = false,
+        ) as TweenSpec<Float>
+        assertEquals(240, steppedTween.durationMillis)
+        assertEquals(20, steppedTween.delay)
+        assertEquals(0.0f, steppedTween.easing.transform(0.10f), 0.0001f)
+        assertEquals(0.25f, steppedTween.easing.transform(0.30f), 0.0001f)
+        assertEquals(0.50f, steppedTween.easing.transform(0.60f), 0.0001f)
+        assertEquals(0.75f, steppedTween.easing.transform(0.90f), 0.0001f)
+        assertEquals(1.0f, steppedTween.easing.transform(1.0f), 0.0001f)
+
+        val steppedSpring = stepped.springSpec<Float>(reducedMotion = false)
+        assertTrue("Stepped springSpec 须退化为离散步进 TweenSpec，实际=$steppedSpring", steppedSpring is TweenSpec)
+        val steppedSpringEasing = (steppedSpring as TweenSpec<Float>).easing
+        assertEquals(0.25f, steppedSpringEasing.transform(0.35f), 0.0001f)
+        assertEquals(1.0f, steppedSpringEasing.transform(1.0f), 0.0001f)
+
+        // Instant / reducedMotion / 非正时长：必须严格等于 snap(delayMillis = 0)（杀死透传非零 delayMillis 变异）
+        assertEquals(snap<Float>(delayMillis = 0), instant.tweenSpec<Float>(220, delayMillis = 40, reducedMotion = false))
+        assertEquals(snap<Float>(delayMillis = 0), instant.springSpec<Float>(reducedMotion = false))
+        assertEquals(snap<Float>(delayMillis = 0), smooth.tweenSpec<Float>(220, delayMillis = 40, reducedMotion = true))
+        assertEquals(snap<Float>(delayMillis = 0), stepped.tweenSpec<Float>(220, delayMillis = 40, reducedMotion = true))
+        assertEquals(snap<Float>(delayMillis = 0), smooth.springSpec<Float>(reducedMotion = true))
+        assertEquals(snap<Float>(delayMillis = 0), smooth.tweenSpec<Float>(0, delayMillis = 40, reducedMotion = false))
+        assertEquals(snap<Float>(delayMillis = 0), smooth.tweenSpec<Float>(-10, delayMillis = 40, reducedMotion = false))
     }
 
     @Test
@@ -125,21 +164,21 @@ class StyleMotionHelpersTest {
         assertEquals(240, capturedDuration)
         assertEquals(0, capturedNegativeDuration)
 
-        // 切到 MotionParadigm.Instant（即使系统未开减动效）：一律退化为 snap() 与 0ms
+        // 切到 MotionParadigm.Instant（即使系统未开减动效）：一律退化为零延迟 snap() 与 0ms
         compose.runOnIdle { activePack = instantPack }
         compose.waitForIdle()
-        assertTrue("Instant 下 mioTween 应退化为 SnapSpec", capturedTween is SnapSpec)
-        assertTrue("Instant 下 mioSpring 应退化为 SnapSpec", capturedSpring is SnapSpec)
+        assertEquals("Instant 下 mioTween 须严格为 snap(0)（零延迟）", snap<Float>(delayMillis = 0), capturedTween)
+        assertEquals("Instant 下 mioSpring 须严格为 snap(0)", snap<Float>(delayMillis = 0), capturedSpring)
         assertEquals(0, capturedDuration)
 
-        // 切回 Smooth 但开启 LocalReducedMotion：仍一律退化为 snap() 与 0ms
+        // 切回 Smooth 但开启 LocalReducedMotion：仍一律退化为零延迟 snap() 与 0ms
         compose.runOnIdle {
             activePack = smoothPack
             reducedMotion = true
         }
         compose.waitForIdle()
-        assertTrue("LocalReducedMotion 下 mioTween 应退化为 SnapSpec", capturedTween is SnapSpec)
-        assertTrue("LocalReducedMotion 下 mioSpring 应退化为 SnapSpec", capturedSpring is SnapSpec)
+        assertEquals("LocalReducedMotion 下 mioTween 须严格为 snap(0)（零延迟）", snap<Float>(delayMillis = 0), capturedTween)
+        assertEquals("LocalReducedMotion 下 mioSpring 须严格为 snap(0)", snap<Float>(delayMillis = 0), capturedSpring)
         assertEquals(0, capturedDuration)
 
         // 关闭 LocalReducedMotion：恢复真实动画规格与原时长

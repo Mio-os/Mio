@@ -445,6 +445,65 @@ class MioControlRendererRegressionTest {
         }
     }
 
+    @Test
+    fun `neumorphism FilledIconButton maps low-contrast onError to high-contrast error tint while keeping readable onSurface`() {
+        var lightDeleteTint = Color.Unspecified
+        var lightErrorColor = Color.Unspecified
+        var darkDeleteTint = Color.Unspecified
+        var darkErrorColor = Color.Unspecified
+        var voiceTint = Color.Unspecified
+        var voiceExpectedOnSurface = Color.Unspecified
+
+        compose.setContent {
+            Column {
+                MioTheme(styleKit = StylePackRegistry.Neumorphism, darkTheme = false) {
+                    val scheme = MaterialTheme.colorScheme
+                    lightErrorColor = scheme.error
+                    voiceExpectedOnSurface = scheme.onSurface
+                    MioFilledIconButton(
+                        onClick = {},
+                        active = true,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.error,
+                            contentColor = scheme.onError,
+                        ),
+                    ) {
+                        lightDeleteTint = androidx.compose.material3.LocalContentColor.current
+                    }
+                    MioFilledIconButton(
+                        onClick = {},
+                        active = true,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.surfaceContainerHighest,
+                            contentColor = scheme.onSurface,
+                        ),
+                    ) {
+                        voiceTint = androidx.compose.material3.LocalContentColor.current
+                    }
+                }
+                MioTheme(styleKit = StylePackRegistry.Neumorphism, darkTheme = true) {
+                    val scheme = MaterialTheme.colorScheme
+                    darkErrorColor = scheme.error
+                    MioFilledIconButton(
+                        onClick = {},
+                        active = true,
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = scheme.error,
+                            contentColor = scheme.onError,
+                        ),
+                    ) {
+                        darkDeleteTint = androidx.compose.material3.LocalContentColor.current
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals("浅色纯新拟态删除按钮必须用高对比 error 红而非白底白字 onError", lightErrorColor, lightDeleteTint)
+        assertEquals("暗色纯新拟态删除按钮必须用高对比 error 亮红而非黑底暗字 onError", darkErrorColor, darkDeleteTint)
+        assertEquals("对母板已有高对比的 onSurface 前景色必须保持原样", voiceExpectedOnSurface, voiceTint)
+    }
+
     private fun isSolidBlack(c: Color): Boolean =
         c.alpha > 0.95f && c.red < 0.05f && c.green < 0.05f && c.blue < 0.05f
 

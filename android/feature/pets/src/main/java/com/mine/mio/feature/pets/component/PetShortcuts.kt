@@ -91,7 +91,7 @@ private fun PetActionBarButton(
     }
     val content = when {
         item == PetShortcut.Input -> scheme.onPrimary
-        highlighted -> scheme.onPrimaryContainer
+        highlighted -> LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
         else -> scheme.onSurface
     }
     Box(

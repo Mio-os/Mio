@@ -87,7 +87,7 @@ internal fun StyleKitWireframeCard(
                         Icon(
                             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                             contentDescription = stringResource(R.string.settings_style_active_badge),
-                            tint = engine.badgeContentColor(scheme.onPrimary),
+                            tint = engine.badgeContentColor(scheme.primary),
                             modifier = Modifier.size(StyleCardCheckIconSize),
                         )
                     }

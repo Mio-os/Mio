@@ -1,6 +1,10 @@
 package com.mine.mio.feature.chat.history
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +47,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
@@ -62,6 +67,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private const val SyncJsonFormatThreshold = 4_000
+private const val TraceRawExpandMillis = 200
 private val DetailCardCorner = 20.dp
 private val DetailCardPadH = 16.dp
 private val DetailCardPadV = 14.dp
@@ -328,7 +334,11 @@ private fun RawEventsCard(rawEvents: List<TraceRawEvent>?, onCopy: (String) -> U
                             modifier = Modifier.size(ChevronSize).rotate(if (isOpen) 90f else 0f),
                         )
                     }
-                    AnimatedVisibility(visible = isOpen) {
+                    AnimatedVisibility(
+                        visible = isOpen,
+                        enter = fadeIn(mioTween(TraceRawExpandMillis)) + expandVertically(mioTween(TraceRawExpandMillis)),
+                        exit = fadeOut(mioTween(TraceRawExpandMillis)) + shrinkVertically(mioTween(TraceRawExpandMillis)),
+                    ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

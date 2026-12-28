@@ -4,6 +4,10 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -45,12 +49,14 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.springSpec
 import com.mine.mio.core.designsystem.theme.style.surface
 
 private val EtchedDividerHalfHeight = 1.dp
 private val HairlineDividerHeight = 0.5.dp
 private const val HairlineFallbackAlpha = 0.45f
+private const val CardExpandMotionMillis = 200
 
 @Composable
 internal fun rememberCardCornerAnimationSpec(): AnimationSpec<Dp> {
@@ -353,7 +359,11 @@ internal fun CardGroupExpandableListItem(
             ) {
                 item.headlineContent()
             }
-            AnimatedVisibility(visible = item.expanded) {
+            AnimatedVisibility(
+                visible = item.expanded,
+                enter = fadeIn(mioTween(CardExpandMotionMillis)) + expandVertically(mioTween(CardExpandMotionMillis)),
+                exit = fadeOut(mioTween(CardExpandMotionMillis)) + shrinkVertically(mioTween(CardExpandMotionMillis)),
+            ) {
                 Box(modifier = Modifier.fillMaxWidth()) { item.expandedContent() }
             }
         }
@@ -523,7 +533,11 @@ private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
         ) {
             item.headlineContent()
         }
-        AnimatedVisibility(visible = item.expanded) {
+        AnimatedVisibility(
+            visible = item.expanded,
+            enter = fadeIn(mioTween(CardExpandMotionMillis)) + expandVertically(mioTween(CardExpandMotionMillis)),
+            exit = fadeOut(mioTween(CardExpandMotionMillis)) + shrinkVertically(mioTween(CardExpandMotionMillis)),
+        ) {
             Box(modifier = Modifier.fillMaxWidth()) { item.expandedContent() }
         }
     }

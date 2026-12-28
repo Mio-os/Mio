@@ -110,7 +110,7 @@ private fun PresetFontCheckBadge(modifier: Modifier = Modifier) {
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
             contentDescription = null,
-            tint = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimary),
+            tint = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier.size(PresetFontCheckIconSize),
         )
     }

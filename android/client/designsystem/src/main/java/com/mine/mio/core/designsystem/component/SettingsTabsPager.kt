@@ -42,6 +42,8 @@ internal sealed interface TabsDragCommand {
 internal suspend fun consumeTabsDragCommands(
     pagerState: PagerState,
     commands: Channel<TabsDragCommand>,
+    instantCut: () -> Boolean = { false },
+    settleSpec: () -> AnimationSpec<Float> = { TabPagerScrollSpec },
 ) = coroutineScope {
     var settleJob: Job? = null
     for (first in commands) {
@@ -76,7 +78,11 @@ internal suspend fun consumeTabsDragCommands(
             val target = pendingSettle
             settleJob = launch {
                 try {
-                    pagerState.animateScrollToPage(target, animationSpec = TabPagerScrollSpec)
+                    if (instantCut()) {
+                        pagerState.scrollToPage(target)
+                    } else {
+                        pagerState.animateScrollToPage(target, animationSpec = settleSpec())
+                    }
                 } catch (_: CancellationException) {
                     currentCoroutineContext().ensureActive()
                 }
@@ -89,8 +95,8 @@ internal suspend fun consumeTabsDragCommands(
 private const val SettleOffsetEpsilon = 0.001f
 
 // 全仓 HorizontalPager 点击切页统一动画规格（320ms 快出慢收，替代默认 stiffness=1500 过快切换）
-private const val TabPagerScrollMillis = 320
-val TabPagerScrollSpec: AnimationSpec<Float> = StyleMotionTokens().tweenSpec<Float>(
+internal const val TabPagerScrollMillis = 320
+val TabPagerScrollSpec: AnimationSpec<Float> = StyleMotionTokens(MotionParadigm.Smooth).tweenSpec<Float>(
     durationMillis = TabPagerScrollMillis,
     easing = FastOutSlowInEasing,
 )
@@ -140,8 +146,14 @@ internal fun SwipeableTabsContent(
     val latestSelected by rememberUpdatedState(selectedTab)
     val latestOnSelect by rememberUpdatedState(onTabSelect)
     val focusManager = LocalFocusManager.current
-    val instantCut = LocalReducedMotion.current ||
-        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+    val motion = LocalMioStyleKit.current.tokens.motion
+    val reducedMotion = LocalReducedMotion.current
+    val instantCut = reducedMotion || motion.paradigm == MotionParadigm.Instant
+    val pageScrollSpec = motion.tweenSpec<Float>(
+        durationMillis = TabPagerScrollMillis,
+        easing = FastOutSlowInEasing,
+        reducedMotion = reducedMotion,
+    )
 
     // ① 药丸点击 → 作废悬挂手势 + 立刻清焦点（防屏外 beyondViewportPageCount 页残留焦点，退后台重进顶出键盘）+ 送页
     LaunchedEffect(pagerState, sync, selectedTab, instantCut) {
@@ -154,7 +166,7 @@ internal fun SwipeableTabsContent(
             if (instantCut) {
                 pagerState.scrollToPage(selectedTab)
             } else {
-                pagerState.animateScrollToPage(selectedTab, animationSpec = TabPagerScrollSpec)
+                pagerState.animateScrollToPage(selectedTab, animationSpec = pageScrollSpec)
             }
         }
     }

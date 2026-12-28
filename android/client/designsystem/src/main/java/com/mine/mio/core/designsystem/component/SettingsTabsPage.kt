@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -21,15 +22,19 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import com.kyant.backdrop.Backdrop
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import kotlinx.coroutines.channels.Channel
 
 // 页签式设置/编辑页统一骨架：委托当前骨相 LocalMioStyleKit.chromeRenderer 渲染。
@@ -84,8 +89,25 @@ internal fun FloatingSettingsTabsPage(
     val sync = remember { SwipeTabSync() }
     var pageWidthPx by remember { mutableFloatStateOf(0f) }
     val dragCommands = remember { Channel<TabsDragCommand>(Channel.UNLIMITED) }
+    val motion = LocalMioStyleKit.current.tokens.motion
+    val reducedMotion = LocalReducedMotion.current
+    val instantCut by rememberUpdatedState(reducedMotion || motion.paradigm == MotionParadigm.Instant)
+    val settleSpec by rememberUpdatedState(
+        motion.tweenSpec<Float>(
+            durationMillis = TabPagerScrollMillis,
+            easing = FastOutSlowInEasing,
+            reducedMotion = reducedMotion,
+        ),
+    )
     LaunchedEffect(pagerState, dragCommands) {
-        pagerState?.let { consumeTabsDragCommands(it, dragCommands) }
+        pagerState?.let {
+            consumeTabsDragCommands(
+                pagerState = it,
+                commands = dragCommands,
+                instantCut = { instantCut },
+                settleSpec = { settleSpec },
+            )
+        }
     }
 
     SettingsFloatingScaffold(

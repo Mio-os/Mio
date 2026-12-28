@@ -220,7 +220,11 @@ internal fun HostDirectoryRootSwitcher(
                     text = root.label,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.textColors.secondary,
+                    color = if (selected) {
+                        LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
+                    } else {
+                        MaterialTheme.textColors.secondary
+                    },
                     maxLines = 1,
                 )
             }

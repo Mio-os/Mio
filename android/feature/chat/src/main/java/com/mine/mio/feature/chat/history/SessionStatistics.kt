@@ -159,7 +159,7 @@ private fun SessionTokenHeroCard(summary: SessionStatsSummary) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(engine.surface(SurfaceSlot.CardSelected, null), shape)
+            .surface(engine.surface(SurfaceSlot.Card, null), shape)
             .clip(shape)
             .padding(HeroPad),
         verticalArrangement = Arrangement.spacedBy(PanelGap),
