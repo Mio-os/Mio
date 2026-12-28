@@ -26,7 +26,7 @@ class ToolsHubScreenLayoutTest {
         )
         val mcpViewModel = McpServersViewModel(FakeMcpServerRepository(servers), FakeMcpToolRegistry())
         val pluginViewModel = PluginViewModel(
-            pluginManager = com.mine.mio.core.plugin.PluginManager(
+            pluginManager = FakePluginStore(
                 java.nio.file.Files.createTempDirectory("plugins-test").toFile(),
             ),
             catalog = FakeToolCatalog(emptyList()),

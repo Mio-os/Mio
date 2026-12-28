@@ -14,6 +14,9 @@ class PluginException(message: String) : IllegalStateException(message)
 
 private val SAFE_PLUGIN_ID_REGEX = Regex("^[A-Za-z0-9._-]{1,128}$")
 private val RESERVED_PLUGIN_ROOT_FILES = setOf("state.json", "enabled.json", "ui_enabled.json")
+private const val PLUGIN_DATA_DIR = ".data"
+private const val PLUGIN_MAX_HOOK_TIMEOUT_MS = 120_000L
+private const val PLUGIN_TOOL_TIMEOUT_MS = 65_000L
 
 // 对齐 Rust `mio-plugin/src/store_fs.rs:validate_plugin_id`：
 // 严格拦截空白、超长、首尾点/空格、`.`/`..`、路径分隔符、冒号、NUL/控制字符、`.data`/`.staging`、
@@ -33,7 +36,7 @@ fun validatePluginId(id: String): String {
         id.contains(':') ||
         id.contains('\u0000') ||
         id.any { it.code < 0x20 || it.code == 0x7F } ||
-        id.equals(PluginManager.DATA_DIR, ignoreCase = true) ||
+        id.equals(PLUGIN_DATA_DIR, ignoreCase = true) ||
         id.equals(".staging", ignoreCase = true) ||
         lower in RESERVED_PLUGIN_ROOT_FILES ||
         lower.endsWith(".installing") ||
@@ -317,8 +320,8 @@ object PluginManifestParser {
                 throw PluginException("hooks.scope=${h.scope} 时必须提供非空 scopeId")
             }
             h.timeoutMs?.let { t ->
-                if (t < 500L || t > PluginJsEngine.MAX_HOOK_TIMEOUT_MS) {
-                    throw PluginException("hooks.timeoutMs 须在 500..${PluginJsEngine.MAX_HOOK_TIMEOUT_MS}ms 之间：$t")
+                if (t < 500L || t > PLUGIN_MAX_HOOK_TIMEOUT_MS) {
+                    throw PluginException("hooks.timeoutMs 须在 500..${PLUGIN_MAX_HOOK_TIMEOUT_MS}ms 之间：$t")
                 }
             }
             h.matcher?.trim()?.takeIf { it.isNotEmpty() && it != "*" }?.let { raw ->
@@ -338,7 +341,7 @@ object PluginManifestParser {
             throw PluginException("ui.entry 必须是插件包内相对路径（如 ui/index.html）：$entry")
         }
         val segments = entry.split('/')
-        if (segments.any { it.isEmpty() || it == "." || it == ".." || it == PluginManager.DATA_DIR }) {
+        if (segments.any { it.isEmpty() || it == "." || it == ".." || it == PLUGIN_DATA_DIR }) {
             throw PluginException("ui.entry 包含非法路径段：$entry")
         }
     }
@@ -375,8 +378,8 @@ object PluginManifestParser {
                 }
             }
             t.timeoutMs?.let { timeout ->
-                if (timeout < 500L || timeout > PluginJsEngine.TOOL_TIMEOUT_MS) {
-                    throw PluginException("工具 ${t.name} 的 timeoutMs 须在 500..${PluginJsEngine.TOOL_TIMEOUT_MS}ms 之间：$timeout")
+                if (timeout < 500L || timeout > PLUGIN_TOOL_TIMEOUT_MS) {
+                    throw PluginException("工具 ${t.name} 的 timeoutMs 须在 500..${PLUGIN_TOOL_TIMEOUT_MS}ms 之间：$timeout")
                 }
             }
         }

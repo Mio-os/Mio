@@ -23,7 +23,6 @@ import com.mine.mio.core.domain.tool.McpToolRegistry
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.McpTransport
-import com.mine.mio.core.plugin.PluginManager
 import com.mine.mio.feature.tools.component.McpServerEditorDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -137,7 +136,7 @@ class McpServerEditorDialogTest {
         val localToolsVm = LocalToolsViewModel(FakeToolCatalog(emptyList()))
         val mcpVm = McpServersViewModel(repo, ThrowingCheckRegistry())
         val pluginVm = PluginViewModel(
-            pluginManager = PluginManager(Files.createTempDirectory("plugins-mcp-test").toFile()),
+            pluginManager = FakePluginStore(Files.createTempDirectory("plugins-mcp-test").toFile()),
             catalog = FakeToolCatalog(emptyList()),
             io = Dispatchers.Unconfined,
         )

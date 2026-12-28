@@ -10,14 +10,8 @@
 -keep class coil3.gif.** { *; }
 -dontwarn coil3.gif.**
 
-# ── JvmMediaCodec 桌面默认实现（2026-11-27）──────────────────────────────────
-# Android 运行期由 core:tools-android 注入 AndroidMediaCodec，JvmMediaCodec 仅在桌面 JVM 路径生效；
-# 避免 R8 对 android.jar 缺失的 java.awt / javax.imageio 报缺失类告警。
--dontwarn java.awt.**
--dontwarn javax.imageio.**
-
 # ── JVM 9+ ProcessHandle 进程树收割（2026-11-28）─────────────────────────────
-# OneShotRunner 与 NodeJsSandboxEngine 使用 runCatching 包裹 Process.toHandle()，
+# OneShotRunner 使用 runCatching 包裹 Process.toHandle()，
 # 在桌面 JVM 递归收割子进程树，在 Android 上静默退回 destroyForcibly()。
 -dontwarn java.lang.ProcessHandle
 
@@ -78,15 +72,9 @@
 -keep class com.mine.mio.core.model.NodeFileText { *; }
 -keep class com.mine.mio.core.model.StoredDocument { *; }
 
-# ── Ktor Server CIO on Android（2026-11-29）────────────────────────────────────
-# Ktor 调试探测 IntellijIdeaDebugDetector 在 try/catch 中引用桌面 JVM 的 java.lang.management，
-# Android 运行期无此包且自动降级 false；同时保活本机 Server 配置/运行态序列化 DTO。
--dontwarn java.lang.management.ManagementFactory
--dontwarn java.lang.management.RuntimeMXBean
+# ── 本机 Server 配置序列化 DTO 保活 ──────────────────────────────────────────
 -keep class com.mine.mio.server.StoredLocalServerConfig { *; }
 -keep class com.mine.mio.server.StoredLocalServerConfig$** { *; }
--keep class com.mine.mio.server.LocalServerRuntimeStatus { *; }
--keep class com.mine.mio.server.LocalServerRuntimeStatus$** { *; }
 
 # ── 液态玻璃 / 毛玻璃渲染库保活（2026-12-01）──────────────────────────────────
 # backdrop-android 未自带 consumer proguard，防止 R8 裁剪或混淆 AGSL RuntimeShader / ModifierNode。

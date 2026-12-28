@@ -1,7 +1,6 @@
 package com.mine.mio.feature.tools
 
 import com.mine.mio.core.domain.repository.ToolDescriptionRepository
-import com.mine.mio.core.plugin.PluginManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,13 +46,13 @@ class PluginDetailViewModelTest {
         }
     }
 
-    private fun installedManager(): PluginManager {
+    private fun installedManager(): FakePluginStore {
         val dir = File(root, "plugins/weather").apply { mkdirs() }
         File(dir, "manifest.json").writeText(
             """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}""",
         )
         File(dir, "main.js").writeText("function weather_query(a) { return 'ok'; }")
-        return PluginManager(File(root, "plugins"))
+        return FakePluginStore(File(root, "plugins"))
     }
 
     private fun vm(repo: FakeDescriptionRepo = FakeDescriptionRepo()) =

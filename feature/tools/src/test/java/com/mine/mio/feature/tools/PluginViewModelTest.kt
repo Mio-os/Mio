@@ -5,7 +5,6 @@ import com.mine.mio.core.domain.tool.ToolCatalog
 import com.mine.mio.core.model.ToolDefinition
 import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.model.ToolSource
-import com.mine.mio.core.plugin.PluginManager
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.core.plugin.StagedPlugin
 import kotlinx.coroutines.CompletableDeferred
@@ -51,7 +50,7 @@ class PluginViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm() = PluginViewModel(PluginManager(File(root, "plugins")), FakeCatalog(emptyList()), io = mainDispatcher)
+    private fun vm() = PluginViewModel(FakePluginStore(File(root, "plugins")), FakeCatalog(emptyList()), io = mainDispatcher)
 
     private fun pluginZip(id: String = "weather"): ByteArray {
         val out = ByteArrayOutputStream()
@@ -109,7 +108,7 @@ class PluginViewModelTest {
 
     @Test
     fun `撞名拒装给可读错误`() = runTest(mainDispatcher) {
-        val vm = PluginViewModel(PluginManager(File(root, "plugins")), FakeCatalog(listOf("weather_query")), io = mainDispatcher)
+        val vm = PluginViewModel(FakePluginStore(File(root, "plugins")), FakeCatalog(listOf("weather_query")), io = mainDispatcher)
         vm.importZip(pluginZip())
         advanceUntilIdle()
         vm.confirmInstall()
@@ -142,7 +141,7 @@ class PluginViewModelTest {
         )
         File(env, "main.js").writeText("function weather_query(a) { return 'ok'; }")
         val vm = PluginViewModel(
-            PluginManager(File(root, "plugins"), File(root, "workenv/envs")),
+            FakePluginStore(File(root, "plugins"), File(root, "workenv/envs")),
             FakeCatalog(emptyList()),
             io = mainDispatcher,
         )
@@ -164,7 +163,7 @@ class PluginViewModelTest {
         )
         File(env, "main.js").writeText("function weather_query(a) { return 'ok'; }")
         val vm = PluginViewModel(
-            PluginManager(File(root, "plugins"), File(root, "workenv/envs")),
+            FakePluginStore(File(root, "plugins"), File(root, "workenv/envs")),
             FakeCatalog(emptyList()),
             io = mainDispatcher,
         )
@@ -179,7 +178,7 @@ class PluginViewModelTest {
 
     @Test
     fun `已启用同名插件重装升级不自撞名`() = runTest(mainDispatcher) {
-        val manager = PluginManager(File(root, "plugins"))
+        val manager = FakePluginStore(File(root, "plugins"))
         val vm = PluginViewModel(manager, FakeCatalog(listOf("weather_query")), io = mainDispatcher)
         // 先直接安装 v1，使 weather 已在册
         val v1Dir = File(root, "seed").apply { mkdirs() }

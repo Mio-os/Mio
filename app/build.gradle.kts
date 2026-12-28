@@ -256,7 +256,6 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit.jupiter.api)
-    testImplementation(libs.androidx.sqlite.bundled.jvm)
     // Koin 图静态校验门禁（KoinGraphVerifyTest）：缺绑定/反射参数无定义在测试期拦截
     testImplementation(libs.koin.test)
     testImplementation(libs.kotlinx.coroutines.test)
