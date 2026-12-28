@@ -486,7 +486,8 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
     fireEvent.click(screen.getByRole("button", { name: "内部按钮" }));
     expect(onModalClose).not.toHaveBeenCalled();
 
-    const backdrop = screen.getByRole("dialog");
+    const backdrop = document.querySelector(".mio-modal-backdrop") as HTMLElement;
+    expect(backdrop).not.toBeNull();
     fireEvent.mouseDown(backdrop);
     fireEvent.click(backdrop);
     expect(onModalClose).toHaveBeenCalledTimes(1);

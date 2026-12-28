@@ -3,6 +3,7 @@ import {
   Badge,
   EmptyState,
   IconButton,
+  InteractiveSurfaceCard,
   SegmentedPill,
   Surface,
   Z_CLASS,
@@ -387,12 +388,12 @@ export function LiveFlowInspector({
             {showSubagentBox && (
               <div className="flex flex-col gap-1.5">
                 {selection.kind === "card" && selection.subagentId && (
-                  <Surface
-                    as="button"
-                    type="button"
+                  <InteractiveSurfaceCard
                     slot="inset"
+                    radius="sm"
+                    pressFeedback="pressable"
                     onClick={() => onOpenSubagent(selection.subagentId!)}
-                    className="mio-pressable flex w-full cursor-pointer items-center justify-between rounded-mio-sm px-3 py-2 text-left"
+                    className="flex w-full items-center justify-between px-3 py-2 text-left"
                   >
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       打开此子代理会话
@@ -400,16 +401,16 @@ export function LiveFlowInspector({
                     <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-accent)]">
                       进入 →
                     </span>
-                  </Surface>
+                  </InteractiveSurfaceCard>
                 )}
                 {subagents.map((sa) => (
-                  <Surface
-                    as="button"
+                  <InteractiveSurfaceCard
                     key={sa.id}
-                    type="button"
                     slot="inset"
+                    radius="sm"
+                    pressFeedback="pressable"
                     onClick={() => onOpenSubagent(sa.id)}
-                    className="mio-pressable flex w-full cursor-pointer items-center justify-between rounded-mio-sm px-3 py-1.5 text-left"
+                    className="flex w-full items-center justify-between px-3 py-1.5 text-left"
                   >
                     <span className="truncate font-medium text-[var(--mio-text)]">
                       {sa.title || "子代理"}
@@ -417,7 +418,7 @@ export function LiveFlowInspector({
                     <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-accent)]">
                       进入 →
                     </span>
-                  </Surface>
+                  </InteractiveSurfaceCard>
                 ))}
                 {jobs.slice(0, 4).map((j) => (
                   <Surface

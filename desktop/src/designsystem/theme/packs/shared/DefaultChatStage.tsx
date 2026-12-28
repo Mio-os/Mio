@@ -1,3 +1,4 @@
+import { DefaultButton } from "../../../components/buttonBase";
 import { Surface, surfaceSlotClass } from "../../../components/Surface";
 import type {
   ChatComposerChromeProps,
@@ -221,21 +222,20 @@ export function DefaultChatTurnProcessChrome({
         : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]";
 
   const pillNode = (
-    <Surface
-      as="button"
-      type="button"
-      slot="pill"
-      radius="pill"
+    <DefaultButton
+      surfaceSlot="pill"
+      pill
+      size="xs"
       data-testid={testId}
       aria-pressed={expanded}
       title={label}
       onClick={onToggle}
-      className={`mio-turn-process-pill mio-tactile inline-flex min-w-0 shrink-0 cursor-pointer items-center gap-1.5 px-2.5 text-mio-xs font-medium ${toneCls} ${className}`.trim()}
+      className={`mio-turn-process-pill h-auto min-w-0 px-2.5 text-mio-xs font-medium ${toneCls} ${className}`.trim()}
     >
       {leadingSlot}
       <span className="min-w-0 truncate">{label}</span>
       {trailingSlot}
-    </Surface>
+    </DefaultButton>
   );
 
   if (!bodySlot) return pillNode;

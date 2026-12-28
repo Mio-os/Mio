@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
-import { AppIcons, SegmentedPill, ShimmerBox, Surface, type SegmentedOption } from "@/designsystem";
+import { AppIcons, ChoiceChip, SegmentedPill, ShimmerBox, Surface, type SegmentedOption } from "@/designsystem";
 import { PageStageShell } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
@@ -412,16 +412,14 @@ function FilterPill({
   onClick: () => void;
 }) {
   return (
-    <Surface
-      as="button"
-      type="button"
-      slot={active ? "pill" : "inset"}
+    <ChoiceChip
+      selected={active}
+      shape="pill"
+      size="md"
       onClick={onClick}
-      className={`mio-tactile h-8 cursor-pointer select-none rounded-mio-pill px-3.5 text-mio-sm transition-colors ${
-        active ? "font-medium text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
-      }`}
+      className="h-8 select-none px-3.5"
     >
       {label}
-    </Surface>
+    </ChoiceChip>
   );
 }

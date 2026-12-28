@@ -22,8 +22,7 @@ export type SurfaceTag =
   | "nav"
   | "article"
   | "pre"
-  | "span"
-  | "button";
+  | "span";
 export type SurfaceRadius = "none" | "xs" | "sm" | "md" | "lg" | "xl" | "pill";
 
 const RADIUS_CLASS_MAP: Record<SurfaceRadius, string> = {

@@ -1,4 +1,4 @@
-import { AppIcons, Button, IconButton, ImageWithFallback, ModalDialog, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, ImageWithFallback, InteractiveSurfaceCard, ModalDialog, Surface } from "@/designsystem";
 import { NodeFilePreviewModal } from "@/shared";
 import { useEffect, useState } from "react";
 import { useNodeStore } from "@/store/nodeStore";
@@ -192,16 +192,16 @@ export function MessageDocumentAttachment({
 
   return (
     <>
-      <Surface
-        as="button"
-        type="button"
+      <InteractiveSurfaceCard
         title={url}
         onClick={() => {
           anchor.enterReading();
           setOpen(true);
         }}
         slot="inset"
-        className="mio-tactile inline-flex max-w-full cursor-pointer items-center gap-2 rounded-mio-md px-3 py-2 text-mio-sm"
+        radius="md"
+        pressFeedback="tactile"
+        className="inline-flex max-w-full items-center gap-2 px-3 py-2 text-mio-sm"
       >
         {isVideo ? (
           <AppIcons.Video className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -211,7 +211,7 @@ export function MessageDocumentAttachment({
         <span className="max-w-[240px] truncate font-medium text-[var(--mio-text)]">
           {displayName}
         </span>
-      </Surface>
+      </InteractiveSurfaceCard>
 
       {isVideo ? (
         <ModalDialog

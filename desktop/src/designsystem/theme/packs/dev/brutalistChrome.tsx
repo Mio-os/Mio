@@ -307,6 +307,7 @@ export function BrutalistLockscreenShell({
           size="sm"
           variant="secondary"
           pressFeedback="none"
+          data-testid="lock-theme-toggle"
           aria-label={isDark ? "切换浅色外观" : "切换深色外观"}
           onClick={onToggleColorMode}
           style={BRUTALIST_HARD_SHADOW_SM_STYLE}

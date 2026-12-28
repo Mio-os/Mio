@@ -10,6 +10,7 @@ import {
   pushEscapeHandler,
   ResizeHandle,
   Surface,
+  TextInput,
   useStylePackChatStage,
   VIEWPORT_EDGE_GAP_PX,
   Z_CLASS,
@@ -208,7 +209,7 @@ export function ChatSidebar({
     return (
       <li key={s.id} className="group relative">
         {editingId === s.id && !batchMode ? (
-          <input
+          <TextInput
             autoFocus
             value={editingTitle}
             onChange={(e) => setEditingTitle(e.target.value)}
@@ -220,7 +221,7 @@ export function ChatSidebar({
                 setEditingId(null);
               }
             }}
-            className="mio-field w-full rounded-mio-pill border-[var(--mio-accent)]/75 px-3 py-mio-sm text-mio-base leading-[20px]"
+            className="rounded-mio-pill border-[var(--mio-accent)]/75 px-3 py-mio-sm text-mio-base leading-[20px]"
           />
         ) : (
           <div

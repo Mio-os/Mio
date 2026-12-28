@@ -14,6 +14,7 @@ import {
   TextArea,
   TextInput,
   THEME_PRESETS,
+  Z_LAYER,
   resolveStylePack,
 } from "@/designsystem";
 import {
@@ -491,5 +492,125 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     const pressableHoverIdx = controlsCss.indexOf(".mio-pressable:hover:not(:disabled)");
     expect(layerEndIdx).toBeGreaterThan(0);
     expect(pressableHoverIdx).toBeGreaterThan(layerEndIdx);
+  });
+
+  it("T06: tokens.css 11 个 --mio-z-* 与 Z_LAYER 1:1 对齐，清除 4 处 CSS 魔法 z-index、硬阴影/模糊与非 scale 强缩放", () => {
+    const zTokenPairs: ReadonlyArray<[string, number]> = [
+      ["--mio-z-canvas", Z_LAYER.canvas],
+      ["--mio-z-content", Z_LAYER.content],
+      ["--mio-z-floating", Z_LAYER.floating],
+      ["--mio-z-frame", Z_LAYER.frame],
+      ["--mio-z-drawer", Z_LAYER.drawer],
+      ["--mio-z-header", Z_LAYER.header],
+      ["--mio-z-pet", Z_LAYER.pet],
+      ["--mio-z-popover", Z_LAYER.popover],
+      ["--mio-z-modal", Z_LAYER.modal],
+      ["--mio-z-modal-popover", Z_LAYER.modalPopover],
+      ["--mio-z-toast", Z_LAYER.toast],
+    ];
+    for (const [cssVar, expectedVal] of zTokenPairs) {
+      const m = tokensCss.match(new RegExp(`${cssVar}\\s*:\\s*(\\d+)\\s*;`));
+      expect(m, `tokens.css 缺少 ${cssVar}`).not.toBeNull();
+      expect(Number(m![1]), `${cssVar} 与 Z_LAYER 不一致`).toBe(expectedVal);
+    }
+
+    const baseCss = fs.readFileSync(path.join(themeDir, "base.css"), "utf8");
+    const controlsCss = fs.readFileSync(path.join(themeDir, "controls.css"), "utf8");
+    const socketsCss = fs.readFileSync(path.join(themeDir, "controlSockets.css"), "utf8");
+    const lockCss = fs.readFileSync(path.join(themeDir, "lockscreen.css"), "utf8");
+    const swatchCss = fs.readFileSync(path.join(themeDir, "swatchDeck.css"), "utf8");
+
+    // 4 处 CSS 非零魔法 z-index 全部清零（仅允许 0 / 1 / auto / var(--mio-z-*)）
+    for (const [name, css] of [
+      ["base.css", baseCss],
+      ["controls.css", controlsCss],
+      ["controlSockets.css", socketsCss],
+      ["lockscreen.css", lockCss],
+      ["swatchDeck.css", swatchCss],
+    ] as const) {
+      const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      const magicZ: string[] = [];
+      for (const m of clean.matchAll(/z-index\s*:\s*([^;]+);/gi)) {
+        const val = m[1].trim();
+        if (!/^(?:0|1|auto|var\(--mio-z-[a-z-]+\))$/.test(val)) {
+          magicZ.push(`${name}: z-index: ${val}`);
+        }
+      }
+      expect(magicZ, `${name} 存在魔法 z-index`).toEqual([]);
+    }
+
+    expect(lockCss).toContain("z-index: var(--mio-z-content);");
+    expect(lockCss).toContain("z-index: var(--mio-z-frame);");
+
+    // 语义引脚声明与消费：清除 controls.css / controlSockets.css / lockscreen.css 硬编码阴影与模糊
+    for (const pin of [
+      "--mio-select-surface-shadow",
+      "--mio-btn-danger-solid-shadow",
+      "--mio-lock-orb-blur",
+      "--mio-lock-capsule-shadow",
+      "--mio-lock-capsule-recessed-filter",
+      "--mio-lock-capsule-recessed-transform",
+      "--mio-lock-avatar-shadow",
+      "--mio-lock-cta-shadow",
+      "--mio-lock-cta-hover-shadow",
+      "--mio-lock-modal-shadow",
+    ]) {
+      expect(tokensCss, `tokens.css 缺少语义引脚 ${pin}`).toContain(`${pin}:`);
+    }
+
+    const selectSurfaceBlock = controlsCss.match(/\.mio-select-surface\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(selectSurfaceBlock).toContain("var(--mio-select-surface-shadow)");
+    expect(selectSurfaceBlock).not.toContain("rgba(");
+
+    const selectInlineFocusBlock =
+      controlsCss.match(/\.mio-select-inline:focus-visible\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(selectInlineFocusBlock).toContain("box-shadow: var(--mio-field-focus-shadow);");
+
+    const dangerSolidBlock = socketsCss.match(/\.mio-btn-danger-solid\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(dangerSolidBlock).toContain("var(--mio-btn-danger-solid-shadow)");
+    expect(dangerSolidBlock).not.toContain("rgba(");
+
+    const cleanLockCss = lockCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(cleanLockCss).toContain("blur(var(--mio-lock-orb-blur))");
+    expect(cleanLockCss).toContain("box-shadow: var(--mio-lock-capsule-shadow);");
+    expect(cleanLockCss).toContain("filter: var(--mio-lock-capsule-recessed-filter);");
+    expect(cleanLockCss).toContain("transform: var(--mio-lock-capsule-recessed-transform);");
+    expect(cleanLockCss).toContain("box-shadow: var(--mio-lock-avatar-shadow);");
+    expect(cleanLockCss).toContain("box-shadow: var(--mio-lock-cta-shadow);");
+    expect(cleanLockCss).toContain("box-shadow: var(--mio-lock-cta-hover-shadow);");
+    expect(cleanLockCss).toContain("box-shadow: var(--mio-lock-modal-shadow);");
+    expect(cleanLockCss).not.toContain("rgba(");
+    expect(cleanLockCss).not.toContain("blur(5px)");
+    expect(cleanLockCss).not.toContain("72px");
+
+    // 缩放反馈严格门控于 :root[data-press-feedback="scale"]:not([data-motion-mode="instant"])
+    const scaleGate = ':root[data-press-feedback="scale"]:not([data-motion-mode="instant"])';
+    expect(controlsCss).toMatch(
+      /:root\[data-press-feedback="scale"\]:not\(\[data-motion-mode="instant"\]\)\s+\.mio-option-row:active:not\(:disabled\)/,
+    );
+    expect(controlsCss).not.toMatch(/^\s*\.mio-option-row:active:not\(:disabled\)\s*\{/m);
+
+    expect(socketsCss).toMatch(
+      /:root\[data-press-feedback="scale"\]:not\(\[data-motion-mode="instant"\]\)\s+\.mio-slider:active:not\(:disabled\)::-webkit-slider-thumb/,
+    );
+    expect(socketsCss).not.toMatch(/^\s*\.mio-slider:active:not\(:disabled\)::-webkit-slider-thumb\s*\{/m);
+
+    expect(swatchCss).toContain(scaleGate);
+    expect(swatchCss).toMatch(
+      /:root\[data-press-feedback="scale"\]:not\(\[data-motion-mode="instant"\]\)\s+\.mio-swatch-card:active:not\(:disabled\)/,
+    );
+    expect(swatchCss).toMatch(
+      /:root\[data-press-feedback="scale"\]:not\(\[data-motion-mode="instant"\]\)\s+\.mio-ink-card:active:not\(:disabled\)/,
+    );
+    expect(swatchCss).toMatch(
+      /:root\[data-press-feedback="scale"\]:not\(\[data-motion-mode="instant"\]\)\s+\.mio-swatch-card:hover\s+\.mio-swatch-pill/,
+    );
+    expect(swatchCss).toMatch(
+      /:root\[data-press-feedback="scale"\]:not\(\[data-motion-mode="instant"\]\)\s+\.mio-ink-card:hover\s+\.mio-ink-pill/,
+    );
+    expect(swatchCss).not.toMatch(/^\s*\.mio-swatch-card:active:not\(:disabled\)\s*\{\s*transform:\s*scale\(/m);
+    expect(swatchCss).not.toMatch(/^\s*\.mio-ink-card:active:not\(:disabled\)\s*\{\s*transform:\s*scale\(/m);
+    expect(swatchCss).not.toMatch(/^\s*\.mio-swatch-card:hover \.mio-swatch-pill\s*\{\s*transform:\s*translateY\(/m);
+    expect(swatchCss).not.toMatch(/^\s*\.mio-ink-card:hover \.mio-ink-pill\s*\{\s*transform:\s*translateY\(/m);
   });
 });

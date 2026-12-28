@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AppIcons, IconButton, pushEscapeHandler, Z_CLASS, Surface } from "@/designsystem";
+import { AppIcons, IconButton, InteractiveSurfaceCard, pushEscapeHandler, Z_CLASS, Surface } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 import { PetBehaviorEngine, type PetBehaviorSnapshot } from "./core/petBehaviorEngine";
@@ -477,10 +477,10 @@ export function InAppPetHost() {
       >
         {/* 头顶状态/台词气泡（可点击气泡原地展开任务浮卡，不强行跳走当前页面） */}
         {pet.speechBubble && snap.bubble && !taskCardOpen && !quickInputOpen && (
-          <Surface
-            as="button"
-            type="button"
+          <InteractiveSurfaceCard
             slot="float"
+            radius="lg"
+            pressFeedback={snap.bubble.clickable ? "tactile" : "none"}
             style={{ left: bubblePos.left, top: bubblePos.top }}
             onClick={() => {
               if (!snap.bubble?.clickable) return;
@@ -490,12 +490,12 @@ export function InAppPetHost() {
               setActionsOpen(false);
               setQuickInputOpen(false);
             }}
-            className={`pointer-events-auto absolute w-[224px] rounded-mio-lg px-3 py-1.5 text-center text-mio-sm leading-snug text-[var(--mio-text)] ${
-              snap.bubble.clickable ? "cursor-pointer" : "cursor-default"
+            className={`pointer-events-auto absolute w-[224px] px-3 py-1.5 text-center text-mio-sm leading-snug text-[var(--mio-text)] ${
+              snap.bubble.clickable ? "" : "!cursor-default"
             }`}
           >
             <span className="line-clamp-2">{snap.bubble.text}</span>
-          </Surface>
+          </InteractiveSurfaceCard>
         )}
 
         {/* 小宠精灵画布：桌面按像素透明度动态穿透，触屏直接可点/可拖且禁用原生滚动劫持 */}

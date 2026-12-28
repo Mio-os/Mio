@@ -3,6 +3,7 @@ import {
   Badge,
   EmptyState,
   EntityCard,
+  InteractiveSurfaceCard,
   SegmentedPill,
   Surface,
 } from "@/designsystem";
@@ -354,14 +355,13 @@ export function ObserverNodeInspector({
                       子代理会话（{subagents.length}）
                     </div>
                     {subagents.map((sa) => (
-                      <Surface
+                      <InteractiveSurfaceCard
                         key={sa.id}
-                        as="button"
-                        type="button"
                         slot="inset"
                         radius="sm"
+                        pressFeedback="pressable"
                         onClick={() => onOpenSubagent(sa.id)}
-                        className="mio-pressable flex w-full cursor-pointer items-center justify-between px-3 py-2 text-left"
+                        className="flex w-full items-center justify-between px-3 py-2 text-left"
                       >
                         <span className="truncate font-medium text-[var(--mio-text)]">
                           {sa.title || "子代理"}
@@ -369,7 +369,7 @@ export function ObserverNodeInspector({
                         <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-accent)]">
                           进入 →
                         </span>
-                      </Surface>
+                      </InteractiveSurfaceCard>
                     ))}
                   </div>
                 )}

@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import type { BadgeProps } from "../components/Badge";
-import type { ButtonProps } from "../components/Button";
+import type { ButtonLabelProps, ButtonProps } from "../components/Button";
 import type { CardGroupProps } from "../components/CardGroup";
 import type { ChoiceChipProps } from "../components/ChoiceChip";
 import type { EntityCardProps } from "../components/EntityCard";
@@ -234,6 +234,7 @@ export type StylePackIconPack = Readonly<
 /** 可选控件 Renderer 覆盖表（全部可选，未覆写自动回落 designsystem 默认组件实现） */
 export interface StylePackControls {
   readonly Button?: ComponentType<ButtonProps>;
+  readonly ButtonLabel?: ComponentType<ButtonLabelProps>;
   readonly IconButton?: ComponentType<IconButtonProps>;
   readonly Badge?: ComponentType<BadgeProps>;
   readonly TactileSwitch?: ComponentType<TactileSwitchProps>;

@@ -311,14 +311,14 @@ export function ChatStatusStrip({
         )}
 
         {hasQueue && (
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
+          <Button
+            surfaceSlot="pill"
             opaque
+            pill
+            size="xs"
             aria-expanded={effectiveOpenDetail === "queue"}
             onClick={() => toggleDetail("queue")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium transition-colors ${
+            className={`h-auto px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "queue"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -326,18 +326,18 @@ export function ChatStatusStrip({
           >
             <AppIcons.Send className="h-3 w-3 text-[var(--mio-accent)]" />
             <span>我的待发 {pendingQueue.length}</span>
-          </Surface>
+          </Button>
         )}
 
         {hasGoal && normalizedGoal && (
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
+          <Button
+            surfaceSlot="pill"
             opaque
+            pill
+            size="xs"
             aria-expanded={effectiveOpenDetail === "goal"}
             onClick={() => toggleDetail("goal")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium transition-colors ${
+            className={`h-auto px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "goal"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -345,18 +345,18 @@ export function ChatStatusStrip({
           >
             <AppIcons.Goal className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
             <span className="max-w-[160px] truncate">目标 · {normalizedGoal.text}</span>
-          </Surface>
+          </Button>
         )}
 
         {hasTodos && (
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
+          <Button
+            surfaceSlot="pill"
             opaque
+            pill
+            size="xs"
             aria-expanded={effectiveOpenDetail === "todos"}
             onClick={() => toggleDetail("todos")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium transition-colors ${
+            className={`h-auto px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "todos"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -366,7 +366,7 @@ export function ChatStatusStrip({
             <span>
               任务清单 {doneCount}/{todos.length}
             </span>
-          </Surface>
+          </Button>
         )}
       </div>
     </div>

@@ -283,6 +283,10 @@ export {
   type SurfaceTag,
   type SurfaceRadius,
 } from "./components/Surface";
+export {
+  InteractiveSurfaceCard,
+  type InteractiveSurfaceCardProps,
+} from "./components/InteractiveSurfaceCard";
 export { CardGroup, type CardGroupProps } from "./components/CardGroup";
 export {
   StyleTuningPanel,
@@ -328,6 +332,7 @@ export {
   type ButtonProps,
   type ButtonLabelProps,
   type ButtonPressFeedback,
+  type ButtonSurfaceSlot,
   type ButtonVariant,
   type ButtonSize,
 } from "./components/Button";

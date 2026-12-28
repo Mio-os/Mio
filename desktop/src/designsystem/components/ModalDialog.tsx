@@ -8,6 +8,16 @@ export interface ModalDialogProps {
   open: boolean;
   onClose: () => void;
   maxWidthClass?: string;
+  /** 默认 false；true 时不经 Portal、无全屏遮罩，面板直挂 `relative ${Z_CLASS.content}` 居中渲染 */
+  inline?: boolean;
+  /** 默认 true；false 时禁用遮罩点击与 Escape 栈关闭 */
+  dismissible?: boolean;
+  /** 附加于实际对话面板层的类名（如 `mio-lock-shake`） */
+  panelClassName?: string;
+  /** 挂于实际 `role="dialog"` 面板节点的 `data-testid` */
+  dialogTestId?: string;
+  /** 挂于实际 `role="dialog"` 面板节点的 `aria-labelledby` */
+  ariaLabelledBy?: string;
   children: ReactNode;
 }
 
@@ -16,6 +26,11 @@ export function DefaultModalDialog({
   open,
   onClose,
   maxWidthClass = "max-w-[var(--mio-dialog-w-md)]",
+  inline = false,
+  dismissible = true,
+  panelClassName = "",
+  dialogTestId,
+  ariaLabelledBy,
   children,
 }: ModalDialogProps) {
   const backdropPressedRef = useRef<boolean | null>(null);
@@ -24,18 +39,66 @@ export function DefaultModalDialog({
 
   useEffect(() => {
     backdropPressedRef.current = null;
-    if (!open) return;
+    if (!open || !dismissible) return;
     return pushEscapeHandler(() => onCloseRef.current());
-  }, [open]);
+  }, [open, dismissible]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
+
+  const panel = (
+    <div
+      data-no-drag={inline ? "" : undefined}
+      data-mio-modal={inline ? "true" : undefined}
+      data-mio-modal-inline={inline ? "true" : undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={ariaLabelledBy}
+      data-testid={dialogTestId}
+      onPointerDown={
+        inline
+          ? undefined
+          : (e) => {
+              backdropPressedRef.current = false;
+              e.stopPropagation();
+            }
+      }
+      onMouseDown={
+        inline
+          ? undefined
+          : (e) => {
+              backdropPressedRef.current = false;
+              e.stopPropagation();
+            }
+      }
+      onClick={
+        inline
+          ? undefined
+          : (e) => {
+              backdropPressedRef.current = null;
+              e.stopPropagation();
+            }
+      }
+      className={[
+        "mio-slot-float mio-modal-surface mio-pop-in",
+        inline ? `relative ${Z_CLASS.content}` : "",
+        "my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden overscroll-contain rounded-[var(--mio-radius-xl)] text-[var(--mio-text)]",
+        maxWidthClass,
+        panelClassName,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {children}
+    </div>
+  );
+
+  if (inline) return panel;
+  if (typeof document === "undefined") return null;
 
   return createPortal(
     <div
       data-no-drag
       data-mio-modal="true"
-      role="dialog"
-      aria-modal="true"
       style={{
         paddingTop: "var(--mio-safe-top)",
         paddingBottom: "var(--mio-safe-bottom)",
@@ -54,28 +117,12 @@ export function DefaultModalDialog({
       onClick={(e) => {
         const startedInside = backdropPressedRef.current === false;
         backdropPressedRef.current = null;
-        if (e.target === e.currentTarget && !startedInside) {
+        if (dismissible && e.target === e.currentTarget && !startedInside) {
           onClose();
         }
       }}
     >
-      <div
-        onPointerDown={(e) => {
-          backdropPressedRef.current = false;
-          e.stopPropagation();
-        }}
-        onMouseDown={(e) => {
-          backdropPressedRef.current = false;
-          e.stopPropagation();
-        }}
-        onClick={(e) => {
-          backdropPressedRef.current = null;
-          e.stopPropagation();
-        }}
-        className={`mio-slot-float mio-modal-surface mio-pop-in my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden overscroll-contain rounded-[var(--mio-radius-xl)] text-[var(--mio-text)] ${maxWidthClass}`}
-      >
-        {children}
-      </div>
+      {panel}
     </div>,
     document.body,
   );

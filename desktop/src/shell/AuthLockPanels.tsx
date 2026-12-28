@@ -5,9 +5,8 @@ import {
   Checkbox,
   IconButton,
   ImageWithFallback,
-  Surface,
+  ModalDialog,
   TextInput,
-  Z_CLASS,
 } from "@/designsystem";
 
 export {
@@ -81,15 +80,17 @@ export function LoginChallengeModal({
     !window.matchMedia("(pointer: coarse)").matches;
 
   return (
-    <div className="mio-lock-modal-backdrop" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="mio-login-title"
-        data-testid="auth-login-modal"
-        onClick={(e) => e.stopPropagation()}
-        className={`mio-lock-modal ${shaking ? "mio-lock-shake" : ""}`}
-      >
+    <ModalDialog
+      open
+      inline={false}
+      dismissible={!submitting}
+      onClose={onClose}
+      maxWidthClass="max-w-[var(--mio-dialog-w-sm)]"
+      dialogTestId="auth-login-modal"
+      ariaLabelledBy="mio-login-title"
+      panelClassName={shaking ? "mio-lock-shake" : undefined}
+    >
+      <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-mio-lg sm:p-mio-2xl">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-mio-pill border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
@@ -108,18 +109,17 @@ export function LoginChallengeModal({
             </div>
           </div>
 
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
-            radius="pill"
-            aria-label="返回锁屏"
+          <IconButton
+            surfaceSlot="pill"
+            shape="circle"
+            size="md"
+            label="返回锁屏"
             disabled={submitting}
             onClick={onClose}
-            className="mio-tactile inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center text-[var(--mio-text-muted)]"
+            className="h-8 w-8"
           >
             <AppIcons.Close className="h-4 w-4" />
-          </Surface>
+          </IconButton>
         </div>
 
         <form onSubmit={onSubmit} className="mt-5 flex flex-col gap-3.5">
@@ -200,7 +200,7 @@ export function LoginChallengeModal({
           </div>
         </form>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
 
@@ -254,14 +254,18 @@ export function OobeSetupModal({
     typeof window.matchMedia !== "function" ||
     !window.matchMedia("(pointer: coarse)").matches;
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mio-oobe-title"
-      data-testid="auth-oobe-modal"
-      className={`mio-lock-modal relative ${Z_CLASS.content} ${shaking ? "mio-lock-shake" : ""}`}
+    <ModalDialog
+      open
+      inline
+      dismissible={false}
+      onClose={() => {}}
+      maxWidthClass="max-w-[var(--mio-dialog-w-sm)]"
+      dialogTestId="auth-oobe-modal"
+      ariaLabelledBy="mio-oobe-title"
+      panelClassName={shaking ? "mio-lock-shake" : undefined}
     >
-      <div className="min-w-0">
+      <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-mio-lg sm:p-mio-2xl">
+        <div className="min-w-0">
         <span className="text-mio-2xs font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
           {nodeName}
         </span>
@@ -387,7 +391,8 @@ export function OobeSetupModal({
           </Button>
         </div>
       </form>
-    </div>
+      </div>
+    </ModalDialog>
   );
 }
 
@@ -421,14 +426,18 @@ export function TotpChallengeModal({
     typeof window.matchMedia !== "function" ||
     !window.matchMedia("(pointer: coarse)").matches;
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="mio-totp-title"
-      data-testid="auth-totp-modal"
-      className={`mio-lock-modal relative ${Z_CLASS.content} ${shaking ? "mio-lock-shake" : ""}`}
+    <ModalDialog
+      open
+      inline
+      dismissible={!submitting}
+      onClose={onCancel}
+      maxWidthClass="max-w-[var(--mio-dialog-w-sm)]"
+      dialogTestId="auth-totp-modal"
+      ariaLabelledBy="mio-totp-title"
+      panelClassName={shaking ? "mio-lock-shake" : undefined}
     >
-      <div className="min-w-0">
+      <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto p-mio-lg sm:p-mio-2xl">
+        <div className="min-w-0">
         <span className="text-mio-2xs font-medium uppercase tracking-[0.14em] text-[var(--mio-text-muted)]">
           {nodeName}
         </span>
@@ -486,6 +495,7 @@ export function TotpChallengeModal({
           </Button>
         </div>
       </form>
-    </div>
+      </div>
+    </ModalDialog>
   );
 }

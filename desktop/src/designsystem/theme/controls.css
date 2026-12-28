@@ -326,7 +326,7 @@ input[type="number"].mio-field,
 }
 .mio-select-inline:focus-visible {
   border-color: color-mix(in srgb, var(--mio-accent) 72%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mio-accent) 15%, transparent);
+  box-shadow: var(--mio-field-focus-shadow);
 }
 .mio-select-inline:disabled {
   opacity: 0.5;
@@ -334,9 +334,7 @@ input[type="number"].mio-field,
 }
 
 .mio-select-surface {
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.16),
-    0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--mio-select-surface-shadow);
 }
 
 .mio-select-option {
@@ -389,7 +387,7 @@ input[type="number"].mio-field,
     color var(--mio-motion-fast) ease,
     transform var(--mio-motion-fast) ease;
 }
-.mio-option-row:active:not(:disabled) {
+:root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-option-row:active:not(:disabled) {
   transform: scale(0.99);
 }
 .mio-option-row:disabled {

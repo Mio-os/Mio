@@ -166,26 +166,15 @@ function AuthLockActiveController({ phase }: { phase: LockscreenPhase }) {
   }, [retryAfterSeconds > 0]);
 
   useEffect(() => {
-    if (phase !== "locked" && phase !== "totp_required") return;
+    if (phase !== "locked" || loginOpen || !status || submitting) return;
     function onKeyDown(e: KeyboardEvent) {
-      if (phase === "totp_required" && e.key === "Escape" && !submitting) {
-        e.preventDefault();
-        setTotpCode("");
-        setLocalError(null);
-        useWebAuthStore.getState().cancelTotp();
-        return;
-      }
-      if (phase !== "locked") return;
-      if (!loginOpen && Boolean(status) && !submitting && (e.key === "Enter" || e.key === " ")) {
+      if (e.key === "Enter" || e.key === " ") {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== "BUTTON" && tag !== "INPUT") {
           e.preventDefault();
           clearAllErrors();
           setLoginOpen(true);
         }
-      } else if (loginOpen && e.key === "Escape" && !submitting) {
-        e.preventDefault();
-        closeLoginModal();
       }
     }
     window.addEventListener("keydown", onKeyDown);

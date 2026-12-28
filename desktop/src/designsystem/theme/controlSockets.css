@@ -49,7 +49,7 @@
   .mio-btn-danger-solid {
     background: var(--mio-danger);
     color: var(--mio-danger-fg);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+    box-shadow: var(--mio-btn-danger-solid-shadow);
   }
 
   /* 桌面窗口控制三键插槽 */
@@ -171,7 +171,7 @@
     box-shadow: var(--mio-slider-thumb-shadow);
     transition: transform var(--mio-press-duration) var(--mio-ease-out);
   }
-  .mio-slider:active:not(:disabled)::-webkit-slider-thumb {
+  :root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-slider:active:not(:disabled)::-webkit-slider-thumb {
     transform: scale(0.94);
   }
   .mio-slider::-moz-range-track {
@@ -213,6 +213,18 @@
     box-shadow: var(--mio-shadow-nav-parent);
   }
   @media (hover: hover) and (pointer: fine) {
+    .mio-icon-btn.mio-slot-pill:not(.mio-win-btn):not(.mio-win-close):hover:not(:disabled) {
+      background-color: var(--mio-slot-pill-bg, color-mix(in srgb, var(--mio-surface) 78%, transparent));
+      color: var(--mio-text);
+    }
+    .mio-icon-btn.mio-slot-float:not(.mio-win-btn):not(.mio-win-close):hover:not(:disabled) {
+      background-color: var(--mio-slot-float-bg, color-mix(in srgb, var(--mio-surface) 82%, transparent));
+      color: var(--mio-text);
+    }
+    .mio-icon-btn.mio-surface-opaque:not(.mio-win-btn):not(.mio-win-close):hover:not(:disabled) {
+      background-color: var(--mio-surface-opaque-bg);
+      color: var(--mio-text);
+    }
     .mio-icon-btn.mio-action-orb:hover:not(:disabled) {
       background-color: var(--mio-action-orb-bg);
       background-image: var(--mio-action-orb-bg-image);

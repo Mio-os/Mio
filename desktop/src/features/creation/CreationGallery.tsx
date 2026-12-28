@@ -10,6 +10,7 @@ import {
   EmptyState,
   IconButton,
   ImageWithFallback,
+  InteractiveSurfaceCard,
   ModalDialog,
   showToast,
   Surface,
@@ -71,14 +72,14 @@ function AuthImageTile({
   const canOpen = Boolean(cachedUrl || failed);
 
   return (
-    <Surface
-      as="button"
-      type="button"
+    <InteractiveSurfaceCard
       slot="card"
+      radius="lg"
+      pressFeedback="tactile"
       onClick={() => {
         if (canOpen) onOpen(cachedUrl ?? null);
       }}
-      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-mio-lg text-left"
+      className="group relative flex w-full flex-col overflow-hidden text-left"
     >
       <div className="relative aspect-square min-h-[120px] w-full overflow-hidden bg-[var(--mio-surface-container)]">
         {canOpen ? (
@@ -124,7 +125,7 @@ function AuthImageTile({
           <span className="shrink-0">{formatTime(entry.time)}</span>
         </div>
       </div>
-    </Surface>
+    </InteractiveSurfaceCard>
   );
 }
 
@@ -137,12 +138,12 @@ function AuthVideoTile({
 }) {
   const dur = formatVideoDur(task.durationMs);
   return (
-    <Surface
-      as="button"
-      type="button"
+    <InteractiveSurfaceCard
       slot="card"
+      radius="lg"
+      pressFeedback="tactile"
       onClick={onOpen}
-      className="mio-tactile group relative flex w-full cursor-pointer flex-col overflow-hidden rounded-mio-lg text-left"
+      className="group relative flex w-full flex-col overflow-hidden text-left"
     >
       <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[var(--mio-surface-container)]">
         <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent)] transition-transform duration-200 group-hover:scale-105">
@@ -170,7 +171,7 @@ function AuthVideoTile({
           <span className="shrink-0">{formatTime(task.updated)}</span>
         </div>
       </div>
-    </Surface>
+    </InteractiveSurfaceCard>
   );
 }
 

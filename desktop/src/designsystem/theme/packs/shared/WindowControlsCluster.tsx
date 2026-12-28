@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Surface } from "../../../components/Surface";
+import { DefaultIconButton } from "../../../components/iconButtonBase";
 import type { AppIconSlotProps } from "../../../icons/AppIcons";
 import type { WindowControlsModel } from "../../shellContracts";
 
@@ -87,19 +87,18 @@ export function WindowControlsCluster({
   ) => {
     if (buttonStyle === "surface-pill") {
       return (
-        <Surface
+        <DefaultIconButton
           key={key}
-          as="button"
-          type="button"
-          slot="pill"
-          onClick={onClick}
-          aria-label={label}
+          surfaceSlot="pill"
+          shape="circle"
+          label={label}
           title={title}
+          onClick={onClick}
           style={sizeStyle}
-          className={`${baseBtnCls} ${isClose ? "mio-win-close" : "mio-win-btn"}`}
+          className={isClose ? "mio-win-close" : "mio-win-btn"}
         >
           {icon}
-        </Surface>
+        </DefaultIconButton>
       );
     }
     const socketCls =

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { DefaultIconButton } from "../../../components/iconButtonBase";
 import { ImageWithFallback } from "../../../components/ImageWithFallback";
 import { Surface } from "../../../components/Surface";
 import { resolveGradientPreset } from "../../gradients";
@@ -104,18 +105,17 @@ export function DefaultMobileShell({
           <div className="flex shrink-0 items-center gap-1.5">
             {rightSlot && <div className="flex shrink-0 items-center gap-1">{rightSlot}</div>}
             {windowControls.onLockSession && (
-              <Surface
-                as="button"
-                type="button"
-                slot="pill"
-                radius="pill"
-                onClick={windowControls.onLockSession}
-                aria-label="锁屏"
+              <DefaultIconButton
+                surfaceSlot="pill"
+                shape="circle"
+                size="md"
+                label="锁屏"
                 title="立即锁屏 / 退出登录"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center text-[var(--mio-text-muted)]"
+                onClick={windowControls.onLockSession}
+                className="h-8 w-8"
               >
                 <LockIcon className="h-3.5 w-3.5" />
-              </Surface>
+              </DefaultIconButton>
             )}
           </div>
         </Surface>

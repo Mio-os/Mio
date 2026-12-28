@@ -1,8 +1,10 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { surfaceSlotClass } from "./Surface";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
 export type ButtonSize = "xs" | "sm" | "md";
 export type ButtonPressFeedback = "tactile" | "pressable" | "none";
+export type ButtonSurfaceSlot = "pill" | "float";
 
 const VARIANT_CLS: Record<ButtonVariant, string> = {
   primary: "mio-btn-primary",
@@ -24,17 +26,28 @@ const PRESS_FEEDBACK_CLS: Record<ButtonPressFeedback, string> = {
   none: "",
 };
 
+/** 零上下文底层原生 `<button>` 叶子原语（供同层交互原语 `iconButtonBase` / `InteractiveSurfaceCard` 复用，维持 0 环 DAG）。 */
+export function NativeButton({
+  type = "button",
+  ...rest
+}: ComponentPropsWithRef<"button">) {
+  return <button type={type} {...rest} />;
+}
+
 export function buildButtonClass(
   variant: ButtonVariant,
   size: ButtonSize,
   pill: boolean,
   className: string,
   pressFeedback: ButtonPressFeedback = "tactile",
+  surfaceSlot?: ButtonSurfaceSlot,
+  opaque = false,
 ): string {
   return [
     PRESS_FEEDBACK_CLS[pressFeedback],
     "mio-btn cursor-pointer",
-    VARIANT_CLS[variant],
+    surfaceSlot ? surfaceSlotClass(surfaceSlot) : VARIANT_CLS[variant],
+    surfaceSlot && opaque ? "mio-surface-opaque" : "",
     SIZE_CLS[size],
     pill ? "rounded-mio-pill" : "",
     className,
@@ -48,6 +61,8 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   size?: ButtonSize;
   pill?: boolean;
   pressFeedback?: ButtonPressFeedback;
+  surfaceSlot?: ButtonSurfaceSlot;
+  opaque?: boolean;
   children: ReactNode;
 }
 
@@ -57,6 +72,8 @@ export function DefaultButton({
   size = "md",
   pill = false,
   pressFeedback = "tactile",
+  surfaceSlot,
+  opaque = false,
   type = "button",
   className = "",
   children,
@@ -66,7 +83,8 @@ export function DefaultButton({
     <button
       type={type}
       data-press-feedback={pressFeedback === "none" ? "none" : undefined}
-      className={buildButtonClass(variant, size, pill, className, pressFeedback)}
+      data-surface-opaque={surfaceSlot && opaque ? "true" : undefined}
+      className={buildButtonClass(variant, size, pill, className, pressFeedback, surfaceSlot, opaque)}
       {...rest}
     >
       {children}
@@ -79,17 +97,21 @@ export interface ButtonLabelProps extends ComponentPropsWithRef<"label"> {
   size?: ButtonSize;
   pill?: boolean;
   pressFeedback?: ButtonPressFeedback;
+  surfaceSlot?: ButtonSurfaceSlot;
+  opaque?: boolean;
   children: ReactNode;
 }
 
 /**
- * 按钮形态的 `<label>` 派发组件（用于隐藏 `<input type="file" />` 的文件上传按钮，与 `<Button>` 严格同源）。
+ * 按钮形态的 `<label>` 纯叶子默认实现（用于隐藏 `<input type="file" />` 的文件上传按钮，零 `stylePackContext` 依赖）。
  */
-export function ButtonLabel({
+export function DefaultButtonLabel({
   variant = "secondary",
   size = "md",
   pill = false,
   pressFeedback = "tactile",
+  surfaceSlot,
+  opaque = false,
   className = "",
   children,
   ...rest
@@ -97,7 +119,8 @@ export function ButtonLabel({
   return (
     <label
       data-press-feedback={pressFeedback === "none" ? "none" : undefined}
-      className={buildButtonClass(variant, size, pill, className, pressFeedback)}
+      data-surface-opaque={surfaceSlot && opaque ? "true" : undefined}
+      className={buildButtonClass(variant, size, pill, className, pressFeedback, surfaceSlot, opaque)}
       {...rest}
     >
       {children}

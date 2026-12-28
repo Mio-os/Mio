@@ -1,4 +1,4 @@
-import { AppIcons, IconButton, Surface, useActiveStylePack, Z_CLASS } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface, useActiveStylePack, Z_CLASS } from "@/designsystem";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
@@ -449,15 +449,15 @@ export function MessageTimeline({
           >
             {scroll.hiddenOlderCount > 0 && (
               <div className="mb-3 flex justify-center">
-                <Surface
-                  as="button"
-                  type="button"
-                  slot="pill"
+                <Button
+                  surfaceSlot="pill"
+                  pill
+                  size="sm"
                   onClick={scroll.loadOlderWindow}
-                  className="mio-tactile cursor-pointer rounded-mio-pill px-3.5 py-1 text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                  className="h-auto px-3.5 py-1 text-mio-sm font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                 >
                   加载更早消息（剩余 {scroll.hiddenOlderCount} 条）
-                </Surface>
+                </Button>
               </div>
             )}
 
@@ -574,23 +574,23 @@ export function MessageTimeline({
           )}
 
           {/* 常驻上树预热毛玻璃图层：仅切 opacity/transform/pointer-events，消除首滚离底中途冷挂载掉帧 */}
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
-            aria-label="回到底部"
+          <IconButton
+            surfaceSlot="pill"
+            shape="circle"
+            size="lg"
+            label="回到底部"
             aria-hidden={!scroll.showJumpBottom}
             tabIndex={scroll.showJumpBottom ? 0 : -1}
             disabled={!scroll.showJumpBottom}
             onClick={scroll.handleJumpBottom}
-            className={`mio-tactile inline-flex h-10 w-10 select-none items-center justify-center rounded-mio-pill text-[var(--mio-text)] transition-[opacity,transform] duration-mio-fast ${
+            className={`h-10 w-10 select-none text-[var(--mio-text)] transition-[opacity,transform] duration-mio-fast ${
               scroll.showJumpBottom
                 ? "pointer-events-auto translate-y-0 cursor-pointer opacity-100"
                 : "pointer-events-none translate-y-1.5 opacity-0"
             }`}
           >
             <AppIcons.JumpToBottom className="h-5 w-5" />
-          </Surface>
+          </IconButton>
         </div>
       </div>
     </ListAnchorProvider>

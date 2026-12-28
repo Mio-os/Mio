@@ -1,4 +1,4 @@
-import { AppIcons, IconButton, Surface } from "@/designsystem";
+import { AppIcons, IconButton, InteractiveSurfaceCard, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import { safeStorageGet } from "@/store/safeStorage";
 import { useThemeStore } from "@/store/themeStore";
@@ -351,19 +351,19 @@ export function PetOverlayWindowApp() {
     >
       <div className="relative flex flex-col items-center">
         {speechBubble && bubble && (
-          <Surface
-            as="button"
-            type="button"
+          <InteractiveSurfaceCard
             slot="float"
+            radius="lg"
+            pressFeedback={bubble.clickable ? "tactile" : "none"}
             onClick={() => {
               if (bubble.clickable) void handleFocusMainChat();
             }}
-            className={`mb-1 max-w-[210px] rounded-mio-lg px-2.5 py-1 text-center text-mio-xs leading-snug text-[var(--mio-text)] ${
-              bubble.clickable ? "cursor-pointer" : "cursor-default"
+            className={`mb-1 max-w-[210px] px-2.5 py-1 text-center text-mio-xs leading-snug text-[var(--mio-text)] ${
+              bubble.clickable ? "" : "!cursor-default"
             }`}
           >
             <span className="line-clamp-2">{bubble.text}</span>
-          </Surface>
+          </InteractiveSurfaceCard>
         )}
 
         <canvas

@@ -45,7 +45,7 @@ function OfflineQrCodeSvg({ size, modules }: { size: number; modules: number[] }
       role="img"
       aria-label="身份验证器绑定二维码"
       data-testid="totp-qr-svg"
-      className="h-44 w-44 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2 shadow-sm"
+      className="h-44 w-44 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2"
     >
       <rect x="0" y="0" width={viewSize} height={viewSize} fill="white" />
       <path d={pathData} fill="black" />

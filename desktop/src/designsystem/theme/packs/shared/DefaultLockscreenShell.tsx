@@ -1,4 +1,4 @@
-import { Surface } from "../../../components/Surface";
+import { DefaultIconButton } from "../../../components/iconButtonBase";
 import { Z_CLASS } from "../../layers";
 import type { LockscreenModel } from "../../shellContracts";
 
@@ -50,17 +50,17 @@ export function DefaultLockscreenShell({
         }}
         className={`fixed ${Z_CLASS.floating} flex items-center gap-2`}
       >
-        <Surface
-          as="button"
-          type="button"
-          slot="pill"
-          radius="pill"
-          aria-label={isDark ? "切换浅色外观" : "切换深色外观"}
+        <DefaultIconButton
+          surfaceSlot="pill"
+          shape="circle"
+          size="lg"
+          data-testid="lock-theme-toggle"
+          label={isDark ? "切换浅色外观" : "切换深色外观"}
           onClick={onToggleColorMode}
-          className="mio-tactile inline-flex h-9 w-9 cursor-pointer items-center justify-center text-[var(--mio-text-muted)]"
+          className="h-9 w-9"
         >
           {isDark ? <LightIcon className="h-4 w-4" /> : <DarkIcon className="h-4 w-4" />}
-        </Surface>
+        </DefaultIconButton>
       </div>
 
       {(phase === "setup_required" || phase === "totp_required") && formSlot}

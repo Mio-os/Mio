@@ -277,17 +277,15 @@ export function MasterDetailLayout({
         <div className={`min-w-0 ${detailOrderClass}`}>
           {isMobileDrill && (hasDetail || detailPending) && (
             <div className={`sticky top-[var(--mio-settings-sticky-top,0px)] ${Z_CLASS.content} mb-2.5 flex items-center py-0.5`}>
-              <Surface
-                as="button"
-                type="button"
-                slot="pill"
-                radius="pill"
+              <Button
+                surfaceSlot="pill"
+                pill
                 onClick={openMobileList}
-                className="mio-tactile inline-flex h-mio-control-md cursor-pointer items-center gap-1.5 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
+                className="h-mio-control-md px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
               >
                 <AppIcon name="Back" size="xs" className="h-3.5 w-3.5" />
                 <span>返回{listTitle}</span>
-              </Surface>
+              </Button>
             </div>
           )}
           {hasDetail ? (

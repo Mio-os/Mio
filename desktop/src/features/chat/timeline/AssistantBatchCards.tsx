@@ -4,6 +4,7 @@ import {
   AppIcons,
   Button,
   DefaultChatMessageFrame,
+  InteractiveSurfaceCard,
   Surface,
   useStylePackChatStage,
 } from "@/designsystem";
@@ -170,13 +171,13 @@ export const AssistantDeliverableCards = memo(function AssistantDeliverableCards
   return (
     <div className="flex w-full flex-col gap-1.5">
       {deliverables.map((part, idx) => (
-        <Surface
-          as="button"
+        <InteractiveSurfaceCard
           key={`d-${part.path}-${idx}`}
-          type="button"
           slot="inset"
+          radius="md"
+          pressFeedback="pressable"
           onClick={() => onPreview({ path: part.path, description: part.description })}
-          className="mio-pressable flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-mio-md px-3.5 py-2.5 text-left text-mio-sm"
+          className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left text-mio-sm"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
@@ -190,7 +191,7 @@ export const AssistantDeliverableCards = memo(function AssistantDeliverableCards
             </div>
           </div>
           <span className="shrink-0 text-mio-xs font-medium text-[var(--mio-accent)]">预览</span>
-        </Surface>
+        </InteractiveSurfaceCard>
       ))}
     </div>
   );

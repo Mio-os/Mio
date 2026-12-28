@@ -147,7 +147,7 @@ svg.mio-monochrome-icon {
 
 .mio-message-row:hover,
 .mio-message-row:focus-within {
-  z-index: 2;
+  z-index: 1;
 }
 
 /* 侧边栏/紧凑浮层无滚动条（保留滚轮与触控板顺滑滚动，零占宽、零横向抖动） */

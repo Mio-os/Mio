@@ -91,7 +91,7 @@ export function PreferenceFontPanel() {
       >
         <div className="mio-ink-assistant leading-relaxed">
           字体排版预览：Mio 对话正文与代码块{" "}
-          <code className="rounded bg-[var(--mio-surface-elevated)] px-1.5 py-0.5 font-mono text-[0.88em] text-[var(--mio-accent)]">
+          <code className="rounded-mio-xs bg-[var(--mio-surface-elevated)] px-1.5 py-0.5 font-mono text-[0.88em] text-[var(--mio-accent)]">
             128.4K
           </code>{" "}
           保持稳定舒适的阅读节奏。

@@ -1,10 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import type { BadgeProps } from "../../../components/Badge";
-import { DefaultButton, type ButtonProps } from "../../../components/buttonBase";
+import {
+  DefaultButton,
+  DefaultButtonLabel,
+  type ButtonLabelProps,
+  type ButtonProps,
+} from "../../../components/buttonBase";
 import { pushEscapeHandler } from "../../../components/escapeStack";
 import type { ModalDialogProps } from "../../../components/ModalDialog";
-import { Surface } from "../../../components/Surface";
 import type { AppIconSlotProps } from "../../../icons/AppIcons";
 import type {
   ChatComposerChromeProps,
@@ -137,6 +141,71 @@ export function BrutalistButton({
   );
 }
 
+/** 粗野主义 `<label>` 按钮覆写：严格保留 `<label>` 语义以包裹隐藏文件输入，硬边框与偏移按压反馈与 `BrutalistButton` 同源。 */
+export function BrutalistButtonLabel({
+  variant = "secondary",
+  size = "md",
+  pill: _pill,
+  pressFeedback = "none",
+  className = "",
+  style,
+  onPointerDown,
+  onPointerUp,
+  onPointerLeave,
+  onPointerCancel,
+  children,
+  ...rest
+}: ButtonLabelProps) {
+  const [pressed, setPressed] = useState(false);
+  const isGhost = variant === "ghost";
+  const mergedStyle: CSSProperties = isGhost
+    ? { borderRadius: "0px", ...style }
+    : {
+        ...BRUTALIST_HARD_SHADOW_SM_STYLE,
+        transform: pressed
+          ? "translate(var(--mio-pack-brutalist-press-offset, 2px), var(--mio-pack-brutalist-press-offset, 2px))"
+          : "none",
+        boxShadow: pressed
+          ? "none"
+          : variant === "primary"
+            ? "var(--mio-pack-brutalist-shadow, 4px 4px 0 0 var(--mio-border))"
+            : "var(--mio-pack-brutalist-shadow-sm, 2px 2px 0 0 var(--mio-border))",
+        ...style,
+      };
+
+  return (
+    <DefaultButtonLabel
+      variant={variant}
+      size={size}
+      pill={false}
+      pressFeedback={isGhost ? pressFeedback : "none"}
+      data-brutalist-control="ButtonLabel"
+      data-brutalist-pressed={pressed ? "true" : "false"}
+      style={mergedStyle}
+      className={`rounded-none font-bold uppercase tracking-wider ${className}`.trim()}
+      onPointerDown={(e) => {
+        setPressed(true);
+        onPointerDown?.(e);
+      }}
+      onPointerUp={(e) => {
+        setPressed(false);
+        onPointerUp?.(e);
+      }}
+      onPointerLeave={(e) => {
+        setPressed(false);
+        onPointerLeave?.(e);
+      }}
+      onPointerCancel={(e) => {
+        setPressed(false);
+        onPointerCancel?.(e);
+      }}
+      {...rest}
+    >
+      {children}
+    </DefaultButtonLabel>
+  );
+}
+
 /** 粗野主义徽标覆写：0px 硬框直角标签（显式消费 `pill`/`mono` 与全 6 档 `tone`，零非法 DOM 属性透传）。 */
 export function BrutalistBadge({
   tone = "neutral",
@@ -181,11 +250,16 @@ export function BrutalistBadge({
   );
 }
 
-/** 粗野主义弹窗覆写：0px 全直角、粗黑硬框与硬偏移阴影，保留全局 Escape 栈与点击遮罩关闭。 */
+/** 粗野主义弹窗覆写：0px 全直角、粗黑硬框与硬偏移阴影，支持 inline/dismissible/panelClassName 与单层 role="dialog"。 */
 export function BrutalistModalDialog({
   open,
   onClose,
   maxWidthClass = "max-w-[var(--mio-dialog-w-md)]",
+  inline = false,
+  dismissible = true,
+  panelClassName = "",
+  dialogTestId,
+  ariaLabelledBy,
   children,
 }: ModalDialogProps) {
   const backdropPressedRef = useRef<boolean | null>(null);
@@ -194,19 +268,70 @@ export function BrutalistModalDialog({
 
   useEffect(() => {
     backdropPressedRef.current = null;
-    if (!open) return;
+    if (!open || !dismissible) return;
     return pushEscapeHandler(() => onCloseRef.current());
-  }, [open]);
+  }, [open, dismissible]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open) return null;
+
+  const panel = (
+    <div
+      data-no-drag={inline ? "" : undefined}
+      data-mio-modal={inline ? "true" : undefined}
+      data-mio-modal-inline={inline ? "true" : undefined}
+      data-brutalist-control="ModalDialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={ariaLabelledBy}
+      data-testid={dialogTestId}
+      onPointerDown={
+        inline
+          ? undefined
+          : (e) => {
+              backdropPressedRef.current = false;
+              e.stopPropagation();
+            }
+      }
+      onMouseDown={
+        inline
+          ? undefined
+          : (e) => {
+              backdropPressedRef.current = false;
+              e.stopPropagation();
+            }
+      }
+      onClick={
+        inline
+          ? undefined
+          : (e) => {
+              backdropPressedRef.current = null;
+              e.stopPropagation();
+            }
+      }
+      style={{
+        ...BRUTALIST_HARD_SHADOW_BOX_STYLE,
+        backgroundColor: "var(--mio-pack-brutalist-surface, var(--mio-surface))",
+      }}
+      className={[
+        inline ? `relative ${Z_CLASS.content}` : "",
+        "my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden overscroll-contain rounded-none text-[var(--mio-text)]",
+        maxWidthClass,
+        panelClassName,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {children}
+    </div>
+  );
+
+  if (inline) return panel;
+  if (typeof document === "undefined") return null;
 
   return createPortal(
     <div
       data-no-drag
       data-mio-modal="true"
-      data-brutalist-control="ModalDialog"
-      role="dialog"
-      aria-modal="true"
       style={{
         paddingTop: "var(--mio-safe-top)",
         paddingBottom: "var(--mio-safe-bottom)",
@@ -226,32 +351,12 @@ export function BrutalistModalDialog({
       onClick={(e) => {
         const startedInside = backdropPressedRef.current === false;
         backdropPressedRef.current = null;
-        if (e.target === e.currentTarget && !startedInside) {
+        if (dismissible && e.target === e.currentTarget && !startedInside) {
           onClose();
         }
       }}
     >
-      <div
-        onPointerDown={(e) => {
-          backdropPressedRef.current = false;
-          e.stopPropagation();
-        }}
-        onMouseDown={(e) => {
-          backdropPressedRef.current = false;
-          e.stopPropagation();
-        }}
-        onClick={(e) => {
-          backdropPressedRef.current = null;
-          e.stopPropagation();
-        }}
-        style={{
-          ...BRUTALIST_HARD_SHADOW_BOX_STYLE,
-          backgroundColor: "var(--mio-pack-brutalist-surface, var(--mio-surface))",
-        }}
-        className={`my-auto flex max-h-[var(--mio-dialog-max-h)] w-full shrink-0 flex-col overflow-hidden overscroll-contain rounded-none text-[var(--mio-text)] ${maxWidthClass}`}
-      >
-        {children}
-      </div>
+      {panel}
     </div>,
     document.body,
   );
@@ -259,6 +364,7 @@ export function BrutalistModalDialog({
 
 export const BRUTALIST_CONTROLS: StylePackControls = Object.freeze({
   Button: BrutalistButton,
+  ButtonLabel: BrutalistButtonLabel,
   Badge: BrutalistBadge,
   ModalDialog: BrutalistModalDialog,
 });
@@ -417,23 +523,22 @@ export function BrutalistTurnProcessChrome({
       style={BRUTALIST_HARD_BORDER_STYLE}
       className={`rounded-none bg-[var(--mio-surface)] ${className}`.trim()}
     >
-      <Surface
-        as="button"
-        type="button"
-        slot="inset"
-        radius="none"
+      <DefaultButton
+        variant="ghost"
+        size="xs"
+        pressFeedback="none"
         data-testid={testId}
         aria-pressed={variant === "pill" ? expanded : undefined}
         aria-expanded={variant === "step" ? expanded : undefined}
         onClick={onToggle}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-none px-2.5 py-1 text-left text-mio-xs font-bold uppercase text-[var(--mio-text)]"
+        className="h-auto w-full justify-between gap-2 rounded-none px-2.5 py-1 text-left text-mio-xs font-bold uppercase text-[var(--mio-text)]"
       >
         <span className="flex min-w-0 items-center gap-1.5">
           {leadingSlot}
           <span className="truncate">{label}</span>
         </span>
         {trailingSlot}
-      </Surface>
+      </DefaultButton>
       {bodySlot &&
         (variant === "step" ? <div className="px-2.5 pb-2 pt-1">{bodySlot}</div> : bodySlot)}
     </div>

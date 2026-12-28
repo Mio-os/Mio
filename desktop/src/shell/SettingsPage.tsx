@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { hasNodeCapability } from "@/api/capabilities";
 import {
   AppIcons,
+  Button,
   ErrorBoundary,
   pushEscapeHandler,
   ResizeHandle,
@@ -263,18 +264,16 @@ export function SettingsPage({ onConnect, viewportWidth, visible = true }: Setti
       >
         {/* 仅在窄屏隐藏左侧栏时显示目录入口与当前页标识（不抢占 SettingsSubTabs/返回栏吸顶位） */}
         <div className="flex items-center gap-2 pt-1 md:hidden">
-          <Surface
-            as="button"
-            type="button"
-            slot="pill"
-            radius="pill"
+          <Button
+            surfaceSlot="pill"
+            pill
             onClick={() => setNarrowNavOpen((v) => !v)}
             aria-label="展开设置目录"
-            className="mio-tactile inline-flex h-mio-control-md shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-3.5 text-mio-sm text-[var(--mio-text)]"
+            className="h-mio-control-md px-3.5 text-mio-sm font-normal text-[var(--mio-text)]"
           >
             <AppIcons.SidebarToggle className="h-3.5 w-3.5" />
             <span>目录</span>
-          </Surface>
+          </Button>
           <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
             {activeLabel}
           </span>

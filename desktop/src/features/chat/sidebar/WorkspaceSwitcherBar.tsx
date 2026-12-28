@@ -399,7 +399,7 @@ export function WorkspaceSwitcherBar({
                           shape="circle"
                         />
                         <span className="min-w-0 flex-1">
-                          <input
+                          <TextInput
                             autoFocus
                             value={editingName}
                             onChange={(e) => setEditingName(e.target.value)}
@@ -414,7 +414,7 @@ export function WorkspaceSwitcherBar({
                                 setEditingId(null);
                               }
                             }}
-                            className="mio-field w-full border-[var(--mio-accent)] px-2 py-0.5 text-mio-base"
+                            className="border-[var(--mio-accent)] px-2 py-0.5 text-mio-base"
                           />
                         </span>
                       </div>

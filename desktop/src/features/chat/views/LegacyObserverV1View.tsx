@@ -1,4 +1,4 @@
-import { AppIcons, Badge, EntityCard, IconButton, Surface } from "@/designsystem";
+import { AppIcons, Badge, EntityCard, IconButton, InteractiveSurfaceCard, Surface } from "@/designsystem";
 import { useClientScope } from "@/shared";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChatMessage, ModelInfo, SessionPermission } from "@/api/types";
@@ -197,13 +197,13 @@ export function LegacyObserverV1View({
                 const rt = telemetry.nodes[id];
                 const selected = selectedNode === id;
                 return (
-                  <Surface
-                    as="button"
+                  <InteractiveSurfaceCard
                     key={id}
-                    type="button"
                     slot="inset"
+                    radius="md"
+                    pressFeedback="tactile"
                     onClick={() => setSelectedNode(id)}
-                    className={`mio-tactile cursor-pointer rounded-mio-md px-3 py-2 text-left ${
+                    className={`px-3 py-2 text-left ${
                       selected
                         ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
                         : ""
@@ -218,7 +218,7 @@ export function LegacyObserverV1View({
                     <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
                       {rt.summary}
                     </div>
-                  </Surface>
+                  </InteractiveSurfaceCard>
                 );
               })}
             </div>
@@ -259,18 +259,18 @@ export function LegacyObserverV1View({
                   const rt = telemetry.nodes[id];
                   const selected = selectedNode === id;
                   return (
-                    <Surface
-                      as="button"
+                    <InteractiveSurfaceCard
                       key={id}
-                      type="button"
                       slot="inset"
+                      radius="lg"
+                      pressFeedback="tactile"
                       onClick={() => setSelectedNode(id)}
                       style={{
                         left: `${(x / CANVAS_W) * 100}%`,
                         top: `${(y / CANVAS_H) * 100}%`,
                         width: "18.5%",
                       }}
-                      className={`mio-tactile absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-mio-lg px-3 py-2.5 text-left ${
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 px-3 py-2.5 text-left ${
                         selected
                           ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/25"
                           : ""
@@ -285,7 +285,7 @@ export function LegacyObserverV1View({
                       <div className="mt-1 truncate text-mio-xs text-[var(--mio-text-muted)]">
                         {rt.summary}
                       </div>
-                    </Surface>
+                    </InteractiveSurfaceCard>
                   );
                 })}
               </div>

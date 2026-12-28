@@ -625,7 +625,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       }
     });
 
-    it("T02: tokens.css 暗色默认块使用 :root:where([data-mode=\"dark\"]) (0,1,0)，自定义包单写 controlPins 即可覆盖暗色默认，mio_fluid 保留全部 28 条暗色默认值", () => {
+    it("T02: tokens.css 暗色默认块使用 :root:where([data-mode=\"dark\"]) (0,1,0)，自定义包单写 controlPins 即可覆盖暗色默认，mio_fluid 保留全部 30 条暗色默认值", () => {
       const tokensCss = fs.readFileSync(path.join(THEME_DIR, "tokens.css"), "utf8");
       expect(tokensCss).toContain(':root:where([data-mode="dark"]) {');
       expect(tokensCss).not.toMatch(/(?:^|\n)\s*:root\[data-mode="dark"\]/);
@@ -637,11 +637,11 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       expect(lightRootIdx).toBeGreaterThan(-1);
       expect(darkRootIdx).toBeGreaterThan(lightRootIdx);
 
-      // 提取全部 28 条暗色默认值，验证 mio_fluid 不在 controlPins/darkPins 覆写它们
+      // 提取全部 30 条暗色默认值（含 D2 新增的 --mio-lock-capsule-shadow / --mio-lock-modal-shadow），验证 mio_fluid 不在 controlPins/darkPins 覆写它们
       const tokenBlocks = parseRuleBlocks(tokensCss);
       const darkDefaults = tokenBlocks.get(':root:where([data-mode="dark"])');
       expect(darkDefaults).toBeDefined();
-      expect(darkDefaults!.size).toBe(28);
+      expect(darkDefaults!.size).toBe(30);
 
       const fluid = resolveStylePack("mio_fluid");
       const fluidRuleBlocks = parseRuleBlocks(buildStyleKitCssRule(fluid));

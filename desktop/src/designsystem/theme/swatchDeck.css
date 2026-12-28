@@ -55,7 +55,7 @@
   padding: 10cqi 5cqi 7.5cqi;
 }
 
-.mio-swatch-card:active:not(:disabled) {
+:root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-swatch-card:active:not(:disabled) {
   transform: scale(0.985);
 }
 
@@ -195,7 +195,7 @@
   position: absolute;
   top: var(--mio-space-compact);
   right: var(--mio-space-compact);
-  z-index: 12;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   gap: var(--mio-space-xs);
@@ -266,7 +266,7 @@
     );
 }
 
-.mio-ink-card:active:not(:disabled) {
+:root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-ink-card:active:not(:disabled) {
   transform: scale(0.982);
 }
 
@@ -409,7 +409,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mio-swatch-card:hover .mio-swatch-pill {
+  :root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-swatch-card:hover .mio-swatch-pill {
     transform: translateY(var(--mio-swatch-fan-y, 0px)) scale(1.016);
   }
 
@@ -421,7 +421,7 @@
     opacity: 0.76;
   }
 
-  .mio-ink-card:hover .mio-ink-pill {
+  :root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-ink-card:hover .mio-ink-pill {
     transform: translateY(-2px) scale(1.025);
   }
 
