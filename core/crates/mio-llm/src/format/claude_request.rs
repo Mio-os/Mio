@@ -4,7 +4,8 @@ use crate::format::HttpRequestSpec;
 use crate::headers::{auth_headers_for_profile, upsert_header_ci};
 use crate::types::{BlockKind, ChatStreamRequest, NativeBlock, PromptMessage};
 use crate::util::{
-    deep_merge_json, encode_image_inline, json_str, partition_leading_system, without_reserved_keys,
+    deep_merge_json, encode_image_inline_with, json_str, partition_leading_system,
+    without_reserved_keys, HostImageEncoderFn,
 };
 use mio_model::{
     DialectProfile, NativeWebSearch, PromptCacheTtl, ProviderType, ThinkingDisplayMode,
@@ -18,9 +19,10 @@ const BETA_COMPACT_2026_01: &str = "compact-2026-01-12";
 const BETA_COMPACT_2026_09: &str = "compact-2026-09-04";
 const BETA_CONTEXT_MANAGEMENT: &str = "context-management-2025-06-27";
 
-pub(crate) fn build_claude_request(
+pub(crate) fn build_claude_request_with_encoder(
     request: &ChatStreamRequest,
     fallback_max_tokens: i32,
+    host_image_encoder: Option<&HostImageEncoderFn>,
 ) -> HttpRequestSpec {
     let profile = request.effective_profile();
     let mut headers = auth_headers_for_profile(&request.provider, &profile);
@@ -121,7 +123,11 @@ pub(crate) fn build_claude_request(
         }
     }
 
-    let mut msgs = build_claude_messages(&partitioned.conversation, profile.strict_claude_2026_10);
+    let mut msgs = build_claude_messages(
+        &partitioned.conversation,
+        profile.strict_claude_2026_10,
+        host_image_encoder,
+    );
     if profile.prompt_cache_block_fallback {
         if let Some(ref cc) = cache_ctrl {
             attach_block_cache_to_last_user(&mut msgs, cc);
@@ -348,7 +354,11 @@ fn claude_beta_header(extra_body: Option<&Map<String, Value>>) -> Option<String>
     }
 }
 
-pub(crate) fn build_claude_messages(messages: &[PromptMessage], strict_2026_10: bool) -> Vec<Value> {
+pub(crate) fn build_claude_messages(
+    messages: &[PromptMessage],
+    strict_2026_10: bool,
+    host_image_encoder: Option<&HostImageEncoderFn>,
+) -> Vec<Value> {
     let mut out = Vec::new();
     let mut i = 0;
     while i < messages.len() {
@@ -371,7 +381,7 @@ pub(crate) fn build_claude_messages(messages: &[PromptMessage], strict_2026_10: 
                 i += 1;
             }
             while i < messages.len() && messages[i].role == "user" {
-                push_user_blocks(&mut content, &messages[i]);
+                push_user_blocks(&mut content, &messages[i], host_image_encoder);
                 i += 1;
             }
             out.push(json!({ "role": "user", "content": content }));
@@ -384,16 +394,20 @@ pub(crate) fn build_claude_messages(messages: &[PromptMessage], strict_2026_10: 
                 i += 1;
             }
             if i - start == 1 {
-                out.push(build_single_message(&messages[start], strict_2026_10));
+                out.push(build_single_message(
+                    &messages[start],
+                    strict_2026_10,
+                    host_image_encoder,
+                ));
             } else {
                 let mut content = Vec::new();
                 for u in &messages[start..i] {
-                    push_user_blocks(&mut content, u);
+                    push_user_blocks(&mut content, u, host_image_encoder);
                 }
                 out.push(json!({ "role": "user", "content": content }));
             }
         } else {
-            out.push(build_single_message(m, strict_2026_10));
+            out.push(build_single_message(m, strict_2026_10, host_image_encoder));
             i += 1;
         }
     }
@@ -427,12 +441,16 @@ fn sanitize_strict_2026_10_messages(msgs: &mut [Value]) {
     }
 }
 
-fn push_user_blocks(out: &mut Vec<Value>, msg: &PromptMessage) {
+fn push_user_blocks(
+    out: &mut Vec<Value>,
+    msg: &PromptMessage,
+    host_image_encoder: Option<&HostImageEncoderFn>,
+) {
     for text in &msg.texts {
         out.push(json!({ "type": "text", "text": text }));
     }
     for img in &msg.images {
-        if let Some((mime, b64)) = encode_image_inline(img) {
+        if let Some((mime, b64)) = encode_image_inline_with(img, host_image_encoder) {
             out.push(json!({
                 "type": "image",
                 "source": {
@@ -445,8 +463,16 @@ fn push_user_blocks(out: &mut Vec<Value>, msg: &PromptMessage) {
     }
 }
 
-fn build_single_message(m: &PromptMessage, strict_2026_10: bool) -> Value {
-    let images: Vec<(String, String)> = m.images.iter().filter_map(encode_image_inline).collect();
+fn build_single_message(
+    m: &PromptMessage,
+    strict_2026_10: bool,
+    host_image_encoder: Option<&HostImageEncoderFn>,
+) -> Value {
+    let images: Vec<(String, String)> = m
+        .images
+        .iter()
+        .filter_map(|img| encode_image_inline_with(img, host_image_encoder))
+        .collect();
     let has_native = m
         .native_blocks
         .iter()

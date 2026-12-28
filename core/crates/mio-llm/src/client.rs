@@ -5,6 +5,7 @@ use crate::retry::{
     DEFAULT_FIRST_BYTE_TIMEOUT, DEFAULT_STREAM_IDLE_TIMEOUT,
 };
 use crate::types::{ChatStreamEvent, ChatStreamRequest, LlmError};
+use crate::util::HostImageEncoderFn;
 use crate::wire_trace::{
     build_dedup_json_headers, extract_error_detail, format_http_error, HttpWireTrace,
     SharedWireTrace, WireLogObserver, MAX_ERROR_BODY_BYTES,
@@ -16,6 +17,20 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
+
+fn request_has_unencoded_local_images(request: &ChatStreamRequest) -> bool {
+    request.messages.iter().any(|msg| {
+        msg.images.iter().any(|img| {
+            let has_b64 = img
+                .base64_data
+                .as_deref()
+                .is_some_and(|s| !s.is_empty());
+            !has_b64
+                && !mio_model::has_http_scheme(&img.url)
+                && !mio_model::starts_with_ignore_ascii_case(&img.url, "data:")
+        })
+    })
+}
 
 /// 通用异步 LLM 流式客户端：
 /// - 共享 `reqwest::Client`（rustls-tls + 连接池）
@@ -29,6 +44,7 @@ pub struct LlmClient {
     stream_idle_timeout: Duration,
     wire_observer: Option<WireLogObserver>,
     registry: Arc<ProtocolRegistry>,
+    host_image_encoder: Option<HostImageEncoderFn>,
 }
 
 impl std::fmt::Debug for LlmClient {
@@ -37,6 +53,7 @@ impl std::fmt::Debug for LlmClient {
             .field("first_byte_timeout", &self.first_byte_timeout)
             .field("stream_idle_timeout", &self.stream_idle_timeout)
             .field("has_wire_observer", &self.wire_observer.is_some())
+            .field("has_host_image_encoder", &self.host_image_encoder.is_some())
             .field("registry", &self.registry)
             .finish()
     }
@@ -82,7 +99,17 @@ impl LlmClient {
             stream_idle_timeout: DEFAULT_STREAM_IDLE_TIMEOUT,
             wire_observer: None,
             registry: Arc::new(ProtocolRegistry::with_builtins()),
+            host_image_encoder: None,
         })
+    }
+
+    pub fn with_host_image_encoder(mut self, encoder: Option<HostImageEncoderFn>) -> Self {
+        self.host_image_encoder = encoder;
+        self
+    }
+
+    pub fn host_image_encoder(&self) -> Option<&HostImageEncoderFn> {
+        self.host_image_encoder.as_ref()
     }
 
     pub fn with_registry(mut self, registry: Arc<ProtocolRegistry>) -> Self {
@@ -392,7 +419,20 @@ impl LlmClient {
                 request.provider.provider_type.as_db_str()
             ))
         })?;
-        let spec = format.build_request(request);
+        let spec = if self.host_image_encoder.is_some()
+            && request_has_unencoded_local_images(request)
+        {
+            let fmt = Arc::clone(&format);
+            let req_owned = request.clone();
+            let enc = self.host_image_encoder.clone();
+            tokio::task::spawn_blocking(move || {
+                fmt.build_request_with_encoder(&req_owned, enc.as_ref())
+            })
+            .await
+            .map_err(|e| LlmError::Protocol(format!("编码本地图片请求失败：{e}")))?
+        } else {
+            format.build_request_with_encoder(request, self.host_image_encoder.as_ref())
+        };
 
         let headers = build_dedup_json_headers(&spec.headers);
         let body_bytes = serde_json::to_vec(&spec.body)

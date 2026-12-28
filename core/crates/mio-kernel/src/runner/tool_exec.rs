@@ -265,8 +265,12 @@ impl DbChatPorts {
                     tool_result.text,
                 ));
                 if supports_image_input && !tool_result.model_images.is_empty() {
-                    if let Some(img_msg) =
-                        build_tool_image_message(&call.name, tool_result.model_images).await
+                    if let Some(img_msg) = build_tool_image_message(
+                        &call.name,
+                        tool_result.model_images,
+                        self.media_resolver.host_image_encoder(),
+                    )
+                    .await
                     {
                         pending_image_messages.push(img_msg);
                     }

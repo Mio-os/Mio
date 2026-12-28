@@ -13,8 +13,8 @@ use crate::types::{
     ChatStreamEvent, ChatStreamRequest, NativeBlock, PromptMessage, ReportedTokens, TokenUsage,
 };
 use crate::util::{
-    deep_merge_json, encode_image_inline, json_i32, json_i64, json_str, partition_leading_system,
-    without_reserved_keys,
+    deep_merge_json, encode_image_inline_with, json_i32, json_i64, json_str,
+    partition_leading_system, without_reserved_keys, HostImageEncoderFn,
 };
 use mio_model::{
     NativeWebSearch, ProviderType, ServerStateMode, SystemRoleMode, ThinkingSummariesMode,
@@ -30,6 +30,14 @@ pub struct GeminiInteractionsFormat;
 
 impl ChatStreamFormat for GeminiInteractionsFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+        self.build_request_with_encoder(request, None)
+    }
+
+    fn build_request_with_encoder(
+        &self,
+        request: &ChatStreamRequest,
+        host_image_encoder: Option<&HostImageEncoderFn>,
+    ) -> HttpRequestSpec {
         let profile = request.effective_profile();
         let mut headers = auth_headers_for_profile(&request.provider, &profile);
         merge_extra_headers_ci(&mut headers, &request.extra_headers);
@@ -78,7 +86,10 @@ impl ChatStreamFormat for GeminiInteractionsFormat {
             &partitioned.conversation[..]
         };
 
-        let input: Vec<Value> = conv_slice.iter().map(encode_interaction_turn).collect();
+        let input: Vec<Value> = conv_slice
+            .iter()
+            .map(|msg| encode_interaction_turn(msg, host_image_encoder))
+            .collect();
         body.insert("input".into(), Value::Array(input));
 
         let mut gen_cfg = Map::new();
@@ -324,7 +335,10 @@ impl ChatStreamFormat for GeminiInteractionsFormat {
     }
 }
 
-fn encode_interaction_turn(msg: &PromptMessage) -> Value {
+fn encode_interaction_turn(
+    msg: &PromptMessage,
+    host_image_encoder: Option<&HostImageEncoderFn>,
+) -> Value {
     if msg.role == "tool" {
         return json!({
             "role": "user",
@@ -374,7 +388,7 @@ fn encode_interaction_turn(msg: &PromptMessage) -> Value {
         parts.push(json!({ "type": "text", "text": text }));
     }
     for img in &msg.images {
-        if let Some((mime, b64)) = encode_image_inline(img) {
+        if let Some((mime, b64)) = encode_image_inline_with(img, host_image_encoder) {
             parts.push(json!({ "type": "image", "mime_type": mime, "data": b64 }));
         }
     }

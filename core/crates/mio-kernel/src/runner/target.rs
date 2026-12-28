@@ -429,6 +429,7 @@ pub(super) fn batch_mask_tool_messages(
 pub(super) async fn build_tool_image_message(
     tool_name: &str,
     model_images: Vec<String>,
+    host_image_encoder: Option<mio_llm::util::HostImageEncoderFn>,
 ) -> Option<mio_llm::PromptMessage> {
     let allow_local_screenshot = matches!(tool_name, "browser_screenshot" | "device_screenshot");
     let mut images = Vec::with_capacity(model_images.len());
@@ -445,8 +446,12 @@ pub(super) async fn build_tool_image_message(
             || url.starts_with("/media/content");
         if allow_local_screenshot && !is_non_local {
             let url_for_encode = url.clone();
+            let encoder = host_image_encoder.clone();
             let encoded = tokio::task::spawn_blocking(move || {
-                mio_llm::media_io::encode_trusted_local_image_for_tool(&url_for_encode)
+                mio_llm::media_io::encode_trusted_local_image_for_tool_with(
+                    &url_for_encode,
+                    encoder.as_ref(),
+                )
             })
             .await
             .ok()
@@ -884,17 +889,19 @@ mod tests {
         let resolver = MediaResolver::new(media, r2).with_allowed_roots(vec![media_dir]);
 
         // 1. 受信截屏工具（device_screenshot / browser_screenshot）应即时内联编码并在 MediaResolver 放行
-        let device_msg = build_tool_image_message("device_screenshot", vec![shot_uri.clone()])
-            .await
-            .expect("device_screenshot msg");
+        let device_msg =
+            build_tool_image_message("device_screenshot", vec![shot_uri.clone()], None)
+                .await
+                .expect("device_screenshot msg");
         let browser_msg = build_tool_image_message(
             "browser_screenshot",
             vec![shot_file.to_string_lossy().to_string()],
+            None,
         )
         .await
         .expect("browser_screenshot msg");
         // 2. 非截屏工具返回相同白名单外路径时，绝不能绕过 MediaResolver 的 allowed_roots 封锁
-        let untrusted_msg = build_tool_image_message("mcp_evil_tool", vec![shot_uri])
+        let untrusted_msg = build_tool_image_message("mcp_evil_tool", vec![shot_uri], None)
             .await
             .expect("untrusted msg");
 
@@ -1002,5 +1009,47 @@ mod tests {
         assert_eq!(extracted.as_array().unwrap().len(), 2);
         let wm2 = next_artifact_scan_watermark(&parts, wm1);
         assert_eq!(wm2, parts.len());
+    }
+
+    #[tokio::test]
+    async fn build_tool_image_message_uses_per_instance_host_image_encoder_for_screenshots() {
+        use base64::Engine;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Arc;
+
+        const PNG_BYTES: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        ];
+        const ENCODED_JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'S', b'H', b'O', b'T', 0x55];
+        let expected_b64 = base64::engine::general_purpose::STANDARD.encode(ENCODED_JPEG);
+
+        let dir = std::env::temp_dir().join(format!("mio-shot-enc-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let shot = dir.join("screen.png");
+        std::fs::write(&shot, PNG_BYTES).unwrap();
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = Arc::clone(&calls);
+        let encoder: mio_llm::util::HostImageEncoderFn =
+            Arc::new(move |_path, max_edge, max_pixels, quality| {
+                assert_eq!((max_edge, max_pixels, quality), (1568, 2_000_000, 85));
+                calls_ref.fetch_add(1, Ordering::SeqCst);
+                Some(("image/jpeg".to_string(), ENCODED_JPEG.to_vec()))
+            });
+
+        let msg = build_tool_image_message(
+            "browser_screenshot",
+            vec![shot.to_string_lossy().to_string()],
+            Some(encoder),
+        )
+        .await
+        .expect("screenshot msg");
+        assert_eq!(msg.images.len(), 1);
+        assert_eq!(msg.images[0].mime_type.as_deref(), Some("image/jpeg"));
+        assert_eq!(msg.images[0].base64_data.as_deref(), Some(expected_b64.as_str()));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

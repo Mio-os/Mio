@@ -329,7 +329,18 @@ impl AgentKernel {
                 });
             })
         };
-        let llm = llm.with_wire_observer(wire_observer.clone());
+        let host_image_encoder: Option<mio_llm::util::HostImageEncoderFn> =
+            platform.media_codec.as_ref().map(|codec| {
+                let codec_ref = Arc::clone(codec);
+                Arc::new(
+                    move |path: &std::path::Path, max_edge: u32, max_pixels: u64, quality: u8| {
+                        codec_ref.encode_image_for_llm(path, max_edge, max_pixels, quality)
+                    },
+                ) as mio_llm::util::HostImageEncoderFn
+            });
+        let llm = llm
+            .with_wire_observer(wire_observer.clone())
+            .with_host_image_encoder(host_image_encoder);
         let tool_descriptions = node_stores::open_tool_descriptions_with_db(&data_dir, db.clone());
         let web_search = node_stores::open_web_search_with_db(&data_dir, db.clone())
             .with_wire_observer(Some(wire_observer.clone()));
@@ -385,14 +396,6 @@ impl AgentKernel {
         let backup_lock = Arc::new(AsyncMutex::new(()));
         let (round_auto_tx, round_auto_rx_raw) = mpsc::channel(ROUND_AUTO_QUEUE_CAPACITY);
         let round_auto_rx = Arc::new(Mutex::new(Some(round_auto_rx_raw)));
-        if let Some(ref codec) = platform.media_codec {
-            let codec_ref = Arc::clone(codec);
-            mio_llm::util::install_host_image_encoder(Some(Arc::new(
-                move |path, max_edge, max_pixels, quality| {
-                    codec_ref.encode_image_for_llm(path, max_edge, max_pixels, quality)
-                },
-            )));
-        }
         let creation_profiles = CreationProfileStore::open(
             &data_dir,
             db.clone(),

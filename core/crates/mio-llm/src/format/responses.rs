@@ -6,8 +6,9 @@ use crate::types::{
     ChatStreamEvent, ChatStreamRequest, NativeBlock, PromptMessage, ReportedTokens, TokenUsage,
 };
 use crate::util::{
-    deep_merge_json, image_url_for_openai, incomplete_stream, json_i32, json_i64, json_str,
-    partition_leading_system, without_reserved_keys, NativeBlockAcc, ToolCallAcc,
+    deep_merge_json, image_url_for_openai_with, incomplete_stream, json_i32, json_i64, json_str,
+    partition_leading_system, without_reserved_keys, HostImageEncoderFn, NativeBlockAcc,
+    ToolCallAcc,
 };
 use mio_model::{
     NativeWebSearch, PromptCacheRetention, ProviderType, ReasoningSummaryMode, ServerStateMode,
@@ -25,6 +26,14 @@ pub struct OpenAiResponsesFormat;
 
 impl ChatStreamFormat for OpenAiResponsesFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+        self.build_request_with_encoder(request, None)
+    }
+
+    fn build_request_with_encoder(
+        &self,
+        request: &ChatStreamRequest,
+        host_image_encoder: Option<&HostImageEncoderFn>,
+    ) -> HttpRequestSpec {
         let profile = request.effective_profile();
         let mut headers = auth_headers_for_profile(&request.provider, &profile);
         merge_extra_headers_ci(&mut headers, &request.extra_headers);
@@ -143,12 +152,24 @@ impl ChatStreamFormat for OpenAiResponsesFormat {
                     continue;
                 }
                 let clips = videos_map.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
-                push_input_items(&mut input, msg, clips, profile.system_role_mode);
+                push_input_items(
+                    &mut input,
+                    msg,
+                    clips,
+                    profile.system_role_mode,
+                    host_image_encoder,
+                );
             }
         } else {
             for (idx, msg) in request.messages.iter().enumerate() {
                 let clips = videos_map.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
-                push_input_items(&mut input, msg, clips, profile.system_role_mode);
+                push_input_items(
+                    &mut input,
+                    msg,
+                    clips,
+                    profile.system_role_mode,
+                    host_image_encoder,
+                );
             }
         }
         body.insert("input".into(), Value::Array(input));
@@ -442,6 +463,7 @@ fn push_input_items(
     msg: &PromptMessage,
     video_clips: &[String],
     system_role_mode: SystemRoleMode,
+    host_image_encoder: Option<&HostImageEncoderFn>,
 ) {
     let wire_role = if msg.role == "system" && system_role_mode == SystemRoleMode::Developer {
         "developer"
@@ -485,7 +507,7 @@ fn push_input_items(
             let images: Vec<String> = msg
                 .images
                 .iter()
-                .filter_map(image_url_for_openai)
+                .filter_map(|img| image_url_for_openai_with(img, host_image_encoder))
                 .collect();
             if images.is_empty() && video_clips.is_empty() && msg.texts.len() <= 1 {
                 out.push(json!({

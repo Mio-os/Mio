@@ -187,6 +187,7 @@ impl AgentKernel {
                 self.data_dir.join("attachments"),
                 self.data_dir.join("creation").join("videos"),
             ])
+            .with_host_image_encoder(self.llm.host_image_encoder().cloned())
     }
 
     pub fn creation(&self) -> &CreationService {

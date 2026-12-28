@@ -2,8 +2,8 @@ use crate::format::{ChatStreamFormat, HttpRequestSpec};
 use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use crate::types::{ChatStreamEvent, ChatStreamRequest, PromptMessage, ReportedTokens, TokenUsage};
 use crate::util::{
-    deep_merge_json, encode_image_inline, encode_videos_for_format, json_i64, json_str,
-    partition_leading_system, stream_end, without_reserved_keys, ToolCallAcc,
+    deep_merge_json, encode_image_inline_with, encode_videos_for_format, json_i64, json_str,
+    partition_leading_system, stream_end, without_reserved_keys, HostImageEncoderFn, ToolCallAcc,
 };
 use mio_model::{
     provider_catalog, provider_native_web_search_allows_tools, DialectProfile, NativeWebSearch,
@@ -24,6 +24,14 @@ impl ChatStreamFormat for GeminiFormat {
     }
 
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+        self.build_request_with_encoder(request, None)
+    }
+
+    fn build_request_with_encoder(
+        &self,
+        request: &ChatStreamRequest,
+        host_image_encoder: Option<&HostImageEncoderFn>,
+    ) -> HttpRequestSpec {
         let profile = request.effective_profile();
         let mut headers = auth_headers_for_profile(&request.provider, &profile);
         merge_extra_headers_ci(&mut headers, &request.extra_headers);
@@ -108,6 +116,7 @@ impl ChatStreamFormat for GeminiFormat {
                 &partitioned.conversation,
                 is_gemini3_plus,
                 &videos,
+                host_image_encoder,
             )),
         );
 
@@ -414,6 +423,7 @@ fn build_gemini_contents(
     messages: &[PromptMessage],
     is_gemini3_plus: bool,
     videos: &HashMap<usize, Vec<String>>,
+    host_image_encoder: Option<&HostImageEncoderFn>,
 ) -> Vec<Value> {
     let mut out = Vec::new();
     let mut i = 0;
@@ -477,7 +487,7 @@ fn build_gemini_contents(
                 && messages[i].tool_calls.is_empty()
             {
                 let clips = videos.get(&i).map(Vec::as_slice).unwrap_or(&[]);
-                push_gemini_user_parts(&mut parts, &messages[i], clips);
+                push_gemini_user_parts(&mut parts, &messages[i], clips, host_image_encoder);
                 i += 1;
             }
             out.push(json!({ "role": "user", "parts": parts }));
@@ -488,13 +498,13 @@ fn build_gemini_contents(
                 && messages[i].tool_calls.is_empty()
             {
                 let clips = videos.get(&i).map(Vec::as_slice).unwrap_or(&[]);
-                push_gemini_user_parts(&mut parts, &messages[i], clips);
+                push_gemini_user_parts(&mut parts, &messages[i], clips, host_image_encoder);
                 i += 1;
             }
             out.push(json!({ "role": "user", "parts": parts }));
         } else {
             let mut parts = Vec::new();
-            push_gemini_user_parts(&mut parts, msg, &[]);
+            push_gemini_user_parts(&mut parts, msg, &[], host_image_encoder);
             out.push(json!({ "role": "model", "parts": parts }));
             i += 1;
         }
@@ -502,7 +512,12 @@ fn build_gemini_contents(
     out
 }
 
-fn push_gemini_user_parts(parts: &mut Vec<Value>, msg: &PromptMessage, video_clips: &[String]) {
+fn push_gemini_user_parts(
+    parts: &mut Vec<Value>,
+    msg: &PromptMessage,
+    video_clips: &[String],
+    host_image_encoder: Option<&HostImageEncoderFn>,
+) {
     for text in &msg.texts {
         parts.push(json!({ "text": text }));
     }
@@ -515,7 +530,7 @@ fn push_gemini_user_parts(parts: &mut Vec<Value>, msg: &PromptMessage, video_cli
         }));
     }
     for img in &msg.images {
-        if let Some((mime, b64)) = encode_image_inline(img) {
+        if let Some((mime, b64)) = encode_image_inline_with(img, host_image_encoder) {
             parts.push(json!({
                 "inlineData": {
                     "mimeType": mime,

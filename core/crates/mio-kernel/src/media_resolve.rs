@@ -160,6 +160,7 @@ pub struct MediaResolver {
     media: MediaStore,
     r2_media: R2MediaStore,
     allowed_roots: Vec<PathBuf>,
+    host_image_encoder: Option<mio_llm::util::HostImageEncoderFn>,
 }
 
 impl MediaResolver {
@@ -174,12 +175,25 @@ impl MediaResolver {
             media,
             r2_media,
             allowed_roots,
+            host_image_encoder: None,
         }
     }
 
     pub fn with_allowed_roots(mut self, roots: Vec<PathBuf>) -> Self {
         self.allowed_roots = roots;
         self
+    }
+
+    pub fn with_host_image_encoder(
+        mut self,
+        encoder: Option<mio_llm::util::HostImageEncoderFn>,
+    ) -> Self {
+        self.host_image_encoder = encoder;
+        self
+    }
+
+    pub fn host_image_encoder(&self) -> Option<mio_llm::util::HostImageEncoderFn> {
+        self.host_image_encoder.clone()
     }
 
     pub fn allowed_roots(&self) -> &[PathBuf] {
@@ -245,8 +259,13 @@ impl MediaResolver {
                             validate_authorized_local_media_path(&img.url, &self.allowed_roots)
                         {
                             let mime_hint = img.mime_type.clone();
+                            let host_encoder = self.host_image_encoder.clone();
                             let encoded = tokio::task::spawn_blocking(move || {
-                                mio_llm::util::encode_image_file(&safe_path, mime_hint.as_deref())
+                                mio_llm::util::encode_image_file_with(
+                                    &safe_path,
+                                    mime_hint.as_deref(),
+                                    host_encoder.as_ref(),
+                                )
                             })
                             .await
                             .ok()
@@ -336,8 +355,13 @@ impl MediaResolver {
         if let Some((meta, path)) = self.media.get(key) {
             let mime_hint = meta.mime.clone();
             let path_for_read = path.clone();
+            let host_encoder = self.host_image_encoder.clone();
             let encoded = tokio::task::spawn_blocking(move || {
-                mio_llm::util::encode_image_file(&path_for_read, Some(&mime_hint))
+                mio_llm::util::encode_image_file_with(
+                    &path_for_read,
+                    Some(&mime_hint),
+                    host_encoder.as_ref(),
+                )
             })
             .await
             .ok()
@@ -373,11 +397,14 @@ impl MediaResolver {
                 let media = self.media.clone();
                 let key_owned = key.to_string();
                 let mime_hint = rec.mime.clone();
+                let host_encoder = self.host_image_encoder.clone();
                 let encoded = tokio::task::spawn_blocking(move || {
                     if let Ok(restored_path) = media.restore_local_bytes(&key_owned, &bytes) {
-                        if let Some(enc) =
-                            mio_llm::util::encode_image_file(&restored_path, Some(&mime_hint))
-                        {
+                        if let Some(enc) = mio_llm::util::encode_image_file_with(
+                            &restored_path,
+                            Some(&mime_hint),
+                            host_encoder.as_ref(),
+                        ) {
                             return Some(enc);
                         }
                     }
@@ -817,6 +844,74 @@ mod tests {
         assert!(is_denied_internal_file(Path::new("/ws/web_auth.json")));
         assert!(is_denied_internal_file(Path::new("/ws/.env.production")));
         assert!(is_denied_internal_file(Path::new("/ws/data.sqlite3")));
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[tokio::test]
+    async fn media_resolver_uses_per_instance_host_image_encoder_for_local_and_store_images() {
+        use base64::Engine;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const PNG_BYTES: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        ];
+        const ENCODED_JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', b'I', b'F', 0xAA, 0xBB];
+        let expected_b64 = base64::engine::general_purpose::STANDARD.encode(ENCODED_JPEG);
+
+        let root = std::env::temp_dir().join(format!("mio-mr-enc-{}", uuid::Uuid::new_v4()));
+        let media_dir = root.join("media");
+        let attach_dir = root.join("attachments");
+        std::fs::create_dir_all(&media_dir).unwrap();
+        std::fs::create_dir_all(&attach_dir).unwrap();
+
+        let local_png = attach_dir.join("photo.png");
+        std::fs::write(&local_png, PNG_BYTES).unwrap();
+
+        let db = MioDb::open_in_memory().unwrap();
+        let media = MediaStore::open(media_dir.clone());
+        let saved = media.upload("store.png", "image/png", PNG_BYTES).unwrap();
+        let r2 = R2MediaStore::open(media.root(), db.cipher().clone());
+
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = Arc::clone(&calls);
+        let encoder: mio_llm::util::HostImageEncoderFn =
+            Arc::new(move |_path, max_edge, max_pixels, quality| {
+                assert_eq!((max_edge, max_pixels, quality), (1568, 2_000_000, 85));
+                calls_ref.fetch_add(1, Ordering::SeqCst);
+                Some(("image/jpeg".to_string(), ENCODED_JPEG.to_vec()))
+            });
+
+        let resolver = MediaResolver::new(media, r2)
+            .with_allowed_roots(vec![media_dir, attach_dir])
+            .with_host_image_encoder(Some(encoder));
+
+        let msg = PromptMessage {
+            role: "user".into(),
+            texts: vec!["inspect".into()],
+            images: vec![
+                PromptImage {
+                    url: local_png.to_string_lossy().to_string(),
+                    mime_type: Some("image/png".into()),
+                    base64_data: None,
+                },
+                PromptImage {
+                    url: saved.reference.clone(),
+                    mime_type: Some("image/png".into()),
+                    base64_data: None,
+                },
+            ],
+            ..PromptMessage::default()
+        };
+
+        let resolved = resolver.resolve_prompt_messages(&[msg]).await;
+        assert_eq!(resolved[0].images.len(), 2);
+        for img in &resolved[0].images {
+            assert_eq!(img.mime_type.as_deref(), Some("image/jpeg"));
+            assert_eq!(img.base64_data.as_deref(), Some(expected_b64.as_str()));
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
 
         let _ = std::fs::remove_dir_all(&root);
     }

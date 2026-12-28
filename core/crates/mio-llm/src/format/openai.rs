@@ -2,8 +2,8 @@ use crate::format::{ChatStreamFormat, HttpRequestSpec};
 use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use crate::types::{ChatStreamEvent, ChatStreamRequest, ReportedTokens, TokenUsage};
 use crate::util::{
-    deep_merge_json, encode_videos_for_format, image_url_for_openai, json_i32, json_i64, json_str,
-    stream_end, without_reserved_keys, ToolCallAcc,
+    deep_merge_json, encode_videos_for_format, image_url_for_openai_with, json_i32, json_i64,
+    json_str, stream_end, without_reserved_keys, HostImageEncoderFn, ToolCallAcc,
 };
 use mio_model::{ThinkingWireMode, VideoInputFormat};
 use serde_json::{json, Map, Value};
@@ -20,6 +20,14 @@ impl ChatStreamFormat for OpenAiFormat {
     }
 
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
+        self.build_request_with_encoder(request, None)
+    }
+
+    fn build_request_with_encoder(
+        &self,
+        request: &ChatStreamRequest,
+        host_image_encoder: Option<&HostImageEncoderFn>,
+    ) -> HttpRequestSpec {
         let profile = request.effective_profile();
         let mut headers = auth_headers_for_profile(&request.provider, &profile);
         merge_extra_headers_ci(&mut headers, &request.extra_headers);
@@ -124,7 +132,7 @@ impl ChatStreamFormat for OpenAiFormat {
                     let images: Vec<String> = msg
                         .images
                         .iter()
-                        .filter_map(image_url_for_openai)
+                        .filter_map(|img| image_url_for_openai_with(img, host_image_encoder))
                         .collect();
                     let clips = videos.get(&idx).map(Vec::as_slice).unwrap_or(&[]);
                     if images.is_empty() && clips.is_empty() && msg.texts.len() == 1 {

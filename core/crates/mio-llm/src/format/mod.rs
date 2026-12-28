@@ -16,6 +16,7 @@ use crate::sse::{completed_tool_calls, NativeBlockAcc, SseLineAssembler, ToolCal
 use crate::types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, NativeBlock, TokenUsage,
 };
+use crate::util::HostImageEncoderFn;
 use mio_model::ProviderType;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -32,6 +33,15 @@ pub struct HttpRequestSpec {
 /// 五家大模型协议的统一流式适配接口。
 pub trait ChatStreamFormat: Send + Sync {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec;
+
+    /// 支持实例级宿主机图片编解码器透传的请求构造入口（默认委托 `build_request` 以兼容外部与测试实现）。
+    fn build_request_with_encoder(
+        &self,
+        request: &ChatStreamRequest,
+        _host_image_encoder: Option<&HostImageEncoderFn>,
+    ) -> HttpRequestSpec {
+        self.build_request(request)
+    }
 
     /// OpenAI / Gemini 在收到成功 finish_reason 后可能还有独立的 usage 帧。
     fn reads_past_completion(&self) -> bool {

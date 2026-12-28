@@ -18,25 +18,11 @@ use mio_model::{Provider, VideoInputFormat};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, RwLock};
+use std::sync::Arc;
 
 /// 可选宿主机图片编解码回调（如 Android `AndroidMediaCodec`：EXIF 纠偏 + 1568px/2MP 缩放 + HEIC→JPEG）。
 pub type HostImageEncoderFn =
     Arc<dyn Fn(&Path, u32, u64, u8) -> Option<(String, Vec<u8>)> + Send + Sync>;
-
-static HOST_IMAGE_ENCODER: RwLock<Option<HostImageEncoderFn>> = RwLock::new(None);
-
-/// 供宿主平台启动时注册可选图片转码/缩放钩子（零平台分支）。
-pub fn install_host_image_encoder(encoder: Option<HostImageEncoderFn>) {
-    if let Ok(mut guard) = HOST_IMAGE_ENCODER.write() {
-        *guard = encoder;
-    }
-}
-
-fn try_host_encode_image(path: &Path) -> Option<(String, Vec<u8>)> {
-    let encoder = HOST_IMAGE_ENCODER.read().ok()?.as_ref().cloned()?;
-    encoder(path, 1568, 2_000_000, 85)
-}
 
 /// 单张本地/内联图片硬体积上限（20 MiB，防 OOM 与恶意超大文件读取）。
 pub const MAX_INLINE_IMAGE_BYTES: usize = 20 * 1024 * 1024;
@@ -234,6 +220,14 @@ pub fn encode_image_bytes(
 /// 先执行 `..` 路径防穿越、20 MiB 体积硬上限与文件头魔数白名单校验，
 /// 再优先走宿主机编解码器（EXIF 纠偏 + 缩放 + HEIC→JPEG），回落有界读取 + 魔数嗅探。
 pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String, String)> {
+    encode_image_file_with(path, mime_hint, None)
+}
+
+pub fn encode_image_file_with(
+    path: &Path,
+    mime_hint: Option<&str>,
+    encoder: Option<&HostImageEncoderFn>,
+) -> Option<(String, String)> {
     if has_unsafe_local_media_components(path) {
         return None;
     }
@@ -243,9 +237,11 @@ pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String
     }
     let header = read_file_header(path, 32)?;
     sniff_image_mime(&header)?;
-    if let Some((_, encoded)) = try_host_encode_image(path) {
-        if let Some(pair) = encode_image_bytes(&encoded, mime_hint, Some(path)) {
-            return Some(pair);
+    if let Some(enc) = encoder {
+        if let Some((_, encoded)) = enc(path, 1568, 2_000_000, 85) {
+            if let Some(pair) = encode_image_bytes(&encoded, mime_hint, Some(path)) {
+                return Some(pair);
+            }
         }
     }
     let bytes = read_bounded_file(path, MAX_INLINE_IMAGE_BYTES)?;
@@ -254,6 +250,13 @@ pub fn encode_image_file(path: &Path, mime_hint: Option<&str>) -> Option<(String
 
 /// 把 `PromptImage` 提取为 `(mime_type, base64_data)`，供 Claude / Gemini 内联图像使用。
 pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
+    encode_image_inline_with(img, None)
+}
+
+pub fn encode_image_inline_with(
+    img: &PromptImage,
+    encoder: Option<&HostImageEncoderFn>,
+) -> Option<(String, String)> {
     if let Some(data) = &img.base64_data {
         if !data.is_empty() && data.len() <= MAX_INLINE_IMAGE_B64_LEN {
             let mime = img
@@ -292,7 +295,7 @@ pub fn encode_image_inline(img: &PromptImage) -> Option<(String, String)> {
     }
     // 仅允许规范绝对本地路径（拒绝 UNC / 非空 authority `file://` / 设备路径 / NTFS ADS / `..`）
     if let Some(path) = parse_safe_local_media_path(&img.url) {
-        if let Some(encoded) = encode_image_file(&path, img.mime_type.as_deref()) {
+        if let Some(encoded) = encode_image_file_with(&path, img.mime_type.as_deref(), encoder) {
             return Some(encoded);
         }
     }
@@ -322,10 +325,17 @@ fn sniff_image_mime(bytes: &[u8]) -> Option<String> {
 
 /// 把 `PromptImage` 规范化为 OpenAI `image_url`（远程 HTTP(S) URL 直接透传；`data:` 与本地路径统一经 `encode_image_inline` 校验 MIME 与 20 MiB 上限）。
 pub fn image_url_for_openai(img: &PromptImage) -> Option<String> {
+    image_url_for_openai_with(img, None)
+}
+
+pub fn image_url_for_openai_with(
+    img: &PromptImage,
+    encoder: Option<&HostImageEncoderFn>,
+) -> Option<String> {
     if mio_model::has_http_scheme(&img.url) {
         return Some(img.url.clone());
     }
-    let (mime, b64) = encode_image_inline(img)?;
+    let (mime, b64) = encode_image_inline_with(img, encoder)?;
     Some(format!("data:{mime};base64,{b64}"))
 }
 
@@ -737,5 +747,85 @@ mod tests {
                 "must preserve non-chat custom path: {custom_path}"
             );
         }
+    }
+
+    #[test]
+    fn encode_image_file_with_enforces_security_fence_against_adversarial_paths_and_bad_encoder() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        const PNG_HDR: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52,
+        ];
+        const GOOD_JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'O', b'K'];
+
+        let dir = std::env::temp_dir().join(format!("mio-util-enc-{}", uuid::Uuid::new_v4()));
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        let valid_png = dir.join("valid.png");
+        let fake_png = dir.join("evil.png");
+        std::fs::write(&valid_png, PNG_HDR).unwrap();
+        std::fs::write(&fake_png, b"<html><script>alert(1)</script></html>").unwrap();
+
+        // 1. 敌对路径（含 ..）与非图片魔数文件必须在调用编码器之前就拦截（编码器调用次数必须为 0）
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = Arc::clone(&calls);
+        let good_enc: HostImageEncoderFn = Arc::new(move |_p, _e, _px, _q| {
+            calls_ref.fetch_add(1, Ordering::SeqCst);
+            Some(("image/jpeg".to_string(), GOOD_JPEG.to_vec()))
+        });
+
+        let trav = sub.join("..").join("valid.png");
+        assert!(encode_image_file_with(&trav, None, Some(&good_enc)).is_none());
+        assert!(encode_image_file_with(&fake_png, Some("image/png"), Some(&good_enc)).is_none());
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            0,
+            "host image encoder must NEVER be called for traversal or non-image files"
+        );
+
+        // 2. 合法 PNG 传入正常编码器必须返回编码器生成的 JPEG
+        let (mime, b64) = encode_image_file_with(&valid_png, None, Some(&good_enc))
+            .expect("valid png with host encoder");
+        assert_eq!(mime, "image/jpeg");
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap(),
+            GOOD_JPEG
+        );
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        // 3. 异常编码器返回非图片 HTML 字节或超 20 MiB 载荷时必须被拦截并安全回落原 PNG
+        let bad_bytes_enc: HostImageEncoderFn =
+            Arc::new(|_p, _e, _px, _q| Some(("image/jpeg".to_string(), b"<script>xss</script>".to_vec())));
+        let (fb_mime, fb_b64) = encode_image_file_with(&valid_png, None, Some(&bad_bytes_enc))
+            .expect("fallback to bounded original png");
+        assert_eq!(fb_mime, "image/png");
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(fb_b64)
+                .unwrap(),
+            PNG_HDR
+        );
+
+        let oversized_enc: HostImageEncoderFn = Arc::new(|_p, _e, _px, _q| {
+            let mut big = vec![0u8; MAX_INLINE_IMAGE_BYTES + 16];
+            big[0] = 0xFF;
+            big[1] = 0xD8;
+            big[2] = 0xFF;
+            Some(("image/jpeg".to_string(), big))
+        });
+        let (ov_mime, ov_b64) = encode_image_file_with(&valid_png, None, Some(&oversized_enc))
+            .expect("oversized encoder output must fall back to original png");
+        assert_eq!(ov_mime, "image/png");
+        assert_eq!(
+            base64::engine::general_purpose::STANDARD
+                .decode(ov_b64)
+                .unwrap(),
+            PNG_HDR
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

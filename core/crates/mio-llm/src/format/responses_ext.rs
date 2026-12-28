@@ -3,6 +3,7 @@
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
 use crate::headers::{auth_headers_for_profile, merge_extra_headers_ci, upsert_header_ci};
 use crate::types::ChatStreamRequest;
+use crate::util::HostImageEncoderFn;
 use mio_model::{DialectProfile, Provider};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -41,7 +42,16 @@ pub fn build_compact_request(
 
 /// 构造离线 WebSocket `response.create` 帧：严格剥离 `stream` 与 `background` 字段（OpenAI WS 规范明令禁传）。
 pub fn build_ws_response_create_frame(request: &ChatStreamRequest) -> Value {
-    let spec = super::responses::OpenAiResponsesFormat.build_request(request);
+    build_ws_response_create_frame_with_encoder(request, None)
+}
+
+/// 支持透传实例级宿主机图片编解码器的离线 WebSocket `response.create` 帧构造器。
+pub fn build_ws_response_create_frame_with_encoder(
+    request: &ChatStreamRequest,
+    host_image_encoder: Option<&HostImageEncoderFn>,
+) -> Value {
+    let spec = super::responses::OpenAiResponsesFormat
+        .build_request_with_encoder(request, host_image_encoder);
     let mut payload = match spec.body {
         Value::Object(map) => map,
         _ => Map::new(),

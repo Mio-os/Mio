@@ -1,10 +1,10 @@
-use crate::format::claude_request::build_claude_request;
+use crate::format::claude_request::build_claude_request_with_encoder;
 use crate::format::{ChatStreamFormat, HttpRequestSpec};
 use crate::types::{
     BlockKind, ChatStreamEvent, ChatStreamRequest, NativeBlock, ReportedTokens, TokenUsage,
 };
 use crate::util::{
-    json_i32, json_i64, json_str, stream_end, NativeBlockAcc, ToolCallAcc,
+    json_i32, json_i64, json_str, stream_end, HostImageEncoderFn, NativeBlockAcc, ToolCallAcc,
 };
 use mio_model::ProviderType;
 use serde_json::{json, Map, Value};
@@ -24,7 +24,15 @@ pub struct ClaudeFormat;
 
 impl ChatStreamFormat for ClaudeFormat {
     fn build_request(&self, request: &ChatStreamRequest) -> HttpRequestSpec {
-        build_claude_request(request, FALLBACK_MAX_TOKENS)
+        build_claude_request_with_encoder(request, FALLBACK_MAX_TOKENS, None)
+    }
+
+    fn build_request_with_encoder(
+        &self,
+        request: &ChatStreamRequest,
+        host_image_encoder: Option<&HostImageEncoderFn>,
+    ) -> HttpRequestSpec {
+        build_claude_request_with_encoder(request, FALLBACK_MAX_TOKENS, host_image_encoder)
     }
 
     fn accumulate_block_order(
@@ -389,6 +397,7 @@ mod tests {
         let replayed = crate::format::claude_request::build_claude_messages(
             &[PromptMessage::text("user", "查一下"), assistant_msg],
             false,
+            None,
         );
         let content = replayed[1].get("content").and_then(Value::as_array).unwrap();
         assert_eq!(content.len(), 3);
