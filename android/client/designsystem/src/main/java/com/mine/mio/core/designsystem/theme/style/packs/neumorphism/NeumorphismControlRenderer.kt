@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -53,6 +54,7 @@ import com.mine.mio.core.designsystem.component.SocketSegmentItem
 import com.mine.mio.core.designsystem.component.SocketSegmentedTrack
 import com.mine.mio.core.designsystem.component.UnifiedShellCardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -167,13 +169,16 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         content: @Composable RowScope.() -> Unit,
     ) {
         val kit = LocalMioStyleKit.current
+        val defaultColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
+        val resolvedColor = (if (enabled) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { defaultColor } ?: defaultColor
         TactileTextButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = colors?.contentColor ?: MaterialTheme.colorScheme.primary,
+            contentColor = resolvedColor,
             content = content,
         )
     }
@@ -186,11 +191,14 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         colors: IconButtonColors?,
         content: @Composable () -> Unit,
     ) {
+        val defaultColor = if (enabled) LocalContentColor.current else MaterialTheme.textColors.disabled
+        val resolvedColor = (if (enabled) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { defaultColor } ?: defaultColor
         TactileIconButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
-            contentColor = colors?.contentColor ?: LocalContentColor.current,
+            contentColor = resolvedColor,
             content = content,
         )
     }
@@ -205,17 +213,17 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         colors: IconButtonColors?,
         content: @Composable () -> Unit,
     ) {
+        val kit = LocalMioStyleKit.current
+        val defaultColor = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
+        val resolvedColor = (if (active) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { defaultColor } ?: defaultColor
         TactileFilledIconButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
             active = active,
-            shape = shape ?: CircleShape,
-            contentColor = if (colors != null) {
-                if (active) colors.contentColor else colors.disabledContentColor
-            } else {
-                null
-            },
+            shape = shape ?: kit.tokens.shapes.pill,
+            contentColor = resolvedColor,
             content = content,
         )
     }

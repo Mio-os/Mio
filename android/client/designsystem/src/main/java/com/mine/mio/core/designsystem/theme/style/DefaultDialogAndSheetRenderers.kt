@@ -1,5 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,20 +24,29 @@ import androidx.compose.material3.ModalBottomSheet as M3ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.Dimens
+import kotlinx.coroutines.launch
 
 private val DialogContentPadding = 24.dp
 private val DialogIconBottomPadding = 16.dp
@@ -44,9 +55,13 @@ private val DialogTextBottomPadding = 24.dp
 private val DialogButtonsMainAxisSpacing = 8.dp
 private val DialogButtonsCrossAxisSpacing = 12.dp
 private val DialogMaxShadowRoom = 16.dp
+private const val SheetDragHandleLabel = "拖动手柄"
+private const val SheetDismissLabel = "关闭"
+private const val SheetExpandLabel = "展开"
+private const val SheetCollapseLabel = "收起"
 
 /**
- * 标准弹窗默认渲染器：真实挂载 `Modifier.surface(SurfaceSlot.DialogSurface, overlayShape)`，
+ * 标准弹窗默认渲染器：真实挂载 `Modifier.surface(SurfaceSlot.DialogSurface, overlayShape, hazeState = null)`，
  * 消费当前 `StylePack.tokens.shapes.overlay` 与表面描边/阴影，严守 `LocalNavForeground` 后台自动隐藏守卫。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -75,7 +90,8 @@ internal fun DefaultMioAlertDialog(
             Box(
                 modifier = modifier
                     .widthIn(min = Dimens.dialogMinWidth, max = Dimens.dialogMaxWidthLg)
-                    .surface(surfaceStyle, resolvedShape),
+                    .surface(surfaceStyle, resolvedShape, hazeState = null),
+                propagateMinConstraints = true,
             ) {
                 Column(
                     modifier = Modifier
@@ -124,7 +140,10 @@ internal fun DefaultMioAlertDialog(
                         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
                             ProvideTextStyle(MaterialTheme.typography.labelLarge) {
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(DialogButtonsMainAxisSpacing),
+                                    horizontalArrangement = Arrangement.spacedBy(
+                                        space = DialogButtonsMainAxisSpacing,
+                                        alignment = Alignment.End,
+                                    ),
                                     verticalArrangement = Arrangement.spacedBy(DialogButtonsCrossAxisSpacing),
                                 ) {
                                     dismissButton?.invoke()
@@ -140,8 +159,8 @@ internal fun DefaultMioAlertDialog(
 }
 
 /**
- * 标准底部抽屉默认渲染器：真实挂载 `Modifier.surface(SurfaceSlot.DialogSurface, sheetShape)`，
- * 消费当前 `StylePack.tokens.shapes.overlay` 与表面描边/阴影，保留拖拽手势、dragHandle、软键盘/系统栏内边距与关闭契约。
+ * 标准底部抽屉默认渲染器：真实挂载 `Modifier.surface(SurfaceSlot.DialogSurface, sheetShape, hazeState = null, openBottom = true)`，
+ * 消费当前 `StylePack.tokens.shapes.overlay` 与表面描边/阴影，保留拖拽手势、dragHandle 无障碍动作、软键盘/系统栏内边距与关闭契约。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,12 +184,14 @@ internal fun DefaultMioModalBottomSheet(
     } else {
         rawSurfaceStyle
     }
+    val resolvedSheetState = sheetState ?: rememberModalBottomSheetState()
+    val scope = rememberCoroutineScope()
     val resolvedInsets = contentWindowInsets ?: { BottomSheetDefaults.windowInsets }
     val topShadowPad = computeTopOuterShadowPadding(surfaceStyle.outerShadows)
 
     M3ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState ?: rememberModalBottomSheetState(),
+        sheetState = resolvedSheetState,
         shape = RectangleShape,
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -183,11 +204,13 @@ internal fun DefaultMioModalBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = topShadowPad),
+            propagateMinConstraints = true,
         ) {
             Box(
                 modifier = modifier
                     .fillMaxWidth()
-                    .surface(surfaceStyle, sheetShape),
+                    .surface(surfaceStyle, sheetShape, hazeState = null, openBottom = true),
+                propagateMinConstraints = true,
             ) {
                 Column(
                     modifier = Modifier
@@ -196,17 +219,69 @@ internal fun DefaultMioModalBottomSheet(
                         .windowInsetsPadding(resolvedInsets()),
                 ) {
                     if (dragHandle != null) {
-                        Box(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            dragHandle()
-                        }
+                        SheetDragHandleSlot(
+                            sheetState = resolvedSheetState,
+                            onDismissRequest = onDismissRequest,
+                            onLaunch = { action -> scope.launch { action() } },
+                            dragHandle = dragHandle,
+                        )
                     }
                     content()
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetDragHandleSlot(
+    sheetState: SheetState,
+    onDismissRequest: () -> Unit,
+    onLaunch: (suspend () -> Unit) -> Unit,
+    dragHandle: @Composable () -> Unit,
+) {
+    val dismissSheet: () -> Unit = {
+        onLaunch {
+            sheetState.hide()
+            if (!sheetState.isVisible) onDismissRequest()
+        }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {
+                contentDescription = SheetDragHandleLabel
+                dismiss(label = SheetDismissLabel) {
+                    dismissSheet()
+                    true
+                }
+                if (sheetState.currentValue == SheetValue.PartiallyExpanded) {
+                    expand(label = SheetExpandLabel) {
+                        onLaunch { sheetState.expand() }
+                        true
+                    }
+                } else if (sheetState.hasPartiallyExpandedState) {
+                    collapse(label = SheetCollapseLabel) {
+                        onLaunch { sheetState.partialExpand() }
+                        true
+                    }
+                }
+            }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {
+                    when {
+                        sheetState.currentValue == SheetValue.PartiallyExpanded -> onLaunch { sheetState.expand() }
+                        sheetState.hasPartiallyExpandedState -> onLaunch { sheetState.partialExpand() }
+                        else -> dismissSheet()
+                    }
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        dragHandle()
     }
 }
 

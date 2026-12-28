@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.Button as M3Button
 import androidx.compose.material3.ButtonColors
@@ -55,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -189,19 +189,13 @@ open class DefaultControlRenderer : MioControlRenderer {
         content: @Composable () -> Unit,
     ) {
         val kit = LocalMioStyleKit.current
-        val resolvedShape = shape ?: CircleShape
-        val containerColor = when {
-            colors != null && active -> colors.containerColor
-            colors != null -> colors.disabledContainerColor
-            active -> MaterialTheme.colorScheme.primary
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-        val contentColor = when {
-            colors != null && active -> colors.contentColor
-            colors != null -> colors.disabledContentColor
-            active -> MaterialTheme.colorScheme.onPrimary
-            else -> MaterialTheme.textColors.disabled
-        }
+        val resolvedShape = shape ?: kit.tokens.shapes.pill
+        val defaultContainer = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+        val defaultContent = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.textColors.disabled
+        val containerColor = (if (active) colors?.containerColor else colors?.disabledContainerColor)
+            ?.takeOrElse { defaultContainer } ?: defaultContainer
+        val contentColor = (if (active) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { defaultContent } ?: defaultContent
         val inactiveBorder = if (active) {
             null
         } else {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -56,8 +55,6 @@ import com.mine.mio.core.designsystem.theme.textColors
 private val TactileButtonMinHeight = 40.dp
 private val TactileButtonPadH = 18.dp
 private val TactileButtonPadV = 9.dp
-private val TactileIconTouchSize = 40.dp
-private val TactileCheckTouchSize = 40.dp
 private val TactileCheckBoxSize = 22.dp
 private val TactileCheckIconSize = 14.dp
 private val TactileRadioOuterSize = 22.dp
@@ -95,7 +92,7 @@ internal fun TactileSwitch(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
             .size(width = SwitchTrackWidth, height = SwitchTrackHeight)
-            .surface(trackStyle, CircleShape)
+            .surface(trackStyle, CircleShape, hazeState = null)
             .then(toggleMod)
             .padding(TactileSwitchTrackPad),
         contentAlignment = Alignment.CenterStart,
@@ -104,7 +101,7 @@ internal fun TactileSwitch(
             modifier = Modifier
                 .offset(x = thumbOffset)
                 .size(TactileSwitchThumbSize)
-                .surface(thumbStyle, CircleShape),
+                .surface(thumbStyle, CircleShape, hazeState = null),
             contentAlignment = Alignment.Center,
         ) {
             Box(
@@ -148,8 +145,9 @@ internal fun TactileSocketButton(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
             .defaultMinSize(minHeight = TactileButtonMinHeight)
-            .surface(surfaceStyle, shape),
+            .surface(surfaceStyle, shape, hazeState = null),
         contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
         Row(
             modifier = Modifier
@@ -194,7 +192,7 @@ internal fun TactileTextButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressedMod = if (pressed && enabled) {
-        Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), shape)
+        Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), shape, hazeState = null)
     } else {
         Modifier
     }
@@ -204,6 +202,7 @@ internal fun TactileTextButton(
             .defaultMinSize(minHeight = TactileButtonMinHeight)
             .then(pressedMod),
         contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
         Row(
             modifier = Modifier
@@ -235,23 +234,25 @@ internal fun TactileIconButton(
     content: @Composable () -> Unit,
 ) {
     val engine = LocalSurfaceEngine.current
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressedMod = if (pressed && enabled) {
-        Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape)
+        Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), pillShape, hazeState = null)
     } else {
         Modifier
     }
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
-            .defaultMinSize(minWidth = TactileIconTouchSize, minHeight = TactileIconTouchSize)
+            .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
             .then(pressedMod),
         contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
         Box(
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(pillShape)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
@@ -284,12 +285,13 @@ internal fun TactileFilledIconButton(
     val fg = contentColor ?: if (active) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
     Box(
         modifier = modifier
-            .defaultMinSize(minWidth = TactileIconTouchSize, minHeight = TactileIconTouchSize)
-            .surface(engine.surface(slot, null), shape),
+            .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
+            .surface(engine.surface(slot, null), shape, hazeState = null),
+        contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
                 .clip(shape)
                 .clickable(
                     interactionSource = interactionSource,
@@ -328,14 +330,15 @@ internal fun TactileCheckbox(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
-            .defaultMinSize(minWidth = TactileCheckTouchSize, minHeight = TactileCheckTouchSize)
+            .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
+            .clip(kit.tokens.shapes.pill)
             .then(toggleMod),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(TactileCheckBoxSize)
-                .surface(engine.surface(SurfaceSlot.ControlInset, null), boxShape),
+                .surface(engine.surface(SurfaceSlot.ControlInset, null), boxShape, hazeState = null),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
@@ -357,6 +360,7 @@ internal fun TactileRadioButton(
     modifier: Modifier,
     enabled: Boolean,
 ) {
+    val kit = LocalMioStyleKit.current
     val engine = LocalSurfaceEngine.current
     val selectMod = if (onClick != null) {
         Modifier.selectable(
@@ -371,21 +375,22 @@ internal fun TactileRadioButton(
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
-            .defaultMinSize(minWidth = TactileCheckTouchSize, minHeight = TactileCheckTouchSize)
+            .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
+            .clip(kit.tokens.shapes.pill)
             .then(selectMod),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
                 .size(TactileRadioOuterSize)
-                .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape),
+                .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape, hazeState = null),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
                 Box(
                     modifier = Modifier
                         .size(TactileRadioInnerSize)
-                        .surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape),
+                        .surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape, hazeState = null),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -426,7 +431,7 @@ internal fun TactileTextFieldFrame(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .surface(engine.surface(SurfaceSlot.ControlInset, null), shape),
+                .surface(engine.surface(SurfaceSlot.ControlInset, null), shape, hazeState = null),
         ) {
             content(Modifier, null, null)
         }

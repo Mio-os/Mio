@@ -93,9 +93,10 @@ fun AppDialogSurface(
     val resolvedShape = shape ?: LocalMioStyleKit.current.tokens.shapes.overlay
     val engine = LocalSurfaceEngine.current
     Box(
-        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogSurface, null), resolvedShape),
+        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogSurface, null), resolvedShape, hazeState = null),
+        propagateMinConstraints = true,
     ) {
-        Box(modifier = Modifier.clip(resolvedShape)) {
+        Box(modifier = Modifier.clip(resolvedShape), propagateMinConstraints = true) {
             content()
         }
     }
@@ -111,9 +112,10 @@ fun AppDialogInsetSurface(
     val resolvedShape = shape ?: LocalMioStyleKit.current.tokens.shapes.control
     val engine = LocalSurfaceEngine.current
     Box(
-        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogInset, null), resolvedShape),
+        modifier = modifier.surface(engine.surface(SurfaceSlot.DialogInset, null), resolvedShape, hazeState = null),
+        propagateMinConstraints = true,
     ) {
-        Box(modifier = Modifier.clip(resolvedShape)) {
+        Box(modifier = Modifier.clip(resolvedShape), propagateMinConstraints = true) {
             content()
         }
     }

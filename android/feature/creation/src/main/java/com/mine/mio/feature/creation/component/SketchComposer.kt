@@ -222,7 +222,6 @@ private fun ComposerFooter(
             onClick = onSubmit,
             enabled = canSubmit,
             active = active,
-            shape = CircleShape,
             modifier = Modifier.size(sendButtonSize),
         ) {
             if (busy) {
