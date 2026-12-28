@@ -16,15 +16,41 @@ class KoinReflectionInjectionGateTest {
 
     private val injectionCall = Regex("""(?:viewModelOf|singleOf|factoryOf)\(::([A-Za-z0-9_]+)""")
 
+    private fun resolveAndroidGradleRoot(): File {
+        var cur: File? = File(".").canonicalFile
+        while (cur != null) {
+            val hasSettings = File(cur, "settings.gradle.kts").isFile
+            val hasApp = File(cur, "app").isDirectory
+            val hasFeature = File(cur, "feature").isDirectory
+            if (hasSettings && hasApp && hasFeature) return cur
+            cur = cur.parentFile
+        }
+        error("无法定位 Android Gradle 根项目目录（未找到同时含 settings.gradle.kts / app / feature 的祖先目录，起点=${File(".").canonicalFile}）")
+    }
+
+    private fun scanKotlinSources(root: File): List<File> {
+        val roots = listOf("app", "api", "core", "client", "feature", "platform")
+            .map { File(root, it) }
+            .filter { it.isDirectory }
+        val files = roots.flatMap { dir ->
+            dir.walkTopDown()
+                .onEnter { it.name != "build" && it.name != ".gradle" }
+                .filter { it.isFile && it.extension == "kt" }
+                .toList()
+        }
+        check(files.size > 100) {
+            "KoinReflectionInjectionGateTest 防空转断言失败：在 $root 下仅扫到 ${files.size} 个 .kt 文件（预期 > 100）"
+        }
+        return files
+    }
+
     @Test
     fun `反射装配目标不得带图外默认参——运行期注入器不认 Kotlin 默认值`() {
-        val root = File("..").canonicalFile // 测试工作目录 = app 模块；上溯即仓库根
+        val root = resolveAndroidGradleRoot()
         val graph = runtimeGraphTypeNames()
 
         // 全仓源码扫描：反射装配调用点 + 类声明（拿 FQN）
-        val ktFiles = root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && !it.path.contains("build") }
-            .toList()
+        val ktFiles = scanKotlinSources(root)
         val classFqnBySimple = mutableMapOf<String, String>()
         ktFiles.forEach { file ->
             val text = file.readText()
@@ -81,13 +107,11 @@ class KoinReflectionInjectionGateTest {
     // CoroutineDispatcher，全图无此定义）。对拍规则：前 N 个构造参（N = get() 个数）逐一核图。
     @Test
     fun `显式工厂get只能砸在图内类型上——多传一个砸默认参即崩溃`() {
-        val root = File("..").canonicalFile
+        val root = resolveAndroidGradleRoot()
         val graph = runtimeGraphTypeNames()
         val factoryCall = Regex("""(?:viewModel|single|factory)\s*\{\s*([A-Za-z0-9_]+)\s*\(([^)]*)\)""")
 
-        val ktFiles = root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" && !it.path.contains("build") }
-            .toList()
+        val ktFiles = scanKotlinSources(root)
         val classFqnBySimple = mutableMapOf<String, String>()
         ktFiles.forEach { file ->
             val text = file.readText()

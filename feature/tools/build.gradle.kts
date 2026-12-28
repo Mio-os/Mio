@@ -35,7 +35,6 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:domain"))
     implementation(project(":core:tools"))
-    implementation(project(":core:plugin"))
     implementation(project(":client:websandbox"))
     implementation(project(":client:designsystem"))
 

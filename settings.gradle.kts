@@ -23,13 +23,11 @@ include(":app:baselineprofile") // Baseline Profile 生成模块（2026-10-05 �
 
 // ---- 领地 1：core/（客户端契约、协议客户与跨端公共能力；后端真核由 Rust core-rs/ 唯一承载）----
 include(":core:model")
-include(":core:comfy")
 include(":core:domain")
 include(":core:server-api")
 include(":core:tools")
 include(":core:workenv")
 include(":core:device")
-include(":core:plugin")
 include(":core:browser-core")
 include(":core:remote")
 

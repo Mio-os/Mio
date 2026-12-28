@@ -181,7 +181,6 @@ dependencies {
     implementation(project(":core:tools"))
     implementation(project(":platform:android:tools-android"))
     implementation(project(":platform:android:browser"))
-    implementation(project(":core:plugin"))
     implementation(project(":core:workenv"))
     implementation(project(":platform:android:workenv-android"))
     // 通用文本编辑页（输入框放大 → 全屏编辑器路由装配）

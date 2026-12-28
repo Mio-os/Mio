@@ -18,7 +18,6 @@ dependencies {
     api(project(":core:server-api"))
     api(project(":core:domain"))
     api(project(":core:model"))
-    api(project(":core:plugin"))
     api(libs.okhttp)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)

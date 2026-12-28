@@ -28,7 +28,6 @@ android {
 
 dependencies {
     api(project(":core:device"))
-    api(project(":client:datastore"))
     implementation(project(":core:domain"))
     implementation(project(":core:model"))
 
