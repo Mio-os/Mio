@@ -24,7 +24,7 @@ fun resolveFromRepoRoot(path: String): File {
 
 val releaseKeystoreProperties = Properties().apply {
     val file = File(repoRoot, "keystore/keystore.properties")
-    if (file.exists()) {
+    if (file.isFile) {
         file.inputStream().use { load(it) }
     }
 }
@@ -95,10 +95,10 @@ android {
         release {
             signingConfig = if (releaseSigningReady) {
                 signingConfigs.create("release") {
-                    storeFile = resolveFromRepoRoot(releaseKeystoreProperties.getProperty("STORE_FILE"))
-                    storePassword = releaseKeystoreProperties.getProperty("STORE_PASSWORD")
-                    keyAlias = releaseKeystoreProperties.getProperty("KEY_ALIAS")
-                    keyPassword = releaseKeystoreProperties.getProperty("KEY_PASSWORD")
+                    storeFile = resolveFromRepoRoot(releaseKeystoreProperties.getProperty("STORE_FILE").trim())
+                    storePassword = releaseKeystoreProperties.getProperty("STORE_PASSWORD").trim()
+                    keyAlias = releaseKeystoreProperties.getProperty("KEY_ALIAS").trim()
+                    keyPassword = releaseKeystoreProperties.getProperty("KEY_PASSWORD").trim()
                 }
             } else {
                 signingConfigs.getByName("debug")

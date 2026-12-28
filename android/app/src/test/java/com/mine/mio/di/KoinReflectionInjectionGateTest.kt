@@ -20,16 +20,16 @@ class KoinReflectionInjectionGateTest {
         var cur: File? = File(".").canonicalFile
         while (cur != null) {
             val hasSettings = File(cur, "settings.gradle.kts").isFile
-            val hasApp = File(cur, "app").isDirectory
-            val hasFeature = File(cur, "feature").isDirectory
-            if (hasSettings && hasApp && hasFeature) return cur
+            val hasRequiredDirs = listOf("app", "api", "client", "feature", "platform")
+                .all { File(cur, it).isDirectory }
+            if (hasSettings && hasRequiredDirs) return cur
             cur = cur.parentFile
         }
-        error("无法定位 Android Gradle 根项目目录（未找到同时含 settings.gradle.kts / app / feature 的祖先目录，起点=${File(".").canonicalFile}）")
+        error("无法定位 Android Gradle 根项目目录（未找到同时含 settings.gradle.kts 与 app/api/client/feature/platform 的祖先目录，起点=${File(".").canonicalFile}）")
     }
 
     private fun scanKotlinSources(root: File): List<File> {
-        val roots = listOf("app", "api", "core", "client", "feature", "platform")
+        val roots = listOf("app", "api", "client", "feature", "platform")
             .map { File(root, it) }
             .filter { it.isDirectory }
         val files = roots.flatMap { dir ->

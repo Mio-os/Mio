@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Android CPU-Socket StyleKit mechanical gate (`styleSocketGate`).
 
-Enforces that ALL Android production UI modules outside `client/designsystem/`
-and `client/datastore/` plug into standardized motherboard sockets instead of
+Enforces that ALL Android production UI modules outside `android/client/designsystem/`
+and `android/client/datastore/` plug into standardized motherboard sockets instead of
 bypassing StyleKits with raw Material3 controls or concrete style branches:
 
   - S1 (Raw Material3 Controls): Blocks unsocketed Material3 calls in files that
@@ -17,7 +17,7 @@ bypassing StyleKits with raw Material3 controls or concrete style branches:
     `.isMonolith`, `.isLiquidGlass`, `.isGlass`, `SurfaceBaseKind.*`) outside
     `@Preview` functions.
   - S3 (Direct solidStyle Bypass): Blocks `solidStyle(...)` outside
-    `client/designsystem/` (must consume `LocalSurfaceEngine.current.surface(SurfaceSlot.*, ...)`).
+    `android/client/designsystem/` (must consume `LocalSurfaceEngine.current.surface(SurfaceSlot.*, ...)`).
   - S4 (Clip Before Surface): Blocks `.clip(...)` (with optional `.graphicsLayer(...)` /
     `.graphicsLayer { ... }`) immediately before `.surface(...)` unless the first
     argument to `.surface(...)` calls `.withoutOuterShadows()`.
@@ -336,8 +336,8 @@ def main() -> int:
         print(f"styleSocketGate ✗ {item}", file=sys.stderr)
     print(
         f"styleSocketGate：发现 {len(offenders)} 处破坏 CPU 风格插槽边界——"
-        "业务模块必须统一消费 client/designsystem 的 Mio* / Editor* / LocalSurfaceEngine 插槽与能力引脚，"
-        "参见 client/designsystem/theme/style/SurfaceModifier.kt 与 MioControls.kt",
+        "业务模块必须统一消费 android/client/designsystem 的 Mio* / Editor* / LocalSurfaceEngine 插槽与能力引脚，"
+        "参见 android/client/designsystem/theme/style/SurfaceModifier.kt 与 MioControls.kt",
         file=sys.stderr,
     )
     return 1

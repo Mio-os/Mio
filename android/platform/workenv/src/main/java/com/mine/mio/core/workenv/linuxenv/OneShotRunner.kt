@@ -81,14 +81,17 @@ object OneShotRunner {
     }
 
     // 尽量递归收割子进程树（JVM 9+ 单测与支持 Process.toHandle 的运行时生效；低版本 Android 静默退回 destroyForcibly）
+    // ⚠ 必须经公共接口 java.lang.ProcessHandle 反射调用，不可用 handle.javaClass（包私有 ProcessHandleImpl 会抛 IllegalAccessException）
     private fun destroyProcessTree(process: Process) {
         runCatching {
-            val handle = Process::class.java.getMethod("toHandle").invoke(process)
-            val descendants = handle.javaClass.getMethod("descendants").invoke(handle) as? java.util.stream.Stream<*>
+            val phClass = Class.forName("java.lang.ProcessHandle")
+            val handle = Process::class.java.getMethod("toHandle").invoke(process) ?: return@runCatching
+            val descendants = phClass.getMethod("descendants").invoke(handle) as? java.util.stream.Stream<*>
+            val destroyChild = phClass.getMethod("destroyForcibly")
             descendants?.use { stream ->
                 stream.forEach { child ->
                     if (child != null) {
-                        runCatching { child.javaClass.getMethod("destroyForcibly").invoke(child) }.getOrNull()
+                        runCatching { destroyChild.invoke(child) }.getOrNull()
                     }
                 }
             }

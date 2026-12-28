@@ -81,6 +81,7 @@ class PluginViewModelTest {
         vm.confirmInstall()
         advanceUntilIdle()
         assertNull(vm.staged.value, "安装后清暂存态")
+        assertFalse(staged!!.stagingDir.exists(), "zip 导入确认安装后必须清理暂存源目录 (removeSource=true)")
         assertEquals(1, vm.plugins.value.size, "已装清单可见")
     }
 
@@ -140,8 +141,9 @@ class PluginViewModelTest {
             """{"id":"weather","name":"天气","version":"1.0.0","tools":[{"name":"weather_query","description":"查询天气"}]}""",
         )
         File(env, "main.js").writeText("function weather_query(a) { return 'ok'; }")
+        val store = FakePluginStore(File(root, "plugins"), File(root, "workenv/envs"))
         val vm = PluginViewModel(
-            FakePluginStore(File(root, "plugins"), File(root, "workenv/envs")),
+            store,
             FakeCatalog(emptyList()),
             io = mainDispatcher,
         )
@@ -152,6 +154,7 @@ class PluginViewModelTest {
         vm.confirmInstall()
         advanceUntilIdle()
         assertEquals(1, vm.plugins.value.size, "安装落地")
+        assertEquals(false, store.lastRemoveSource, "keepSource=true 必须向 installFrom 传 removeSource=false")
         assertTrue(env.exists(), "生成区源目录保留（重装 = 升级）")
     }
 

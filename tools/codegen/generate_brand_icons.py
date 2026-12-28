@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build-time static catalog generator for Android brand icon SVG assets.
 
-Scans `client/designsystem/src/main/assets/icons/{provider,model,tools}/*.svg`
+Scans `android/client/designsystem/src/main/assets/icons/{provider,model,tools}/*.svg`
 and generates `GeneratedBrandIconCatalog.kt` (LF line endings) with:
   - `ASSET_FINGERPRINT`: 16-char lowercase SHA-256 hex of all sorted asset paths + contents
   - `variantsByType`: pre-parsed slug -> AssetVariants(base, light, dark) map

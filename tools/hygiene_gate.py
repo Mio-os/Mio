@@ -173,7 +173,7 @@ def _iter_prod_kotlin(root: Path, errors: list[str] | None = None):
                 errors.append(f"hygieneGate: Kotlin 扫描根目录缺失 `{top}`（防空转 fail-closed）")
             continue
         for p in sorted(base.rglob("*.kt")):
-            parts = p.parts
+            parts = p.relative_to(root).parts
             if "build" in parts or "test" in parts or "androidTest" in parts or "jvmTest" in parts:
                 continue
             yield p

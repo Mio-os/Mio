@@ -32,10 +32,12 @@ class PreCommitGateTests(unittest.TestCase):
                 "keystore/mio-release.jks",
                 "sub/keystore/secret.pem",
                 "android/keystore/release.jks",
+                r"android\keystore\win.jks",
                 "website/.env.local",
                 ".env",
                 "local.properties",
                 "android/local.properties",
+                r"android\local.properties",
                 ".env.example",
                 "tools/__pycache__/hygiene_gate.cpython-313.pyc",
                 "desktop/tsconfig.tsbuildinfo",
@@ -43,9 +45,10 @@ class PreCommitGateTests(unittest.TestCase):
             ],
             errors,
         )
-        self.assertEqual(len(errors), 9, f"expected 9 blocked paths, got: {errors}")
+        self.assertEqual(len(errors), 11, f"expected 11 blocked paths, got: {errors}")
         self.assertTrue(any("keystore/mio-release.jks" in e for e in errors))
         self.assertTrue(any("android/keystore/release.jks" in e for e in errors))
+        self.assertTrue(any("android/keystore/win.jks" in e for e in errors))
         self.assertTrue(any(".env.local" in e for e in errors))
         self.assertTrue(any("`local.properties`" in e for e in errors))
         self.assertTrue(any("android/local.properties" in e for e in errors))
@@ -55,6 +58,7 @@ class PreCommitGateTests(unittest.TestCase):
 
     def test_android_style_socket_trigger_matches_new_android_prefix(self) -> None:
         self.assertTrue(pc.needs_android_style_socket_gate(["android/feature/chat/Demo.kt"]))
+        self.assertTrue(pc.needs_android_style_socket_gate([r"android\feature\chat\Demo.kt"]))
         self.assertTrue(pc.needs_android_style_socket_gate(["android/app/src/main/Main.kt"]))
         self.assertTrue(pc.needs_android_style_socket_gate(["android/client/designsystem/Foo.kt"]))
         self.assertFalse(pc.needs_android_style_socket_gate(["feature/chat/Demo.kt"]))
@@ -287,10 +291,43 @@ class HygieneGateTests(unittest.TestCase):
     def test_hygiene_gate_fails_closed_when_kotlin_root_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             errs = hg.run_hygiene_gate(Path(tmp))
-            self.assertTrue(
-                any("android/app" in e for e in errs),
-                f"hygieneGate must fail closed when Kotlin roots are missing, got: {errs}",
+            for root_rel in hg.KOTLIN_ROOTS:
+                self.assertTrue(
+                    any(root_rel in e for e in errs),
+                    f"hygieneGate must fail closed for missing `{root_rel}`, got: {errs}",
+                )
+
+    def test_run_hygiene_gate_real_entrypoint_catches_h4_h7_h9_h20_under_new_android_roots(self) -> None:
+        # Also place repo inside a parent folder named `build` to verify relative-path filtering!
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "build" / "repo"
+            for rel in hg.KOTLIN_ROOTS:
+                (root / rel).mkdir(parents=True, exist_ok=True)
+            (root / "android/feature/demo/BadViewModel.kt").parent.mkdir(parents=True, exist_ok=True)
+            (root / "android/feature/demo/BadViewModel.kt").write_text(
+                "class BadViewModel(private val aRepo: AlphaRepository, private val bRepo: BetaRepository) {\n"
+                "  val uiState = combine(aRepo.items, bRepo.items) { a, b -> UiState(loaded = false) }\n"
+                "}\n",
+                encoding="utf-8",
             )
+            (root / "android/feature/chat/src/main/java/BadDialog.kt").parent.mkdir(parents=True, exist_ok=True)
+            (root / "android/feature/chat/src/main/java/BadDialog.kt").write_text(
+                "@Composable fun BadDialog() { Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest) {} }\n",
+                encoding="utf-8",
+            )
+            (root / "android/feature/chat/src/main/java/MessageListBody.kt").write_text(
+                "fun list() { LazyColumn(state = state, reverseLayout = true) {} }\n",
+                encoding="utf-8",
+            )
+            (root / "android/api/remote/src/main/java/BadRemote.kt").parent.mkdir(parents=True, exist_ok=True)
+            (root / "android/api/remote/src/main/java/BadRemote.kt").write_text(
+                'suspend fun f() = runCatching { client.get<String>("/x") }.getOrNull()\n',
+                encoding="utf-8",
+            )
+            errs = hg.run_hygiene_gate(root)
+            joined = "\n".join(errs)
+            for tag in ("hygieneGate[H4]", "hygieneGate[H7]", "hygieneGate[H9]", "hygieneGate[H20]"):
+                self.assertIn(tag, joined, f"real run_hygiene_gate missed {tag}: {errs}")
 
 
 class LiveSchemaContractWiringTests(unittest.TestCase):
@@ -581,10 +618,11 @@ class DimensGateContractTests(unittest.TestCase):
     def test_dimens_gate_fails_closed_when_code_root_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             errs = dg.run_dimens_gate(Path(tmp))
-            self.assertTrue(
-                any("android/app" in e for e in errs),
-                f"dimensGate must fail closed when scan roots are missing, got: {errs}",
-            )
+            for root_rel in dg.CODE_ROOTS:
+                self.assertTrue(
+                    any(root_rel in e for e in errs),
+                    f"dimensGate must fail closed for missing `{root_rel}`, got: {errs}",
+                )
 
     def test_dimens_gate_rejects_local_val_lambdas_literals_and_edge_bypasses(self) -> None:
         bad_cases = {
@@ -695,10 +733,11 @@ class StyleSocketGateTests(unittest.TestCase):
     def test_style_socket_gate_fails_closed_when_code_root_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             errs = ssg.run_style_socket_gate(Path(tmp))
-            self.assertTrue(
-                any("android/app" in e for e in errs),
-                f"styleSocketGate must fail closed when scan roots are missing, got: {errs}",
-            )
+            for root_rel in ssg.CODE_ROOTS:
+                self.assertTrue(
+                    any(root_rel in e for e in errs),
+                    f"styleSocketGate must fail closed for missing `{root_rel}`, got: {errs}",
+                )
 
     def test_rejects_raw_m3_controls_style_leaks_and_surface_bypass(self) -> None:
         bad_m3 = """
@@ -844,7 +883,10 @@ fun createNativeView(ctx: Any) {
 
 
 class ProviderCatalogGateWiringTests(unittest.TestCase):
-    def test_provider_catalog_codegen_targets_android_api_model_and_is_wired(self) -> None:
+    def test_provider_catalog_codegen_targets_android_api_model_catches_drift_and_is_wired(self) -> None:
+        import shutil
+        from unittest import mock
+
         import check_docs_and_contracts as cdc
         from codegen import generate_provider_catalog as gpc
 
@@ -852,10 +894,52 @@ class ProviderCatalogGateWiringTests(unittest.TestCase):
             gpc.OUT_KT_REL.as_posix(),
             "android/api/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt",
         )
-        cdc_src = (TOOLS_DIR / "check_docs_and_contracts.py").read_text(encoding="utf-8")
-        self.assertIn("verify_provider_catalog", cdc_src)
+        # 1) Live repo passes
         errs, _ = gpc.verify_provider_catalog(REPO_ROOT)
         self.assertEqual(errs, [], f"live provider catalog drift: {errs}")
+
+        # 2) Negative drift test: tampering Kotlin or TS generated file must fail closed
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in (
+                gpc.CATALOG_REL,
+                gpc.OUT_KT_REL,
+                gpc.OUT_TS_REL,
+                gpc.RUST_PROVIDER_REL,
+                gpc.RUST_DIALECT_REL,
+                gpc.RUST_DIALECT_CODEC_REL,
+            ):
+                dst = root / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REPO_ROOT / rel, dst)
+
+            clean_errs, _ = gpc.verify_provider_catalog(root)
+            self.assertEqual(clean_errs, [])
+
+            kt_file = root / gpc.OUT_KT_REL
+            kt_orig = kt_file.read_text(encoding="utf-8")
+            kt_file.write_text(kt_orig + "\n// tampered-kt\n", encoding="utf-8", newline="\n")
+            kt_drift, _ = gpc.verify_provider_catalog(root)
+            self.assertTrue(
+                any("ProviderCatalogGenerated.kt" in e for e in kt_drift),
+                f"tampered Kotlin catalog must fail closed, got: {kt_drift}",
+            )
+            kt_file.write_text(kt_orig, encoding="utf-8", newline="\n")
+
+            ts_file = root / gpc.OUT_TS_REL
+            ts_file.write_text(ts_file.read_text(encoding="utf-8") + "\n// tampered-ts\n", encoding="utf-8", newline="\n")
+            ts_drift, _ = gpc.verify_provider_catalog(root)
+            self.assertTrue(
+                any("providerCatalog.generated.ts" in e for e in ts_drift),
+                f"tampered TS catalog must fail closed, got: {ts_drift}",
+            )
+
+        # 3) Real wiring proof: run_contract_gate() must actually invoke verify_provider_catalog and propagate errors
+        sentinel = "providerCatalogGate: synthetic-drift-sentinel"
+        with mock.patch.object(cdc, "verify_provider_catalog", return_value=([sentinel], {})) as mocked:
+            contract_errs = cdc.run_contract_gate()
+            mocked.assert_called_once_with(cdc.ROOT)
+            self.assertIn(sentinel, contract_errs)
 
 
 if __name__ == "__main__":

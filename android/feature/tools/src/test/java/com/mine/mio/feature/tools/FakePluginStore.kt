@@ -1,5 +1,6 @@
 package com.mine.mio.feature.tools
 
+import com.mine.mio.core.model.deleteTreeNoFollow
 import com.mine.mio.core.plugin.BrokenPlugin
 import com.mine.mio.core.plugin.DevPlugin
 import com.mine.mio.core.plugin.InstalledPlugin
@@ -26,6 +27,10 @@ internal class FakePluginStore(
 
     override val plugins = MutableStateFlow<List<InstalledPlugin>>(emptyList())
     override val brokenPlugins = MutableStateFlow<List<BrokenPlugin>>(emptyList())
+    var lastRemoveSource: Boolean? = null
+        private set
+    var lastConfirmHighRisk: Boolean? = null
+        private set
 
     private val configs = mutableMapOf<String, MutableMap<String, String>>()
 
@@ -102,6 +107,8 @@ internal class FakePluginStore(
         removeSource: Boolean,
         confirmHighRisk: Boolean,
     ): PluginManifest {
+        lastRemoveSource = removeSource
+        lastConfirmHighRisk = confirmHighRisk
         val mf = File(stagingDir, "manifest.json")
         if (!mf.isFile) throw PluginException("缺少 manifest.json")
         val manifest = PluginManifestParser.parse(mf.readText())
@@ -117,6 +124,9 @@ internal class FakePluginStore(
         val script = File(dest, "main.js").takeIf { it.isFile }?.readText().orEmpty()
         val item = InstalledPlugin(manifest = manifest, script = script, enabled = true, dir = dest)
         plugins.value = plugins.value.filterNot { it.manifest.id == manifest.id } + item
+        if (removeSource) {
+            deleteTreeNoFollow(stagingDir)
+        }
         return manifest
     }
 

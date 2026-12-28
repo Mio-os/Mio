@@ -180,6 +180,9 @@ tasks.register("lineGate") {
         check(prodFiles.isNotEmpty()) {
             "lineGate：未扫描到任何生产 .kt 文件（androidRoot=$androidRoot），疑似路径配置失效"
         }
+        check(testFiles.isNotEmpty()) {
+            "lineGate：未扫描到任何测试 .kt 文件（androidRoot=$androidRoot），疑似路径配置失效"
+        }
         check(rsProdFiles.isNotEmpty()) {
             "lineGate：未扫描到任何生产 .rs 文件（repoRoot=$repoRoot），疑似路径配置失效"
         }
@@ -278,29 +281,43 @@ tasks.register("agentBoundaryGate") {
     group = "verification"
     description = "Android 四层架构与无头边界门禁：禁止 :core:* 复辟、锁死 :api:* 纯 JVM 无头层级、:client:* / :platform:* 三层 DAG / :feature:* 单向依赖与零互依"
     doLast {
-        val prodConfigs = setOf(
-            "api",
-            "implementation",
-            "compileOnly",
-            "runtimeOnly",
-            "debugImplementation",
-            "releaseImplementation",
-        )
-        val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|android\.app\.Activity\b|com\.mine\.mio\.feature\.)""")
+        val uiImport = Regex("""(?m)^\s*import\s+(androidx\.compose\.|androidx\.activity\.|androidx\.lifecycle\.|androidx\.core\.|android\.app\.Activity\b|com\.mine\.mio\.feature\.)""")
         val androidImport = Regex("""(?m)^\s*import\s+android\.""")
         val executionReference = Regex("""\bcom\.mine\.mio\.core\.(runtime|kernel|agent|flow\.execution)\.""")
 
+        // 扫描全部非测试配置（覆盖 api/implementation/compileOnly/compileOnlyApi/runtimeOnly 及 debug*/release*/baseline* 变体，防变体配置旁路）
         fun Project.declaredProdProjectDeps(): Set<String> =
             configurations
-                .filter { it.name in prodConfigs }
+                .filter { !it.name.contains("test", ignoreCase = true) }
                 .flatMap { it.dependencies.withType<ProjectDependency>() }
                 .map { it.path }
                 .toSet()
 
-        // 0) 防复辟红线：全工程禁止任何 :core:* 模块
-        val legacyCores = subprojects.filter { it.path.startsWith(":core:") }
+        // 0) 防复辟红线 + 全工程命名空间穷举校验（防止直接 :core 或任意未登记顶层模块逃逸）
+        val legacyCores = subprojects.filter { it.path == ":core" || it.path.startsWith(":core:") }
         check(legacyCores.isEmpty()) {
             "禁止复辟已退役 :core:* 模块：${legacyCores.map { it.path }}"
+        }
+        val containerParents = setOf(":api", ":client", ":platform", ":feature")
+        for (mod in subprojects) {
+            if (mod.path in containerParents) {
+                check(!mod.file("build.gradle.kts").exists() && !mod.file("build.gradle").exists() && !mod.file("src").exists()) {
+                    "容器父目录 ${mod.path} 禁止承载源码或构建脚本"
+                }
+                check(mod.declaredProdProjectDeps().isEmpty()) {
+                    "容器父目录 ${mod.path} 禁止声明项目依赖"
+                }
+            } else {
+                val validNamespace = mod.path == ":app" ||
+                    mod.path == ":app:baselineprofile" ||
+                    mod.path.startsWith(":api:") ||
+                    mod.path.startsWith(":client:") ||
+                    mod.path.startsWith(":platform:") ||
+                    mod.path.startsWith(":feature:")
+                check(validNamespace) {
+                    "发现未授权顶层模块命名空间：${mod.path}（仅允许 :app / :app:baselineprofile / :api:* / :client:* / :platform:* / :feature:*）"
+                }
+            }
         }
 
         // 1) L0–L2 :api:* 必须为纯 kotlin.jvm 无头模块，源码零 android.*/UI，且严格服从层级依赖白名单
@@ -323,9 +340,10 @@ tasks.register("agentBoundaryGate") {
             check(
                 module.plugins.hasPlugin("org.jetbrains.kotlin.jvm") &&
                     !module.plugins.hasPlugin("com.android.library") &&
-                    !module.plugins.hasPlugin("com.android.application")
+                    !module.plugins.hasPlugin("com.android.application") &&
+                    !module.plugins.hasPlugin("org.jetbrains.kotlin.plugin.compose")
             ) {
-                ":api:* 必须为纯 kotlin.jvm 无头模块：${module.path}"
+                ":api:* 必须为纯 kotlin.jvm 无头模块且禁止 Compose 插件：${module.path}"
             }
             for (file in module.fileTree("src/main") { include("**/*.kt", "**/*.java") }) {
                 val text = file.readText()

@@ -47,7 +47,8 @@ ENV_ALLOWED_NAMES = frozenset({".env.example", ".env.sample", ".env.template"})
 
 
 def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
-    for rel in files:
+    for raw in files:
+        rel = raw.replace("\\", "/")
         name = rel.rsplit("/", 1)[-1]
         if rel.startswith("keystore/") or "/keystore/" in rel:
             errors.append(f"pre-commit: 严禁将密钥目录 `{rel}` 提交入库！")
@@ -67,7 +68,8 @@ def check_staged_line_limits(
     warnings: list[str] | None = None,
     root: Path = ROOT,
 ) -> None:
-    for rel in files:
+    for raw in files:
+        rel = raw.replace("\\", "/")
         if any(rel.startswith(p) for p in LINE_EXEMPT_PREFIXES):
             continue
         path = root / rel
@@ -114,7 +116,8 @@ def check_staged_line_limits(
 
 def needs_android_style_socket_gate(files: list[str]) -> bool:
     return any(
-        f.endswith(".kt") and f.startswith(("android/app/", "android/feature/", "android/client/"))
+        f.replace("\\", "/").endswith(".kt")
+        and f.replace("\\", "/").startswith(("android/app/", "android/feature/", "android/client/"))
         for f in files
     )
 
