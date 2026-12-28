@@ -10,7 +10,10 @@ import {
   setDevStylePacksEnabled,
 } from "@/designsystem";
 import * as devStylePackBridge from "@/designsystem/theme/devStylePackBridge";
-import { DevStylePackToggleCard } from "@/features/debug/DevStylePackToggleCard";
+import {
+  DevStylePackToggleCard,
+  DevStylePackToggleCardGate,
+} from "@/features/debug/DevStylePackToggleCard";
 import { LogsSection } from "@/features/debug/LogsSection";
 import { useThemeStore } from "@/store/themeStore";
 // @ts-expect-error ESM Vite plugin without .d.ts
@@ -228,12 +231,14 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
     await waitFor(() => {
       expect(areDevStylePacksEnabled()).toBe(true);
       expect(toggleSwitch.getAttribute("aria-checked")).toBe("true");
+      expect(toggleSwitch).not.toBeDisabled();
     });
 
     fireEvent.click(toggleSwitch);
     await waitFor(() => {
       expect(areDevStylePacksEnabled()).toBe(false);
       expect(toggleSwitch.getAttribute("aria-checked")).toBe("false");
+      expect(toggleSwitch).not.toBeDisabled();
     });
     view.unmount();
 
@@ -248,5 +253,37 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
     expect(errSwitch).not.toBeDisabled();
     spy.mockRestore();
     errView.unmount();
+  });
+
+  it("7. Release 不可用态分支：applyDevStylePacksEnabled(available=false) 短路拒载、ToggleCardGate 零渲染、顶层编译期常量守卫完好", async () => {
+    const loader = vi.fn(async () => ({ registerDevStylePacks: () => ["dev_brutalist"] }));
+    const res = await devStylePackBridge.applyDevStylePacksEnabled(true, false, loader);
+    expect(res).toBe(false);
+    expect(loader).not.toHaveBeenCalled();
+    expect(areDevStylePacksEnabled()).toBe(false);
+    expect(getAllStylePacks().map((p) => p.id)).not.toContain("dev_brutalist");
+
+    // Release 不可用态开关卡渲染 null（0 节点，无试金石标题与开关）
+    const releaseCard = render(<DevStylePackToggleCardGate available={false} />);
+    expect(releaseCard.container.firstChild).toBeNull();
+    expect(screen.queryByText(/UI 风格包开发试金石/)).toBeNull();
+    releaseCard.unmount();
+
+    // Dev 可用态开关卡正常渲染
+    const devCard = render(<DevStylePackToggleCardGate available={true} />);
+    expect(screen.getByRole("switch", { name: /启用开发试金石风格包/ })).toBeInTheDocument();
+    devCard.unmount();
+
+    // 源码顶层保留可被 Rollup 编译期常量折叠的 `if (!__MIO_DEV_STYLE_PACKS__)` 守卫
+    const bridgeSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/designsystem/theme/devStylePackBridge.ts"),
+      "utf8",
+    );
+    const cardSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/features/debug/DevStylePackToggleCard.tsx"),
+      "utf8",
+    );
+    expect(bridgeSrc).toMatch(/export (?:async )?function setDevStylePacksEnabled[\s\S]*?if\s*\(\s*!__MIO_DEV_STYLE_PACKS__\s*\)\s*return (?:Promise\.resolve\(false\)|false);/);
+    expect(cardSrc).toMatch(/export function DevStylePackToggleCard\(\)\s*\{\s*if\s*\(\s*!__MIO_DEV_STYLE_PACKS__\s*\)\s*return null;/);
   });
 });

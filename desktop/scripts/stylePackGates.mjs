@@ -422,7 +422,7 @@ export function findDesktopStyleSocketLeaks(rel, rawText) {
     }
   }
 
-  if (normRel.startsWith("designsystem/") && normRel !== "designsystem/theme/layers.ts") {
+  if (normRel !== "designsystem/theme/layers.ts") {
     hits.push(...findMagicZIndexInAst(normRel, sf));
   }
 

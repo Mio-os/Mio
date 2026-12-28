@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX, Z_CLASS } from "../theme/layers";
+import type { PopoverTransitionMode } from "../theme/stylePack";
 import { useStylePackMotion } from "../theme/stylePackContext";
 import { pushEscapeHandler } from "./escapeStack";
 
@@ -49,6 +50,24 @@ const MIN_MORPH_SCALE = 0.05;
 const SURFACE_REVEAL_END = 0.16;
 const CONTENT_REVEAL_START = 0.14;
 const CONTENT_REVEAL_SPAN = 0.56;
+const FADE_OFFSET_Y_PX = 4;
+const DEFAULT_FADE_DURATION_MS = 140;
+const FADE_TRANSITION_CSS =
+  "opacity var(--mio-motion-fast) var(--mio-ease-out), transform var(--mio-motion-fast) var(--mio-ease-out)";
+
+function parseCssDurationMs(raw: string): number | null {
+  const trimmed = raw.trim().toLowerCase();
+  if (!trimmed) return null;
+  if (trimmed.endsWith("ms")) {
+    const n = Number.parseFloat(trimmed.slice(0, -2));
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  if (trimmed.endsWith("s")) {
+    const n = Number.parseFloat(trimmed.slice(0, -1));
+    return Number.isFinite(n) && n >= 0 ? n * 1000 : null;
+  }
+  return null;
+}
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -156,18 +175,26 @@ export function Popover({
   const geoRef = useRef<MorphGeometry | null>(null);
 
   const motion = useStylePackMotion();
-  const isInstantMotion =
-    motion.paradigm === "instant" ||
-    motion.popoverTransition === "instant" ||
-    (typeof document !== "undefined" &&
-      document.documentElement.dataset.motionMode === "instant");
+  const instantDomMode =
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.motionMode === "instant";
+  const popoverTransition: PopoverTransitionMode =
+    motion.paradigm === "instant" || motion.popoverTransition === "instant" || instantDomMode
+      ? "instant"
+      : motion.popoverTransition === "morph_spring"
+        ? "morph_spring"
+        : "fade";
+  const isInstantMotion = popoverTransition === "instant";
 
   const [mounted, setMounted] = useState(open);
   const progressRef = useRef(open ? 1 : 0);
   const velocityRef = useRef(0);
   const rafRef = useRef<number | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
   const openRef = useRef(open);
   openRef.current = open;
+  const popoverTransitionRef = useRef<PopoverTransitionMode>(popoverTransition);
+  popoverTransitionRef.current = popoverTransition;
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -260,18 +287,46 @@ export function Popover({
     shell.style.height = `${h}px`;
     shell.style.borderRadius = `${cornerRadius}px`;
     shell.style.opacity = `${surfaceAlpha}`;
+    shell.style.transform = "none";
     shell.style.clipPath = "none";
 
     scaler.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`;
     scaler.style.opacity = `${contentAlpha}`;
   }
 
-  // 驱动展开（0 -> 1）与收回（1 -> 0）临界阻尼弹簧变形动画；instant 动效范式与减弱动态模式下零延迟直达终态
+  /** fade 协议纯写入更新：跳过锚点圆形拉伸，直接定位终态面板并以 opacity + 轻位移淡入淡出。 */
+  function applyFadeFrame(visible: boolean) {
+    const shell = shellRef.current;
+    const scaler = scalerRef.current;
+    const geo = geoRef.current;
+    if (!shell || !scaler || !geo) return;
+
+    const { anchor, target, targetCorner } = geo;
+    const offsetY = target.top < anchor.top ? FADE_OFFSET_Y_PX : -FADE_OFFSET_Y_PX;
+
+    shell.style.left = `${target.left}px`;
+    shell.style.top = `${target.top}px`;
+    shell.style.width = `${target.width}px`;
+    shell.style.height = `${target.height}px`;
+    shell.style.borderRadius = `${targetCorner}px`;
+    shell.style.clipPath = "none";
+    shell.style.opacity = visible ? "1" : "0";
+    shell.style.transform = visible ? "translate3d(0, 0, 0)" : `translate3d(0, ${offsetY}px, 0)`;
+
+    scaler.style.transform = "translate3d(0px, 0px, 0) scale(1)";
+    scaler.style.opacity = "1";
+  }
+
+  // 按 popoverTransition 协议分流：instant 0 rAF 瞬切 / fade 轻量 CSS 淡入淡出 / morph_spring 临界阻尼弹簧变形
   useLayoutEffect(() => {
     if (!mounted) return;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
+    }
+    if (fadeTimerRef.current !== null) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
     }
 
     const target = open ? 1 : 0;
@@ -286,10 +341,15 @@ export function Popover({
       typeof window !== "undefined" &&
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const instantDomMode =
+    const domInstant =
       typeof document !== "undefined" &&
       document.documentElement.dataset.motionMode === "instant";
-    if (prefersReducedMotion || isInstantMotion || instantDomMode) {
+    const activeTransition: PopoverTransitionMode =
+      prefersReducedMotion || domInstant || popoverTransition === "instant"
+        ? "instant"
+        : popoverTransition;
+
+    if (activeTransition === "instant") {
       progressRef.current = target;
       velocityRef.current = 0;
       applyMorphFrame(target);
@@ -298,6 +358,66 @@ export function Popover({
       }
       return;
     }
+
+    if (activeTransition === "fade") {
+      const shell = shellRef.current;
+      progressRef.current = target;
+      velocityRef.current = 0;
+
+      if (open) {
+        if (shell) {
+          shell.style.transition = "none";
+          applyFadeFrame(false);
+          void shell.offsetHeight;
+          shell.style.transition = FADE_TRANSITION_CSS;
+          applyFadeFrame(true);
+        }
+        return;
+      }
+
+      if (!shell) {
+        setMounted(false);
+        return;
+      }
+      shell.style.transition = FADE_TRANSITION_CSS;
+      applyFadeFrame(false);
+
+      let finished = false;
+      const finishClose = () => {
+        if (finished) return;
+        finished = true;
+        shell.removeEventListener("transitionend", onTransitionEnd);
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+        if (!openRef.current) {
+          setMounted(false);
+        }
+      };
+      const onTransitionEnd = (e: TransitionEvent) => {
+        if (e.target !== shell) return;
+        if (e.propertyName === "opacity" || e.propertyName === "transform") {
+          finishClose();
+        }
+      };
+      shell.addEventListener("transitionend", onTransitionEnd);
+      const rawFast =
+        typeof document !== "undefined"
+          ? getComputedStyle(document.documentElement).getPropertyValue("--mio-motion-fast")
+          : "";
+      const closeDelayMs = Math.max(0, parseCssDurationMs(rawFast) ?? DEFAULT_FADE_DURATION_MS) + 24;
+      fadeTimerRef.current = window.setTimeout(finishClose, closeDelayMs);
+
+      return () => {
+        shell.removeEventListener("transitionend", onTransitionEnd);
+        if (fadeTimerRef.current !== null) {
+          window.clearTimeout(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+      };
+    }
+
     applyMorphFrame(progressRef.current);
 
     let lastTime: number | null = null;
@@ -343,7 +463,7 @@ export function Popover({
         rafRef.current = null;
       }
     };
-  }, [open, mounted, align, side, mobileCentered, isInstantMotion]);
+  }, [open, mounted, align, side, mobileCentered, popoverTransition]);
 
   // 内容区高度动态变化（如配置盒切二级页）与窗口缩放时重测一次并更新定位
   useEffect(() => {
@@ -352,7 +472,11 @@ export function Popover({
     let rafId = 0;
     const update = () => {
       measureGeometry();
-      applyMorphFrame(progressRef.current);
+      if (popoverTransitionRef.current === "fade") {
+        applyFadeFrame(openRef.current);
+      } else {
+        applyMorphFrame(progressRef.current);
+      }
     };
     const scheduleUpdate = () => {
       if (rafId) return;
@@ -418,6 +542,7 @@ export function Popover({
             ref={shellRef}
             data-no-drag
             data-motion-mode={isInstantMotion ? "instant" : motion.paradigm}
+            data-popover-transition={popoverTransition}
             onPointerDown={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
             className={`mio-slot-float fixed ${Z_CLASS.popover} overflow-hidden`}
@@ -429,6 +554,7 @@ export function Popover({
               borderRadius: DEFAULT_TARGET_CORNER_PX,
               opacity: 0,
               pointerEvents: open ? "auto" : "none",
+              willChange: popoverTransition === "fade" ? "opacity, transform" : "auto",
             }}
           >
             <div
@@ -437,7 +563,7 @@ export function Popover({
               style={{
                 width: "max-content",
                 transformOrigin: "top left",
-                willChange: isInstantMotion ? "auto" : "transform, opacity",
+                willChange: popoverTransition === "morph_spring" ? "transform, opacity" : "auto",
               }}
             >
               <div

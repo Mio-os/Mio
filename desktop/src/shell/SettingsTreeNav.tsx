@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
-import { AppIcons, Button, IconButton } from "@/designsystem";
+import { AppIcons, Button, IconButton, Z_CLASS } from "@/designsystem";
 import {
   SETTINGS_ROUTE_TREE,
   findSettingsSectionLabel,
@@ -219,7 +219,7 @@ export function SettingsTreeNav({
                           style={
                             active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined
                           }
-                          className={`relative z-10 border-mio-hairline ${
+                          className={`relative ${Z_CLASS.content} border-mio-hairline ${
                             active
                               ? "border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-accent)]"
                               : "border-[var(--mio-hairline)] bg-[var(--mio-surface-low)] hover:text-[var(--mio-text)]"

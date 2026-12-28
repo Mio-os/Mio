@@ -359,15 +359,35 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
         expect.arrayContaining(["dev_brutalist", "dev_eink"]),
       );
 
-      // 动态 <style id="mio-dynamic-style-kits"> 必须产出暗色 (0,3,0) 独立规则
+      // 动态 <style id="mio-dynamic-style-kits"> 必须产出暗色 (0,3,0) 独立规则与零模糊/零阴影引脚
       const dynamicStyleEl = document.getElementById("mio-dynamic-style-kits");
       expect(dynamicStyleEl).not.toBeNull();
-      expect(dynamicStyleEl!.textContent).toContain(
-        ':root[data-style-kit="dev_brutalist"][data-mode="dark"]',
+      const dynamicCss = dynamicStyleEl!.textContent ?? "";
+      expect(dynamicCss).toContain(':root[data-style-kit="dev_brutalist"][data-mode="dark"]');
+      expect(dynamicCss).toContain(':root[data-style-kit="dev_eink"][data-mode="dark"]');
+
+      const brutalistRule =
+        dynamicCss.match(/:root\[data-style-kit="dev_brutalist"\]\s*\{[^}]*\}/)?.[0] ?? "";
+      const einkRule =
+        dynamicCss.match(/:root\[data-style-kit="dev_eink"\]\s*\{[^}]*\}/)?.[0] ?? "";
+      expect(brutalistRule).toContain("--mio-modal-scrim-backdrop: none;");
+      expect(brutalistRule).toContain("--mio-lock-scrim-backdrop: none;");
+      expect(einkRule).toContain("--mio-modal-scrim-backdrop: none;");
+      expect(einkRule).toContain("--mio-lock-scrim-backdrop: none;");
+      expect(einkRule).toContain("--mio-nav-active-shadow: none;");
+      expect(dynamicCss).not.toContain(':root[data-style-kit="mio_fluid"]');
+
+      const overlaysCss = fs.readFileSync(
+        path.resolve(__dirname, "../src/designsystem/theme/overlays.css"),
+        "utf8",
       );
-      expect(dynamicStyleEl!.textContent).toContain(
-        ':root[data-style-kit="dev_eink"][data-mode="dark"]',
+      expect(overlaysCss).toContain("--mio-modal-scrim-backdrop: blur(8px);");
+      expect(overlaysCss).toContain("backdrop-filter: var(--mio-modal-scrim-backdrop);");
+      const fluidShellSrc = fs.readFileSync(
+        path.resolve(__dirname, "../src/designsystem/theme/packs/fluid/FluidDesktopShell.tsx"),
+        "utf8",
       );
+      expect(fluidShellSrc).toContain("var(--mio-nav-active-shadow,");
 
       act(() => useThemeStore.getState().setStyleKitId("dev_brutalist"));
       expect(AppIcons.Send).toBe(sendRefBefore);
@@ -517,15 +537,59 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       fireEvent.click(screen.getByRole("switch", { name: "高对比墨水增强" }));
       expect(useThemeStore.getState().activeTuning).toEqual({ contrast_boost: true });
 
-      // 6) 切回 mio_fluid：零 --mio-pack-* 残留且 AppIcons.Send 引用恒等
+      // 6) 切回 mio_fluid：零 --mio-pack-* 残留、零遮罩/胶囊引脚内联残留且 AppIcons.Send 引用恒等
       act(() => useThemeStore.getState().setStyleKitId("mio_fluid"));
       expect(AppIcons.Send).toBe(sendRefBefore);
       expect(
         screen.getByTestId("send-icon-host").querySelector('[data-dev-brutalist-icon="Send"]'),
       ).toBeNull();
       expect(collectPackInlineVars(document.documentElement)).toEqual([]);
+      expect(document.documentElement.style.getPropertyValue("--mio-modal-scrim-backdrop")).toBe("");
+      expect(document.documentElement.style.getPropertyValue("--mio-lock-scrim-backdrop")).toBe("");
+      expect(document.documentElement.style.getPropertyValue("--mio-nav-active-shadow")).toBe("");
 
       view.unmount();
+    });
+
+    it("M1: MessageTimeline 在移动端 [data-mobile-shell-host] 下优先消费容器覆写的 --mio-top-bar-inset: 0px", () => {
+      act(() => useThemeStore.getState().setStyleKitId("mio_liquid_glass"));
+      document.documentElement.style.setProperty("--mio-top-bar-inset", "52px");
+      const origGetComputedStyle = window.getComputedStyle.bind(window);
+      const getComputedSpy = vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+        if (el instanceof HTMLElement && el.closest("[data-mobile-shell-host]")) {
+          const base = origGetComputedStyle(el);
+          return new Proxy(base, {
+            get(target, prop, receiver) {
+              if (prop === "getPropertyValue") {
+                return (name: string) => (name === "--mio-top-bar-inset" ? "0px" : target.getPropertyValue(name));
+              }
+              return Reflect.get(target, prop, receiver);
+            },
+          });
+        }
+        return origGetComputedStyle(el);
+      });
+
+      const scrollRef = { current: null as HTMLDivElement | null };
+      const mobileTimelineView = render(
+        <ShellFrameHost activePage="chat" onSelectPage={() => {}} fluid={computeWindowFluid(390)}>
+          <MessageTimeline
+            sessionId="s-mobile-inset"
+            messages={[makeMsg("m-u1", "User", "移动端顶栏内边距")]}
+            models={[]}
+            versions={{}}
+            liveReply={null}
+            loading={false}
+            autoFollow={true}
+            scrollElementRef={scrollRef}
+            {...noopTimelineHandlers}
+          />
+        </ShellFrameHost>,
+      );
+
+      expect(scrollRef.current).not.toBeNull();
+      expect(getComputedSpy.mock.calls.some(([arg]) => arg === scrollRef.current)).toBe(true);
+      mobileTimelineView.unmount();
     });
 
     it("dev_brutalist 打穿桌面壳、移动壳（390px + hideBottomNav）与 AuthLockGate 锁屏三态（locked / setup_required / totp_required）", async () => {

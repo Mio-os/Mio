@@ -1,5 +1,5 @@
 import type { ChatMessagePart } from "@/api/types";
-import { AppIcons, Button, IconButton, Surface, useActiveStylePack } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface, useActiveStylePack, Z_CLASS } from "@/designsystem";
 import { useUserAvatarUrl } from "@/shared";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -326,9 +326,9 @@ export function ChatPage({
   const hasTopFlowBanner = Boolean(chat.bannerError || showSubagentBanner);
 
   return (
-    <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden">
+    <div className={`relative ${Z_CLASS.content} flex min-w-0 flex-1 flex-col overflow-hidden`}>
       {hasTopFlowBanner && (
-        <div className="z-20 flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] sm:px-6">
+        <div className={`${Z_CLASS.floating} flex shrink-0 flex-col gap-2 px-4 pb-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] sm:px-6`}>
           {chat.bannerError && (
             <Surface
               slot="float"
@@ -398,7 +398,7 @@ export function ChatPage({
         className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
       >
         {chatViewActive && (
-          <div className="pointer-events-none absolute left-1/2 top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 flex-col gap-2">
+          <div className={`pointer-events-none absolute left-1/2 top-[calc(var(--mio-top-bar-inset)+var(--mio-space-compact))] ${Z_CLASS.floating} flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 flex-col gap-2`}>
             <WorkspaceHooksBanner workspaceId={activeWorkspaceId} inline />
             <WorkspaceProjectSkillsBanner workspaceId={activeWorkspaceId} inline />
           </div>

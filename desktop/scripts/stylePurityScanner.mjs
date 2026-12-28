@@ -5,6 +5,7 @@ import {
   stripCssBlockComments,
   stripTwVariantsAndBang,
   ts,
+  unwrapParens,
 } from "./stylePackGates.mjs";
 
 // ─── Gate #26：主路径 6 维视觉纯度（TSX AST + CSS）与非主路径 Ratchet 基线 ───
@@ -104,6 +105,76 @@ const CSS_MOTION_FALLBACK_RE =
   /var\(\s*--mio-[a-z0-9-]+\s*,\s*(?:[1-9]\d*(?:\.\d+)?|0?\.[1-9]\d*)\s*m?s\s*\)/gi;
 const CSS_HARDCODED_BORDER_PX_RE =
   /(?<![\w.])(?:[1-9]\d*(?:\.\d+)?|0?\.[1-9]\d*)px\b/i;
+
+const INLINE_MOTION_STYLE_PROPS = new Set([
+  "transition",
+  "transitionDuration",
+  "transitionTimingFunction",
+  "transitionDelay",
+  "animation",
+  "animationDuration",
+  "animationTimingFunction",
+  "animationDelay",
+]);
+const INLINE_TIMING_STYLE_PROPS = new Set([
+  "transitionTimingFunction",
+  "animationTimingFunction",
+]);
+const INLINE_DOM_STYLE_MOTION_RE =
+  /\.style\.(transition(?:Duration|TimingFunction|Delay)?|animation(?:Duration|TimingFunction|Delay)?)$/;
+const INLINE_DOM_STYLE_FONT_RE = /\.style\.fontFamily$/;
+const BARE_TIMING_FUNC_RE =
+  /\b(?:steps\s*\(|ease(?:-in|-out|-in-out)?|linear|step-start|step-end)\b/i;
+const SAFE_MIO_VAR_NO_FALLBACK_RE = /var\(\s*--mio-[a-z0-9-]+\s*\)/gi;
+const SAFE_BASELINE_MODULE_RE = /^[a-z0-9_-]+$/i;
+
+function extractInlineStringValue(expr) {
+  const e = unwrapParens(expr);
+  if (!e) return null;
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) || ts.isNumericLiteral(e)) {
+    return e.text;
+  }
+  if (ts.isTemplateExpression(e)) {
+    return (
+      e.head.text +
+      e.templateSpans
+        .map((span) => `${extractInlineStringValue(span.expression) ?? "${...}"}${span.literal.text}`)
+        .join("")
+    );
+  }
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const left = extractInlineStringValue(e.left);
+    const right = extractInlineStringValue(e.right);
+    if (left !== null || right !== null) {
+      return `${left ?? "${...}"}${right ?? "${...}"}`;
+    }
+  }
+  return null;
+}
+
+function isHardcodedInlineMotionExpr(propName, expr, sf) {
+  const folded = extractInlineStringValue(expr);
+  const target = folded ?? expr.getText(sf);
+  const stripped = target.replace(SAFE_MIO_VAR_NO_FALLBACK_RE, "");
+  if (NONZERO_DURATION_RE.test(stripped) || /cubic-bezier\s*\(/i.test(stripped)) {
+    return true;
+  }
+  if (INLINE_TIMING_STYLE_PROPS.has(propName) && BARE_TIMING_FUNC_RE.test(stripped)) {
+    return true;
+  }
+  return false;
+}
+
+function isStringLikeFontExpr(expr) {
+  const e = unwrapParens(expr);
+  if (!e) return false;
+  return (
+    ts.isStringLiteral(e) ||
+    ts.isNoSubstitutionTemplateLiteral(e) ||
+    ts.isTemplateExpression(e) ||
+    (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken)
+  );
+}
 
 /** 分类文件归属 Gate #26 的主路径（严格 0 违规）或非主路径业务模块（Ratchet 基线）。 */
 export function classifyStylePurityScope(rel) {
@@ -343,27 +414,40 @@ export function scanStylePurityForFile(rel, content) {
     }
 
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      if (/\.style\.transition$/.test(node.left.getText(sf))) {
+      const lhsText = node.left.getText(sf);
+      const motionMatch = lhsText.match(INLINE_DOM_STYLE_MOTION_RE);
+      if (motionMatch && isHardcodedInlineMotionExpr(motionMatch[1], node.right, sf)) {
         const rhs = node.right.getText(sf);
-        if (NONZERO_DURATION_RE.test(rhs) || /cubic-bezier\s*\(/.test(rhs)) {
-          hits.push(`${normRel}:${lineOf(node.getStart(sf))} [inline-transition] (${rhs})`);
+        hits.push(
+          `${normRel}:${lineOf(node.getStart(sf))} [inline-transition] (${motionMatch[1]} = ${rhs})`,
+        );
+      } else if (
+        INLINE_DOM_STYLE_FONT_RE.test(lhsText) &&
+        !isFontStackOwnerFile(normRel) &&
+        isStringLikeFontExpr(node.right)
+      ) {
+        const val = (extractInlineStringValue(node.right) ?? node.right.getText(sf)).trim();
+        if (!/^var\(--mio-(?:font-ui|font-mono|chat-font-family)\)$/.test(val)) {
+          hits.push(`${normRel}:${lineOf(node.getStart(sf))} [font] (fontFamily = ${val})`);
         }
       }
     }
 
     if (ts.isPropertyAssignment(node)) {
       const propName = node.name.getText(sf).replace(/^["']|["']$/g, "");
-      if (propName === "transition") {
-        const rhs = node.initializer.getText(sf);
-        if (NONZERO_DURATION_RE.test(rhs) || /cubic-bezier\s*\(/.test(rhs)) {
-          hits.push(`${normRel}:${lineOf(node.getStart(sf))} [inline-transition] (transition: ${rhs})`);
+      if (INLINE_MOTION_STYLE_PROPS.has(propName)) {
+        if (isHardcodedInlineMotionExpr(propName, node.initializer, sf)) {
+          const rhs = node.initializer.getText(sf);
+          hits.push(
+            `${normRel}:${lineOf(node.getStart(sf))} [inline-transition] (${propName}: ${rhs})`,
+          );
         }
       } else if (
         propName === "fontFamily" &&
         !isFontStackOwnerFile(normRel) &&
-        (ts.isStringLiteral(node.initializer) || ts.isNoSubstitutionTemplateLiteral(node.initializer))
+        isStringLikeFontExpr(node.initializer)
       ) {
-        const val = node.initializer.text.trim();
+        const val = (extractInlineStringValue(node.initializer) ?? node.initializer.getText(sf)).trim();
         if (!/^var\(--mio-(?:font-ui|font-mono|chat-font-family)\)$/.test(val)) {
           hits.push(`${normRel}:${lineOf(node.getStart(sf))} [font] (fontFamily: ${val})`);
         }
@@ -390,12 +474,21 @@ export function scanStylePurityForFile(rel, content) {
   return hits;
 }
 
+function isMainPathBaselineModule(mod) {
+  const norm = normalizeRelPath(mod).replace(/^\/+|\/+$/g, "");
+  return (
+    classifyStylePurityScope(`features/${norm}/`).kind === "main" ||
+    classifyStylePurityScope(`${norm}/`).kind === "main"
+  );
+}
+
 /**
  * 评估非主路径业务模块存量基线（Ratchet 铁律，fail-closed）：
  * - 含 `schemaVersion` 字段的文档必须包含非空 `modules` 对象（杜绝 `{ schemaVersion: 1 }` 伪绿）；
+ * - 严禁在基线中偷渡主路径模块（如 `chat`/`home`/`settings`/`designsystem`/`shell`）或不存在的幽灵模块；
  * - 任一模块实测违规数 `> baseline` 立即报红；未知新模块默认基线 `0`；`<= baseline` 放行。
  */
-export function evaluateStylePackBaseline(observedCounts, baseline) {
+export function evaluateStylePackBaseline(observedCounts, baseline, options = {}) {
   if (!baseline || typeof baseline !== "object" || Array.isArray(baseline)) {
     return { ok: false, violations: ["style-pack-baseline.json is missing or invalid"], improved: [] };
   }
@@ -422,12 +515,33 @@ export function evaluateStylePackBaseline(observedCounts, baseline) {
     };
   }
 
+  const existingModulesSet =
+    options && options.existingModules ? new Set(options.existingModules) : null;
+
   const violations = [];
   const improved = [];
 
   for (const [mod, limit] of Object.entries(modulesMap)) {
+    if (isMainPathBaselineModule(mod)) {
+      violations.push(
+        `baseline must not include main-path module "${mod}" (main path requires strict 0 violations)`,
+      );
+      continue;
+    }
+    if (!SAFE_BASELINE_MODULE_RE.test(mod)) {
+      violations.push(`invalid module key in baseline: "${mod}"`);
+      continue;
+    }
     if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 0) {
       violations.push(`invalid baseline count for features/${mod}: ${String(limit)}`);
+      continue;
+    }
+    if (existingModulesSet && !existingModulesSet.has(mod)) {
+      violations.push(`ghost module in baseline: features/${mod} does not exist on disk`);
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(observedCounts, mod)) {
+      violations.push(`ghost module in baseline: features/${mod} was not observed in scanned sources`);
     }
   }
   if (violations.length > 0) {

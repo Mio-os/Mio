@@ -533,6 +533,15 @@ function loadStylePackBaseline() {
   }
 }
 
+function listExistingFeatureModules() {
+  const featuresDir = path.join(srcRoot, "features");
+  if (!fs.existsSync(featuresDir)) return [];
+  return fs
+    .readdirSync(featuresDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   walk(srcRoot);
@@ -540,6 +549,7 @@ if (isMain) {
   const baselineReport = evaluateStylePackBaseline(
     featureStylePurityCounts,
     loadStylePackBaseline(),
+    { existingModules: listExistingFeatureModules() },
   );
   if (!baselineReport.ok) {
     results.mainPathStylePurityLeaks.push(...baselineReport.violations);

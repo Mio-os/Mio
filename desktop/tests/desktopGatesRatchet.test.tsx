@@ -15,6 +15,7 @@ type GateExports = typeof gates & {
   evaluateStylePackBaseline?: (
     observedCounts: Record<string, number>,
     baseline: { modules?: Record<string, number> } | Record<string, number> | null | undefined,
+    options?: { existingModules?: readonly string[] },
   ) => {
     ok: boolean;
     violations: string[];
@@ -208,7 +209,7 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     }
   });
 
-  it("Gate #24c–d：拦截基础组件类名剥离正则回流（含 buttonBase.tsx）与 designsystem/ 魔法 z-index", () => {
+  it("Gate #24c–d：拦截基础组件类名剥离正则回流（含 buttonBase.tsx）与全 desktop/src/ 魔法 z-index", () => {
     // 基础组件零类名剥离正则（含 match/replace）
     expect(
       gates.findDesktopStyleSocketLeaks(
@@ -252,7 +253,19 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     ]) {
       expect(
         gates.findDesktopStyleSocketLeaks("designsystem\\components\\BadOverlay.tsx", badZ).length,
-        `Gate #24 漏放魔法 z-index: ${badZ}`,
+        `Gate #24 漏放 designsystem 魔法 z-index: ${badZ}`,
+      ).toBeGreaterThan(0);
+    }
+
+    // 业务模块（features/chat/、shell/）同样强制拦截裸魔法 z-index
+    for (const [rel, badZ] of [
+      ["features/chat/BadChatBanner.tsx", '<div className="absolute z-20" />'],
+      ["features/chat/BadChatPopover.tsx", '<div className="fixed z-[45]" />'],
+      ["shell/BadShellDrawer.tsx", '<div style={{ zIndex: 30 }} />'],
+    ] as const) {
+      expect(
+        gates.findDesktopStyleSocketLeaks(rel, badZ).length,
+        `Gate #24 漏放 ${rel} 魔法 z-index: ${badZ}`,
       ).toBeGreaterThan(0);
     }
 
@@ -284,13 +297,27 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
       export function PoisonedChatCard() {
         const node = document.createElement("div");
         node.style.transition = "height 180ms cubic-bezier(0.2, 0.8, 0.2, 1)";
+        node.style.animationDuration = "120ms";
+        node.style.fontFamily = \`\${"Times"}\`;
         return (
           <section>
             <p>Don't break AST parsing on apostrophes!</p>
             <div
-              style={{ transition: "opacity 200ms ease", fontFamily: "Helvetica, sans-serif" }}
+              style={{
+                transition: "opacity 200ms ease",
+                transitionDuration: \`\${160}ms\`,
+                transitionTimingFunction: "ease-out",
+                transitionDelay: "0.1s",
+                animation: "fade-in 300ms ease",
+                animationDuration: "250ms",
+                animationTimingFunction: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+                animationDelay: "50ms",
+                fontFamily: "Helvetica, sans-serif",
+              }}
               className={\`sm:rounded-full data-[state="open"]:rounded-full !rounded-full rounded-full! lg:divide-x divide-y-2 divide-y-[0.5px] hover:duration-200 duration-200! delay-150 md:ease-out border-s border-[2px] border-[0.5px] [&>svg]:border !border data-[active=true]:border font-['Inter']\`}
             />
+            <span style={{ fontFamily: \`\${"Arial"}\` }} />
+            <span style={{ fontFamily: "Helv" + "etica" }} />
             <button type="button">raw</button>
             <Button className="mio-pressable">bad button</Button>
             <IconButton label="x" className="mio-pressable">x</IconButton>
@@ -322,7 +349,17 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(hits.some((h) => h.includes("mio-pressable"))).toBe(true);
     expect(hits.some((h) => h.includes("180ms"))).toBe(true);
     expect(hits.some((h) => h.includes("200ms"))).toBe(true);
+    expect(hits.some((h) => h.includes("transitionDuration:"))).toBe(true);
+    expect(hits.some((h) => h.includes("transitionTimingFunction:"))).toBe(true);
+    expect(hits.some((h) => h.includes("transitionDelay:"))).toBe(true);
+    expect(hits.some((h) => h.includes("animation:"))).toBe(true);
+    expect(hits.some((h) => h.includes("animationDuration:"))).toBe(true);
+    expect(hits.some((h) => h.includes("animationTimingFunction:"))).toBe(true);
+    expect(hits.some((h) => h.includes("animationDelay:"))).toBe(true);
+    expect(hits.some((h) => h.includes("animationDuration ="))).toBe(true);
     expect(hits.some((h) => h.includes("Helvetica"))).toBe(true);
+    expect(hits.some((h) => h.includes("Arial"))).toBe(true);
+    expect(hits.some((h) => h.includes("Times"))).toBe(true);
 
     // CSS：省分号、逗号多动画（混入非白名单动画）、前导小数回退 .2s、字体与 1px 边框全部必红
     const poisonedCss = `
@@ -337,11 +374,20 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(cssHits.some((h) => h.includes("Arial"))).toBe(true);
     expect(cssHits.some((h) => h.includes("1px"))).toBe(true);
 
-    // 正例：合规语义类 + 合法重置类 + 叶子原语白名单必须 0 误报
+    // 正例：合规语义类 + 合法重置类 + 令牌内联样式 + 叶子原语白名单必须 0 误报
     const cleanTsx = `
       export function CleanChatCard() {
+        const opts = { animation: "instant" };
         return (
-          <div className="rounded-mio-pill border-mio-hairline border-0 lg:divide-x-mio-hairline lg:divide-y-0 duration-mio-fast ease-mio-out font-[var(--mio-font-mono)]">
+          <div
+            style={{
+              transitionDuration: "var(--mio-motion-fast)",
+              transitionTimingFunction: "var(--mio-ease-out)",
+              fontFamily: \`var(--mio-font-mono)\`,
+            }}
+            data-mode={opts.animation}
+            className="rounded-mio-pill border-mio-hairline border-0 lg:divide-x-mio-hairline lg:divide-y-0 duration-mio-fast ease-mio-out font-[var(--mio-font-mono)]"
+          >
             <span>It's clean!</span>
             <Button variant="ghost" pressFeedback="pressable">ok</Button>
           </div>
@@ -415,6 +461,31 @@ describe("T18: Desktop 27 条架构门禁 + style-pack-baseline.json Ratchet + R
     expect(gateApi.evaluateStylePackBaseline!({ tools: 1 }, { modules: { tools: -1 } }).ok).toBe(
       false,
     );
+
+    // 偷渡主路径模块（chat / home / settings / designsystem / shell）或磁盘不存在的幽灵模块一律 fail-closed
+    for (const mainMod of ["chat", "home", "settings", "designsystem", "shell"]) {
+      const smuggled = gateApi.evaluateStylePackBaseline!(
+        { tools: 10 },
+        { modules: { tools: 10, [mainMod]: 0 } },
+      );
+      expect(smuggled.ok, `基线偷渡主路径模块 ${mainMod} 必拦截`).toBe(false);
+      expect(smuggled.violations.some((v) => v.includes(mainMod))).toBe(true);
+    }
+
+    const ghostObserved = gateApi.evaluateStylePackBaseline!(
+      { tools: 10 },
+      { modules: { tools: 10, ghost_nonexistent: 3 } },
+    );
+    expect(ghostObserved.ok).toBe(false);
+    expect(ghostObserved.violations.some((v) => v.includes("ghost_nonexistent"))).toBe(true);
+
+    const ghostOnDisk = gateApi.evaluateStylePackBaseline!(
+      { tools: 10, ghost_dir: 0 },
+      { modules: { tools: 10, ghost_dir: 0 } },
+      { existingModules: ["tools"] },
+    );
+    expect(ghostOnDisk.ok).toBe(false);
+    expect(ghostOnDisk.violations.some((v) => v.includes("ghost_dir"))).toBe(true);
 
     // 实仓基线文件必包含全部 13 个非主路径业务模块
     const realBaseline = JSON.parse(fs.readFileSync(baselinePath, "utf8")) as {

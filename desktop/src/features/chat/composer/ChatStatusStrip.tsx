@@ -1,5 +1,5 @@
 import { formatGoalProgress, normalizeActiveGoal } from "@/api/sessionGoal";
-import { AppIcons, Button, IconButton, pushEscapeHandler, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, pushEscapeHandler, Surface, Z_CLASS } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import type {
   LiveViewInfo,
@@ -171,7 +171,7 @@ export function ChatStatusStrip({
                 ? "任务清单详情"
                 : "排队待发详情"
           }
-          className="mio-pop-in absolute bottom-full left-0 right-0 z-30 mb-2 overflow-hidden rounded-mio-lg p-3 text-mio-sm"
+          className={`mio-pop-in absolute bottom-full left-0 right-0 ${Z_CLASS.drawer} mb-2 overflow-hidden rounded-mio-lg p-3 text-mio-sm`}
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <span className="font-medium text-[var(--mio-text)]">

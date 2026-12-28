@@ -1,5 +1,5 @@
-import { AppIcons, IconButton, Surface, useActiveStylePack } from "@/designsystem";
-import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
+import { AppIcons, IconButton, Surface, useActiveStylePack, Z_CLASS } from "@/designsystem";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
 import type { LiveReplyOverlay } from "@/store/chatStore";
@@ -92,16 +92,23 @@ export function MessageTimeline({
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
   const activeStylePack = useActiveStylePack();
   const isLiveContentChrome = activeStylePack.chromeMeta.bleedsLiveContent;
-  const topInset = (() => {
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const readTopInset = useCallback(() => {
     if (!isLiveContentChrome) return 0;
     if (typeof window !== "undefined" && typeof getComputedStyle === "function") {
-      const parsed = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue("--mio-top-bar-inset"),
-      );
+      const target = scrollContainerRef.current ?? document.documentElement;
+      const parsed = Number.parseFloat(getComputedStyle(target).getPropertyValue("--mio-top-bar-inset"));
       if (Number.isFinite(parsed)) return parsed;
+      for (let cur: HTMLElement | null = scrollContainerRef.current; cur; cur = cur.parentElement) {
+        const inlineVal = Number.parseFloat(cur.style.getPropertyValue("--mio-top-bar-inset"));
+        if (Number.isFinite(inlineVal)) return inlineVal;
+      }
+      const rootVal = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mio-top-bar-inset"));
+      if (Number.isFinite(rootVal)) return rootVal;
     }
     return activeStylePack.chromeMeta.topBarHeightPx;
-  })();
+  }, [isLiveContentChrome, activeStylePack.chromeMeta.topBarHeightPx]);
+  const [topInset, setTopInset] = useState(readTopInset);
   const { bgMode, bgSolidColor } = useEffectiveBackground();
 
   const modelMap = useMemo(() => {
@@ -283,9 +290,15 @@ export function MessageTimeline({
     onProcessTurnsChange(processTurns);
   }, [onProcessTurnsChange, processTurns]);
 
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const flashedNodeRef = useRef<HTMLElement | null>(null);
+  const hasScrollHost = !loading && allItems.length > 0;
+  useLayoutEffect(() => {
+    const sync = () => setTopInset(readTopInset());
+    sync();
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, [readTopInset, hasScrollHost]);
   const setScrollNode = useCallback(
     (node: HTMLDivElement | null) => {
       scrollContainerRef.current = node;
@@ -409,7 +422,7 @@ export function MessageTimeline({
           <div
             aria-hidden="true"
             style={topFadeStyle}
-            className="mio-scroll-top-fade-overlay pointer-events-none absolute left-0 z-10"
+            className={`mio-scroll-top-fade-overlay pointer-events-none absolute left-0 ${Z_CLASS.content}`}
           />
         )}
         <div
@@ -537,7 +550,7 @@ export function MessageTimeline({
 
         <div
           style={{ bottom: isLiveContentChrome ? `${bottomInset}px` : "var(--mio-space-lg)" }}
-          className="pointer-events-none absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
+          className={`pointer-events-none absolute right-4 ${Z_CLASS.floating} flex flex-col items-center gap-2 sm:right-7`}
         >
           {showNavPill && (
             <Surface slot="pill" className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-mio-pill p-1">

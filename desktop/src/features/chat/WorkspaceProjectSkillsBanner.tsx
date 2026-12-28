@@ -8,6 +8,7 @@ import {
   ModalDialog,
   showToast,
   Surface,
+  Z_CLASS,
 } from "@/designsystem";
 import { formatBytes, useClientScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
@@ -220,7 +221,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
 
   const positionCls = inline
     ? "pointer-events-auto flex w-full"
-    : `pointer-events-auto absolute left-1/2 z-20 flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 ${topOffsetClass}`;
+    : `pointer-events-auto absolute left-1/2 ${Z_CLASS.floating} flex w-[calc(100%-32px)] max-w-[var(--mio-chat-column)] -translate-x-1/2 ${topOffsetClass}`;
 
   return (
     <>

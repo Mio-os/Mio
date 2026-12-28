@@ -3,7 +3,7 @@
  */
 
 @layer components {
-/* 小型图标按钮/胶囊轻触感反馈（由 styleKits.ts 派发时长、缓动曲线与按压缩放比例） */
+/* 小型图标按钮/胶囊轻触感反馈（由 StylePack 派发 pressFeedback 五态、时长、缓动曲线与按压缩放比例） */
 .mio-tactile {
   transition:
     transform var(--mio-press-duration) var(--mio-ease-out),
@@ -13,8 +13,27 @@
     box-shadow var(--mio-press-duration) ease,
     opacity var(--mio-motion-fast) ease;
 }
-.mio-tactile:active:not(:disabled) {
+.mio-tactile:active:not(:disabled),
+:root[data-press-feedback="scale"] .mio-tactile:active:not(:disabled) {
   transform: scale(var(--mio-press-scale, 0.97));
+}
+:root[data-press-feedback="flip_inset"] .mio-tactile:active:not(:disabled) {
+  transform: none;
+  box-shadow: var(
+    --mio-slot-inset-shadow,
+    inset 0 2px 4px color-mix(in srgb, var(--mio-text) 14%, transparent)
+  );
+}
+:root[data-press-feedback="hard_offset"] .mio-tactile:active:not(:disabled) {
+  transform: translate(var(--mio-press-offset-x, 2px), var(--mio-press-offset-y, 2px));
+  box-shadow: none;
+}
+:root[data-press-feedback="invert_flash"] .mio-tactile:active:not(:disabled) {
+  transform: none;
+  filter: invert(1);
+}
+:root[data-press-feedback="none"] .mio-tactile:active:not(:disabled) {
+  transform: none;
 }
 
 /* 列表行与卡片专用按压反馈：悬停柔和提亮、点击干脆直达、零缩放变形 */
@@ -28,9 +47,15 @@
 .mio-pressable:active:not(:disabled) {
   opacity: 0.82;
 }
-/* 防退化兜底：若历史或第三方类同时挂 mio-tactile 与 mio-pressable，禁止 0ms 跳缩变形 */
+/* 防退化兜底：若历史或第三方类同时挂 mio-tactile 与 mio-pressable，或局部声明 data-press-feedback="none"，禁止跳缩/偏移/反色 */
 .mio-tactile.mio-pressable:active:not(:disabled) {
   transform: none;
+}
+:root[data-press-feedback] .mio-tactile.mio-pressable:active:not(:disabled),
+.mio-tactile[data-press-feedback="none"]:active:not(:disabled),
+:root[data-press-feedback] .mio-tactile[data-press-feedback="none"]:active:not(:disabled) {
+  transform: none;
+  filter: none;
 }
 
 /* 5 基础组件（Button / IconButton / Badge / FormControls / EmptyState）默认几何下沉至 @layer components，

@@ -628,35 +628,44 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
     });
   });
 
-  describe("4. Popover 消费动效协议（instant 模式零延迟直达最终展开态并跳过 rAF 弹簧）", () => {
-    it("paradigm='instant' 与 data-motion-mode='instant' 均跳过 rAF 弹簧动画，保留定位与 Escape/外点击关闭", () => {
+  describe("4. Popover 三态动效协议（morph_spring / fade / instant）与 5 态 pressFeedback CSS 接线", () => {
+    it("controls.css 完整接线 5 态 data-press-feedback，且 base.css instant 模式不屏蔽 hard_offset / invert_flash", () => {
+      const controlsCss = fs.readFileSync(path.join(THEME_DIR, "controls.css"), "utf8");
+      const baseCss = fs.readFileSync(path.join(THEME_DIR, "base.css"), "utf8");
+      const layerBody = extractLayerComponentsBlock(controlsCss);
+      for (const rule of [
+        ':root[data-press-feedback="scale"] .mio-tactile:active:not(:disabled)',
+        ':root[data-press-feedback="flip_inset"] .mio-tactile:active:not(:disabled)',
+        ':root[data-press-feedback="hard_offset"] .mio-tactile:active:not(:disabled)',
+        ':root[data-press-feedback="invert_flash"] .mio-tactile:active:not(:disabled)',
+        ':root[data-press-feedback="none"] .mio-tactile:active:not(:disabled)',
+      ]) {
+        expect(layerBody, `controls.css @layer components 缺少 ${rule}`).toContain(rule);
+      }
+      expect(layerBody).toContain("--mio-slot-inset-shadow");
+      expect(layerBody).toContain("translate(var(--mio-press-offset-x, 2px), var(--mio-press-offset-y, 2px))");
+      expect(layerBody).toContain("filter: invert(1);");
+      expect(layerBody).toContain(':root[data-press-feedback] .mio-tactile.mio-pressable:active:not(:disabled)');
+      expect(layerBody).toContain(':root[data-press-feedback] .mio-tactile[data-press-feedback="none"]:active:not(:disabled)');
+      // instant 动效模式仅禁用默认缩放动画，不屏蔽 hard_offset 位移与 invert_flash 反色
+      expect(baseCss).toContain(':root[data-motion-mode="instant"]:not([data-press-feedback="hard_offset"])');
+      expect(baseCss).not.toMatch(/:root\[data-motion-mode="instant"\]\s+\.mio-tactile:active:not\(:disabled\)\s*\{/);
+    });
+
+    it("morph_spring 启动 rAF 弹簧变形，fade 零 rAF 仅淡入淡出，instant 零延迟直达并保留关闭语义", () => {
       mockMatchMedia(false);
       const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 42);
       vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-
-      const offsetWidthDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
-      const offsetHeightDesc = Object.getOwnPropertyDescriptor(
-        HTMLElement.prototype,
-        "offsetHeight",
-      );
-      Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
-        configurable: true,
-        get: () => 220,
-      });
-      Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-        configurable: true,
-        get: () => 140,
-      });
+      const owDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+      const ohDesc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get: () => 220 });
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 140 });
 
       const instantPack = makeCustomPack({
         id: "custom_instant_motion_d3",
         tokens: {
           ...resolveStylePack("mio_fluid").tokens,
-          motion: {
-            ...resolveStylePack("mio_fluid").tokens.motion,
-            paradigm: "instant",
-            popoverTransition: "instant",
-          },
+          motion: { ...resolveStylePack("mio_fluid").tokens.motion, paradigm: "instant", popoverTransition: "instant" },
         },
       });
       registerTempPack(instantPack);
@@ -671,15 +680,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
                 anchorRef.current = el;
                 if (!el) return;
                 el.getBoundingClientRect = () => ({
-                  left: 400,
-                  top: 80,
-                  right: 436,
-                  bottom: 116,
-                  width: 36,
-                  height: 36,
-                  x: 400,
-                  y: 80,
-                  toJSON: () => ({}),
+                  left: 400, top: 80, right: 436, bottom: 116, width: 36, height: 36, x: 400, y: 80, toJSON: () => ({}),
                 });
               }}
             >
@@ -693,77 +694,85 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       }
 
       try {
-        // 对照组：mio_fluid（smooth）打开时进入 rAF 弹簧变形，首帧 opacity 尚未直达 1
-        const onCloseSmooth = vi.fn();
-        const smoothView = render(<PopoverHarness open={false} onClose={onCloseSmooth} />);
+        // 1) morph_spring（mio_liquid_glass）：进入 rAF 临界阻尼弹簧变形，首帧从锚点 36px 起步且 opacity=0
+        act(() => activatePack(resolveStylePack("mio_liquid_glass")));
+        const morphView = render(<PopoverHarness open={false} onClose={vi.fn()} />);
         rafSpy.mockClear();
-        smoothView.rerender(<PopoverHarness open={true} onClose={onCloseSmooth} />);
+        morphView.rerender(<PopoverHarness open={true} onClose={vi.fn()} />);
         expect(rafSpy).toHaveBeenCalled();
-        const smoothShell = document.body.querySelector(".mio-slot-float") as HTMLElement;
-        expect(smoothShell.style.opacity).toBe("0");
-        smoothView.unmount();
+        const morphShell = document.body.querySelector(".mio-slot-float") as HTMLElement;
+        expect(morphShell.dataset.popoverTransition).toBe("morph_spring");
+        expect(morphShell.style.opacity).toBe("0");
+        expect(morphShell.style.width).toBe("36px");
+        morphView.unmount();
 
-        // 实验组 1：切换至 paradigm='instant' 风格包 -> 零 rAF、立即直达最终位置与全尺寸展开态
+        // 2) fade（mio_fluid & mio_neumorphism）：零 rAF、无圆形锚点缩放变形，走 opacity + translateY CSS 过渡
+        for (const fadeId of ["mio_fluid", "mio_neumorphism"] as const) {
+          act(() => activatePack(resolveStylePack(fadeId)));
+          const fadeView = render(<PopoverHarness open={false} onClose={vi.fn()} />);
+          rafSpy.mockClear();
+          fadeView.rerender(<PopoverHarness open={true} onClose={vi.fn()} />);
+          expect(rafSpy).not.toHaveBeenCalled();
+          const fadeShell = document.body.querySelector(".mio-slot-float") as HTMLElement;
+          expect(fadeShell.dataset.popoverTransition).toBe("fade");
+          expect(fadeShell.style.width).toBe("220px");
+          expect(fadeShell.style.height).toBe("140px");
+          expect(fadeShell.style.opacity).toBe("1");
+          expect(fadeShell.style.transition).toContain("var(--mio-motion-fast)");
+          expect(fadeShell.style.transition).toContain("var(--mio-ease-out)");
+          expect(fadeShell.style.transform).toMatch(/^translate3d\(0(?:px)?,\s*0(?:px)?,\s*0(?:px)?\)$/);
+          expect((fadeShell.firstElementChild as HTMLElement).style.transform).toContain("scale(1)");
+          // 收起启动淡出并在 transitionend 后卸载（全程零 rAF）
+          fadeView.rerender(<PopoverHarness open={false} onClose={vi.fn()} />);
+          expect(rafSpy).not.toHaveBeenCalled();
+          expect(fadeShell.style.opacity).toBe("0");
+          fireEvent(fadeShell, Object.assign(new Event("transitionend"), { propertyName: "opacity" }));
+          expect(document.body.querySelector(".mio-slot-float")).toBeNull();
+          fadeView.unmount();
+        }
+
+        // 3) instant：零 rAF、无过渡直达终态，Escape/外点击关闭及收起同步卸载完好
         act(() => activatePack(instantPack));
-
         const onCloseInstant = vi.fn();
         const instantView = render(<PopoverHarness open={false} onClose={onCloseInstant} />);
         rafSpy.mockClear();
         instantView.rerender(<PopoverHarness open={true} onClose={onCloseInstant} />);
-
         expect(rafSpy).not.toHaveBeenCalled();
         const shell = document.body.querySelector(".mio-slot-float") as HTMLElement;
-        expect(shell).not.toBeNull();
         expect(shell.dataset.motionMode).toBe("instant");
+        expect(shell.dataset.popoverTransition).toBe("instant");
         expect(shell.style.opacity).toBe("1");
         expect(shell.style.width).toBe("220px");
         expect(shell.style.height).toBe("140px");
         expect(shell.style.top).toBe(`${116 + ANCHOR_GAP_PX}px`);
         expect(shell.style.transition).toBe("none");
-        const scaler = shell.firstElementChild as HTMLElement;
-        expect(scaler.style.opacity).toBe("1");
-        expect(scaler.style.transform).toContain("scale(1)");
-
-        // Escape 关闭语义保持完好
         fireEvent.keyDown(window, { key: "Escape" });
         expect(onCloseInstant).toHaveBeenCalledTimes(1);
-
-        // 收起同样零 rAF 立即卸载
-        rafSpy.mockClear();
         instantView.rerender(<PopoverHarness open={false} onClose={onCloseInstant} />);
-        expect(rafSpy).not.toHaveBeenCalled();
         expect(document.body.querySelector(".mio-slot-float")).toBeNull();
-
-        // 重新打开后外点击关闭语义同样完好（零 rAF）
         const onCloseOutside = vi.fn();
-        rafSpy.mockClear();
         instantView.rerender(<PopoverHarness open={true} onClose={onCloseOutside} />);
-        expect(rafSpy).not.toHaveBeenCalled();
         fireEvent.pointerDown(document.body);
         expect(onCloseOutside).toHaveBeenCalledTimes(1);
         instantView.unmount();
 
-        // 实验组 2：兼容 document.documentElement.dataset.motionMode === "instant"
+        // 4) 兼容 DOM 级 data-motion-mode="instant" 强制降级为 instant
         act(() => {
-          activatePack(resolveStylePack("mio_fluid"));
+          activatePack(resolveStylePack("mio_liquid_glass"));
           document.documentElement.dataset.motionMode = "instant";
         });
-        const onCloseDom = vi.fn();
-        const domInstantView = render(<PopoverHarness open={false} onClose={onCloseDom} />);
+        const domInstantView = render(<PopoverHarness open={false} onClose={vi.fn()} />);
         rafSpy.mockClear();
-        domInstantView.rerender(<PopoverHarness open={true} onClose={onCloseDom} />);
+        domInstantView.rerender(<PopoverHarness open={true} onClose={vi.fn()} />);
         expect(rafSpy).not.toHaveBeenCalled();
         const domShell = document.body.querySelector(".mio-slot-float") as HTMLElement;
+        expect(domShell.dataset.popoverTransition).toBe("instant");
         expect(domShell.style.opacity).toBe("1");
         expect(domShell.style.width).toBe("220px");
         domInstantView.unmount();
       } finally {
-        if (offsetWidthDesc) {
-          Object.defineProperty(HTMLElement.prototype, "offsetWidth", offsetWidthDesc);
-        }
-        if (offsetHeightDesc) {
-          Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeightDesc);
-        }
+        if (owDesc) Object.defineProperty(HTMLElement.prototype, "offsetWidth", owDesc);
+        if (ohDesc) Object.defineProperty(HTMLElement.prototype, "offsetHeight", ohDesc);
       }
     });
   });

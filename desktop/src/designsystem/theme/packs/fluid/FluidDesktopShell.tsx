@@ -326,7 +326,7 @@ export function FluidDesktopShell({
                         paddingLeft: `${padX}px`,
                         paddingRight: `${padX}px`,
                         boxShadow: active
-                          ? "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent)"
+                          ? "var(--mio-nav-active-shadow, 0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent))"
                           : undefined,
                       }}
                       className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-mio-pill border-mio-hairline text-mio-base transition-colors ${

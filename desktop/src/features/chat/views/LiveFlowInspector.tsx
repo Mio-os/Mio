@@ -5,6 +5,7 @@ import {
   IconButton,
   SegmentedPill,
   Surface,
+  Z_CLASS,
 } from "@/designsystem";
 import { useMemo, useState } from "react";
 import type { BackgroundJobSnapshot } from "@/api/configTypes";
@@ -249,7 +250,7 @@ export function LiveFlowInspector({
     selection?.kind === "card" && selection.moduleIds.includes("storage");
 
   return (
-    <Surface as="aside" slot="float" className="mio-drawer-in absolute top-2 right-2 bottom-2 z-20 flex w-[min(390px,calc(100%-16px))] flex-col overflow-hidden rounded-mio-lg">
+    <Surface as="aside" slot="float" className={`mio-drawer-in absolute top-2 right-2 bottom-2 ${Z_CLASS.floating} flex w-[min(390px,calc(100%-16px))] flex-col overflow-hidden rounded-mio-lg`}>
       {/* 抽屉头 */}
       <div className="flex items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/70 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">

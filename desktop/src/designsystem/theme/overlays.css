@@ -1,11 +1,15 @@
 /* Mio 桌面端内容列拖拽手柄、骨架屏与执行过程抽屉/底板样式（归入 @layer components，零静态 will-change） */
 
+:root {
+  --mio-modal-scrim-backdrop: blur(8px);
+}
+
 @layer components {
-  /* 居中弹窗遮罩（走语义遮罩变量，增强模糊度防底层文字透视干扰阅读） */
+  /* 居中弹窗遮罩（走语义遮罩变量，增强模糊度防底层文字透视干扰阅读；可被风格包置为 none） */
   .mio-modal-backdrop {
     background: var(--mio-scrim);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: var(--mio-modal-scrim-backdrop);
+    -webkit-backdrop-filter: var(--mio-modal-scrim-backdrop);
   }
 
   /* 居中弹窗高不透明度内容表面（消费 --mio-modal-* 插槽引脚，压过 float 默认半透明底色防透视） */

@@ -1,4 +1,4 @@
-import { AppIcons, Button, Surface } from "@/designsystem";
+import { AppIcons, Button, Surface, Z_CLASS } from "@/designsystem";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { GenerationStats, TokenUsage } from "@/api/types";
 
@@ -135,7 +135,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
             <Surface
               slot="float"
               opaque
-              className="mio-pop-in pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]"
+              className={`mio-pop-in pointer-events-none absolute bottom-full left-0 ${Z_CLASS.drawer} mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)]`}
             >
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">模型用时</span>
@@ -181,7 +181,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
             <Surface
               slot="float"
               opaque
-              className="mio-pop-in pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)] sm:left-auto sm:right-0"
+              className={`mio-pop-in pointer-events-none absolute bottom-full right-0 ${Z_CLASS.drawer} mb-1.5 w-[210px] max-w-[calc(100vw-24px)] rounded-mio-md p-2.5 text-mio-xs text-[var(--mio-text)] sm:left-auto sm:right-0`}
             >
               <div className="flex justify-between py-0.5">
                 <span className="text-[var(--mio-text-muted)]">缓存命中</span>

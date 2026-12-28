@@ -54,9 +54,13 @@ export function subscribeDevStylePacks(listener: DevStylePacksListener): () => v
   };
 }
 
-/** 动态注册或卸载开发态风格包试金石（生产构建恒返回 `false`）。 */
-export async function setDevStylePacksEnabled(enabled: boolean): Promise<boolean> {
-  if (!__MIO_DEV_STYLE_PACKS__) return false;
+/** 可测核心：在给定可用性标志下执行注册/卸载，不可用态（Release）恒短路返回 `false` 且绝不触发模块加载。 */
+export async function applyDevStylePacksEnabled(
+  enabled: boolean,
+  available: boolean,
+  loadModule: () => Promise<{ registerDevStylePacks(): readonly string[] }>,
+): Promise<boolean> {
+  if (!available) return false;
 
   toggleEpoch += 1;
   const currentEpoch = toggleEpoch;
@@ -74,7 +78,7 @@ export async function setDevStylePacksEnabled(enabled: boolean): Promise<boolean
     return false;
   }
 
-  const mod = await import("./packs/dev");
+  const mod = await loadModule();
   if (currentEpoch !== toggleEpoch) {
     return enabledState;
   }
@@ -90,4 +94,10 @@ export async function setDevStylePacksEnabled(enabled: boolean): Promise<boolean
     notifyListeners();
   }
   return enabledState;
+}
+
+/** 动态注册或卸载开发态风格包试金石（生产构建经顶层 `__MIO_DEV_STYLE_PACKS__` 常量折叠恒返回 `false`）。 */
+export function setDevStylePacksEnabled(enabled: boolean): Promise<boolean> {
+  if (!__MIO_DEV_STYLE_PACKS__) return Promise.resolve(false);
+  return applyDevStylePacksEnabled(enabled, true, () => import("./packs/dev"));
 }

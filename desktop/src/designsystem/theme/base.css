@@ -309,7 +309,8 @@ svg.mio-monochrome-icon {
   outline-offset: var(--mio-space-2xs);
 }
 
-:root[data-motion-mode="instant"] .mio-tactile:active:not(:disabled) {
+:root[data-motion-mode="instant"]:not([data-press-feedback="hard_offset"])
+  .mio-tactile:active:not(:disabled) {
   transform: none;
 }
 
