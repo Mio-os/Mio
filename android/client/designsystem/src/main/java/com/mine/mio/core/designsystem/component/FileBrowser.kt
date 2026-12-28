@@ -38,7 +38,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.tweenSpec

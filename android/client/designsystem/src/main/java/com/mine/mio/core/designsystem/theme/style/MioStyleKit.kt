@@ -4,7 +4,6 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -12,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.DefaultMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconPack
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -44,46 +42,6 @@ fun cornerShapeFor(
     CornerCurve.Circular -> RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
     CornerCurve.Squircle -> ContinuousRoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
     CornerCurve.Cut -> CutCornerShape(topStart, topEnd, bottomEnd, bottomStart)
-}
-
-@Immutable
-data class MioStyleShapes(
-    val xsCorner: Dp = Dimens.radiusXs,
-    val smallCorner: Dp,
-    val mediumCorner: Dp,
-    val largeCorner: Dp,
-    val groupOuterCorner: Dp,
-    val groupInnerCorner: Dp,
-    val groupItemSpacing: Dp,
-    val bubbleTailCorner: Dp = 6.dp,
-    val cornerCurve: CornerCurve = CornerCurve.Circular,
-) {
-    private val isSharpGeometry: Boolean
-        get() = xsCorner <= 0.dp &&
-            smallCorner <= 0.dp &&
-            mediumCorner <= 0.dp &&
-            largeCorner <= 0.dp &&
-            groupOuterCorner <= 0.dp &&
-            groupInnerCorner <= 0.dp
-
-    fun shapeFor(radius: Dp): CornerBasedShape =
-        cornerShapeFor(cornerCurve, if (isSharpGeometry) 0.dp else radius)
-
-    fun shapeFor(topStart: Dp, topEnd: Dp, bottomEnd: Dp, bottomStart: Dp): CornerBasedShape =
-        if (isSharpGeometry) {
-            cornerShapeFor(cornerCurve, 0.dp)
-        } else {
-            cornerShapeFor(cornerCurve, topStart, topEnd, bottomEnd, bottomStart)
-        }
-
-    /** 映射到 Material 3 Shapes：保持 `RoundedCornerShape` 硬件 `SkRRect` 裁剪与阴影快路径。 */
-    fun toMaterialShapes(): Shapes = Shapes(
-        extraSmall = RoundedCornerShape(xsCorner),
-        small = RoundedCornerShape(smallCorner),
-        medium = RoundedCornerShape(mediumCorner),
-        large = RoundedCornerShape(largeCorner),
-        extraLarge = RoundedCornerShape(groupOuterCorner),
-    )
 }
 
 @Immutable
@@ -134,7 +92,7 @@ data class MioStyleBorders(
  * 1. 身份元信息（id / label / description）
  * 2. 声明式微调表（tuningSchema）
  * 3. 非破坏性偏好暂挂（suspensions）
- * 4. 完整设计 Token 刻度（tokens：shapes / geometry / spacing / icons / controls / borders / typography / motion）
+ * 4. 完整设计 Token 刻度（tokens：shapes / spacing / icons / controls / borders / typography / motion）
  * 5. 色板派生函数（paletteTransform）
  * 6. 21 槽单基调表面编译器（surfaceCompiler）
  * 7. 导航模糊引脚（chromeBlurTarget）
@@ -169,7 +127,7 @@ data class StylePack(
     val previewCard: @Composable (palette: ColorScheme, isDark: Boolean) -> Unit = { _, _ -> },
     val isDebugOnly: Boolean = false,
 ) {
-    val shapes: MioStyleShapes get() = tokens.geometry
+    val shapes: StyleShapeTokens get() = tokens.shapes
     val spacing: MioStyleSpacing get() = tokens.spacing
     val icons: MioStyleIcons get() = tokens.icons
     val controls: MioStyleControls get() = tokens.controls

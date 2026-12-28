@@ -46,7 +46,6 @@ import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.StylePack
@@ -249,13 +248,17 @@ class ChatStageStandardRegressionTest {
         assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=true) must preserve CutCornerShape, got $drawerRoundedShapesSeen", drawerRoundedShapesSeen.any { it is CutCornerShape })
         assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=false) must emit RectangleShape, got $drawerSquareShapesSeen", drawerSquareShapesSeen.all { it == RectangleShape })
 
-        // 3. bubbleToken 为 ContinuousRoundedCornerShape 时，即便 geometry.cornerCurve=Circular 也优先保留超椭圆
+        // 3. bubbleToken 为 ContinuousRoundedCornerShape 时，即便 cornerCurve=Circular 也优先保留超椭圆
         val squircleBubbleTokens = StylePackTokens(
-            shapes = StyleShapeTokens(bubble = ContinuousRoundedCornerShape(16.dp)),
-            geometry = MioStyleShapes(
-                smallCorner = 8.dp, mediumCorner = 12.dp, largeCorner = 16.dp,
-                groupOuterCorner = 20.dp, groupInnerCorner = 4.dp, groupItemSpacing = 2.dp,
+            shapes = StyleShapeTokens.fromGeometry(
+                smallCorner = 8.dp,
+                mediumCorner = 12.dp,
+                largeCorner = 16.dp,
+                groupOuterCorner = 20.dp,
+                groupInnerCorner = 4.dp,
+                groupItemSpacing = 2.dp,
                 cornerCurve = CornerCurve.Circular,
+                bubble = ContinuousRoundedCornerShape(16.dp),
             ),
         )
         val resolvedSquircle = chatBubbleShapeForPack(squircleBubbleTokens, isUser = false, position = BubbleGroupPosition.Solo)

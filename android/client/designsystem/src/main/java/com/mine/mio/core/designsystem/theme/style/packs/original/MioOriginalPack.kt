@@ -6,7 +6,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
 import com.mine.mio.core.designsystem.theme.style.FloatingPageChromeRenderer
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
@@ -14,14 +13,14 @@ import com.mine.mio.core.designsystem.theme.style.ResolvedPackPalette
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
-import com.mine.mio.core.designsystem.theme.style.toStyleShapeTokens
 import com.mine.mio.core.model.EffectSettings
 
 private val OriginalSmallCorner = 8.dp
 private val OriginalLargeCorner = 16.dp
 
-private val OriginalShapes = MioStyleShapes(
+private val OriginalShapes = StyleShapeTokens.fromGeometry(
     smallCorner = OriginalSmallCorner,
     mediumCorner = Dimens.editorFieldCorner,
     largeCorner = OriginalLargeCorner,
@@ -31,8 +30,7 @@ private val OriginalShapes = MioStyleShapes(
 )
 
 private val OriginalTokens = StylePackTokens(
-    shapes = OriginalShapes.toStyleShapeTokens(),
-    geometry = OriginalShapes,
+    shapes = OriginalShapes,
     typography = StyleTypographyTokens(
         fontFamily = FontFamily.SansSerif,
         useExpressiveTypography = false,

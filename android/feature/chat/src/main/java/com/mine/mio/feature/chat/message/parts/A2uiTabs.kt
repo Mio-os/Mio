@@ -35,7 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
 import com.mine.mio.core.designsystem.theme.mioIcons
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.mioTween
 

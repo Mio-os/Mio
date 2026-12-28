@@ -33,7 +33,7 @@ import com.mine.mio.core.designsystem.component.EntityIconStyle
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine

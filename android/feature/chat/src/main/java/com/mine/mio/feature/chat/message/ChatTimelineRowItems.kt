@@ -93,7 +93,7 @@ internal fun effectiveInnerContentSurfaceVisible(config: MessageDisplayConfig): 
         kit.chatStageRenderer.preserveInnerContentSurfacesWhenBubbleSuspended
 }
 
-// 唯一气泡形状派生入口：真实消费 StylePack.tokens.shapes.bubble 与 geometry.cornerCurve，
+// 唯一气泡形状派生入口：真实消费 StylePack.tokens.shapes.bubble 与 cornerCurve，
 // 支持 0dp 硬框（RectangleShape / 0dp 圆角）、切角族、超椭圆（Squircle）及长文切片 openTop/openBottom 无缝拼接。
 internal fun chatBubbleShapeForPack(
     tokens: StylePackTokens,
@@ -102,17 +102,17 @@ internal fun chatBubbleShapeForPack(
     openTop: Boolean = false,
     openBottom: Boolean = false,
 ): Shape {
-    val bubbleToken = tokens.shapes.bubble
+    val shapes = tokens.shapes
+    val bubbleToken = shapes.bubble
     if (bubbleToken !is CornerBasedShape) {
-        return tokens.shapes.bubbleSlice(openTop = openTop, openBottom = openBottom)
+        return shapes.bubbleSlice(openTop = openTop, openBottom = openBottom)
     }
     if (bubbleToken.isZeroCornerBubble() || (openTop && openBottom)) {
         return RectangleShape
     }
-    val geometry = tokens.geometry
-    val outer = geometry.groupOuterCorner
-    val inner = geometry.groupInnerCorner
-    val tail = geometry.bubbleTailCorner
+    val outer = shapes.groupOuterCorner
+    val inner = shapes.groupInnerCorner
+    val tail = shapes.bubbleTailCorner
     val topStart = when {
         openTop -> RowZeroCorner
         position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.First -> if (isUser) outer else tail
@@ -144,7 +144,7 @@ internal fun chatBubbleShapeForPack(
     val effectiveCurve = if (bubbleToken is ContinuousRoundedCornerShape) {
         CornerCurve.Squircle
     } else {
-        geometry.cornerCurve
+        shapes.cornerCurve
     }
     return cornerShapeFor(
         curve = effectiveCurve,

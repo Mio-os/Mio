@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
 import kotlin.math.roundToInt

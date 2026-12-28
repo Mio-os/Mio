@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -25,18 +26,59 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 
+private val ZeroCornerDp = 0.dp
+private val DefaultBubbleTailCorner = 6.dp
 private val DefaultShapeSmallCorner = 8.dp
 private val DefaultShapeLargeCorner = 16.dp
+private val ZeroCornerShape: CornerBasedShape = RoundedCornerShape(ZeroCornerDp)
 internal const val DefaultColorTransitionMs = 360
 internal const val DefaultPressScaleFactor = 0.97f
 internal val DefaultPressHardOffset = 2.dp
 private const val DefaultNavBackgroundScale = 0.7f
 
+@Immutable
+private data class DefaultBubbleSliceShape(
+    private val base: Shape,
+) : (Boolean, Boolean) -> Shape {
+    override fun invoke(openTop: Boolean, openBottom: Boolean): Shape =
+        defaultSliceShape(base, openTop, openBottom)
+}
+
+@Immutable
+private data object SharpBubbleSliceShape : (Boolean, Boolean) -> Shape {
+    override fun invoke(openTop: Boolean, openBottom: Boolean): Shape = RectangleShape
+}
+
+private fun isSharpCornerGeometry(
+    xsCorner: Dp,
+    smallCorner: Dp,
+    mediumCorner: Dp,
+    largeCorner: Dp,
+    groupOuterCorner: Dp,
+    groupInnerCorner: Dp,
+): Boolean = xsCorner <= ZeroCornerDp &&
+    smallCorner <= ZeroCornerDp &&
+    mediumCorner <= ZeroCornerDp &&
+    largeCorner <= ZeroCornerDp &&
+    groupOuterCorner <= ZeroCornerDp &&
+    groupInnerCorner <= ZeroCornerDp
+
 /**
- * 6 语义角色形状契约（支持任意 Compose [Shape]，并可映射至 Material3 [Shapes] 及切片圆角策略）。
+ * 唯一单源形状契约：合并几何圆角刻度（`xsCorner..groupItemSpacing`/`bubbleTailCorner`/`cornerCurve`）、
+ * 6 语义角色（`container`/`control`/`pill`/`avatar`/`bubble`/`overlay`）、Material3 硬件快路径形状
+ * 与长文切片圆角策略；经由 [fromGeometry] 构造可自动保持 0dp 锐角与硬件 `SkRRect` 快路径不变量。
  */
 @Immutable
 data class StyleShapeTokens(
+    val xsCorner: Dp = Dimens.radiusXs,
+    val smallCorner: Dp = DefaultShapeSmallCorner,
+    val mediumCorner: Dp = Dimens.editorFieldCorner,
+    val largeCorner: Dp = DefaultShapeLargeCorner,
+    val groupOuterCorner: Dp = Dimens.cardGroupCorner,
+    val groupInnerCorner: Dp = Dimens.cardGroupInnerCorner,
+    val groupItemSpacing: Dp = Dimens.cardGroupItemSpacing,
+    val bubbleTailCorner: Dp = DefaultBubbleTailCorner,
+    val cornerCurve: CornerCurve = CornerCurve.Circular,
     val container: Shape = RoundedCornerShape(Dimens.cardGroupCorner),
     val control: Shape = RoundedCornerShape(Dimens.editorFieldCorner),
     val pill: Shape = CircleShape,
@@ -48,10 +90,29 @@ data class StyleShapeTokens(
     val materialMedium: CornerBasedShape = RoundedCornerShape(Dimens.editorFieldCorner),
     val materialLarge: CornerBasedShape = RoundedCornerShape(DefaultShapeLargeCorner),
     val materialExtraLarge: CornerBasedShape = RoundedCornerShape(Dimens.cardGroupCorner),
-    val sliceShape: (openTop: Boolean, openBottom: Boolean) -> Shape = { openTop, openBottom ->
-        defaultSliceShape(bubble, openTop, openBottom)
-    },
+    val sliceShape: (openTop: Boolean, openBottom: Boolean) -> Shape = DefaultBubbleSliceShape(bubble),
 ) {
+    val isSharpGeometry: Boolean
+        get() = isSharpCornerGeometry(
+            xsCorner = xsCorner,
+            smallCorner = smallCorner,
+            mediumCorner = mediumCorner,
+            largeCorner = largeCorner,
+            groupOuterCorner = groupOuterCorner,
+            groupInnerCorner = groupInnerCorner,
+        )
+
+    fun shapeFor(radius: Dp): CornerBasedShape =
+        cornerShapeFor(cornerCurve, if (isSharpGeometry) ZeroCornerDp else radius)
+
+    fun shapeFor(topStart: Dp, topEnd: Dp, bottomEnd: Dp, bottomStart: Dp): CornerBasedShape =
+        if (isSharpGeometry) {
+            cornerShapeFor(cornerCurve, ZeroCornerDp)
+        } else {
+            cornerShapeFor(cornerCurve, topStart, topEnd, bottomEnd, bottomStart)
+        }
+
+    /** 映射到 Material 3 Shapes：保持 `RoundedCornerShape` 硬件 `SkRRect` 裁剪与阴影快路径。 */
     fun toMaterialShapes(): Shapes = Shapes(
         extraSmall = materialExtraSmall,
         small = materialSmall,
@@ -62,6 +123,88 @@ data class StyleShapeTokens(
 
     fun bubbleSlice(openTop: Boolean = false, openBottom: Boolean = false): Shape =
         sliceShape(openTop, openBottom)
+
+    companion object {
+        /**
+         * 权威单源形状工厂：由几何刻度自动派生 6 语义角色、Material3 硬件快路径形状与切片策略。
+         * - 当 [isSharpGeometry] 为 true（`xsCorner..groupInnerCorner` 全部 `<= 0.dp`）时，
+         *   自动将 6 语义角色与 `sliceShape` 派生为 [RectangleShape]，同时保持 `material*` 为 `RoundedCornerShape(0.dp)`；
+         * - 否则按 [cornerCurve] 派生语义角色（`pill`/`avatar` 为 [CircleShape]），
+         *   并保持 `material*` 为 [RoundedCornerShape] 以守住硬件 `SkRRect` 快路径；
+         * - 支持通过可选参数显式覆写任意语义角色、Material 形状或切片函数。
+         */
+        fun fromGeometry(
+            xsCorner: Dp = Dimens.radiusXs,
+            smallCorner: Dp = DefaultShapeSmallCorner,
+            mediumCorner: Dp = Dimens.editorFieldCorner,
+            largeCorner: Dp = DefaultShapeLargeCorner,
+            groupOuterCorner: Dp = Dimens.cardGroupCorner,
+            groupInnerCorner: Dp = Dimens.cardGroupInnerCorner,
+            groupItemSpacing: Dp = Dimens.cardGroupItemSpacing,
+            bubbleTailCorner: Dp = DefaultBubbleTailCorner,
+            cornerCurve: CornerCurve = CornerCurve.Circular,
+            container: Shape? = null,
+            control: Shape? = null,
+            pill: Shape? = null,
+            avatar: Shape? = null,
+            bubble: Shape? = null,
+            overlay: Shape? = null,
+            materialExtraSmall: CornerBasedShape? = null,
+            materialSmall: CornerBasedShape? = null,
+            materialMedium: CornerBasedShape? = null,
+            materialLarge: CornerBasedShape? = null,
+            materialExtraLarge: CornerBasedShape? = null,
+            sliceShape: ((openTop: Boolean, openBottom: Boolean) -> Shape)? = null,
+        ): StyleShapeTokens {
+            val sharp = isSharpCornerGeometry(
+                xsCorner = xsCorner,
+                smallCorner = smallCorner,
+                mediumCorner = mediumCorner,
+                largeCorner = largeCorner,
+                groupOuterCorner = groupOuterCorner,
+                groupInnerCorner = groupInnerCorner,
+            )
+            val derivedContainer = container ?: if (sharp) RectangleShape else cornerShapeFor(cornerCurve, groupOuterCorner)
+            val derivedControl = control ?: if (sharp) RectangleShape else cornerShapeFor(cornerCurve, mediumCorner)
+            val derivedPill = pill ?: if (sharp) RectangleShape else CircleShape
+            val derivedAvatar = avatar ?: if (sharp) RectangleShape else CircleShape
+            val derivedBubble = bubble ?: if (sharp) RectangleShape else cornerShapeFor(cornerCurve, largeCorner)
+            val derivedOverlay = overlay ?: if (sharp) RectangleShape else cornerShapeFor(cornerCurve, largeCorner)
+            val derivedMaterialXs = materialExtraSmall ?: if (sharp) ZeroCornerShape else RoundedCornerShape(xsCorner)
+            val derivedMaterialSm = materialSmall ?: if (sharp) ZeroCornerShape else RoundedCornerShape(smallCorner)
+            val derivedMaterialMd = materialMedium ?: if (sharp) ZeroCornerShape else RoundedCornerShape(mediumCorner)
+            val derivedMaterialLg = materialLarge ?: if (sharp) ZeroCornerShape else RoundedCornerShape(largeCorner)
+            val derivedMaterialXl = materialExtraLarge ?: if (sharp) ZeroCornerShape else RoundedCornerShape(groupOuterCorner)
+            val derivedSlice = sliceShape ?: if (sharp && bubble == null) {
+                SharpBubbleSliceShape
+            } else {
+                DefaultBubbleSliceShape(derivedBubble)
+            }
+            return StyleShapeTokens(
+                xsCorner = xsCorner,
+                smallCorner = smallCorner,
+                mediumCorner = mediumCorner,
+                largeCorner = largeCorner,
+                groupOuterCorner = groupOuterCorner,
+                groupInnerCorner = groupInnerCorner,
+                groupItemSpacing = groupItemSpacing,
+                bubbleTailCorner = bubbleTailCorner,
+                cornerCurve = cornerCurve,
+                container = derivedContainer,
+                control = derivedControl,
+                pill = derivedPill,
+                avatar = derivedAvatar,
+                bubble = derivedBubble,
+                overlay = derivedOverlay,
+                materialExtraSmall = derivedMaterialXs,
+                materialSmall = derivedMaterialSm,
+                materialMedium = derivedMaterialMd,
+                materialLarge = derivedMaterialLg,
+                materialExtraLarge = derivedMaterialXl,
+                sliceShape = derivedSlice,
+            )
+        }
+    }
 }
 
 internal fun defaultSliceShape(
@@ -80,23 +223,6 @@ internal fun defaultSliceShape(
     }
     return base
 }
-
-internal fun MioStyleShapes.toStyleShapeTokens(): StyleShapeTokens = StyleShapeTokens(
-    container = shapeFor(groupOuterCorner),
-    control = shapeFor(mediumCorner),
-    pill = CircleShape,
-    avatar = CircleShape,
-    bubble = shapeFor(largeCorner),
-    overlay = shapeFor(largeCorner),
-    materialExtraSmall = RoundedCornerShape(xsCorner),
-    materialSmall = RoundedCornerShape(smallCorner),
-    materialMedium = RoundedCornerShape(mediumCorner),
-    materialLarge = RoundedCornerShape(largeCorner),
-    materialExtraLarge = RoundedCornerShape(groupOuterCorner),
-    sliceShape = { openTop, openBottom ->
-        defaultSliceShape(shapeFor(largeCorner), openTop, openBottom)
-    },
-)
 
 /**
  * 1 包 1 字体排版契约：当前 UI 风格包统一决定全应用 UI 与正文主字体及代码等宽字体。
@@ -200,15 +326,7 @@ data class StyleMotionTokens(
  */
 @Immutable
 data class StylePackTokens(
-    val shapes: StyleShapeTokens = StyleShapeTokens(),
-    val geometry: MioStyleShapes = MioStyleShapes(
-        smallCorner = DefaultShapeSmallCorner,
-        mediumCorner = Dimens.editorFieldCorner,
-        largeCorner = DefaultShapeLargeCorner,
-        groupOuterCorner = Dimens.cardGroupCorner,
-        groupInnerCorner = Dimens.cardGroupInnerCorner,
-        groupItemSpacing = Dimens.cardGroupItemSpacing,
-    ),
+    val shapes: StyleShapeTokens = StyleShapeTokens.fromGeometry(),
     val spacing: MioStyleSpacing = MioStyleSpacing(),
     val icons: MioStyleIcons = MioStyleIcons(),
     val controls: MioStyleControls = MioStyleControls(),

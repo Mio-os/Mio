@@ -36,7 +36,7 @@ import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.ModelCard
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.provider.R

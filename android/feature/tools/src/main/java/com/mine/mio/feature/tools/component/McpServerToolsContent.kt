@@ -22,7 +22,7 @@ import com.mine.mio.core.designsystem.component.LoadableContent
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpServerStatus
 import com.mine.mio.core.domain.tool.Tool

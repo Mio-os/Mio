@@ -6,7 +6,6 @@ import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
@@ -14,8 +13,8 @@ import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
-import com.mine.mio.core.designsystem.theme.style.toStyleShapeTokens
 import com.mine.mio.core.model.EffectSettings
 
 private val NeumorphismXsCorner = 10.dp
@@ -28,7 +27,7 @@ private val NeumorphismGroupItemSpacing = 12.dp
 private val NeumorphismBubbleTailCorner = 11.dp
 private val NeumorphismPageSideInset = 16.dp
 
-private val NeumorphismShapes = MioStyleShapes(
+private val NeumorphismShapes = StyleShapeTokens.fromGeometry(
     xsCorner = NeumorphismXsCorner,
     smallCorner = NeumorphismSmallCorner,
     mediumCorner = NeumorphismMediumCorner,
@@ -41,8 +40,7 @@ private val NeumorphismShapes = MioStyleShapes(
 )
 
 private val NeumorphismTokens = StylePackTokens(
-    shapes = NeumorphismShapes.toStyleShapeTokens(),
-    geometry = NeumorphismShapes,
+    shapes = NeumorphismShapes,
     spacing = MioStyleSpacing(pageSideInset = NeumorphismPageSideInset),
     typography = StyleTypographyTokens(
         fontFamily = FontFamily.SansSerif,

@@ -43,7 +43,7 @@ import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import kotlin.math.ceil
 import kotlin.math.roundToInt

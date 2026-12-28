@@ -5,7 +5,6 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
@@ -13,9 +12,9 @@ import com.mine.mio.core.designsystem.theme.style.ResolvedPackPalette
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.StyleTuningSchema
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
-import com.mine.mio.core.designsystem.theme.style.toStyleShapeTokens
 import com.mine.mio.core.model.EffectSettings
 
 private val M3eXsCorner = 8.dp
@@ -27,7 +26,7 @@ private val M3eGroupInnerCorner = 4.dp
 private val M3eGroupItemSpacing = 2.dp
 private val M3eBubbleTailCorner = 8.dp
 
-private val M3eShapes = MioStyleShapes(
+private val M3eShapes = StyleShapeTokens.fromGeometry(
     xsCorner = M3eXsCorner,
     smallCorner = M3eSmallCorner,
     mediumCorner = M3eMediumCorner,
@@ -40,8 +39,7 @@ private val M3eShapes = MioStyleShapes(
 )
 
 private val M3eTokens = StylePackTokens(
-    shapes = M3eShapes.toStyleShapeTokens(),
-    geometry = M3eShapes,
+    shapes = M3eShapes,
     typography = StyleTypographyTokens(
         fontFamily = FontFamily.SansSerif,
         useExpressiveTypography = true,

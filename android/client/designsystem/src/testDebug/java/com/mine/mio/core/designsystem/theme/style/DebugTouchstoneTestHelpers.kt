@@ -45,16 +45,17 @@ internal fun assertAllSharpZeroCorners(tokens: StylePackTokens) {
         assertEquals(0f, c.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
         assertEquals(0f, c.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
     }
-    assertEquals(0.dp, tokens.geometry.xsCorner)
-    assertEquals(0.dp, tokens.geometry.smallCorner)
-    assertEquals(0.dp, tokens.geometry.mediumCorner)
-    assertEquals(0.dp, tokens.geometry.largeCorner)
-    assertEquals(0.dp, tokens.geometry.groupOuterCorner)
-    assertEquals(0.dp, tokens.geometry.groupInnerCorner)
-    assertEquals(0.dp, tokens.geometry.bubbleTailCorner)
+    assertTrue(s.isSharpGeometry)
+    assertEquals(0.dp, s.xsCorner)
+    assertEquals(0.dp, s.smallCorner)
+    assertEquals(0.dp, s.mediumCorner)
+    assertEquals(0.dp, s.largeCorner)
+    assertEquals(0.dp, s.groupOuterCorner)
+    assertEquals(0.dp, s.groupInnerCorner)
+    assertEquals(0.dp, s.bubbleTailCorner)
     for (derived in listOf(
-        tokens.geometry.shapeFor(22.dp),
-        tokens.geometry.shapeFor(24.dp, 20.dp, 16.dp, 12.dp),
+        s.shapeFor(22.dp),
+        s.shapeFor(24.dp, 20.dp, 16.dp, 12.dp),
     )) {
         assertEquals(0f, derived.topStart.toPx(probeSize, probeDensity), 1e-4f)
         assertEquals(0f, derived.topEnd.toPx(probeSize, probeDensity), 1e-4f)

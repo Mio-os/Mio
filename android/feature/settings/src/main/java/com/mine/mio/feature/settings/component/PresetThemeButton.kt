@@ -37,7 +37,7 @@ import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetTheme
 import com.mine.mio.core.designsystem.theme.PresetThemes
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 
 // 预设主题按钮尺寸
 internal val PresetButtonCorner = 16.dp

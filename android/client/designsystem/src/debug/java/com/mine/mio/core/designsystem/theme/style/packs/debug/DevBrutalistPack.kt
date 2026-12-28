@@ -1,9 +1,7 @@
 package com.mine.mio.core.designsystem.theme.style.packs.debug
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.ExtendColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
@@ -14,7 +12,6 @@ import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
@@ -110,7 +107,7 @@ val DevBrutalistTuningSchema: StyleTuningSchema = StyleTuningSchema(
     ),
 )
 
-private val DevBrutalistShapes = MioStyleShapes(
+private val DevBrutalistShapes = StyleShapeTokens.fromGeometry(
     xsCorner = ZeroCornerDp,
     smallCorner = ZeroCornerDp,
     mediumCorner = ZeroCornerDp,
@@ -121,26 +118,8 @@ private val DevBrutalistShapes = MioStyleShapes(
     bubbleTailCorner = ZeroCornerDp,
 )
 
-private val ZeroCornerShape = RoundedCornerShape(ZeroCornerDp)
-
-private val DevBrutalistShapeTokens = StyleShapeTokens(
-    container = RectangleShape,
-    control = RectangleShape,
-    pill = RectangleShape,
-    avatar = RectangleShape,
-    bubble = RectangleShape,
-    overlay = RectangleShape,
-    materialExtraSmall = ZeroCornerShape,
-    materialSmall = ZeroCornerShape,
-    materialMedium = ZeroCornerShape,
-    materialLarge = ZeroCornerShape,
-    materialExtraLarge = ZeroCornerShape,
-    sliceShape = { _, _ -> RectangleShape },
-)
-
 private val DevBrutalistTokens = StylePackTokens(
-    shapes = DevBrutalistShapeTokens,
-    geometry = DevBrutalistShapes,
+    shapes = DevBrutalistShapes,
     borders = MioStyleBorders(
         hairline = BrutalistHairlineDp,
         strong = BrutalistStrongBorderDp,

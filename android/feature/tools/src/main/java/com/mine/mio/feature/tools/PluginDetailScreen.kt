@@ -17,7 +17,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.core.plugin.InstalledPlugin

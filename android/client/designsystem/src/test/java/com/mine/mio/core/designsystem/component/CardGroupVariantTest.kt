@@ -37,10 +37,10 @@ import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
@@ -263,12 +263,12 @@ class CardGroupVariantTest {
     fun t12_unifiedShellCardGroupHotSwitchesBetweenRoundedAndSharpGeometryWithSameCornerCurve() {
         var latestCardShape: Shape? = null
 
-        fun buildHotSwitchPack(id: String, geometry: MioStyleShapes): StylePack = StylePack(
+        fun buildHotSwitchPack(id: String, shapes: StyleShapeTokens): StylePack = StylePack(
             id = id,
             label = id,
             description = "UnifiedShellCardGroup hot switch regression pack",
             controlRenderer = NeumorphismControlRenderer,
-            tokens = StylePackTokens(geometry = geometry),
+            tokens = StylePackTokens(shapes = shapes),
             surfaceCompiler = { _, _, _, _ ->
                 val specs = SurfaceSpecPack(
                     SurfaceSlot.entries.associateWith { slot ->
@@ -291,7 +291,7 @@ class CardGroupVariantTest {
 
         val roundedPack = buildHotSwitchPack(
             id = "test_hot_switch_rounded",
-            geometry = MioStyleShapes(
+            shapes = StyleShapeTokens.fromGeometry(
                 xsCorner = 4.dp,
                 smallCorner = 8.dp,
                 mediumCorner = 12.dp,
@@ -304,7 +304,7 @@ class CardGroupVariantTest {
         )
         val sharpPack = buildHotSwitchPack(
             id = "test_hot_switch_sharp",
-            geometry = MioStyleShapes(
+            shapes = StyleShapeTokens.fromGeometry(
                 xsCorner = 0.dp,
                 smallCorner = 0.dp,
                 mediumCorner = 0.dp,

@@ -1,13 +1,10 @@
 package com.mine.mio.core.designsystem.theme.style.packs.debug
 
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
@@ -27,7 +24,6 @@ private val EinkZeroCornerDp = 0.dp
 private val EinkGroupSpacingDp = 4.dp
 private val EinkHairlineDp = 1.dp
 private val EinkStrongBorderDp = 2.dp
-private val EinkZeroCornerShape = RoundedCornerShape(EinkZeroCornerDp)
 
 val DevEinkTuningSchema: StyleTuningSchema = StyleTuningSchema(
     listOf(
@@ -40,7 +36,7 @@ val DevEinkTuningSchema: StyleTuningSchema = StyleTuningSchema(
     ),
 )
 
-private val DevEinkShapes = MioStyleShapes(
+private val DevEinkShapes = StyleShapeTokens.fromGeometry(
     xsCorner = EinkZeroCornerDp,
     smallCorner = EinkZeroCornerDp,
     mediumCorner = EinkZeroCornerDp,
@@ -51,24 +47,8 @@ private val DevEinkShapes = MioStyleShapes(
     bubbleTailCorner = EinkZeroCornerDp,
 )
 
-private val DevEinkShapeTokens = StyleShapeTokens(
-    container = RectangleShape,
-    control = RectangleShape,
-    pill = RectangleShape,
-    avatar = RectangleShape,
-    bubble = RectangleShape,
-    overlay = RectangleShape,
-    materialExtraSmall = EinkZeroCornerShape,
-    materialSmall = EinkZeroCornerShape,
-    materialMedium = EinkZeroCornerShape,
-    materialLarge = EinkZeroCornerShape,
-    materialExtraLarge = EinkZeroCornerShape,
-    sliceShape = { _, _ -> RectangleShape },
-)
-
 private val DevEinkTokens = StylePackTokens(
-    shapes = DevEinkShapeTokens,
-    geometry = DevEinkShapes,
+    shapes = DevEinkShapes,
     borders = MioStyleBorders(
         hairline = EinkHairlineDp,
         strong = EinkStrongBorderDp,

@@ -6,15 +6,14 @@ import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
-import com.mine.mio.core.designsystem.theme.style.toStyleShapeTokens
 import com.mine.mio.core.model.EffectSettings
 
 private val LiquidGlassHairline = 0.5.dp
@@ -27,7 +26,7 @@ private val LiquidGlassGroupInnerCorner = 4.dp
 private val LiquidGlassGroupItemSpacing = 2.dp
 private val LiquidGlassBubbleTailCorner = 6.dp
 
-private val LiquidGlassShapes = MioStyleShapes(
+private val LiquidGlassShapes = StyleShapeTokens.fromGeometry(
     xsCorner = LiquidGlassXsCorner,
     smallCorner = LiquidGlassSmallCorner,
     mediumCorner = LiquidGlassMediumCorner,
@@ -40,8 +39,7 @@ private val LiquidGlassShapes = MioStyleShapes(
 )
 
 private val LiquidGlassTokens = StylePackTokens(
-    shapes = LiquidGlassShapes.toStyleShapeTokens(),
-    geometry = LiquidGlassShapes,
+    shapes = LiquidGlassShapes,
     borders = MioStyleBorders(hairline = LiquidGlassHairline),
     typography = StyleTypographyTokens(
         fontFamily = FontFamily.SansSerif,

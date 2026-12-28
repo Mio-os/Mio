@@ -23,7 +23,7 @@ private val SteppedEasing: Easing = Easing { fraction ->
     if (fraction >= 1f) 1f else floor(fraction.coerceAtLeast(0f) * SteppedFrameCount) / SteppedFrameCount
 }
 
-/** 当前生效风格包的 6 语义形状刻度（`pill` / `control` / `container` / `avatar` / `bubble` / `overlay`）。 */
+/** 当前生效风格包的唯一形状刻度（几何圆角、`shapeFor` 与 6 语义角色 `pill` / `control` / `container` / `avatar` / `bubble` / `overlay`）。 */
 val MaterialTheme.mioShapes: StyleShapeTokens
     @Composable
     @ReadOnlyComposable

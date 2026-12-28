@@ -15,7 +15,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
 import com.mine.mio.core.domain.tool.HANIME_TOOL_ID

@@ -48,7 +48,7 @@ import com.mine.mio.core.domain.command.SlashCommandResult
 import com.mine.mio.core.domain.command.SlashCommandSource
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
-import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
 private val slashPanelCorner = 20.dp

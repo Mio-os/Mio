@@ -21,7 +21,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
+import com.mine.mio.core.model.EffectSettings
+import com.mine.mio.core.model.ThemeSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -261,5 +265,63 @@ class StyleMotionHelpersTest {
         assertEquals(RoundedCornerShape(2.dp), capturedShapes?.control)
         assertEquals(MotionParadigm.Instant, capturedMotion?.paradigm)
         assertEquals(FontFamily.Serif, capturedCodeFont)
+    }
+
+    @Test
+    fun `t09 ProvideMioStyleHost exposes unified MaterialTheme mioShapes across LiquidGlass and sharp packs`() {
+        val sharpPack = StylePackRegistry.Default.copy(
+            id = "test_t09_host_sharp",
+            tokens = StylePackRegistry.Default.tokens.copy(
+                shapes = StyleShapeTokens.fromGeometry(
+                    xsCorner = 0.dp,
+                    smallCorner = 0.dp,
+                    mediumCorner = 0.dp,
+                    largeCorner = 0.dp,
+                    groupOuterCorner = 0.dp,
+                    groupInnerCorner = 0.dp,
+                    groupItemSpacing = 4.dp,
+                    bubbleTailCorner = 0.dp,
+                ),
+            ),
+        )
+        try {
+            StylePackRegistry.register(sharpPack)
+            var activeId by mutableStateOf(StylePackRegistry.ID_LIQUID_GLASS)
+            var capturedShapes: StyleShapeTokens? = null
+            var capturedMaterialMedium: Any? = null
+
+            compose.setContent {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(),
+                    effectSettings = EffectSettings(styleKitId = activeId),
+                    isDark = false,
+                ) {
+                    capturedShapes = MaterialTheme.mioShapes
+                    capturedMaterialMedium = MaterialTheme.shapes.medium
+                }
+            }
+            compose.waitForIdle()
+
+            val lg = requireNotNull(capturedShapes)
+            assertFalse(lg.isSharpGeometry)
+            assertTrue(capturedMaterialMedium is RoundedCornerShape)
+            assertTrue(lg.shapeFor(16.dp) is ContinuousRoundedCornerShape)
+            assertEquals(CircleShape, lg.pill)
+
+            compose.runOnIdle { activeId = sharpPack.id }
+            compose.waitForIdle()
+
+            val sharp = requireNotNull(capturedShapes)
+            assertTrue(sharp.isSharpGeometry)
+            assertEquals(RectangleShape, sharp.container)
+            assertEquals(RectangleShape, sharp.control)
+            assertEquals(RectangleShape, sharp.pill)
+            assertEquals(RectangleShape, sharp.avatar)
+            assertEquals(RectangleShape, sharp.bubble)
+            assertEquals(RectangleShape, sharp.overlay)
+            assertEquals(RoundedCornerShape(0.dp), capturedMaterialMedium)
+        } finally {
+            StylePackRegistry.unregister(sharpPack.id)
+        }
     }
 }

@@ -37,7 +37,6 @@ import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
 import com.mine.mio.core.designsystem.theme.style.MioStyleControls
 import com.mine.mio.core.designsystem.theme.style.MioStyleIcons
 import com.mine.mio.core.designsystem.theme.style.MioStyleKit
-import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.ResolvedStylePack
@@ -266,11 +265,6 @@ val MaterialTheme.mioSpacing: MioStyleSpacing
     @Composable
     @ReadOnlyComposable
     get() = LocalMioStyleKit.current.spacing
-
-val MaterialTheme.mioShapes: MioStyleShapes
-    @Composable
-    @ReadOnlyComposable
-    get() = LocalMioStyleKit.current.shapes
 
 val MaterialTheme.mioIcons: MioStyleIcons
     @Composable
