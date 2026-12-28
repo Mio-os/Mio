@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
@@ -102,6 +103,7 @@ internal fun ComposerDecorPill(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = topTouchInset, bottom = bottomTouchInset)
+                        .graphicsLayer()
                         .drawWithCache {
                             if (waveform != null) {
                                 onDrawBehind { drawPillWaveform(waveform, handleColor) }

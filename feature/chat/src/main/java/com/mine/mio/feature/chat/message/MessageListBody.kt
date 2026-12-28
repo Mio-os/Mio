@@ -69,6 +69,7 @@ internal fun MessageListBody(
     coldTail: Boolean,
     sessionKey: Any? = null,
     generating: Boolean = false,
+    bodyStreaming: Boolean = generating,
     hasOlder: Boolean = false,
     hasNewer: Boolean = false,
     loadingOlder: Boolean = false,
@@ -150,11 +151,14 @@ internal fun MessageListBody(
     ChatScrollJankTickerHost(probeSlot)
     if (ProbeGate.scrollTraceOn) SideEffect { ChatScrollProbe.ev("Body重组", slot = probeSlot) }
     // 遵守 Android 15+ ARR 规范（绘制面积 > 7% 门限）：把 preferredFrameRate 挂在真实占满视口的主容器上，
-    // 流式吐字期原地切换 High，空闲态释放为 Default，绝不挂在 0×0 空白 Box 投无效空票。
+    // 仅在活跃正文流式吐字或列表滚动期原地切 High；纯思考静止期与空闲态释放为 Default，让 LTPO/ARR 回落 60Hz 降 GPU 功耗。
+    val highFrameRateActive by remember(listState, bodyStreaming) {
+        derivedStateOf { resolveMessageListHighFrameRate(bodyStreaming, listState.isScrollInProgress) }
+    }
     Box(
         modifier
             .fillMaxSize()
-            .preferredFrameRate(if (generating) FrameRateCategory.High else FrameRateCategory.Default),
+            .preferredFrameRate(if (highFrameRateActive) FrameRateCategory.High else FrameRateCategory.Default),
     ) {
         CompositionLocalProvider(
             LocalBackgroundTextMeasurementExecutor provides ChatTextMeasurementExecutor,
@@ -246,6 +250,11 @@ private fun FollowFab(
         modifier = modifier,
     )
 }
+
+internal fun resolveMessageListHighFrameRate(
+    bodyStreaming: Boolean,
+    isScrollInProgress: Boolean,
+): Boolean = bodyStreaming || isScrollInProgress
 
 internal const val ChatMessageListTestTag = "mio_chat_message_list"
 

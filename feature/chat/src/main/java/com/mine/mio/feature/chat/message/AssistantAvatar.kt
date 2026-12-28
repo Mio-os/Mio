@@ -14,14 +14,28 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import kotlin.math.ceil
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 // 涌动旋转周期：3 秒一圈匀速
 private const val SurgeRotationMillis = 3000
@@ -46,18 +60,45 @@ internal fun Modifier.rotatingAvatarOutline(): Modifier {
     } else {
         null
     }
-    return drawWithCache {
-        val outline = cookie.createOutline(size, layoutDirection, this)
-        val path = Path().apply { addOutline(outline) }
-        onDrawWithContent {
-            val angle = rotateAngle?.value ?: 0f
-            withTransform({
-                if (angle != 0f) rotate(angle)
-                clipPath(path)
-                if (angle != 0f) rotate(-angle)
-            }) { this@onDrawWithContent.drawContent() }
+    // 缓存六瓣曲奇 Alpha 遮罩位图（按对角线尺寸留白覆盖 0..360° 全角旋转，零四角漏白）：
+    // 每帧以正立绘制内容 + 旋转 DstIn 贴图合成，彻底消除每帧 GPU 贝塞尔 clipPath(Path) 光栅化开销。
+    return this
+        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val w = size.width.roundToInt().coerceAtLeast(1)
+            val h = size.height.roundToInt().coerceAtLeast(1)
+            val maskSize = ceil(hypot(w.toDouble(), h.toDouble())).toInt().coerceAtLeast(maxOf(w, h))
+            val padX = (maskSize - w) / 2
+            val padY = (maskSize - h) / 2
+            val outline = cookie.createOutline(Size(w.toFloat(), h.toFloat()), layoutDirection, this)
+            val path = Path().apply { addOutline(outline) }
+            val maskBitmap = ImageBitmap(maskSize, maskSize, ImageBitmapConfig.Argb8888)
+            val maskCanvas = Canvas(maskBitmap)
+            val maskPaint = Paint().apply {
+                isAntiAlias = true
+                color = Color.White
+            }
+            maskCanvas.save()
+            maskCanvas.translate(padX.toFloat(), padY.toFloat())
+            maskCanvas.drawPath(path, maskPaint)
+            maskCanvas.restore()
+            val dstOffset = IntOffset(-padX, -padY)
+            val dstSize = IntSize(maskSize, maskSize)
+            onDrawWithContent {
+                drawContent()
+                val angle = rotateAngle?.value ?: 0f
+                withTransform({
+                    if (angle != 0f) rotate(angle)
+                }) {
+                    drawImage(
+                        image = maskBitmap,
+                        dstOffset = dstOffset,
+                        dstSize = dstSize,
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+            }
         }
-    }
 }
 
 @Preview(showBackground = true)

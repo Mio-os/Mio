@@ -413,6 +413,7 @@ internal fun MessageList(
     }
 
     val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
+    val bodyStreaming = hasActiveStreamingBody(renderRows, generating, newerCount)
     CompositionLocalProvider(
         LocalSummaryExpansionState provides summaryExpansion,
         LocalLiveTurnStats provides liveStatsHolder,
@@ -427,6 +428,7 @@ internal fun MessageList(
             coldTail = initialColdTail,
             sessionKey = instanceKey,
             generating = generating,
+            bodyStreaming = bodyStreaming,
             hasOlder = paging.hasOlder,
             hasNewer = newerCount > 0,
             loadingOlder = paging.loadingOlder,
@@ -440,6 +442,12 @@ internal fun MessageList(
         )
     }
 }
+
+internal fun hasActiveStreamingBody(
+    rows: List<ChatTimelineRow>,
+    generating: Boolean,
+    newerCount: Int,
+): Boolean = generating && newerCount == 0 && rows.any { it is ChatTimelineRow.AssistantBubble && it.isMessageActive }
 
 private class SlotRef<T>(var value: T)
 
