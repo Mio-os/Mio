@@ -1,14 +1,15 @@
 import {
   AppIcons,
   Button,
+  DefaultChatMessageFrame,
   EntityIcon,
   IconButton,
   ImageWithFallback,
   Surface,
-  surfaceSlotClass,
   TextArea,
+  useActiveStylePack,
 } from "@/designsystem";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useState, type CSSProperties } from "react";
 import type { ChatMessage, ChatMessagePart } from "@/api/types";
 import { useListAnchor } from "./ListAnchorContext";
 import {
@@ -39,6 +40,12 @@ interface UserMessageBubbleProps {
   confirmDialogNode: React.ReactNode;
 }
 
+const USER_BUBBLE_FONT_STYLE: CSSProperties = {
+  fontFamily: "var(--mio-chat-font-family)",
+  fontSize: "var(--mio-chat-font-size)",
+  fontWeight: "var(--mio-chat-font-weight)" as CSSProperties["fontWeight"],
+};
+
 /** 用户消息气泡（右对齐 + 真实用户头像 + 行内编辑 + 防误触操作栏）。 */
 export const UserMessageBubble = memo(function UserMessageBubble({
   message,
@@ -62,6 +69,8 @@ export const UserMessageBubble = memo(function UserMessageBubble({
   confirmDialogNode,
 }: UserMessageBubbleProps) {
   const anchor = useListAnchor();
+  const MessageFrame =
+    useActiveStylePack().chatStage?.MessageFrame ?? DefaultChatMessageFrame;
   const [editing, setEditing] = useState(false);
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
@@ -153,22 +162,18 @@ export const UserMessageBubble = memo(function UserMessageBubble({
             </Surface>
           ) : (
             (displayPlain ?? plain) && (
-              <div
-                style={{
-                  fontFamily: "var(--mio-chat-font-family)",
-                  fontSize: "var(--mio-chat-font-size)",
-                  fontWeight: "var(--mio-chat-font-weight)" as never,
-                }}
-                className={
-                  showMessageBubble
-                    ? `${surfaceSlotClass("userBubble")} rounded-mio-xl rounded-tr-mio-xs px-4 py-2.5 leading-relaxed text-[var(--mio-user-bubble-fg)]`
-                    : "px-1 py-1 leading-relaxed text-[var(--mio-text)]"
-                }
+              <MessageFrame
+                role="User"
+                messageId={message.id}
+                showBubble={showMessageBubble}
+                streaming={false}
+                surfaceSlot="userBubble"
+                style={USER_BUBBLE_FONT_STYLE}
               >
                 <div className="select-text whitespace-pre-wrap break-words">
                   {displayPlain ?? plain}
                 </div>
-              </div>
+              </MessageFrame>
             )
           )}
         </div>

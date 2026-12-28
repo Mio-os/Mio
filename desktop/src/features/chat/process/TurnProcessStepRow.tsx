@@ -1,6 +1,12 @@
 import { memo } from "react";
 import type { ChatMessage, ToolCallStatus } from "@/api/types";
-import { AppIcons, ContentReveal, Surface } from "@/designsystem";
+import {
+  AppIcons,
+  ContentReveal,
+  DefaultChatTurnProcessChrome,
+  Surface,
+  useActiveStylePack,
+} from "@/designsystem";
 import { eventTriggerTitle } from "../timeline/EventTriggerCard";
 import { MessageImageAttachment } from "../timeline/MessageAttachmentView";
 import {
@@ -229,6 +235,9 @@ export const TurnProcessStepRow = memo(function TurnProcessStepRow({
   isMobile,
   onJumpToProse,
 }: TurnProcessStepRowProps) {
+  const TurnProcessChrome =
+    useActiveStylePack().chatStage?.TurnProcessChrome ?? DefaultChatTurnProcessChrome;
+
   if (entry.kind === "prose_marker") {
     return (
       <ProseMarkerRow entry={entry} isMobile={isMobile} onJumpToProse={onJumpToProse} />
@@ -320,143 +329,117 @@ export const TurnProcessStepRow = memo(function TurnProcessStepRow({
     if (expanded) onToggle();
   }
 
-  return (
-    <div
-      data-process-entry="step"
-      data-has-prev-step={hasPrevStep ? "true" : "false"}
-      className="flex gap-2.5"
+  const leadingIcon = isRunning ? (
+    <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
+  ) : part.type === "thinking" ? (
+    <AppIcons.Thinking className="h-3.5 w-3.5" />
+  ) : part.type === "tool" ? (
+    <AppIcons.Tool className="h-3.5 w-3.5" />
+  ) : (
+    <AppIcons.Heartbeat className="h-3.5 w-3.5" />
+  );
+
+  const trailingBadge = (
+    <span
+      className={`shrink-0 text-mio-xs font-normal ${
+        accentTone
+          ? "text-[var(--mio-accent)]"
+          : isErrorLike
+            ? "text-[var(--mio-danger)]"
+            : "text-[var(--mio-text-muted)]"
+      }`}
     >
-      {/* 左侧图标槽 + 仅在相邻 step 间连接的细竖线（不穿过图标，遇正文/事件标记自然断开） */}
-      <div className="flex w-5 shrink-0 flex-col items-center">
-        <div
-          className={`flex h-5 w-5 items-center justify-center ${
-            accentTone
-              ? "text-[var(--mio-accent)]"
-              : isErrorLike
-                ? "text-[var(--mio-danger)]"
-                : isInterrupted
-                  ? "text-[var(--mio-text-muted)]/60"
-                  : "text-[var(--mio-text-muted)]"
-          }`}
-        >
-          {isRunning ? (
-            <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
-          ) : part.type === "thinking" ? (
-            <AppIcons.Thinking className="h-3.5 w-3.5" />
-          ) : part.type === "tool" ? (
-            <AppIcons.Tool className="h-3.5 w-3.5" />
-          ) : (
-            <AppIcons.Heartbeat className="h-3.5 w-3.5" />
-          )}
-        </div>
-        {hasNextStep && (
+      {badgeText}
+    </span>
+  );
+
+  const bodyNode = (
+    <ContentReveal visible={expanded} releaseWhenClosed={part.type !== "thinking"}>
+      <div className="mt-1 flex flex-col gap-1.5">
+        {part.type === "thinking" && (
           <div
-            data-step-connector="true"
-            className="my-1 w-0.5 flex-1 rounded-full bg-[var(--mio-border)]/75"
-          />
+            role="button"
+            tabIndex={0}
+            onClick={handleThinkingBodyClick}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                handleThinkingBodyClick();
+              }
+            }}
+            className="mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap py-0.5 text-mio-sm leading-relaxed"
+          >
+            {part.content || "…"}
+          </div>
+        )}
+        {part.type === "tool" && (
+          <>
+            {toolStatus === "INTERRUPTED" && !part.content && (
+              <div className="py-0.5 text-mio-xs text-[var(--mio-text-muted)]">
+                参数生成中途中断，该工具未执行（已保留已生成入参供排查）。
+              </div>
+            )}
+            {toolStatus === "BACKGROUNDED" && part.jobId && (
+              <div className="py-0.5 text-mio-xs text-[var(--mio-accent)]">
+                后台作业 {part.jobId} · 完成后自动回传结果
+              </div>
+            )}
+            {part.arguments && (
+              <Surface
+                as="pre"
+                slot="codeBlock"
+                className="m-0 select-text overflow-x-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]"
+              >
+                {part.arguments}
+              </Surface>
+            )}
+            {part.content && (
+              <Surface
+                as="pre"
+                slot="codeBlock"
+                className="m-0 max-h-56 select-text overflow-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs text-[var(--mio-text)]"
+              >
+                {part.content}
+              </Surface>
+            )}
+            {pairedImages.length > 0 && (
+              <div className="flex flex-wrap gap-2 pt-0.5">
+                {pairedImages.map((img, idx) => (
+                  <MessageImageAttachment
+                    key={`${img.url}:${idx}`}
+                    url={img.url}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {part.type === "hook" && part.detail && (
+          <div className="select-text whitespace-pre-wrap py-0.5 text-mio-sm text-[var(--mio-text-muted)]">
+            {part.detail}
+          </div>
         )}
       </div>
+    </ContentReveal>
+  );
 
-      {/* 右侧标题行与展开详情 */}
-      <div className={`min-w-0 flex-1 ${hasNextStep ? "pb-3" : "pb-1"}`}>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={onToggle}
-          className={`flex w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-mio-sm font-medium transition-colors ${
-            isMobile ? "mio-process-step-mobile" : "min-h-5"
-          } ${
-            accentTone
-              ? "text-[var(--mio-accent)]"
-              : isErrorLike
-                ? "text-[var(--mio-danger)]"
-                : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
-          }`}
-        >
-          <span className={`truncate ${part.type === "tool" ? "font-mono" : ""}`}>
-            {title}
-          </span>
-          <span
-            className={`shrink-0 text-mio-xs font-normal ${
-              accentTone
-                ? "text-[var(--mio-accent)]"
-                : isErrorLike
-                  ? "text-[var(--mio-danger)]"
-                  : "text-[var(--mio-text-muted)]"
-            }`}
-          >
-            {badgeText}
-          </span>
-        </button>
-
-        <ContentReveal visible={expanded} releaseWhenClosed={part.type !== "thinking"}>
-          <div className="mt-1 flex flex-col gap-1.5">
-            {part.type === "thinking" && (
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={handleThinkingBodyClick}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleThinkingBodyClick();
-                  }
-                }}
-                className="mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap py-0.5 text-mio-sm leading-relaxed"
-              >
-                {part.content || "…"}
-              </div>
-            )}
-            {part.type === "tool" && (
-              <>
-                {toolStatus === "INTERRUPTED" && !part.content && (
-                  <div className="py-0.5 text-mio-xs text-[var(--mio-text-muted)]">
-                    参数生成中途中断，该工具未执行（已保留已生成入参供排查）。
-                  </div>
-                )}
-                {toolStatus === "BACKGROUNDED" && part.jobId && (
-                  <div className="py-0.5 text-mio-xs text-[var(--mio-accent)]">
-                    后台作业 {part.jobId} · 完成后自动回传结果
-                  </div>
-                )}
-                {part.arguments && (
-                  <Surface
-                    as="pre"
-                    slot="codeBlock"
-                    className="m-0 select-text overflow-x-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]"
-                  >
-                    {part.arguments}
-                  </Surface>
-                )}
-                {part.content && (
-                  <Surface
-                    as="pre"
-                    slot="codeBlock"
-                    className="m-0 max-h-56 select-text overflow-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs text-[var(--mio-text)]"
-                  >
-                    {part.content}
-                  </Surface>
-                )}
-                {pairedImages.length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-0.5">
-                    {pairedImages.map((img, idx) => (
-                      <MessageImageAttachment
-                        key={`${img.url}:${idx}`}
-                        url={img.url}
-                      />
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-            {part.type === "hook" && part.detail && (
-              <div className="select-text whitespace-pre-wrap py-0.5 text-mio-sm text-[var(--mio-text-muted)]">
-                {part.detail}
-              </div>
-            )}
-          </div>
-        </ContentReveal>
-      </div>
-    </div>
+  return (
+    <TurnProcessChrome
+      variant="step"
+      label={title}
+      running={isRunning}
+      failed={isErrorLike}
+      accent={accentTone}
+      interrupted={isInterrupted}
+      monospaceLabel={part.type === "tool"}
+      expanded={expanded}
+      onToggle={onToggle}
+      hasPrevStep={hasPrevStep}
+      hasNextStep={hasNextStep}
+      isMobile={isMobile}
+      leadingSlot={leadingIcon}
+      trailingSlot={trailingBadge}
+      bodySlot={bodyNode}
+    />
   );
 });

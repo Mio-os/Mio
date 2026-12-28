@@ -5,11 +5,12 @@ import type { ChatMessage, ChatMessagePart, GenerationStats, LiveViewInfo, Token
 import {
   AppIcons,
   ConfirmDialog,
+  DefaultChatMessageFrame,
   EntityIcon,
   IconButton,
   showToast,
   Surface,
-  surfaceSlotClass,
+  useActiveStylePack,
 } from "@/designsystem";
 import {
   copyTextToClipboard,
@@ -133,6 +134,8 @@ function MessageBubbleContent({
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
   const showTokenStats = usePreferencesStore((s) => s.showTokenStats);
   const { showMessageBubble, avatarSurge } = useEffectiveMessageVisualPrefs();
+  const MessageFrame =
+    useActiveStylePack().chatStage?.MessageFrame ?? DefaultChatMessageFrame;
 
   const isUser = message.role === "User";
   const isOptimistic = message.id.startsWith("optimistic-");
@@ -400,12 +403,13 @@ function MessageBubbleContent({
           onEnterReading={anchor.enterReading}
         />
       ) : showWaitingBubble ? (
-        <div
-          className={
-            showMessageBubble
-              ? `${surfaceSlotClass("assistantBubble")} w-full rounded-mio-xl rounded-tl-mio-xs px-5 py-4`
-              : "w-full px-1 py-1"
-          }
+        <MessageFrame
+          role="Assistant"
+          messageId={message.id}
+          showBubble={showMessageBubble}
+          streaming={true}
+          surfaceSlot="assistantBubble"
+          batchPosition="solo"
         >
           <div
             className={`flex select-none items-center gap-2 text-mio-base ${
@@ -415,7 +419,7 @@ function MessageBubbleContent({
             <AppIcons.Loading className="h-4 w-4 shrink-0 animate-spin text-[var(--mio-accent)]" />
             <span className="truncate">{tailStatus?.label || "等待模型响应…"}</span>
           </div>
-        </div>
+        </MessageFrame>
       ) : null}
 
       {showDeliverables && turnDeliverables.length > 0 && (

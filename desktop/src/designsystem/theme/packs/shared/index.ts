@@ -1,3 +1,9 @@
+export {
+  DefaultChatComposerChrome,
+  DefaultChatMessageFrame,
+  DefaultChatSidebarFrame,
+  DefaultChatTurnProcessChrome,
+} from "./DefaultChatStage";
 export { DefaultLockscreenShell } from "./DefaultLockscreenShell";
 export { DefaultMobileShell } from "./DefaultMobileShell";
 export {

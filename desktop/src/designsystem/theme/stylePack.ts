@@ -11,6 +11,12 @@ import type { SegmentedPillProps } from "../components/SegmentedPill";
 import type { SettingsSubTabsProps } from "../components/SettingsSubTabs";
 import type { TactileSwitchProps } from "../components/TactileSwitch";
 import type { AppIconKey, AppIconSlotProps } from "../icons/AppIcons";
+import type {
+  ChatComposerChromeProps,
+  ChatMessageFrameProps,
+  ChatSidebarFrameProps,
+  ChatTurnProcessChromeProps,
+} from "./chatStageContracts";
 import type { MioPalette } from "./presets";
 import type { LockscreenModel, ShellFrameModel, WindowControlsModel } from "./shellContracts";
 import type {
@@ -176,12 +182,12 @@ export interface StylePackChrome {
   readonly WindowControls?: ComponentType<WindowControlsModel>;
 }
 
-/** 预留可选聊天主舞台 Renderer 覆盖接口（Task D5 实现） */
+/** 可选聊天主舞台 Renderer 覆盖接口（全部纯 Props，零 store/Tauri 依赖，未覆写自动回落 DefaultChatStage） */
 export interface StylePackChatStage {
-  readonly MessageFrame?: StylePackRendererSlot;
-  readonly ComposerChrome?: StylePackRendererSlot;
-  readonly ChatSidebarFrame?: StylePackRendererSlot;
-  readonly TurnProcessChrome?: StylePackRendererSlot;
+  readonly MessageFrame?: ComponentType<ChatMessageFrameProps>;
+  readonly ComposerChrome?: ComponentType<ChatComposerChromeProps>;
+  readonly ChatSidebarFrame?: ComponentType<ChatSidebarFrameProps>;
+  readonly TurnProcessChrome?: ComponentType<ChatTurnProcessChromeProps>;
 }
 
 /** 可选旧版 `surfaceByStyle.v3` 同基底单条迁移规格（由具体风格包自持，内核零包专属键名硬编码）。 */

@@ -10,7 +10,7 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import { AppIcons, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack } from "@/designsystem";
+import { AppIcons, DefaultChatComposerChrome, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
@@ -98,9 +98,12 @@ export const ComposerBar = memo(function ComposerBar({
   const client = useNodeStore((s) => s.client);
   const serverInfo = useNodeStore((s) => s.serverInfo);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
-  const isLiveContentChrome = useActiveStylePack().chromeMeta.bleedsLiveContent;
+  const activeStylePack = useActiveStylePack();
+  const isLiveContentChrome = activeStylePack.chromeMeta.bleedsLiveContent;
+  const ComposerChrome = activeStylePack.chatStage?.ComposerChrome ?? DefaultChatComposerChrome;
   const voiceSupported = !serverInfo || hasNodeCapability(serverInfo, "voice");
   const [draft, setDraft] = useState("");
+  const [focused, setFocused] = useState(false);
   const [attachments, setAttachments] = useState<StagedAttachment[]>([]);
   const [uploadingCount, setUploadingCount] = useState(0);
   const [recording, setRecording] = useState(false);
@@ -333,260 +336,219 @@ export const ComposerBar = memo(function ComposerBar({
   }
 
   return (
-    <div
-      ref={wrapperRef}
-      className={
-        isLiveContentChrome
-          ? "pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
-          : "relative z-20 shrink-0 px-4 pb-4 pt-2 sm:px-6 sm:pb-5"
-      }
-    >
-      {onStopAndSendPending && onPromotePending && onDeletePending && (
-        <ChatStatusStrip
-          scopeKey={`${activeNodeId}:${activeSessionId ?? ""}`}
-          visible={visible}
-          generating={generating}
-          hasLiveParts={hasLiveParts}
-          liveView={liveView}
-          activeGoal={activeGoal}
-          todos={todos}
-          pendingQueue={pendingQueue}
-          onStopAndSendPending={onStopAndSendPending}
-          onPromotePending={onPromotePending}
-          onDeletePending={onDeletePending}
-        />
-      )}
-
-      {onResolveApproval && onAnswerQuestion && (
-        <ChatInteractionDock
-          activeSessionId={activeSessionId}
-          subagentTitleMap={subagentTitleMap}
-          approvals={approvals}
-          questions={questions}
-          onResolveApproval={onResolveApproval}
-          onAnswerQuestion={onAnswerQuestion}
-        />
-      )}
-
-      <Surface
-        data-chat-composer="true"
-        slot="float"
-        className="pointer-events-auto mx-auto w-full max-w-[var(--mio-chat-column)] rounded-mio-xl p-3.5 transition-shadow focus-within:ring-2 focus-within:ring-[var(--mio-accent)]/25"
-      >
-        {(attachments.length > 0 || uploadingCount > 0) && (
-          <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
-            {attachments.map((att) => (
-              <Surface
-                key={att.id}
-                slot="inset" className="flex items-center gap-1.5 rounded-mio-md py-1 pl-1.5 pr-2 text-mio-sm"
-              >
-                {att.kind === "image" ? (
-                  <ImageWithFallback
-                    src={att.previewUrl}
-                    alt={att.name}
-                    className="h-7 w-7 rounded-mio-sm object-cover"
-                    fallback={
-                      <span
-                        role="img"
-                        aria-label="图片预览失败"
-                        title="图片加载或解码失败"
-                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
-                      >
-                        <AppIcons.Image className="h-3.5 w-3.5 opacity-60" />
-                      </span>
-                    }
-                  />
-                ) : (
-                  <span className="inline-flex h-7 w-7 items-center justify-center rounded-mio-sm bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
-                    <AppIcons.Code className="h-4 w-4" />
-                  </span>
-                )}
-                <span className="max-w-[140px] truncate text-[var(--mio-text)]">{att.name}</span>
-                <button
-                  type="button"
-                  aria-label={`移除 ${att.name}`}
-                  onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                  className="mio-tactile ml-0.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
-                >
-                  <AppIcons.Close className="h-3.5 w-3.5" />
-                </button>
-              </Surface>
-            ))}
-            {uploadingCount > 0 && (
-              <span className="inline-flex items-center gap-1.5 text-mio-xs text-[var(--mio-text-muted)]">
-                <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-accent)]" />
-                <span>处理附件中…</span>
-              </span>
+    <>
+      <ComposerChrome
+        bleedsLiveContent={isLiveContentChrome}
+        focused={focused}
+        draggingOver={false}
+        disabled={disabled}
+        containerRef={wrapperRef}
+        topSlot={
+          <>
+            {onStopAndSendPending && onPromotePending && onDeletePending && (
+              <ChatStatusStrip
+                scopeKey={`${activeNodeId}:${activeSessionId ?? ""}`}
+                visible={visible}
+                generating={generating}
+                hasLiveParts={hasLiveParts}
+                liveView={liveView}
+                activeGoal={activeGoal}
+                todos={todos}
+                pendingQueue={pendingQueue}
+                onStopAndSendPending={onStopAndSendPending}
+                onPromotePending={onPromotePending}
+                onDeletePending={onDeletePending}
+              />
             )}
-          </div>
-        )}
-
-        <textarea
-          ref={textareaRef}
-          data-chat-composer="true"
-          rows={1}
-          value={draft}
-          disabled={disabled}
-          enterKeyHint={isCoarsePointerDevice() ? "enter" : "send"}
-          onChange={(e) => setDraft(e.target.value)}
-          onPaste={handlePaste}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              if (isCoarsePointerDevice()) return;
-              e.preventDefault();
-              void submit();
-            }
-          }}
-          placeholder={
-            generating
-              ? "生成中，输入可排队插话…"
-              : isCoarsePointerDevice()
-                ? "输入消息…"
-                : "输入消息…（支持粘贴图片）"
-          }
-          className="mio-chat-composer-input max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-mio-md leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
-        />
-
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            const list = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            void addFiles(list);
-          }}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            const list = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            void addFiles(list);
-          }}
-        />
-
-        <div className="mt-2.5 flex select-none items-center justify-between gap-3">
-          {/* 左侧：干净的模型切换入口（未选模型回退提供商模型矢量图标，已选则优先裸显品牌 SVG、无图标时单层浅色圆形首字） */}
-          <div className="relative flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => setModelPopoverOpen((v) => !v)}
-              data-model-trigger-mode={
-                !activeModel ? "unselected-icon" : hasModelBrandAsset ? "bare-brand" : "single-fallback"
-              }
-              aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
-              title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-              className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${
-                !activeModel || hasModelBrandAsset
-                  ? "mio-icon-btn text-[var(--mio-text)]"
-                  : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
-              }`}
-            >
-              {!activeModel ? (
-                <AppIcons.Model className="h-mio-icon-xl w-mio-icon-xl" />
-              ) : (
-                <ModelBrandIcon
-                  wireId={activeModel.wireId}
-                  name={activeModel.name}
-                  bareFallback
-                  className="h-mio-icon-xl w-mio-icon-xl"
-                />
+            {onResolveApproval && onAnswerQuestion && (
+              <ChatInteractionDock
+                activeSessionId={activeSessionId}
+                subagentTitleMap={subagentTitleMap}
+                approvals={approvals}
+                questions={questions}
+                onResolveApproval={onResolveApproval}
+                onAnswerQuestion={onAnswerQuestion}
+              />
+            )}
+          </>
+        }
+        attachmentsSlot={
+          attachments.length > 0 || uploadingCount > 0 ? (
+            <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+              {attachments.map((att) => (
+                <Surface key={att.id} slot="inset" className="flex items-center gap-1.5 rounded-mio-md py-1 pl-1.5 pr-2 text-mio-sm">
+                  {att.kind === "image" ? (
+                    <ImageWithFallback
+                      src={att.previewUrl}
+                      alt={att.name}
+                      className="h-7 w-7 rounded-mio-sm object-cover"
+                      fallback={
+                        <span
+                          role="img"
+                          aria-label="图片预览失败"
+                          title="图片加载或解码失败"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                        >
+                          <AppIcons.Image className="h-3.5 w-3.5 opacity-60" />
+                        </span>
+                      }
+                    />
+                  ) : (
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-mio-sm bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
+                      <AppIcons.Code className="h-4 w-4" />
+                    </span>
+                  )}
+                  <span className="max-w-[140px] truncate text-[var(--mio-text)]">{att.name}</span>
+                  <button
+                    type="button"
+                    aria-label={`移除 ${att.name}`}
+                    onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                    className="mio-tactile ml-0.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                  >
+                    <AppIcons.Close className="h-3.5 w-3.5" />
+                  </button>
+                </Surface>
+              ))}
+              {uploadingCount > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-mio-xs text-[var(--mio-text-muted)]">
+                  <AppIcons.Loading className="h-3.5 w-3.5 animate-spin text-[var(--mio-accent)]" />
+                  <span>处理附件中…</span>
+                </span>
               )}
-            </button>
-
-            <ComposerModelPopover
-              open={modelPopoverOpen}
-              onClose={() => setModelPopoverOpen(false)}
-              modelList={modelList}
-              activeModel={activeModel}
-              onSelectModel={onSelectModel}
+            </div>
+          ) : null
+        }
+        inputSlot={
+          <>
+            <textarea
+              ref={textareaRef}
+              data-chat-composer="true"
+              rows={1}
+              value={draft}
+              disabled={disabled}
+              enterKeyHint={isCoarsePointerDevice() ? "enter" : "send"}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onChange={(e) => setDraft(e.target.value)}
+              onPaste={handlePaste}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  if (isCoarsePointerDevice()) return;
+                  e.preventDefault();
+                  void submit();
+                }
+              }}
+              placeholder={
+                generating
+                  ? "生成中，输入可排队插话…"
+                  : isCoarsePointerDevice()
+                    ? "输入消息…"
+                    : "输入消息…（支持粘贴图片）"
+              }
+              className="mio-chat-composer-input max-h-[190px] min-h-[24px] w-full resize-none border-0 bg-transparent px-1.5 text-mio-md leading-relaxed text-[var(--mio-text)] outline-none placeholder:text-[var(--mio-text-muted)]/75 disabled:cursor-not-allowed"
             />
-          </div>
-
-          {/* 右侧：语音 + 加号（图库/文件/应用内） + 排队 + 发送/停止 */}
-          <div className="flex items-center gap-1.5">
-            {generating && hasContent && onEnqueue && activeSessionId && (
+            <input ref={imageInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ""; void addFiles(list); }} />
+            <input ref={fileInputRef} type="file" multiple className="hidden" onChange={(e) => { const list = Array.from(e.target.files ?? []); e.target.value = ""; void addFiles(list); }} />
+          </>
+        }
+        actionsSlot={
+          <div className="mt-2.5 flex select-none items-center justify-between gap-3">
+            <div className="relative flex items-center gap-1.5">
               <button
                 type="button"
-                disabled={disabled || uploadingCount > 0}
-                onClick={() => void submit()}
-                title="加入排队队列，当前轮结束后自动发送 (Enter)"
-                className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
-              >
-                <AppIcons.Send className="h-3.5 w-3.5" />
-                <span>排队</span>
-              </button>
-            )}
-
-            {voiceSupported && (
-              <button
-                type="button"
-                disabled={disabled || transcribing}
-                onClick={() => void toggleVoiceInput()}
-                aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
-                title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
-                className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
-                  recording
-                    ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]"
-                    : "mio-action-orb text-[var(--mio-text-muted)]"
+                disabled={disabled}
+                onClick={() => setModelPopoverOpen((v) => !v)}
+                data-model-trigger-mode={!activeModel ? "unselected-icon" : hasModelBrandAsset ? "bare-brand" : "single-fallback"}
+                aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
+                title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
+                className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${
+                  !activeModel || hasModelBrandAsset ? "mio-icon-btn text-[var(--mio-text)]" : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
                 }`}
               >
-                {transcribing ? (
-                  <AppIcons.Loading className="h-mio-icon-md w-mio-icon-md animate-spin text-[var(--mio-accent)]" />
-                ) : recording ? (
-                  <AppIcons.MicOff className="h-mio-icon-md w-mio-icon-md" />
+                {!activeModel ? (
+                  <AppIcons.Model className="h-mio-icon-xl w-mio-icon-xl" />
                 ) : (
-                  <AppIcons.Mic className="h-mio-icon-md w-mio-icon-md" />
+                  <ModelBrandIcon wireId={activeModel.wireId} name={activeModel.name} bareFallback className="h-mio-icon-xl w-mio-icon-xl" />
                 )}
               </button>
-            )}
+              <ComposerModelPopover open={modelPopoverOpen} onClose={() => setModelPopoverOpen(false)} modelList={modelList} activeModel={activeModel} onSelectModel={onSelectModel} />
+            </div>
 
-            <ComposerAttachMenu
-              disabled={disabled}
-              open={attachMenuOpen}
-              onToggle={() => setAttachMenuOpen((v) => !v)}
-              onClose={() => setAttachMenuOpen(false)}
-              onPickImage={() => imageInputRef.current?.click()}
-              onPickFile={() => fileInputRef.current?.click()}
-              onOpenInApp={() => setInAppModalOpen(true)}
-            />
-            {generating ? (
-              <button
-                type="button"
-                onClick={() => void onStop()}
-                aria-label="停止"
-                title="停止 (Esc)"
-                className="mio-tactile mio-btn-danger-solid inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full"
-              >
-                <AppIcons.Stop className="h-mio-icon-md w-mio-icon-md" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={disabled || !hasContent || uploadingCount > 0}
-                onClick={() => void submit()}
-                className="mio-tactile mio-btn-primary inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full before:hidden disabled:cursor-default disabled:opacity-35 disabled:shadow-none"
-                aria-label="发送"
-                title="发送 (Enter)"
-              >
-                <AppIcons.Send className="h-5 w-5" />
-              </button>
-            )}
+            <div className="flex items-center gap-1.5">
+              {generating && hasContent && onEnqueue && activeSessionId && (
+                <button
+                  type="button"
+                  disabled={disabled || uploadingCount > 0}
+                  onClick={() => void submit()}
+                  title="加入排队队列，当前轮结束后自动发送 (Enter)"
+                  className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+                >
+                  <AppIcons.Send className="h-3.5 w-3.5" />
+                  <span>排队</span>
+                </button>
+              )}
+
+              {voiceSupported && (
+                <button
+                  type="button"
+                  disabled={disabled || transcribing}
+                  onClick={() => void toggleVoiceInput()}
+                  aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
+                  title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
+                  className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                    recording ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]" : "mio-action-orb text-[var(--mio-text-muted)]"
+                  }`}
+                >
+                  {transcribing ? (
+                    <AppIcons.Loading className="h-mio-icon-md w-mio-icon-md animate-spin text-[var(--mio-accent)]" />
+                  ) : recording ? (
+                    <AppIcons.MicOff className="h-mio-icon-md w-mio-icon-md" />
+                  ) : (
+                    <AppIcons.Mic className="h-mio-icon-md w-mio-icon-md" />
+                  )}
+                </button>
+              )}
+
+              <ComposerAttachMenu
+                disabled={disabled}
+                open={attachMenuOpen}
+                onToggle={() => setAttachMenuOpen((v) => !v)}
+                onClose={() => setAttachMenuOpen(false)}
+                onPickImage={() => imageInputRef.current?.click()}
+                onPickFile={() => fileInputRef.current?.click()}
+                onOpenInApp={() => setInAppModalOpen(true)}
+              />
+              {generating ? (
+                <button
+                  type="button"
+                  onClick={() => void onStop()}
+                  aria-label="停止"
+                  title="停止 (Esc)"
+                  className="mio-tactile mio-btn-danger-solid inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full"
+                >
+                  <AppIcons.Stop className="h-mio-icon-md w-mio-icon-md" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={disabled || !hasContent || uploadingCount > 0}
+                  onClick={() => void submit()}
+                  className="mio-tactile mio-btn-primary inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-35 disabled:shadow-none"
+                  aria-label="发送"
+                  title="发送 (Enter)"
+                >
+                  <AppIcons.Send className="h-5 w-5" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      </Surface>
+        }
+      />
       <InAppFilesModal
         open={inAppModalOpen}
         onClose={() => setInAppModalOpen(false)}
         onConfirm={(picked) => setAttachments((prev) => [...prev, ...picked])}
       />
-    </div>
+    </>
   );
 });

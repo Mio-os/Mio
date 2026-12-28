@@ -103,6 +103,16 @@ export {
 } from "./theme/shellContracts";
 
 export {
+  type ChatMessageRole,
+  type ChatMessageBatchPosition,
+  type ChatMessageFrameProps,
+  type ChatComposerChromeProps,
+  type ChatSidebarFrameProps,
+  type ChatTurnProcessVariant,
+  type ChatTurnProcessChromeProps,
+} from "./theme/chatStageContracts";
+
+export {
   fluidPack,
   FLUID_TUNING_SCHEMA,
   FluidDesktopShell,
@@ -131,6 +141,10 @@ export {
   type LiquidGlassTokens,
 } from "./theme/packs/liquid_glass";
 export {
+  DefaultChatComposerChrome,
+  DefaultChatMessageFrame,
+  DefaultChatSidebarFrame,
+  DefaultChatTurnProcessChrome,
   DefaultMobileShell,
   DefaultLockscreenShell,
   WindowControlsCluster,

@@ -3,12 +3,14 @@ import {
   Button,
   Checkbox,
   ConfirmDialog,
+  DefaultChatSidebarFrame,
   EmptyState,
   IconButton,
   OptionRow,
   pushEscapeHandler,
   ResizeHandle,
   Surface,
+  useActiveStylePack,
   VIEWPORT_EDGE_GAP_PX,
   Z_CLASS,
 } from "@/designsystem";
@@ -329,156 +331,103 @@ export function ChatSidebar({
   }
 
   const appliedWidth = widthOverride ?? sidebarWidth;
+  const SidebarFrame = useActiveStylePack().chatStage?.ChatSidebarFrame ?? DefaultChatSidebarFrame;
 
   return (
     <>
-      <Surface
-        style={opaque ? { width: "100%" } : { width: `${appliedWidth}px` }}
-        as="aside"
-        slot={opaque ? "float" : "panel"}
-        opaque={opaque}
-        className="relative z-10 flex h-full shrink-0 select-none flex-col rounded-mio-xl"
-      >
-        {!opaque && (
-          <ResizeHandle
-            side="right"
-            onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
-            onReset={resetSidebarWidth}
-            onDraggingChange={onResizingChange}
-          />
-        )}
-
-        {/* 1. 顶部：工作区切换头（移动抽屉态在右侧配关闭按钮） */}
-        <div className="flex items-center">
-          <div className="min-w-0 flex-1">
-            <WorkspaceSwitcherBar
-              workspaces={workspaces}
-              activeWorkspaceId={activeWorkspaceId}
-              connected={connected}
-              onSelectWorkspace={onSelectWorkspace}
-              onCreateWorkspace={onCreateWorkspace}
-              onRenameWorkspace={onRenameWorkspace}
-              onUpdateWorkspaceAvatar={onUpdateWorkspaceAvatar}
-              onDeleteWorkspace={onDeleteWorkspace}
+      <SidebarFrame
+        collapsed={false}
+        mobile={opaque}
+        floating={opaque}
+        widthPx={appliedWidth}
+        resizeHandleSlot={
+          !opaque ? (
+            <ResizeHandle
+              side="right"
+              onResize={(dx) => setSidebarWidth(useLayoutStore.getState().sidebarWidth + dx)}
+              onReset={resetSidebarWidth}
+              onDraggingChange={onResizingChange}
             />
-          </div>
-          {onCloseDrawer && (
-            <IconButton
-              label="关闭会话列表"
-              size="sm"
-              onClick={onCloseDrawer}
-              className="mr-2.5 h-8 w-8 shrink-0 rounded-full"
-            >
-              <AppIcons.Close className="h-4 w-4" />
-            </IconButton>
-          )}
-        </div>
-
-        {/* 2. 上中：当前工作区时间线会话目录（1:1 对齐安卓：置顶 + 自然日统一主题色分区头 + 无左图标扁胶囊行） */}
-        {batchMode && (
-          <div className="mx-2 mb-1 flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/55 px-2.5 py-1 text-mio-xs">
-            <span className="text-[var(--mio-text-muted)]">
-              已选 {selectedIds.length}/{sessions.length}
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setSelectedIds(allSelected ? [] : sessions.map((s) => s.id))}
-                className="cursor-pointer font-medium text-[var(--mio-accent)]"
-              >
-                {allSelected ? "全不选" : "全选"}
-              </button>
-              <button
-                type="button"
-                onClick={exitBatchMode}
-                className="cursor-pointer text-[var(--mio-text-muted)]"
-              >
-                完成
-              </button>
+          ) : undefined
+        }
+        headerSlot={
+          <div className="flex items-center">
+            <div className="min-w-0 flex-1">
+              <WorkspaceSwitcherBar
+                workspaces={workspaces}
+                activeWorkspaceId={activeWorkspaceId}
+                connected={connected}
+                onSelectWorkspace={onSelectWorkspace}
+                onCreateWorkspace={onCreateWorkspace}
+                onRenameWorkspace={onRenameWorkspace}
+                onUpdateWorkspaceAvatar={onUpdateWorkspaceAvatar}
+                onDeleteWorkspace={onDeleteWorkspace}
+              />
             </div>
-          </div>
-        )}
-
-        <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
-          {groups.length === 0 ? (
-            <EmptyState className="h-full py-10" />
-          ) : (
-            <div className="flex flex-col gap-1">
-              {groups.map((group, gi) => (
-                <div key={group.key}>
-                  <div className="flex items-center justify-between px-3 pb-1 pt-2.5 text-mio-sm font-medium text-[var(--mio-accent)]">
-                    <span>{group.label}</span>
-                    {gi === 0 && (onBatchPinSessions || onBatchDeleteSessions) && !batchMode && (
-                      <IconButton
-                        label="批量管理会话"
-                        size="sm"
-                        onClick={() => setBatchMode(true)}
-                        className="h-7 w-7 rounded-full opacity-75"
-                      >
-                        <AppIcons.BatchSelect className="h-3.5 w-3.5" />
-                      </IconButton>
-                    )}
-                  </div>
-                  <ul className="m-0 flex list-none flex-col gap-1 p-0">
-                    {group.items.map(renderSessionRow)}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {batchMode && selectedIds.length > 0 && (
-          <Surface
-            slot="inset"
-            radius="md"
-            className="mx-2 mb-1.5 flex items-center justify-between gap-1 px-2 py-1.5 text-mio-xs"
-          >
-            <div className="flex items-center gap-1">
-              {onBatchPinSessions && (
-                <>
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => {
-                      onBatchPinSessions(selectedIds, true);
-                      exitBatchMode();
-                    }}
-                  >
-                    置顶
-                  </Button>
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => {
-                      onBatchPinSessions(selectedIds, false);
-                      exitBatchMode();
-                    }}
-                  >
-                    取消置顶
-                  </Button>
-                </>
-              )}
-            </div>
-            {onBatchDeleteSessions && (
-              <Button
-                size="xs"
-                variant="danger"
-                onClick={() => setConfirmBatchDelete(true)}
-              >
-                删除({selectedIds.length})
-              </Button>
+            {onCloseDrawer && (
+              <IconButton label="关闭会话列表" size="sm" onClick={onCloseDrawer} className="mr-2.5 h-8 w-8 shrink-0 rounded-full">
+                <AppIcons.Close className="h-4 w-4" />
+              </IconButton>
             )}
-          </Surface>
-        )}
-
-        {/* 3. 左下角：用户头像与个人资料编辑入口 */}
-        <SidebarUserMenu
-          profile={profile}
-          avatarUrl={avatarUrl}
-          onEditProfile={() => setProfileModalOpen(true)}
-        />
-      </Surface>
+          </div>
+        }
+        searchSlot={
+          batchMode ? (
+            <div className="mx-2 mb-1 flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/55 px-2.5 py-1 text-mio-xs">
+              <span className="text-[var(--mio-text-muted)]">已选 {selectedIds.length}/{sessions.length}</span>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setSelectedIds(allSelected ? [] : sessions.map((s) => s.id))} className="cursor-pointer font-medium text-[var(--mio-accent)]">
+                  {allSelected ? "全不选" : "全选"}
+                </button>
+                <button type="button" onClick={exitBatchMode} className="cursor-pointer text-[var(--mio-text-muted)]">完成</button>
+              </div>
+            </div>
+          ) : undefined
+        }
+        contentSlot={
+          <div className="mio-scroll-hidden min-h-0 flex-1 overflow-y-auto px-2 pb-3 pt-0.5">
+            {groups.length === 0 ? (
+              <EmptyState className="h-full py-10" />
+            ) : (
+              <div className="flex flex-col gap-1">
+                {groups.map((group, gi) => (
+                  <div key={group.key}>
+                    <div className="flex items-center justify-between px-3 pb-1 pt-2.5 text-mio-sm font-medium text-[var(--mio-accent)]">
+                      <span>{group.label}</span>
+                      {gi === 0 && (onBatchPinSessions || onBatchDeleteSessions) && !batchMode && (
+                        <IconButton label="批量管理会话" size="sm" onClick={() => setBatchMode(true)} className="h-7 w-7 rounded-full opacity-75">
+                          <AppIcons.BatchSelect className="h-3.5 w-3.5" />
+                        </IconButton>
+                      )}
+                    </div>
+                    <ul className="m-0 flex list-none flex-col gap-1 p-0">{group.items.map(renderSessionRow)}</ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        }
+        footerSlot={
+          <>
+            {batchMode && selectedIds.length > 0 && (
+              <Surface slot="inset" radius="md" className="mx-2 mb-1.5 flex items-center justify-between gap-1 px-2 py-1.5 text-mio-xs">
+                <div className="flex items-center gap-1">
+                  {onBatchPinSessions && (
+                    <>
+                      <Button size="xs" variant="secondary" onClick={() => { onBatchPinSessions(selectedIds, true); exitBatchMode(); }}>置顶</Button>
+                      <Button size="xs" variant="secondary" onClick={() => { onBatchPinSessions(selectedIds, false); exitBatchMode(); }}>取消置顶</Button>
+                    </>
+                  )}
+                </div>
+                {onBatchDeleteSessions && (
+                  <Button size="xs" variant="danger" onClick={() => setConfirmBatchDelete(true)}>删除({selectedIds.length})</Button>
+                )}
+              </Surface>
+            )}
+            <SidebarUserMenu profile={profile} avatarUrl={avatarUrl} onEditProfile={() => setProfileModalOpen(true)} />
+          </>
+        }
+      />
 
       {ctxMenu &&
         typeof document !== "undefined" &&
