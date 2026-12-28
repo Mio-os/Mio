@@ -182,4 +182,16 @@ class ChatDocumentIncrementalTest {
         val doc = ChatDocumentCompiler.compileCold(id, SourceStamp(1L, 1L, CompletionMode.TERMINAL), options, src)
         assertEquals("a < b & \"quoted\" and <strong>x</strong> plus & x 😀", documentSelectionText(doc))
     }
+
+    @Test
+    fun `whitespace only blank lines advance frozen prefix during streaming`() {
+        val compiler = ChatDocumentCompiler()
+        val src = "First paragraph.\n   \nSecond paragraph.\n\t \nActive tail"
+        val doc = compiler.compile(id, SourceStamp(1L, 1L, CompletionMode.STREAMING_REPAIR), options, src)
+        assertEquals(3, doc.blocks.size)
+        assertTrue(
+            compiler.lastCompileStats.frozenBlockCount >= 2,
+            "Whitespace-only blank lines must freeze earlier completed blocks, got frozen=${compiler.lastCompileStats.frozenBlockCount}",
+        )
+    }
 }

@@ -241,12 +241,12 @@ class FlatChatTimelineArchitectureTest {
     }
 
     @Test
-    fun streamingPrefixPeelPreservesTailContentTypeAndSkipsRevealFlash() {
+    fun streamingPrefixPeelPreservesFirstBlockBaseKeyAndSkipsRevealFlash() {
         val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false)
         val cache = ChatTimelineRowsCache()
         val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
-        val shortText = (1..4).joinToString("\n\n") { "第 $it 段短流式正文。" }
-        val longText = (1..22).joinToString("\n\n") { "第 $it 段长流式正文内容，用于跨过流式前缀剥离阈值并冻结早期段落。" }
+        val shortText = (1..3).joinToString("\n\n") { "第 $it 段短流式正文。" }
+        val longText = (1..10).joinToString("\n\n") { "第 $it 段长流式正文内容，用于跨过流式前缀剥离阈值并冻结早期段落，确保较早即可按块剥离而不堆成数千像素单泡。" }
 
         val shortMsg = ChatMessage("a-peel", ChatRole.Assistant, listOf(ChatMessagePart.Text(shortText)))
         val shortMsgs = listOf(
@@ -271,19 +271,80 @@ class FlatChatTimelineArchitectureTest {
         val peeledBubbles = cache.resolve(longMsgs, longTurns, longPrep, generating = true, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
             .filterIsInstance<ChatTimelineRow.AssistantBubble>()
         assertTrue("Streaming long reply must peel frozen prefix rows, got ${peeledBubbles.size}", peeledBubbles.size >= 2)
-        assertEquals("Active tail row must keep baseKey", baseKey, peeledBubbles.last().stableKey)
-        assertEquals("Active tail row must keep WholeBatch contentType to avoid slot recreation", prePeelContentType, peeledBubbles.last().contentType)
+        assertEquals("First frozen row must keep baseKey so peeling appends below anchor without jump", baseKey, peeledBubbles.first().stableKey)
+        assertEquals("First row must keep WholeBatch contentType to avoid slot recreation", prePeelContentType, peeledBubbles.first().contentType)
         for (row in peeledBubbles) {
             assertFalse("Peeled streaming slice ${row.stableKey} must NOT replay alpha=0 reveal fade-in", shouldRevealAssistantBubbleRow(row))
         }
 
-        // Settling in-place keeps the exact same peeled topology and tail key/contentType
+        // Settling in-place keeps the exact same peeled topology and keys
         val settledArtifact = parseToArtifactCached(longText, latex = false, cacheResult = false)
         val settledPrep = mapOf("a-peel" to PreparedMessage(longMsg, longMsg.parts, mapOf(0 to settledArtifact), 0, inputs))
         val settledTurns = computeTurnPresentations(longMsgs, preparedMessages = settledPrep, generating = false, config = config)
         val settledBubbles = cache.resolve(longMsgs, settledTurns, settledPrep, generating = false, newerCount = 0, hasUserMessage = true, config = config, readOnly = false)
             .filterIsInstance<ChatTimelineRow.AssistantBubble>()
         assertEquals(peeledBubbles.map { it.stableKey }, settledBubbles.map { it.stableKey })
-        assertEquals(prePeelContentType, settledBubbles.last().contentType)
+        assertEquals(prePeelContentType, settledBubbles.first().contentType)
+    }
+
+    @Test
+    fun streamingPrefixPeelDoesNotShiftDetachedReadingPosition() {
+        val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false)
+        val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
+        fun makeBody(count: Int) = (1..count).joinToString("\n\n") { i ->
+            "第 $i 段阅读锚点测试文本：足够长的内容让每段占据多行高度，用于验证用户上滑停在早期段落阅读时，后续流式剥离推进不会把阅读位置拽飞。补充第二句拉高单段高度以稳定跨越多屏。"
+        }
+        val userMsg = ChatMessage("u-anchor", ChatRole.User, listOf(ChatMessagePart.Text("写一篇长文章")))
+        var currentText by mutableStateOf(makeBody(15))
+
+        compose.setContent {
+            MioTheme {
+                val msg = ChatMessage("a-anchor", ChatRole.Assistant, listOf(ChatMessagePart.Text(currentText)))
+                val msgs = listOf(userMsg, msg)
+                val artifact = parseToArtifactCached(currentText, latex = false, cacheResult = false)
+                val prepared = mapOf("a-anchor" to PreparedMessage(msg, msg.parts, mapOf(0 to artifact), 0, inputs))
+                Box(Modifier.width(393.dp).height(520.dp)) {
+                    MessageList(
+                        messages = msgs,
+                        preparedMessages = prepared,
+                        generation = MessageGenerationState(generating = true),
+                        config = config.copy(assistantName = "Mio测试头"),
+                        innerPadding = PaddingValues(bottom = 48.dp),
+                        sessionId = "s-peel-anchor",
+                        restoreCold = true,
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        // 轻微向上回看（停在气泡中段，确保用户气泡与助手顶栏均已在屏外、首可见项在助手正文内部）
+        compose.onNodeWithTag(ChatMessageListTestTag).performTouchInput {
+            swipeDown(startY = 180f, endY = 300f, durationMillis = 350L)
+        }
+        compose.waitForIdle()
+        assertTrue(
+            "Precondition: assistant header must be scrolled off-screen so anchor is inside assistant body",
+            compose.onAllNodesWithText("Mio测试头").fetchSemanticsNodes().isEmpty(),
+        )
+        // 找到当前停留在视口中段的一段正文作为读位锚点
+        val targetParagraph = (4..14).first { idx ->
+            val nodes = compose.onAllNodesWithText("第 $idx 段阅读锚点测试文本", substring = true).fetchSemanticsNodes()
+            nodes.isNotEmpty() && nodes.first().boundsInRoot.top in 20f..400f
+        }
+        val anchorLabel = "第 $targetParagraph 段阅读锚点测试文本"
+        val topBefore = compose.onNodeWithText(anchorLabel, substring = true).fetchSemanticsNode().boundsInRoot.top
+
+        // 持续流式追加更多段落触发前缀剥离推进（跨过 16 块门槛）
+        compose.runOnIdle { currentText = makeBody(26) }
+        compose.waitForIdle()
+        val afterNodes = compose.onAllNodesWithText(anchorLabel, substring = true).fetchSemanticsNodes()
+        assertTrue("Detached reading anchor ($anchorLabel) must stay on screen after streaming peel", afterNodes.isNotEmpty())
+        val topAfter = afterNodes.first().boundsInRoot.top
+        assertEquals(
+            "Advancing streaming prefix peel must NOT shift detached reader's visible block position",
+            topBefore,
+            topAfter,
+            1.5f,
+        )
     }
 }

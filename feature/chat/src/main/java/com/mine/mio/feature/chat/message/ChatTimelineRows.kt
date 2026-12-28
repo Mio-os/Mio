@@ -15,12 +15,14 @@ import com.mine.mio.feature.chat.viewstate.SavedScroll
 
 // 长正文单批次拍平阈值：
 // - 定稿批次超过 8 块或超过 3 个合批段时按 MarkdownRenderSegment 拍平进原生 LazyColumn；
-// - 流式超长批次（> 16 块且冻结前缀 >= 12 块）仅将已滚出视口方向的旧冻结块按块剥离成独立行，
-//   活跃尾块组始终保留原始 baseKey 零重建、零闪烁，彻底消除流式巨泡的 O(N^2) 测量开销。
+// - 流式超长批次（> 6 块且冻结前缀 >= 4 块，或长文 >= 2400 字且 > 4 块、冻结前缀 >= 2 块）采用「首块保 baseKey + 后续顺序追加」剥离，
+//   所有新增冻结行与活跃尾行均落在首块下方，彻底消除滚入后剥离跳屏与 8000px+ 单泡重测开销。
 internal const val FlatSliceMinBlocks = 8
 internal const val FlatSliceMinSegments = 3
-internal const val StreamingSliceMinBlocks = 16
-internal const val StreamingTailKeepFrozenBlocks = 4
+internal const val StreamingSliceMinBlocks = 6
+internal const val StreamingTailKeepFrozenBlocks = 2
+internal const val StreamingSliceMinChars = 2_400
+internal const val StreamingSliceMinBlocksForChars = 4
 
 // 列表行统一锚点契约：供滚动控制器、位置记忆与分页预取解耦消费。
 internal interface ChatRowAnchor {

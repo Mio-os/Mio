@@ -2,18 +2,43 @@ package com.mine.mio.core.contentui.render
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import com.mine.mio.core.contentui.SharedPreparation
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.highlight.HighlightedCodeLines
 import com.mine.mio.core.model.cache.WeightedLruCache
 import java.util.concurrent.atomic.AtomicInteger
+
+private val CodeBlockLetterSpacing = 0.sp
+private val CodeBlockLineHeightStyle = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Center,
+    trim = LineHeightStyle.Trim.None,
+)
+private val CodeBlockPlatformStyle = PlatformTextStyle(includeFontPadding = false)
+
+// 流式 8 行分叶与定稿单排版缓存共享唯一权威代码块样式，消除生成结束瞬间继承 bodyLarge 与裸 TextStyle 切换引发的宽高跳变。
+internal fun codeBlockTextStyle(
+    primaryColor: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+): TextStyle = TextStyle(
+    color = primaryColor,
+    fontFamily = FontFamily.Monospace,
+    fontSize = fontSize,
+    lineHeight = lineHeight,
+    letterSpacing = CodeBlockLetterSpacing,
+    lineHeightStyle = CodeBlockLineHeightStyle,
+    platformStyle = CodeBlockPlatformStyle,
+)
 
 internal data class CodeBlockLayoutKey(
     val language: String,
@@ -94,12 +119,7 @@ internal object CodeBlockLayoutCache {
         )
         val layout = measurer.measure(
             text = text,
-            style = TextStyle(
-                color = key.primaryColor,
-                fontFamily = FontFamily.Monospace,
-                fontSize = fontSize,
-                lineHeight = lineHeight,
-            ),
+            style = codeBlockTextStyle(key.primaryColor, fontSize, lineHeight),
             softWrap = false,
             constraints = Constraints(),
         )

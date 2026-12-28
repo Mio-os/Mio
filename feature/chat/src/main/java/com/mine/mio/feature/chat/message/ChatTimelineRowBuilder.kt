@@ -146,9 +146,10 @@ private fun wholeBatchSlice(entry: TurnBatchEntry): List<PreparedSlice> {
     )
 }
 
-// 流式超长文本批次零闪烁前缀剥离：
-// - 短/中回复（<= StreamingSliceMinBlocks）保持 WholeBatch，与旧版零差异；
-// - 超过阈值后将旧冻结块按稳定 block.stableKey 剥离到上方独立 LazyColumn 行，活跃尾块组始终保住 baseKey（O(1) 布局）。
+// 流式超长文本批次零跳变前缀剥离：
+// - 短回复保持 WholeBatch；
+// - 超过块数/字符门槛后采用「首块保 baseKey（保持与 WholeBatch 一致 contentType）+ 后续冻结块与尾块顺序追加」，
+//   所有新增切片均落在已有锚点下方，杜绝滚入后剥离引发单帧跳屏或破坏用户脱离读位，且定稿原位升格零闪烁。
 private fun buildStreamingPeeledSlices(
     entry: TurnBatchEntry,
     config: MessageDisplayConfig,
@@ -167,9 +168,13 @@ private fun buildStreamingPeeledSlices(
     val prevPeel = streamedPeelCounts?.get(peelKey) ?: 0
     val peelCount = if (entry.isMessageActive) {
         val minFrozenToStart = StreamingSliceMinBlocks - StreamingTailKeepFrozenBlocks
-        val ready = prevPeel > 0 || (blocks.size > StreamingSliceMinBlocks && artifact.frozenBlockCount >= minFrozenToStart)
+        val byBlocks = blocks.size > StreamingSliceMinBlocks && artifact.frozenBlockCount >= minFrozenToStart
+        val byChars = textPart.content.length >= StreamingSliceMinChars &&
+            blocks.size > StreamingSliceMinBlocksForChars &&
+            artifact.frozenBlockCount >= StreamingTailKeepFrozenBlocks
+        val ready = prevPeel > 0 || byBlocks || byChars
         if (!ready) return null
-        val target = (artifact.frozenBlockCount - StreamingTailKeepFrozenBlocks).coerceAtLeast(0)
+        val target = (artifact.frozenBlockCount - StreamingTailKeepFrozenBlocks).coerceAtLeast(1)
         maxOf(prevPeel, target).coerceAtMost(blocks.size - 1)
     } else {
         if (prevPeel <= 0) return null
@@ -181,31 +186,32 @@ private fun buildStreamingPeeledSlices(
     val out = ArrayList<PreparedSlice>(peelCount + 1)
     for (i in 0 until peelCount) {
         val block = blocks[i]
+        val isFirst = i == 0
         out.add(
             PreparedSlice(
-                suffixKey = "p${contentBlock.partIndex}:${block.stableKey}",
+                suffixKey = if (isFirst) null else "p${contentBlock.partIndex}:${block.stableKey}",
                 slice = AssistantBubbleSlice.MarkdownSegment(
                     partIndex = contentBlock.partIndex,
                     artifact = artifact,
                     segment = MarkdownRenderSegment.Single(i, block),
                 ),
-                contentType = "assistant_slice_block",
-                useBaseKey = false,
+                // 首块保持与 WholeBatch 一致的 baseKey 与 contentType，避免首次剥离时槽位销毁重建。
+                contentType = if (isFirst) "assistant_bubble_rich" else "assistant_slice_block",
+                useBaseKey = isFirst,
             ),
         )
     }
     out.add(
         PreparedSlice(
-            suffixKey = null,
+            suffixKey = "p${contentBlock.partIndex}:tail",
             slice = AssistantBubbleSlice.MarkdownBlocks(
                 partIndex = contentBlock.partIndex,
                 artifact = artifact,
                 startIndex = peelCount,
                 blocks = blocks.subList(peelCount, blocks.size).toList(),
             ),
-            // 保持与 WholeBatch 一致的 contentType，避免第 16→17 块首次触发剥离时 baseKey 槽位因 contentType 变更被销毁重建。
             contentType = "assistant_bubble_rich",
-            useBaseKey = true,
+            useBaseKey = false,
         ),
     )
     return out
