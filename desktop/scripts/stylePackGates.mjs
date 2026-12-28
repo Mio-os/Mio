@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -24,7 +26,8 @@ export function parseSourceFile(rel, source) {
 // 仅扫描真实空白/注释 trivia 区间，彻底杜绝 `"a/*b" ... "c*/d"`、正则字面量、模板尾段与 JSX 撇号误吞。
 export function stripComments(source, existingSf = null) {
   const text = String(source ?? "");
-  const sf = existingSf ?? ts.createSourceFile("inline.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const sf =
+    existingSf ?? ts.createSourceFile("inline.tsx", text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const ranges = [];
   const seenPos = new Set();
 
@@ -106,6 +109,82 @@ export function stripCssBlockComments(cssText) {
 }
 
 /**
+ * 遍历已去注释的 CSS 规则声明（兼容 `}` 结尾省略分号、字符串与括号嵌套）。
+ * 默认跳过 `@keyframes`；传 `{ includeKeyframes: true }` 时同时扫描关键帧帧块内部声明。
+ */
+export function iterCssRuleDeclarations(cleanCss, onDecl, { includeKeyframes = false } = {}) {
+  const blockStack = [];
+  let token = "";
+  let parenDepth = 0;
+  let quote = "";
+
+  const inCheckableBlock = () => {
+    const keyframeDepth = blockStack.filter((k) => k === "keyframes").length;
+    if (keyframeDepth > 0) return includeKeyframes && keyframeDepth >= 2;
+    return blockStack.includes("rule");
+  };
+
+  const emit = (rawDecl) => {
+    const decl = rawDecl.trim();
+    if (!decl || decl.startsWith("@")) return;
+    const colonIdx = decl.indexOf(":");
+    if (colonIdx <= 0) return;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    const val = decl.slice(colonIdx + 1).trim();
+    if (prop && val) onDecl(prop, val);
+  };
+
+  for (let i = 0; i < cleanCss.length; i++) {
+    const ch = cleanCss[i];
+    if (quote) {
+      token += ch;
+      if (ch === "\\" && i + 1 < cleanCss.length) token += cleanCss[++i];
+      else if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      token += ch;
+      continue;
+    }
+    if (ch === "(") {
+      parenDepth++;
+      token += ch;
+      continue;
+    }
+    if (ch === ")") {
+      parenDepth = Math.max(0, parenDepth - 1);
+      token += ch;
+      continue;
+    }
+    if (parenDepth === 0 && ch === "{") {
+      const header = token.trim();
+      if (blockStack.includes("keyframes") || /^@(?:-\w+-)?keyframes\b/i.test(header)) {
+        blockStack.push("keyframes");
+      } else if (/^@(?:media|container|supports|layer|scope|document)\b/i.test(header)) {
+        blockStack.push("at");
+      } else {
+        blockStack.push("rule");
+      }
+      token = "";
+      continue;
+    }
+    if (parenDepth === 0 && ch === ";") {
+      if (inCheckableBlock()) emit(token);
+      token = "";
+      continue;
+    }
+    if (parenDepth === 0 && ch === "}") {
+      if (inCheckableBlock()) emit(token);
+      blockStack.pop();
+      token = "";
+      continue;
+    }
+    token += ch;
+  }
+}
+
+/**
  * 剥离任意 Tailwind 变体前缀（方括号深度感知，覆盖 `data-[state="open"]:...`、`[&>svg]:...`）
  * 及首尾 `!` 重要修饰符（`!rounded-full`、`rounded-full!`、`!z-20`、`z-30!`）。
  */
@@ -124,13 +203,10 @@ export function stripTwVariantsAndBang(rawTok) {
   return base;
 }
 
-// 判断是否为风格套件/风格包 CSS 引脚表（kits/*.css 或 packs/**/*.css）。
+// 风格包 CSS 引脚表判定（仅 packs/**/*.css；退役目录 kits/ 已禁止复辟）。
 export function isPackOrKitCss(rel) {
   const normRel = normalizeRelPath(rel);
-  return (
-    normRel.endsWith(".css") &&
-    (normRel.startsWith("designsystem/theme/kits/") || normRel.startsWith("designsystem/theme/packs/"))
-  );
+  return normRel.endsWith(".css") && normRel.startsWith("designsystem/theme/packs/");
 }
 
 /** Gate #23b 仅允许声明 `--mio-*` 引脚变量的 CSS 文件清单。 */
@@ -139,7 +215,7 @@ export function isStylePinTableCss(rel) {
   return normRel === "designsystem/theme/tokens.css" || isPackOrKitCss(normRel);
 }
 
-// ─── Gate #24：CPU 风格插槽、核心主题层纯度、基础组件零正则与零魔法 z-index ───
+// ─── Gate #24：CPU 风格插槽、退役路径防复辟、核心主题层纯度、基础组件零正则与零魔法 z-index ───
 
 export const KIT_PURE_ROOT_SELECTOR_RE =
   /^:root(?:\[data-style-kit=["'][^"']+["']\](?:\[data-mode=["'](?:light|dark)["']\])?|\[data-mode=["'](?:light|dark)["']\]\[data-style-kit=["'][^"']+["']\])?$/;
@@ -154,15 +230,63 @@ const NON_PACK_CSS_STYLE_LEAK_RE =
 const COMPONENT_CLASS_REGEX_RE =
   /\bHAS_[A-Z0-9_]*_CLS_RE\b|\.test\s*\(\s*className\b|\bclassName\??\.(?:match|replace)\s*\(/g;
 const MAGIC_Z_INDEX_BASE_RE = /^-?z-(?:[1-9]\d*|\[[^\]]+\])$/;
-
-const LEGACY_THEME_COMPAT_FILES = new Set([
-  "designsystem/theme/styleKits.ts",
-  "designsystem/theme/surfaceBaseProfiles.ts",
-  "designsystem/theme/surfaceEngine.ts",
-]);
+const ALLOWED_CSS_Z_INDEX_RE = /^(?:0|1|auto|inherit|initial|var\(\s*--mio-z-[a-z0-9-]+\s*\))$/i;
+const CSS_IMPORT_SPEC_RE = /@import\s+(?:url\(\s*)?["']([^"']+)["']/gi;
+const FORBIDDEN_LEGACY_BASENAME_RE =
+  /(?:^|\/)(?:styleKits|surfaceBaseProfiles|DesktopFolderFrame|MobileShellFrame)\.(?:ts|tsx|js|mjs|mts|cts)$/;
+const FORBIDDEN_LEGACY_IMPORT_BASENAME_RE =
+  /(?:^|\/)(?:styleKits|surfaceBaseProfiles|DesktopFolderFrame|MobileShellFrame)(?:\.(?:ts|tsx|js|mjs|mts|cts))?$/;
 const STYLE_PACK_CONTRACT_FILE = "designsystem/theme/stylePack.ts";
 
-// 检查 kits/*.css / packs/**/*.css：仅允许纯 :root 引脚表，严禁非 :root 选择器、顶层 @import 与非 --mio-*: 声明。
+/** Fail-Closed 判定已清退旧主题/壳体路径是否复辟。 */
+export function isForbiddenLegacyPath(rel) {
+  const normRel = normalizeRelPath(rel).replace(/\/+$/, "");
+  if (normRel === "designsystem/theme/kits" || normRel.startsWith("designsystem/theme/kits/")) {
+    return true;
+  }
+  return FORBIDDEN_LEGACY_BASENAME_RE.test(normRel);
+}
+
+function isForbiddenLegacyImportSpecifier(fromRel, rawSpecifier) {
+  if (typeof rawSpecifier !== "string" || !rawSpecifier.trim()) return false;
+  const cleanSpec = rawSpecifier.trim().split(/[?#]/, 1)[0].replace(/\\/g, "/");
+  let normalized = cleanSpec;
+  if (cleanSpec.startsWith("@/")) {
+    normalized = cleanSpec.slice(2);
+  } else if (cleanSpec.startsWith(".")) {
+    normalized = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), cleanSpec));
+  }
+  if (
+    normalized === "designsystem/theme/kits" ||
+    normalized.startsWith("designsystem/theme/kits/") ||
+    /(?:^|\/)designsystem\/theme\/kits(?:\/|$)/.test(cleanSpec)
+  ) {
+    return true;
+  }
+  return FORBIDDEN_LEGACY_IMPORT_BASENAME_RE.test(normalized);
+}
+
+/** 扫描磁盘目录树（含空目录），防止已清退的 `kits/` 目录与 4 个旧兼容文件借尸还魂。 */
+export function findForbiddenLegacyFilesOnDisk(srcDir) {
+  if (!srcDir || !fs.existsSync(srcDir)) return [];
+  const hits = [];
+  const walkDir = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      const rel = normalizeRelPath(path.relative(srcDir, full));
+      if (rel === "api/generated" || rel.startsWith("api/generated/")) continue;
+      if (isForbiddenLegacyPath(rel)) {
+        hits.push(`${rel} (forbidden resurrected legacy theme/shell path)`);
+        continue;
+      }
+      if (entry.isDirectory()) walkDir(full);
+    }
+  };
+  walkDir(srcDir);
+  return hits;
+}
+
+// 检查 packs/**/*.css：仅允许纯 :root 引脚表，严禁非 :root 选择器、顶层 @import 与非 --mio-*: 声明。
 function inspectKitOrPackCss(rel, cleanCss) {
   const hits = [];
   let token = "";
@@ -176,12 +300,12 @@ function inspectKitOrPackCss(rel, cleanCss) {
     if (!decl) return;
     const colonIdx = decl.indexOf(":");
     if (colonIdx <= 0) {
-      hits.push(`${rel} (kit/pack CSS contains malformed statement "${decl}")`);
+      hits.push(`${rel} (pack CSS contains malformed statement "${decl}")`);
       return;
     }
     const prop = decl.slice(0, colonIdx).trim();
     if (!prop.startsWith("--mio-")) {
-      hits.push(`${rel} (kit/pack CSS contains non-pin declaration "${prop}" — only --mio-* allowed)`);
+      hits.push(`${rel} (pack CSS contains non-pin declaration "${prop}" — only --mio-* allowed)`);
     }
   };
 
@@ -214,10 +338,10 @@ function inspectKitOrPackCss(rel, cleanCss) {
         const parts = header.split(",").map((s) => s.trim()).filter(Boolean);
         validRootBlock = parts.length > 0 && parts.every((p) => KIT_PURE_ROOT_SELECTOR_RE.test(p));
         if (!validRootBlock) {
-          hits.push(`${rel} (kit/pack CSS contains non-root selector "${header}" instead of pure --mio-* pin table)`);
+          hits.push(`${rel} (pack CSS contains non-root selector "${header}" instead of pure --mio-* pin table)`);
         }
       } else {
-        hits.push(`${rel} (kit/pack CSS contains nested rule "${header || "<nested>"}")`);
+        hits.push(`${rel} (pack CSS contains nested rule "${header || "<nested>"}")`);
       }
       braceDepth++;
       token = "";
@@ -227,9 +351,9 @@ function inspectKitOrPackCss(rel, cleanCss) {
       const stmt = token.trim();
       if (braceDepth === 0) {
         if (/^@import\b/i.test(stmt)) {
-          hits.push(`${rel} (kit/pack CSS forbids @import statement "${stmt}")`);
+          hits.push(`${rel} (pack CSS forbids @import statement "${stmt}")`);
         } else if (stmt.startsWith("@")) {
-          hits.push(`${rel} (kit/pack CSS forbids top-level at-rule "${stmt}")`);
+          hits.push(`${rel} (pack CSS forbids top-level at-rule "${stmt}")`);
         }
       } else if (braceDepth === 1 && validRootBlock) {
         inspectDecl(stmt);
@@ -248,6 +372,22 @@ function inspectKitOrPackCss(rel, cleanCss) {
     }
     token += ch;
   }
+  return hits;
+}
+
+function findCssMagicZIndex(normRel, cleanCss) {
+  const hits = [];
+  iterCssRuleDeclarations(
+    cleanCss,
+    (prop, val) => {
+      if (prop !== "z-index") return;
+      const cleaned = val.replace(/\s*!important\s*$/i, "").trim();
+      if (!ALLOWED_CSS_Z_INDEX_RE.test(cleaned)) {
+        hits.push(`${normRel} (magic CSS z-index: ${val} — use var(--mio-z-*) from tokens.css)`);
+      }
+    },
+    { includeKeyframes: true },
+  );
   return hits;
 }
 
@@ -286,6 +426,59 @@ export function unwrapParens(expr) {
   let cur = expr;
   while (cur && ts.isParenthesizedExpression(cur)) cur = cur.expression;
   return cur;
+}
+
+function extractStaticModuleSpec(expr) {
+  const e = unwrapParens(expr);
+  if (!e) return null;
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+  if (ts.isTemplateExpression(e)) {
+    return (
+      e.head.text +
+      e.templateSpans
+        .map((span) => `${extractStaticModuleSpec(span.expression) ?? "*"}${span.literal.text}`)
+        .join("")
+    );
+  }
+  if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const left = extractStaticModuleSpec(e.left);
+    const right = extractStaticModuleSpec(e.right);
+    if (left !== null && right !== null) return left + right;
+  }
+  return null;
+}
+
+function findForbiddenLegacyImportsInAst(normRel, sf) {
+  const hits = [];
+  const lineOf = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
+  const checkSpec = (expr, pos) => {
+    const spec = extractStaticModuleSpec(expr);
+    if (spec && isForbiddenLegacyImportSpecifier(normRel, spec)) {
+      hits.push(`${normRel}:${lineOf(pos)} (forbidden import of deleted legacy module "${spec}")`);
+    }
+  };
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) && node.moduleSpecifier) {
+      checkSpec(node.moduleSpecifier, node.getStart(sf));
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      checkSpec(node.moduleSpecifier, node.getStart(sf));
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      checkSpec(node.moduleReference.expression, node.getStart(sf));
+    } else if (ts.isCallExpression(node)) {
+      if (
+        node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require")
+      ) {
+        if (node.arguments.length > 0) checkSpec(node.arguments[0], node.getStart(sf));
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return hits;
 }
 
 function isNonZeroZIndexLiteral(expr) {
@@ -360,18 +553,28 @@ function findMagicZIndexInAst(rel, sf) {
   return hits;
 }
 
-// Gate #24 综合校验（支持 Windows 路径归一化与词法级去注释）。
+// Gate #24 综合校验（支持 Windows 路径归一化、退役路径防复辟、词法级去注释与 CSS/TSX 零魔法 z-index）。
 export function findDesktopStyleSocketLeaks(rel, rawText) {
   const normRel = normalizeRelPath(rel);
+  if (isForbiddenLegacyPath(normRel)) {
+    return [`${normRel} (forbidden resurrected legacy theme/shell path)`];
+  }
+
   const hits = [];
 
   if (normRel.endsWith(".css")) {
     const cleanCss = stripCssBlockComments(rawText);
+    for (const m of cleanCss.matchAll(CSS_IMPORT_SPEC_RE)) {
+      if (isForbiddenLegacyImportSpecifier(normRel, m[1])) {
+        hits.push(`${normRel} (forbidden CSS @import of deleted legacy path "${m[1]}")`);
+      }
+    }
     if (isPackOrKitCss(normRel)) {
-      return inspectKitOrPackCss(normRel, cleanCss);
+      hits.push(...inspectKitOrPackCss(normRel, cleanCss));
+      return hits;
     }
     if (NON_PACK_CSS_KIT_ATTR_RE.test(cleanCss)) {
-      hits.push(`${normRel} (uses [data-style-kit=...] outside kits/ or packs/)`);
+      hits.push(`${normRel} (uses [data-style-kit=...] outside packs/)`);
     }
     for (const m of cleanCss.matchAll(PACK_PRIVATE_TOKEN_RE)) {
       hits.push(`${normRel} (${m[0]})`);
@@ -380,11 +583,14 @@ export function findDesktopStyleSocketLeaks(rel, rawText) {
     for (const m of withoutKitAttr.matchAll(NON_PACK_CSS_STYLE_LEAK_RE)) {
       hits.push(`${normRel} (${m[0]})`);
     }
+    hits.push(...findCssMagicZIndex(normRel, cleanCss));
     return hits;
   }
 
   const sf = parseSourceFile(normRel, rawText);
   const code = stripComments(rawText, sf);
+
+  hits.push(...findForbiddenLegacyImportsInAst(normRel, sf));
 
   if (!normRel.startsWith("designsystem/theme/") && normRel !== "designsystem/index.ts") {
     for (const m of code.matchAll(STYLE_ID_LITERAL_RE)) hits.push(`${normRel} (${m[0]})`);
@@ -392,27 +598,19 @@ export function findDesktopStyleSocketLeaks(rel, rawText) {
     for (const m of code.matchAll(LEGACY_CAP_CHECK_RE)) hits.push(`${normRel} (${m[0]})`);
   }
 
-  if (
-    normRel.startsWith("designsystem/theme/") &&
-    !normRel.startsWith("designsystem/theme/packs/") &&
-    !normRel.startsWith("designsystem/theme/kits/")
-  ) {
-    if (normRel !== "designsystem/theme/surfaceBaseProfiles.ts") {
-      for (const m of code.matchAll(PACK_PRIVATE_TOKEN_RE)) {
-        hits.push(`${normRel} (core theme leaks pack-private token "${m[0]}")`);
-      }
+  if (normRel.startsWith("designsystem/theme/") && !normRel.startsWith("designsystem/theme/packs/")) {
+    for (const m of code.matchAll(PACK_PRIVATE_TOKEN_RE)) {
+      hits.push(`${normRel} (core theme leaks pack-private token "${m[0]}")`);
     }
-    if (!LEGACY_THEME_COMPAT_FILES.has(normRel)) {
-      const targetCode =
-        normRel === STYLE_PACK_CONTRACT_FILE
-          ? stripComments(stripAllowedStylePackContractNodes(sf, rawText))
-          : code;
-      for (const m of targetCode.matchAll(STYLE_ID_LITERAL_RE)) {
-        hits.push(`${normRel} (core theme leaks specific style id ${m[0]})`);
-      }
-      for (const m of targetCode.matchAll(LEGACY_CAP_CHECK_RE)) {
-        hits.push(`${normRel} (core theme leaks obsolete capability check "${m[0]}")`);
-      }
+    const targetCode =
+      normRel === STYLE_PACK_CONTRACT_FILE
+        ? stripComments(stripAllowedStylePackContractNodes(sf, rawText))
+        : code;
+    for (const m of targetCode.matchAll(STYLE_ID_LITERAL_RE)) {
+      hits.push(`${normRel} (core theme leaks specific style id ${m[0]})`);
+    }
+    for (const m of targetCode.matchAll(LEGACY_CAP_CHECK_RE)) {
+      hits.push(`${normRel} (core theme leaks obsolete capability check "${m[0]}")`);
     }
   }
 

@@ -333,19 +333,19 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     ).toBe(2);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/kits/custom.css",
+        "designsystem/theme/packs/custom/custom.css",
         ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
       ).length,
     ).toBe(1);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/kits/custom.css",
+        "designsystem/theme/packs/custom/custom.css",
         ".mio-neu-ctrl { box-shadow: none; }",
       ).length,
     ).toBe(1);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/kits/custom.css",
+        "designsystem/theme/packs/custom/custom.css",
         ':root[data-style-kit="custom"] { --mio-density: 1; .mio-btn-primary { color: red; } }',
       ).length,
     ).toBe(1);
@@ -361,9 +361,16 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
         "const suspends = useThemeStore((s) => s.suspendsWallpaper);",
       ),
     ).toEqual([]);
+    // 退役目录 kits/ 已物理清退并 Fail-Closed 拦截复辟，即便内容为合法 :root 引脚表也必报红
     expect(
       findDesktopStyleSocketLeaks(
         "designsystem/theme/kits/custom.css",
+        ':root[data-style-kit="custom"] { --mio-btn-primary-bg: var(--mio-neu-base); }',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      findDesktopStyleSocketLeaks(
+        "designsystem/theme/packs/custom/custom.css",
         ':root[data-style-kit="custom"] { --mio-btn-primary-bg: var(--mio-neu-base); }',
       ),
     ).toEqual([]);
@@ -373,12 +380,6 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
         ':root[data-style-kit="custom"][data-mode="dark"] { --mio-canvas-bg: #000000; }',
       ),
     ).toEqual([]);
-    expect(
-      findDesktopStyleSocketLeaks(
-        "designsystem/theme/packs/custom/custom.css",
-        ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
-      ).length,
-    ).toBe(1);
   });
 
   it("Tailwind v4 级联防反压回归：5 基础组件默认几何归入 @layer components，外部覆写类零正则干净生效", () => {

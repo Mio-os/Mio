@@ -1,5 +1,6 @@
 import {
   isStylePinTableCss,
+  iterCssRuleDeclarations,
   normalizeRelPath,
   parseSourceFile,
   stripCssBlockComments,
@@ -8,16 +9,7 @@ import {
   unwrapParens,
 } from "./stylePackGates.mjs";
 
-// ─── Gate #26：主路径 6 维视觉纯度（TSX AST + CSS）与非主路径 Ratchet 基线 ───
-
-export const MAIN_PATH_PREFIXES = Object.freeze([
-  "designsystem/",
-  "shell/",
-  "features/chat/",
-  "features/home/",
-  "features/settings/",
-]);
-export const MAIN_PATH_EXTRA_FILES = new Set(["shared/render/markdown.css"]);
+// ─── Gate #26：全仓生产源码 9 维视觉纯度单源扫描器（TSX AST + CSS，全目录严格 0 容忍） ───
 
 const RAW_BUTTON_ALLOWED_FILES = new Set([
   // 底层设计系统交互原语自身（派发底座）
@@ -45,7 +37,6 @@ const FONT_STACK_OWNER_FILES = new Set([
   "designsystem/theme/tokens.css",
   "designsystem/theme/stylePackApplier.ts",
   "designsystem/theme/styleKitCssCompiler.ts",
-  "designsystem/theme/styleKits.ts",
   "designsystem/theme/gpuWarmup.ts",
 ]);
 
@@ -92,6 +83,9 @@ const BUTTON_COMPONENT_TAGS = new Set([
 ]);
 
 const ROUNDED_FULL_BASE_RE = /^rounded(?:-[trblse]{1,2})?-full$/;
+const BARE_ROUNDED_BASE_RE = /^rounded(?:-[trblse]{1,2})?$/;
+const RAW_SHADOW_BASE_RE =
+  /^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[(?!var\(--mio-)[^\]]+\])?$/;
 const RAW_BORDER_BASE_RE =
   /^border(?:-[trblxyse])?(?:-[1-9]\d*|-\[(?!0+(?:\.0+)?(?:px|rem)\])(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\])?$/;
 const RAW_DIVIDE_BASE_RE =
@@ -103,8 +97,7 @@ const RAW_FONT_TW_RE =
 const NONZERO_DURATION_RE = /(?<![\w.])(?:[1-9]\d*(?:\.\d+)?|0?\.[1-9]\d*)(?:ms|s)\b/i;
 const CSS_MOTION_FALLBACK_RE =
   /var\(\s*--mio-[a-z0-9-]+\s*,\s*(?:[1-9]\d*(?:\.\d+)?|0?\.[1-9]\d*)\s*m?s\s*\)/gi;
-const CSS_HARDCODED_BORDER_PX_RE =
-  /(?<![\w.])(?:[1-9]\d*(?:\.\d+)?|0?\.[1-9]\d*)px\b/i;
+const CSS_HARDCODED_BORDER_PX_RE = /(?<![\w.])(?:[1-9]\d*(?:\.\d+)?|0?\.[1-9]\d*)px\b/i;
 
 const INLINE_MOTION_STYLE_PROPS = new Set([
   "transition",
@@ -126,7 +119,15 @@ const INLINE_DOM_STYLE_FONT_RE = /\.style\.fontFamily$/;
 const BARE_TIMING_FUNC_RE =
   /\b(?:steps\s*\(|ease(?:-in|-out|-in-out)?|linear|step-start|step-end)\b/i;
 const SAFE_MIO_VAR_NO_FALLBACK_RE = /var\(\s*--mio-[a-z0-9-]+\s*\)/gi;
-const SAFE_BASELINE_MODULE_RE = /^[a-z0-9_-]+$/i;
+
+/** 判断相对路径是否属于生成物或测试文件（Gate #26 跳过 `__tests__`/`*.test.*`/`*.spec.*` 与 `api/generated/`）。 */
+export function isStylePurityExcludedPath(rel) {
+  const normRel = normalizeRelPath(rel);
+  if (normRel.startsWith("api/generated/")) return true;
+  if (/(?:^|\/)__tests__\//.test(normRel)) return true;
+  if (/(?:^|\/)[^/]+\.(?:test|spec)\.[^/]+$/.test(normRel)) return true;
+  return false;
+}
 
 function extractInlineStringValue(expr) {
   const e = unwrapParens(expr);
@@ -152,6 +153,52 @@ function extractInlineStringValue(expr) {
   return null;
 }
 
+function hasButtonAsTagValue(expr) {
+  const e = unwrapParens(expr);
+  if (!e) return false;
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) {
+    return e.text.trim() === "button";
+  }
+  if (ts.isConditionalExpression(e)) {
+    return hasButtonAsTagValue(e.whenTrue) || hasButtonAsTagValue(e.whenFalse);
+  }
+  const folded = extractInlineStringValue(e);
+  return folded !== null && folded.trim() === "button";
+}
+
+function isShapePropRoundedLiteral(node, sf) {
+  if (!ts.isStringLiteral(node) && !ts.isNoSubstitutionTemplateLiteral(node)) return false;
+  if (node.text.trim() !== "rounded") return false;
+
+  let child = node;
+  let cur = node.parent;
+  while (cur) {
+    if (ts.isJsxAttribute(cur)) {
+      return cur.name.getText(sf) === "shape";
+    }
+    if (ts.isBindingElement(cur) || ts.isParameter(cur)) {
+      return cur.initializer === child && cur.name.getText(sf) === "shape";
+    }
+    if (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isJsxExpression(cur) ||
+      ts.isConditionalExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      (ts.isBinaryExpression(cur) &&
+        (cur.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+          cur.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+          cur.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken))
+    ) {
+      child = cur;
+      cur = cur.parent;
+      continue;
+    }
+    return false;
+  }
+  return false;
+}
+
 function isHardcodedInlineMotionExpr(propName, expr, sf) {
   const folded = extractInlineStringValue(expr);
   const target = folded ?? expr.getText(sf);
@@ -174,19 +221,6 @@ function isStringLikeFontExpr(expr) {
     ts.isTemplateExpression(e) ||
     (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.PlusToken)
   );
-}
-
-/** 分类文件归属 Gate #26 的主路径（严格 0 违规）或非主路径业务模块（Ratchet 基线）。 */
-export function classifyStylePurityScope(rel) {
-  const normRel = normalizeRelPath(rel);
-  if (MAIN_PATH_EXTRA_FILES.has(normRel) || MAIN_PATH_PREFIXES.some((p) => normRel.startsWith(p))) {
-    return { kind: "main" };
-  }
-  if (normRel.startsWith("features/")) {
-    const mod = normRel.split("/")[1];
-    if (mod) return { kind: "feature", module: mod };
-  }
-  return { kind: "other" };
 }
 
 function isFontStackOwnerFile(normRel) {
@@ -237,79 +271,11 @@ function isWhitelistedAnimationItem(item) {
   return customNames.length > 0 && customNames.every((name) => AMBIENT_LOOP_KEYFRAMES.has(name));
 }
 
-function iterCssRuleDeclarations(cleanCss, onDecl) {
-  const blockStack = [];
-  let token = "";
-  let parenDepth = 0;
-  let quote = "";
-
-  const inRule = () => blockStack.includes("rule") && !blockStack.includes("keyframes");
-  const emit = (rawDecl) => {
-    const decl = rawDecl.trim();
-    if (!decl || decl.startsWith("@")) return;
-    const colonIdx = decl.indexOf(":");
-    if (colonIdx <= 0) return;
-    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
-    const val = decl.slice(colonIdx + 1).trim();
-    if (prop && val) onDecl(prop, val);
-  };
-
-  for (let i = 0; i < cleanCss.length; i++) {
-    const ch = cleanCss[i];
-    if (quote) {
-      token += ch;
-      if (ch === "\\" && i + 1 < cleanCss.length) token += cleanCss[++i];
-      else if (ch === quote) quote = "";
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      token += ch;
-      continue;
-    }
-    if (ch === "(") {
-      parenDepth++;
-      token += ch;
-      continue;
-    }
-    if (ch === ")") {
-      parenDepth = Math.max(0, parenDepth - 1);
-      token += ch;
-      continue;
-    }
-    if (parenDepth === 0 && ch === "{") {
-      const header = token.trim();
-      if (blockStack.includes("keyframes") || /^@(?:-\w+-)?keyframes\b/i.test(header)) {
-        blockStack.push("keyframes");
-      } else if (/^@(?:media|container|supports|layer|scope|document)\b/i.test(header)) {
-        blockStack.push("at");
-      } else {
-        blockStack.push("rule");
-      }
-      token = "";
-      continue;
-    }
-    if (parenDepth === 0 && ch === ";") {
-      if (inRule()) emit(token);
-      token = "";
-      continue;
-    }
-    if (parenDepth === 0 && ch === "}") {
-      if (inRule()) emit(token);
-      blockStack.pop();
-      token = "";
-      continue;
-    }
-    token += ch;
-  }
-}
-
 function scanCssStylePurity(normRel, rawCss) {
   if (isStylePinTableCss(normRel)) return [];
   const clean = stripCssBlockComments(rawCss);
   const hits = [];
 
-  // 扫描所有规则声明（兼容 `}` 结尾省略分号、多动画逗号列表、前导小数回退 `.2s`）
   iterCssRuleDeclarations(clean, (prop, val) => {
     if (/^transition(?:-[a-z-]+)?$/.test(prop)) {
       if (/cubic-bezier\s*\(/i.test(val)) {
@@ -361,15 +327,17 @@ function scanCssStylePurity(normRel, rawCss) {
 }
 
 /**
- * 基于真实 TypeScript TSX AST + CSS 的单文件 6 维视觉纯度扫描器（Gate #26）：
- * - 形状：`rounded-full`（方括号深度感知变体 + `!` 重要修饰符）
- * - 控件：裸 `<button>`（`designsystem/` 仅豁免叶子原语）+ `<Button>`/`<IconButton>` 混挂 `mio-pressable`
+ * 基于真实 TypeScript TSX AST + CSS 的全仓单文件视觉纯度单源扫描器（Gate #26，全目录严格 0 容忍）：
+ * - 形状：`rounded-full` 与裸 `rounded`（跳过 JSX `shape="rounded"` 与 `shape = "rounded"` 默认参数）
+ * - 阴影：裸 `shadow` / `shadow-2xs..2xl` / `shadow-inner` / 非令牌 `shadow-[...]`（放行 `shadow-none` 与 `shadow-[var(--mio-...)]`）
+ * - 控件：裸 `<button>`、`<Surface as="button">` 与 `<Button>`/`<IconButton>` 混挂 `mio-pressable`
  * - 边框：固定/小数 `border*` 与 `divide-[xy]*`
- * - 动效：硬编码 `duration-*`/`delay-*`/`ease-*`、内联 `style.transition` 与非令牌 CSS 动效（含省分号/逗号多动画）
+ * - 动效：硬编码 `duration-*`/`delay-*`/`ease-*`、内联 `style.transition` 与非令牌 CSS 动效
  * - 字体：硬编码 `font-[...]`、内联 `fontFamily` 与非令牌 CSS `font-family`
  */
 export function scanStylePurityForFile(rel, content) {
   const normRel = normalizeRelPath(rel);
+  if (isStylePurityExcludedPath(normRel)) return [];
   if (normRel.endsWith(".css")) {
     return scanCssStylePurity(normRel, content);
   }
@@ -379,12 +347,16 @@ export function scanStylePurityForFile(rel, content) {
   const sf = parseSourceFile(normRel, content);
   const lineOf = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
 
-  const inspectClassText = (text, pos) => {
+  const inspectClassText = (text, pos, { skipBareRounded = false } = {}) => {
     const line = lineOf(pos);
     for (const rawTok of text.split(/\s+/)) {
       if (!rawTok) continue;
       const base = stripTwVariantsAndBang(rawTok);
       if (ROUNDED_FULL_BASE_RE.test(base)) hits.push(`${normRel}:${line} [rounded-full] (${rawTok})`);
+      if (!skipBareRounded && BARE_ROUNDED_BASE_RE.test(base)) {
+        hits.push(`${normRel}:${line} [bare-rounded] (${rawTok})`);
+      }
+      if (RAW_SHADOW_BASE_RE.test(base)) hits.push(`${normRel}:${line} [raw-shadow] (${rawTok})`);
       if (RAW_BORDER_BASE_RE.test(base)) hits.push(`${normRel}:${line} [border] (${rawTok})`);
       if (RAW_DIVIDE_BASE_RE.test(base)) hits.push(`${normRel}:${line} [divide] (${rawTok})`);
       if (RAW_MOTION_BASE_RE.test(base)) hits.push(`${normRel}:${line} [motion] (${rawTok})`);
@@ -399,6 +371,18 @@ export function scanStylePurityForFile(rel, content) {
       const tag = node.tagName.getText(sf);
       if (tag === "button" && !RAW_BUTTON_ALLOWED_FILES.has(normRel)) {
         hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-button] (<button>)`);
+      }
+      if (tag === "Surface") {
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxAttribute(prop) && prop.name.getText(sf) === "as" && prop.initializer) {
+            const init = ts.isJsxExpression(prop.initializer)
+              ? prop.initializer.expression
+              : prop.initializer;
+            if (init && hasButtonAsTagValue(init)) {
+              hits.push(`${normRel}:${lineOf(prop.getStart(sf))} [surface-as-button] (<Surface as="button">)`);
+            }
+          }
+        }
       }
       if (BUTTON_COMPONENT_TAGS.has(tag)) {
         for (const prop of node.attributes.properties) {
@@ -464,7 +448,11 @@ export function scanStylePurityForFile(rel, content) {
       const parent = node.parent;
       const isKey =
         (ts.isPropertyAssignment(parent) && parent.name === node) || ts.isPropertySignature(parent);
-      if (!isKey) inspectClassText(node.text, node.getStart(sf));
+      if (!isKey) {
+        inspectClassText(node.text, node.getStart(sf), {
+          skipBareRounded: isShapePropRoundedLiteral(node, sf),
+        });
+      }
     }
 
     ts.forEachChild(node, visit);
@@ -472,93 +460,4 @@ export function scanStylePurityForFile(rel, content) {
 
   visit(sf);
   return hits;
-}
-
-function isMainPathBaselineModule(mod) {
-  const norm = normalizeRelPath(mod).replace(/^\/+|\/+$/g, "");
-  return (
-    classifyStylePurityScope(`features/${norm}/`).kind === "main" ||
-    classifyStylePurityScope(`${norm}/`).kind === "main"
-  );
-}
-
-/**
- * 评估非主路径业务模块存量基线（Ratchet 铁律，fail-closed）：
- * - 含 `schemaVersion` 字段的文档必须包含非空 `modules` 对象（杜绝 `{ schemaVersion: 1 }` 伪绿）；
- * - 严禁在基线中偷渡主路径模块（如 `chat`/`home`/`settings`/`designsystem`/`shell`）或不存在的幽灵模块；
- * - 任一模块实测违规数 `> baseline` 立即报红；未知新模块默认基线 `0`；`<= baseline` 放行。
- */
-export function evaluateStylePackBaseline(observedCounts, baseline, options = {}) {
-  if (!baseline || typeof baseline !== "object" || Array.isArray(baseline)) {
-    return { ok: false, violations: ["style-pack-baseline.json is missing or invalid"], improved: [] };
-  }
-
-  let modulesMap = null;
-  if ("schemaVersion" in baseline || "modules" in baseline) {
-    if (
-      baseline.modules &&
-      typeof baseline.modules === "object" &&
-      !Array.isArray(baseline.modules) &&
-      Object.keys(baseline.modules).length > 0
-    ) {
-      modulesMap = baseline.modules;
-    }
-  } else {
-    modulesMap = baseline;
-  }
-
-  if (!modulesMap) {
-    return {
-      ok: false,
-      violations: ["style-pack-baseline.json missing valid non-empty `modules` object"],
-      improved: [],
-    };
-  }
-
-  const existingModulesSet =
-    options && options.existingModules ? new Set(options.existingModules) : null;
-
-  const violations = [];
-  const improved = [];
-
-  for (const [mod, limit] of Object.entries(modulesMap)) {
-    if (isMainPathBaselineModule(mod)) {
-      violations.push(
-        `baseline must not include main-path module "${mod}" (main path requires strict 0 violations)`,
-      );
-      continue;
-    }
-    if (!SAFE_BASELINE_MODULE_RE.test(mod)) {
-      violations.push(`invalid module key in baseline: "${mod}"`);
-      continue;
-    }
-    if (typeof limit !== "number" || !Number.isInteger(limit) || limit < 0) {
-      violations.push(`invalid baseline count for features/${mod}: ${String(limit)}`);
-      continue;
-    }
-    if (existingModulesSet && !existingModulesSet.has(mod)) {
-      violations.push(`ghost module in baseline: features/${mod} does not exist on disk`);
-      continue;
-    }
-    if (!Object.prototype.hasOwnProperty.call(observedCounts, mod)) {
-      violations.push(`ghost module in baseline: features/${mod} was not observed in scanned sources`);
-    }
-  }
-  if (violations.length > 0) {
-    return { ok: false, violations, improved };
-  }
-
-  for (const [mod, count] of Object.entries(observedCounts).sort(([a], [b]) => a.localeCompare(b))) {
-    const hasEntry = Object.prototype.hasOwnProperty.call(modulesMap, mod);
-    const limit = hasEntry ? modulesMap[mod] : 0;
-    if (count > limit) {
-      violations.push(
-        `features/${mod}: observed ${count} > baseline ${limit} (+${count - limit}${hasEntry ? "" : ", new module defaults to 0"})`,
-      );
-    } else if (hasEntry && count < limit) {
-      improved.push(`features/${mod}: ${count} < ${limit} (ratchet can tighten by -${limit - count})`);
-    }
-  }
-
-  return { ok: violations.length === 0, violations, improved };
 }
