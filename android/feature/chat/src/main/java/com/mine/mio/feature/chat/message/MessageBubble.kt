@@ -46,8 +46,6 @@ import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 
 // 头像与正文间距（私有，仅本文件使用）
 internal val AvatarBubbleGap = 8.dp
@@ -230,9 +228,7 @@ internal fun MessageBubble(
                         verticalArrangement = Arrangement.spacedBy(BlockSpacing),
                         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start,
                     ) {
-                        val effectiveSurfaceVisible = config.messageBubble &&
-                            LocalEffectiveEffectPreferences.current.messageBubble &&
-                            !LocalMioStyleKit.current.suspensions.suspendMessageBubble
+                        val effectiveSurfaceVisible = effectiveMessageSurfaceVisible(config)
                         CompositionLocalProvider(
                             LocalBodyStreaming provides bodyStreaming,
                             // 消息内容表面显隐门：气泡/代码块/图片框与交付薄卡统一随「显示消息气泡」及风格包暂挂同开同关。

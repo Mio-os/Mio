@@ -388,6 +388,7 @@ internal fun MessageList(
     }
 
     val initialColdTail = remember(instanceKey) { initial.offset == TailScrollOffset }
+    val effectiveSurfaceVisible = effectiveMessageSurfaceVisible(config)
     CompositionLocalProvider(LocalSummaryExpansionState provides summaryExpansion) {
         MessageListBody(
             scroll = scroll,
@@ -407,7 +408,7 @@ internal fun MessageList(
             onJumpToBottom = onJumpToBottom,
             modifier = modifier,
             interaction = interaction,
-            messageBubbleVisible = config.messageBubble,
+            messageBubbleVisible = effectiveSurfaceVisible,
             content = listContent,
         )
     }

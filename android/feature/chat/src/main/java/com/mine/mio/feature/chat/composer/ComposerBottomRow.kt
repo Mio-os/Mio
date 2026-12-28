@@ -64,7 +64,7 @@ internal fun ComposerBottomRow(
     val supportsPillCutout = LocalComposerSupportsPillCutout.current
     val cutoutModifier = if (supportsPillCutout) {
         Modifier.drawWithCache {
-            val ring = decorPillRingGeometry()
+            val ring = decorPillRingGeometry(bottomInset = bottomInset)
             onDrawWithContent {
                 drawContent()
                 drawDecorPillHole(ring)

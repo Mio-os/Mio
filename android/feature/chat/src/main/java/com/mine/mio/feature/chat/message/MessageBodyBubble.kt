@@ -13,7 +13,6 @@ import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.onPrimaryMarkdownContentColors
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.feature.chat.message.parts.TextPart
@@ -31,11 +30,7 @@ internal fun UserBodyBubble(
     val haze = config.hazeState
     val kit = LocalMioStyleKit.current
     val engine = LocalSurfaceEngine.current
-    val effectivePrefs = LocalEffectiveEffectPreferences.current
-    val surfaceVisible = LocalMessageSurfaceVisible.current &&
-        config.messageBubble &&
-        effectivePrefs.messageBubble &&
-        !kit.suspensions.suspendMessageBubble
+    val surfaceVisible = LocalMessageSurfaceVisible.current && effectiveMessageSurfaceVisible(config)
     val usesPrimaryFill = surfaceVisible && engine.userBubbleUsesPrimaryFill
     val shape = chatBubbleShapeForPack(
         tokens = kit.tokens,

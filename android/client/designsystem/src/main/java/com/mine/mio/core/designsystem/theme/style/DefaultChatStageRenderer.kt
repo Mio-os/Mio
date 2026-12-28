@@ -22,10 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +55,7 @@ import com.mine.mio.core.designsystem.component.MioAccentIndicator
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
-import com.mine.mio.core.designsystem.motion.pressScale
+import com.mine.mio.core.designsystem.motion.mioPressFeedback
 import com.mine.mio.core.designsystem.theme.textColors
 import dev.chrisbanes.haze.HazeState
 
@@ -78,7 +78,6 @@ private val DefaultProcessPillPaddingH = 10.dp
 private val DefaultProcessPillPaddingV = 5.dp
 private val DefaultProcessPillItemGap = 4.dp
 private val DefaultProcessPillIconSize = 14.dp
-private val DefaultProcessPillBorderWidth = 0.5.dp
 private val DefaultProcessPillDotSize = 6.dp
 private const val DefaultProcessPillPulseMinAlpha = 0.38f
 private const val DefaultProcessPillPulseDurationMs = 900
@@ -213,11 +212,11 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
             RectangleShape
         } else {
             val bottomCorner = DefaultComposerCornerRadius * (1f - clampedProgress)
-            RoundedCornerShape(
-                topStart = DefaultComposerCornerRadius,
-                topEnd = DefaultComposerCornerRadius,
-                bottomStart = bottomCorner,
-                bottomEnd = bottomCorner,
+            containerToken.copy(
+                topStart = CornerSize(DefaultComposerCornerRadius),
+                topEnd = CornerSize(DefaultComposerCornerRadius),
+                bottomEnd = CornerSize(bottomCorner),
+                bottomStart = CornerSize(bottomCorner),
             )
         }
         val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
@@ -253,11 +252,11 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
         val drawerShape: Shape = if (!roundedEnd || overlayToken !is CornerBasedShape || overlayToken.isZeroCorner()) {
             RectangleShape
         } else {
-            kit.shapes.shapeFor(
-                topStart = ZeroCornerDp,
-                topEnd = DefaultDrawerOverlayCorner,
-                bottomEnd = DefaultDrawerOverlayCorner,
-                bottomStart = ZeroCornerDp,
+            overlayToken.copy(
+                topStart = CornerSize(ZeroCornerDp),
+                topEnd = CornerSize(DefaultDrawerOverlayCorner),
+                bottomEnd = CornerSize(DefaultDrawerOverlayCorner),
+                bottomStart = CornerSize(ZeroCornerDp),
             )
         }
         Surface(
@@ -270,9 +269,7 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding(),
+                modifier = Modifier.fillMaxSize(),
                 content = content,
             )
         }
@@ -326,9 +323,10 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
             else -> null
         }
         val pillStyle = if (accentStrokeColor != null && basePillStyle.rimStroke !is SurfaceRimStroke.DirectionalBevel) {
+            val strokeWidth = basePillStyle.stroke?.width ?: kit.borders.hairline
             basePillStyle.copy(
-                stroke = SurfaceStroke(DefaultProcessPillBorderWidth, accentStrokeColor),
-                rimStroke = SurfaceRimStroke.Uniform(DefaultProcessPillBorderWidth, accentStrokeColor),
+                stroke = SurfaceStroke(strokeWidth, accentStrokeColor),
+                rimStroke = SurfaceRimStroke.Uniform(strokeWidth, accentStrokeColor),
             )
         } else {
             basePillStyle
@@ -337,7 +335,7 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
         Box(
             modifier = modifier
                 .heightIn(min = DefaultProcessPillMinHeight)
-                .pressScale(interactionSource)
+                .mioPressFeedback(interactionSource)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,

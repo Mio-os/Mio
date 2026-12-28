@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
 import kotlin.math.cos
@@ -39,13 +40,15 @@ internal class DecorPillRingGeometry(
     val stroke = Stroke(width = gap)
 }
 
-// 按气泡层自身尺寸解出缝的几何：水平居中、底边距气泡底 = 底部 Spacer。
-internal fun CacheDrawScope.decorPillRingGeometry(): DecorPillRingGeometry {
+// 按气泡层自身尺寸解出缝的几何：水平居中、底边距底沿 = bottomInset。
+internal fun CacheDrawScope.decorPillRingGeometry(
+    bottomInset: Dp = ComposerDimens.barMargin,
+): DecorPillRingGeometry {
     val gap = decorPillHoleGap.toPx()
     val capsuleW = ComposerDimens.pillWidth.toPx()
     val capsuleH = ComposerDimens.buttonSize.toPx()
     val capsuleLeft = (size.width - capsuleW) / 2f
-    val capsuleTop = size.height - ComposerDimens.barMargin.toPx() - capsuleH
+    val capsuleTop = size.height - bottomInset.toPx() - capsuleH
     return DecorPillRingGeometry(
         left = capsuleLeft - gap,
         top = capsuleTop - gap,

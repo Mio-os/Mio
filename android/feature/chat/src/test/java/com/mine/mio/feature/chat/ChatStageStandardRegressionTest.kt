@@ -1,0 +1,495 @@
+package com.mine.mio.feature.chat
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.contentui.render.parseToArtifactCached
+import com.mine.mio.core.contentui.selection.LocalSelectionContainerActive
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
+import com.mine.mio.core.designsystem.theme.style.ContinuousRoundedCornerShape
+import com.mine.mio.core.designsystem.theme.style.CornerCurve
+import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
+import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
+import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioStyleShapes
+import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
+import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
+import com.mine.mio.core.designsystem.theme.style.StylePack
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.MessageSource
+import com.mine.mio.feature.chat.component.ChatScaffoldContent
+import com.mine.mio.feature.chat.composer.ComposerBindings
+import com.mine.mio.feature.chat.message.BubbleGroupPosition
+import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.MessageInteraction
+import com.mine.mio.feature.chat.message.MessageInteractionState
+import com.mine.mio.feature.chat.message.MessageList
+import com.mine.mio.feature.chat.message.MessageSelectionBody
+import com.mine.mio.feature.chat.message.NativeMessageSelection
+import com.mine.mio.feature.chat.message.UserBodyBubble
+import com.mine.mio.feature.chat.message.chatBubbleShapeForPack
+import com.mine.mio.feature.chat.message.effectiveMessageSurfaceVisible
+import com.mine.mio.feature.chat.message.parts.BubbleParts
+import com.mine.mio.feature.chat.pipeline.PreparedChatContent
+import com.mine.mio.feature.chat.pipeline.PreparedMessage
+import com.mine.mio.feature.chat.viewstate.SavedScroll
+import com.mine.mio.feature.chat.viewstate.SavedScrollStore
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * T13 默认标准主舞台与全时间线文档流一致性回归测试：
+ * 1. `StandardChatStageRenderer` 真实挂载 `ChatScaffoldContent` + `ChatDrawer`、`LocalComposerSupportsPillCutout == true` 与 `CutCornerShape`/超椭圆曲率保留；
+ * 2. 独立 `BubbleParts(isUser = false)` 经由 `chatStageRenderer.MessageFrame` 渲染且服从 `suspendMessageBubble`；
+ * 3. `suspendMessageBubble = true` 下全部时间线行（用户/助手/底栏/摘要/事件触发卡）与 `NativeMessageSelection` / `applyEffectivePreferences` 统一收口零分裂。
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w393dp-h840dp-xhdpi")
+class ChatStageStandardRegressionTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Before
+    fun setUp() {
+        ChatStageTestHarness.start()
+    }
+
+    @After
+    fun tearDown() {
+        ChatStageTestHarness.stop()
+    }
+
+    @Test
+    fun t13_standardChatStageRendererMountsScaffoldAndDrawerWithCutoutAndShapePreservation() {
+        var menuClicks = 0
+        var newChatClicks = 0
+        var cutoutInsideStandardComposer: Boolean? = null
+        val composerShapesSeen = mutableListOf<Shape>()
+        val drawerRoundedShapesSeen = mutableListOf<Shape>()
+        val drawerSquareShapesSeen = mutableListOf<Shape>()
+
+        val userMsg = ChatMessage("u-std", ChatRole.User, listOf(ChatMessagePart.Text("标准主舞台用户消息")))
+        val assistantMsg = ChatMessage("a-std", ChatRole.Assistant, listOf(ChatMessagePart.Text("标准主舞台助手回复")))
+        val preparedPages = MutableStateFlow(
+            mapOf(
+                "s-std" to PreparedChatContent(
+                    messages = listOf(userMsg, assistantMsg),
+                    versions = mapOf("u-std" to listOf("u-std"), "a-std" to listOf("a-std")),
+                    bodies = mapOf(
+                        "u-std" to PreparedMessage.plain(userMsg, markdownEnabled = true, latexEnabled = false),
+                        "a-std" to PreparedMessage.plain(assistantMsg, markdownEnabled = true, latexEnabled = false),
+                    ),
+                    hasOlder = false,
+                    newerCount = 0,
+                ),
+            ),
+        )
+
+        val cutCornerPack = buildSurfaceSpyPack(
+            id = "test_cut_corner_standard_stage",
+            shapes = StyleShapeTokens(
+                container = CutCornerShape(12.dp),
+                control = CutCornerShape(8.dp),
+                pill = CutCornerShape(12.dp),
+                avatar = CutCornerShape(8.dp),
+                bubble = CutCornerShape(12.dp),
+                overlay = CutCornerShape(12.dp),
+            ),
+            onSlotSurface = { slot, shape ->
+                if (slot == SurfaceSlot.Composer) composerShapesSeen += shape
+            },
+        )
+        val drawerRoundedPack = buildSurfaceSpyPack(
+            id = "test_cut_drawer_rounded",
+            shapes = cutCornerPack.tokens.shapes,
+            onSlotSurface = { slot, shape -> if (slot == SurfaceSlot.DialogSurface) drawerRoundedShapesSeen += shape },
+        )
+        val drawerSquarePack = buildSurfaceSpyPack(
+            id = "test_cut_drawer_square",
+            shapes = cutCornerPack.tokens.shapes,
+            onSlotSurface = { slot, shape -> if (slot == SurfaceSlot.DialogSurface) drawerSquareShapesSeen += shape },
+        )
+
+        compose.setContent {
+            Column(Modifier.fillMaxSize()) {
+                // 1. 原风默认 StandardChatStageRenderer 真入口挂载 ChatScaffoldContent + ChatDrawer
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    MioTheme(styleKit = StylePackRegistry.Original, darkTheme = false) {
+                        ChatScaffoldContent(
+                            chrome = ChatChromeState(sessionId = "s-std", hasMessages = true),
+                            composer = ComposerBindings(modelName = "GPT-4o"),
+                            displayConfig = MessageDisplayConfig(assistantName = "Mio", avatarSurge = false),
+                            preparedPagesFlow = preparedPages,
+                            onMenuClick = { menuClicks += 1 },
+                            onNewChatClick = { newChatClicks += 1 },
+                            onRegenerate = {}, onSwipeVersion = { _, _ -> }, onDeleteMessage = {},
+                            onEditMessage = { _, _ -> }, onLoadPage = {},
+                        )
+                    }
+                }
+                Box(Modifier.height(100.dp).fillMaxWidth()) {
+                    MioTheme(styleKit = StylePackRegistry.Original, darkTheme = false) {
+                        ChatDrawer(active = false, onSessionClick = {}, roundedEnd = true)
+                    }
+                }
+                // 2. StandardChatStageRenderer.ComposerChrome / DrawerChrome 保留 CutCornerShape 且提供 LocalComposerSupportsPillCutout=true
+                MioTheme(styleKit = cutCornerPack, darkTheme = false) {
+                    StandardChatStageRenderer.ComposerChrome(
+                        hazeState = null,
+                        hasFocusedInput = false,
+                        imeProgress = 0f,
+                        attachmentsSlot = {},
+                        inputSlot = {},
+                        bottomRowSlot = {
+                            val cutout = LocalComposerSupportsPillCutout.current
+                            SideEffect { cutoutInsideStandardComposer = cutout }
+                            Text("cutout")
+                        },
+                    )
+                }
+                MioTheme(styleKit = drawerRoundedPack, darkTheme = false) {
+                    Box(Modifier.height(40.dp)) {
+                        StandardChatStageRenderer.DrawerChrome(roundedEnd = true) { Text("drawer-rounded") }
+                    }
+                }
+                MioTheme(styleKit = drawerSquarePack, darkTheme = false) {
+                    Box(Modifier.height(40.dp)) {
+                        StandardChatStageRenderer.DrawerChrome(roundedEnd = false) { Text("drawer-square") }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("mio_chat_menu").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("mio_chat_new").assertIsDisplayed().performClick()
+        compose.onNodeWithTag("mio_chat_input").assertIsDisplayed()
+        compose.onNodeWithTag("mio_chat_send_stop").assertIsDisplayed()
+        compose.onNodeWithTag("mio_chat_decor_pill").assertIsDisplayed()
+        assertEquals(1, menuClicks)
+        assertEquals(1, newChatClicks)
+
+        assertEquals("StandardChatStageRenderer.ComposerChrome must provide LocalComposerSupportsPillCutout=true", true, cutoutInsideStandardComposer)
+        assertTrue("StandardChatStageRenderer.ComposerChrome must preserve CutCornerShape, got $composerShapesSeen", composerShapesSeen.any { it is CutCornerShape })
+        assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=true) must preserve CutCornerShape, got $drawerRoundedShapesSeen", drawerRoundedShapesSeen.any { it is CutCornerShape })
+        assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=false) must emit RectangleShape, got $drawerSquareShapesSeen", drawerSquareShapesSeen.all { it == RectangleShape })
+
+        // 3. bubbleToken 为 ContinuousRoundedCornerShape 时，即便 geometry.cornerCurve=Circular 也优先保留超椭圆
+        val squircleBubbleTokens = StylePackTokens(
+            shapes = StyleShapeTokens(bubble = ContinuousRoundedCornerShape(16.dp)),
+            geometry = MioStyleShapes(
+                smallCorner = 8.dp, mediumCorner = 12.dp, largeCorner = 16.dp,
+                groupOuterCorner = 20.dp, groupInnerCorner = 4.dp, groupItemSpacing = 2.dp,
+                cornerCurve = CornerCurve.Circular,
+            ),
+        )
+        val resolvedSquircle = chatBubbleShapeForPack(squircleBubbleTokens, isUser = false, position = BubbleGroupPosition.Solo)
+        assertTrue("bubbleToken=ContinuousRoundedCornerShape must stay ContinuousRoundedCornerShape, got $resolvedSquircle", resolvedSquircle is ContinuousRoundedCornerShape)
+    }
+
+    @Test
+    fun t13_standaloneBubblePartsAssistantDelegatesToMessageFrame() {
+        val frameCalls = mutableListOf<Pair<Boolean, Boolean>>()
+        var suspendBubble by mutableStateOf(true)
+        val spyStage = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
+            @Composable
+            override fun MessageFrame(
+                isUser: Boolean, openTop: Boolean, openBottom: Boolean, isSliced: Boolean,
+                surfaceVisible: Boolean, hazeState: HazeState?, shape: Shape, modifier: Modifier,
+                content: @Composable () -> Unit,
+            ) {
+                SideEffect { frameCalls += isUser to surfaceVisible }
+                StandardChatStageRenderer.MessageFrame(
+                    isUser, openTop, openBottom, isSliced, surfaceVisible, hazeState, shape, modifier, content,
+                )
+            }
+        }
+        val multiBatchMsg = ChatMessage(
+            id = "a-standalone",
+            role = ChatRole.Assistant,
+            parts = listOf(
+                ChatMessagePart.Text("第一批次独立正文"),
+                ChatMessagePart.Tool("read_file", "ok", toolCallId = "t1"),
+                ChatMessagePart.Text("第二批次独立正文"),
+            ),
+        )
+        val prepared = PreparedMessage.plain(multiBatchMsg, markdownEnabled = true, latexEnabled = false)
+
+        compose.setContent {
+            val pack = StylePack(
+                id = "test_standalone_bubble_parts",
+                label = "Standalone BubbleParts Spy",
+                description = "Verifies standalone BubbleParts routes through MessageFrame",
+                suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
+                chatStageRenderer = spyStage,
+            )
+            MioTheme(styleKit = pack, darkTheme = false) {
+                BubbleParts(
+                    prepared = prepared,
+                    isUser = false,
+                    config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, messageBubble = true),
+                    messageId = "a-standalone",
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        assertTrue("Standalone multi-batch BubbleParts(isUser=false) must call MessageFrame for both batches, got ${frameCalls.size}", frameCalls.size >= 2)
+        assertTrue("All calls must have isUser=false", frameCalls.all { !it.first })
+        assertTrue("suspendMessageBubble=true must pass surfaceVisible=false", frameCalls.all { !it.second })
+
+        frameCalls.clear()
+        compose.runOnIdle { suspendBubble = false }
+        compose.waitForIdle()
+        assertTrue("suspendMessageBubble=false must re-invoke MessageFrame with surfaceVisible=true: $frameCalls", frameCalls.any { !it.first && it.second })
+    }
+
+    @Test
+    fun t13_suspendMessageBubbleUnifiesLocalMessageSurfaceVisibleAcrossAllTimelineRowsAndSelection() {
+        // 1. applyEffectivePreferences 纯函数必须同时合取 effective.messageBubble 与 effective.avatarSurge
+        val baseCfg = MessageDisplayConfig(messageBubble = true, avatarSurge = true)
+        val projected = applyEffectivePreferences(
+            displayConfig = baseCfg,
+            effective = EffectiveEffectPreferences(
+                avatarSurge = false,
+                messageBubble = false,
+                suspensions = PreferenceSuspensions.None,
+            ),
+        )
+        assertFalse("applyEffectivePreferences must honor effective.messageBubble=false", projected.messageBubble)
+        assertFalse("applyEffectivePreferences must honor effective.avatarSurge=false", projected.avatarSurge)
+
+        // 2. 完整时间线（用户行 / 助手行+底栏交付 / 摘要卡行 / 事件触发卡行）在 suspendMessageBubble=true 下统一 untinted 零撕裂
+        val tintedSlotsObserved = linkedSetOf<SurfaceSlot>()
+        var suspendBubble by mutableStateOf(true)
+        var observedEffectiveVisible: Boolean? = null
+
+        val userMsg = ChatMessage("u-all", ChatRole.User, listOf(ChatMessagePart.Text("用户消息")))
+        val assistantMsg = ChatMessage(
+            id = "a-all",
+            role = ChatRole.Assistant,
+            parts = listOf(
+                ChatMessagePart.Text("助手正文内容"),
+                ChatMessagePart.Deliverable(path = "file:///tmp/report.md", description = "产出报告"),
+            ),
+        )
+        val summaryMsg = ChatMessage(
+            id = "sum-all",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Summary("上下文压缩摘要", "u-all", "a-all", createdAt = 1_000L)),
+        )
+        val eventMsg = ChatMessage(
+            id = "ev-all",
+            role = ChatRole.User,
+            parts = listOf(ChatMessagePart.Text("定时巡检触发正文")),
+            source = MessageSource.SCHEDULE,
+            createdAt = 2_000L,
+        )
+        val allMessages = listOf(userMsg, assistantMsg, summaryMsg, eventMsg)
+        val prepared = allMessages.associate { it.id to PreparedMessage.plain(it, markdownEnabled = true, latexEnabled = false) }
+        val topAnchor = object : SavedScrollStore {
+            private val map = mutableMapOf("s-all-rows" to SavedScroll("u-all", 0))
+            override fun get(sessionId: String): SavedScroll? = map[sessionId]
+            override fun set(sessionId: String, value: SavedScroll) { map[sessionId] = value }
+            override fun remove(sessionId: String) { map.remove(sessionId) }
+        }
+
+        // 3. LiquidGlass + suspendMessageBubble 下，NativeMessageSelection + UserBodyBubble 同步切回中性选区与链接色（正反对照杀变异）
+        val linkSample = "选区验证 https://suspend-check.example.com"
+        val linkArtifact = parseToArtifactCached(linkSample, latex = false, cacheResult = false)
+        val interaction = MessageInteractionState().also { state ->
+            state.open("u-all#row", IntOffset.Zero, Offset.Zero)
+            val menu = state.active as MessageInteraction.Menu
+            state.select(menu, userMsg, MessageSelectionBody(listOf(linkSample), markdownEnabled = true, latexEnabled = false))
+        }
+        var selectionColorsObserved: TextSelectionColors? = null
+        var selectionContainerActiveObserved: Boolean? = null
+        var liquidScheme: ColorScheme? = null
+
+        compose.setContent {
+            val spyPack = buildSurfaceSpyPack(
+                id = "test_unified_surface_visible_$suspendBubble",
+                suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
+                onSlotSurface = { slot, _ -> tintedSlotsObserved += slot },
+            )
+            Column(Modifier.width(393.dp).height(1400.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    MioTheme(styleKit = spyPack, darkTheme = false) {
+                        val cfg = MessageDisplayConfig(
+                            assistantName = "Mio", markdownEnabled = true, latexEnabled = false,
+                            avatarSurge = false, messageBubble = true,
+                        )
+                        val vis = effectiveMessageSurfaceVisible(cfg)
+                        SideEffect { observedEffectiveVisible = vis }
+                        MessageList(
+                            messages = allMessages,
+                            preparedMessages = prepared,
+                            config = cfg,
+                            innerPadding = PaddingValues(bottom = 16.dp),
+                            sessionId = "s-all-rows",
+                            savedScroll = topAnchor,
+                        )
+                    }
+                }
+                MioTheme(
+                    styleKit = StylePackRegistry.LiquidGlass.copy(
+                        suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
+                    ),
+                    darkTheme = false,
+                ) {
+                    val cfg = MessageDisplayConfig(messageBubble = true, markdownEnabled = true, latexEnabled = false)
+                    val effectiveVis = effectiveMessageSurfaceVisible(cfg)
+                    val engine = LocalSurfaceEngine.current
+                    val bubbleSelectionColors = engine.userBubbleTextSelectionColors(surfaceVisible = effectiveVis)
+                    liquidScheme = MaterialTheme.colorScheme
+                    NativeMessageSelection(state = interaction, messageBubbleVisible = effectiveVis) {
+                        val active = LocalSelectionContainerActive.current
+                        SideEffect {
+                            selectionContainerActiveObserved = active
+                            selectionColorsObserved = bubbleSelectionColors
+                        }
+                        UserBodyBubble(
+                            content = linkSample,
+                            config = cfg,
+                            preparedArtifact = linkArtifact,
+                        )
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val messageContentSlots = setOf(
+            SurfaceSlot.UserBubble,
+            SurfaceSlot.AssistantBubble,
+            SurfaceSlot.ControlInset,
+            SurfaceSlot.Summary,
+            SurfaceSlot.FoldedBox,
+        )
+        fun readLinkColor(): Color? {
+            val node = compose.onNodeWithText("https://suspend-check.example.com", substring = true).fetchSemanticsNode()
+            val annotated = node.config[SemanticsProperties.Text].first()
+            val start = annotated.text.indexOf("https://suspend-check.example.com")
+            val end = start + "https://suspend-check.example.com".length
+            return annotated.spanStyles
+                .lastOrNull { it.start <= start && it.end >= end && it.item.color != Color.Unspecified }
+                ?.item?.color
+        }
+
+        val scheme = requireNotNull(liquidScheme)
+        assertEquals("effectiveMessageSurfaceVisible must be false under suspendMessageBubble=true", false, observedEffectiveVisible)
+        assertEquals("NativeMessageSelection must mount active SelectionContainer", true, selectionContainerActiveObserved)
+        assertTrue(
+            "All 5 timeline content surfaces (User/Assistant/FooterDeliverable/Summary/EventTrigger) must be untinted under suspendMessageBubble=true, got $tintedSlotsObserved",
+            (tintedSlotsObserved intersect messageContentSlots).isEmpty(),
+        )
+        assertNotEquals(
+            "LiquidGlass user selection handle must NOT use onPrimary when suspendMessageBubble=true",
+            scheme.onPrimary,
+            requireNotNull(selectionColorsObserved).handleColor,
+        )
+        assertEquals(
+            "LiquidGlass UserBodyBubble link must fall back to primary when suspendMessageBubble=true",
+            scheme.primary,
+            readLinkColor(),
+        )
+
+        // 对照验证：关闭 suspendMessageBubble 后，全部 5 类时间线表面恢复着色，LiquidGlass 用户选区与链接色均恢复 onPrimary（杀安慰剂）
+        tintedSlotsObserved.clear()
+        compose.runOnIdle { suspendBubble = false }
+        compose.waitForIdle()
+
+        assertEquals("effectiveMessageSurfaceVisible must flip to true when suspendMessageBubble=false", true, observedEffectiveVisible)
+        assertEquals(
+            "All 5 timeline row surface slots must tint when suspendMessageBubble=false",
+            messageContentSlots,
+            tintedSlotsObserved intersect messageContentSlots,
+        )
+        assertEquals(
+            "LiquidGlass user selection handle must use onPrimary when bubble surface is visible",
+            scheme.onPrimary,
+            requireNotNull(selectionColorsObserved).handleColor,
+        )
+        assertEquals(
+            "LiquidGlass UserBodyBubble link must switch back to high-contrast onPrimary when bubble surface is visible",
+            scheme.onPrimary,
+            readLinkColor(),
+        )
+    }
+
+    private fun buildSurfaceSpyPack(
+        id: String,
+        shapes: StyleShapeTokens = StyleShapeTokens(),
+        suspensions: PreferenceSuspensions = PreferenceSuspensions.None,
+        onSlotSurface: (SurfaceSlot, Shape) -> Unit,
+    ): StylePack = StylePack(
+        id = id,
+        label = id,
+        description = "Surface spy pack",
+        suspensions = suspensions,
+        tokens = StylePackTokens(shapes = shapes),
+        surfaceCompiler = { _, _, _, _ ->
+            val specs = SurfaceSpecPack(
+                SurfaceSlot.entries.associateWith { slot ->
+                    SurfaceSpec(
+                        fill = FillSpec.Solid(ColorSpec.Absolute(0xFFE0E0E0)),
+                        customModifier = { shape -> onSlotSurface(slot, shape); this },
+                    )
+                },
+            )
+            CompiledSurfacePack(specs, specs, CompiledSurfaceSemantics(supportsGlass = false))
+        },
+    )
+}

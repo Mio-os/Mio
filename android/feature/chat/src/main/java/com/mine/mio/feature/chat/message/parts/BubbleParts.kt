@@ -16,7 +16,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -30,6 +29,7 @@ import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.ReadPart
 import com.mine.mio.feature.chat.message.UserBodyBubble
 import com.mine.mio.feature.chat.message.chatBubbleShapeForPack
+import com.mine.mio.feature.chat.message.effectiveMessageSurfaceVisible
 import com.mine.mio.feature.chat.message.extractAssistantBatches
 import com.mine.mio.feature.chat.message.parts.richtext.LocalContentDocumentKey
 import com.mine.mio.feature.chat.message.parts.richtext.richcontent.ProvideRichContentContext
@@ -123,11 +123,7 @@ internal fun BubbleParts(
     val haze = config.hazeState
     val kit = LocalMioStyleKit.current
     val shapes = kit.shapes
-    val effectivePrefs = LocalEffectiveEffectPreferences.current
-    val surfaceVisible = LocalMessageSurfaceVisible.current &&
-        config.messageBubble &&
-        effectivePrefs.messageBubble &&
-        !kit.suspensions.suspendMessageBubble
+    val surfaceVisible = LocalMessageSurfaceVisible.current && effectiveMessageSurfaceVisible(config)
     val a2uiHost = if (renderParts.any { it is ChatMessagePart.A2ui }) {
         LocalChatRuntimeDeps.current.a2uiHostOf?.invoke(messageId)
     } else {

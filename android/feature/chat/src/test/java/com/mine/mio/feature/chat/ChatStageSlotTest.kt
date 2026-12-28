@@ -20,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -28,6 +31,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -49,6 +53,7 @@ import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
 import com.mine.mio.core.designsystem.theme.style.LocalInsideGlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -155,42 +160,12 @@ class ChatStageSlotTest {
 
     @Before
     fun setUp() {
-        stopKoin()
-        val app = RuntimeEnvironment.getApplication()
-        val sessionRepo = FakeSessionRepo()
-        val workspaceRepo = FakeWorkspaceRepo()
-        val presetRepo = FakePresetRepo()
-        val assistantRepo = FakeAssistantRepo()
-        val daylightRepo = FakeDaylightRepo()
-        val jobCenter = FakeJobCenter()
-        val presentation = FakePresentation()
-        val selection = ChatSelection(FakeSelectionStore(), sessionRepo)
-        val viewState = ChatViewStateStore(app)
-        val deletion = SessionDeletionPort { _ -> }
-        val api = buildFakeApi(sessionRepo, workspaceRepo, presetRepo, assistantRepo, jobCenter, presentation)
-        startKoin {
-            androidContext(app)
-            modules(
-                module {
-                    single<ChatSelection> { selection }
-                    single<MioApi> { api }
-                    viewModel { BackgroundCenterViewModel(selection, sessionRepo, jobCenter, presentation, deletion) }
-                    viewModel {
-                        ChatDrawerViewModel(
-                            selection = selection, sessionRepo = sessionRepo, workspaceRepo = workspaceRepo,
-                            workEnvRepo = unused<WorkEnvRepository>(), assistantRepo = assistantRepo,
-                            memoryRepo = unused<MemoryRepository>(), viewState = viewState,
-                            sessionDeletion = deletion, daylightRepo = daylightRepo, configRepo = unused<ConfigRepository>(),
-                        )
-                    }
-                },
-            )
-        }
+        ChatStageTestHarness.start()
     }
 
     @After
     fun tearDown() {
-        stopKoin()
+        ChatStageTestHarness.stop()
     }
 
     private data class MessageFrameCall(
@@ -211,9 +186,15 @@ class ChatStageSlotTest {
         var pillHits = 0
         var menuClicks = 0
         var newChatClicks = 0
+        var latestPillExpanded: Boolean? = null
+        var cutoutInsideCustomComposer: Boolean? = null
+        var observedTopInsetHeight: Dp? = null
+        var dynamicTopBarHeight by mutableStateOf(48.dp)
+        lateinit var testDensity: Density
 
         val documentFlowRenderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
-            override val topBarHeight: Dp = 48.dp
+            override val topBarHeight: Dp
+                get() = dynamicTopBarHeight
 
             @Composable
             override fun TopBar(
@@ -222,7 +203,10 @@ class ChatStageSlotTest {
                 titleSlot: @Composable RowScope.() -> Unit,
                 trailingSlot: @Composable RowScope.() -> Unit,
             ) {
-                SideEffect { topBarHits += 1 }
+                SideEffect {
+                    topBarHits += 1
+                    observedTopInsetHeight = topInsetHeight
+                }
                 Row(
                     modifier = modifier.fillMaxWidth().padding(top = topInsetHeight)
                         .border(2.dp, Color.Black, RectangleShape).background(Color.White, RectangleShape)
@@ -250,7 +234,11 @@ class ChatStageSlotTest {
                 inputSlot: @Composable () -> Unit,
                 bottomRowSlot: @Composable () -> Unit,
             ) {
-                SideEffect { composerHits += 1 }
+                val cutout = LocalComposerSupportsPillCutout.current
+                SideEffect {
+                    composerHits += 1
+                    cutoutInsideCustomComposer = cutout
+                }
                 Column(
                     modifier = modifier.fillMaxWidth()
                         .border(2.dp, Color.Black, RectangleShape).background(Color.White, RectangleShape)
@@ -274,7 +262,10 @@ class ChatStageSlotTest {
                 label: String, running: Boolean, expanded: Boolean, onClick: () -> Unit,
                 modifier: Modifier, failed: Boolean, hazeState: HazeState?, leadingIcon: ImageVector?,
             ) {
-                SideEffect { pillHits += 1 }
+                SideEffect {
+                    pillHits += 1
+                    latestPillExpanded = expanded
+                }
                 Box(Modifier.testTag("custom_stage_process_pill").border(2.dp, Color.Black, RectangleShape)) {
                     Box(modifier = modifier.clickable(onClick = onClick)) { Text(text = label) }
                 }
@@ -319,6 +310,7 @@ class ChatStageSlotTest {
         )
 
         compose.setContent {
+            testDensity = LocalDensity.current
             MioTheme(styleKit = customPack, darkTheme = false) {
                 Column(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -355,8 +347,23 @@ class ChatStageSlotTest {
         assertTrue("ComposerChrome slot must be invoked", composerHits > 0)
         assertTrue("DrawerChrome slot must be invoked", drawerHits > 0)
         assertTrue("TurnProcessPill slot must be invoked", pillHits > 0)
+        assertEquals("Custom ComposerChrome must NOT enable pill cutout (BlendMode.Clear)", false, cutoutInsideCustomComposer)
+        assertNotNull("TopBar must receive status bar topInsetHeight", observedTopInsetHeight)
 
-        // 2. 文档流无气泡暂挂（suspendMessageBubble=true）与 0dp 直角形状必须传递至 MessageFrame
+        // 2. chatStageRenderer.topBarHeight 必须真实驱动列表首项 Y 位移
+        val userTopAt48 = compose.onNodeWithText("用户问题：验证主舞台插槽").fetchSemanticsNode().boundsInRoot.top
+        compose.runOnIdle { dynamicTopBarHeight = 120.dp }
+        compose.waitForIdle()
+        val userTopAt120 = compose.onNodeWithText("用户问题：验证主舞台插槽").fetchSemanticsNode().boundsInRoot.top
+        val expectedShiftPx = with(testDensity) { 72.dp.toPx() }
+        assertEquals(
+            "Changing chatStageRenderer.topBarHeight (+72dp) must shift first list item down by +72dp",
+            expectedShiftPx,
+            userTopAt120 - userTopAt48,
+            2f,
+        )
+
+        // 3. 文档流无气泡暂挂（suspendMessageBubble=true）与 0dp 直角形状必须传递至 MessageFrame
         assertTrue("User MessageFrame must be recorded", messageCalls.any { it.isUser })
         assertTrue("Assistant MessageFrame must be recorded", messageCalls.any { !it.isUser })
         assertTrue("suspendMessageBubble=true must pass surfaceVisible=false: $messageCalls", messageCalls.all { !it.surfaceVisible })
@@ -367,7 +374,8 @@ class ChatStageSlotTest {
             messageCalls.all { isSharpRectOutline(it.shape, probeSize, probeDensity) },
         )
 
-        // 3. 槽内原生交互（菜单按钮、新建聊天、输入框、流程胶囊打开底抽屉）保持 100% 可用
+        // 4. 槽内原生交互（菜单按钮、新建聊天、输入框、流程胶囊点击前后 expanded false -> true 与底抽屉）保持 100% 可用
+        assertEquals("TurnProcessPill expanded must be false before sheet opens", false, latestPillExpanded)
         compose.onNodeWithTag("mio_chat_menu").performClick()
         compose.onNodeWithTag("mio_chat_new").performClick()
         compose.onNodeWithTag("mio_chat_input").assertIsDisplayed()
@@ -375,6 +383,7 @@ class ChatStageSlotTest {
         compose.waitForIdle()
         assertEquals(1, menuClicks)
         assertEquals(1, newChatClicks)
+        assertEquals("TurnProcessPill expanded must flip to true after opening ProcessExecutionSheet", true, latestPillExpanded)
         compose.onNodeWithTag(ProcessExecutionSheetTag).assertIsDisplayed()
     }
 
@@ -612,6 +621,46 @@ class ChatStageSlotTest {
             }
             is Outline.Generic -> false
         }
+}
+
+internal object ChatStageTestHarness {
+    fun start() {
+        stopKoin()
+        val app = RuntimeEnvironment.getApplication()
+        val sessionRepo = FakeSessionRepo()
+        val workspaceRepo = FakeWorkspaceRepo()
+        val presetRepo = FakePresetRepo()
+        val assistantRepo = FakeAssistantRepo()
+        val daylightRepo = FakeDaylightRepo()
+        val jobCenter = FakeJobCenter()
+        val presentation = FakePresentation()
+        val selection = ChatSelection(FakeSelectionStore(), sessionRepo)
+        val viewState = ChatViewStateStore(app)
+        val deletion = SessionDeletionPort { _ -> }
+        val api = buildFakeApi(sessionRepo, workspaceRepo, presetRepo, assistantRepo, jobCenter, presentation)
+        startKoin {
+            androidContext(app)
+            modules(
+                module {
+                    single<ChatSelection> { selection }
+                    single<MioApi> { api }
+                    viewModel { BackgroundCenterViewModel(selection, sessionRepo, jobCenter, presentation, deletion) }
+                    viewModel {
+                        ChatDrawerViewModel(
+                            selection = selection, sessionRepo = sessionRepo, workspaceRepo = workspaceRepo,
+                            workEnvRepo = unused<WorkEnvRepository>(), assistantRepo = assistantRepo,
+                            memoryRepo = unused<MemoryRepository>(), viewState = viewState,
+                            sessionDeletion = deletion, daylightRepo = daylightRepo, configRepo = unused<ConfigRepository>(),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun stop() {
+        stopKoin()
+    }
 
     private class FakeSelectionStore : SelectionStore {
         private val model = MutableStateFlow("m1")
@@ -693,10 +742,8 @@ class ChatStageSlotTest {
         override val system: MioSystemPorts get() = error("unused")
     }
 
-    private companion object {
-        inline fun <reified T> unused(): T =
-            Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
-                error("Unexpected " + T::class.simpleName + "." + method.name)
-            } as T
-    }
+    private inline fun <reified T> unused(): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+            error("Unexpected " + T::class.simpleName + "." + method.name)
+        } as T
 }

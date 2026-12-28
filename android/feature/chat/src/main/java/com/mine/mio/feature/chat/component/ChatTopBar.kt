@@ -36,14 +36,10 @@ import com.mine.mio.feature.chat.composer.SessionView
 import com.mine.mio.feature.chat.composer.SessionViewMenu
 import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 
-// 悬浮顶栏私有尺寸：按钮热区 / 内图标 / 距状态栏呼吸高度
+// 悬浮顶栏私有尺寸：按钮热区 / 内图标
 private val topBarCircleSize = 40.dp
 private val topBarCircleIconSize = 20.dp
-private val topBarCircleTopInset = 6.dp
 private const val topBarViewIconFadeMillis = 150
-
-// 悬浮顶栏默认高度，保留兼容参考
-internal val chatTopBarFloatingHeight: Dp = topBarCircleSize + topBarCircleTopInset
 
 // 简洁顶栏：交互与动作菜单由本层持有，外框与表面材质 100% 委派给当前 StylePack.chatStageRenderer.TopBar（纯平通透，零顶部渐隐遮罩）。
 @Composable

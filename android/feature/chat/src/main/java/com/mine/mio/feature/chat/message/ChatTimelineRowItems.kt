@@ -34,6 +34,7 @@ import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.MioEaseOut
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.ContinuousRoundedCornerShape
+import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
@@ -69,6 +70,15 @@ private fun CornerBasedShape.isZeroCornerBubble(): Boolean =
         topEnd.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx &&
         bottomEnd.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx &&
         bottomStart.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx
+
+// 聊天流消息表面显隐唯一权威计算入口：
+// 统一合取用户「显示消息气泡」偏好、宿主有效偏好投影与当前风格包 `suspensions.suspendMessageBubble`，
+// 保证所有时间线行（助手/用户/底栏/摘要/事件触发卡）与选区容器 100% 同步无撕裂。
+@Composable
+internal fun effectiveMessageSurfaceVisible(config: MessageDisplayConfig): Boolean =
+    config.messageBubble &&
+        LocalEffectiveEffectPreferences.current.messageBubble &&
+        !LocalMioStyleKit.current.suspensions.suspendMessageBubble
 
 // 唯一气泡形状派生入口：真实消费 StylePack.tokens.shapes.bubble 与 geometry.cornerCurve，
 // 支持 0dp 硬框（RectangleShape / 0dp 圆角）、切角族、超椭圆（Squircle）及长文切片 openTop/openBottom 无缝拼接。
@@ -118,8 +128,13 @@ internal fun chatBubbleShapeForPack(
             bottomStart = CornerSize(bottomStart),
         )
     }
+    val effectiveCurve = if (bubbleToken is ContinuousRoundedCornerShape) {
+        CornerCurve.Squircle
+    } else {
+        geometry.cornerCurve
+    }
     return cornerShapeFor(
-        curve = geometry.cornerCurve,
+        curve = effectiveCurve,
         topStart = topStart,
         topEnd = topEnd,
         bottomEnd = bottomEnd,
@@ -266,10 +281,7 @@ internal fun AssistantBubbleRowItem(
     val widthMod = if (isSliced) Modifier.fillMaxWidth() else Modifier
     val topPad = if (row.openTop) RowSliceHalfGap else RowBubbleVerticalPadding
     val bottomPad = if (row.openBottom) RowSliceHalfGap else RowBubbleVerticalPadding
-    val effectivePrefs = LocalEffectiveEffectPreferences.current
-    val surfaceVisible = config.messageBubble &&
-        effectivePrefs.messageBubble &&
-        !kit.suspensions.suspendMessageBubble
+    val surfaceVisible = effectiveMessageSurfaceVisible(config)
 
     CompositionLocalProvider(
         LocalMessagePhase provides phase,

@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.audio.TtsPlaybackController
 import com.mine.mio.core.audio.TtsPlaybackPhase
 import com.mine.mio.core.audio.TtsPlaybackState
+import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.model.ChatMessage
@@ -160,14 +162,19 @@ internal fun LazyListScope.messageItems(
                     readOnly = readOnly,
                     modifier = Modifier.traceBubbleBounds(probeSlot, row.stableKey),
                 )
-                is ChatTimelineRow.EventTrigger -> InlineNonBodyContent {
-                    EventTriggerCard(
-                        message = message,
-                        config = config,
-                        modifier = Modifier
-                            .traceBubbleBounds(probeSlot, row.stableKey)
-                            .topStageAnchorMeasure(topStage, row.messageId),
-                    )
+                is ChatTimelineRow.EventTrigger -> {
+                    val surfaceVisible = effectiveMessageSurfaceVisible(config)
+                    CompositionLocalProvider(LocalMessageSurfaceVisible provides surfaceVisible) {
+                        InlineNonBodyContent {
+                            EventTriggerCard(
+                                message = message,
+                                config = config,
+                                modifier = Modifier
+                                    .traceBubbleBounds(probeSlot, row.stableKey)
+                                    .topStageAnchorMeasure(topStage, row.messageId),
+                            )
+                        }
+                    }
                 }
             }
             if (isLast && !suppressTailIndicator) {
