@@ -23,7 +23,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.GlassSurface
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -128,6 +129,7 @@ private fun SummaryHeaderRow(
     onToggle: () -> Unit,
     onUnfold: (() -> Unit)? = null,
 ) {
+    val iconPack = LocalMioIconPack.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -136,7 +138,7 @@ private fun SummaryHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = AppIcons.Settings_ContextCompress,
+            imageVector = iconPack.resolve(MioIconKey.ContextCompress),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(SummaryIconSize),
@@ -168,7 +170,7 @@ private fun SummaryHeaderRow(
             color = MaterialTheme.textColors.secondary,
         )
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = iconPack.resolve(MioIconKey.ChevronRight),
             contentDescription = stringResource(
                 if (expanded) R.string.chat_summary_collapse else R.string.chat_summary_expand,
             ),

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,12 +15,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.model.NodeApiToken
 import com.mine.mio.core.model.NodeAuthSession
 import java.text.SimpleDateFormat
@@ -30,6 +29,7 @@ import java.util.Locale
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 @Composable
 internal fun NodeSecurityTokensCard(
@@ -69,7 +69,7 @@ internal fun NodeSecurityTokensCard(
                         )
                         Text(
                             text = createdTokenPlain,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MaterialTheme.mioCodeFontFamily),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                             MioButton(onClick = { onCopyText("mio_pat", createdTokenPlain) }) { Text("复制令牌") }
@@ -133,7 +133,7 @@ internal fun NodeSecurityTokensCard(
                         Text("$last$exp")
                     },
                     trailingContent = {
-                        TextButton(onClick = { pendingRevokeToken = tok }, enabled = !busy) { Text("吊销") }
+                        MioTextButton(onClick = { pendingRevokeToken = tok }, enabled = !busy) { Text("吊销") }
                     },
                 )
             }
@@ -184,7 +184,7 @@ internal fun NodeSecuritySessionsCard(
                         Text("${sess.ipAddr.ifBlank { "-" }} · 活跃于 ${formatDateTime(sess.lastSeenAt)}")
                     },
                     trailingContent = {
-                        TextButton(onClick = { pendingRevokeSession = sess }, enabled = !busy) {
+                        MioTextButton(onClick = { pendingRevokeSession = sess }, enabled = !busy) {
                             Text(if (sess.current) "退出当前" else "踢下线")
                         }
                     },

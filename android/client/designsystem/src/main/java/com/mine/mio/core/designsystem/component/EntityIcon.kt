@@ -1,10 +1,8 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +26,10 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.surface
 
 // 图标容器底色：语义化，具体颜色由派发器从主题取
 @Immutable
@@ -37,12 +39,12 @@ sealed interface EntityIconBackground {
     data class Custom(val color: Color) : EntityIconBackground
 }
 
-// 图标外观规格：尺寸 / 内容尺寸 / 形状 / 容器底色 / 首字样式；调用方只选语义
+// 图标外观规格：尺寸 / 内容尺寸 / 形状（null 时动态遵循当前 StylePack.tokens.shapes.avatar） / 容器底色 / 首字样式；调用方只选语义
 @Immutable
 data class EntityIconStyle(
     val size: Dp = Dimens.entityIconBase,
     val contentSize: Dp = Dimens.entityIconSize,
-    val shape: Shape = CircleShape,
+    val shape: Shape? = null,
     val background: EntityIconBackground = EntityIconBackground.None,
     // 首字兜底样式；null = 按 size 的 62% 自然字号
     val fallbackTextStyle: TextStyle? = null,
@@ -59,9 +61,12 @@ data class EntityIconSpec(
     val style: EntityIconStyle = EntityIconStyle(),
 )
 
-// 头像样式：SurfaceBright 圆底 + titleMedium 首字
+// 头像样式：SurfaceBright 底 + titleMedium 首字，默认形状动态遵循当前 StylePack.tokens.shapes.avatar
 @Composable
-fun entityAvatarStyle(size: Dp, shape: Shape = CircleShape): EntityIconStyle = EntityIconStyle(
+fun entityAvatarStyle(
+    size: Dp,
+    shape: Shape = LocalMioStyleKit.current.tokens.shapes.avatar,
+): EntityIconStyle = EntityIconStyle(
     size = size,
     contentSize = size,
     shape = shape,
@@ -117,17 +122,23 @@ fun EntityIcon(
             type?.takeIf { t -> BrandIconResolver.resolve(context, t, name, darkTheme) != null }
         }
     }
-    val backgroundModifier = when (val background = style.background) {
-        EntityIconBackground.None -> Modifier
-        EntityIconBackground.SurfaceBright -> Modifier.background(MaterialTheme.colorScheme.surfaceBright)
-        is EntityIconBackground.Custom -> Modifier.background(background.color)
+    val resolvedShape = style.shape ?: LocalMioStyleKit.current.tokens.shapes.avatar
+    val surfaceColor = when (val background = style.background) {
+        EntityIconBackground.None -> null
+        EntityIconBackground.SurfaceBright -> MaterialTheme.colorScheme.surfaceBright
+        is EntityIconBackground.Custom -> background.color
+    }
+    val surfaceModifier = if (surfaceColor != null) {
+        Modifier.surface(SurfaceStyle(fill = SurfaceFill.Solid(surfaceColor)), resolvedShape)
+    } else {
+        Modifier
     }
 
     Box(
         modifier = modifier
             .size(style.size)
-            .clip(style.shape)
-            .then(backgroundModifier),
+            .then(surfaceModifier)
+            .clip(resolvedShape),
         contentAlignment = Alignment.Center,
     ) {
         when {

@@ -4,15 +4,16 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -22,15 +23,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.resolveBubbleTextSelectionColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.contentui.R
@@ -59,22 +61,25 @@ internal fun MarkdownDetailsBlock(
     val contour = MaterialTheme.shapes.large
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Details, hazeState).respectMessageSurface()
     val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.colorScheme, usesPrimaryFill = false)
-    Surface(
-        shape = contour,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = DetailsCardVerticalMargin)
-            .surface(style, contour, hazeState),
+            .surface(style, contour, hazeState)
+            .clip(contour),
     ) {
         // 详情折叠卡自带中性 Details 表面：嵌套在强调色用户气泡内时重置内容高亮与选区回默认色板。
         CompositionLocalProvider(
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
             LocalMarkdownContentColors provides null,
             LocalTextSelectionColors provides neutralSelectionColors,
         ) {
             // 流式增长期间不重复重启 animateContentSize 弹簧（避免与内部表格异步测量错拍抖动），静态点按展开/收起保持缓动。
-            val bodyAnim = if (LocalBodyStreaming.current) Modifier else Modifier.animateContentSize()
+            val bodyAnim = if (LocalBodyStreaming.current) {
+                Modifier
+            } else {
+                Modifier.animateContentSize(animationSpec = mioSpring())
+            }
             Column(modifier = bodyAnim) {
                 DetailsHeaderRow(
                     summary = block.summary,
@@ -118,7 +123,7 @@ private fun DetailsHeaderRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             modifier = Modifier
                 .size(DetailsIconSize)

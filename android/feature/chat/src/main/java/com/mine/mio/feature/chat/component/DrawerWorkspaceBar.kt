@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,13 +20,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,8 +53,13 @@ import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.entityAvatarStyle
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.ChatDimens
 import com.mine.mio.feature.chat.DrawerCreateWorkspaceState
@@ -70,8 +70,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 private val HeaderChevronSize = 18.dp
 private val DialogCorner = 20.dp
@@ -84,7 +87,6 @@ private val SwitcherMoreButtonSize = 36.dp
 private val SwitcherMoreIconSize = 20.dp
 private val SwitcherActiveDotSize = 8.dp
 private val SwitcherActiveDotGap = 6.dp
-private const val SwitcherDividerAlpha = 0.45f
 private val CreateDialogMaxWidth = 344.dp
 private val CreateDialogListHeight = 256.dp
 
@@ -166,7 +168,7 @@ internal fun DrawerWorkspaceHeaderBar(
         )
         Spacer(modifier = Modifier.width(Dimens.spacingS))
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
@@ -196,6 +198,7 @@ internal fun DrawerWorkspaceHeaderBar(
     }
 
     actionTarget?.let { target ->
+        val iconPack = LocalMioIconPack.current
         EntityActionSheet(
             title = target.name,
             avatarText = target.name.trim().take(1).ifEmpty { "W" },
@@ -207,7 +210,7 @@ internal fun DrawerWorkspaceHeaderBar(
             actions = buildList {
                 add(
                     SheetAction(
-                        icon = AppIcons.Settings_Edit,
+                        icon = iconPack.resolve(MioIconKey.SettingsEdit),
                         label = stringResource(R.string.drawer_workspace_rename),
                         onClick = {
                             actionTarget = null
@@ -219,7 +222,7 @@ internal fun DrawerWorkspaceHeaderBar(
                 if (workspaces.size > 1) {
                     add(
                         SheetAction(
-                            icon = AppIcons.Settings_Delete,
+                            icon = iconPack.resolve(MioIconKey.Delete),
                             label = stringResource(R.string.drawer_delete),
                             destructive = true,
                             onClick = {
@@ -339,15 +342,17 @@ private fun DrawerWorkspaceSwitcherDialog(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onAddWorkspace) {
+                    MioIconButton(onClick = onAddWorkspace) {
                         Icon(
-                            imageVector = AppIcons.Add,
+                            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                             contentDescription = stringResource(R.string.drawer_workspace_create),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SwitcherDividerAlpha))
+                MioDivider()
+                val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+                val moreIcon = LocalMioIconPack.current.resolve(MioIconKey.MoreVertical)
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -387,8 +392,7 @@ private fun DrawerWorkspaceSwitcherDialog(
                                         Box(
                                             modifier = Modifier
                                                 .size(SwitcherActiveDotSize)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.textColors.success),
+                                                .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.textColors.success)), pillShape),
                                         )
                                     }
                                 }
@@ -406,11 +410,11 @@ private fun DrawerWorkspaceSwitcherDialog(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(SwitcherMoreButtonSize)
-                                    .clip(CircleShape)
+                                    .clip(pillShape)
                                     .clickable { onOpenActions(ws) },
                             ) {
                                 Icon(
-                                    imageVector = AppIcons.More_Vertical,
+                                    imageVector = moreIcon,
                                     contentDescription = stringResource(R.string.drawer_workspace_more),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(SwitcherMoreIconSize),
@@ -465,13 +469,13 @@ private fun DrawerWorkspaceAvatarDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.drawer_rename_cancel))
             }
         },
         dismissButton = if (hasAvatar) {
             {
-                TextButton(onClick = onClear) {
+                MioTextButton(onClick = onClear) {
                     Text(
                         text = stringResource(R.string.drawer_workspace_avatar_clear),
                         color = MaterialTheme.textColors.danger,
@@ -540,7 +544,7 @@ internal fun DrawerCreateWorkspaceDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TextButton(onClick = onDismiss, enabled = !state.creating) {
+                        MioTextButton(onClick = onDismiss, enabled = !state.creating) {
                             Text(stringResource(R.string.drawer_rename_cancel))
                         }
                         Spacer(Modifier.width(Dimens.spacingS))

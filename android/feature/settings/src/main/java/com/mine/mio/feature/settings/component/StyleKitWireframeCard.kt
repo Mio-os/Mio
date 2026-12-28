@@ -1,7 +1,5 @@
 package com.mine.mio.feature.settings.component
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,10 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -23,22 +19,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
 private val StyleCardPadding = 12.dp
-private val StyleCardSelectedBorder = 2.dp
-private val StyleCardIdleBorder = 1.dp
-private const val StyleCardIdleBorderAlpha = 0.55f
-private const val StyleCardBadgeAlpha = 0.14f
 private val StyleCardCheckBadgeSize = 20.dp
 private val StyleCardCheckIconSize = 13.dp
 
@@ -52,20 +47,16 @@ internal fun StyleKitWireframeCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val isDark = LocalDarkMode.current
-    val shapes = LocalMioStyleKit.current.shapes
-    val shape = shapes.shapeFor(shapes.groupOuterCorner)
+    val shape = MaterialTheme.mioShapes.container
+    val pillShape = MaterialTheme.mioShapes.pill
     val engine = LocalSurfaceEngine.current
-    val containerColor = engine.cardContainerColor(scheme.surfaceBright)
-    val border = BorderStroke(
-        width = if (selected) StyleCardSelectedBorder else StyleCardIdleBorder,
-        color = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = StyleCardIdleBorderAlpha),
-    )
+    val cardSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
 
-    Surface(
-        modifier = modifier.clip(shape).clickable(onClick = onClick),
-        shape = shape,
-        color = containerColor,
-        border = border,
+    Box(
+        modifier = modifier
+            .surface(engine.surface(cardSlot, null), shape)
+            .clip(shape)
+            .clickable(onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(StyleCardPadding),
@@ -90,13 +81,13 @@ internal fun StyleKitWireframeCard(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(StyleCardCheckBadgeSize)
-                            .clip(CircleShape)
-                            .background(scheme.primary.copy(alpha = StyleCardBadgeAlpha)),
+                            .surface(engine.surface(SurfaceSlot.Badge, null), pillShape)
+                            .clip(pillShape),
                     ) {
                         Icon(
-                            imageVector = AppIcons.Settings_Check,
+                            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                             contentDescription = stringResource(R.string.settings_style_active_badge),
-                            tint = scheme.primary,
+                            tint = engine.badgeContentColor(scheme.onPrimary),
                             modifier = Modifier.size(StyleCardCheckIconSize),
                         )
                     }

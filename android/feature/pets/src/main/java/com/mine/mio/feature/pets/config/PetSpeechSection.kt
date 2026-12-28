@@ -13,7 +13,8 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
 import com.mine.mio.core.designsystem.component.WideCapsule
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.component.MioSwitch
@@ -39,7 +40,7 @@ internal fun PetSpeechSection(
                     WideCapsule(
                         text = profile?.displayName,
                         noneText = if (selectedId == null) "未绑定" else "配置已不可用",
-                        leadingIcon = AppIcons.Settings_Voice,
+                        leadingIcon = LocalMioIconPack.current.resolve(MioIconKey.SettingsVoice),
                     )
                 }
             },

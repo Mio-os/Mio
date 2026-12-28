@@ -30,7 +30,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -71,7 +72,7 @@ internal fun PresetThemeButton(
         Box(contentAlignment = Alignment.Center) {
             Canvas(
                 modifier = Modifier
-                    .clip(CircleShape)
+                    .clip(CircleShape) // geometric-primitive: circular 4-quadrant theme color swatch matching Canvas drawCircle
                     .size(PresetCircleSize),
             ) {
                 drawRect(color = scheme.primaryContainer, size = size)
@@ -93,7 +94,7 @@ internal fun PresetThemeButton(
             }
             if (selected) {
                 Icon(
-                    imageVector = AppIcons.Settings_Check,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
                     tint = scheme.onPrimary,
                     modifier = Modifier.size(PresetCheckSize),

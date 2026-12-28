@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,6 +16,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.CompressWheels
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.component.WheelSheet
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -57,7 +57,7 @@ internal fun CompressDetailBody(
         CardGroup(
             title = { Text(stringResource(R.string.chat_config_section_params)) },
             titleAction = {
-                TextButton(
+                MioTextButton(
                     onClick = onCompressNow,
                     contentPadding = PaddingValues(
                         start = compressActionHorizontalStart,

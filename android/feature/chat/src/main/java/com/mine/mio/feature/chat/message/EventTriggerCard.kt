@@ -1,6 +1,7 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,10 +11,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,11 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -70,15 +72,15 @@ internal fun triggerTitleResOf(source: String, receiptPlacement: ReceiptPlacemen
 
 internal fun ChatMessage.triggerTitleRes(): Int = triggerTitleResOf(source, receiptPlacement)
 
-// 事件来源 → 触发卡图标（AppIcons 自绘收口）。
-internal fun triggerIconOf(source: String) = when (source.trim().lowercase(Locale.ROOT)) {
-    MessageSource.SCHEDULE -> AppIcons.History
-    MessageSource.GOAL -> AppIcons.Model_TagArrow
-    MessageSource.SUBAGENT -> AppIcons.Agent
-    MessageSource.JOB -> AppIcons.Chat_Duration
-    MessageSource.EXTERNAL -> AppIcons.Open_External
-    MessageSource.MEMORY -> AppIcons.Settings_Memory
-    else -> AppIcons.History
+// 事件来源 → 触发卡图标键（经 LocalMioIconPack 解析）。
+internal fun triggerIconOf(source: String): MioIconKey = when (source.trim().lowercase(Locale.ROOT)) {
+    MessageSource.SCHEDULE -> MioIconKey.History
+    MessageSource.GOAL -> MioIconKey.ModelTagArrow
+    MessageSource.SUBAGENT -> MioIconKey.AiAgent
+    MessageSource.JOB -> MioIconKey.ChatDuration
+    MessageSource.EXTERNAL -> MioIconKey.OpenExternal
+    MessageSource.MEMORY -> MioIconKey.SettingsMemory
+    else -> MioIconKey.History
 }
 
 // 触发卡正文 = 消息文本块原样拼接。
@@ -98,62 +100,62 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
     val haze = config.hazeState
     val triggerShape = LocalMioStyleKit.current.shapes.shapeFor(TriggerCornerRadius)
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.FoldedBox, haze).respectMessageSurface()
-    Surface(
-        shape = triggerShape,
-        // 填充/描边全由 Modifier.surface 收口，Surface 只做壳（同盒头卡写法）
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    val iconPack = LocalMioIconPack.current
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .surface(style, triggerShape, haze),
+            .surface(style, triggerShape, haze)
+            .clip(triggerShape),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { if (!open) anchor?.enterReading(); open = !open },
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.s),
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { if (!open) anchor?.enterReading(); open = !open },
             ) {
-                Icon(
-                    imageVector = triggerIconOf(message.source),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(ChatPartsDimens.stepIconSize),
-                )
-                Text(
-                    text = stringResource(message.triggerTitleRes()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.textColors.secondary,
-                    modifier = Modifier.weight(1f).padding(horizontal = Dimens.spacingS),
-                )
-                Text(
-                    text = time,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.textColors.secondary,
-                )
-                Icon(
-                    imageVector = AppIcons.Chevron_Right,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .padding(start = Dimens.spacingS)
-                        .size(ChatPartsDimens.stepIconSize)
-                        .rotate(if (open) -90f else 90f),
-                )
-            }
-            // 展开正文：原位揭示（顶边钉死）+ 封顶内部滚动（长回报不撑爆列表）
-            RevealBox(visible = open) {
-                Text(
-                    text = body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.textColors.secondary,
-                    modifier = Modifier
-                        .padding(start = ChatPartsDimens.iconSlotWidth, end = MaterialTheme.mioSpacing.m, bottom = MaterialTheme.mioSpacing.compact)
-                        .heightIn(max = TriggerBodyMaxHeight)
-                        .verticalScroll(scrollState),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = MaterialTheme.mioSpacing.s),
+                ) {
+                    Icon(
+                        imageVector = iconPack.resolve(triggerIconOf(message.source)),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(ChatPartsDimens.stepIconSize),
+                    )
+                    Text(
+                        text = stringResource(message.triggerTitleRes()),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.textColors.secondary,
+                        modifier = Modifier.weight(1f).padding(horizontal = Dimens.spacingS),
+                    )
+                    Text(
+                        text = time,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                    Icon(
+                        imageVector = iconPack.resolve(MioIconKey.ChevronRight),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(start = Dimens.spacingS)
+                            .size(ChatPartsDimens.stepIconSize)
+                            .rotate(if (open) -90f else 90f),
+                    )
+                }
+                // 展开正文：原位揭示（顶边钉死）+ 封顶内部滚动（长回报不撑爆列表）
+                RevealBox(visible = open) {
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.textColors.secondary,
+                        modifier = Modifier
+                            .padding(start = ChatPartsDimens.iconSlotWidth, end = MaterialTheme.mioSpacing.m, bottom = MaterialTheme.mioSpacing.compact)
+                            .heightIn(max = TriggerBodyMaxHeight)
+                            .verticalScroll(scrollState),
+                    )
+                }
             }
         }
     }

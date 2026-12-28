@@ -3,6 +3,7 @@ package com.mine.mio.navigation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -10,7 +11,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.model.TavernPreset
 import com.mine.mio.feature.preset.PresetViewModel
@@ -36,13 +40,13 @@ fun PromptInjectionScreen(
         title = stringResource(com.mine.mio.R.string.settings_prompt_injection),
         onBack = onBack,
         topBarActions = {
-            androidx.compose.material3.IconButton(
+            MioIconButton(
                 onClick = {
                     if (tab == 0) presetToken++ else regexToken++
                 },
             ) {
-                androidx.compose.material3.Icon(
-                    imageVector = com.mine.mio.core.designsystem.icon.AppIcons.Add,
+                Icon(
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                     contentDescription = stringResource(com.mine.mio.R.string.prompt_add),
                 )
             }

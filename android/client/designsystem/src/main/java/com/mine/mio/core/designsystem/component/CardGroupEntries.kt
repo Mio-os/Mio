@@ -4,9 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -31,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.collapse
@@ -39,25 +38,32 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.springSpec
 import com.mine.mio.core.designsystem.theme.style.surface
 
 private val EtchedDividerHalfHeight = 1.dp
 private val HairlineDividerHeight = 0.5.dp
 private const val HairlineFallbackAlpha = 0.45f
-private val DefaultCornerSpring: AnimationSpec<Dp> = spring(visibilityThreshold = Dp.VisibilityThreshold)
 
 @Composable
-internal fun rememberCardCornerAnimationSpec(): AnimationSpec<Dp> =
-    if (LocalMioStyleKit.current.motionMode == MioMotionMode.Expressive) {
-        MaterialTheme.motionScheme.fastSpatialSpec()
-    } else {
-        DefaultCornerSpring
+internal fun rememberCardCornerAnimationSpec(): AnimationSpec<Dp> {
+    val kit = LocalMioStyleKit.current
+    val reduced = LocalReducedMotion.current
+    val motion = kit.tokens.motion
+    return when {
+        reduced || motion.paradigm == MotionParadigm.Instant ->
+            motion.springSpec(visibilityThreshold = Dp.VisibilityThreshold, reducedMotion = reduced)
+        kit.motionMode == MioMotionMode.Expressive -> MaterialTheme.motionScheme.fastSpatialSpec()
+        else -> motion.springSpec(visibilityThreshold = Dp.VisibilityThreshold, reducedMotion = reduced)
     }
+}
 
 internal data class CardGroupItem(
     val onClick: (() -> Unit)?,
@@ -225,8 +231,8 @@ internal fun EtchedCardGroupDivider() {
             .fillMaxWidth()
             .padding(horizontal = Dimens.spacingL),
     ) {
-        Box(modifier = Modifier.fillMaxWidth().height(EtchedDividerHalfHeight).background(etchDark))
-        Box(modifier = Modifier.fillMaxWidth().height(EtchedDividerHalfHeight).background(etchLight))
+        Box(modifier = Modifier.fillMaxWidth().height(EtchedDividerHalfHeight).drawBehind { drawRect(etchDark) })
+        Box(modifier = Modifier.fillMaxWidth().height(EtchedDividerHalfHeight).drawBehind { drawRect(etchLight) })
     }
 }
 
@@ -240,7 +246,7 @@ internal fun HairlineInsetCardGroupDivider() {
             .fillMaxWidth()
             .padding(start = Dimens.spacingL)
             .height(HairlineDividerHeight)
-            .background(hairlineColor),
+            .drawBehind { drawRect(hairlineColor) },
     )
 }
 

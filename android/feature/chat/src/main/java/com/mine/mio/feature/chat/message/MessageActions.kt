@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,7 +20,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -54,6 +55,7 @@ internal fun MessageActions(
     sessionBusy: Boolean = false,
 ) {
     val isSummary = message.parts.any { it is ChatMessagePart.Summary }
+    val iconPack = LocalMioIconPack.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (!isSummary && isGreeting) {
             MessageVersionSwitcher(
@@ -65,7 +67,7 @@ internal fun MessageActions(
         }
         if (hasCopyableText) {
             MessageActionIcon(
-                icon = AppIcons.Chat_CopyOutline,
+                icon = iconPack.resolve(MioIconKey.Copy),
                 description = stringResource(com.mine.mio.core.contentui.R.string.chat_copy),
                 onClick = onCopy,
             )
@@ -73,7 +75,7 @@ internal fun MessageActions(
         if (!isSummary) {
             if (!isGreeting && !sessionBusy) {
                 MessageActionIcon(
-                    icon = AppIcons.Chat_Retry,
+                    icon = iconPack.resolve(MioIconKey.Retry),
                     description = stringResource(R.string.chat_regenerate),
                     onClick = onRegenerate,
                 )
@@ -96,13 +98,14 @@ private fun MessageVersionSwitcher(
     val total = versions?.size ?: 0
     if (total <= 1) return
     val index = versions?.indexOf(messageId) ?: -1
-    IconButton(
+    val chevronIcon = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight)
+    MioIconButton(
         onClick = { onSwipeVersion(messageId, -1) },
         enabled = enabled && index > 0,
         modifier = Modifier.size(ActionButtonSize),
     ) {
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = chevronIcon,
             contentDescription = stringResource(R.string.chat_prev_version),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.rotate(180f).size(ActionIconSize),
@@ -113,13 +116,13 @@ private fun MessageVersionSwitcher(
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.textColors.secondary,
     )
-    IconButton(
+    MioIconButton(
         onClick = { onSwipeVersion(messageId, 1) },
         enabled = enabled && index < total - 1,
         modifier = Modifier.size(ActionButtonSize),
     ) {
         Icon(
-            imageVector = AppIcons.Chevron_Right,
+            imageVector = chevronIcon,
             contentDescription = stringResource(R.string.chat_next_version),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(ActionIconSize),
@@ -139,7 +142,7 @@ private fun MessageActionIcon(
         contentDescription = description,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
-            .clip(CircleShape)
+            .clip(MaterialTheme.mioShapes.pill)
             .clickable(onClick = onClick)
             .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
             .size(ActionIconSize),
@@ -152,30 +155,32 @@ private fun ListenActionIcon(
     phase: TtsPlaybackPhase,
     onClick: () -> Unit,
 ) {
+    val pillShape = MaterialTheme.mioShapes.pill
+    val iconPack = LocalMioIconPack.current
     when (phase) {
-        TtsPlaybackPhase.Loading -> CircularProgressIndicator(
+        TtsPlaybackPhase.Loading -> MioCircularProgressIndicator(
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(pillShape)
                 .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
                 .size(ActionIconSize),
             strokeWidth = MaterialTheme.mioBorders.strong,
         )
         TtsPlaybackPhase.Playing -> Icon(
-            imageVector = AppIcons.Chat_Stop,
+            imageVector = iconPack.resolve(MioIconKey.Stop),
             contentDescription = stringResource(R.string.chat_listen_stop),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(pillShape)
                 .clickable(onClick = onClick)
                 .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
                 .size(ActionIconSize),
         )
         TtsPlaybackPhase.Idle -> Icon(
-            imageVector = AppIcons.Settings_Voice,
+            imageVector = iconPack.resolve(MioIconKey.SettingsVoice),
             contentDescription = stringResource(R.string.chat_listen),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .clip(CircleShape)
+                .clip(pillShape)
                 .clickable(onClick = onClick)
                 .padding(horizontal = ActionButtonPaddingH, vertical = ActionButtonPaddingV)
                 .size(ActionIconSize),

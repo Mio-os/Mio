@@ -7,13 +7,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +21,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -31,7 +29,10 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
@@ -43,6 +44,7 @@ import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import com.mine.mio.core.designsystem.component.MioAlertDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 private val HookBannerElevation = 2.dp
 
@@ -161,36 +163,37 @@ internal fun WorkspaceHooksBannerBar(
         else -> "检测到未信任的工作区钩子（${status.hooks.size} 条），默认已拦截"
     }
 
-    Surface(
-        shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(HooksBannerCorner),
-        color = container,
-        tonalElevation = HookBannerElevation,
+    val bannerShape = LocalMioStyleKit.current.shapes.shapeFor(HooksBannerCorner)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Dimens.pageSideInset),
+            .padding(horizontal = Dimens.pageSideInset)
+            .surface(SurfaceStyle(fill = SurfaceFill.Solid(container), elevation = HookBannerElevation), bannerShape),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = HooksBannerPadH, end = Dimens.spacingXs, top = HooksBannerPadV, bottom = HooksBannerPadV),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-        ) {
-            Text(
-                text = headline,
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (status.parseError.isNullOrBlank()) {
-                TextButton(onClick = onReview) {
-                    Text(text = "审核", color = contentColor)
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = HooksBannerPadH, end = Dimens.spacingXs, top = HooksBannerPadV, bottom = HooksBannerPadV),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+            ) {
+                Text(
+                    text = headline,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (status.parseError.isNullOrBlank()) {
+                    MioTextButton(onClick = onReview) {
+                        Text(text = "审核", color = contentColor)
+                    }
                 }
-            }
-            TextButton(onClick = onDismiss) {
-                Text(text = "忽略", color = contentColor)
+                MioTextButton(onClick = onDismiss) {
+                    Text(text = "忽略", color = contentColor)
+                }
             }
         }
     }
@@ -232,7 +235,7 @@ internal fun WorkspaceHooksReviewDialog(
                     Text(
                         text = "当前 SHA-256：${sha.take(24)}…",
                         style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = MaterialTheme.mioCodeFontFamily,
                         color = MaterialTheme.textColors.tertiary,
                     )
                 }
@@ -256,13 +259,13 @@ internal fun WorkspaceHooksReviewDialog(
                             Text(
                                 text = header,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = MaterialTheme.mioCodeFontFamily,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = rule.command,
                                 style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
+                                fontFamily = MaterialTheme.mioCodeFontFamily,
                                 color = MaterialTheme.textColors.primary,
                             )
                         }
@@ -271,12 +274,12 @@ internal fun WorkspaceHooksReviewDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onTrust, enabled = !busy) {
+            MioTextButton(onClick = onTrust, enabled = !busy) {
                 Text(if (busy) "保存中…" else "信任并启用")
             }
         },
         dismissButton = {
-            TextButton(onClick = onKeepBlocked, enabled = !busy) {
+            MioTextButton(onClick = onKeepBlocked, enabled = !busy) {
                 Text("保持拦截")
             }
         },

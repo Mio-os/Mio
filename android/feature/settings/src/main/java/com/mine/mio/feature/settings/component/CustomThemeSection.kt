@@ -40,7 +40,8 @@ import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.selectedEntityCardColor
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.frozenColorScheme
@@ -79,7 +80,11 @@ internal fun CustomThemeHeaderRow(onCreateClick: () -> Unit) {
             color = MaterialTheme.textColors.link,
         )
         MioTonalButton(onClick = onCreateClick) {
-            Icon(AppIcons.Add, contentDescription = null, modifier = Modifier.size(MaterialTheme.mioIcons.smMd))
+            Icon(
+                LocalMioIconPack.current.resolve(MioIconKey.Add),
+                contentDescription = null,
+                modifier = Modifier.size(MaterialTheme.mioIcons.smMd),
+            )
             Spacer(Modifier.width(MaterialTheme.mioSpacing.xs))
             Text(stringResource(R.string.settings_add_theme))
         }
@@ -136,7 +141,7 @@ internal fun CustomThemeList(
             title = title,
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     label = stringResource(DesignR.string.common_delete),
                     destructive = true,
                 ) {
@@ -169,7 +174,7 @@ private fun CustomThemeSwatch(
     Box(
         modifier = Modifier
             .size(CustomSwatchSize)
-            .clip(CircleShape)
+            .clip(CircleShape) // geometric-primitive: circular 4-quadrant theme color swatch matching Canvas drawCircle outline
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -179,7 +184,7 @@ private fun CustomThemeSwatch(
         }
         decoration.check?.let { tint ->
             Icon(
-                imageVector = AppIcons.Settings_Check,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(CustomSwatchCheckSize),

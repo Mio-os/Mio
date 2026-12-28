@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -29,11 +27,15 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.MioFilledIconButton
 import com.mine.mio.core.designsystem.component.MioLoadingIndicator
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.CreationFeedback
@@ -118,13 +120,13 @@ internal fun CreationComposerCard(
     extraFields: (@Composable () -> Unit)? = null,
 ) {
     CreationSurfaceCard(
-        shape = RoundedCornerShape(composerCorner),
+        shape = LocalMioStyleKit.current.shapes.shapeFor(composerCorner),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize()
+                .animateContentSize(animationSpec = mioSpring())
                 .padding(top = composerPaddingTop, bottom = composerPaddingBottom),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
         ) {
@@ -203,9 +205,10 @@ private fun ComposerFooter(
         ) {
             SourceSelectorPill(sourceText, sourceReady, sourceMissing, onOpenSources)
             val badgeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge)
+            val pillShape = MaterialTheme.mioShapes.pill
             paramTags.forEach { tag ->
                 Box(
-                    modifier = Modifier.surface(badgeStyle, CircleShape),
+                    modifier = Modifier.surface(badgeStyle, pillShape),
                 ) {
                     Text(
                         text = tag,
@@ -232,7 +235,7 @@ private fun ComposerFooter(
                 )
             } else {
                 Icon(
-                    imageVector = AppIcons.Chat_Send,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Send),
                     contentDescription = submitContentDescription,
                     modifier = Modifier.size(sendIconSize),
                 )

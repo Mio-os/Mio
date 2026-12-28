@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,7 +33,6 @@ import com.mine.mio.feature.chat.R
 // 浮条尺寸（私有集中于此；公共尺寸见 core/designsystem/theme/Dimens.kt）
 private val chipSpinnerSize = 16.dp
 private val chipSpinnerStrokeWidth = 2.dp
-private val chipCorner = 24.dp
 
 // 「正在加载更早的消息」浮条：叠在列表顶部的胶囊，loadingOlder 期间出现。
 // 用 overlay 而非列表项，避免往 LazyColumn 加 item 平移下标、破坏位置记忆与预取阈值；
@@ -49,8 +47,7 @@ internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
         exit = if (instant) ExitTransition.None else fadeOut(),
         modifier = modifier,
     ) {
-        val pillToken = kit.tokens.shapes.pill
-        val pillShape = if (pillToken === CircleShape) kit.shapes.shapeFor(chipCorner) else pillToken
+        val pillShape = kit.tokens.shapes.pill
         Box(
             modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null), pillShape),
         ) {

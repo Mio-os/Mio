@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -87,10 +86,11 @@ internal fun SocketSegmentedTrack(
     content: @Composable RowScope.() -> Unit,
 ) {
     val engine = LocalSurfaceEngine.current
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .surface(engine.surface(SurfaceSlot.ControlInset, null), CircleShape)
+            .surface(engine.surface(SurfaceSlot.ControlInset, null), pillShape)
             .padding(SegmentTrackPad),
         horizontalArrangement = Arrangement.spacedBy(SegmentTrackPad),
         verticalAlignment = Alignment.CenterVertically,
@@ -108,8 +108,9 @@ internal fun SocketSegmentItem(
     modifier: Modifier = Modifier,
 ) {
     val engine = LocalSurfaceEngine.current
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val activeMod = if (active) {
-        Modifier.surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape)
+        Modifier.surface(engine.surface(SurfaceSlot.ControlRaised, null), pillShape)
     } else {
         Modifier
     }
@@ -129,7 +130,7 @@ internal fun SocketSegmentItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(CircleShape)
+                .clip(pillShape)
                 .semantics { this.selected = active }
                 .clickable(enabled = enabled, role = Role.Tab, onClick = onClick)
                 .padding(horizontal = SegmentItemPadH, vertical = Dimens.spacingXs),
@@ -137,11 +138,11 @@ internal fun SocketSegmentItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (active && showAccentDot) {
+                val dotColor = MaterialTheme.colorScheme.primary
                 Box(
                     modifier = Modifier
                         .size(SegmentLedDotSize)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
+                        .drawBehind { drawCircle(dotColor) },
                 )
             }
             Text(

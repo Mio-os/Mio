@@ -15,12 +15,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,9 +37,16 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.AppDialogInsetSurface
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioSpring
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.feature.chat.R
@@ -263,7 +267,7 @@ internal fun ShellApprovalCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .animateContentSize()
+                .animateContentSize(mioSpring())
                 .padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
         ) {
@@ -273,7 +277,7 @@ internal fun ShellApprovalCard(
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
                 ) {
                     Icon(
-                        imageVector = AppIcons.Workenv_Shell,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Shell),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(ApprovalTitleIconSize),
@@ -299,10 +303,14 @@ internal fun ShellApprovalCard(
             }
 
             summary.riskWarning?.let { warning ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ApprovalRiskCorner),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = ApprovalRiskContainerAlpha),
+                val riskShape = LocalMioStyleKit.current.shapes.shapeFor(ApprovalRiskCorner)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .surface(
+                            SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.errorContainer.copy(alpha = ApprovalRiskContainerAlpha))),
+                            riskShape,
+                        ),
                 ) {
                     Text(
                         text = warning,
@@ -315,7 +323,7 @@ internal fun ShellApprovalCard(
 
             AppDialogInsetSurface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ApprovalCodeCorner),
+                shape = LocalMioStyleKit.current.shapes.shapeFor(ApprovalCodeCorner),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SelectionContainer {
@@ -334,7 +342,7 @@ internal fun ShellApprovalCard(
                         Text(
                             text = if (expanded) summary.fullText else summary.previewText,
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = MaterialTheme.mioCodeFontFamily,
                             color = MaterialTheme.textColors.primary,
                             maxLines = if (expanded) Int.MAX_VALUE else ApprovalPreviewMaxLines,
                             overflow = TextOverflow.Ellipsis,
@@ -351,7 +359,7 @@ internal fun ShellApprovalCard(
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .padding(end = Dimens.spacingS, bottom = Dimens.spacingXs)
-                                .clip(RoundedCornerShape(Dimens.spacingS))
+                                .clip(LocalMioStyleKit.current.tokens.shapes.control)
                                 .clickable(role = Role.Button) { expanded = !expanded }
                                 .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingXs),
                         )

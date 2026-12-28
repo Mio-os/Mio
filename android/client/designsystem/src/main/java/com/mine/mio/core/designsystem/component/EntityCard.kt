@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -199,7 +198,7 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
     Box(
         modifier = Modifier
             .size(Dimens.entityCardMoreSize)
-            .clip(CircleShape)
+            .clip(LocalMioStyleKit.current.tokens.shapes.pill)
             .clickable(onClick = onMore),
         contentAlignment = Alignment.Center,
     ) {

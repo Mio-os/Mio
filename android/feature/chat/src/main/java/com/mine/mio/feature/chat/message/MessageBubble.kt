@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.message
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +45,7 @@ import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioTween
 
 // 头像与正文间距（私有，仅本文件使用）
 internal val AvatarBubbleGap = 8.dp
@@ -124,9 +124,10 @@ internal fun MessageBubble(
     if (turnBusy && !animateChrome.value) animateChrome.value = true
     var revealDone by remember(message.id) { mutableStateOf(isUser || !bodyStreaming) }
     val revealAlpha = if (!revealDone && hasVisibleBody) remember(message.id) { Animatable(0f) } else null
+    val revealSpec = mioTween<Float>(durationMillis = BodyRevealMillis, easing = MioEaseOut)
     if (revealAlpha != null) {
         LaunchedEffect(revealAlpha) {
-            revealAlpha.animateTo(1f, tween(durationMillis = BodyRevealMillis, easing = MioEaseOut))
+            revealAlpha.animateTo(1f, revealSpec)
             revealDone = true
         }
     }
@@ -299,9 +300,9 @@ internal fun MessageBubble(
                     } else {
                         AnimatedVisibility(
                             visible = !turnBusy && !readOnly,
-                            enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
-                                fadeIn(tween(ChromeEnterMillis)),
-                            exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                            enter = expandVertically(mioTween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                                fadeIn(mioTween(ChromeEnterMillis)),
+                            exit = shrinkVertically(mioTween(ChromeExitMillis)) + fadeOut(mioTween(ChromeExitMillis)),
                         ) {
                             DisableSelection {
                                 MessageActions(
@@ -333,9 +334,9 @@ internal fun MessageBubble(
                         statsVisibility.targetState = hasStats
                         AnimatedVisibility(
                             visibleState = statsVisibility,
-                            enter = expandVertically(tween(ChromeEnterMillis), expandFrom = Alignment.Top) +
-                                fadeIn(tween(ChromeEnterMillis)),
-                            exit = shrinkVertically(tween(ChromeExitMillis)) + fadeOut(tween(ChromeExitMillis)),
+                            enter = expandVertically(mioTween(ChromeEnterMillis), expandFrom = Alignment.Top) +
+                                fadeIn(mioTween(ChromeEnterMillis)),
+                            exit = shrinkVertically(mioTween(ChromeExitMillis)) + fadeOut(mioTween(ChromeExitMillis)),
                         ) {
                             DisableSelection { MessageStatsLine(statsMessage) }
                         }

@@ -1,17 +1,16 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -22,9 +21,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 
 // 条目卡片：左滑露出「取消 / 删除」操作（删除为危险色）；SwipeToDismissBox 包装，
@@ -42,6 +46,7 @@ fun SwipeDeleteCard(
     SwipeToDismissBox(
         state = swipeState,
         backgroundContent = {
+            val iconPack = LocalMioIconPack.current
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -49,20 +54,22 @@ fun SwipeDeleteCard(
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { scope.launch { swipeState.reset() } }) {
-                    Icon(AppIcons.Close, contentDescription = stringResource(R.string.swipe_cancel))
+                MioIconButton(onClick = { scope.launch { swipeState.reset() } }) {
+                    Icon(iconPack.resolve(MioIconKey.Close), contentDescription = stringResource(R.string.swipe_cancel))
                 }
-                FilledIconButton(
+                MioFilledIconButton(
                     onClick = {
                         onDelete()
                         scope.launch { swipeState.reset() }
                     },
+                    active = true,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
+                    modifier = Modifier.size(Dimens.entityCardMoreSize),
                 ) {
-                    Icon(AppIcons.Settings_Delete, contentDescription = stringResource(R.string.swipe_delete))
+                    Icon(iconPack.resolve(MioIconKey.Delete), contentDescription = stringResource(R.string.swipe_delete))
                 }
             }
         },
@@ -83,7 +90,12 @@ private fun SwipeDeleteCardPreview() {
                 .fillMaxWidth()
                 .padding(Dimens.spacingL),
         ) {
-            OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            val cardShape = LocalMioStyleKit.current.tokens.shapes.container
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), cardShape),
+            ) {
                 Text(
                     text = "示例条目",
                     modifier = Modifier.padding(Dimens.spacingL),

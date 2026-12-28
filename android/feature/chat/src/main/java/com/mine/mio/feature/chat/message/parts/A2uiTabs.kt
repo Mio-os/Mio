@@ -6,7 +6,6 @@ import androidx.a2ui.compose.runtime.observeA2uiComponentState
 import androidx.a2ui.compose.ui.A2uiComponent
 import androidx.a2ui.compose.ui.catalog.A2uiBasicCatalogV1
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Tab
@@ -35,9 +33,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.mioTween
 
 // [Mio patch] Tabs 渲染器（2026-11-14）——唯一自研 catalog 组件，替换官方 MaterialA2uiBasicCatalogV1Tabs。
 // 换掉的理由只有一条（官方 alpha02 反汇编实证）：官方 Tabs 用**固定** PrimaryTabRow（TabRowWithSubcomposeImpl）
@@ -81,9 +81,10 @@ internal object MioA2uiTabs : A2uiBasicCatalogV1.Tabs {
     @Composable
     private fun A2uiComponentScope.A2uiTabPanel(tab: A2uiBasicCatalogV1.Tabs.Tab) {
         val state = observeA2uiComponentState(tab.childId)
+        val tabFadeSpec = mioTween<Float>(TabTransitionMillis)
         AnimatedContent(
             targetState = state,
-            transitionSpec = { fadeIn(tween(TabTransitionMillis)) togetherWith fadeOut(tween(TabTransitionMillis)) },
+            transitionSpec = { fadeIn(tabFadeSpec) togetherWith fadeOut(tabFadeSpec) },
             contentKey = { tabContentKey(tab, it) },
             modifier = Modifier.fillMaxWidth().padding(top = TabPanelTopPadding),
             label = "TabContentTransition",
@@ -150,7 +151,7 @@ private fun A2uiTabLoading() {
         modifier = Modifier.fillMaxWidth().height(TabLoadingHeight),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.height(MaterialTheme.mioIcons.lg))
+        MioCircularProgressIndicator(modifier = Modifier.height(MaterialTheme.mioIcons.lg))
     }
 }
 

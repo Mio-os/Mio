@@ -12,7 +12,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +24,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -100,10 +100,10 @@ internal fun BackgroundSubagentsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
                     ) {
-                        TextButton(onClick = { deleteTarget = null }) {
+                        MioTextButton(onClick = { deleteTarget = null }) {
                             Text(stringResource(R.string.chat_config_dialog_cancel))
                         }
-                        TextButton(
+                        MioTextButton(
                             onClick = {
                                 onDelete(target.id)
                                 deleteTarget = null

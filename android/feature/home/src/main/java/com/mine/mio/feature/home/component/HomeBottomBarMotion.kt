@@ -5,7 +5,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -32,6 +31,7 @@ import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioMotionMode
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import com.mine.mio.feature.home.HomeTab
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -202,6 +202,8 @@ internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchSt
     val reducedMotion = LocalReducedMotion.current
     val instantCut = reducedMotion || activeStyleKit.tokens.motion.paradigm == MotionParadigm.Instant
     val currentInstantCut by rememberUpdatedState(instantCut)
+    val currentMotionTokens by rememberUpdatedState(activeStyleKit.tokens.motion)
+    val currentReducedMotion by rememberUpdatedState(reducedMotion)
     val barAnimSpec: AnimationSpec<Float> =
         if (activeStyleKit.motionMode == MioMotionMode.Expressive) {
             MaterialTheme.motionScheme.fastSpatialSpec()
@@ -249,10 +251,20 @@ internal fun rememberHomeTabSwitchState(pagerState: PagerState): HomeTabSwitchSt
                     if (pageGen == pGen) pendingTab = null
                 } else {
                     val outMs = (homeTabFadeOutMillis * contentAlpha.value).roundToInt().coerceAtLeast(1)
-                    contentAlpha.animateTo(0f, tween(outMs, easing = FastOutSlowInEasing))
+                    val outSpec = currentMotionTokens.tweenSpec<Float>(
+                        durationMillis = outMs,
+                        easing = FastOutSlowInEasing,
+                        reducedMotion = currentReducedMotion,
+                    )
+                    val inSpec = currentMotionTokens.tweenSpec<Float>(
+                        durationMillis = homeTabFadeInMillis,
+                        easing = FastOutSlowInEasing,
+                        reducedMotion = currentReducedMotion,
+                    )
+                    contentAlpha.animateTo(0f, outSpec)
                     pagerState.scrollToPage(tab.ordinal)
                     if (pageGen == pGen) pendingTab = null
-                    contentAlpha.animateTo(1f, tween(homeTabFadeInMillis, easing = FastOutSlowInEasing))
+                    contentAlpha.animateTo(1f, inSpec)
                 }
             }
         }

@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,7 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.format.compactNumber
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessage
@@ -51,7 +50,6 @@ import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
-private val StatsPopupElevation = 2.dp
 private val StatsPopupPadH = 14.dp
 private val StatsRowPadV = 3.dp
 
@@ -96,6 +94,7 @@ fun MessageStatsLine(message: ChatMessage) {
     val cachePct = if (u.promptTokens > 0) u.cachedTokens * 100 / u.promptTokens else 0
     val ttftAvgMs = if (st.ttftCount > 0) st.ttftSumMs / st.ttftCount else -1L
 
+    val iconPack = LocalMioIconPack.current
     FlowRow(
         verticalArrangement = Arrangement.spacedBy(StatsItemGap),
         horizontalArrangement = Arrangement.spacedBy(StatsBlockGap),
@@ -103,7 +102,7 @@ fun MessageStatsLine(message: ChatMessage) {
     ) {
         // 统计行不变量：凡落库的生成回复 usage 与 stats 必写（不回 usage = 真实 0 值非 null），两块无条件渲染
         StatsBlock(
-            icon = AppIcons.Chat_Gauge,
+            icon = iconPack.resolve(MioIconKey.ChatGauge),
             text = "${st.requestCount}req · ${tps.oneDecimal()}tok/s",
             color = color,
             edgeAligned = false,
@@ -114,7 +113,7 @@ fun MessageStatsLine(message: ChatMessage) {
             PeekRow("输出速度（TPS）", "${tps.oneDecimal()} tok/s")
         }
         StatsBlock(
-            icon = AppIcons.Settings_Knowledge,
+            icon = iconPack.resolve(MioIconKey.SettingsKnowledge),
             text = "${(u.promptTokens + u.completionTokens).compactNumber()} tok · 缓存${cachePct}%",
             color = color,
             edgeAligned = true,
@@ -198,10 +197,7 @@ private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @C
     ) {
         // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
         val popupShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)
-        Surface(
-            shape = popupShape,
-            tonalElevation = StatsPopupElevation,
-            color = Color.Transparent,
+        Box(
             modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, null), popupShape),
         ) {
             // 宽度 = IntrinsicSize.Max（最宽一行的整行宽，一行不折 ⇒ 横向长、纵向窄）

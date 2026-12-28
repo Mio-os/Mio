@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,12 +31,15 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.TextInputDialog
 import com.mine.mio.core.designsystem.component.ValuePill
 import com.mine.mio.core.designsystem.component.bindingItem
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.feature.settings.R
 import kotlin.math.roundToInt
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioSlider
 import com.mine.mio.core.designsystem.component.MioButton
@@ -61,6 +62,7 @@ internal fun BackgroundSettingsGroup(
     val activeLabel = settings.activeBackground
         .takeIf { !settings.useGradientBackground && it.isNotBlank() }
         ?.let { path -> path.substringAfterLast('/').ifBlank { path } }
+    val iconPack = LocalMioIconPack.current
 
     CardGroup(title = { Text(stringResource(R.string.settings_sub_background)) }) {
         item(
@@ -75,7 +77,7 @@ internal fun BackgroundSettingsGroup(
             onClick = onBackgroundClick,
             onLongClick = onBackgroundLongClick.takeIf { settings.activeBackground.isNotBlank() },
             description = { stringResource(R.string.settings_background_binding_desc) },
-            leadingIcon = AppIcons.Composer_Image,
+            leadingIcon = iconPack.resolve(MioIconKey.AttachImage),
         )
     }
 }
@@ -166,9 +168,9 @@ internal fun BackgroundPickerDialog(
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (selected) ValuePill(text = stringResource(R.string.settings_background_active))
-                                IconButton(onClick = { onDeleteImage(path) }) {
+                                MioIconButton(onClick = { onDeleteImage(path) }) {
                                     Icon(
-                                        imageVector = AppIcons.Settings_Delete,
+                                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                                         contentDescription = stringResource(R.string.settings_background_remove_title),
                                         modifier = Modifier.size(Dimens.iconMedium),
                                     )
@@ -176,7 +178,7 @@ internal fun BackgroundPickerDialog(
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    MioDivider()
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),

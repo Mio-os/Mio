@@ -9,6 +9,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -37,7 +38,7 @@ internal fun TurnProcessPill(
         { openSheet?.invoke(turnHeadMessageId); Unit }
     }
     val label = turnProcessPillLabel(timeline)
-    val icon = processTimelineIcon(timeline)
+    val icon = LocalMioIconPack.current.resolve(processTimelineIconKey(timeline))
     val actionDesc = stringResource(R.string.chat_process_trigger_desc)
     val resolvedHaze = hazeState ?: backdropHazeFor(LocalBackdrop.current)
     val expanded = LocalActiveProcessSheetMessageId.current == turnHeadMessageId

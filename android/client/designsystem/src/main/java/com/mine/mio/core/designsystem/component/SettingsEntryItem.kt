@@ -10,7 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
@@ -40,10 +41,11 @@ fun CardGroupScope.settingsEntryItem(
 @Composable
 private fun SettingsEntryItemPreview() {
     MioTheme {
+        val iconPack = LocalMioIconPack.current
         CardGroup(title = { Text("功能调试") }) {
             settingsEntryItem(
                 onClick = {},
-                icon = AppIcons.Settings_Netcapture,
+                icon = iconPack.resolve(MioIconKey.SettingsNetcapture),
                 headlineRes = android.R.string.ok,
                 supportingRes = android.R.string.cancel,
             )

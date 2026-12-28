@@ -1,30 +1,32 @@
 package com.mine.mio.feature.settings.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.rememberCustomFonts
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomFontGroup
 import com.mine.mio.feature.settings.R
@@ -33,7 +35,6 @@ import java.io.File
 private val sectionHintPadding = 32.dp
 private val swatchSize = 48.dp
 private val swatchCorner = 12.dp
-private val swatchBorderWidth = 2.dp
 
 // 自定义字体列表：空则灰提示，否则每组一张 CardGroup 行
 @Composable
@@ -73,16 +74,17 @@ internal fun CustomFontList(
                     )
                 },
                 trailingContent = {
+                    val iconPack = LocalMioIconPack.current
                     Row {
-                        IconButton(onClick = { onEditClick(group.id) }) {
+                        MioIconButton(onClick = { onEditClick(group.id) }) {
                             Icon(
-                                AppIcons.Settings_Edit,
+                                iconPack.resolve(MioIconKey.SettingsEdit),
                                 contentDescription = stringResource(R.string.settings_font_edit),
                             )
                         }
-                        IconButton(onClick = { onDeleteRequest(group) }) {
+                        MioIconButton(onClick = { onDeleteRequest(group) }) {
                             Icon(
-                                AppIcons.Settings_Delete,
+                                iconPack.resolve(MioIconKey.Delete),
                                 contentDescription = stringResource(R.string.settings_font_delete_title),
                                 tint = MaterialTheme.colorScheme.error,
                             )
@@ -94,7 +96,7 @@ internal fun CustomFontList(
     }
 }
 
-// 自定义字体组的前置色块：渲染「Aa」合成字体预览，选中加描边
+// 自定义字体组的前置色块：渲染「Aa」合成字体预览，选中走 CardSelected 槽
 @Composable
 private fun CustomFontSwatch(
     group: CustomFontGroup,
@@ -102,25 +104,23 @@ private fun CustomFontSwatch(
 ) {
     val fonts = rememberCustomFonts(group.latinPath, group.cjkPath)
     val swatchShape = MaterialTheme.mioShapes.shapeFor(swatchCorner)
+    val engine = LocalSurfaceEngine.current
+    val surfaceSlot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.ControlInset
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(swatchSize)
-            .clip(swatchShape)
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
-            .border(
-                width = swatchBorderWidth,
-                color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                shape = swatchShape,
-            ),
+            .surface(engine.surface(surfaceSlot, null), swatchShape)
+            .clip(swatchShape),
     ) {
         Text(
             text = fonts.rememberText("Aa"),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.textColors.primary,
+            color = if (selected) {
+                LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
+            } else {
+                MaterialTheme.textColors.primary
+            },
         )
     }
 }

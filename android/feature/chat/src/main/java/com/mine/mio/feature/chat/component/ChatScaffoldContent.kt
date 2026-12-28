@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.component
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -38,9 +37,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
@@ -154,12 +157,12 @@ internal fun ChatScaffoldContent(
                 bottomBar = {
                     AnimatedVisibility(
                         visible = view == SessionView.Chat,
-                        enter = fadeIn(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) +
+                        enter = fadeIn(mioTween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) +
                             slideInVertically(
-                                tween(composerEnterSlideMillis, delayMillis = composerEnterSlideDelayMillis, easing = FastOutSlowInEasing),
+                                mioTween(composerEnterSlideMillis, delayMillis = composerEnterSlideDelayMillis, easing = FastOutSlowInEasing),
                             ) { it / 2 },
-                        exit = fadeOut(tween(viewExitMillis, easing = FastOutSlowInEasing)) +
-                            slideOutVertically(tween(composerExitSlideMillis, easing = FastOutSlowInEasing)) { it / 2 },
+                        exit = fadeOut(mioTween(viewExitMillis, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(mioTween(composerExitSlideMillis, easing = FastOutSlowInEasing)) { it / 2 },
                     ) {
                         Column(
                             modifier = Modifier.onSizeChanged { bottomBarHeightPx = it.height },
@@ -180,6 +183,8 @@ internal fun ChatScaffoldContent(
                 val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
                 val floatingTopBarSpace = LocalMioStyleKit.current.chatStageRenderer.topBarHeight + Dimens.spacingS
                 val viewShiftPx = with(density) { viewSwitchShift.roundToPx() }
+                val motion = androidx.compose.material3.MaterialTheme.mioMotion
+                val reducedMotion = LocalReducedMotion.current
                 Box {
                     AnimatedContent(
                         targetState = view,
@@ -194,12 +199,12 @@ internal fun ChatScaffoldContent(
                             ),
                         transitionSpec = {
                             val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                            val enter = fadeIn(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) +
-                                slideInHorizontally(tween(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing)) {
+                            val enter = fadeIn(motion.tweenSpec(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)) +
+                                slideInHorizontally(motion.tweenSpec(viewEnterMillis, delayMillis = viewEnterDelayMillis, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)) {
                                     viewShiftPx * dir
                                 }
-                            val exit = fadeOut(tween(viewExitMillis, easing = FastOutSlowInEasing)) +
-                                slideOutHorizontally(tween(viewExitMillis, easing = FastOutSlowInEasing)) { -viewShiftPx * dir }
+                            val exit = fadeOut(motion.tweenSpec(viewExitMillis, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)) +
+                                slideOutHorizontally(motion.tweenSpec(viewExitMillis, easing = FastOutSlowInEasing, reducedMotion = reducedMotion)) { -viewShiftPx * dir }
                             (enter togetherWith exit) using null
                         },
                         label = "session-view-switch",

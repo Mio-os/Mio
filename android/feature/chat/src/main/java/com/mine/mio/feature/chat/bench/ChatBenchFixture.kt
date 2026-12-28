@@ -1,7 +1,6 @@
 package com.mine.mio.feature.chat.bench
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -27,8 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -40,9 +39,13 @@ import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.bakeStaticBlurredWallpaper
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -297,7 +300,10 @@ private fun ChatBenchPopoverContent() {
     }
     val morphState = rememberAppPopoverState()
     val hazeState = rememberHazeState()
-    val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
+    val engine = LocalSurfaceEngine.current
+    val surfaceStyle = engine.surface(SurfaceSlot.Composer, hazeState)
+    val pillShape = MaterialTheme.mioShapes.pill
+    val canvasColor = engine.pageCanvasColor(MaterialTheme.colorScheme.background)
 
     MorphOverlayHost(
         modifier = Modifier
@@ -309,7 +315,7 @@ private fun ChatBenchPopoverContent() {
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(hazeState)
-                    .background(MaterialTheme.colorScheme.background),
+                    .surface(SurfaceStyle(fill = SurfaceFill.Solid(canvasColor)), RectangleShape),
             )
             Row(
                 modifier = Modifier
@@ -333,11 +339,12 @@ private fun ChatBenchPopoverContent() {
                     surfaceStyle = surfaceStyle,
                     hazeState = hazeState,
                     anchor = {
-                        Surface(
-                            onClick = morphState::toggle,
-                            shape = RoundedCornerShape(BenchPopoverCorner),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier.testTag(CHAT_BENCH_MORPH_TRIGGER_TAG),
+                        Box(
+                            modifier = Modifier
+                                .surface(engine.surface(SurfaceSlot.Pill, hazeState), pillShape)
+                                .clip(pillShape)
+                                .clickable(onClick = morphState::toggle)
+                                .testTag(CHAT_BENCH_MORPH_TRIGGER_TAG),
                         ) {
                             Text(
                                 text = selectedOption,

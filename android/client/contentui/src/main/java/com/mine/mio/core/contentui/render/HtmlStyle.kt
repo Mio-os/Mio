@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.em
 import com.mine.mio.core.contentui.document.BaselineKind
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import com.mine.mio.core.contentui.document.TextAlignKind
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
 
 // WCAG 相对亮度对比度阈值：低于此值的写死颜色视为「与背景同明度」丢弃。
 private const val MIN_HTML_TEXT_CONTRAST = 1.8f
@@ -56,6 +57,7 @@ internal fun TextAlignKind.toComposeTextAlign(): TextAlign = when (this) {
 internal fun InlineStyleSpec.toComposeSpanStyle(
     colorScheme: ColorScheme,
     backgroundLuminance: Float,
+    codeFontFamily: FontFamily = JetBrainsMono,
 ): SpanStyle {
     val bg = when {
         backgroundArgb != null -> Color(backgroundArgb.toInt())
@@ -91,6 +93,6 @@ internal fun InlineStyleSpec.toComposeSpanStyle(
         textDecoration = decoration.takeIf { it != TextDecoration.None },
         fontSize = fontSizeEm?.em ?: TextUnit.Unspecified,
         baselineShift = baseline,
-        fontFamily = if (fontFamilyMonospace) FontFamily.Monospace else null,
+        fontFamily = if (fontFamilyMonospace) codeFontFamily else null,
     )
 }

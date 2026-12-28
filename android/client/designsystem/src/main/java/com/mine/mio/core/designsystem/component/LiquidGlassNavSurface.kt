@@ -1,7 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
 import android.os.Build
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -28,6 +27,7 @@ import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 
 private val PressExpandDelta = 12.dp
@@ -131,6 +131,7 @@ fun Modifier.liquidGlassNavBar(
     val highlightStyle = HighlightStyle.Default(
         color = liquidGlassHighlightColor(isDark),
     )
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val barShadow = Shadow(
         radius = NavBarShadowRadius,
         offset = DpOffset(0.dp, NavBarShadowOffsetY),
@@ -138,7 +139,7 @@ fun Modifier.liquidGlassNavBar(
     )
     return drawBackdrop(
         backdrop = resolvedBackdrop,
-        shape = { CircleShape },
+        shape = { pillShape },
         effects = {
             if (supportsBlur) {
                 vibrancy()
@@ -201,11 +202,12 @@ fun Modifier.liquidGlassInteractiveLens(
     val highlightStyle = HighlightStyle.Default(
         color = liquidGlassHighlightColor(isDark),
     )
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val lensShadowColor = scheme.scrim.copy(alpha = if (isDark) DarkLensShadowAlpha else LightLensShadowAlpha)
     val innerShadowColor = scheme.scrim.copy(alpha = if (isDark) DarkLensInnerShadowAlpha else LightLensInnerShadowAlpha)
     return drawBackdrop(
         backdrop = backdrop,
-        shape = { CircleShape },
+        shape = { pillShape },
         effects = {
             if (supportsLens) {
                 val p = pressProgress()

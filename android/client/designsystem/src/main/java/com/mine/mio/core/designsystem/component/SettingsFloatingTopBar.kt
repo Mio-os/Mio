@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +38,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -81,7 +81,7 @@ private fun Modifier.settingsFloatingCapsule(glassBackdrop: Backdrop?): Modifier
     }
     val barStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
         .copy(elevation = Dimens.segmentTabElevation)
-    return this.surface(barStyle, CircleShape)
+    return this.surface(barStyle, LocalMioStyleKit.current.tokens.shapes.pill)
 }
 
 // 设置页签页悬浮透明顶栏：无整条挡板底色；独立返回圆钮 + 常驻交替标题胶囊 + 自适应右侧操作胶囊。
@@ -172,7 +172,7 @@ private fun SettingsFloatingBackButton(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape)
+                .clip(LocalMioStyleKit.current.tokens.shapes.pill)
                 .clickable(role = Role.Button, onClick = { if (isForeground) onBack() }),
             contentAlignment = Alignment.Center,
         ) {

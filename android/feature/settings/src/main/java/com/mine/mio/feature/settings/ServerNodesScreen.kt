@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,10 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.R as DesignR
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -125,9 +126,9 @@ internal fun ServerNodesScreenContent(
         title = stringResource(R.string.settings_server_nodes),
         onBack = onBack,
         topBarActions = {
-            IconButton(onClick = onAddClick) {
+            MioIconButton(onClick = onAddClick) {
                 Icon(
-                    imageVector = AppIcons.Add,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                     contentDescription = stringResource(R.string.settings_server_node_add),
                     modifier = Modifier.size(TopBarActionIconSize),
                 )
@@ -218,7 +219,7 @@ internal fun ServerNodesScreenContent(
             title = node.name,
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Settings_Delete,
+                    icon = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     label = stringResource(DesignR.string.common_delete),
                     destructive = true,
                 ) {

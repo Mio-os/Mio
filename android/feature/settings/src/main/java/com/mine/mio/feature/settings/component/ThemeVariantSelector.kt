@@ -2,7 +2,6 @@ package com.mine.mio.feature.settings.component
 
 import androidx.annotation.StringRes
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,9 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.OptionPickerItem
 import com.mine.mio.core.designsystem.component.SingleOptionPickerDialog
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ThemeVariant
 import com.mine.mio.feature.settings.R
@@ -24,9 +25,9 @@ internal fun ThemeVariantSelector(
     onVariantChange: (ThemeVariant) -> Unit,
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    IconButton(onClick = { showDialog = true }) {
+    MioIconButton(onClick = { showDialog = true }) {
         Icon(
-            imageVector = AppIcons.Settings_Theme,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Theme),
             contentDescription = stringResource(R.string.settings_theme_variant_dialog_title),
         )
     }

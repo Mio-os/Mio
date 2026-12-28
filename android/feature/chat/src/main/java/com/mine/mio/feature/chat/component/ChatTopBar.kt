@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.component
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -22,9 +21,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
-import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
@@ -106,8 +104,6 @@ private fun ChatTopBarViewButton(
 ) {
     val kit = LocalMioStyleKit.current
     val iconPack = LocalMioIconPack.current
-    val instant = LocalReducedMotion.current || kit.tokens.motion.paradigm == MotionParadigm.Instant
-    val fadeMs = if (instant) 0 else topBarViewIconFadeMillis
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -118,7 +114,7 @@ private fun ChatTopBarViewButton(
     ) {
         Crossfade(
             targetState = view,
-            animationSpec = tween(fadeMs, easing = FastOutSlowInEasing),
+            animationSpec = mioTween(topBarViewIconFadeMillis, easing = FastOutSlowInEasing),
             label = "chat-top-bar-view-icon",
         ) { current ->
             val icon = when (current) {

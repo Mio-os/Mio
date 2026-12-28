@@ -3,7 +3,6 @@ package com.mine.mio.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
@@ -12,6 +11,7 @@ import androidx.navigation3.scene.Scene
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import com.mine.mio.core.model.log.MineLog
 
 // Navigation 3 全局页面转场：按当前 StylePack 动效范式与系统减动效动态解析；
@@ -46,9 +46,11 @@ object NavTransitions {
         if (reducedMotion || motion.paradigm == MotionParadigm.Instant) Instant else HomePop
 
     // chat ↔ home 零视觉时长载体：不产生像素变化，只为按统一弹簧时长撑满转场时钟
-    private fun zoomDurationCarrier(millis: Int): ContentTransform =
-        scaleIn(initialScale = 1f, animationSpec = tween(millis, easing = LinearEasing)) togetherWith
-            scaleOut(targetScale = 1f, animationSpec = tween(millis, easing = LinearEasing))
+    private fun zoomDurationCarrier(millis: Int): ContentTransform {
+        val carrierSpec = StyleMotionTokens().tweenSpec<Float>(durationMillis = millis, easing = LinearEasing)
+        return scaleIn(initialScale = 1f, animationSpec = carrierSpec) togetherWith
+            scaleOut(targetScale = 1f, animationSpec = carrierSpec)
+    }
 }
 
 internal fun AnimatedContentTransitionScope<Scene<NavKey>>.resolvePopTransition(

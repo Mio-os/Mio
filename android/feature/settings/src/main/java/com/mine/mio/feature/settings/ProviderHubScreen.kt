@@ -2,7 +2,6 @@ package com.mine.mio.feature.settings
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -11,8 +10,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.VoiceKind
@@ -54,8 +55,12 @@ fun ProviderHubScreen(
         selectedTab = selected.ordinal,
         onTabSelect = { selected = tabs[it] },
         topBarActions = {
-            IconButton(onClick = { selected.create(onAddGeneral, onAddImage, onAddVoice, onAddVideo) }) {
-                Icon(AppIcons.Add, stringResource(selected.addLabel), Modifier.size(Dimens.iconMedium))
+            MioIconButton(onClick = { selected.create(onAddGeneral, onAddImage, onAddVoice, onAddVideo) }) {
+                Icon(
+                    LocalMioIconPack.current.resolve(MioIconKey.Add),
+                    stringResource(selected.addLabel),
+                    Modifier.size(Dimens.iconMedium),
+                )
             }
         },
     ) { page -> content(tabs[page]) }

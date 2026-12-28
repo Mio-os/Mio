@@ -1,6 +1,5 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -41,7 +39,10 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.home.HomeTab
 import com.mine.mio.feature.home.R
@@ -154,6 +155,7 @@ private fun NormalHomeBottomBar(
 ) {
     val engine = LocalSurfaceEngine.current
     val iconPack = LocalMioIconPack.current
+    val pillShape = MaterialTheme.mioShapes.pill
     val floatingStyle = engine.surface(SurfaceSlot.BottomBar, null)
     val (motion, displaySlot) = rememberHomeBarSlotMotion(selectedTab, pagerPosition)
     val selectSlot: (Int) -> Unit = { idx ->
@@ -169,7 +171,7 @@ private fun NormalHomeBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(homeBottomBarHeight)
-            .surface(floatingStyle, CircleShape)
+            .surface(floatingStyle, pillShape)
             .padding(horizontal = homeBarInnerPadding)
             .homeBarSlotGesture(
                 motion = motion,
@@ -189,7 +191,7 @@ private fun NormalHomeBottomBar(
                 .testTag(DEFAULT_HOME_INDICATOR_TAG)
                 .width(indicatorWidth)
                 .height(homeIndicatorHeight)
-                .surface(engine.surface(SurfaceSlot.ControlRaised, null), CircleShape),
+                .surface(engine.surface(SurfaceSlot.ControlRaised, null), pillShape),
         )
         Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
             NormalTabSlot(
@@ -238,6 +240,8 @@ private fun RowScope.ChatOrb(
     testTag: String,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val orbShape = MaterialTheme.mioShapes.pill
+    val orbSurface = SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary))
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
@@ -247,8 +251,8 @@ private fun RowScope.ChatOrb(
                     interactionSource = interaction,
                     pressedScaleOverride = pressScaleOrb,
                 )
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .surface(orbSurface, orbShape)
+                .clip(orbShape)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {

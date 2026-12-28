@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
@@ -189,7 +189,7 @@ private fun MultiSelectHeader(
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.weight(1f),
         )
-        IconButton(onClick = onExit) {
+        MioIconButton(onClick = onExit) {
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                 contentDescription = stringResource(R.string.drawer_exit_multi_select),
@@ -212,10 +212,10 @@ private fun MultiSelectActions(
             .padding(ChatDimens.drawerItemPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onPin, enabled = enabled, modifier = Modifier.weight(1f)) {
+        MioTextButton(onClick = onPin, enabled = enabled, modifier = Modifier.weight(1f)) {
             Text(text = pinLabel, color = MaterialTheme.textColors.link)
         }
-        TextButton(onClick = onDelete, enabled = enabled, modifier = Modifier.weight(1f)) {
+        MioTextButton(onClick = onDelete, enabled = enabled, modifier = Modifier.weight(1f)) {
             Text(text = stringResource(R.string.drawer_delete), color = MaterialTheme.textColors.danger)
         }
     }

@@ -3,9 +3,8 @@ package com.mine.mio.feature.chat.message.parts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.domain.generation.videoReceiptId
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -494,16 +493,16 @@ internal fun turnProcessPillLabel(timeline: AssistantProcessTimeline): String = 
     }
 }
 
-// 统一图标选择：只用 AppIcons.*，严禁 Unicode Emoji。
-internal fun processTimelineIcon(timeline: AssistantProcessTimeline): ImageVector = when (val act = timeline.activity) {
-    is SegmentActivity.Tooling -> AppIcons.Settings_Mcp
-    is SegmentActivity.Hooking -> AppIcons.Settings_Tools
-    SegmentActivity.Thinking -> AppIcons.Model_Thinking
+// 统一图标选择：只用 MioIconKey.* 经 LocalMioIconPack 解析，严禁 Unicode Emoji。
+internal fun processTimelineIconKey(timeline: AssistantProcessTimeline): MioIconKey = when (val act = timeline.activity) {
+    is SegmentActivity.Tooling -> MioIconKey.SettingsMcp
+    is SegmentActivity.Hooking -> MioIconKey.Tools
+    SegmentActivity.Thinking -> MioIconKey.Thinking
     is SegmentActivity.Done -> when {
-        timeline.thinkingCount == 0 && act.tools > 0 -> AppIcons.Settings_Mcp
-        timeline.thinkingCount == 0 && act.hooks > 0 -> AppIcons.Settings_Tools
-        timeline.thinkingCount == 0 && timeline.eventCount > 0 -> AppIcons.Model_TagArrow
-        else -> AppIcons.Model_Thinking
+        timeline.thinkingCount == 0 && act.tools > 0 -> MioIconKey.SettingsMcp
+        timeline.thinkingCount == 0 && act.hooks > 0 -> MioIconKey.Tools
+        timeline.thinkingCount == 0 && timeline.eventCount > 0 -> MioIconKey.ModelTagArrow
+        else -> MioIconKey.Thinking
     }
 }
 

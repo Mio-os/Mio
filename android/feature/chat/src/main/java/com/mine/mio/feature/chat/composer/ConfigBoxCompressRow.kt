@@ -10,14 +10,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
@@ -45,7 +46,7 @@ internal fun ConfigBoxCompressRow(config: SessionConfig?, onConfigure: () -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = AppIcons.Settings_ContextCompress,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.ContextCompress),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(compressRowIconSize),
@@ -56,7 +57,7 @@ internal fun ConfigBoxCompressRow(config: SessionConfig?, onConfigure: () -> Uni
                 modifier = Modifier.padding(start = compressRowGap),
             )
         }
-        TextButton(
+        MioTextButton(
             onClick = onCompress,
             contentPadding = PaddingValues(
                 horizontal = compressActionInnerHorizontal,

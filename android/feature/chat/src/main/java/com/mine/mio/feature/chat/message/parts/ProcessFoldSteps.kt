@@ -28,7 +28,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
@@ -108,7 +109,7 @@ private fun FoldThinkRow(
     ThinkingStepRow(
         icon = {
             Icon(
-                imageVector = AppIcons.Model_Thinking,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Thinking),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.size(ChatPartsDimens.stepIconSize),
@@ -175,7 +176,7 @@ private fun FoldToolRow(
     ThinkingStepRow(
         icon = {
             Icon(
-                imageVector = AppIcons.Settings_Mcp,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.SettingsMcp),
                 contentDescription = null,
                 tint = iconTint,
                 modifier = Modifier.size(ChatPartsDimens.stepIconSize),
@@ -335,7 +336,7 @@ private fun FoldHookRow(
     ThinkingStepRow(
         icon = {
             Icon(
-                imageVector = AppIcons.Settings_Tools,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Tools),
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier.size(ChatPartsDimens.stepIconSize),

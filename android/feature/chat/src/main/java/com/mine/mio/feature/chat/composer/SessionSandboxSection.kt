@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -19,6 +18,7 @@ import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.core.model.formatSandboxBackendLabel
 import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 // 会话绑定页「安全沙箱与代码快照」分区：单会话覆盖严格 OS 沙箱、断网策略、自动代码快照及撤销工作区钩子信任。
 @Composable
@@ -99,7 +99,7 @@ internal fun SessionSandboxSection(
                 },
                 trailingContent = if (hooksStatus.trusted) {
                     {
-                        TextButton(onClick = onRevokeHooks, enabled = !revokingHooks) {
+                        MioTextButton(onClick = onRevokeHooks, enabled = !revokingHooks) {
                             Text(
                                 text = if (revokingHooks) "撤销中…" else "撤销信任",
                                 color = MaterialTheme.textColors.danger,
@@ -136,14 +136,14 @@ internal fun SessionSandboxSection(
                 },
                 trailingContent = {
                     if (skill.trusted) {
-                        TextButton(onClick = { onRevokeProjectSkill(skill) }, enabled = busySkillPath == null) {
+                        MioTextButton(onClick = { onRevokeProjectSkill(skill) }, enabled = busySkillPath == null) {
                             Text(
                                 text = if (busy) "撤销中…" else "撤销信任",
                                 color = MaterialTheme.textColors.danger,
                             )
                         }
                     } else {
-                        TextButton(onClick = { onTrustProjectSkill(skill) }, enabled = busySkillPath == null) {
+                        MioTextButton(onClick = { onTrustProjectSkill(skill) }, enabled = busySkillPath == null) {
                             Text(text = if (busy) "信任中…" else "审核信任")
                         }
                     }

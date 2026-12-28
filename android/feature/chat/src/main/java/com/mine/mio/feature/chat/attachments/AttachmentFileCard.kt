@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.attachments
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -25,8 +23,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.formatFileSize
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
@@ -57,7 +57,7 @@ internal fun AttachmentFileCard(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(FileCardCorner)
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(FileCardCorner)
     val background = if (showBackground) Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), shape)
     else Modifier
     val clickModifier = if (onClick != null) Modifier.clip(shape).clickable(role = Role.Button, onClick = onClick)
@@ -107,20 +107,18 @@ internal fun AttachmentFileCard(
 
 @Composable
 internal fun AttachmentFileIcon() {
+    val badgeShape = LocalMioStyleKit.current.shapes.shapeFor(FileCardBadgeCorner)
     Box(
         modifier = Modifier
             .size(FileCardBadgeSize)
-            .background(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(FileCardBadgeCorner),
-            ),
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), badgeShape),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = AppIcons.Composer_File,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.AttachFile),
             contentDescription = null,
             modifier = Modifier.size(FileCardIconSize),
-            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

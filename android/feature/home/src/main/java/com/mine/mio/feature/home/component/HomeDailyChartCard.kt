@@ -2,10 +2,7 @@ package com.mine.mio.feature.home.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,8 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -45,16 +39,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.format.compactNumber
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DailyUsagePoint
 import com.mine.mio.feature.home.HomeTrendMetric
 import com.mine.mio.feature.home.HomeTrendWindow
 import com.mine.mio.feature.home.R
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val chartCardCorner = 22.dp
 private val chartCardPad = 16.dp
@@ -64,7 +63,6 @@ private val chartBarMinHeight = 3.dp
 private val chartBarMinWidth = 3.dp
 private val chartBarMaxWidth = 24.dp
 private val chartBarCorner = 5.dp
-private val chartBorderWidth = 1.dp
 private val chartPeakLabelMinHeight = 16.dp
 private val chartPeakLabelGap = 5.dp
 private val chartDotRadius = 3.dp
@@ -83,7 +81,7 @@ internal fun HomeDailyChartCard(
     onWindowSelect: (HomeTrendWindow) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(chartCardCorner)
+    val shape = LocalMioStyleKit.current.shapes.shapeFor(chartCardCorner)
     val values = remember(points, metric) {
         points.map { if (metric == HomeTrendMetric.Tokens) it.totalTokens else it.totalMessages }
     }
@@ -101,17 +99,23 @@ internal fun HomeDailyChartCard(
         if (values.isEmpty()) 0L else values.sum() / values.size
     }
 
+    val chartAnimSpec = mioTween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+    val instantCut = LocalReducedMotion.current ||
+        LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
     val animProgress = remember { Animatable(1f) }
-    LaunchedEffect(metric, window) {
-        animProgress.snapTo(0.35f)
-        animProgress.animateTo(1f, tween(durationMillis = 220, easing = FastOutSlowInEasing))
+    LaunchedEffect(metric, window, instantCut) {
+        if (instantCut) {
+            animProgress.snapTo(1f)
+        } else {
+            animProgress.snapTo(0.35f)
+            animProgress.animateTo(1f, chartAnimSpec)
+        }
     }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(chartBorderWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(chartCardPad),
         verticalArrangement = Arrangement.spacedBy(chartSectionGap),
     ) {
@@ -383,10 +387,11 @@ internal fun MiniSwitchPill(
     onFirstClick: () -> Unit,
     onSecondClick: () -> Unit,
 ) {
+    val pillShape = MaterialTheme.mioShapes.pill
     Row(
         modifier = Modifier
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), CircleShape)
-            .clip(CircleShape)
+            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), pillShape)
+            .clip(pillShape)
             .padding(chipTrackPad),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -401,15 +406,16 @@ private fun MiniSwitchOption(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val pillShape = MaterialTheme.mioShapes.pill
     val activeMod = if (selected) {
-        Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), CircleShape)
+        Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), pillShape)
     } else {
         Modifier
     }
     Box(
         modifier = Modifier
             .then(activeMod)
-            .clip(CircleShape)
+            .clip(pillShape)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(horizontal = chipPadH, vertical = chipPadV),
         contentAlignment = Alignment.Center,

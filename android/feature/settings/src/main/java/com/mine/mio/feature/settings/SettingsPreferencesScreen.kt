@@ -6,14 +6,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.CardGroupScope
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 
@@ -52,31 +52,31 @@ private fun SettingsPreferencesScreenContent(
     ) {
         CardGroup {
             preferenceItem(
-                icon = AppIcons.Settings_Ui,
+                icon = MioIconKey.AppearanceUi,
                 title = R.string.settings_group_visual,
                 supporting = R.string.settings_group_visual_desc,
                 onClick = onVisualClick,
             )
             preferenceItem(
-                icon = AppIcons.Settings_Render,
+                icon = MioIconKey.SettingsRender,
                 title = R.string.settings_group_chat,
                 supporting = R.string.settings_group_chat_desc,
                 onClick = onChatClick,
             )
             preferenceItem(
-                icon = AppIcons.Layout,
+                icon = MioIconKey.Layout,
                 title = R.string.settings_group_layout,
                 supporting = R.string.settings_group_layout_desc,
                 onClick = onLayoutClick,
             )
             preferenceItem(
-                icon = AppIcons.Settings_Feature,
+                icon = MioIconKey.SettingsFeature,
                 title = R.string.settings_group_general,
                 supporting = R.string.settings_group_general_desc,
                 onClick = onGeneralClick,
             )
             preferenceItem(
-                icon = AppIcons.Settings_Developer,
+                icon = MioIconKey.SettingsDeveloper,
                 title = R.string.settings_group_debug,
                 supporting = R.string.settings_group_debug_desc,
                 onClick = onDebugClick,
@@ -87,7 +87,7 @@ private fun SettingsPreferencesScreenContent(
 
 // 单个入口 item：图标 + 标题 + 一行解释
 private fun CardGroupScope.preferenceItem(
-    icon: ImageVector,
+    icon: MioIconKey,
     title: Int,
     supporting: Int,
     onClick: () -> Unit,
@@ -96,7 +96,7 @@ private fun CardGroupScope.preferenceItem(
         onClick = onClick,
         leadingContent = {
             Icon(
-                imageVector = icon,
+                imageVector = LocalMioIconPack.current.resolve(icon),
                 contentDescription = null,
                 modifier = Modifier.size(Dimens.iconMedium),
                 tint = MaterialTheme.colorScheme.primary,

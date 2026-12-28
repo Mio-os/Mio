@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -44,10 +44,12 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
@@ -110,11 +112,13 @@ internal fun DefaultSegmentTabRow(
     LaunchedEffect(selected) {
         if (!selfDragging) selfTarget = selected.coerceIn(0, count - 1)
     }
-    LaunchedEffect(selfTarget, external == null, selfDragging) {
+    val kit = LocalMioStyleKit.current
+    val instantCut = LocalReducedMotion.current || kit.tokens.motion.paradigm == MotionParadigm.Instant
+    LaunchedEffect(selfTarget, external == null, selfDragging, instantCut) {
         if (external == null && !selfDragging) {
             selfFollow.animateTo(
                 targetValue = selfTarget.toFloat(),
-                animationSpec = TabPagerScrollSpec,
+                animationSpec = if (instantCut) snap() else TabPagerScrollSpec,
             )
         }
     }
@@ -142,8 +146,8 @@ internal fun DefaultSegmentTabRow(
         rememberCombinedBackdrop(resolvedBackdrop, tabsBackdrop)
     } else null
 
-    val trackShape = RoundedCornerShape(Dimens.segmentTabCorner)
-    val thumbShape = RoundedCornerShape(Dimens.segmentTabButtonCorner)
+    val trackShape = kit.shapes.shapeFor(Dimens.segmentTabCorner)
+    val thumbShape = kit.shapes.shapeFor(Dimens.segmentTabButtonCorner)
     val trackSurfaceMod = when {
         resolvedBackdrop != null -> {
             val baseGlass = Modifier.liquidGlassNavBar(

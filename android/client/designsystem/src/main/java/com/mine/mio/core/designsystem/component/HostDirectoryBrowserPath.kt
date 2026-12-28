@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,9 +31,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.HostDirectoryRoot
 
@@ -51,7 +53,6 @@ private val RootSwitcherBottom = 8.dp
 private val RootPillHorizontal = 10.dp
 private val RootPillVertical = 5.dp
 private val BannerCorner = 12.dp
-private const val SubtleBgAlpha = 0.6f
 
 data class HostDirectoryBreadcrumb(
     val label: String,
@@ -146,23 +147,27 @@ internal fun HostDirectoryBreadcrumbBar(
                 modifier = Modifier.padding(horizontal = BreadcrumbChipHorizontal, vertical = BreadcrumbChipVertical),
             )
         } else {
+            val iconPack = LocalMioIconPack.current
+            val engine = LocalSurfaceEngine.current
             crumbs.forEachIndexed { index, crumb ->
                 val isLast = index == crumbs.lastIndex
                 if (index > 0) {
                     Icon(
-                        imageVector = AppIcons.Chevron_Right,
+                        imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(BreadcrumbChevronSize),
                     )
                 }
+                val activeChipMod = if (isLast) {
+                    Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), chipShape)
+                } else {
+                    Modifier
+                }
                 Box(
                     modifier = Modifier
+                        .then(activeChipMod)
                         .clip(chipShape)
-                        .background(
-                            if (isLast) MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = SubtleBgAlpha)
-                            else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                        )
                         .clickable(enabled = !isLast) { onSelectPath(crumb.path) }
                         .padding(horizontal = BreadcrumbChipHorizontal, vertical = BreadcrumbChipVertical),
                 ) {
@@ -195,17 +200,19 @@ internal fun HostDirectoryRootSwitcher(
             .padding(bottom = RootSwitcherBottom),
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
     ) {
+        val engine = LocalSurfaceEngine.current
+        val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
         roots.forEach { root ->
             val selected = root.id == activeId
-            val containerColor = if (selected) {
-                MaterialTheme.colorScheme.primaryContainer
+            val pillSurface = if (selected) {
+                engine.surface(SurfaceSlot.CardSelected, null)
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = SubtleBgAlpha)
+                engine.surface(SurfaceSlot.ControlInset, null)
             }
             Box(
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(containerColor)
+                    .surface(pillSurface, pillShape)
+                    .clip(pillShape)
                     .clickable { onSelectRoot(root) }
                     .padding(horizontal = RootPillHorizontal, vertical = RootPillVertical),
             ) {
@@ -226,15 +233,17 @@ internal fun HostStoragePermissionBanner(
     hint: String,
     onGrant: (() -> Unit)?,
 ) {
+    val engine = LocalSurfaceEngine.current
     val bannerShape = MaterialTheme.mioShapes.shapeFor(BannerCorner)
     val chipShape = MaterialTheme.mioShapes.shapeFor(BreadcrumbChipCorner)
+    val bannerTextColor = engine.badgeContentColor(MaterialTheme.colorScheme.onSecondaryContainer)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = RootSwitcherHorizontal)
             .padding(bottom = RootSwitcherBottom)
+            .surface(engine.surface(SurfaceSlot.Badge, null), bannerShape)
             .clip(bannerShape)
-            .background(MaterialTheme.colorScheme.secondaryContainer)
             .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -242,7 +251,7 @@ internal fun HostStoragePermissionBanner(
         Text(
             text = hint,
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = bannerTextColor,
             modifier = Modifier.weight(1f),
         )
         if (onGrant != null) {
@@ -250,7 +259,7 @@ internal fun HostStoragePermissionBanner(
                 text = stringResource(R.string.dir_browser_grant_storage),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = bannerTextColor,
                 modifier = Modifier
                     .clip(chipShape)
                     .clickable(onClick = onGrant)
@@ -280,7 +289,7 @@ internal fun HostCreateFolderDialog(
             )
         },
         confirmButton = {
-            TextButton(
+            MioTextButton(
                 onClick = { onConfirm(name) },
                 enabled = !creating && name.isNotBlank(),
             ) {
@@ -288,7 +297,7 @@ internal fun HostCreateFolderDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !creating) {
+            MioTextButton(onClick = onDismiss, enabled = !creating) {
                 Text(stringResource(R.string.dir_browser_cancel))
             }
         },

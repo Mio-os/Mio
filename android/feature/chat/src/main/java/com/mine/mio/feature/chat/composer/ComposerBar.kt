@@ -8,13 +8,12 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,7 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -45,8 +44,9 @@ import com.mine.mio.feature.chat.attachments.AttachmentChips
 private val composerImeCornerRamp = 24.dp
 // 输入框最多撑到 5 行，超过后字段内部滚动
 private const val inputMaxLines = 5
-// 输入框（TextField）距气泡上/左/右：2dp（M3 自带 16dp 内容内边距，外层只留 2dp 窄缝）
+// 输入框距气泡上/左/右：2dp + 内部 16dp 留白
 private val inputFieldOuterPadding = 2.dp
+private val inputFieldContentPadding = 16.dp
 // 附件行距气泡顶部：10dp（独立于输入框 2dp 窄缝，给待发送附件一排留白）
 private val attachmentTopPadding = 10.dp
 // 输入框底 → 下方按钮行 = 3dp
@@ -183,7 +183,7 @@ private fun ComposerTextInput(textFieldState: TextFieldState) {
     val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
         color = MaterialTheme.colorScheme.onSurface,
     )
-    TextField(
+    BasicTextField(
         state = textFieldState,
         modifier = Modifier
             .fillMaxWidth()
@@ -194,22 +194,24 @@ private fun ComposerTextInput(textFieldState: TextFieldState) {
                 top = inputFieldOuterPadding,
             ),
         textStyle = inputTextStyle,
-        placeholder = {
-            Text(
-                text = stringResource(R.string.chat_input_hint),
-                style = inputTextStyle,
-                color = MaterialTheme.textColors.secondary,
-            )
-        },
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = inputMaxLines),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-            disabledIndicatorColor = Color.Transparent,
-        ),
+        decorator = { innerTextField ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(inputFieldContentPadding),
+            ) {
+                if (textFieldState.text.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.chat_input_hint),
+                        style = inputTextStyle,
+                        color = MaterialTheme.textColors.secondary,
+                    )
+                }
+                innerTextField()
+            }
+        },
     )
 }
 

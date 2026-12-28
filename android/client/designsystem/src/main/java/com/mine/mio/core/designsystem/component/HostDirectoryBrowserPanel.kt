@@ -1,6 +1,5 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,9 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,9 +40,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mine.mio.core.designsystem.R
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.HostDirectoryEntry
 import com.mine.mio.core.model.HostDirectoryListing
@@ -62,7 +63,6 @@ private val RowHorizontal = 14.dp
 private val RowVertical = 10.dp
 private val RowIconSize = 18.dp
 private val RowChevronSize = 16.dp
-private val BadgeCorner = 999.dp
 private val BadgeHorizontal = 7.dp
 private val BadgeVertical = 2.dp
 private val ProgressSize = 22.dp
@@ -123,10 +123,10 @@ fun HostDirectoryBrowserPanel(
             onNewFolderClick = { showCreateDialog = true },
             onRefresh = onRefresh,
         )
-        HorizontalDivider(color = dividerColor)
+        MioDivider(color = dividerColor)
         if (topContent != null) {
             topContent()
-            HorizontalDivider(color = dividerColor)
+            MioDivider(color = dividerColor)
         }
         HostDirectoryBreadcrumbBar(
             currentPath = currentPath,
@@ -147,7 +147,7 @@ fun HostDirectoryBrowserPanel(
                 onGrant = grantAction,
             )
         }
-        HorizontalDivider(color = dividerColor)
+        MioDivider(color = dividerColor)
         DirectoryBrowserList(
             loaded = loaded,
             entries = listing.entries,
@@ -158,7 +158,7 @@ fun HostDirectoryBrowserPanel(
             onOpenFile = onFileClick,
         )
         if (footer != null) {
-            HorizontalDivider(color = dividerColor)
+            MioDivider(color = dividerColor)
             footer()
         }
     }
@@ -180,6 +180,7 @@ private fun DirectoryBrowserHeader(
     onNewFolderClick: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -189,7 +190,7 @@ private fun DirectoryBrowserHeader(
     ) {
         if (onBack != null) {
             HeaderIconAction(
-                icon = AppIcons.Back,
+                icon = iconPack.resolve(MioIconKey.Back),
                 contentDescription = stringResource(R.string.dir_browser_back),
                 enabled = true,
                 onClick = onBack,
@@ -208,13 +209,13 @@ private fun DirectoryBrowserHeader(
             modifier = Modifier.weight(1f),
         )
         HeaderIconAction(
-            icon = AppIcons.Add,
+            icon = iconPack.resolve(MioIconKey.Add),
             contentDescription = stringResource(R.string.dir_browser_new_folder),
             enabled = canCreate,
             onClick = onNewFolderClick,
         )
         HeaderIconAction(
-            icon = AppIcons.Refresh,
+            icon = iconPack.resolve(MioIconKey.Refresh),
             contentDescription = stringResource(R.string.dir_browser_refresh),
             enabled = true,
             onClick = onRefresh,
@@ -233,7 +234,7 @@ private fun HeaderIconAction(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(HeaderButtonSize)
-            .clip(CircleShape)
+            .clip(LocalMioStyleKit.current.tokens.shapes.pill)
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Icon(
@@ -331,6 +332,7 @@ private fun DirectoryBrowserEntryRow(
     entry: HostDirectoryEntry,
     onClick: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -340,7 +342,7 @@ private fun DirectoryBrowserEntryRow(
         horizontalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
         Icon(
-            imageVector = if (entry.isDirectory) AppIcons.Workenv_Folder else AppIcons.Workenv_File,
+            imageVector = iconPack.resolve(if (entry.isDirectory) MioIconKey.Folder else MioIconKey.File),
             contentDescription = null,
             tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(RowIconSize),
@@ -355,21 +357,22 @@ private fun DirectoryBrowserEntryRow(
         )
         if (entry.isDirectory) {
             if (entry.hasProjectInstructions) {
+                val engine = LocalSurfaceEngine.current
+                val badgeShape = LocalMioStyleKit.current.tokens.shapes.pill
                 Box(
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
                         .padding(horizontal = BadgeHorizontal, vertical = BadgeVertical),
                 ) {
                     Text(
                         text = stringResource(R.string.dir_browser_project_badge),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
                     )
                 }
             }
             Icon(
-                imageVector = AppIcons.Chevron_Right,
+                imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(RowChevronSize),

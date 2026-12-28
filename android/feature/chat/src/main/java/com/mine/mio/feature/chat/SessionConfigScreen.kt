@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarState
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.session.SessionConfigOwner
@@ -87,7 +87,7 @@ private fun SessionConfigScopeActions(
     val resetDoneText = stringResource(R.string.chat_config_reset_workspace_done)
     if (owner.sessionId == null) {
         if (draftOverrideCount > 0) {
-            TextButton(onClick = {
+            MioTextButton(onClick = {
                 scope.launch {
                     vm.promoteDraftToWorkspaceDefault(owner)
                         .onSuccess { promoted ->
@@ -100,7 +100,7 @@ private fun SessionConfigScopeActions(
             }) {
                 Text(stringResource(R.string.chat_config_save_workspace_default))
             }
-            TextButton(onClick = {
+            MioTextButton(onClick = {
                 scope.launch {
                     vm.resetToWorkspaceDefault(owner)
                         .onSuccess { snackbar.show(resetDoneText, AppSnackbarType.Success) }
@@ -113,7 +113,7 @@ private fun SessionConfigScopeActions(
             }
         }
     } else {
-        TextButton(onClick = {
+        MioTextButton(onClick = {
             scope.launch {
                 vm.resetToWorkspaceDefault(owner)
                     .onSuccess { snackbar.show(resetDoneText, AppSnackbarType.Success) }

@@ -2,24 +2,27 @@ package com.mine.mio.feature.chat.history
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
 import com.mine.mio.core.domain.session.TraceActor
@@ -58,7 +61,7 @@ internal fun TraceRow(row: TraceRecord, time: String, onClick: () -> Unit) {
         Text(
             text = time,
             style = MaterialTheme.typography.labelSmall,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = MaterialTheme.mioCodeFontFamily,
             color = MaterialTheme.textColors.tertiary,
             maxLines = 1,
             softWrap = false,
@@ -80,9 +83,11 @@ private fun ActorTag(actor: TraceActor, error: Boolean) {
         actor == TraceActor.Assistant -> MaterialTheme.colorScheme.onPrimaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(
-        shape = MaterialTheme.mioShapes.shapeFor(actorBadgeCorner),
-        color = container,
+    Box(
+        modifier = Modifier.surface(
+            SurfaceStyle(fill = SurfaceFill.Solid(container)),
+            MaterialTheme.mioShapes.shapeFor(actorBadgeCorner),
+        ),
     ) {
         Text(
             text = actor.displayLabel(),

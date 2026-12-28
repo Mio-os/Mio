@@ -2,7 +2,6 @@ package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -20,6 +19,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 
 // 人因甜区（三态共存：单击 / 双击 / 长按说话）：
 // 专用 awaitEachGesture 状态机——取消 detectTapGestures 的 40ms 双击最小间隔盲区，
@@ -49,7 +49,7 @@ fun ShortDoubleTapGestureLayer(
     var pressed by remember { mutableStateOf(false) }
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) PressFeedbackScale else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = mioSpring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "pillPressScale",
     )
 

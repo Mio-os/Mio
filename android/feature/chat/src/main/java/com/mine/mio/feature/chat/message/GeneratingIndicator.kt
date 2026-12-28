@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -31,6 +30,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.textColors
 
 // 生成中指示器尺寸（28dp）与线宽（2.5dp）
@@ -58,10 +58,10 @@ internal fun TailGeneratingIndicator(
         enter = if (instant) {
             EnterTransition.None
         } else {
-            scaleIn(tween(IndicatorTransitionMillis), initialScale = IndicatorInitialScale) +
-                fadeIn(tween(IndicatorTransitionMillis))
+            scaleIn(mioTween(IndicatorTransitionMillis), initialScale = IndicatorInitialScale) +
+                fadeIn(mioTween(IndicatorTransitionMillis))
         },
-        exit = if (instant) ExitTransition.None else fadeOut(tween(IndicatorTransitionMillis)),
+        exit = if (instant) ExitTransition.None else fadeOut(mioTween(IndicatorTransitionMillis)),
         modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
             val child = measurable.measure(constraints.copy(minWidth = 0))
             val gap = Dimens.spacingM.roundToPx()

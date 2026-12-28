@@ -5,9 +5,6 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -22,7 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -50,8 +45,14 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -61,8 +62,6 @@ private val MorphPopupAnchorGap = 6.dp
 private val MorphPopupDefaultCorner = 20.dp
 private val MorphPopupMinWidth = 144.dp
 private val MorphPopupMaxWidth = 320.dp
-private val MorphPopupBorderWidth = 0.75.dp
-private const val FallbackBorderAlpha = 0.45f
 
 // 通用「触发态 ↔ 展示态」同窗流式变形弹窗：
 // 优先投递到页面级 MorphOverlayHost（同窗零建窗延迟、支持同窗毛玻璃/颗粒/描边采样）；无宿主时自动回退 Popup。
@@ -118,6 +117,8 @@ fun MorphPopup(
 
     val overlayVisible = mounted && isForeground
     val ready = overlayVisible && contentSize.width > 0 && viewport.width > 0
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
 
     // 就绪后再从 0f 点火统一容器变形弹簧（无超调、亚像素收尾）；离开前台（路由跳转）时立刻卸载不播回缩动画
     LaunchedEffect(expanded, isForeground) {
@@ -130,7 +131,7 @@ fun MorphPopup(
             }
             expanded -> mounted = true
             mounted -> {
-                progress.animateTo(0f, preset.closeSpec())
+                progress.animateTo(0f, preset.closeSpec(motion, reducedMotion))
                 mounted = false
                 contentSize = IntSize.Zero
             }
@@ -138,7 +139,7 @@ fun MorphPopup(
     }
     LaunchedEffect(expanded, ready, isForeground) {
         if (expanded && ready && isForeground) {
-            progress.animateTo(1f, preset.openSpec())
+            progress.animateTo(1f, preset.openSpec(motion, reducedMotion))
         }
     }
 
@@ -224,8 +225,7 @@ private fun MorphOverlayStage(
         }
         minOf(maxWidth, viewportCap)
     } else maxWidth
-    val fallbackBg = MaterialTheme.colorScheme.surfaceBright
-    val fallbackBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = FallbackBorderAlpha)
+    val fallbackSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, hazeState)
     val shadowColor = MaterialTheme.colorScheme.scrim
     val shadowMorphPath = remember { Path() }
     val shadowCutoutPath = remember { Path() }
@@ -241,6 +241,15 @@ private fun MorphOverlayStage(
         computeMorphPopupFrame(anchor, target, contentSize, p, minOf(anchor.width, anchor.height) / 2f, targetCornerPx)
     } else null
 
+    val sizeChangeSpec = if (animateSizeChanges) {
+        mioSpring<IntSize>(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = ContainerMorphPreset.Popup.openStiffness,
+        )
+    } else {
+        null
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -251,16 +260,13 @@ private fun MorphOverlayStage(
             },
     ) {
         if (frame != null) {
-            val shape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes
+            val shape = LocalMioStyleKit.current.shapes
                 .shapeFor(with(density) { frame.cornerRadius.toDp() })
             val shellMod = Modifier
                 .offset { IntOffset(frame.left.roundToInt(), frame.top.roundToInt()) }
                 .size(with(density) { frame.width.toDp() }, with(density) { frame.height.toDp() })
                 .graphicsLayer { alpha = frame.surfaceAlpha }
-                .let { base ->
-                    if (surfaceStyle != null) base.surface(surfaceStyle, shape, hazeState)
-                    else base.clip(shape).background(fallbackBg).border(MorphPopupBorderWidth, fallbackBorder, shape)
-                }
+                .surface(surfaceStyle ?: fallbackSurface, shape, hazeState)
             Box(modifier = shellMod)
 
             if (hideAnchorWhileOpen && frame.triggerAlpha > 0.01f) {
@@ -289,13 +295,8 @@ private fun MorphOverlayStage(
                 }
                 .graphicsLayer { alpha = frame?.contentAlpha ?: 0f }
                 .let { base ->
-                    if (animateSizeChanges) {
-                        base.animateContentSize(
-                            animationSpec = spring(
-                                dampingRatio = Spring.DampingRatioNoBouncy,
-                                stiffness = ContainerMorphPreset.Popup.openStiffness,
-                            ),
-                        )
+                    if (sizeChangeSpec != null) {
+                        base.animateContentSize(animationSpec = sizeChangeSpec)
                     } else base
                 },
             content = menuContent,

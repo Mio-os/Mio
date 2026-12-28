@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.BackgroundJobSnapshot
@@ -89,7 +89,7 @@ private fun JobsSection(
                 running = job.state == "running",
                 onClick = { onOpen(job) },
                 trailing = onCancel?.let { cancel ->
-                    { TextButton(onClick = { cancel(job.id) }) { Text(stringResource(R.string.chat_background_job_cancel)) } }
+                    { MioTextButton(onClick = { cancel(job.id) }) { Text(stringResource(R.string.chat_background_job_cancel)) } }
                 },
             )
         }
@@ -150,7 +150,7 @@ private fun BackgroundJobDetailContent(
             JobOutput(job.id, readOutput)
         }
     }
-    TextButton(onClick = onBack) {
+    MioTextButton(onClick = onBack) {
         Text(stringResource(R.string.chat_background_job_back))
     }
 }

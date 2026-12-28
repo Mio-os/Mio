@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.composer
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,9 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.domain.ChatSelection
@@ -111,18 +112,21 @@ private fun SessionViewMainRows(
     canEditDirectory: Boolean,
     onOpenDirectory: () -> Unit,
 ) {
+    val iconPack = LocalMioIconPack.current
     Column(modifier = Modifier.width(mainMenuWidth)) {
         SessionView.entries.forEach { view ->
-            val icon = when (view) {
-                SessionView.Chat -> AppIcons.Chat_Text
-                SessionView.Trace -> AppIcons.History
-                SessionView.Stats -> AppIcons.Chat_Gauge
-            }
+            val icon = iconPack.resolve(
+                when (view) {
+                    SessionView.Chat -> MioIconKey.ChatText
+                    SessionView.Trace -> MioIconKey.History
+                    SessionView.Stats -> MioIconKey.ChatGauge
+                },
+            )
             ConfigBoxRow({ ConfigBoxIcon(icon) }, view.title, "", selected = selected == view) {
                 select(view)
             }
         }
-        HorizontalDivider()
+        MioDivider()
         val selection: ChatSelection = koinInject()
         val workspaceRepo: WorkspaceRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().assets.workspaces
         val workspaces by workspaceRepo.workspaces.collectAsStateWithLifecycle(emptyList())
@@ -135,7 +139,7 @@ private fun SessionViewMainRows(
             cwd.length > pathPreviewChars -> compactWorkspacePath(cwd)
             else -> cwd
         }
-        ConfigBoxRow({ ConfigBoxIcon(AppIcons.Workenv_Folder) }, "工作目录", subtitle) {
+        ConfigBoxRow({ ConfigBoxIcon(iconPack.resolve(MioIconKey.Folder)) }, "工作目录", subtitle) {
             if (canEditDirectory) onOpenDirectory()
         }
     }

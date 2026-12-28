@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,9 +25,11 @@ import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.EntitySelectCircle
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.pets.pack.LoadedPetPack
@@ -47,13 +48,18 @@ internal fun PetModelsScreen(
     var deleteTarget by remember { mutableStateOf<PetPackEntry?>(null) }
     var inspectTarget by remember { mutableStateOf<PetPackEntry?>(null) }
 
+    val iconPack = LocalMioIconPack.current
     SettingsPage(
         title = "桌宠动画包",
         onBack = onBack,
         contentScrollable = false,
         topBarActions = {
-            IconButton(onClick = onImport, enabled = state.loaded && !state.importing) {
-                Icon(AppIcons.Add, contentDescription = "导入动画包", modifier = Modifier.size(Dimens.iconMedium))
+            MioIconButton(onClick = onImport, enabled = state.loaded && !state.importing) {
+                Icon(
+                    iconPack.resolve(MioIconKey.Add),
+                    contentDescription = "导入动画包",
+                    modifier = Modifier.size(Dimens.iconMedium),
+                )
             }
         },
     ) {
@@ -82,7 +88,7 @@ internal fun PetModelsScreen(
         val actions = buildList {
             add(
                 SheetAction(
-                    icon = AppIcons.Home_Pets,
+                    icon = iconPack.resolve(MioIconKey.HomePets),
                     label = "预览动作",
                 ) {
                     actionTarget = null
@@ -92,7 +98,7 @@ internal fun PetModelsScreen(
             if (pack != state.selected) {
                 add(
                     SheetAction(
-                        icon = AppIcons.Settings_Check,
+                        icon = iconPack.resolve(MioIconKey.Check),
                         label = "设为当前桌宠",
                     ) {
                         actionTarget = null
@@ -103,7 +109,7 @@ internal fun PetModelsScreen(
             if (!pack.builtIn) {
                 add(
                     SheetAction(
-                        icon = AppIcons.Settings_Delete,
+                        icon = iconPack.resolve(MioIconKey.Delete),
                         label = stringResource(DesignR.string.common_delete),
                         destructive = true,
                     ) {
@@ -165,7 +171,7 @@ private fun PetModelList(
                 leading = {
                     EntitySelectCircle(
                         selected = selected,
-                        unselectedIcon = AppIcons.Home_Pets,
+                        unselectedIcon = LocalMioIconPack.current.resolve(MioIconKey.HomePets),
                         contentDescription = "切换到${pack.name}",
                         loading = state.switchingId == pack.id,
                         enabled = !state.importing,

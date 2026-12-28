@@ -1,7 +1,6 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,12 +40,12 @@ fun TextInputDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = confirmEnabled) {
+            MioTextButton(onClick = onConfirm, enabled = confirmEnabled) {
                 Text(confirmLabel)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.common_cancel))
             }
         },

@@ -1,7 +1,6 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +39,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
 import com.mine.mio.core.designsystem.theme.style.cornerShapeFor
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.LocalChatRuntimeDeps
@@ -242,9 +242,10 @@ internal fun AssistantBubbleRowItem(
     val shouldReveal = !instantMotion && shouldRevealAssistantBubbleRow(row)
     var revealDone by remember(row.stableKey) { mutableStateOf(!shouldReveal) }
     val revealAlpha = if (!revealDone) remember(row.stableKey) { Animatable(0f) } else null
+    val revealSpec = mioTween<Float>(durationMillis = RowBodyRevealMillis, easing = MioEaseOut)
     if (revealAlpha != null) {
         LaunchedEffect(revealAlpha) {
-            revealAlpha.animateTo(1f, tween(durationMillis = RowBodyRevealMillis, easing = MioEaseOut))
+            revealAlpha.animateTo(1f, revealSpec)
             revealDone = true
         }
     }

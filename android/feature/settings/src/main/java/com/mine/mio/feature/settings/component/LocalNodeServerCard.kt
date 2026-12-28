@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -23,6 +22,7 @@ import com.mine.mio.core.model.NodeRuntimeMode
 import com.mine.mio.feature.settings.LocalServerPortEditorState
 import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 private val LocalServerCardCorner = 12.dp
 
@@ -98,7 +98,7 @@ internal fun LocalNodeServerCard(
                 headlineContent = { Text(stringResource(R.string.settings_local_server_token)) },
                 supportingContent = { Text(maskedToken) },
                 trailingContent = {
-                    TextButton(onClick = onRotateToken, enabled = !busy && !state.starting) {
+                    MioTextButton(onClick = onRotateToken, enabled = !busy && !state.starting) {
                         Text(stringResource(R.string.settings_local_server_token_rotate))
                     }
                 },

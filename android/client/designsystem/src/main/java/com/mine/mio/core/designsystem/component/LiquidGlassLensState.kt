@@ -2,9 +2,10 @@ package com.mine.mio.core.designsystem.component
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -15,6 +16,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.springSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -32,8 +37,14 @@ private const val GlassLiftStallDropMs = 450L
 private const val DragSpringOmega = 30f // 临界阻尼角频率（≈ stiffness 900），120Hz 跟手无超调
 private const val DragSpringRestEpsilon = 0.001f
 private const val MaxSpringStepSec = 0.05f
-private val GlassLiftUpSpec = spring<Float>(dampingRatio = 0.72f, stiffness = 360f)
-private val GlassLiftDropSpec = spring<Float>(dampingRatio = 0.80f, stiffness = 340f)
+private const val GlassLiftUpDamping = 0.72f
+private const val GlassLiftUpStiffness = 360f
+private const val GlassLiftDropDamping = 0.80f
+private const val GlassLiftDropStiffness = 340f
+private val DefaultGlassLiftUpSpec: FiniteAnimationSpec<Float> =
+    StyleMotionTokens().springSpec(dampingRatio = GlassLiftUpDamping, stiffness = GlassLiftUpStiffness)
+private val DefaultGlassLiftDropSpec: FiniteAnimationSpec<Float> =
+    StyleMotionTokens().springSpec(dampingRatio = GlassLiftDropDamping, stiffness = GlassLiftDropStiffness)
 
 data class SpringStepResult(val position: Float, val velocity: Float)
 
@@ -155,6 +166,8 @@ fun rememberGlassDragFollower(initialPosition: Float): GlassDragFollower {
 class GlassLensLiftState internal constructor(
     private val scope: CoroutineScope,
     initialTarget: Float,
+    internal var upSpec: FiniteAnimationSpec<Float> = DefaultGlassLiftUpSpec,
+    internal var dropSpec: FiniteAnimationSpec<Float> = DefaultGlassLiftDropSpec,
 ) {
     val pressProgress = Animatable(0f)
     internal var holding by mutableStateOf(false)
@@ -166,7 +179,7 @@ class GlassLensLiftState internal constructor(
         holding = true
         dropping = false
         pressJob?.cancel()
-        pressJob = scope.launch { pressProgress.animateTo(1f, GlassLiftUpSpec) }
+        pressJob = scope.launch { pressProgress.animateTo(1f, upSpec) }
     }
 
     fun expectTarget(target: Float) {
@@ -185,7 +198,7 @@ class GlassLensLiftState internal constructor(
         if (holding || !dropping) return
         dropping = false
         pressJob?.cancel()
-        pressJob = scope.launch { pressProgress.animateTo(0f, GlassLiftDropSpec) }
+        pressJob = scope.launch { pressProgress.animateTo(0f, dropSpec) }
     }
 
     internal fun shouldDrop(currentPos: Float): Boolean =
@@ -203,7 +216,25 @@ fun rememberGlassLensLift(
     settledTarget: Float,
 ): GlassLensLiftState {
     val scope = rememberCoroutineScope()
-    val state = remember(scope) { GlassLensLiftState(scope, settledTarget) }
+    val motion = LocalMioStyleKit.current.tokens.motion
+    val reducedMotion = LocalReducedMotion.current
+    val resolvedUpSpec = motion.springSpec<Float>(
+        dampingRatio = GlassLiftUpDamping,
+        stiffness = GlassLiftUpStiffness,
+        reducedMotion = reducedMotion,
+    )
+    val resolvedDropSpec = motion.springSpec<Float>(
+        dampingRatio = GlassLiftDropDamping,
+        stiffness = GlassLiftDropStiffness,
+        reducedMotion = reducedMotion,
+    )
+    val state = remember(scope) {
+        GlassLensLiftState(scope, settledTarget, resolvedUpSpec, resolvedDropSpec)
+    }
+    SideEffect {
+        state.upSpec = resolvedUpSpec
+        state.dropSpec = resolvedDropSpec
+    }
     val latestPos by rememberUpdatedState(currentPos)
 
     LaunchedEffect(settledTarget) {

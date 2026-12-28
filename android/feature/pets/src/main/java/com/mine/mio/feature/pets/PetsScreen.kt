@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,9 +24,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EntityActionSheet
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.TopLevelPage
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -83,7 +82,8 @@ internal fun PetsScreen(
 @Composable
 private fun PetSettingsMenu(onModels: () -> Unit, onConfig: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text("设置") }
+    val iconPack = LocalMioIconPack.current
+    MioTextButton(onClick = { open = true }) { Text("设置") }
     if (open) {
         EntityActionSheet(
             title = "桌宠设置",
@@ -91,7 +91,7 @@ private fun PetSettingsMenu(onModels: () -> Unit, onConfig: () -> Unit) {
             onDismiss = { open = false },
             actions = listOf(
                 SheetAction(
-                    icon = AppIcons.Home_Pets,
+                    icon = iconPack.resolve(MioIconKey.HomePets),
                     label = "模型",
                     onClick = {
                         open = false
@@ -99,7 +99,7 @@ private fun PetSettingsMenu(onModels: () -> Unit, onConfig: () -> Unit) {
                     },
                 ),
                 SheetAction(
-                    icon = AppIcons.Settings_Config,
+                    icon = iconPack.resolve(MioIconKey.SettingsConfig),
                     label = "绑定",
                     onClick = {
                         open = false

@@ -3,8 +3,6 @@ package com.mine.mio.core.designsystem.component
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,10 +20,13 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +38,13 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioSpring
+import com.mine.mio.core.designsystem.theme.style.springSpec
+import com.mine.mio.core.designsystem.theme.style.tweenSpec
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -68,6 +75,8 @@ fun AppSnackbarHost(
     } else {
         Modifier
     }
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -81,17 +90,25 @@ fun AppSnackbarHost(
         transition.AnimatedContent(
             contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter,
             transitionSpec = {
-                val enter = fadeIn(tween(enterFadeMillis)) +
-                    slideInVertically(spring(dampingRatio = springDamping, stiffness = springStiffness)) {
-                        if (top) -it else it
-                    } +
-                    scaleIn(
-                        spring(dampingRatio = springDamping, stiffness = springStiffness),
-                        initialScale = 0.92f,
-                    )
-                val exit = fadeOut(tween(exitMillis)) +
-                    slideOutVertically(tween(exitMillis)) { if (top) -it / 2 else it / 2 } +
-                    scaleOut(tween(exitMillis), targetScale = 0.94f)
+                val enterFade = motion.tweenSpec<Float>(enterFadeMillis, reducedMotion = reducedMotion)
+                val enterSlide = motion.springSpec<IntOffset>(
+                    dampingRatio = springDamping,
+                    stiffness = springStiffness,
+                    reducedMotion = reducedMotion,
+                )
+                val enterScale = motion.springSpec<Float>(
+                    dampingRatio = springDamping,
+                    stiffness = springStiffness,
+                    reducedMotion = reducedMotion,
+                )
+                val exitFloat = motion.tweenSpec<Float>(exitMillis, reducedMotion = reducedMotion)
+                val exitOffset = motion.tweenSpec<IntOffset>(exitMillis, reducedMotion = reducedMotion)
+                val enter = fadeIn(enterFade) +
+                    slideInVertically(enterSlide) { if (top) -it else it } +
+                    scaleIn(enterScale, initialScale = 0.92f)
+                val exit = fadeOut(exitFloat) +
+                    slideOutVertically(exitOffset) { if (top) -it / 2 else it / 2 } +
+                    scaleOut(exitFloat, targetScale = 0.94f)
                 (enter togetherWith exit).using(SizeTransform(clip = false))
             },
         ) { entry ->
@@ -128,6 +145,9 @@ private fun SnackbarPill(
     val dismissVerticalPx = with(density) { Dimens.snackbarDismissVertical.toPx() }
     val offsetX = remember(entry) { Animatable(0f) }
     val offsetY = remember(entry) { Animatable(0f) }
+    val snapBackSpec by rememberUpdatedState(
+        mioSpring<Float>(dampingRatio = springDamping, stiffness = springStiffness),
+    )
 
     val semanticModifier = if (active) {
         Modifier.semantics { liveRegion = LiveRegionMode.Polite }
@@ -141,8 +161,8 @@ private fun SnackbarPill(
                 onDragStart = { state.setDragging(entry, true) },
                 onDragCancel = {
                     state.setDragging(entry, false)
-                    scope.launch { offsetX.animateTo(0f, spring(springDamping, springStiffness)) }
-                    scope.launch { offsetY.animateTo(0f, spring(springDamping, springStiffness)) }
+                    scope.launch { offsetX.animateTo(0f, snapBackSpec) }
+                    scope.launch { offsetY.animateTo(0f, snapBackSpec) }
                 },
                 onDragEnd = {
                     state.setDragging(entry, false)
@@ -154,8 +174,8 @@ private fun SnackbarPill(
                     if (dismissedByVertical || abs(offsetX.value) > dismissHorizontalPx) {
                         state.dismiss(entry)
                     } else {
-                        scope.launch { offsetX.animateTo(0f, spring(springDamping, springStiffness)) }
-                        scope.launch { offsetY.animateTo(0f, spring(springDamping, springStiffness)) }
+                        scope.launch { offsetX.animateTo(0f, snapBackSpec) }
+                        scope.launch { offsetY.animateTo(0f, snapBackSpec) }
                     }
                 },
                 onDrag = { change, dragAmount ->

@@ -15,10 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
@@ -33,7 +31,12 @@ import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
 import org.koin.compose.koinInject
 import com.mine.mio.core.designsystem.component.EntityCard
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
 import com.mine.mio.feature.chat.attachments.AttachmentFileIcon
@@ -169,18 +172,20 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
         MediaImageThumbnail(image.source, image.info?.title, Modifier.fillMaxSize(),
             isolated = image.info?.hasCloudObject == true, scale = ContentScale.Crop)
         if (isSelected) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
+            val engine = LocalSurfaceEngine.current
+            val badgeShape = MaterialTheme.mioShapes.pill
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(MaterialTheme.mioSpacing.sm)
-                    .size(PickerCheckBadgeSize),
+                    .size(PickerCheckBadgeSize)
+                    .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape),
             ) {
                 Icon(
-                    imageVector = AppIcons.Settings_Check,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimary),
                     modifier = Modifier.padding(MaterialTheme.mioSpacing.xs),
                 )
             }
@@ -199,7 +204,7 @@ private fun DocumentRow(file: InAppFile, isSelected: Boolean, onToggle: () -> Un
         trailing = {
             Box(Modifier.size(inAppPickerSelectionIconSize)) {
                 if (isSelected) Icon(
-                    imageVector = AppIcons.Settings_Check,
+                    imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.fillMaxSize(),

@@ -17,7 +17,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
@@ -66,7 +67,7 @@ internal fun ConfigBoxRow(
                 }
             }
         },
-        trailingIcon = if (selected) { { ConfigBoxIcon(com.mine.mio.core.designsystem.icon.AppIcons.Settings_Check) } } else null,
+        trailingIcon = if (selected) { { ConfigBoxIcon(LocalMioIconPack.current.resolve(MioIconKey.Check)) } } else null,
         onClick = onClick,
     )
 }

@@ -2,7 +2,6 @@ package com.mine.mio.feature.chat.attachments
 
 import android.graphics.BitmapFactory
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -14,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -38,9 +35,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
 import com.mine.mio.core.designsystem.component.sharedElementTransition
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
@@ -118,7 +120,7 @@ private fun DraftImage(url: String, sessionId: String, index: Int, onRemove: () 
         DraftImagePreviewRoute(if (managed) url else Uri.fromFile(file).toString(), sessionId, index)
     }
     val size = localSize ?: image?.info?.size
-    val shape = RoundedCornerShape(AttachmentThumbnailCorner)
+    val shape = MaterialTheme.mioShapes.control
     var thumbnail by remember(file) { mutableStateOf<Painter?>(null) }
     Box(Modifier.attachmentThumbnailSize { size?.aspectRatio ?: 1f }) {
         MediaImageThumbnail(
@@ -162,17 +164,20 @@ private fun rememberLocalImageSize(file: File): MediaImageSize? {
 private fun RemoveImageButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val badgeBg = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f)
     val iconTint = MaterialTheme.extendColors.onScrim
+    val pillShape = MaterialTheme.mioShapes.pill
     Box(
         modifier = modifier.size(RemoveTouchSize).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.TopEnd,
     ) {
         Box(
-            modifier = Modifier.padding(top = RemoveBadgeInset, end = RemoveBadgeInset)
-                .size(RemoveBadgeSize).background(badgeBg, CircleShape),
+            modifier = Modifier
+                .padding(top = RemoveBadgeInset, end = RemoveBadgeInset)
+                .size(RemoveBadgeSize)
+                .surface(SurfaceStyle(fill = SurfaceFill.Solid(badgeBg)), pillShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = AppIcons.Close,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                 contentDescription = stringResource(R.string.chat_attachment_remove_image),
                 tint = iconTint,
                 modifier = Modifier.size(RemoveIconSize),
@@ -186,12 +191,12 @@ private fun RemoveFileButton(onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(RemoveFileButtonSize)
-            .clip(CircleShape)
+            .clip(MaterialTheme.mioShapes.pill)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = AppIcons.Close,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
             contentDescription = stringResource(R.string.chat_attachment_remove_file),
             tint = MaterialTheme.textColors.secondary,
             modifier = Modifier.size(RemoveIconSize),

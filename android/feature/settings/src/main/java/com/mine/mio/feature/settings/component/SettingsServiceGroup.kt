@@ -7,7 +7,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.settingsEntryItem
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.settings.R
 
@@ -23,40 +24,41 @@ internal fun SettingsServiceGroup(
     showNodeSecurity: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val iconPack = LocalMioIconPack.current
     CardGroup(
         modifier = modifier,
         title = { Text(stringResource(R.string.settings_section_service)) },
     ) {
         settingsEntryItem(
             onClick = onServerNodesClick,
-            icon = AppIcons.Settings_Server,
+            icon = iconPack.resolve(MioIconKey.SettingsServer),
             headlineRes = R.string.settings_server_nodes,
             supportingRes = R.string.settings_server_nodes_desc,
         )
         if (showNodeSecurity) {
             settingsEntryItem(
                 onClick = onNodeSecurityClick,
-                icon = AppIcons.Chat_Permission,
+                icon = iconPack.resolve(MioIconKey.Security),
                 headlineRes = R.string.settings_node_security,
                 supportingRes = R.string.settings_node_security_desc,
             )
         }
         settingsEntryItem(
             onClick = onAssistantClick,
-            icon = AppIcons.Settings_Assistant,
+            icon = iconPack.resolve(MioIconKey.SettingsAssistant),
             headlineRes = R.string.settings_section_assistant,
             supportingRes = R.string.settings_assistant_desc,
         )
         settingsEntryItem(
             onClick = onProviderClick,
-            icon = AppIcons.Settings_Model,
+            icon = iconPack.resolve(MioIconKey.SettingsModel),
             headlineRes = R.string.settings_provider,
             supportingRes = R.string.settings_provider_desc,
         )
         // 三件套合并成「提示注入」入口
         settingsEntryItem(
             onClick = onPresetClick,
-            icon = AppIcons.Settings_Preset,
+            icon = iconPack.resolve(MioIconKey.SettingsPreset),
             headlineRes = R.string.settings_prompt_injection,
             supportingRes = R.string.settings_prompt_injection_desc,
         )

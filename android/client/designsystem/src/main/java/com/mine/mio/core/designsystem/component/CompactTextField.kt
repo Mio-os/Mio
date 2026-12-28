@@ -1,18 +1,15 @@
 package com.mine.mio.core.designsystem.component
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -22,12 +19,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -38,6 +34,8 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlinx.coroutines.launch
 
@@ -65,7 +63,11 @@ fun CompactTextField(
     val bringer = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     val textStyle = TextStyle(
-        fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+        fontFamily = if (monospace) {
+            MaterialTheme.mioCodeFontFamily
+        } else {
+            LocalMioStyleKit.current.tokens.typography.fontFamily
+        },
         fontSize = CompactFieldFontSize,
         color = MaterialTheme.colorScheme.onSurface,
     )
@@ -113,32 +115,32 @@ private fun CompactFieldDecoration(
 ) {
     val fieldShape = LocalMioStyleKit.current.shapes.shapeFor(Dimens.compactFieldCorner)
     val engine = LocalSurfaceEngine.current
+    val baseStyle = engine.surface(SurfaceSlot.ControlInset, null)
+    val effectiveStyle = if (focused) {
+        baseStyle.copy(
+            stroke = SurfaceStroke(CompactFieldFocusBorderWidth, MaterialTheme.colorScheme.primary),
+            rimStroke = null,
+        )
+    } else {
+        baseStyle
+    }
     // 底盒填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（纯新拟态呈内凹槽）；持焦描边走交互态边框
-    Surface(
-        shape = fieldShape,
-        color = Color.Transparent,
-        modifier = Modifier.surface(engine.surface(SurfaceSlot.ControlInset, null), fieldShape),
-        border = if (focused) {
-            BorderStroke(CompactFieldFocusBorderWidth, MaterialTheme.colorScheme.primary)
-        } else {
-            null
-        },
+    Box(
+        modifier = Modifier
+            .surface(effectiveStyle, fieldShape)
+            .clip(fieldShape)
+            .defaultMinSize(minHeight = Dimens.compactFieldMinHeight)
+            .padding(horizontal = Dimens.compactFieldPaddingH),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = Dimens.compactFieldMinHeight)
-                .padding(horizontal = Dimens.compactFieldPaddingH),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (isEmpty) {
-                Text(
-                    text = placeholder,
-                    style = textStyle.copy(fontStyle = FontStyle.Italic),
-                    color = MaterialTheme.textColors.secondary,
-                )
-            }
-            innerTextField()
+        if (isEmpty) {
+            Text(
+                text = placeholder,
+                style = textStyle.copy(fontStyle = FontStyle.Italic),
+                color = MaterialTheme.textColors.secondary,
+            )
         }
+        innerTextField()
     }
 }
 

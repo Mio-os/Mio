@@ -1,7 +1,5 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,15 +34,18 @@ import com.mine.mio.core.designsystem.component.entityAvatarStyle
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantUsageSummary
 import com.mine.mio.core.model.ModelUsageSummary
 import com.mine.mio.feature.home.HomeBreakdownTab
 import com.mine.mio.feature.home.R
-import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 
 private val breakdownCorner = 22.dp
 private val breakdownPad = 16.dp
@@ -54,7 +54,6 @@ private val breakdownRowGap = 10.dp
 private val breakdownIconSize = 32.dp
 private val breakdownModelIconContent = 20.dp
 private val breakdownBarHeight = 5.dp
-private val breakdownBorder = 1.dp
 private val emptyBreakdownPadV = 24.dp
 private const val DefaultVisibleLimit = 5
 
@@ -74,7 +73,6 @@ internal fun HomeBreakdownCard(
         modifier = modifier
             .fillMaxWidth()
             .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null), shape)
-            .border(breakdownBorder, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), shape)
             .padding(breakdownPad),
         verticalArrangement = Arrangement.spacedBy(breakdownGap),
     ) {
@@ -177,7 +175,7 @@ private fun ModelBreakdownList(
     val iconStyle = EntityIconStyle(
         size = breakdownIconSize,
         contentSize = breakdownModelIconContent,
-        shape = CircleShape,
+        shape = LocalMioStyleKit.current.tokens.shapes.avatar,
         background = EntityIconBackground.SurfaceBright,
     )
     Column(verticalArrangement = Arrangement.spacedBy(breakdownRowGap)) {
@@ -265,19 +263,19 @@ private fun BreakdownItemRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(breakdownBarHeight)
-                    .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), CircleShape)
-                    .clip(CircleShape),
+                    .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset), pillShape)
+                    .clip(pillShape),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(ratio.coerceAtLeast(0.03f))
                         .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(barColor),
+                        .surface(SurfaceStyle(fill = SurfaceFill.Solid(barColor)), pillShape),
                 )
             }
         }
@@ -293,7 +291,7 @@ private fun ExpandToggleRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CircleShape)
+            .clip(LocalMioStyleKit.current.tokens.shapes.pill)
             .clickable(onClick = onClick)
             .padding(vertical = MaterialTheme.mioSpacing.sm),
         contentAlignment = Alignment.Center,

@@ -3,9 +3,7 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,15 +26,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.command.SlashCommand
@@ -60,7 +63,6 @@ private val slashRowGap = 10.dp
 private val slashBadgeBoxSize = 32.dp
 private val slashBadgeBoxCorner = 10.dp
 private val slashBadgeIconSize = 16.dp
-private val slashPillCorner = 999.dp
 private val slashPillHorizontal = 7.dp
 private val slashPillVertical = 2.dp
 private val slashCountHorizontal = 6.dp
@@ -131,7 +133,7 @@ internal fun SlashCommandPopup(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(slashEnterMillis, easing = FastOutSlowInEasing)),
+        enter = fadeIn(mioTween(slashEnterMillis, easing = FastOutSlowInEasing)),
         exit = ExitTransition.None,
         modifier = modifier
             .fillMaxWidth()
@@ -146,7 +148,7 @@ internal fun SlashCommandPopup(
                 .clip(panelShape),
         ) {
             SlashPopupHeader(count = keyedMatched.size)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            MioDivider()
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -166,6 +168,8 @@ internal fun SlashCommandPopup(
 
 @Composable
 private fun SlashPopupHeader(count: Int) {
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val engine = LocalSurfaceEngine.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -174,7 +178,7 @@ private fun SlashPopupHeader(count: Int) {
         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
     ) {
         Icon(
-            imageVector = AppIcons.Workenv_Shell,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Shell),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(slashHeaderIconSize),
@@ -187,14 +191,13 @@ private fun SlashPopupHeader(count: Int) {
         )
         Box(
             modifier = Modifier
-                .clip(MaterialTheme.mioShapes.shapeFor(slashPillCorner))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f))
+                .surface(engine.surface(SurfaceSlot.Badge, null), pillShape)
                 .padding(horizontal = slashCountHorizontal, vertical = slashCountVertical),
         ) {
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimary),
             )
         }
         Box(Modifier.weight(1f))
@@ -213,6 +216,9 @@ private fun SlashCommandRow(
     onClick: () -> Unit,
 ) {
     val badge = commandBadgeStyle(command.source)
+    val badgeShape = MaterialTheme.mioShapes.shapeFor(slashBadgeBoxCorner)
+    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val codeFont = MaterialTheme.mioCodeFontFamily
     val usageSuffix = remember(command.name, command.usage) {
         command.usage.removePrefix("/${command.name}").trim()
     }
@@ -227,8 +233,7 @@ private fun SlashCommandRow(
         Box(
             modifier = Modifier
                 .size(slashBadgeBoxSize)
-                .clip(MaterialTheme.mioShapes.shapeFor(slashBadgeBoxCorner))
-                .background(badge.container),
+                .surface(SurfaceStyle(fill = SurfaceFill.Solid(badge.container)), badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -246,7 +251,7 @@ private fun SlashCommandRow(
                 Text(
                     text = "/${command.name}",
                     style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = codeFont,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.textColors.primary,
                     maxLines = 1,
@@ -257,7 +262,7 @@ private fun SlashCommandRow(
                     Text(
                         text = argPreview,
                         style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = codeFont,
                         color = if (activeArgs.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -276,8 +281,7 @@ private fun SlashCommandRow(
         }
         Box(
             modifier = Modifier
-                .clip(MaterialTheme.mioShapes.shapeFor(slashPillCorner))
-                .background(badge.container.copy(alpha = 0.72f))
+                .surface(SurfaceStyle(fill = SurfaceFill.Solid(badge.container.copy(alpha = 0.72f))), pillShape)
                 .padding(horizontal = slashPillHorizontal, vertical = slashPillVertical),
         ) {
             Text(
@@ -297,25 +301,28 @@ private data class SlashBadgeStyle(
 )
 
 @Composable
-private fun commandBadgeStyle(source: SlashCommandSource): SlashBadgeStyle = when (source) {
-    SlashCommandSource.BUILTIN -> SlashBadgeStyle(
-        icon = AppIcons.Workenv_Shell,
-        container = MaterialTheme.colorScheme.primaryContainer,
-        content = MaterialTheme.colorScheme.onPrimaryContainer,
-        labelRes = R.string.chat_slash_source_builtin,
-    )
-    SlashCommandSource.PLUGIN -> SlashBadgeStyle(
-        icon = AppIcons.Settings_Tools,
-        container = MaterialTheme.colorScheme.secondaryContainer,
-        content = MaterialTheme.colorScheme.onSecondaryContainer,
-        labelRes = R.string.chat_slash_source_plugin,
-    )
-    SlashCommandSource.SKILL -> SlashBadgeStyle(
-        icon = AppIcons.Settings_Skill,
-        container = MaterialTheme.colorScheme.tertiaryContainer,
-        content = MaterialTheme.colorScheme.onTertiaryContainer,
-        labelRes = R.string.chat_slash_source_skill,
-    )
+private fun commandBadgeStyle(source: SlashCommandSource): SlashBadgeStyle {
+    val iconPack = LocalMioIconPack.current
+    return when (source) {
+        SlashCommandSource.BUILTIN -> SlashBadgeStyle(
+            icon = iconPack.resolve(MioIconKey.Shell),
+            container = MaterialTheme.colorScheme.primaryContainer,
+            content = MaterialTheme.colorScheme.onPrimaryContainer,
+            labelRes = R.string.chat_slash_source_builtin,
+        )
+        SlashCommandSource.PLUGIN -> SlashBadgeStyle(
+            icon = iconPack.resolve(MioIconKey.Tools),
+            container = MaterialTheme.colorScheme.secondaryContainer,
+            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            labelRes = R.string.chat_slash_source_plugin,
+        )
+        SlashCommandSource.SKILL -> SlashBadgeStyle(
+            icon = iconPack.resolve(MioIconKey.SettingsSkill),
+            container = MaterialTheme.colorScheme.tertiaryContainer,
+            content = MaterialTheme.colorScheme.onTertiaryContainer,
+            labelRes = R.string.chat_slash_source_skill,
+        )
+    }
 }
 
 @Preview(showBackground = true, widthDp = 380)

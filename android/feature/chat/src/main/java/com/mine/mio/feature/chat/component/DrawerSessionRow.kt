@@ -1,7 +1,6 @@
 package com.mine.mio.feature.chat.component
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -31,7 +30,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppPopover
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -135,7 +135,7 @@ private fun DrawerSessionRowContent(
 ) {
     if (multiSelectMode) {
         Icon(
-            imageVector = AppIcons.Settings_Check,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
             contentDescription = null,
             tint = if (inSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
             modifier = Modifier.size(Dimens.iconMedium),

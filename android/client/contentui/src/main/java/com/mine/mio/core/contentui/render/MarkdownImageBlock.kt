@@ -3,7 +3,6 @@ package com.mine.mio.core.contentui.render
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -32,10 +30,12 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import com.mine.mio.core.contentui.R
 import com.mine.mio.core.designsystem.component.ShimmerBox
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import dev.chrisbanes.haze.HazeState
 
@@ -112,12 +112,12 @@ private fun ImageBlockAsyncImage(src: String) {
         val geometry = computeMarkdownImageGeometry(availableWidth = maxWidth, aspectRatio = aspect)
         val displayHeight by animateDpAsState(
             targetValue = geometry.height,
-            animationSpec = tween(durationMillis = ImageBlockHeightAnimMillis, easing = FastOutSlowInEasing),
+            animationSpec = mioTween(durationMillis = ImageBlockHeightAnimMillis, easing = FastOutSlowInEasing),
             label = "markdownImageHeight",
         )
         val imageAlpha by animateFloatAsState(
             targetValue = if (state is AsyncImagePainter.State.Success) 1f else 0f,
-            animationSpec = tween(durationMillis = ImageBlockFadeInMillis),
+            animationSpec = mioTween(durationMillis = ImageBlockFadeInMillis),
             label = "markdownImageAlpha",
         )
         Box(
@@ -155,7 +155,7 @@ private fun ImageBlockAsyncImage(src: String) {
                 }
                 is AsyncImagePainter.State.Error -> {
                     Icon(
-                        imageVector = AppIcons.Composer_Image,
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.AttachImage),
                         contentDescription = stringResource(R.string.chat_image_load_failed),
                         modifier = Modifier.size(ImageBlockErrorIconSize),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,

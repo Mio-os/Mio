@@ -18,7 +18,8 @@ import com.mine.mio.core.designsystem.component.AppPopoverState
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.domain.ChatSelection
@@ -233,14 +234,15 @@ private fun ConfigBoxMainRows(
     onPermissionClick: () -> Unit,
     onAutomationClick: (() -> Unit)?,
 ) {
+    val iconPack = LocalMioIconPack.current
     ConfigBoxRow(
-        leadingIcon = { ConfigBoxIcon(AppIcons.Model_Thinking) },
+        leadingIcon = { ConfigBoxIcon(iconPack.resolve(MioIconKey.Thinking)) },
         title = stringResource(R.string.chat_config_thinking),
         value = thinkingValue(thinking),
         onClick = onThinkingClick,
     )
     ConfigBoxRow(
-        leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Tools) },
+        leadingIcon = { ConfigBoxIcon(iconPack.resolve(MioIconKey.Tools)) },
         title = stringResource(R.string.chat_config_tools),
         value = toolsSummary(config),
         onClick = onToolsClick,
@@ -254,21 +256,21 @@ private fun ConfigBoxMainRows(
         )
     }
     ConfigBoxRow(
-        leadingIcon = { ConfigBoxIcon(AppIcons.Settings_Memory) },
+        leadingIcon = { ConfigBoxIcon(iconPack.resolve(MioIconKey.SettingsMemory)) },
         title = stringResource(R.string.chat_config_memory),
         value = memoryValueLabel,
         onClick = onMemoryClick,
     )
     if (onAutomationClick != null) {
         ConfigBoxRow(
-            leadingIcon = { ConfigBoxIcon(AppIcons.Agent) },
+            leadingIcon = { ConfigBoxIcon(iconPack.resolve(MioIconKey.AiAgent)) },
             title = stringResource(R.string.chat_session_automation),
             value = "",
             onClick = onAutomationClick,
         )
     }
     ConfigBoxRow(
-        leadingIcon = { ConfigBoxIcon(AppIcons.Assistant_TavernBinding) },
+        leadingIcon = { ConfigBoxIcon(iconPack.resolve(MioIconKey.TavernBinding)) },
         title = stringResource(R.string.chat_config_binding),
         value = bindingValueLabel,
         onClick = onBindingClick,

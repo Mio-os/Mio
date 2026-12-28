@@ -27,6 +27,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -72,8 +74,11 @@ internal fun InlineParagraphText(
     val contentColor = LocalContentColor.current
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
     val contentColors = rememberMarkdownContentColors()
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
 
-    val environment = ParagraphEnvironment(colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors)
+    val environment = ParagraphEnvironment(
+        colorScheme, textStyle, contentColor, latexMeasurer, bodyFonts, htmlEnabled, contentColors, codeFontFamily,
+    )
     val signature = LocalInlineSignatureIndex.current?.get(nodes)
     val cacheable = LocalCacheableContent.current || LocalInlineSignatureIndex.current?.settled(nodes) == true
     val key = signature?.let { environment.key(nodes, it) }
@@ -142,6 +147,7 @@ internal fun buildRenderedParagraph(
     latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
     contentColors: MarkdownContentColors = defaultMarkdownContentColors(colorScheme),
+    codeFontFamily: FontFamily = JetBrainsMono,
 ): RenderedParagraph {
     val probeOn = com.mine.mio.core.model.log.ProbeGate.uiPerfOn
     val buildStart = if (probeOn) System.nanoTime() else 0L
@@ -154,7 +160,7 @@ internal fun buildRenderedParagraph(
         nodes.forEach {
             appendInlineNode(
                 this, it, colorScheme, inlineContents, textStyle, htmlEnabled,
-                backgroundLuminance, latexMeasurer, contentColor, contentColors,
+                backgroundLuminance, latexMeasurer, contentColor, contentColors, codeFontFamily,
             )
         }
     }
@@ -180,12 +186,13 @@ private fun appendInlineNode(
     latexMeasurer: LatexInlineMeasurer?,
     contentColor: Color,
     contentColors: MarkdownContentColors,
+    codeFontFamily: FontFamily,
 ) {
     fun appendAll(children: List<InlineNode>) {
         for (child in children) {
             appendInlineNode(
                 builder, child, colorScheme, inlineContents, textStyle, htmlEnabled,
-                backgroundLuminance, latexMeasurer, contentColor, contentColors,
+                backgroundLuminance, latexMeasurer, contentColor, contentColors, codeFontFamily,
             )
         }
     }
@@ -198,7 +205,7 @@ private fun appendInlineNode(
         is InlineNode.Strikethrough -> builder.withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { appendAll(node.children) }
         is InlineNode.CodeSpan -> builder.withStyle(
             SpanStyle(
-                fontFamily = FontFamily.Monospace,
+                fontFamily = codeFontFamily,
                 fontSize = 0.95.em,
                 color = contentColors.inlineCode,
                 background = contentColors.inlineCodeBackground,
@@ -223,7 +230,7 @@ private fun appendInlineNode(
         is InlineNode.InlineImage -> if (node.alt.isNotBlank()) builder.append(node.alt)
         is InlineNode.StyledSpan -> {
             if (htmlEnabled && !node.style.isEmpty) {
-                builder.withStyle(node.style.toComposeSpanStyle(colorScheme, backgroundLuminance)) {
+                builder.withStyle(node.style.toComposeSpanStyle(colorScheme, backgroundLuminance, codeFontFamily)) {
                     appendAll(node.children)
                 }
             } else {

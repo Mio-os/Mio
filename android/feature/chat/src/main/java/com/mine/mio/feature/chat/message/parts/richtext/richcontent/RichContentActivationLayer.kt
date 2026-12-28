@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts.richtext.richcontent
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,19 +19,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.feature.chat.R
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.feature.chat.R
 
 // 富内容激活层：全局唯一活 WebView 的全屏覆盖，与后台渲染共享实例。
 // A 类 = 快照 SVG 直载活渲染；B 类 = 原文直载。左上退出是唯一退出口，右上常驻分享/刷新；
@@ -59,7 +61,10 @@ internal fun RichContentActivationLayer(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .surface(
+                    SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.background)),
+                    RectangleShape,
+                ),
         ) {
             AndroidView(
                 factory = { host.acquireActivationWebView() }, // 只换父；装载等布局落定（见下方效果）
@@ -73,7 +78,7 @@ internal fun RichContentActivationLayer(
             LaunchedEffect(act) { host.awaitActivationLayoutAndLoad(act) }
             // 左上：退出（唯一退出口）—— 让位只在此层做：钮避开状态栏图标
             FloatingChip(
-                icon = AppIcons.Close,
+                icon = MioIconKey.Close,
                 contentDescription = stringResource(R.string.chat_rich_close),
                 onClick = host::dismiss,
                 modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(MaterialTheme.mioSpacing.s),
@@ -85,13 +90,13 @@ internal fun RichContentActivationLayer(
             ) {
                 if (act.html != null) {
                     FloatingChip(
-                        icon = AppIcons.Open_External,
+                        icon = MioIconKey.OpenExternal,
                         contentDescription = stringResource(R.string.chat_rich_open_external),
                         onClick = host::openInExternalBrowser,
                     )
                 }
                 FloatingChip(
-                    icon = AppIcons.Refresh,
+                    icon = MioIconKey.Refresh,
                     contentDescription = stringResource(R.string.chat_rich_refresh),
                     onClick = host::refreshActivation,
                 )
@@ -115,7 +120,7 @@ private fun ActivationFailedFace(retry: () -> Unit) {
         )
         Spacer(Modifier.size(MaterialTheme.mioSpacing.m))
         FloatingChip(
-            icon = AppIcons.Refresh,
+            icon = MioIconKey.Refresh,
             contentDescription = stringResource(R.string.chat_rich_retry),
             onClick = retry,
         )
@@ -125,19 +130,23 @@ private fun ActivationFailedFace(retry: () -> Unit) {
 // 常驻悬浮圆片钮：半透明蒙版 + 24dp 图标。
 @Composable
 private fun FloatingChip(
-    icon: ImageVector,
+    icon: MioIconKey,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val chipShape = MaterialTheme.mioShapes.pill
     Icon(
-        imageVector = icon,
+        imageVector = LocalMioIconPack.current.resolve(icon),
         contentDescription = contentDescription,
         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
         modifier = modifier
             .size(MaterialTheme.mioControls.heightLg)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.background.copy(alpha = CHIP_MASK_ALPHA))
+            .surface(
+                SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.background.copy(alpha = CHIP_MASK_ALPHA))),
+                chipShape,
+            )
+            .clip(chipShape)
             .clickable(onClick = onClick)
             .padding(MaterialTheme.mioSpacing.s),
     )

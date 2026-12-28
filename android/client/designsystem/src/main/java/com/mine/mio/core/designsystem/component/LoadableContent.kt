@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -184,10 +184,13 @@ fun EntityCardSkeletonList(
         verticalArrangement = Arrangement.spacedBy(spacing),
     ) {
         val barShape = MaterialTheme.mioShapes.shapeFor(SkeletonBarCorner)
+        val kit = LocalMioStyleKit.current
+        val shapes = kit.shapes
+        val avatarShape = kit.tokens.shapes.avatar
+        val pillShape = kit.tokens.shapes.pill
         repeat(count) { index ->
             val isFirst = index == 0
             val isLast = index == count - 1
-            val shapes = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes
             val shape = if (!grouped) {
                 MaterialTheme.shapes.medium
             } else {
@@ -214,7 +217,7 @@ fun EntityCardSkeletonList(
                 ) {
                     ShimmerBox(
                         modifier = Modifier.size(Dimens.entityIconBase),
-                        shape = CircleShape,
+                        shape = avatarShape,
                     )
                     Column(
                         modifier = Modifier.weight(1f),
@@ -237,7 +240,7 @@ fun EntityCardSkeletonList(
                     }
                     ShimmerBox(
                         modifier = Modifier.size(SkeletonTrailingSize),
-                        shape = CircleShape,
+                        shape = pillShape,
                     )
                 }
             }
@@ -308,7 +311,7 @@ fun CardGroupSkeleton(
                                 modifier = Modifier
                                     .width(SkeletonGroupRowTrailingWidth)
                                     .height(SkeletonGroupRowTrailingHeight),
-                                shape = CircleShape,
+                                shape = LocalMioStyleKit.current.tokens.shapes.pill,
                             )
                         }
                     }

@@ -4,10 +4,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,8 +14,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ThemeColorMode
@@ -42,9 +43,9 @@ internal fun ThemeSchemeSettings(
     onContrastChange: (Double) -> Unit,
 ) {
     var showDialog by remember { mutableStateOf(false) }
-    IconButton(onClick = { showDialog = true }) {
+    MioIconButton(onClick = { showDialog = true }) {
         Icon(
-            imageVector = AppIcons.Settings_Preference,
+            imageVector = LocalMioIconPack.current.resolve(MioIconKey.HomeSettings),
             contentDescription = stringResource(R.string.settings_theme_spec_dialog_title),
         )
     }
@@ -104,7 +105,7 @@ private fun ThemeSchemeSettingsDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            MioTextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.settings_theme_dialog_close))
             }
         },

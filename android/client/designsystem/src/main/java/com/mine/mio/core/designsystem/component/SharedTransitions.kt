@@ -10,11 +10,9 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.State
@@ -29,6 +27,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.springSpec
 
 // 共享元素转场桥（app 壳 ↔ feature 页面的作用域下发层）：
 // 两枚 CompositionLocal 下发两作用域，任一缺失自动回退无操作；两端同 key 即配对
@@ -38,18 +39,6 @@ val LocalSharedTransitionScope: ProvidableCompositionLocal<SharedTransitionScope
 
 // 当前 Nav 页面的 AnimatedVisibilityScope；entry 未桥接时为 null（回退无操作）
 val LocalNavAnimatedVisibilityScope: ProvidableCompositionLocal<AnimatedVisibilityScope?> = compositionLocalOf { null }
-
-private val ZeroCornerShape: CornerBasedShape = RoundedCornerShape(0.dp)
-private val SharedCornerSpring = spring(
-    stiffness = Spring.StiffnessMediumLow,
-    visibilityThreshold = 0.005f,
-)
-private val SharedElementBoundsTransform = BoundsTransform { _, _ ->
-    spring(
-        stiffness = Spring.StiffnessMediumLow,
-        visibilityThreshold = Rect.VisibilityThreshold,
-    )
-}
 
 // 整元素飞行：两端内容完全一致时按同一图层缩放平移；key 全局唯一且两端一致。
 // 若传入 restShape/otherShape，转场期在 Overlay 中按同频弹簧插值四角圆角，避免进出时硬切。
@@ -62,11 +51,31 @@ fun Modifier.sharedElementTransition(
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedVisibilityScope.current
     if (shared == null || visibility == null) return this
+    val kit = LocalMioStyleKit.current
+    val motion = kit.tokens.motion
+    val reducedMotion = LocalReducedMotion.current
+    val cornerSpec = remember(motion, reducedMotion) {
+        motion.springSpec<Float>(
+            stiffness = Spring.StiffnessMediumLow,
+            visibilityThreshold = 0.005f,
+            reducedMotion = reducedMotion,
+        )
+    }
+    val boundsTransform = remember(motion, reducedMotion) {
+        BoundsTransform { _, _ ->
+            motion.springSpec(
+                stiffness = Spring.StiffnessMediumLow,
+                visibilityThreshold = Rect.VisibilityThreshold,
+                reducedMotion = reducedMotion,
+            )
+        }
+    }
     val overlayClip = if (restShape != null || otherShape != null) {
-        val rest = restShape ?: ZeroCornerShape
-        val other = otherShape ?: ZeroCornerShape
+        val zeroCorner = remember(kit.shapes.cornerCurve) { kit.shapes.shapeFor(0.dp) }
+        val rest = restShape ?: zeroCorner
+        val other = otherShape ?: zeroCorner
         val otherWeight = visibility.transition.animateFloat(
-            transitionSpec = { SharedCornerSpring },
+            transitionSpec = { cornerSpec },
             label = "shared-corner:$key",
         ) { state ->
             if (state == EnterExitState.Visible) 0f else 1f
@@ -81,7 +90,7 @@ fun Modifier.sharedElementTransition(
             this@sharedElementTransition.sharedElement(
                 sharedContentState = state,
                 animatedVisibilityScope = visibility,
-                boundsTransform = SharedElementBoundsTransform,
+                boundsTransform = boundsTransform,
                 clipInOverlayDuringTransition = overlayClip,
             )
         } else {

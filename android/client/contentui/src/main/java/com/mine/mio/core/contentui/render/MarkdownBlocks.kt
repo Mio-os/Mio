@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -20,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineStyleSpec
+import com.mine.mio.core.designsystem.component.MioDivider
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -44,7 +45,7 @@ fun MarkdownDocumentBlock(
         is DocumentBlock.ListBlock -> MarkdownListBlock(block, level = 0, hazeState = hazeState, htmlEnabled = htmlEnabled)
         is DocumentBlock.Blockquote -> MarkdownBlockquoteBlock(block, hazeState, htmlEnabled)
         is DocumentBlock.Table -> MarkdownTable(block, htmlEnabled = htmlEnabled)
-        is DocumentBlock.ThematicBreak -> HorizontalDivider(
+        is DocumentBlock.ThematicBreak -> MioDivider(
             modifier = Modifier,
             color = rememberMarkdownContentColors().divider,
             thickness = MarkdownRuleThickness,
@@ -82,8 +83,9 @@ private fun WithOptionalBlockStyle(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val contentColors = rememberMarkdownContentColors()
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val spanStyle = if (htmlEnabled && style != null && !style.isEmpty) {
-        style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance)
+        style.toComposeSpanStyle(colorScheme, contentColors.surfaceLuminance, codeFontFamily)
     } else null
     if (spanStyle != null) {
         ProvideTextStyle(LocalTextStyle.current.merge(spanStyle), content)

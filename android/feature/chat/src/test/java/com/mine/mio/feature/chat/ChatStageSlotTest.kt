@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -352,7 +353,10 @@ class ChatStageSlotTest {
         assertEquals("Custom ComposerChrome must NOT enable pill cutout (BlendMode.Clear)", false, cutoutInsideCustomComposer)
         assertNotNull("TopBar must receive status bar topInsetHeight", observedTopInsetHeight)
 
-        // 2. chatStageRenderer.topBarHeight 必须真实驱动列表首项 Y 位移
+        // 2. chatStageRenderer.topBarHeight 必须真实驱动列表首项 Y 位移（等待异步 Markdown 编译落地）
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("用户问题：验证主舞台插槽").fetchSemanticsNodes().isNotEmpty()
+        }
         val userTopAt48 = compose.onNodeWithText("用户问题：验证主舞台插槽").fetchSemanticsNode().boundsInRoot.top
         compose.runOnIdle { dynamicTopBarHeight = 120.dp }
         compose.waitForIdle()
@@ -531,6 +535,10 @@ class ChatStageSlotTest {
         assertNotNull("CodeBlock inside glass MessageFrame must downgrade to Solid, got $nestedCodeBlockFillInBubble", downgraded)
 
         // 3. H20 正向列表硬红线：用户消息在助手消息上方 + 源码零 reverseLayout = true
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("请输出长文与代码").fetchSemanticsNodes().isNotEmpty() &&
+                compose.onAllNodesWithText("长文切片与嵌套代码块验证", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         val userTop = compose.onNodeWithText("请输出长文与代码").fetchSemanticsNode().boundsInRoot.top
         val assistantTop = compose.onNodeWithText("长文切片与嵌套代码块验证", substring = true).fetchSemanticsNode().boundsInRoot.top
         assertTrue("Forward list must place user ($userTop) above assistant ($assistantTop)", userTop < assistantTop)

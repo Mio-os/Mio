@@ -28,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
@@ -37,6 +38,8 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -176,6 +179,7 @@ private fun SettledProseEntriesLayout(
     val resolvedColor = baseStyle.color.takeOrElse { contentColor }
     val contentColors = rememberMarkdownContentColors()
     val bodyFonts = LocalBodyFonts.current
+    val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
@@ -186,7 +190,7 @@ private fun SettledProseEntriesLayout(
     val uriHandler = LocalUriHandler.current
 
     val prepared = remember(
-        entries, colorScheme, typography, baseStyle, resolvedColor, contentColors, bodyFonts, htmlEnabled, latexMeasurer,
+        entries, colorScheme, typography, baseStyle, resolvedColor, contentColors, bodyFonts, codeFontFamily, htmlEnabled, latexMeasurer,
     ) {
         buildPreparedProseRun(
             entries = entries,
@@ -199,6 +203,7 @@ private fun SettledProseEntriesLayout(
             htmlEnabled = htmlEnabled,
             latexMeasurer = latexMeasurer,
             contentColors = contentColors,
+            codeFontFamily = codeFontFamily,
         )
     }
     val linkActions = remember(prepared.semanticsText, uriHandler) {
@@ -388,6 +393,7 @@ internal fun buildPreparedProseRun(
     latexMeasurer: LatexInlineMeasurer?,
     buildSemantics: Boolean = true,
     contentColors: MarkdownContentColors = defaultMarkdownContentColors(colorScheme, linkColor),
+    codeFontFamily: FontFamily = JetBrainsMono,
 ): PreparedProseRun {
     val preparedEntries = ArrayList<PreparedProseEntry>(entries.size)
     val bodyBaseStyle = bodyFonts.applyToStyle(baseStyle)
@@ -418,7 +424,9 @@ internal fun buildPreparedProseRun(
             if (single != null) {
                 return bodyFonts.applyTo(AnnotatedString(single.value), cacheable = true)
             }
-            val env = ParagraphEnvironment(colorScheme, style, color, latexMeasurer, bodyFonts, htmlEnabled, contentColors)
+            val env = ParagraphEnvironment(
+                colorScheme, style, color, latexMeasurer, bodyFonts, htmlEnabled, contentColors, codeFontFamily,
+            )
             val sig = signatures?.get(nodes)
             val key = if (sig != null) env.key(nodes, sig) else env.key(nodes)
             val rendered = RichInlineCache.get(key) ?: env.build(nodes).also { RichInlineCache.put(key, it) }

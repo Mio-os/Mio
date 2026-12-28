@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import com.mine.mio.core.contentui.SharedPreparation
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.highlight.HighlightedCodeLines
 import com.mine.mio.core.model.cache.WeightedLruCache
 import java.util.concurrent.atomic.AtomicInteger
@@ -24,6 +25,7 @@ internal data class CodeBlockLayoutKey(
     val fontScale: Float,
     val layoutDirection: LayoutDirection,
     val fontFamilyResolver: FontFamily.Resolver,
+    val codeFontFamily: FontFamily = JetBrainsMono,
 )
 
 internal class CachedCodeBlockLayout(
@@ -96,7 +98,7 @@ internal object CodeBlockLayoutCache {
             text = text,
             style = TextStyle(
                 color = key.primaryColor,
-                fontFamily = FontFamily.Monospace,
+                fontFamily = key.codeFontFamily,
                 fontSize = fontSize,
                 lineHeight = lineHeight,
             ),

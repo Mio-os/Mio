@@ -1,17 +1,14 @@
 package com.mine.mio.feature.settings.component
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -23,17 +20,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.model.NodeTotpSetup
 import kotlin.math.floor
 import com.mine.mio.core.designsystem.theme.mioShapes
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioTextButton
 
 private val TotpQrCodeSize = 188.dp
 
@@ -48,9 +46,9 @@ private fun OfflineQrCanvas(
     Canvas(
         modifier = modifier
             .size(TotpQrCodeSize)
-            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner))
-            .background(Color.White),
+            .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)),
     ) {
+        drawRect(color = Color.White)
         if (size !in 1..177 || modules.size < size * size) return@Canvas
         val total = size + quiet * 2
         val cell = this.size.minDimension / total.toFloat()
@@ -132,7 +130,7 @@ internal fun NodeSecurityTotpSection(
                         )
                         Text(
                             text = recoveryCodes.joinToString("\n"),
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MaterialTheme.mioCodeFontFamily),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                             MioButton(onClick = { onCopyText("mio_recovery_codes", recoveryCodes.joinToString("\n")) }) {
@@ -179,7 +177,7 @@ internal fun NodeSecurityTotpSection(
                         OfflineQrCanvas(size = pendingSetup.qrSize, modules = pendingSetup.qrModules)
                         Text(
                             text = "手动密钥：${pendingSetup.secretBase32}",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = MaterialTheme.mioCodeFontFamily),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
                             MioOutlinedButton(onClick = { onCopyText("mio_totp_secret", pendingSetup.secretBase32) }) {
@@ -217,7 +215,7 @@ internal fun NodeSecurityTotpSection(
                             },
                             enabled = !busy,
                         ) { Text("重置恢复码") }
-                        TextButton(
+                        MioTextButton(
                             onClick = {
                                 actionMode = if (actionMode == "disable") "none" else "disable"
                                 actionPassword = ""

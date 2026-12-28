@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,10 +28,12 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroupSkeleton
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.session.HistoryLine
@@ -123,8 +124,12 @@ internal fun TraceDetailScreenContent(
             topBarActions = {
                 val allJson = inspection?.rawEvents?.joinToString("\n\n") { it.json }
                 if (!allJson.isNullOrBlank()) {
-                    IconButton(onClick = { onCopy(allJson) }) {
-                        Icon(AppIcons.Chat_CopyOutline, contentDescription = "复制", modifier = Modifier.size(Dimens.iconMedium))
+                    MioIconButton(onClick = { onCopy(allJson) }) {
+                        Icon(
+                            LocalMioIconPack.current.resolve(MioIconKey.Copy),
+                            contentDescription = "复制",
+                            modifier = Modifier.size(Dimens.iconMedium),
+                        )
                     }
                 }
             },
@@ -148,8 +153,12 @@ internal fun TraceDetailScreenContent(
                 inspection?.rawEvents?.joinToString("\n\n") { it.json }
             }
             if (!copyTarget.isNullOrBlank()) {
-                IconButton(onClick = { onCopy(copyTarget) }) {
-                    Icon(AppIcons.Chat_CopyOutline, contentDescription = "复制", modifier = Modifier.size(Dimens.iconMedium))
+                MioIconButton(onClick = { onCopy(copyTarget) }) {
+                    Icon(
+                        LocalMioIconPack.current.resolve(MioIconKey.Copy),
+                        contentDescription = "复制",
+                        modifier = Modifier.size(Dimens.iconMedium),
+                    )
                 }
             }
         },

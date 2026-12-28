@@ -28,6 +28,8 @@ import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioMotion
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -40,7 +42,7 @@ private const val StaticBlob3Progress = 0.78f
 // - 复用单位 RadialGradientShader + 矩阵变换，零每帧 JNI Shader 分配，且不投低刷新率投票干扰主聊天 120Hz 窗口。
 @Composable
 fun MeshGradientBackground(modifier: Modifier = Modifier) {
-    val reducedMotion = LocalReducedMotion.current
+    val reducedMotion = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
     val isForeground = LocalNavForeground.current
     val animate = !reducedMotion && isForeground
 
