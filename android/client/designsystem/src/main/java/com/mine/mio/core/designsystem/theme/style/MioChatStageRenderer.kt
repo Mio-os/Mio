@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -190,3 +191,10 @@ open class DelegatingChatStageRenderer(
  * 仅默认浮动气泡壳提供 `true`，自定义硬框/极简壳自动关闭挖孔，防止无离屏层时击穿窗口底色。
  */
 val LocalComposerSupportsPillCutout = staticCompositionLocalOf { false }
+
+/**
+ * 由 `ComposerBar` 下发给支持离屏合成层的 `ComposerChrome` 背景层（`mio_chat_composer_surface`）的后处理修饰器
+ * （如居中装饰胶囊 `BlendMode.Clear` 挖格线与上下文环）；将背景离屏模糊/挖孔层与前景输入/旋转胶囊层彻底分离，
+ * 避免每帧动画击穿整宽 `Offscreen` FBO 与 `hazeBlur`。
+ */
+val LocalComposerSurfaceOverlay = compositionLocalOf<Modifier> { Modifier }

@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -221,8 +222,11 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
             )
         }
         val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
+        val surfaceOverlay = LocalComposerSurfaceOverlay.current
+        // 背景离屏毛玻璃/挖孔层与前景输入/动画层彻底分离：
+        // 居中装饰胶囊旋转描边与输入光标仅重绘自身隔离层，绝不每帧击穿整宽 Offscreen FBO 与 hazeBlur。
         CompositionLocalProvider(LocalComposerSupportsPillCutout provides true) {
-            Column(
+            Box(
                 modifier = modifier
                     .padding(
                         start = DefaultComposerBarMargin,
@@ -230,14 +234,26 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
                         bottom = bottomMargin,
                     )
                     .fillMaxWidth()
-                    .surfaceOuterShadows(surfaceStyle, bubbleShape)
-                    .clip(bubbleShape)
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState),
+                    .surfaceOuterShadows(surfaceStyle, bubbleShape),
             ) {
-                attachmentsSlot()
-                inputSlot()
-                bottomRowSlot()
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .testTag("mio_chat_composer_surface")
+                        .clip(bubbleShape)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .surface(surfaceStyle.withoutOuterShadows(), bubbleShape, hazeState)
+                        .then(surfaceOverlay),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(bubbleShape),
+                ) {
+                    attachmentsSlot()
+                    inputSlot()
+                    bottomRowSlot()
+                }
             }
         }
     }

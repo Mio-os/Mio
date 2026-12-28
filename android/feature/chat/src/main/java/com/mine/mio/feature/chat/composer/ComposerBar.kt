@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.contextRingColors
+import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
@@ -112,68 +116,81 @@ fun ComposerBar(
         .onFocusChanged { composerFocused = it.hasFocus }
         .navigationBarsPadding()
         .then(if (composerFocused) Modifier.imePadding() else Modifier)
+    val ringColors = contextRingColors()
+    val effectiveContextRing = if (generating) null else contextRingState
+    val surfaceCutoutOverlay = remember(effectiveContextRing, ringColors) {
+        Modifier.drawWithCache {
+            val ring = decorPillRingGeometry(bottomInset = ComposerDimens.barMargin)
+            onDrawWithContent {
+                drawContent()
+                drawDecorPillHole(ring)
+                drawPillContextRing(ring, effectiveContextRing, ringColors)
+            }
+        }
+    }
 
     // 外层 Box 结构性持有焦点监听、底部导航栏与 IME 避让，确保任意自定义 ComposerChrome 均无法破坏 IME 焦点防护。
     Box(modifier = chromeModifier) {
-        LocalMioStyleKit.current.chatStageRenderer.ComposerChrome(
-            hazeState = bindings.hazeState,
-            hasFocusedInput = composerFocused,
-            imeProgress = imeProgress,
-            modifier = Modifier,
-            attachmentsSlot = {
-                // 待发送附件行：图片缩略图 / 文件图标 + 名称，可逐个移除（无附件时不占位）
-                AttachmentChips(
-                    attachments = attachments,
-                    onRemove = bindings.onRemoveAttachment,
-                    modifier = Modifier.padding(top = attachmentTopPadding),
-                    sessionId = bindings.sessionId,
-                )
-            },
-            inputSlot = {
-                // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
-                ComposerTextInput(textFieldState = textFieldState)
-            },
-            bottomRowSlot = {
-                // 底部按钮行：吸收上缝（3dp）与气泡底边距（12dp），视觉位置不变，让居中胶囊拥有 47dp 纵向热区
-                ComposerBottomRow(
-                    modelChip = {
-                        ModelChipMenu(
-                            modelName = bindings.modelName,
-                            models = bindings.chatModels,
-                            currentModelId = bindings.currentModelId,
-                            onSelect = { if (!readOnly) bindings.onModelSelect(it) },
-                            hazeState = bindings.hazeState,
-                        )
-                    },
-                    onAttachTap = { if (!readOnly) showAttachSheet = !showAttachSheet },
-                    onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
-                    onPillVoiceStart = { if (enablePillGestures) bindings.onPillLongClick() },
-                    onPillVoiceEnd = { if (enablePillGestures) bindings.onPillLongPressEnd() },
-                    messageAnimation = bindings.messageAnimation,
-                    generating = generating,
-                    awaitingFirstToken = awaitingFirstToken,
-                    // 语音波形只在胶囊手势可用（非只读）时才有意义
-                    voiceState = if (enablePillGestures) bindings.voiceState else null,
-                    pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
-                    attachmentMenu = {
-                        AttachSheet(
-                            show = showAttachSheet,
-                            onPicked = bindings.onAddAttachments,
-                            onDismiss = { showAttachSheet = false },
-                            hazeState = bindings.hazeState,
-                        )
-                    },
-                    onSendClick = { if (!readOnly) bindings.onSendClick() },
-                    // 有内容即可发送（用户拍板）：生成中同一个键 = 入队，无内容时才是停止
-                    canSend = attachments.isNotEmpty() || draft.isNotBlank(),
-                    // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
-                    onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
-                    contextRing = if (generating) null else contextRingState,
-                    topInset = inputFieldBottomGap,
-                    bottomInset = ComposerDimens.barMargin,
-                )
-            },
-        )
+        CompositionLocalProvider(LocalComposerSurfaceOverlay provides surfaceCutoutOverlay) {
+            LocalMioStyleKit.current.chatStageRenderer.ComposerChrome(
+                hazeState = bindings.hazeState,
+                hasFocusedInput = composerFocused,
+                imeProgress = imeProgress,
+                modifier = Modifier,
+                attachmentsSlot = {
+                    // 待发送附件行：图片缩略图 / 文件图标 + 名称，可逐个移除（无附件时不占位）
+                    AttachmentChips(
+                        attachments = attachments,
+                        onRemove = bindings.onRemoveAttachment,
+                        modifier = Modifier.padding(top = attachmentTopPadding),
+                        sessionId = bindings.sessionId,
+                    )
+                },
+                inputSlot = {
+                    // 输入框：距气泡上/左/右 2dp，随内容自动撑开、5 行封顶后内部滚动
+                    ComposerTextInput(textFieldState = textFieldState)
+                },
+                bottomRowSlot = {
+                    // 底部按钮行：吸收上缝（3dp）与气泡底边距（12dp），视觉位置不变，让居中胶囊拥有 47dp 纵向热区
+                    ComposerBottomRow(
+                        modelChip = {
+                            ModelChipMenu(
+                                modelName = bindings.modelName,
+                                models = bindings.chatModels,
+                                currentModelId = bindings.currentModelId,
+                                onSelect = { if (!readOnly) bindings.onModelSelect(it) },
+                                hazeState = bindings.hazeState,
+                            )
+                        },
+                        onAttachTap = { if (!readOnly) showAttachSheet = !showAttachSheet },
+                        onPillDoubleClick = { if (enablePillGestures) bindings.onPillDoubleClick() },
+                        onPillVoiceStart = { if (enablePillGestures) bindings.onPillLongClick() },
+                        onPillVoiceEnd = { if (enablePillGestures) bindings.onPillLongPressEnd() },
+                        messageAnimation = bindings.messageAnimation,
+                        generating = generating,
+                        awaitingFirstToken = awaitingFirstToken,
+                        // 语音波形只在胶囊手势可用（非只读）时才有意义
+                        voiceState = if (enablePillGestures) bindings.voiceState else null,
+                        pillAmplitude = if (enablePillGestures) bindings.pillAmplitude else null,
+                        attachmentMenu = {
+                            AttachSheet(
+                                show = showAttachSheet,
+                                onPicked = bindings.onAddAttachments,
+                                onDismiss = { showAttachSheet = false },
+                                hazeState = bindings.hazeState,
+                            )
+                        },
+                        onSendClick = { if (!readOnly) bindings.onSendClick() },
+                        // 有内容即可发送（用户拍板）：生成中同一个键 = 入队，无内容时才是停止
+                        canSend = attachments.isNotEmpty() || draft.isNotBlank(),
+                        // readOnly 同吞停止点击：生成中按钮恒「停止图标」但纯指示
+                        onCancelGenerate = { if (!readOnly) bindings.onCancelGenerate() },
+                        topInset = inputFieldBottomGap,
+                        bottomInset = ComposerDimens.barMargin,
+                    )
+                },
+            )
+        }
     }
 }
 

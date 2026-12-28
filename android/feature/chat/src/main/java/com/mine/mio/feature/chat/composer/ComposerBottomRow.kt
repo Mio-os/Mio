@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -21,8 +20,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.contextRingColors
-import com.mine.mio.core.designsystem.theme.style.LocalComposerSupportsPillCutout
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -31,8 +28,8 @@ import com.mine.mio.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
 // 输入栏底部按钮行：模型 chip（左）+ 胶囊和附件菜单（中）+ 发送/停止（右）。
-// 当宿主 ComposerChrome 声明 LocalComposerSupportsPillCutout=true（已开启离屏层）时，
-// 在本行同级绘制 1dp 装饰胶囊挖格线与上下文环；自定义硬框壳自动关闭挖孔防击穿。
+// 装饰胶囊 1dp 挖格线与上下文环已经 LocalComposerSurfaceOverlay 剥离至 ComposerChrome 独立离屏背景层，
+// 本前景行仅承载交互控件与动画胶囊，绝不触发整宽 Offscreen FBO 与 hazeBlur 重绘。
 @Composable
 internal fun ComposerBottomRow(
     modelChip: @Composable () -> Unit,
@@ -53,31 +50,14 @@ internal fun ComposerBottomRow(
     pillAmplitude: StateFlow<Float>? = null,
     // 输入框有内容（草稿或附件）：有内容即可发送，生成中同样的键用于入队。
     canSend: Boolean = false,
-    // 上下文环动画态；null = 不画（生成中让位 / 窗口未知）。
-    contextRing: ContextRingState? = null,
     // 吸收输入框下缝与气泡底边距：视觉位置与总高不变，把居中胶囊纵向热区扩至 ~47dp
     topInset: Dp = 0.dp,
     bottomInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
 ) {
-    val ringColors = contextRingColors()
-    val supportsPillCutout = LocalComposerSupportsPillCutout.current
-    val cutoutModifier = if (supportsPillCutout) {
-        Modifier.drawWithCache {
-            val ring = decorPillRingGeometry(bottomInset = bottomInset)
-            onDrawWithContent {
-                drawContent()
-                drawDecorPillHole(ring)
-                drawPillContextRing(ring, contextRing, ringColors)
-            }
-        }
-    } else {
-        Modifier
-    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .then(cutoutModifier)
             .padding(horizontal = ComposerDimens.barMargin)
             .height(ComposerDimens.buttonSize + topInset + bottomInset),
     ) {
