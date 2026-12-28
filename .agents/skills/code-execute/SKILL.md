@@ -19,7 +19,7 @@ description: 在当前会话中亲自作为实现者，按已批准的 plan-task
 2. **真入口先红后绿**：调用 **`code-tdd`** 先红后绿落地该 Task 绑定的前置测试题。
 3. **守死契约与单源红线**：严格按 `plan-spec` 签名与 `.agents/rules/` 编码；严禁中途偷加旁路 `if`（遇未预见边界立刻回退修订契约）；DTO/SQLite 变更同步更新 `docs/specs/`。
 4. **遇错不盲猜**：任何失败或挂起立刻切入 **`code-debug`**（严格遵守 `global-redlines.md` #7 防挂死与 3 次失败熔断）。
-5. **验收与原子提交**：跑通本任务测试（Android 必带 `--rerun`）与对应门禁；按 `global-redlines.md` #8 用显式路径 `git commit --only -- <显式清单>` 小步提交；关键/高风险任务可先交棒 **`check-review-ask`** 再推进下一项。
+5. **验收、原子提交与销账**：跑通本任务测试（Android 每个测试任务后必单独附 `--rerun`；5 大门禁无增量缓存默认全量执行）与对应门禁；按 `global-redlines.md` #8 显式路径小步提交（含新文件先 `git add -N -- <新文件>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git commit --only -m "..." -- <显式清单>`），并用 `update_steps` 将该 Task 标 `done`；关键/高风险任务可先交棒 **`check-review-ask`** 再推进下一项。
 
 ## 三、停止并上报用户的条件
 

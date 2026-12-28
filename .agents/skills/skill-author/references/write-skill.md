@@ -2,13 +2,19 @@
 
 本指南用于编写、重构或精简 `.agents/skills/<skill-name>/`。若目标仅是静态约束/平台坑，请改读 [write-rule.md](write-rule.md)；若可机械拦死，请改读 [write-hook-or-gate.md](write-hook-or-gate.md)。
 
-## 一、目录、命名与结构硬规范（受 `docGate` 强校验）
+## 一、规范分层：机器强校验 vs 写作评审规范
 
-1. **目录与文件名**：固定为 `.agents/skills/<skill-name>/SKILL.md`；目录名与顶部 YAML `name:` **完全一致**，仅允许小写英文字母、数字与连字符 `-`。
-2. **四组命名规范**（`前缀-对象[-补充]`，2–3 个直白单词，禁无意义缩写）：
-   - `skill-`（总控与元技能）· `plan-`（开发前）· `code-`（开发中）· `check-`（开发后）。
-3. **语言与格式**：纯中文撰写（保留代码标识符、CLI 命令、路径与工具名原样），严禁留英文对照副本；流程图统一用 Mermaid（不用 Graphviz）；所有相对 Markdown 链接必须零断链。
-4. **三阶段零串门**：`plan-*` 不放评审/审计提示词；`code-*` 不放 reviewer/二审提示词；`check-*` 统一收口评审、反掺假、复验与分支收尾。跨阶段一律只写“交棒 `<skill-name>`”。
+### A. `docGate` 强校验硬规范（`tools/check_docs_and_contracts.py` 机械拦死）
+1. **目录与文件名**：固定为 `.agents/skills/<skill-name>/SKILL.md`，禁止 `.agents/skills/` 顶层散落文件；
+2. **Frontmatter 与命名**：顶部 YAML frontmatter 闭合，`name` 与目录名完全一致，匹配 `^[a-z0-9-]+$`，前缀必须属于 `skill-`（总控与元技能）/ `plan-`（开发前）/ `code-`（开发中）/ `check-`（开发后）之一，且包含非空 `description`；
+3. **行数硬上限**：`SKILL.md` 严格 `<= 120` 行（`references/*.md` 不受此 120 行硬限）；
+4. **相对链接零断链**：`SKILL.md` 及 `references/*.md` 中所有相对 Markdown 链接必须指向真实存在的文件；
+5. **双向 1:1 索引同步**：磁盘全部技能清单必须与 [skill-router](../../skill-router/SKILL.md) 及根 `CLAUDE.md` 保持 1:1 双向同步（漏列新技能或残留幽灵技能均直接报错）。
+
+### B. 写作与人工评审规范（不走脆弱正则，评审必查）
+1. **语言与图表**：纯中文撰写（保留代码标识符、CLI 命令、路径与工具名原样），严禁留英文对照副本；流程图统一用 Mermaid（不用 Graphviz）；
+2. **三阶段零串门**：`plan-*` 不放评审/审计提示词；`code-*` 不放 reviewer/二审提示词；`check-*` 统一收口评审、反掺假、复验与分支收尾，跨阶段一律只写“交棒 `<skill-name>`”；
+3. **极瘦主干与防剧透**：`SKILL.md` 正文推荐控制在 **≤ 80 行**（重资料下沉 `references/`）；`description` 仅写触发时机，严禁剧透工作流步骤。
 
 ## 二、三层渐进式披露瘦身标准（防注意力稀释）
 
@@ -54,4 +60,4 @@ description: 在 Mio 中实现任何新功能或修复任何 Bug 时，于编写
 - [ ] 纯中文、零三阶段串门、零相对断链、零跨平台 bash 垃圾命令
 - [ ] 若新增或更名了技能，已同步更新 [skill-router](../../skill-router/SKILL.md) 与根 `AGENTS.md`/`CLAUDE.md`
 - [ ] 纪律/路由类已完成 [pressure-testing.md](pressure-testing.md) 验证
-- [ ] 实跑 `python tools/check_docs_and_contracts.py --docs` 与 `python tools/test_doc_gate.py` 退出码 `0`
+- [ ] 实跑 `python tools/check_docs_and_contracts.py --docs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python tools/test_doc_gate.py` 退出码 `0`

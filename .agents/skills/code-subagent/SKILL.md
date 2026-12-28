@@ -17,16 +17,16 @@ description: 在 Mio 中执行多任务 plan-tasks 方案，或面对 2 个及�
 
 <HARD-GATE>
 1. **主控看门狗兜底**：派发任何读写子代理（`TypeName: "self"`）必须同步调用 `schedule` 挂一次性闹钟（单任务 600s、多模块修复 900s，`TimerCondition` 绑定子代理 `conversationId`，完成后自动取消）。闹钟一响立刻读其 `transcript.jsonl` 尾部：若卡死或陷入试错循环，立即 `manage_subagents(kill)` 接管或发纠偏指令，**严禁无限静默干等**。
-2. **多轨并行禁子代理直提**：并行派发 2+ 实现子代理（或共享工作区存在并发会话）时，**强制禁止子代理执行 `git commit`**；由主控汇总验收后按依赖顺序逐笔用 `git commit --only -- <显式清单>` 提交（遵守 `global-redlines.md` #8）。
+2. **多轨并行禁子代理直提**：并行派发 2+ 实现子代理（或共享工作区存在并发会话）时，**强制禁止子代理执行 `git commit`**；由主控汇总验收后按依赖顺序逐笔用 `git add -N -- <新文件>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git commit --only -m "..." -- <显式清单>` 提交（遵守 `global-redlines.md` #8）。
 3. **子代理 90s 无进展强杀 & 3 次失败熔断**：派发模板必须强制遵守 `global-redlines.md` #7（超时且 >90s 无新日志立刻 `manage_task(kill)`）及 `code-debug` 3 次失败即回报 `BLOCKED`。
 </HARD-GATE>
 
 ## 三、编排流程
 
 1. **建账本与控粒度**：核对分支，用 `update_steps` 建全量清单；高风险/跨模块/契约任务逐项交棒 `check-review-ask`，连续同构机械小任务可按批次合审，避免过度碎片化冷启上下文。
-2. **精准派发**：用 `invoke_subagent(TypeName="self")` 填 [references/implementer-prompt.md](references/implementer-prompt.md)（传入单任务要求 + 契约片段 + 独占文件白名单 + 对应 `.agents/rules/` 路径 + 验证命令 + 提交策略），同步挂 `schedule` 闹钟；绝不塞无关历史。
+2. **精准派发**：用 `invoke_subagent(TypeName="self", Model="inherit")`（除非用户明确要求其他模型）填 [references/implementer-prompt.md](references/implementer-prompt.md)（传入单任务要求 + 契约片段 + 独占文件白名单 + 对应 `.agents/rules/` 路径 + 验证命令 + 提交策略），同步挂 `schedule` 闹钟；绝不塞无关历史。
 3. **响应式等待与续聊**：正常期不轮询；`NEEDS_CONTEXT` 用 `send_message` 续聊原实现者；`BLOCKED` 或看门狗命中则查 transcript 尾部，清僵死进程后切 `code-debug` 或请用户拍板。
-4. **单任务验收与全量合龙**：核对子代理未越界、实跑结果无误后按序提交并按需交棒 `check-review-ask`（返工用 `send_message` 发回原实现者）；全量合龙后交棒 **`check-anti-faking`** → **`check-verify`** → **`check-branch`**。
+4. **单任务验收与全量合龙**：核对子代理未越界、实跑结果无误后按序提交、`update_steps` 标 `done` 并按需交棒 `check-review-ask`（返工用 `send_message` 发回原实现者）；全量合龙时先查 `git diff --stat` 核对文件集合与零冲突，再交棒 **`check-anti-faking`** → **`check-verify`** → **`check-branch`**。
 
 ## 四、红旗警报
 

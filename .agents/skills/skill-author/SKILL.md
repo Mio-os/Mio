@@ -1,6 +1,6 @@
 ---
 name: skill-author
-description: 在 Mio 中新增、修改、重构或精简任何规则（.agents/rules/、AGENTS.md、CLAUDE.md）、技能（.agents/skills/）、生命周期钩子（.agents/hooks.json）、静态门禁或工程文档（docs/、Artifact）之前使用。
+description: 在 Mio 中新增、修改、重构或精简任何规则（.agents/rules/、AGENTS.md、CLAUDE.md）、技能（.agents/skills/）、生命周期钩子（.agents/hooks.json，当前仓库未启用，按需新建）、静态门禁或工程文档（docs/、Artifact）之前使用。
 ---
 
 # Mio 指令、规则、技能与文档写作总路由
@@ -16,7 +16,7 @@ description: 在 Mio 中新增、修改、重构或精简任何规则（.agents/
 ```mermaid
 flowchart TD
   S["新增或修改任意指令 / 规则 / 技能 / 文档"] --> Q0{"能用脚本 / 正则 / Hook<br/>100% 确定性拦截？"}
-  Q0 -->|是| L0["L0 物理卡口（0 Token）<br/>tools/*_gate.py · pre_commit · .agents/hooks.json"]
+  Q0 -->|是| L0["L0 物理卡口（0 Token）<br/>tools/*_gate.py · pre_commit · .agents/hooks.json（未启用，按需新建）"]
   Q0 -->|否| Q1{"静态不变的红线 / 禁区 / 平台地雷？<br/>（What / Never）"}
   Q1 -->|全仓无条件成立| L1["L1 常驻全局规则（极简）<br/>.agents/rules/global-redlines.md · AGENTS.md"]
   Q1 -->|仅特定端 / 文件类型| L2["L2 作用域按需规则（单源）<br/>.agents/rules/&lt;domain&gt;.md（glob / model_decision）"]
@@ -30,7 +30,7 @@ flowchart TD
 | 你的当前任务 | 必读子指南（按需只读对应项） |
 |---|---|
 | 拿不准该放哪一层、要给现有臃肿规则/技能瘦身去重 | [references/taxonomy-and-routing.md](references/taxonomy-and-routing.md) |
-| 新增或升级 L0 物理卡口（`.agents/hooks.json`、`tools/*_gate.py`、`pre_commit_check.py`） | [references/write-hook-or-gate.md](references/write-hook-or-gate.md) |
+| 新增或升级 L0 物理卡口（`tools/*_gate.py`、`pre_commit_check.py`，或按需新建 `.agents/hooks.json`——当前仓库未启用） | [references/write-hook-or-gate.md](references/write-hook-or-gate.md) |
 | 新增或修改 L1 / L2 规则（`AGENTS.md`、`CLAUDE.md`、`.agents/rules/*.md`） | [references/write-rule.md](references/write-rule.md) |
 | 新增、重构或精简 L3 流程技能（`.agents/skills/<name>/SKILL.md` 及 `references/`） | [references/write-skill.md](references/write-skill.md) |
 | 新增或修改 L4 工程文档（`docs/specs`、`docs/adr`、`docs/guides`、会话 Artifact） | [references/write-doc.md](references/write-doc.md) |

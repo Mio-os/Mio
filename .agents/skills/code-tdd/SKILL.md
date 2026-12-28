@@ -20,9 +20,9 @@ flowchart LR
   RF --> R
 ```
 
-1. **RED**：先落地正向与敌对负向真入口测试，亲眼确认**失败原因正是目标能力/防线缺失**（编译错或拼写错不算红灯；一跑就绿说明断言无效，立刻改测试）。
+1. **RED**：先落地正向与敌对负向真入口测试（**单测单行为**，命名直白标明“条件 + 期望”），亲眼确认**失败原因正是目标能力/防线缺失**（编译错或拼写错不算红灯；一跑就绿说明断言无效，立刻改测试）。
 2. **GREEN**：只写让测试变绿的最小合规代码，严守 `.agents/rules/` 与 `plan-spec` 契约，禁旁路 `if` 与 YAGNI 堆料。
-3. **验证与 REFACTOR**：重跑新增及受影响测试（Android 必带 `--rerun`），全绿后再重构并复跑。
+3. **验证与 REFACTOR**：重跑新增及受影响测试（Android 每个测试任务后必单独附 `--rerun`），验收硬标准为**全绿且 0 编译/测试警告**，达标后再保绿重构并复跑。
 
 <HARD-GATE>
 **越线回退铁律**：没写测试就先写了生产代码——**删掉重写**，绝不留作“参考”或事后补测凑数。
@@ -32,7 +32,7 @@ flowchart LR
 
 - **Rust**：`cd core; cargo test -p <crate> <test_name>`
 - **Desktop / Web**：`cd desktop; pnpm.cmd test -- <test_file>`
-- **Android（必带 `--rerun`）**：`cd android; .\gradlew.bat :<module>:testDebugUnitTest --tests "<fqcn>" --rerun`（纯 JVM 模块用 `:test`）
+- **Android（每个测试任务后必单独附 `--rerun`）**：`cd android; .\gradlew.bat :<module>:testDebugUnitTest --tests "<fqcn>" --rerun`（纯 JVM 模块用 `:test --rerun`；多个测试任务须逐一附 `--rerun`）
 - **门禁自测**：`python tools/test_gates.py` · `python tools/test_doc_gate.py`
 
 ## 三、红旗警报

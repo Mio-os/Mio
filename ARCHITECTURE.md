@@ -46,7 +46,7 @@ flowchart LR
 
 - **Rust 核心**：`core/crates/*` 不包含 OS 特判；宿主机能力在 `core/platforms/{android,desktop,windows}/` 实现并经 `PlatformAdapters` 注入。
 - **Android / Kotlin**（`cd android; .\gradlew.bat architectureBoundaryGate`）：四层单向依赖且禁止 `:core:*` 复辟（见 [ADR-0009](docs/adr/0009-android-workspace-isolation-and-legacy-core-purge.md)）——`:api:*`（`model`/`contract`/`protocol`/`remote`）纯 JVM 无头零 `android.*`/UI，`:api:model` 零内部依赖；`:client:*` 仅依 `:api:{model,contract}` 与同层；`:platform:*`（`rustcore`/`browser`/`mobile`/`workenv`/`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁依 `:client:*`；`:feature:*` 互不依赖且禁依 `:api:{remote,protocol}`、`:app` 与白名单外 `:platform:*`（仅白名单 `:feature:browser → :platform:browser`）。
-- **Desktop / Web**（`cd desktop; pnpm check`）：`src/designsystem/` 不依赖业务、状态与宿主层；`src/shared/` 不反向依赖 `shell/` 或 `features/`；`src/features/<A>` 不跨模块引用 `features/<B>`；后端请求统一走 `MioBackendClient`。
+- **Desktop / Web**（`cd desktop; pnpm.cmd check`）：`src/designsystem/` 不依赖业务、状态与宿主层；`src/shared/` 不反向依赖 `shell/` 或 `features/`；`src/features/<A>` 不跨模块引用 `features/<B>`；后端请求统一走 `MioBackendClient`。
 
 ## 4. 关键入口
 

@@ -12,7 +12,10 @@ description: 在 Mio 中遇到任何 Bug、测试失败、安全绕过、竞态�
 1. **第一阶段：根因调查（动代码前必做）**
    - 一字不漏读完完整报错、异常栈、行号与前后日志；
    - **挂起命令先强杀取证**：遵守 [global-redlines.md](../../rules/global-redlines.md) #7，超时且 >90s 无新日志进展立刻 `manage_task(kill)` 读日志/测试 XML（强杀 Gradle 后先 `.\gradlew.bat --stop`），绝不干等；
-   - 核查 `git status`/`git diff` 与最近提交，稳定复现并在 Mio 跨层边界加诊断探针锁定故障层；
+   - 核查 `git status`/`git diff` 与最近提交，稳定复现并在 Mio 三端跨层边界加诊断探针锁定故障层：
+     - **Rust 核心**：`mio-server` 路由 → `mio-kernel` Runner / Hooks / 策略 → `mio-tools` 路径与工具 → `mio-db` / `mio-knowledge`（SQLite 三库）；
+     - **Android 链路**：Compose UI / ViewModel → `android/api/remote`（HTTP + SSE）→ `android/platform/rustcore` `AndroidRustHostBridge` JNI → `libmio_ffi.so` / PRoot；
+     - **Desktop 链路**：React UI / Store → `MioBackendClient` → Tauri Sidecar / `mio-server`。
    - 报错爆发在深层函数或出现测试污染时，按 [references/root-cause-tracing.md](references/root-cause-tracing.md) 倒推源头。
 2. **第二阶段：模式对照（按需查对应端 Rules）**
    - 找仓库内跑通的同类正确实现通读对照，并核查涉及端平台地雷：[rust-core.md](../../rules/rust-core.md) · [android-ui.md](../../rules/android-ui.md) · [android-testing.md](../../rules/android-testing.md) · [desktop-ui.md](../../rules/desktop-ui.md)。

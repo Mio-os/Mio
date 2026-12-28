@@ -9,10 +9,10 @@
 | 范围 | 构建与测试 | 静态与架构门禁 |
 |---|---|---|
 | 文档、契约与代码卫生 | `python tools/check_docs_and_contracts.py` | `python tools/test_gates.py` · `python tools/test_doc_gate.py` |
-| Rust 核心 | `cd core; cargo check --workspace; cargo test --workspace` | `cd core; cargo clippy --workspace --all-targets -- -D warnings` |
+| Rust 核心 | `cd core; cargo check --workspace; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo test --workspace` | `cd core; cargo clippy --workspace --all-targets -- -D warnings` |
 | Android | `cd android; .\gradlew.bat :app:compileDebugKotlin :api:remote:test --rerun` | `cd android; .\gradlew.bat lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate` |
-| Desktop / Web | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check` |
-| 官网与下载站 | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1 -DryRun` · `.\website\scripts\check-stats.ps1` |
+| Desktop / Web | `cd desktop; pnpm.cmd test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm.cmd build` | `cd desktop; pnpm.cmd check` |
+| 官网与下载站 | `cd website; pnpm.cmd test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm.cmd build` | `.\website\scripts\publish-release.ps1 -DryRun` · `.\website\scripts\check-stats.ps1` |
 | 提供商词典代码生成 | `python tools/codegen/generate_provider_catalog.py` | 由 `docs/specs/provider_catalog.json` 生成 Kotlin 与 TS 词典（勿手改 `*.generated.*`） |
 | 本地 Git 钩子安装 | `python tools/install_git_hooks.py` | 启用 `pre-commit`（敏感路径、行数、文档/契约/卫生与客户端门禁） |
 
@@ -20,7 +20,7 @@
 改动 `/api/v1/*` 枚举、DTO 字段、运行限值或 SQLite 表结构时：
 1. 更新唯一契约源 [contracts.json](../specs/contracts.json)（改表同时更新 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json)，改提供商词典只改 [provider_catalog.json](../specs/provider_catalog.json) 并运行代码生成脚本）。
 2. 在 `core/crates/mio-model` / `mio-db` / `mio-server` 与两端客户端（`android/api/model`、`android/api/protocol`、`android/api/remote`、`desktop/src/api`）同步实现；改 SQLite 表必须递增版本号并编写幂等无损 `Migration` 与单测。
-3. 按序跑通：`python tools/check_docs_and_contracts.py` → `cd core; cargo test -p mio-model -p mio-db -p mio-server` → `cd android; .\gradlew.bat :api:remote:test --rerun` → `cd desktop; pnpm check`。
+3. 按序跑通：`python tools/check_docs_and_contracts.py` → `cd core; cargo test -p mio-model -p mio-db -p mio-server` → `cd android; .\gradlew.bat :api:remote:test --rerun` → `cd desktop; pnpm.cmd check`。
 
 ### 行数门禁豁免路径
 - `android/client/renderengine/src/main/java/org/intellij/markdown/`（JetBrains Markdown 外来源码，本地补丁标注 `[Mio patch]`）

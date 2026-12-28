@@ -45,6 +45,6 @@ description: 在 Mio 项目的任何对话或任务开始时使用——在回�
 | “就改两行小代码 / 这是简单问题，不用查技能” | 拍脑袋小改最易造旁路与回归，先按表确认适用技能。 |
 | “我记得那个技能写什么了 / 原则我都懂” | 仓库技能会持续精简演进，必须重读当前 `SKILL.md`。 |
 | “先看一眼代码再查技能” | 技能规定了**该怎么**侦察与审计，必须先读技能。 |
-| “顺手加个 `if` 兜底 / 刚才跑过绿了不用重验” | 违反 `global-redlines.md` 与 `check-verify`，立刻停止。 |
+| “顺手加个 `if` 兜底 / 刚才跑过绿了不用重验” | 违反 [global-redlines.md](../../rules/global-redlines.md) 与 `check-verify`，立刻停止。 |
 
-> **优先级**：用户当前直接指令 & 根规则（`AGENTS.md`/`CLAUDE.md`/`.agents/rules/`） > `.agents/skills/` > 模型默认行为。
+> **优先级与跳过护栏**：`L0 物理卡口 > 用户当前直接指令 & L1/L2 Rules（AGENTS.md/CLAUDE.md/.agents/rules/） > L3 Skills（.agents/skills/） > 模型默认行为`；**仅当用户明确指示跳过时，才允许跳过某个技能流程**。

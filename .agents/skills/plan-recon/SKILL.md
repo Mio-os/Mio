@@ -18,7 +18,7 @@ description: 在 Mio 敲定技术契约或任务拆解之前，需要全仓测�
 
 ## 二、必产测绘表与规则对齐
 
-1. 按涉及端先读取对应静态红线：[rust-core.md](../../rules/rust-core.md) · [android-ui.md](../../rules/android-ui.md) · [desktop-ui.md](../../rules/desktop-ui.md)；
+1. 按涉及端先读取对应静态红线：[rust-core.md](../../rules/rust-core.md) · [android-ui.md](../../rules/android-ui.md) · [android-testing.md](../../rules/android-testing.md) · [desktop-ui.md](../../rules/desktop-ui.md)；
 2. 严格按 [references/recon-tables.md](references/recon-tables.md) 填满 5 项《地形测绘表》（不适用项必须显式写 `不适用——<原因>`，禁止静默省略），写入本次设计/契约会话 Artifact；
 3. 测绘完成后直接交棒 **`plan-spec`**（纯局部低风险改动可直接交 `plan-tasks`）。
 

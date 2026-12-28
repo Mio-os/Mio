@@ -365,6 +365,7 @@ class HygieneGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "CLAUDE.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("CLAUDE.md\n", encoding="utf-8")
             for rel in ("docs/specs", "docs/adr", "docs/guides"):
                 (root / rel).mkdir(parents=True, exist_ok=True)
             for name in ("contracts.json", "provider_catalog.json", "sqlite_columns_golden.json"):
@@ -823,12 +824,15 @@ class HygieneH11ToH13Tests(unittest.TestCase):
 
 
 class DocGateModularTests(unittest.TestCase):
-    def test_modular_section_requires_module_readme_and_child_indexing(self) -> None:
+    """回归验证 docGate 对根目录断链与 docs/ 顶层目录白名单的拦截。"""
+
+    def test_doc_gate_rejects_broken_readme_link_and_legacy_docs_sprawl(self) -> None:
         import check_docs_and_contracts as cdc
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "CLAUDE.md").write_text("# CLAUDE\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("CLAUDE.md\n", encoding="utf-8")
             for rel in ("docs/specs", "docs/adr", "docs/guides"):
                 (root / rel).mkdir(parents=True, exist_ok=True)
             for name in ("contracts.json", "provider_catalog.json", "sqlite_columns_golden.json"):

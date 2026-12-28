@@ -1,6 +1,6 @@
 # 全仓地形测绘表（5 项必填槽位）
 
-将测绘结果写入本次会话 Artifact（`<appDataDir>\brain\<conversation-id>\<topic>_recon.md` 或设计稿侦察节）；确属不适用时写明 `不适用——<一句话原因>`，禁止留空。各端具体硬红线参见 `.agents/rules/{rust-core,android-ui,desktop-ui}.md`，此处不复述。
+将测绘结果写入本次会话 Artifact（`<appDataDir>\brain\<conversation-id>\<topic>_recon.md` 或设计稿侦察节）；确属不适用时写明 `不适用——<一句话原因>`，禁止留空。各端具体硬红线参见 `.agents/rules/{rust-core,android-ui,android-testing,desktop-ui}.md`，此处不复述。
 
 ## 1. 真实生产链路 vs 退役死代码
 - 逐端写出本次能力在生产环境的**真实执行路径**（Android 嵌入式 `libmio_ffi.so` / Desktop Tauri Sidecar / 独立 `mio-server` / 前端宿主入口）；

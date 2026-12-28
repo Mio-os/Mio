@@ -13,7 +13,7 @@ LLM 上下文窗口是稀缺公共资源。将所有规则、平台坑、工作�
 
 | 层级 | 载体 | 放什么（核心特征） | 上下文成本 | 约束性质 | 常见错放反例 |
 |---|---|---|---|---|---|
-| **L0 物理卡口** | `tools/*_gate.py` · `pre_commit_check.py` · `.agents/hooks.json` | 可由正则/AST/脚本/命令 100% 判定的硬禁令 | **0 Token** | **确定性强制**（模型无法绕过） | 把“禁止裸 `z-20`”“禁止 `docs/superpowers/`”只在文档里写十遍而不写门禁/Hook |
+| **L0 物理卡口** | `tools/*_gate.py` · `pre_commit_check.py` · `.agents/hooks.json`（当前仓库未启用，按需新建） | 可由正则/AST/脚本/命令 100% 判定的硬禁令 | **0 Token** | **确定性强制**（模型无法绕过） | 把“禁止裸 `z-20`”“禁止 `docs/superpowers/`”只在文档里写十遍而不写门禁/Hook |
 | **L1 常驻全局规则** | `AGENTS.md` · `CLAUDE.md` · `.agents/rules/global-redlines.md`（`always_on`） | 全仓任意对话无条件成立的宪法红线与全局操作底线 | 每轮常驻（须极简） | 概率约束（高权重） | 把仅限 Android 测试或 Rust 工具链的细节塞进 `global-redlines.md` |
 | **L2 作用域规则** | `.agents/rules/<domain>.md`（`glob` / `model_decision`） | 某端或某类文件下静态不变的红线、禁区、API 约束与平台地雷（What / Never） | **未命中 = 0 Token**（底层路径去重） | 概率约束（命中时高权重） | 把 Android Windows `OkioStorage` 地雷重复抄进 `plan-spec`、`code-tdd`、`code-debug` 三个 Skill |
 | **L3 流程技能** | `.agents/skills/<name>/SKILL.md` + `references/*.md` | 多步骤动态流程、状态机、编排熔断、报告模板（How / Workflow） | 元数据 ~100 Token；主干按需加载；`references/` 命中分支才读 | 概率约束（流程引导） | 把 150 行检查清单或代码模板直接内联在 `SKILL.md` 主干而非拆进 `references/` |

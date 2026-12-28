@@ -25,12 +25,12 @@ description: 在准备宣称工作已完成、Bug 已修复、测试已通过，
 | 涉及范围 | 必跑无缓存命令 | 验收硬标准 |
 |---|---|---|
 | **全仓通用（必跑）** | `python tools/check_docs_and_contracts.py` | 退出码 `0`（`docGate` / `contractGate` / `hygieneGate` 全绿） |
-| **改动 `tools/` 或门禁/规则** | `python tools/test_gates.py; python tools/test_doc_gate.py` | 全部 `OK`，退出码 `0` |
+| **改动 `tools/` 或门禁/规则** | `python tools/test_gates.py`（已内置聚合 `test_doc_gate.py`；单独快测可用 `python tools/test_doc_gate.py`） | 全部 `OK`，退出码 `0` |
 | **Rust 核心（`core/`）** | `cd core; cargo test --workspace` 与 `cd core; cargo clippy --workspace --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
-| **Desktop / Web（`desktop/`）** | `cd desktop; pnpm.cmd check; pnpm.cmd build` | 类型/单测/构建全过，退出码 `0` |
-| **Tauri 原生壳（`desktop/src-tauri/`）** | `cd desktop\src-tauri; cargo test; cargo clippy --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
-| **Android（`android/`：`app/` `api/` `feature/` `client/` `platform/`）** | `cd android; .\gradlew.bat :app:compileDebugKotlin <受影响模块测试 --rerun> lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate --console=plain` | **每个受影响测试任务后必须单独附 `--rerun`**（注意 Gradle `--rerun` 仅作用于紧邻前一个任务！）；0 failures、0 errors，5 大门禁全绿 |
-| **官网（`website/`）** | `cd website; pnpm.cmd test; pnpm.cmd build` | 全部通过，退出码 `0` |
+| **Desktop / Web（`desktop/`）** | `cd desktop; pnpm.cmd check; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm.cmd build` | 类型/单测/构建全过，退出码 `0` |
+| **Tauri 原生壳（`desktop/src-tauri/`）** | `cd desktop\src-tauri; cargo test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; cargo clippy --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
+| **Android（`android/`：`app/` `api/` `feature/` `client/` `platform/`）** | `cd android; .\gradlew.bat :app:compileDebugKotlin <受影响模块测试 --rerun> lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate --console=plain` | **每个受影响测试任务后必单独附 `--rerun`**（`--rerun` 仅作用于紧邻前一个任务；5 大门禁无增量缓存默认全量执行）；0 failures、0 errors，5 大门禁全绿 |
+| **官网（`website/`）** | `cd website; pnpm.cmd test; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm.cmd build` | 全部通过，退出码 `0` |
 
 ## 三、红旗警报——冒出以下念头立刻停止
 
@@ -40,4 +40,4 @@ description: 在准备宣称工作已完成、Bug 已修复、测试已通过，
 | “Gradle 显示 `UP-TO-DATE` 就说明通过了” | `UP-TO-DATE` 代表根本没重跑，必须为每个受影响测试任务单独加 `--rerun`。 |
 | “只改了文档/配置/注释，不用跑 `check_docs_and_contracts.py`” | 断链、frontmatter 与行数上限恰恰靠 `docGate` 拦，必须实跑。 |
 | “这个失败是老问题/偶发，先不管” | 未查证根因前禁止把失败归咎为偶发，必须按 `code-debug` 核实或如实暴露。 |
-| “`pnpm check` 过了就不用 `pnpm build`” | 构建打包能暴露 Vite 配置与打包期错误，修改前端时两项均须跑过。 |
+| “`pnpm.cmd check` 过了就不用 `pnpm.cmd build`” | 构建打包能暴露 Vite 配置与打包期错误，修改前端时两项均须跑过。 |

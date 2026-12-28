@@ -464,7 +464,7 @@ tasks.register<Exec>("styleSocketGate") {
 
 tasks.register<Exec>("docGate") {
     group = "verification"
-    description = "权威文档门禁：目录洁净、标准头、索引覆盖与源码锚点零断链（tools/check_docs_and_contracts.py --docs）"
+    description = "权威文档与护栏门禁：目录白名单、CLAUDE/AGENTS 根规则、.agents/rules 与 skills 强校验、索引双向同步与零断链（tools/check_docs_and_contracts.py --docs）"
     workingDir = repoRoot
     commandLine(pyExe, File(repoRoot, "tools/check_docs_and_contracts.py").absolutePath, "--docs")
 }

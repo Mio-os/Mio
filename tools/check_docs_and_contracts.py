@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -28,6 +29,20 @@ ALLOWED_DOCS_TOP = {
     "adr",
     "guides",
 }
+CLAUDE_MAX_LINES = 100
+RULE_MAX_BYTES = 24_000
+GLOBAL_REDLINES_MAX_LINES = 30
+DOMAIN_RULE_MAX_LINES = 60
+SKILL_MD_MAX_LINES = 120
+ALLOWED_RULE_TRIGGERS = {"always_on", "model_decision", "glob", "manual"}
+ALLOWED_SKILL_PREFIXES = ("skill-", "plan-", "code-", "check-")
+YAML_BLOCK_INDICATORS = {"|", "|-", "|+", ">", ">-", ">+"}
+YAML_NULL_LITERALS = {"null", "~"}
+SKILL_NAME_RE = re.compile(r"^[a-z0-9-]+$")
+SKILL_BACKTICK_REF_RE = re.compile(r"`((?:skill|plan|code|check)-[a-z0-9-]+)`")
+SKILL_LINK_REF_RE = re.compile(
+    r"\((?:[^)\s]*/)?((?:skill|plan|code|check)-[a-z0-9-]+)/SKILL\.md\)"
+)
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 LEGACY_CORE_DIR = "core" + "-rs"
 LEGACY_CORE_REF_RE = re.compile(
@@ -122,13 +137,7 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
 
     _check_no_legacy_core_rs(root, errors)
 
-    claude_md = root / "CLAUDE.md"
-    if not claude_md.is_file():
-        errors.append("docGate: 缺少根 `CLAUDE.md`")
-    else:
-        line_count = len(claude_md.read_text(encoding="utf-8").splitlines())
-        if line_count > 100:
-            errors.append(f"docGate: `CLAUDE.md` 超过 100 行上限（当前 {line_count} 行）")
+    _validate_root_rules(root, errors)
 
     if not docs_dir.is_dir():
         errors.append("docGate: 缺少根目录 `docs/`")
@@ -154,10 +163,12 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
             if adr.resolve() not in adr_links:
                 errors.append(f"docGate: ADR `{adr.name}` 未在 `docs/adr/README.md` 索引")
 
-    # Validate .agents/skills/*/SKILL.md frontmatter if present
-    skill_md_files = _validate_workspace_skills(root, errors)
+    # Validate .agents/rules/*.md and .agents/skills/*/SKILL.md + index sync
+    rule_md_files = _validate_workspace_rules(root, errors)
+    skill_md_files, actual_skills = _validate_workspace_skills(root, errors)
+    _validate_skill_index_sync(root, actual_skills, errors)
 
-    # Verify zero broken relative links across root docs, optional sub-AGENTS.md, skills & docs/**/*.md
+    # Verify zero broken relative links across root docs, optional sub-AGENTS.md, rules, skills & docs/**/*.md
     skip_dirs = {"node_modules", "target", "build", ".git", ".gradle", "out"}
     sub_agents_files: list[Path] = []
     for sub_name in ("core", "desktop", "android", "website"):
@@ -170,14 +181,19 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     root_candidates = [
         root / "README.md",
         root / "AGENTS.md",
-        root / "AGENTS_ZH.md",
         root / "CLAUDE.md",
         root / "ARCHITECTURE.md",
         root / "website/README.md",
     ]
     seen_rel: set[str] = set()
     md_files: list[Path] = []
-    for p in root_candidates + sub_agents_files + skill_md_files + sorted(docs_dir.rglob("*.md")):
+    for p in (
+        root_candidates
+        + sub_agents_files
+        + rule_md_files
+        + skill_md_files
+        + sorted(docs_dir.rglob("*.md"))
+    ):
         if not p.is_file():
             continue
         rel_key = p.relative_to(root).as_posix()
@@ -254,27 +270,315 @@ def _check_no_legacy_core_rs(root: Path, errors: list[str]) -> None:
     _walk(root)
 
 
-def _validate_workspace_skills(root: Path, errors: list[str]) -> list[Path]:
-    skills_root = root / ".agents" / "skills"
-    if not skills_root.is_dir():
+def _strip_frontmatter(text: str) -> str:
+    lines = text.splitlines()
+    if lines and lines[0].strip() == "---":
+        end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), -1)
+        if end_idx >= 1:
+            return "\n".join(lines[end_idx + 1 :])
+    return text
+
+
+def _strip_yaml_inline_comment(val: str) -> str:
+    s = val.strip()
+    in_quote: str | None = None
+    i = 0
+    while i < len(s):
+        ch = s[i]
+        if in_quote == '"':
+            if ch == "\\" and i + 1 < len(s):
+                i += 2
+                continue
+            if ch == '"':
+                in_quote = None
+        elif in_quote == "'":
+            if ch == "'" and i + 1 < len(s) and s[i + 1] == "'":
+                i += 2
+                continue
+            if ch == "'":
+                in_quote = None
+        else:
+            if ch in ('"', "'"):
+                in_quote = ch
+            elif ch == "#" and (i == 0 or s[i - 1].isspace()):
+                return s[:i].rstrip()
+        i += 1
+    return s
+
+
+def _strip_outer_quotes(val: str) -> str:
+    s = val.strip()
+    if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
+        return s[1:-1]
+    return s
+
+
+def _parse_yaml_description(
+    fm_lines: list[str], start_idx: int, raw_after_colon: str
+) -> tuple[bool, int]:
+    val = _strip_yaml_inline_comment(raw_after_colon)
+    is_unquoted_null = val.lower() in YAML_NULL_LITERALS
+    is_block = val in YAML_BLOCK_INDICATORS
+    if val and not is_unquoted_null and not is_block:
+        return bool(_strip_outer_quotes(val).strip()), start_idx + 1
+
+    j = start_idx + 1
+    block_parts: list[str] = []
+    while j < len(fm_lines) and (
+        fm_lines[j].startswith(" ")
+        or fm_lines[j].startswith("\t")
+        or fm_lines[j].strip() == ""
+    ):
+        stripped = fm_lines[j].strip()
+        if stripped and (is_block or not stripped.startswith("#")):
+            block_parts.append(stripped)
+        j += 1
+    if is_unquoted_null:
+        return False, j
+    return len(block_parts) > 0, j
+
+
+def _validate_root_rules(root: Path, errors: list[str]) -> None:
+    claude_md = root / "CLAUDE.md"
+    claude_raw_bytes: bytes | None = None
+    if not claude_md.is_file():
+        errors.append("docGate: 缺少根 `CLAUDE.md`")
+    else:
+        claude_raw_bytes = claude_md.read_bytes()
+        if len(claude_raw_bytes) > RULE_MAX_BYTES:
+            errors.append(
+                f"docGate: `CLAUDE.md` 超过 24,000 UTF-8 字节上限（当前 {len(claude_raw_bytes)} 字节）"
+            )
+        line_count = len(claude_raw_bytes.decode("utf-8").splitlines())
+        if line_count > CLAUDE_MAX_LINES:
+            errors.append(
+                f"docGate: `CLAUDE.md` 超过 {CLAUDE_MAX_LINES} 行上限（当前 {line_count} 行）"
+            )
+
+    agents_md = root / "AGENTS.md"
+    if not os.path.lexists(agents_md):
+        errors.append(
+            "docGate: 缺少根 `AGENTS.md`（须为指向 `CLAUDE.md` 的符号链接、单行 `CLAUDE.md` 文本指针或与 `CLAUDE.md` 逐字节一致）"
+        )
+        return
+
+    if agents_md.is_symlink():
+        raw_target = os.readlink(agents_md)
+        norm_target = raw_target.replace("\\", "/")
+        if norm_target.startswith("./"):
+            norm_target = norm_target[2:]
+        points_to_claude = False
+        if norm_target == "CLAUDE.md":
+            points_to_claude = claude_md.is_file()
+        elif claude_md.is_file() and Path(norm_target).name == "CLAUDE.md":
+            try:
+                points_to_claude = (
+                    agents_md.resolve(strict=True) == claude_md.resolve(strict=True)
+                )
+            except OSError:
+                points_to_claude = False
+        if not points_to_claude:
+            errors.append(
+                f"docGate: `AGENTS.md` 符号链接必须指向 `CLAUDE.md`（当前目标 `{raw_target}`）"
+            )
+        return
+
+    if not agents_md.is_file():
+        errors.append("docGate: `AGENTS.md` 必须是文件或符号链接")
+        return
+
+    agents_bytes = agents_md.read_bytes()
+    agents_text = agents_bytes.decode("utf-8", errors="replace")
+    is_text_pointer = agents_text.strip() == "CLAUDE.md"
+    is_byte_identical = claude_raw_bytes is not None and agents_bytes == claude_raw_bytes
+    if not (is_text_pointer or is_byte_identical):
+        errors.append(
+            "docGate: `AGENTS.md` 内容与 `CLAUDE.md` 漂移（须为指向 `CLAUDE.md` 的符号链接、单行 `CLAUDE.md` 指针或与 `CLAUDE.md` 逐字节一致）"
+        )
+
+
+def _validate_workspace_rules(root: Path, errors: list[str]) -> list[Path]:
+    agents_dir = root / ".agents"
+    if not os.path.lexists(agents_dir):
         return []
+    if not agents_dir.is_dir():
+        errors.append("docGate: `.agents` 必须是有效目录")
+        return []
+
+    rules_root = agents_dir / "rules"
+    if not os.path.lexists(rules_root) or not rules_root.is_dir():
+        errors.append("docGate: `.agents/` 存在但缺少有效规则目录 `.agents/rules/`")
+        return []
+
     collected: list[Path] = []
+    for entry in sorted(rules_root.iterdir()):
+        if entry.is_dir():
+            errors.append(
+                f"docGate: `.agents/rules/` 仅支持 1 层平铺，禁止嵌套子目录 `.agents/rules/{entry.name}/`"
+            )
+            continue
+        if not entry.is_file() or entry.suffix.lower() != ".md":
+            errors.append(
+                f"docGate: `.agents/rules/` 仅允许放置 `.md` 规则文件，发现 `{entry.name}`"
+            )
+            continue
+        collected.append(entry)
+        _check_rule_file(entry, root, errors)
+    if not collected:
+        errors.append("docGate: `.agents/rules/` 不能为空，至少须包含 1 份 `.md` 规则文件")
+    return collected
+
+
+def _check_rule_file(rule_md: Path, root: Path, errors: list[str]) -> None:
+    rel = rule_md.relative_to(root).as_posix()
+    raw_bytes = rule_md.read_bytes()
+    if len(raw_bytes) > RULE_MAX_BYTES:
+        errors.append(
+            f"docGate: `{rel}` 超过 24,000 UTF-8 字节上限（当前 {len(raw_bytes)} 字节）"
+        )
+
+    lines = raw_bytes.decode("utf-8").splitlines()
+    max_lines = (
+        GLOBAL_REDLINES_MAX_LINES
+        if rule_md.name == "global-redlines.md"
+        else DOMAIN_RULE_MAX_LINES
+    )
+    if len(lines) > max_lines:
+        errors.append(
+            f"docGate: `{rel}` 超过 {max_lines} 行上限（当前 {len(lines)} 行）"
+        )
+
+    if not lines or lines[0].strip() != "---":
+        errors.append(f"docGate: `{rel}` 缺少顶部 YAML frontmatter (`---`)")
+        return
+    end_idx = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), -1)
+    if end_idx < 0:
+        errors.append(f"docGate: `{rel}` 的 YAML frontmatter 未闭合 (`---`)")
+        return
+
+    fm_lines = lines[1:end_idx]
+    trigger_val: str | None = None
+    has_desc = False
+    globs_seen = False
+    i = 0
+    while i < len(fm_lines):
+        raw = fm_lines[i]
+        m_key = re.match(r"^([a-zA-Z0-9_-]+)\s*:\s*(.*)$", raw)
+        if not m_key:
+            i += 1
+            continue
+        key, raw_after = m_key.group(1), m_key.group(2)
+        if key == "trigger":
+            trigger_val = _strip_outer_quotes(_strip_yaml_inline_comment(raw_after))
+            i += 1
+            continue
+        if key == "description":
+            has_desc, i = _parse_yaml_description(fm_lines, i, raw_after)
+            continue
+        if key in ("globs", "glob"):
+            globs_seen = True
+            raw_val = _strip_yaml_inline_comment(raw_after)
+            j = i + 1
+            follow_lines: list[str] = []
+            while j < len(fm_lines):
+                nxt = fm_lines[j]
+                if nxt.strip() == "":
+                    j += 1
+                    continue
+                if not (
+                    nxt.startswith(" ")
+                    or nxt.startswith("\t")
+                    or nxt.lstrip().startswith("-")
+                ):
+                    break
+                if nxt.lstrip().startswith("#"):
+                    j += 1
+                    continue
+                follow_lines.append(nxt)
+                j += 1
+            if follow_lines or raw_val.startswith("[") or raw_val.endswith("]"):
+                errors.append(
+                    f"docGate: `{rel}` 的 `{key}` 必须为单行逗号分隔标量字符串，禁止 YAML 数组或多行块"
+                )
+            elif (
+                not raw_val
+                or raw_val in YAML_BLOCK_INDICATORS
+                or raw_val.lower() in YAML_NULL_LITERALS
+            ):
+                errors.append(
+                    f"docGate: `{rel}` 的 `{key}` 必须为非空单行标量字符串"
+                )
+            else:
+                unquoted = _strip_outer_quotes(raw_val)
+                if not unquoted.strip():
+                    errors.append(f"docGate: `{rel}` 的 `{key}` 不能为空")
+                else:
+                    for raw_seg in unquoted.split(","):
+                        seg = _strip_outer_quotes(raw_seg).strip()
+                        if not seg:
+                            errors.append(f"docGate: `{rel}` 的 `{key}` 包含空路径段")
+                            continue
+                        if "\\" in seg:
+                            errors.append(
+                                f"docGate: `{rel}` 的 `{key}` 模式 `{seg}` 禁止包含反斜杠 `\\`"
+                            )
+                            continue
+                        if "/" in seg and not seg.startswith("**/"):
+                            errors.append(
+                                f"docGate: `{rel}` 的 `{key}` 路径模式 `{seg}` 必须以 `**/` 开头"
+                            )
+            i = j
+            continue
+        i += 1
+
+    if trigger_val is None:
+        errors.append(f"docGate: `{rel}` frontmatter 缺少 `trigger` 字段")
+    elif trigger_val not in ALLOWED_RULE_TRIGGERS:
+        errors.append(
+            f"docGate: `{rel}` frontmatter `trigger` ({trigger_val!r}) 非法，仅允许 {sorted(ALLOWED_RULE_TRIGGERS)}"
+        )
+    elif trigger_val == "model_decision" and not has_desc:
+        errors.append(
+            f"docGate: `{rel}` 使用 `trigger: model_decision` 时必须提供非空 `description`"
+        )
+    elif trigger_val == "glob" and not globs_seen:
+        errors.append(
+            f"docGate: `{rel}` 使用 `trigger: glob` 时必须提供非空单行 `globs`"
+        )
+
+
+def _validate_workspace_skills(root: Path, errors: list[str]) -> tuple[list[Path], set[str]]:
+    skills_root = root / ".agents" / "skills"
+    if not os.path.lexists(skills_root):
+        return [], set()
+    if not skills_root.is_dir():
+        errors.append("docGate: `.agents/skills` 必须是有效目录")
+        return [], set()
+    collected: list[Path] = []
+    actual_skills: set[str] = set()
     for entry in sorted(skills_root.iterdir()):
         if not entry.is_dir():
             errors.append(f"docGate: `.agents/skills/` 下不允许直接放置文件 `{entry.name}`")
             continue
+        actual_skills.add(entry.name)
         skill_md = entry / "SKILL.md"
         if not skill_md.is_file():
             errors.append(f"docGate: 工作区技能 `.agents/skills/{entry.name}/` 缺少 `SKILL.md`")
             continue
         _check_skill_frontmatter(skill_md, entry.name, root, errors)
         collected.extend(sorted(entry.rglob("*.md")))
-    return collected
+    if not actual_skills:
+        errors.append("docGate: `.agents/skills/` 不能为空，至少须包含 1 个技能子目录")
+    return collected, actual_skills
 
 
 def _check_skill_frontmatter(skill_md: Path, expected_name: str, root: Path, errors: list[str]) -> None:
     rel = skill_md.relative_to(root).as_posix()
     lines = skill_md.read_text(encoding="utf-8").splitlines()
+    if len(lines) > SKILL_MD_MAX_LINES:
+        errors.append(
+            f"docGate: `{rel}` 超过 {SKILL_MD_MAX_LINES} 行硬上限（当前 {len(lines)} 行）"
+        )
     if not lines or lines[0].strip() != "---":
         errors.append(f"docGate: `{rel}` 缺少顶部 YAML frontmatter (`---`)")
         return
@@ -289,26 +593,73 @@ def _check_skill_frontmatter(skill_md: Path, expected_name: str, root: Path, err
     while i < len(fm_lines):
         raw = fm_lines[i]
         m_key = re.match(r"^([a-zA-Z0-9_-]+)\s*:\s*(.*)$", raw)
-        if m_key:
-            key, rest = m_key.group(1), m_key.group(2).strip().strip("\"'")
-            if key == "name":
-                name_val = rest
-            elif key == "description":
-                if rest and rest not in (">", ">-", "|", "|-"):
-                    has_desc = True
-                else:
-                    j = i + 1
-                    block_parts: list[str] = []
-                    while j < len(fm_lines) and (fm_lines[j].startswith(" ") or fm_lines[j].startswith("\t")):
-                        if fm_lines[j].strip():
-                            block_parts.append(fm_lines[j].strip())
-                        j += 1
-                    has_desc = len(block_parts) > 0
+        if not m_key:
+            i += 1
+            continue
+        key, raw_after = m_key.group(1), m_key.group(2)
+        if key == "name":
+            name_val = _strip_outer_quotes(_strip_yaml_inline_comment(raw_after))
+            i += 1
+            continue
+        if key == "description":
+            has_desc, i = _parse_yaml_description(fm_lines, i, raw_after)
+            continue
         i += 1
     if name_val != expected_name:
         errors.append(f"docGate: `{rel}` frontmatter `name` ({name_val!r}) 必须与目录名 `{expected_name}` 一致")
+    if not SKILL_NAME_RE.fullmatch(expected_name):
+        errors.append(
+            f"docGate: `{rel}` 技能名 `{expected_name}` 仅允许小写英文字母、数字与连字符 `-`"
+        )
+    elif not expected_name.startswith(ALLOWED_SKILL_PREFIXES):
+        errors.append(
+            f"docGate: `{rel}` 技能名 `{expected_name}` 必须以 {ALLOWED_SKILL_PREFIXES} 之一开头"
+        )
     if not has_desc:
         errors.append(f"docGate: `{rel}` frontmatter 缺少非空 `description` 触发说明")
+
+
+def _extract_indexed_skills(md_path: Path) -> set[str]:
+    raw_text = md_path.read_text(encoding="utf-8")
+    body = strip_fenced_code(_strip_frontmatter(raw_text))
+    found = set(SKILL_BACKTICK_REF_RE.findall(body))
+    found.update(SKILL_LINK_REF_RE.findall(body))
+    return found
+
+
+def _validate_skill_index_sync(root: Path, actual_skills: set[str], errors: list[str]) -> None:
+    if not actual_skills:
+        return
+
+    router_md = root / ".agents" / "skills" / "skill-router" / "SKILL.md"
+    if not router_md.is_file():
+        errors.append("docGate: 缺少技能总控路由 `.agents/skills/skill-router/SKILL.md`")
+    else:
+        router_skills = _extract_indexed_skills(router_md)
+        missing_in_router = sorted(actual_skills - router_skills)
+        extra_in_router = sorted(router_skills - actual_skills)
+        if missing_in_router:
+            errors.append(
+                f"docGate: `.agents/skills/skill-router/SKILL.md` 漏列已存在技能: {missing_in_router}"
+            )
+        if extra_in_router:
+            errors.append(
+                f"docGate: `.agents/skills/skill-router/SKILL.md` 存在未定义幽灵技能索引: {extra_in_router}"
+            )
+
+    claude_md = root / "CLAUDE.md"
+    if claude_md.is_file():
+        claude_skills = _extract_indexed_skills(claude_md)
+        missing_in_claude = sorted(actual_skills - claude_skills)
+        extra_in_claude = sorted(claude_skills - actual_skills)
+        if missing_in_claude:
+            errors.append(
+                f"docGate: `CLAUDE.md` 漏列已存在技能: {missing_in_claude}"
+            )
+        if extra_in_claude:
+            errors.append(
+                f"docGate: `CLAUDE.md` 存在未定义幽灵技能索引: {extra_in_claude}"
+            )
 
 
 def extract_block(text: str, marker: str) -> str:
@@ -581,7 +932,9 @@ def main() -> int:
         if errs:
             all_errors.extend(errs)
         else:
-            print("docGate ✓ 精简目录白名单（specs/adr/guides）、根规则行数与零断链校验通过")
+            print(
+                "docGate ✓ 目录白名单（specs/adr/guides）、根规则/AGENTS.md、.agents/rules 与 skills 强校验、索引双向同步及零断链校验通过"
+            )
 
     if run_all or args.contracts:
         errs = run_contract_gate()
