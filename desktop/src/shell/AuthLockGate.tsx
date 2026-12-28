@@ -8,16 +8,16 @@ import {
   useActiveStylePack,
   type LockscreenIcons,
   type LockscreenModel,
+  type LockscreenPhase,
   type LockscreenStatusSnapshot,
 } from "@/designsystem";
 import { useCreationStore } from "@/features/creation/creationStore";
+import { LockScreenBackdropView, useLockscreenBackdropState } from "@/shell/AuthLockBackdrop";
 import {
   DefaultUserPortraitAvatar,
-  LockScreenBackdropView,
   LoginChallengeModal,
   OobeSetupModal,
   TotpChallengeModal,
-  useLockscreenBackdropState,
 } from "@/shell/AuthLockPanels";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
@@ -48,36 +48,13 @@ interface AuthLockGateProps {
 }
 
 /**
- * 全站唯一 Web 门禁与 6 态锁屏 Headless 控制器：
- * - 完整留守 6 态状态机、401 级联清理、锁屏壁纸 `status === null` 策略与键盘快捷键；
- * - 视觉外壳委派给当前激活风格包的 `activePack.chrome?.LockscreenShell ?? DefaultLockscreenShell`。
+ * 全站唯一 Web 门禁与 6 态锁屏外层放行守卫：
+ * - 放行态（`bypass` / `authenticated`）仅保留 `phase` 订阅、`bootstrap`、屏幕方向同步与 401 级联清理，
+ *   绝不常驻挂载锁屏背景/风格包订阅或同步读取 `localStorage`；
+ * - 其余 5 拦截态自动挂载内层 `AuthLockActiveController` 驱动视觉壳体委派。
  */
 export function AuthLockGate({ children }: AuthLockGateProps) {
-  const { phase, status, error, retryAfterSeconds, submitting } = useWebAuthStore(
-    useShallow((s) => ({
-      phase: s.phase,
-      status: s.status,
-      error: s.error,
-      retryAfterSeconds: s.retryAfterSeconds,
-      submitting: s.submitting,
-    })),
-  );
-  const resolvedMode = useThemeStore((s) => s.resolvedMode);
-  const setColorMode = useThemeStore((s) => s.setColorMode);
-  const activePack = useActiveStylePack();
-  const backdropState = useLockscreenBackdropState(status);
-
-  const [loginOpen, setLoginOpen] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [setupCode, setSetupCode] = useState("");
-  const [totpCode, setTotpCode] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(true);
-  const [shaking, setShaking] = useState(false);
-  const [clockLabel, setClockLabel] = useState(() => formatLockClock(new Date()));
+  const phase = useWebAuthStore((s) => s.phase);
 
   useEffect(() => {
     void useWebAuthStore.getState().bootstrap();
@@ -112,13 +89,58 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
     return () => setTransportUnauthorizedListener(null);
   }, []);
 
+  if (phase === "bypass" || phase === "authenticated") {
+    return <>{children}</>;
+  }
+
+  return <AuthLockActiveController phase={phase} />;
+}
+
+/**
+ * 锁屏拦截态内层 Headless 控制器（仅在 `idle`/`checking`/`setup_required`/`locked`/`totp_required` 挂载）：
+ * - 放行卸载时自动销毁全部本地输入草稿（杜绝共享浏览器回显用户名，尊重 `--hide-lock-profile`）；
+ * - 视觉外壳委派给当前激活风格包的 `activePack.chrome?.LockscreenShell ?? DefaultLockscreenShell`。
+ */
+function AuthLockActiveController({ phase }: { phase: LockscreenPhase }) {
+  const { status, error, retryAfterSeconds, submitting } = useWebAuthStore(
+    useShallow((s) => ({
+      status: s.status,
+      error: s.error,
+      retryAfterSeconds: s.retryAfterSeconds,
+      submitting: s.submitting,
+    })),
+  );
+  const resolvedMode = useThemeStore((s) => s.resolvedMode);
+  const setColorMode = useThemeStore((s) => s.setColorMode);
+  const activePack = useActiveStylePack();
+  const backdropState = useLockscreenBackdropState(
+    status,
+    activePack.suspensions.suspendWallpaper,
+  );
+
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(true);
+  const [shaking, setShaking] = useState(false);
+  const [clockLabel, setClockLabel] = useState(() => formatLockClock(new Date()));
+
+  function clearAllErrors() {
+    setLocalError(null);
+    useWebAuthStore.getState().clearError();
+  }
+
   function closeLoginModal() {
     if (submitting) return;
     setLoginOpen(false);
     setPassword("");
-    setLocalError(null);
     setShowPassword(false);
-    useWebAuthStore.getState().clearError();
+    clearAllErrors();
   }
 
   useEffect(() => {
@@ -130,10 +152,6 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
       setPassword("");
       setConfirmPassword("");
       setLocalError(null);
-      // 认证进入工作区后立即清空登录框用户名，避免锁屏/退出后在共享浏览器上回显（尊重 --hide-lock-profile）
-      if (phase === "authenticated") {
-        setUsername("");
-      }
       return;
     }
     setClockLabel(formatLockClock(new Date()));
@@ -162,7 +180,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag !== "BUTTON" && tag !== "INPUT") {
           e.preventDefault();
-          useWebAuthStore.getState().clearError();
+          clearAllErrors();
           setLoginOpen(true);
         }
       } else if (loginOpen && e.key === "Escape" && !submitting) {
@@ -179,10 +197,6 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
     const timer = window.setTimeout(() => setShaking(false), 340);
     return () => window.clearTimeout(timer);
   }, [shaking]);
-
-  if (phase === "bypass" || phase === "authenticated") {
-    return <>{children}</>;
-  }
 
   const displayName = status?.displayName || "Mio";
   const nodeName = status?.nodeName || "Mio Server";
@@ -347,10 +361,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
         shaking={shaking}
         onUsernameChange={(v) => {
           setUsername(v);
-          if (activeError) {
-            setLocalError(null);
-            useWebAuthStore.getState().clearError();
-          }
+          if (activeError) clearAllErrors();
         }}
         onPasswordChange={(v) => {
           setPassword(v);
@@ -384,10 +395,7 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
         shaking={shaking}
         onCodeChange={(v) => {
           setTotpCode(v);
-          if (activeError) {
-            setLocalError(null);
-            useWebAuthStore.getState().clearError();
-          }
+          if (activeError) clearAllErrors();
         }}
         onCancel={handleCancelTotp}
         onSubmit={(e) => void handleTotpSubmit(e)}
@@ -440,10 +448,12 @@ export function AuthLockGate({ children }: AuthLockGateProps) {
     errorMessage: activeError,
     onToggleColorMode: () => setColorMode(resolvedMode === "dark" ? "light" : "dark"),
     onOpenLogin: () => {
-      useWebAuthStore.getState().clearError();
+      if (!status || submitting) return;
+      clearAllErrors();
       setLoginOpen(true);
     },
     onCloseLogin: closeLoginModal,
+    onClearError: clearAllErrors,
     onRetryBootstrap: () => {
       void useWebAuthStore.getState().bootstrap();
     },

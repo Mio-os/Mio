@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { CSSProperties } from "react";
+import { Profiler } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyResolvedStylePackToDocument,
+  createPreferenceSuspensions,
   fluidPack,
   liquidGlassPack,
   neumorphismPack,
@@ -27,7 +28,9 @@ import { PageStageShell } from "@/shared";
 import { AuthLockGate } from "@/shell/AuthLockGate";
 import { ShellFrameHost } from "@/shell/ShellFrameHost";
 import { computeWindowFluid } from "@/shell/useWindowTier";
+import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
+import { writeCachedLockWallpaper } from "@/store/wallpaperStorage";
 import { useWebAuthStore } from "@/store/webAuthStore";
 
 vi.mock("@/api/webAuth", async () => {
@@ -45,6 +48,7 @@ vi.mock("@/api/webAuth", async () => {
 
 import {
   fetchWebAuthStatus,
+  isBrowserWebRuntime,
   loginWebSession,
   setupAdminAccount,
   verifyTotpLogin,
@@ -144,9 +148,7 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
           data-bleeds-live={String(props.bleedsLiveContent)}
         >
           <header>{props.title}</header>
-          <main style={{ "--mio-top-bar-inset": "0px" } as CSSProperties}>
-            {props.children}
-          </main>
+          <main>{props.children}</main>
           {!props.hideBottomNav && (
             <nav aria-label="自定义移动导航">
               {props.navItems.map((item) => (
@@ -200,15 +202,18 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
         </ShellFrameHost>,
       );
 
-      // 移动端命中自定义 MobileShell（未回落旧 MobileShellFrame）
+      // 移动端命中自定义 MobileShell，且由 ShellFrameHost 宿主边界统一置零 --mio-top-bar-inset: 0px（杜绝自证回环）
       const customMobile = screen.getByTestId("custom-mobile-shell");
       expect(customMobile).toBeInTheDocument();
       expect(screen.queryByTestId("mobile-shell-frame")).toBeNull();
       expect(customMobile.getAttribute("data-is-mobile")).toBe("true");
       expect(customMobile.getAttribute("data-hide-bottom-nav")).toBe("false");
+      const mobileHost = customMobile.closest("[data-mobile-shell-host]") as HTMLElement | null;
+      expect(mobileHost).not.toBeNull();
+      expect(mobileHost?.style.getPropertyValue("--mio-top-bar-inset")).toBe("0px");
       expect(
         customMobile.querySelector("main")?.style.getPropertyValue("--mio-top-bar-inset"),
-      ).toBe("0px");
+      ).toBe("");
       expect(screen.getByRole("navigation", { name: "自定义移动导航" })).toBeInTheDocument();
 
       // 聚焦聊天输入框 -> Headless useMobileComposerFocus 实时驱动 hideBottomNav=true
@@ -506,6 +511,137 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
       await waitFor(() => {
         expect(screen.getByTestId("protected-workspace-totp")).toBeInTheDocument();
       });
+    });
+
+    it("bypass/authenticated 放行态绝不挂载锁屏背景订阅，调背景偏好不读锁屏壁纸缓存且不重渲染根节点", async () => {
+      let gateRenders = 0;
+      const getItemSpy = vi.spyOn(Storage.prototype, "getItem");
+
+      try {
+        for (const passPhase of ["bypass", "authenticated"] as const) {
+          gateRenders = 0;
+          vi.mocked(isBrowserWebRuntime).mockReturnValue(passPhase === "authenticated");
+          if (passPhase === "authenticated") {
+            vi.mocked(fetchWebAuthStatus).mockResolvedValueOnce({
+              ...LOCKED_STATUS,
+              authenticated: true,
+              adminUsername: "mine",
+            });
+          }
+
+          const view = render(
+            <Profiler
+              id={`auth-gate-${passPhase}`}
+              onRender={() => {
+                gateRenders += 1;
+              }}
+            >
+              <AuthLockGate>
+                <div data-testid={`pass-workspace-${passPhase}`}>Active Workspace</div>
+              </AuthLockGate>
+            </Profiler>,
+          );
+          expect(await screen.findByTestId(`pass-workspace-${passPhase}`)).toBeInTheDocument();
+          expect(useWebAuthStore.getState().phase).toBe(passPhase);
+          if (passPhase === "bypass") {
+            expect(useWebAuthStore.getState().status).toBeNull();
+          }
+
+          const rendersBefore = gateRenders;
+          getItemSpy.mockClear();
+
+          act(() => {
+            usePreferencesStore.getState().update("bgOpacity", 0.65);
+            usePreferencesStore.getState().update("bgMode", "gradient");
+            useThemeStore.getState().setStyleKitId("mio_liquid_glass");
+          });
+
+          const lockCacheReads = getItemSpy.mock.calls.filter(
+            ([key]) => key === "mio.webLockWallpaper.v1",
+          );
+          expect(lockCacheReads).toHaveLength(0);
+          expect(gateRenders - rendersBefore).toBe(0);
+
+          view.unmount();
+          usePreferencesStore.getState().resetDefaults();
+          useThemeStore.getState().setStyleKitId("mio_fluid");
+        }
+      } finally {
+        vi.mocked(isBrowserWebRuntime).mockReturnValue(true);
+        getItemSpy.mockRestore();
+      }
+    });
+
+    it("checking 态 status===null 遵循缓存壁纸与单源 suspendsWallpaper，并守卫 onOpenLogin 与暴露 onClearError", async () => {
+      writeCachedLockWallpaper({
+        hasLandscape: true,
+        landscapeVersion: "v9",
+        hasPortrait: false,
+        portraitVersion: "",
+        imageOpacity: 0.45,
+      });
+      vi.mocked(fetchWebAuthStatus).mockImplementationOnce(() => new Promise(() => {}));
+
+      let capturedModel: LockscreenModel | null = null;
+      const ProbeLockShell = (props: LockscreenModel) => {
+        capturedModel = props;
+        return (
+          <div
+            data-testid="probe-checking-lock"
+            data-phase={props.phase}
+            data-has-wallpaper={String(props.hasWallpaper)}
+            data-login-open={String(props.loginOpen)}
+          />
+        );
+      };
+
+      const fluidCheckingPack = makeCustomPack({
+        id: "custom_lock_checking_fluid_d4",
+        chrome: { LockscreenShell: ProbeLockShell },
+      });
+      const suspendedCheckingPack = makeCustomPack({
+        id: "custom_lock_checking_suspended_d4",
+        suspensions: createPreferenceSuspensions({ suspendWallpaper: true }),
+        chrome: { LockscreenShell: ProbeLockShell },
+      });
+      registerTempPack(fluidCheckingPack);
+      registerTempPack(suspendedCheckingPack);
+      act(() => {
+        useThemeStore.getState().setStyleKitId(fluidCheckingPack.id);
+      });
+
+      const view = render(
+        <AuthLockGate>
+          <div>Blocked</div>
+        </AuthLockGate>,
+      );
+
+      const probe = await screen.findByTestId("probe-checking-lock");
+      expect(probe.getAttribute("data-phase")).toBe("checking");
+      expect(probe.getAttribute("data-has-wallpaper")).toBe("true");
+      expect(capturedModel).not.toBeNull();
+      expect(typeof capturedModel!.onClearError).toBe("function");
+
+      // status === null 时调用 onOpenLogin 不得打开登录框
+      act(() => {
+        capturedModel!.onOpenLogin();
+      });
+      expect(probe.getAttribute("data-login-open")).toBe("false");
+
+      // 切换至 suspendWallpaper=true 风格包，单源暂挂缓存锁屏壁纸
+      act(() => {
+        applyResolvedStylePackToDocument(
+          suspendedCheckingPack,
+          THEME_PRESETS.claude.light,
+          false,
+          null,
+          "standard",
+        );
+      });
+      expect(probe.getAttribute("data-has-wallpaper")).toBe("false");
+
+      writeCachedLockWallpaper(null);
+      view.unmount();
     });
   });
 

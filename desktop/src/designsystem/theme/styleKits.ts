@@ -341,6 +341,12 @@ function adaptStyleKitToStylePack(kit: StyleKitDefinition): StylePack {
   const isLg =
     defaultRecipe.baseKind === "liquid_glass" || kit.canvasThemeMode === "liquid_glass_oled";
   const basePack = isMono ? neumorphismPack : isLg ? liquidGlassPack : fluidPack;
+  const shellPack =
+    kit.shellVariant === "monolith_slab"
+      ? neumorphismPack
+      : kit.shellVariant === "floating_islands"
+        ? liquidGlassPack
+        : fluidPack;
 
   return {
     id: kit.id,
@@ -431,6 +437,7 @@ function adaptStyleKitToStylePack(kit: StyleKitDefinition): StylePack {
         slots: composed.slots,
       };
     },
+    chrome: shellPack.chrome,
     PreviewCard: basePack.PreviewCard,
   };
 }

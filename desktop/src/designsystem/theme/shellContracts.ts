@@ -175,6 +175,7 @@ export interface LockscreenModel {
   readonly onToggleColorMode: () => void;
   readonly onOpenLogin: () => void;
   readonly onCloseLogin: () => void;
+  readonly onClearError: () => void;
   readonly onRetryBootstrap: () => void;
   readonly onUnlock: (username: string, password: string, remember?: boolean) => Promise<boolean>;
   readonly onSetup: (payload: {

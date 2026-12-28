@@ -85,7 +85,7 @@ export function useShellFrameModel(
   const togglePetRunning = usePetStore((s) => s.toggleRunning);
   const bg = useEffectiveBackground();
   const isDark = useThemeStore((s) => s.resolvedMode === "dark");
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
+  const suspendsWallpaper = activePack.suspensions.suspendWallpaper;
 
   const {
     maximized,
@@ -152,11 +152,11 @@ export function useShellFrameModel(
     drawerOpen,
     onCloseDrawer,
     background: {
-      bgMode: bg.bgMode,
+      bgMode: suspendsWallpaper ? "default" : bg.bgMode,
       bgSolidColor: bg.bgSolidColor,
       bgGradientId: bg.bgGradientId,
       bgOpacity: bg.bgOpacity,
-      activeImageUrl: bg.activeImageUrl,
+      activeImageUrl: suspendsWallpaper ? "" : bg.activeImageUrl,
       isDark,
       suspendsWallpaper,
     },
