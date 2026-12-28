@@ -329,7 +329,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
 
               {detailTab === "profile" ? (
                 <div className="flex flex-col gap-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-mio-md border border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/30 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/30 p-3">
                     <div className="flex items-center gap-3">
                       <EntityIcon
                         name={draft.name || "A"}
@@ -477,7 +477,7 @@ export function AssistantsSection({ createSignal }: AssistantsSectionProps) {
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
                 <div>
                   {isSaved && (
                     <Button

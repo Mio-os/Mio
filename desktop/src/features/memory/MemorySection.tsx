@@ -424,7 +424,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
             title={f.name}
             badge={
               f.pinned ? (
-                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
+                <span className="rounded-mio-pill bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
                   常驻
                 </span>
               ) : undefined
@@ -517,7 +517,7 @@ export function MemorySection({ createSignal }: MemorySectionProps) {
                 />
               </FieldLabel>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
                 <div>
                   {activeFile && (
                     <Button

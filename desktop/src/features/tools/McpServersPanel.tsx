@@ -3,6 +3,7 @@ import type { McpServer, ToolCatalogItem } from "@/api/configTypes";
 import type { McpOAuthState, McpRuntimeSnapshot } from "@/api/runtimeTypes";
 import {
   AppIcons,
+  Button,
   CardGroup,
   ConfirmDialog,
   DetailPanelHeader,
@@ -360,8 +361,9 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
         emptyIcon="Plugin"
         listTitleAction={
           servers.length > 0 ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
               disabled={refreshingAll}
               onClick={() => {
                 if (refreshingAll) return;
@@ -386,10 +388,10 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
                     run.apply(() => setRefreshingAll(false));
                   });
               }}
-              className="mio-tactile cursor-pointer whitespace-nowrap text-mio-xs font-medium text-[var(--mio-accent)] disabled:opacity-50"
+              className="px-1.5 text-[var(--mio-accent)]"
             >
               {refreshingAll ? "刷新中…" : "刷新目录"}
-            </button>
+            </Button>
           ) : undefined
         }
         listEmpty={servers.length === 0}
@@ -407,7 +409,7 @@ export function McpServersPanel({ createSignal, onChanged }: McpServersPanelProp
               leading={<AppIcons.Plugin className="h-mio-icon-md w-mio-icon-md text-[var(--mio-accent)]" />}
               title={s.name}
               badge={
-                <span className={`rounded-full px-1.5 py-0.5 text-mio-2xs font-medium ${pill.cls}`}>
+                <span className={`rounded-mio-pill px-1.5 py-0.5 text-mio-2xs font-medium ${pill.cls}`}>
                   {pill.label}
                 </span>
               }

@@ -160,7 +160,7 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
           return (
             <div
               key={item.name}
-              className="rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+              className="rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -203,7 +203,7 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
               </div>
 
               {open && (
-                <div className="mt-3 flex flex-col gap-2.5 border-t border-[var(--mio-hairline)] pt-3">
+                <div className="mt-3 flex flex-col gap-2.5 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
                   {item.arguments.map((arg) => (
                     <FieldLabel
                       key={arg.name}
@@ -235,7 +235,7 @@ export function McpPromptsTab({ server, onError }: McpExtraTabProps) {
                     </Button>
                   </div>
                   {rendered && (
-                    <div className="flex flex-col gap-2 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
+                    <div className="flex flex-col gap-2 rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
                       {rendered.messages.map((msg, i) => (
                         <div key={i} className="flex flex-col gap-1">
                           <Badge tone="outline" mono>
@@ -368,7 +368,7 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
           return (
             <div
               key={res.uri}
-              className="rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+              className="rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -401,7 +401,7 @@ export function McpResourcesTab({ server, onError }: McpExtraTabProps) {
                 </Button>
               </div>
               {open && (
-                <pre className="mio-scroll-hidden mt-2.5 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5 font-mono text-mio-xs text-[var(--mio-text)]">
+                <pre className="mio-scroll-hidden mt-2.5 max-h-[260px] overflow-auto whitespace-pre-wrap break-words rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5 font-mono text-mio-xs text-[var(--mio-text)]">
                   {previewBody}
                 </pre>
               )}

@@ -71,7 +71,7 @@ function MediaListThumb({
   }, [client, reference]);
 
   return (
-    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]">
+    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]">
       {thumbUrl || failed ? (
         <ImageWithFallback
           src={failed ? "" : thumbUrl}
@@ -264,7 +264,7 @@ export function MediaSection() {
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-mono text-mio-sm">{img.reference}</span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-mio-2xs ${
+                    className={`shrink-0 rounded-mio-pill px-2 py-0.5 text-mio-2xs ${
                       img.creation
                         ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
                         : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
@@ -298,7 +298,7 @@ export function MediaSection() {
       >
         {previewTarget && (
           <>
-            <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+            <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/70 pl-5 pr-3">
               <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {previewInfo?.title || previewInfo?.originalFileName || previewTarget.reference}
               </span>
@@ -335,7 +335,7 @@ export function MediaSection() {
               ) : (
                 <>
                   {(previewUrl || previewBlobFailed) && (
-                    <div className="flex max-h-[280px] min-h-[140px] shrink-0 items-center justify-center overflow-hidden rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] p-2">
+                    <div className="flex max-h-[280px] min-h-[140px] shrink-0 items-center justify-center overflow-hidden rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] p-2">
                       <ImageWithFallback
                         src={previewBlobFailed ? "" : previewUrl}
                         resetKey={previewTarget.reference}
@@ -350,7 +350,7 @@ export function MediaSection() {
                       />
                     </div>
                   )}
-                  <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/75 px-3 text-mio-sm">
+                  <div className="divide-y-mio-hairline divide-[var(--mio-border)]/60 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/75 px-3 text-mio-sm">
                     <div className="flex justify-between gap-2 py-2">
                       <span className="text-[var(--mio-text-muted)]">引用键</span>
                       <span className="select-text break-all font-mono text-[var(--mio-text)]">

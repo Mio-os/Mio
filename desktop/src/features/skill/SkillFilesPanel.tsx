@@ -6,6 +6,7 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  ListRow,
   StatusBanner,
   TextArea,
   TextInput,
@@ -241,8 +242,8 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
       <StatusBanner error={error} notice={notice} onDismiss={() => { setError(null); setNotice(null); }} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <div className="flex h-[240px] flex-col rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 lg:h-[380px]">
-          <div className="flex items-center justify-between gap-1 border-b border-[var(--mio-border)]/60 px-2.5 py-2">
+        <div className="flex h-[240px] flex-col rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 lg:h-[380px]">
+          <div className="flex items-center justify-between gap-1 border-b-mio-hairline border-[var(--mio-border)]/60 px-2.5 py-2">
             <div className="flex min-w-0 items-center gap-1">
               {dirPath && (
                 <IconButton
@@ -293,7 +294,7 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
           </div>
 
           {creatingKind && (
-            <div className="flex items-center gap-1 border-b border-[var(--mio-border)]/60 p-2">
+            <div className="flex items-center gap-1 border-b-mio-hairline border-[var(--mio-border)]/60 p-2">
               <TextInput
                 autoFocus
                 mono
@@ -341,38 +342,35 @@ export function SkillFilesPanel({ skillName, onSaved }: SkillFilesPanelProps) {
                     }
                   };
                   return (
-                    <div
+                    <ListRow
                       key={entry.relPath}
-                      className="mio-pressable group flex items-center justify-between gap-1.5 rounded-mio-sm px-2 py-1 text-mio-sm"
-                    >
-                      <button
-                        type="button"
-                        onClick={openEntry}
-                        className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-0.5 text-left ${
-                          active
-                            ? "font-semibold text-[var(--mio-accent)]"
-                            : "text-[var(--mio-text)]"
-                        }`}
-                      >
-                        {entry.isDir ? (
+                      appearance="grouped"
+                      active={active}
+                      stopTrailingPropagation
+                      onClick={openEntry}
+                      leading={
+                        entry.isDir ? (
                           <AppIcons.Workspace className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />
                         ) : (
                           <AppIcons.Code className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
-                        )}
-                        <span className="truncate font-mono">{entry.name}</span>
-                      </button>
-                      {!isRootSkillMd && (
-                        <IconButton
-                          label={`删除 ${entry.name}`}
-                          size="sm"
-                          danger
-                          onClick={() => setDeleteTarget(entry)}
-                          className="h-7 w-7 opacity-75 group-hover:opacity-100"
-                        >
-                          <AppIcons.Delete className="h-3.5 w-3.5" />
-                        </IconButton>
-                      )}
-                    </div>
+                        )
+                      }
+                      title={<span className="font-mono">{entry.name}</span>}
+                      trailing={
+                        !isRootSkillMd ? (
+                          <IconButton
+                            label={`删除 ${entry.name}`}
+                            size="sm"
+                            danger
+                            onClick={() => setDeleteTarget(entry)}
+                            className="h-7 w-7 opacity-75 group-hover:opacity-100"
+                          >
+                            <AppIcons.Delete className="h-3.5 w-3.5" />
+                          </IconButton>
+                        ) : undefined
+                      }
+                      className="group px-2 py-1 text-mio-sm"
+                    />
                   );
                 })}
               </div>

@@ -280,7 +280,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 leading={<AppIcons.Add className="h-4 w-4 text-[var(--mio-accent)]" />}
                 title={staged.manifest.name || staged.manifest.id}
                 badge={
-                  <span className="rounded-full bg-[var(--mio-accent-soft)] px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
+                  <span className="rounded-mio-pill bg-[var(--mio-accent-soft)] px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
                     待安装
                   </span>
                 }
@@ -305,7 +305,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                   leading={<AppIcons.Layers className="h-4 w-4 text-[var(--mio-accent)]" />}
                   title={name}
                   badge={
-                    <span className={`rounded-full px-1.5 py-0.5 text-mio-2xs font-medium ${tier.badgeCls}`}>
+                    <span className={`rounded-mio-pill px-1.5 py-0.5 text-mio-2xs font-medium ${tier.badgeCls}`}>
                       {tier.label}
                     </span>
                   }
@@ -345,7 +345,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                 <>
                   <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${tierMetaOf(activePlugin.risk?.tier).badgeCls}`}
+                      className={`rounded-mio-pill px-2.5 py-0.5 text-mio-xs font-medium ${tierMetaOf(activePlugin.risk?.tier).badgeCls}`}
                     >
                       {tierMetaOf(activePlugin.risk?.tier).label}
                     </span>
@@ -377,7 +377,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                       return (
                         <span
                           title={runtimeMap[activeId].detail || runtimeMap[activeId].state}
-                          className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${rt.cls}`}
+                          className={`rounded-mio-pill px-2.5 py-0.5 text-mio-xs font-medium ${rt.cls}`}
                         >
                           {rt.label}
                         </span>
@@ -454,7 +454,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                     </div>
                   )}
 
-                  <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+                  <div className="divide-y-mio-hairline divide-[var(--mio-hairline)] rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
                     <div className="flex items-center justify-between py-2.5 text-mio-base">
                       <span className="font-medium text-[var(--mio-text)]">启用插件</span>
                       <TactileSwitch
@@ -497,7 +497,7 @@ export function PluginsSection({ createSignal }: PluginsSectionProps) {
                     )}
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
                     <Button onClick={() => setUninstallTarget(activePlugin)} variant="danger">
                       卸载插件
                     </Button>

@@ -59,13 +59,13 @@ export function PluginStagePreviewCard({
         title={`安装插件预检：${staged.manifest.name || staged.manifest.id}`}
         subtitle={`${staged.manifest.id} · v${staged.manifest.version}`}
         actions={
-          <span className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${stagedTier.badgeCls}`}>
+          <span className={`rounded-mio-pill px-2.5 py-0.5 text-mio-xs font-medium ${stagedTier.badgeCls}`}>
             {stagedTier.label}
           </span>
         }
       />
 
-      <div className={`rounded-mio-md border px-3.5 py-2.5 text-mio-sm leading-relaxed ${stagedTier.bannerCls}`}>
+      <div className={`rounded-mio-md border-mio-hairline px-3.5 py-2.5 text-mio-sm leading-relaxed ${stagedTier.bannerCls}`}>
         <div className="font-medium">{stagedTier.desc}</div>
         {staged.risk.warnings.length > 0 && (
           <ul className="mt-1.5 list-disc pl-4">
@@ -115,7 +115,7 @@ export function PluginStagePreviewCard({
         </label>
       )}
 
-      <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+      <div className="flex justify-end gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
         <Button disabled={installing} onClick={onCancel} variant="secondary">
           取消安装
         </Button>

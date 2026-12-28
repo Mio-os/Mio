@@ -158,7 +158,7 @@ export function McpServerConfigForm({
         </>
       )}
 
-      <div className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5">
+      <div className="flex flex-col gap-2.5 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/30 px-3.5 py-2.5">
         <div className="flex items-center justify-between gap-2 text-mio-sm">
           <span className="text-[var(--mio-text)]">启用此 MCP 服务</span>
           <TactileSwitch
@@ -180,12 +180,12 @@ export function McpServerConfigForm({
       </div>
 
       {isSaved && statusError && (
-        <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+        <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
           {statusError}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
         <div>
           {isSaved && (
             <Button onClick={onDelete} variant="danger">

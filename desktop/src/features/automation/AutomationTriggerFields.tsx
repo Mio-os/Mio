@@ -69,7 +69,7 @@ export function AutomationTriggerFields({
   return (
     <>
       {(trig.kind === "daily" || trig.kind === "weekly") && (
-        <div className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
+        <div className="flex flex-col gap-2.5 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FieldLabel label="触发时刻 (HH:mm)">
               <TextInput

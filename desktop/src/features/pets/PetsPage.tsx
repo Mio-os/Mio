@@ -284,7 +284,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                     onClick={() => void pet.selectPack(entry.id)}
                     leading={
                       <span
-                        className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                        className={`flex h-7 w-7 items-center justify-center rounded-mio-pill ${
                           selected
                             ? "bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
                             : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
@@ -326,7 +326,7 @@ export function PetsPage({ visible = true }: PetsPageProps) {
                   <CardGroup bodyClassName="flex flex-col gap-4">
                     <DetailPanelHeader
                       leading={
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/65 text-[var(--mio-accent)]">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/65 text-[var(--mio-accent)]">
                           <AppIcons.Pets className="h-5 w-5" />
                         </span>
                       }

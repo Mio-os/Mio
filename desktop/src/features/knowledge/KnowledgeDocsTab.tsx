@@ -63,7 +63,7 @@ export function KnowledgeDocsTab({
             文档（{docs.length}）
           </span>
           {staleCount > 0 && (
-            <span className="rounded-full bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
+            <span className="rounded-mio-pill bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
               {staleCount} 份待重建索引
             </span>
           )}
@@ -91,7 +91,7 @@ export function KnowledgeDocsTab({
       {docs.length === 0 ? (
         <EmptyState className="py-5" />
       ) : (
-        <div className="divide-y divide-[var(--mio-border)]/60">
+        <div className="divide-y-mio-hairline divide-[var(--mio-border)]/60">
           {docs.map((d) => (
             <div
               key={d.id}
@@ -163,7 +163,7 @@ export function KnowledgeDocsTab({
         </div>
       )}
 
-      <div className="flex flex-col gap-2.5 border-t border-[var(--mio-border)]/70 pt-3">
+      <div className="flex flex-col gap-2.5 border-t-mio-hairline border-[var(--mio-border)]/70 pt-3">
         <span className="text-mio-base font-semibold text-[var(--mio-text)]">检索测试</span>
         <div className="flex gap-2">
           <TextInput

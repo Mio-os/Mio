@@ -138,7 +138,7 @@ export function PetCanvasStage({
     <div className="flex flex-col items-center gap-3.5">
       <div className="relative flex min-h-[210px] w-full flex-col items-center justify-end rounded-mio-xl bg-[var(--mio-surface-container)]/55 px-4 pb-3 pt-10">
         {bubble && (
-          <Surface slot="pill" className="absolute top-3 max-w-[85%] rounded-full px-3.5 py-1 text-mio-sm font-medium text-[var(--mio-text)]">
+          <Surface slot="pill" radius="pill" className="absolute top-3 max-w-[85%] px-3.5 py-1 text-mio-sm font-medium text-[var(--mio-text)]">
             {bubble}
           </Surface>
         )}

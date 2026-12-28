@@ -105,34 +105,40 @@ export function RegexGroupsCard({
             <div
               key={g.id}
               data-selected={selectedGroupId === g.id ? "true" : "false"}
-              className={`inline-flex items-center gap-1 rounded-full border py-1 pl-3 pr-1.5 text-mio-sm ${
+              className={`inline-flex items-center gap-1 rounded-mio-pill border-mio-hairline py-1 pl-3 pr-1.5 text-mio-sm ${
                 selectedGroupId === g.id
                   ? "border-[var(--mio-accent)]/65 font-semibold text-[var(--mio-accent)]"
                   : "border-[var(--mio-hairline)] text-[var(--mio-text-muted)]"
               }`}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
+                pressFeedback="none"
                 onClick={() => onSelectGroup(g.id)}
-                className="cursor-pointer"
+                className={`h-auto border-0 p-0 text-mio-sm text-current hover:text-current ${
+                  selectedGroupId === g.id ? "font-semibold" : "font-normal"
+                }`}
               >
                 {g.name} ({g.scriptCount})
-              </button>
+              </Button>
               <IconButton
                 label="重命名分组"
                 size="sm"
+                shape="circle"
                 disabled={renamingBusy}
                 onClick={() => onStartRename(g)}
-                className="h-7 w-7 rounded-full"
+                className="h-7 w-7"
               >
                 <AppIcons.Edit className="h-3.5 w-3.5" />
               </IconButton>
               <IconButton
                 label="删除分组"
                 size="sm"
+                shape="circle"
                 danger
                 onClick={() => onRequestDeleteGroup(g)}
-                className="h-7 w-7 rounded-full"
+                className="h-7 w-7"
               >
                 <AppIcons.Close className="h-3.5 w-3.5" />
               </IconButton>

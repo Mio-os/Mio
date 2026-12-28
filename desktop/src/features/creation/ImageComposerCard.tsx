@@ -152,25 +152,26 @@ export function ImageComposerCard({
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            pill
             onClick={() =>
               hasAnySource
                 ? setSourcePickerOpen(true)
                 : openSettingsSection("providers_image")
             }
-            className="mio-tactile inline-flex h-9 max-w-full cursor-pointer items-center gap-2 rounded-full border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
+            className="h-9 max-w-full gap-2 border-mio-hairline border-[var(--mio-border)] bg-[var(--mio-surface-container)]/70 px-3.5 text-mio-sm font-medium text-[var(--mio-text)]"
           >
             <AppIcons.Image className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
             <span className="min-w-0 max-w-[240px] truncate">{activeSourceLabel}</span>
-          </button>
+          </Button>
 
           {activeProfile && !isComfy && (
             <Select
               value={aspectRatio}
               onChange={(e) => setAspectRatio(e.target.value)}
               aria-label="宽高比"
-              className="h-9 !w-auto rounded-full px-3 text-mio-sm"
+              className="h-9 !w-auto rounded-mio-pill px-3 text-mio-sm"
             >
               {allowedRatios.map((r) => (
                 <option key={r} value={r}>
@@ -181,19 +182,20 @@ export function ImageComposerCard({
           )}
 
           {isComfy && comfyParamCount > 0 && (
-            <span className="rounded-full bg-[var(--mio-surface-container)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)]">
+            <span className="rounded-mio-pill bg-[var(--mio-surface-container)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)]">
               ComfyUI · {comfyParamCount} 项参数
             </span>
           )}
 
           {!hasAnySource && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => openSettingsSection("providers_image")}
-              className="mio-tactile cursor-pointer text-mio-sm font-medium text-[var(--mio-accent)]"
+              className="px-1.5 text-mio-sm font-medium text-[var(--mio-accent)]"
             >
               前往配置图像渠道 →
-            </button>
+            </Button>
           )}
         </div>
 
@@ -212,7 +214,7 @@ export function ImageComposerCard({
       </div>
 
       {activeComfyJobs.length > 0 && (
-        <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/65 pt-3">
+        <div className="flex flex-col gap-2 border-t-mio-hairline border-[var(--mio-border)]/65 pt-3">
           <div className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
             ComfyUI 图像作业（{activeComfyJobs.length}）
           </div>
@@ -237,13 +239,15 @@ export function ImageComposerCard({
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
                 {job.state === "已暂停" && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    pill
                     onClick={() => void onResumeComfy(job.id)}
-                    className="mio-tactile shrink-0 cursor-pointer rounded-full bg-[var(--mio-accent-soft)] px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
+                    className="bg-[var(--mio-accent-soft)] px-2.5 text-[var(--mio-accent-soft-fg)]"
                   >
                     恢复
-                  </button>
+                  </Button>
                 )}
                 {job.state === "失败" && (
                   <IconButton
@@ -266,7 +270,7 @@ export function ImageComposerCard({
         onClose={() => setSourcePickerOpen(false)}
         maxWidthClass="max-w-[var(--mio-dialog-w-md)]"
       >
-        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 pl-5 pr-3">
           <span className="text-mio-md font-semibold text-[var(--mio-text)]">选择生图渠道</span>
           <IconButton label="关闭" size="sm" onClick={() => setSourcePickerOpen(false)}>
             <AppIcons.Close className="h-4 w-4" />
@@ -338,7 +342,7 @@ export function ImageComposerCard({
             </div>
           )}
 
-          <div className="flex justify-end border-t border-[var(--mio-border)]/65 pt-3">
+          <div className="flex justify-end border-t-mio-hairline border-[var(--mio-border)]/65 pt-3">
             <Button
               onClick={() => {
                 setSourcePickerOpen(false);

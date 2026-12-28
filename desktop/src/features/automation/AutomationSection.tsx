@@ -347,14 +347,14 @@ export function AutomationSection({ createSignal }: AutomationSectionProps) {
               }}
               title={t.title || t.id}
               badge={
-                <span className="shrink-0 rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+                <span className="shrink-0 rounded-mio-pill bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                   {t.anchorType === "SESSION" ? "会话" : "全局"}
                 </span>
               }
               subtitle={`${formatAutomationTrigger(t.triggers[0])} · ${t.runCount} 次`}
               trailing={
                 <span
-                  className={`h-2 w-2 shrink-0 rounded-full ${
+                  className={`h-2 w-2 shrink-0 rounded-mio-pill ${
                     t.enabled ? "bg-[var(--mio-success)]" : "bg-[var(--mio-border)]"
                   }`}
                 />

@@ -289,7 +289,7 @@ export function DataBackupSection() {
         </div>
 
         {pendingImport && (
-          <div className="flex flex-col gap-3 rounded-mio-lg border border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/35 p-4 text-mio-sm">
+          <div className="flex flex-col gap-3 rounded-mio-lg border-mio-hairline border-[var(--mio-border)]/80 bg-[var(--mio-surface-container)]/35 p-4 text-mio-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-mio-base font-semibold text-[var(--mio-text)]">
                 待导入备份包预检清单
@@ -298,7 +298,7 @@ export function DataBackupSection() {
                 v{pendingImport.inspection.formatVersion}
               </span>
             </div>
-            <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+            <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               确认导入将覆盖当前节点的数据库与会话资产，操作不可撤销。
             </div>
             <div className="space-y-1 text-[var(--mio-text-muted)]">
@@ -312,7 +312,7 @@ export function DataBackupSection() {
                 </div>
               )}
             </div>
-            <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70 px-3">
+            <div className="divide-y-mio-hairline divide-[var(--mio-border)]/60 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 px-3">
               {pendingImport.inspection.manifest.databases.map((db) => (
                 <div key={db.name} className="flex justify-between py-1.5 font-mono text-mio-xs">
                   <span>{db.name}</span>
@@ -383,7 +383,7 @@ export function DataBackupSection() {
           orphans.categories.length === 0 ? (
             <EmptyState className="py-3" />
           ) : (
-            <div className="divide-y divide-[var(--mio-border)]/60 text-mio-sm">
+            <div className="divide-y-mio-hairline divide-[var(--mio-border)]/60 text-mio-sm">
               {orphans.categories.map((c) => (
                 <div key={c.category} className="flex justify-between py-2">
                   <span>{ORPHAN_CATEGORY_LABELS[c.category] ?? c.category}</span>

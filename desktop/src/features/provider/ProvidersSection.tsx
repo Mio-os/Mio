@@ -69,7 +69,7 @@ export function ProvidersSection({
               title={p.name || p.id}
               badge={
                 !p.enabled ? (
-                  <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+                  <span className="rounded-mio-pill bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                     停用
                   </span>
                 ) : undefined

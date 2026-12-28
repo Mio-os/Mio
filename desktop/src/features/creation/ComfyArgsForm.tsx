@@ -84,7 +84,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
   }
 
   return (
-    <div className="grid grid-cols-1 gap-2.5 rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-2.5 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-3 sm:grid-cols-2">
       {params.map((field) => {
         const label = field.label || field.description || field.key;
         const kind = (field.type || "string").toLowerCase();
@@ -97,7 +97,7 @@ export function ComfyArgsForm({ workflow, fields, client, onChange }: ComfyArgsF
           return (
             <div
               key={field.key}
-              className="flex items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/55 px-3 py-2"
+              className="flex items-center justify-between gap-2 rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 bg-[var(--mio-surface)]/55 px-3 py-2"
             >
               <span className="truncate text-mio-sm text-[var(--mio-text)]">{label}</span>
               <TactileSwitch

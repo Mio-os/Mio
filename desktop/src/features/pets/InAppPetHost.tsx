@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { AppIcons, IconButton, InteractiveSurfaceCard, pushEscapeHandler, Z_CLASS, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, InteractiveSurfaceCard, pushEscapeHandler, Z_CLASS, Surface } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
 import { PetBehaviorEngine, type PetBehaviorSnapshot } from "./core/petBehaviorEngine";
@@ -523,20 +523,20 @@ export function InAppPetHost() {
         {menuOpen && (
           <Surface
             style={{ left: capsulePos.left, top: capsulePos.top }}
-            slot="float" className="pointer-events-auto absolute flex items-center gap-0.5 rounded-full p-1"
+            slot="float" radius="pill" className="pointer-events-auto absolute flex items-center gap-0.5 p-1"
           >
-            <IconButton label="快捷输入" size="sm" className="rounded-full" onClick={() => {
+            <IconButton label="快捷输入" size="sm" shape="circle" onClick={() => {
               setMenuOpen(false); setActionsOpen(false); setTaskCardOpen(false); setQuickInputOpen(true);
             }}>
               <AppIcons.Chat className="h-4 w-4" />
             </IconButton>
-            <IconButton label="点播动作" size="sm" className="rounded-full" onClick={() => setActionsOpen((v) => !v)}>
+            <IconButton label="点播动作" size="sm" shape="circle" onClick={() => setActionsOpen((v) => !v)}>
               <AppIcons.Pets className="h-4 w-4" />
             </IconButton>
-            <IconButton label="前往绑定工作" size="sm" className="rounded-full" onClick={() => { setMenuOpen(false); runtime.openBoundChat(); }}>
+            <IconButton label="前往绑定工作" size="sm" shape="circle" onClick={() => { setMenuOpen(false); runtime.openBoundChat(); }}>
               <AppIcons.Work className="h-4 w-4" />
             </IconButton>
-            <IconButton label="休眠伙伴" size="sm" danger className="rounded-full" onClick={() => { setMenuOpen(false); pet.updateSettings({ running: false }); }}>
+            <IconButton label="休眠伙伴" size="sm" danger shape="circle" onClick={() => { setMenuOpen(false); pet.updateSettings({ running: false }); }}>
               <AppIcons.Close className="h-4 w-4" />
             </IconButton>
           </Surface>
@@ -549,19 +549,19 @@ export function InAppPetHost() {
             slot="float" className="pointer-events-auto absolute flex w-[236px] flex-wrap justify-center gap-1 rounded-mio-lg p-2"
           >
             {availableClips.map((cid) => (
-              <button
+              <Button
                 key={cid}
-                type="button"
+                variant="secondary" size="xs" pill
                 onClick={() => {
                   const line = pickRandomLine(pack, cid);
                   engineRef.current?.triggerAction(cid, line, performance.now(), 2200);
                   setActionsOpen(false);
                   setMenuOpen(false);
                 }}
-                className="mio-tactile h-6 cursor-pointer rounded-full bg-[var(--mio-surface-container)] px-2.5 text-mio-xs text-[var(--mio-text)]"
+                className="border-0 bg-[var(--mio-surface-container)] px-2.5 text-[var(--mio-text)]"
               >
                 {PET_CLIP_LABELS[cid]}
-              </button>
+              </Button>
             ))}
           </Surface>
         )}

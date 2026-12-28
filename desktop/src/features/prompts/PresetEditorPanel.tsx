@@ -229,12 +229,12 @@ export function PresetEditorPanel({
           </div>
         </div>
         {!hasChatHistory && (
-          <div className="rounded-mio-sm border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-mio-sm text-[var(--mio-text-muted)]">
+          <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/35 px-3 py-2 text-mio-sm text-[var(--mio-text-muted)]">
             当前预设未显式包含「对话历史（chatHistory）」槽位，发送时将兜底追加在末尾；建议插入槽位以精确控制历史注入位置。
           </div>
         )}
 
-        <div className="divide-y divide-[var(--mio-hairline)] overflow-hidden rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
+        <div className="divide-y-mio-hairline divide-[var(--mio-hairline)] overflow-hidden rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)]">
           {preset.entries.map((entry, idx) => {
             const rowKey = entry.identifier || `idx-${idx}`;
             const isChatHistory = entry.identifier === "chatHistory";
@@ -264,14 +264,16 @@ export function PresetEditorPanel({
                       </span>
                     </div>
                   ) : (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      pressFeedback="pressable"
                       aria-expanded={isOpen}
                       onClick={() => setExpandedKey(isOpen ? null : rowKey)}
-                      className="mio-pressable flex min-w-0 flex-1 cursor-pointer items-center gap-2 overflow-hidden rounded-mio-xs px-1.5 py-1 text-left"
+                      className="flex h-auto min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-mio-xs border-0 px-1.5 py-1 text-left font-normal"
                     >
                       <AppIcons.ChevronRight
-                        className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)] transition-transform duration-150 ${
+                        className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)] transition-transform duration-mio-fast ${
                           isOpen ? "rotate-90" : ""
                         }`}
                       />
@@ -290,7 +292,7 @@ export function PresetEditorPanel({
                           {preview}
                         </span>
                       )}
-                    </button>
+                    </Button>
                   )}
 
                   <div className="flex shrink-0 items-center gap-0.5">
@@ -330,7 +332,7 @@ export function PresetEditorPanel({
                 </div>
 
                 {isOpen && (
-                  <div className="flex flex-col gap-3 border-t border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/25 px-4 py-3.5">
+                  <div className="flex flex-col gap-3 border-t-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/25 px-4 py-3.5">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
                       <FieldLabel label="条目名称">
                         <TextInput

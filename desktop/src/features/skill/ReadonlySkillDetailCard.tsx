@@ -36,14 +36,14 @@ export function BundledSkillDetailCard({
           <span>加载内置技能内容中…</span>
         </div>
       ) : status === "error" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-danger)]/30 bg-[var(--mio-danger-soft)]/70 px-3.5 py-3 text-mio-sm text-[var(--mio-danger)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/30 bg-[var(--mio-danger-soft)]/70 px-3.5 py-3 text-mio-sm text-[var(--mio-danger)]">
           <span className="min-w-0 flex-1 break-words">{loadError || "加载内置技能失败"}</span>
           <Button size="sm" variant="secondary" onClick={onRetry}>
             重试
           </Button>
         </div>
       ) : (
-        <pre className="mio-scroll-reserved max-h-[56dvh] select-text whitespace-pre-wrap rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
+        <pre className="mio-scroll-reserved max-h-[56dvh] select-text whitespace-pre-wrap rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
           {content || "暂无"}
         </pre>
       )}
@@ -92,7 +92,7 @@ export function CatalogSkillDetailCard({ item }: { item: UnifiedSkillItem }) {
           </div>
         </div>
       )}
-      <div className="rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]">
+      <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]">
         模型在对话中可通过 <span className="font-mono text-[var(--mio-text)]">skill</span> 工具按 URI{" "}
         <span className="font-mono text-[var(--mio-text)]">{item.uri}</span>{" "}
         渐进式加载完整正文并自动揭示关联工具，避免平时占用上下文 Token。

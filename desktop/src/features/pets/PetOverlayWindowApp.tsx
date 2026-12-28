@@ -402,35 +402,35 @@ export function PetOverlayWindowApp() {
         />
 
         {menuOpen && (
-          <Surface slot="float" className="mt-1 flex items-center gap-1 rounded-full p-1">
+          <Surface slot="float" radius="pill" className="mt-1 flex items-center gap-1 p-1">
             <IconButton
               label="互动一下"
               size="sm"
+              shape="circle"
               onClick={() => {
                 handlePoke();
                 setMenuOpen(false);
               }}
-              className="rounded-full"
             >
               <AppIcons.Pets className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
             </IconButton>
             <IconButton
               label="回到主窗对话"
               size="sm"
+              shape="circle"
               onClick={() => {
                 setMenuOpen(false);
                 void handleFocusMainChat();
               }}
-              className="rounded-full"
             >
               <AppIcons.Work className="h-3.5 w-3.5" />
             </IconButton>
             <IconButton
               label="关闭桌面伙伴"
               size="sm"
+              shape="circle"
               danger
               onClick={() => void handleCloseOverlay()}
-              className="rounded-full"
             >
               <AppIcons.Close className="h-3.5 w-3.5" />
             </IconButton>

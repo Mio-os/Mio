@@ -122,26 +122,28 @@ export function ModelThinkingEditor({
           return (
             <div
               key={idx}
-              className={`flex flex-wrap items-center gap-2 rounded-mio-md border bg-[var(--mio-surface-container)]/30 px-2.5 py-2 sm:flex-nowrap ${
+              className={`flex flex-wrap items-center gap-2 rounded-mio-md border-mio-hairline bg-[var(--mio-surface-container)]/30 px-2.5 py-2 sm:flex-nowrap ${
                 active
                   ? "border-[var(--mio-accent)]/60"
                   : "border-[var(--mio-border)]/70"
               }`}
             >
-              <button
-                type="button"
+              <IconButton
+                label={`将「${lv.label || `档位 ${idx + 1}`}」设为当前默认档位`}
                 title="设为当前默认档位"
-                aria-label={`将「${lv.label || `档位 ${idx + 1}`}」设为当前默认档位`}
                 aria-pressed={active}
+                size="sm"
+                shape="circle"
+                active={active}
                 onClick={() => onChange({ ...normalized, selectedIndex: idx })}
-                className={`mio-tactile flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border ${
+                className={`h-6 w-6 border-mio-hairline ${
                   active
                     ? "border-[var(--mio-accent)] bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]"
                     : "border-[var(--mio-border)] text-transparent"
                 }`}
               >
                 <AppIcons.Copied className="h-3.5 w-3.5" />
-              </button>
+              </IconButton>
               <TextInput
                 value={lv.label}
                 onChange={(e) => updateLevel(idx, { label: e.target.value })}
@@ -179,7 +181,7 @@ export function ModelThinkingEditor({
         }
         bodyClassName="flex flex-col gap-2"
       >
-        <pre className="m-0 select-text overflow-x-auto rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 p-3 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
+        <pre className="m-0 select-text overflow-x-auto rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/45 p-3 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
           {previewJson}
         </pre>
       </CardGroup>

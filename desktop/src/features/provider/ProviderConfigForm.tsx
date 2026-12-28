@@ -54,9 +54,10 @@ export function ProviderConfigForm({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-mio-xs text-[var(--mio-text-muted)]">快捷模板：</span>
           {PROVIDER_TEMPLATES.map((tpl) => (
-            <button
+            <Button
               key={tpl.id}
-              type="button"
+              variant="secondary"
+              size="xs"
               onClick={() =>
                 onChangeDraft({
                   ...draft,
@@ -67,10 +68,10 @@ export function ProviderConfigForm({
                   protocolConfig: initialProtocolConfigForTemplate(tpl),
                 })
               }
-              className="mio-tactile mio-pressable cursor-pointer rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-2.5 py-1 text-mio-xs text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+              className="text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
             >
               {tpl.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -138,7 +139,7 @@ export function ProviderConfigForm({
         />
       </FieldLabel>
 
-      <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+      <div className="divide-y-mio-hairline divide-[var(--mio-hairline)] rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
         <div className="flex items-center justify-between py-2.5">
           <span className="text-mio-base font-medium text-[var(--mio-text)]">启用该提供商</span>
           <TactileSwitch
@@ -157,7 +158,7 @@ export function ProviderConfigForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
         <div>
           {isSavedProvider && (
             <Button variant="danger" disabled={busy} onClick={onRequestDelete}>

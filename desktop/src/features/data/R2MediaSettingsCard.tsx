@@ -261,7 +261,7 @@ export function R2MediaSettingsCard({
       title="Cloudflare R2 媒体中转"
       titleAction={
         <span
-          className={`rounded-full px-2.5 py-0.5 text-mio-xs font-medium ${
+          className={`rounded-mio-pill px-2.5 py-0.5 text-mio-xs font-medium ${
             settings.connected
               ? "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
               : "bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
@@ -338,7 +338,7 @@ export function R2MediaSettingsCard({
         )}
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-[var(--mio-border)]/65 pt-3">
+      <div className="flex items-center justify-between gap-3 border-t-mio-hairline border-[var(--mio-border)]/65 pt-3">
         <div>
           <div className="text-mio-base text-[var(--mio-text)]">云端中转输出</div>
           <div className="text-mio-xs text-[var(--mio-text-muted)]">

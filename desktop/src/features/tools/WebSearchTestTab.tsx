@@ -33,7 +33,7 @@ export function WebSearchTestTab({
       </div>
 
       {result?.error && (
-        <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+        <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
           {result.error}
         </div>
       )}
@@ -63,14 +63,14 @@ export function WebSearchTestTab({
                   href={safeUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="mio-pressable block rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2"
+                  className="mio-pressable block rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 px-3 py-2"
                 >
                   {inner}
                 </a>
               ) : (
                 <div
                   key={`${hit.url}-${i}`}
-                  className="block rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2"
+                  className="block rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 px-3 py-2"
                 >
                   {inner}
                 </div>

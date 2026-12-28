@@ -86,7 +86,7 @@ function AuthImageTile({
           <ImageWithFallback
             src={cachedUrl ?? ""}
             alt={entry.creation?.prompt || "生成作品"}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="h-full w-full object-cover transition-transform duration-mio-slow group-hover:scale-[1.03]"
             fallback={
               <div className="flex h-full min-h-[120px] w-full flex-col items-center justify-center gap-1.5 px-2 text-center text-mio-xs text-[var(--mio-text-muted)]">
                 <AppIcons.Image className="h-5 w-5 opacity-45" />
@@ -101,11 +101,11 @@ function AuthImageTile({
         )}
         {entry.creation && (
           <div className="absolute left-2 top-2 flex items-center gap-1">
-            <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs font-medium text-[var(--mio-text)]">
+            <span className="rounded-mio-pill border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs font-medium text-[var(--mio-text)]">
               {entry.creation.mode === "ADVANCED" ? "高级" : "生图"}
             </span>
             {entry.creation.origin === "TOOLCALL" && (
-              <span className="rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+              <span className="rounded-mio-pill border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                 对话
               </span>
             )}
@@ -146,16 +146,16 @@ function AuthVideoTile({
       className="group relative flex w-full flex-col overflow-hidden text-left"
     >
       <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-[var(--mio-surface-container)]">
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent)] transition-transform duration-200 group-hover:scale-105">
+        <div className="flex h-11 w-11 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)] text-[var(--mio-accent)] transition-transform duration-mio-normal group-hover:scale-105">
           <AppIcons.Video className="h-5 w-5" />
         </div>
         {task.profileName && (
-          <span className="absolute left-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs text-[var(--mio-text)]">
+          <span className="absolute left-2.5 top-2.5 rounded-mio-pill border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 text-mio-2xs text-[var(--mio-text)]">
             {task.profileName}
           </span>
         )}
         {dur && (
-          <span className="absolute right-2.5 top-2.5 rounded-full border border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text)]">
+          <span className="absolute right-2.5 top-2.5 rounded-mio-pill border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface)]/88 px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text)]">
             {dur}
           </span>
         )}
@@ -309,7 +309,7 @@ export function CreationGallery({
       >
         {preview && (
           <>
-            <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 py-2 pl-4 pr-3 sm:pl-5">
+            <div className="flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/70 py-2 pl-4 pr-3 sm:pl-5">
               <span className="min-w-0 flex-1 truncate text-mio-md font-semibold text-[var(--mio-text)]">
                 {preview.label || "作品预览"}
               </span>
@@ -387,7 +387,7 @@ export function CreationGallery({
               )}
             </div>
             {(imageInfo || effectivePrompt) && (
-              <div className="flex max-h-[min(160px,32dvh)] shrink-0 flex-col gap-1.5 overflow-y-auto border-t border-[var(--mio-border)]/70 px-5 py-3 text-mio-sm text-[var(--mio-text-muted)]">
+              <div className="flex max-h-[min(160px,32dvh)] shrink-0 flex-col gap-1.5 overflow-y-auto border-t-mio-hairline border-[var(--mio-border)]/70 px-5 py-3 text-mio-sm text-[var(--mio-text-muted)]">
                 {effectivePrompt && (
                   <div className="select-text break-words text-mio-sm text-[var(--mio-text)]">
                     {effectivePrompt}

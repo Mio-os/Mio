@@ -274,7 +274,7 @@ export function NetcaptureSection() {
                   </div>
                 </div>
               ) : bodyTab === "request" && reqBodyErrors[selected.id] ? (
-                <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] p-3 font-mono text-mio-xs text-[var(--mio-danger)]">
+                <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] p-3 font-mono text-mio-xs text-[var(--mio-danger)]">
                   {reqBodyErrors[selected.id]}
                 </div>
               ) : (

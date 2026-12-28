@@ -162,7 +162,7 @@ export function McpOAuthPanel({
       {!isSaved && (
         <div
           role="note"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/50 px-3.5 py-2.5 text-mio-sm text-[var(--mio-accent-soft-fg)]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-accent)]/30 bg-[var(--mio-accent-soft)]/50 px-3.5 py-2.5 text-mio-sm text-[var(--mio-accent-soft-fg)]"
         >
           <span>请先保存 MCP 服务配置后再配置 OAuth Token</span>
           {onGoToConfig && (
@@ -198,7 +198,7 @@ export function McpOAuthPanel({
       </div>
 
       {oauthUrl && (
-        <div className="rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
+        <div className="rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
           <div className="mb-1.5 text-mio-xs text-[var(--mio-text-muted)]">
             请在浏览器打开以下链接完成授权：
           </div>

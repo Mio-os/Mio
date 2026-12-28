@@ -141,7 +141,7 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
         skills.map((sk) => (
           <div
             key={sk.uri}
-            className="flex flex-col gap-2 rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
+            className="flex flex-col gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
@@ -160,7 +160,7 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
               </div>
             )}
             {sk.files.length > 0 && (
-              <div className="flex flex-col gap-1.5 border-t border-[var(--mio-hairline)] pt-2">
+              <div className="flex flex-col gap-1.5 border-t-mio-hairline border-[var(--mio-hairline)] pt-2">
                 {sk.files.map((f) => {
                   const key = `${sk.uri}::${f.path}`;
                   const open = filePreview?.key === key;
@@ -187,7 +187,7 @@ export function McpSkillsTab({ server, onError }: McpSkillsTabProps) {
                         </Button>
                       </div>
                       {open && filePreview && (
-                        <div className="flex flex-col gap-1.5 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
+                        <div className="flex flex-col gap-1.5 rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge tone={filePreview.result.verified ? "success" : "neutral"}>
                               {filePreview.result.verified ? "SHA-256 校验通过" : "已读取（无预期哈希）"}

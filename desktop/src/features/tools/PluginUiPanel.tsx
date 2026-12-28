@@ -346,7 +346,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
   }
   if (error) {
     return (
-      <div className="rounded-mio-md border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-danger)]">
+      <div className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3.5 py-2.5 text-mio-sm text-[var(--mio-danger)]">
         {error}
       </div>
     );
@@ -359,7 +359,7 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
       title={pluginName}
       sandbox="allow-scripts allow-forms"
       srcDoc={html}
-      className="h-[460px] w-full rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface)]"
+      className="h-[460px] w-full rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface)]"
     />
   );
 }

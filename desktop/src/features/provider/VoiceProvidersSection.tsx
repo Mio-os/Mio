@@ -272,7 +272,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
             title={v.name || v.model || "未命名"}
             badge={
               v.enabled ? (
-                <span className="rounded-full bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
+                <span className="rounded-mio-pill bg-[var(--mio-accent-soft)]/70 px-1.5 py-0.5 text-mio-2xs font-medium text-[var(--mio-accent-soft-fg)]">
                   启用
                 </span>
               ) : undefined
@@ -419,7 +419,7 @@ export function VoiceProvidersSection({ kind, createSignal }: VoiceProvidersSect
                 </>
               )}
 
-              <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+              <div className="flex justify-end gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
                 {!isSaved && (
                   <Button disabled={busy} onClick={handleCancelDraft} variant="secondary">
                     取消

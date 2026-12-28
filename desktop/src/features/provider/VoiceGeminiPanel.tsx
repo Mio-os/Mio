@@ -197,7 +197,7 @@ export function VoiceGeminiPanel({
   }
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
+    <div className="flex flex-col gap-2.5 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-mio-sm font-medium text-[var(--mio-text)]">Gemini 音色与复刻</span>
         <div className="flex items-center gap-1.5">
@@ -231,7 +231,7 @@ export function VoiceGeminiPanel({
         </div>
       )}
       {repOpen && (
-        <div className="flex flex-col gap-2 border-t border-[var(--mio-border)]/60 pt-2.5">
+        <div className="flex flex-col gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-2.5">
           <FieldLabel label="复刻音色名称">
             <TextInput
               value={repName}

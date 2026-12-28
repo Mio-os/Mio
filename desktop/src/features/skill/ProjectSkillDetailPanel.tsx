@@ -331,7 +331,7 @@ export function ProjectSkillDetailPanel({
       />
 
       {!skill.sha256 && (
-        <div className="rounded-mio-md border border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 px-3.5 py-2.5 text-mio-sm leading-relaxed text-[var(--mio-danger)]">
+        <div className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 px-3.5 py-2.5 text-mio-sm leading-relaxed text-[var(--mio-danger)]">
           无法校验整包指纹（可能包含符号链接或异常文件），已禁止信任，请先在本地排查。
         </div>
       )}
@@ -343,12 +343,12 @@ export function ProjectSkillDetailPanel({
       )}
 
       {skill.tampered && (
-        <div className="rounded-mio-md border border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 px-3.5 py-2.5 text-mio-sm leading-relaxed text-[var(--mio-danger)]">
+        <div className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 px-3.5 py-2.5 text-mio-sm leading-relaxed text-[var(--mio-danger)]">
           检测到该技能整包内容（含附属文件）与上次信任指纹不一致，已自动重新拦截。请重新核对下方预览后再决定是否信任。
         </div>
       )}
 
-      <div className="flex flex-col gap-1 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+      <div className="flex flex-col gap-1 rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>工作区：{workspaceName || workspaceId}</span>
           <span>体积：{formatBytes(skill.sizeBytes)}</span>
@@ -407,7 +407,7 @@ export function ProjectSkillDetailPanel({
             return (
               <div
                 key={`${fileKey}:view`}
-                className="flex flex-col gap-1 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3"
+                className="flex flex-col gap-1 rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3"
               >
                 <div className="flex items-center justify-between gap-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                   <span className="truncate">{file}</span>
@@ -449,7 +449,7 @@ export function ProjectSkillDetailPanel({
             {fileErrorByKey[`${skill.dirRelPath}:SKILL.md`]}
           </div>
         )}
-        <pre className="mio-scroll-reserved max-h-[48dvh] select-text overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
+        <pre className="mio-scroll-reserved max-h-[48dvh] select-text overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/35 p-4 font-mono text-mio-sm leading-relaxed text-[var(--mio-text)]">
           {loadedFiles[`${skill.dirRelPath}:SKILL.md`]?.content ??
             (skill.contentPreview || "（空文件）")}
         </pre>

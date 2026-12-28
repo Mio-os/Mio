@@ -434,7 +434,7 @@ export function ImageProvidersSection({ createSignal }: ImageProvidersSectionPro
                 />
               )}
 
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
                 {isSaved && accessError && (
                   <Button
                     disabled={loadingAccess}

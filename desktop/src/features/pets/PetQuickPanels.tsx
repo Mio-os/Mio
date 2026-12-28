@@ -1,4 +1,4 @@
-import { AppIcons, Button, IconButton, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, Surface, TextInput } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import { hasNodeCapability } from "@/api/capabilities";
 import type { MioBackendClient } from "@/api/mioClient";
@@ -266,7 +266,7 @@ export function PetQuickInputPanel({
       </div>
 
       <div className="flex items-center gap-1.5">
-        <input
+        <TextInput
           ref={inputRef}
           type="text"
           value={text}
@@ -283,17 +283,17 @@ export function PetQuickInputPanel({
           }}
           placeholder={transcribing ? "语音识别中…" : "给伙伴派个任务…"}
           disabled={sending || transcribing}
-          className="mio-field h-8 min-w-0 flex-1 rounded-full px-3 text-mio-sm"
+          className="h-8 min-w-0 flex-1 rounded-mio-pill px-3 text-mio-sm"
         />
 
         {voiceSupported && (
           <IconButton
             label={recording ? "结束录音并转写" : "语音输入"}
             size="sm"
+            shape="circle"
             danger={recording}
             disabled={sending || transcribing}
             onClick={() => void toggleMic()}
-            className="rounded-full"
           >
             {transcribing ? (
               <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />
@@ -346,7 +346,7 @@ export function PetTaskSummaryCard({
     summary.mood === "error"
       ? "bg-[var(--mio-danger-soft)] text-[var(--mio-danger)]"
       : summary.mood === "waiting"
-        ? "border border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
+        ? "border-mio-hairline border-[var(--mio-accent)]/45 bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]"
         : "bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]";
 
   return (
@@ -356,7 +356,7 @@ export function PetTaskSummaryCard({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-mio-2xs font-medium ${moodBadgeCls}`}>
+          <span className={`shrink-0 rounded-mio-pill px-2 py-0.5 text-mio-2xs font-medium ${moodBadgeCls}`}>
             {MOOD_LABELS[summary.mood]}
           </span>
           <span className="truncate text-mio-sm font-medium text-[var(--mio-text)]">
@@ -377,7 +377,7 @@ export function PetTaskSummaryCard({
           {summary.toolSteps.map((tool, i) => (
             <span
               key={`${tool}-${i}`}
-              className="rounded-full bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]"
+              className="rounded-mio-pill bg-[var(--mio-surface-container)] px-2 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]"
             >
               {tool}
             </span>
@@ -386,7 +386,7 @@ export function PetTaskSummaryCard({
       )}
 
       {(summary.pendingApprovalCount > 0 || summary.pendingQuestionCount > 0) && (
-        <div className="mt-2 rounded-mio-sm border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-accent-soft-fg)]">
+        <div className="mt-2 rounded-mio-sm border-mio-hairline border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)] px-2.5 py-1.5 text-mio-xs text-[var(--mio-accent-soft-fg)]">
           {summary.pendingApprovalCount > 0
             ? `有 ${summary.pendingApprovalCount} 项工具审批待你处理`
             : `有 ${summary.pendingQuestionCount} 个提问待你回复`}

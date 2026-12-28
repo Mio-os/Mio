@@ -77,7 +77,7 @@ export function WorkEnvContainerPanel({
 
   if (!capability.supportsContainer) {
     return (
-      <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 text-mio-sm">
+      <div className="divide-y-mio-hairline divide-[var(--mio-hairline)] rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5 text-mio-sm">
         <div className="flex items-center justify-between gap-3 py-2.5">
           <span className="text-[var(--mio-text-muted)]">宿主机环境</span>
           <span className="font-mono text-[var(--mio-text)]">
@@ -189,7 +189,7 @@ export function WorkEnvContainerPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="divide-y divide-[var(--mio-hairline)] rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
+      <div className="divide-y-mio-hairline divide-[var(--mio-hairline)] rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3.5">
         <div className="flex flex-col gap-2 py-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
@@ -236,9 +236,9 @@ export function WorkEnvContainerPanel({
           </div>
 
           {isInstalling && (
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+            <div className="h-1.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
               <div
-                className={`h-full rounded-full bg-[var(--mio-accent)] transition-all ${
+                className={`h-full rounded-mio-pill bg-[var(--mio-accent)] transition-all ${
                   status.type === "downloading" && status.percent >= 0
                     ? ""
                     : "w-full animate-pulse"
@@ -271,7 +271,7 @@ export function WorkEnvContainerPanel({
       </div>
 
       {formMode && (
-        <div className="flex flex-col gap-3 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3">
+        <div className="flex flex-col gap-3 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3">
           <FieldLabel label="容器镜像链接（留空使用内置默认镜像）">
             <TextInput
               value={imageUrl}

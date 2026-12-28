@@ -292,7 +292,7 @@ export function RegexEditorPanel({
         </FieldLabel>
       </div>
 
-      <div className="flex justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+      <div className="flex justify-end gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
         {isNew && onCancel && (
           <Button disabled={saving} onClick={onCancel} variant="secondary">
             取消

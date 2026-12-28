@@ -218,7 +218,7 @@ export function LocalToolsCatalogPanel({
                         setError(null);
                       }}
                       leading={
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent)]">
+                        <span className="flex h-7 w-7 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent)]">
                           <GroupIcon className="h-4 w-4" />
                         </span>
                       }
@@ -235,7 +235,7 @@ export function LocalToolsCatalogPanel({
             <CardGroup bodyClassName="flex flex-col gap-3.5">
               <DetailPanelHeader
                 leading={
-                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent)]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)]/60 text-[var(--mio-accent)]">
                     <ActiveIcon className="h-5 w-5" />
                   </span>
                 }
@@ -257,7 +257,7 @@ export function LocalToolsCatalogPanel({
               />
 
               {activeGroup.meta.id === "vercel_gateway" && (
-                <div className="flex flex-col gap-2 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
+                <div className="flex flex-col gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Vercel Gateway API Key">
                     <TextInput
                       type="password"
@@ -298,7 +298,7 @@ export function LocalToolsCatalogPanel({
               )}
 
               {activeGroup.meta.id === "hanime" && (
-                <div className="flex flex-col gap-2 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
+                <div className="flex flex-col gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-3.5">
                   <FieldLabel label="Hanime1 Cookie（可选，被 Cloudflare 拦截时填写）">
                     <TextArea
                       rows={2}

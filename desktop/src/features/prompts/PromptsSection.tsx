@@ -399,7 +399,7 @@ export function PromptsSection({
                 title={p.name}
                 badge={
                   isBuiltin ? (
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+                    <span className="rounded-mio-pill bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                       内置
                     </span>
                   ) : undefined
@@ -460,7 +460,7 @@ export function PromptsSection({
                 title={r.name}
                 badge={
                   r.groupId && groupNameMap.has(r.groupId) ? (
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
+                    <span className="rounded-mio-pill bg-[var(--mio-surface-container)] px-1.5 py-0.5 text-mio-2xs text-[var(--mio-text-muted)]">
                       {groupNameMap.get(r.groupId)}
                     </span>
                   ) : undefined

@@ -198,7 +198,7 @@ export function ModelEditorPanel({
               </FieldLabel>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mio-hairline)] pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
               <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">模型类型</span>
               <SegmentedPill
                 value={(GENERAL_MODEL_TYPES.includes(draft.type as ModelType) ? draft.type : "CHAT") as ModelType}

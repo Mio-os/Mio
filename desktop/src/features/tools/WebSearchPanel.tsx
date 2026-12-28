@@ -385,7 +385,7 @@ export function WebSearchPanel({
                 title={title}
                 badge={
                   svc.connection?.engine ? (
-                    <span className="rounded-full bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
+                    <span className="rounded-mio-pill bg-[var(--mio-surface-container)] px-1.5 py-0.5 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                       {svc.connection.engine}
                     </span>
                   ) : undefined

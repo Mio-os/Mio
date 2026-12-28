@@ -9,6 +9,7 @@ import {
   ConfirmDialog,
   EmptyState,
   IconButton,
+  ListRow,
   showToast,
   StatusBanner,
   TextArea,
@@ -319,7 +320,7 @@ export function WorkEnvFilesPanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border border-[var(--mio-border)]/70 px-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 px-3 py-2">
         <div className="min-w-0 truncate font-mono text-mio-xs text-[var(--mio-text-muted)]">
           /{relPath}
           {stats ? ` · ${stats.fileCount} 文件 · ${formatBytes(stats.totalBytes)}` : ""}
@@ -423,7 +424,7 @@ export function WorkEnvFilesPanel({
           </div>
 
           {creatingKind && (
-            <div className="flex items-center gap-2 rounded-mio-md border border-[var(--mio-border)]/70 p-2.5">
+            <div className="flex items-center gap-2 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 p-2.5">
               <TextInput
                 autoFocus
                 value={newEntryName}
@@ -457,39 +458,41 @@ export function WorkEnvFilesPanel({
           {entries.length === 0 ? (
             <EmptyState label="暂无" className="py-8" />
           ) : (
-            <div className="divide-y divide-[var(--mio-border)]/60 rounded-mio-md border border-[var(--mio-border)]/70">
+            <div className="divide-y-mio-hairline divide-[var(--mio-border)]/60 overflow-hidden rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70">
               {entries.map((entry) => (
-                <div
+                <ListRow
                   key={entry.relPath}
-                  className="mio-pressable flex items-center justify-between gap-2 px-3 py-2 text-mio-sm"
-                >
-                  <button
-                    type="button"
-                    onClick={() => void openEntry(entry)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
-                  >
-                    {entry.isDirectory ? (
+                  appearance="grouped"
+                  stopTrailingPropagation
+                  onClick={() => void openEntry(entry)}
+                  leading={
+                    entry.isDirectory ? (
                       <AppIcons.Workspace className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
                     ) : (
                       <AppIcons.Code className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)]" />
-                    )}
-                    <span className="truncate font-mono text-[var(--mio-text)]">{entry.name}</span>
-                    {!entry.isDirectory && (
-                      <span className="shrink-0 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+                    )
+                  }
+                  title={<span className="font-mono">{entry.name}</span>}
+                  badge={
+                    !entry.isDirectory ? (
+                      <span className="font-mono text-mio-xs text-[var(--mio-text-muted)]">
                         {formatBytes(entry.sizeBytes)}
                       </span>
-                    )}
-                  </button>
-                  <IconButton
-                    label="删除"
-                    size="sm"
-                    danger
-                    disabled={busy}
-                    onClick={() => setDeleteTarget(entry)}
-                  >
-                    <AppIcons.Delete className="h-3.5 w-3.5" />
-                  </IconButton>
-                </div>
+                    ) : undefined
+                  }
+                  trailing={
+                    <IconButton
+                      label="删除"
+                      size="sm"
+                      danger
+                      disabled={busy}
+                      onClick={() => setDeleteTarget(entry)}
+                    >
+                      <AppIcons.Delete className="h-3.5 w-3.5" />
+                    </IconButton>
+                  }
+                  className="px-3 py-2 text-mio-sm"
+                />
               ))}
             </div>
           )}
