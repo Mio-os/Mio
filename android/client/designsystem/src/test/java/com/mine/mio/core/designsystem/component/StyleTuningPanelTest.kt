@@ -3,11 +3,13 @@ package com.mine.mio.core.designsystem.component
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.StyleTuningParam
 import com.mine.mio.core.designsystem.theme.style.StyleTuningSchema
@@ -98,15 +100,27 @@ class StyleTuningPanelTest {
         compose.onNodeWithText("扫描线纹理").assertIsDisplayed()
         compose.onNodeWithText("密度档位").assertIsDisplayed()
 
+        compose.onNodeWithTag("style_tuning_slider_blur")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(24f) }
         compose.onNodeWithTag("style_tuning_toggle_scanlines").performClick()
         compose.onNodeWithTag("style_tuning_enum_density_compact").performClick()
         compose.waitForIdle()
 
+        assertTrue(updates.contains("blur" to StyleTuningValue.FloatVal(24f)))
         assertTrue(updates.contains("scanlines" to StyleTuningValue.BoolVal(true)))
         assertTrue(updates.contains("density" to StyleTuningValue.TextVal("compact")))
+        compose.onNodeWithText("24dp").assertIsDisplayed()
 
         compose.onNodeWithTag("style_tuning_reset").performClick()
         compose.waitForIdle()
         assertEquals(1, resetClicks)
+    }
+
+    @Test
+    fun formatCleanNumberEliminatesBinaryTailDrift() {
+        assertEquals("1.2", formatCleanNumber(1.2f))
+        assertEquals("99.95", formatCleanNumber(99.95f))
+        assertEquals("16", formatCleanNumber(16.0f))
+        assertEquals("0", formatCleanNumber(-0.0f))
     }
 }

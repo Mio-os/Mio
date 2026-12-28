@@ -51,12 +51,11 @@ fun StyleTuningPanel(
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
     title: String = "风格参数微调",
-    defaultExpanded: Boolean = true,
 ) {
     if (schema.isEmpty()) return
 
     val sanitized = remember(schema, values) { schema.sanitize(values) }
-    val customized = remember(schema, values) { schema.isCustomized(values) }
+    val customized = remember(schema, sanitized) { schema.isCustomizedSanitized(sanitized) }
     val shapes = LocalMioStyleKit.current.shapes
     val panelShape = shapes.shapeFor(shapes.groupOuterCorner)
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
@@ -104,39 +103,37 @@ fun StyleTuningPanel(
                 }
             }
 
-            if (defaultExpanded) {
-                for (param in schema.params) {
-                    when (param) {
-                        is StyleTuningParam.FloatRange -> {
-                            val currentVal = (sanitized[param.key] as StyleTuningValue.FloatVal).value
-                            FloatRangeTuningItem(
-                                param = param,
-                                value = currentVal,
-                                onValueChange = { next ->
-                                    onValueChange(param.key, StyleTuningValue.FloatVal(snapFloat(param, next)))
-                                },
-                            )
-                        }
-                        is StyleTuningParam.BooleanToggle -> {
-                            val currentVal = (sanitized[param.key] as StyleTuningValue.BoolVal).value
-                            BooleanTuningItem(
-                                param = param,
-                                checked = currentVal,
-                                onCheckedChange = { next ->
-                                    onValueChange(param.key, StyleTuningValue.BoolVal(next))
-                                },
-                            )
-                        }
-                        is StyleTuningParam.EnumChoice -> {
-                            val currentVal = (sanitized[param.key] as StyleTuningValue.TextVal).value
-                            EnumChoiceTuningItem(
-                                param = param,
-                                selected = currentVal,
-                                onSelect = { next ->
-                                    onValueChange(param.key, StyleTuningValue.TextVal(next))
-                                },
-                            )
-                        }
+            for (param in schema.params) {
+                when (param) {
+                    is StyleTuningParam.FloatRange -> {
+                        val currentVal = (sanitized[param.key] as StyleTuningValue.FloatVal).value
+                        FloatRangeTuningItem(
+                            param = param,
+                            value = currentVal,
+                            onValueChange = { next ->
+                                onValueChange(param.key, StyleTuningValue.FloatVal(snapFloat(param, next)))
+                            },
+                        )
+                    }
+                    is StyleTuningParam.BooleanToggle -> {
+                        val currentVal = (sanitized[param.key] as StyleTuningValue.BoolVal).value
+                        BooleanTuningItem(
+                            param = param,
+                            checked = currentVal,
+                            onCheckedChange = { next ->
+                                onValueChange(param.key, StyleTuningValue.BoolVal(next))
+                            },
+                        )
+                    }
+                    is StyleTuningParam.EnumChoice -> {
+                        val currentVal = (sanitized[param.key] as StyleTuningValue.TextVal).value
+                        EnumChoiceTuningItem(
+                            param = param,
+                            selected = currentVal,
+                            onSelect = { next ->
+                                onValueChange(param.key, StyleTuningValue.TextVal(next))
+                            },
+                        )
                     }
                 }
             }
@@ -272,7 +269,8 @@ private fun formatTuningFloat(param: StyleTuningParam.FloatRange, value: Float):
     return formatCleanNumber(value)
 }
 
-private fun formatCleanNumber(value: Float): String {
-    val decimal = BigDecimal.valueOf(value.toDouble()).stripTrailingZeros()
+internal fun formatCleanNumber(value: Float): String {
+    if (!value.isFinite()) return value.toString()
+    val decimal = if (value == 0f) BigDecimal.ZERO else BigDecimal(value.toString()).stripTrailingZeros()
     return decimal.toPlainString()
 }

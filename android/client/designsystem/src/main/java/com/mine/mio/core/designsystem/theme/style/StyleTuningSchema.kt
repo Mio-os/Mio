@@ -5,7 +5,6 @@ import com.mine.mio.core.model.StyleTuningValue
 import java.math.BigDecimal
 import java.math.RoundingMode
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 private const val FloatCompareEpsilon = 1e-5f
 private const val MaxDecimalPrecision = 6
@@ -137,10 +136,12 @@ data class StyleTuningSchema(
         return out
     }
 
-    fun isCustomized(raw: Map<String, StyleTuningValue>): Boolean {
+    fun isCustomized(raw: Map<String, StyleTuningValue>): Boolean =
+        isCustomizedSanitized(sanitize(raw))
+
+    internal fun isCustomizedSanitized(sanitized: Map<String, StyleTuningValue>): Boolean {
         if (params.isEmpty()) return false
         val defaultMap = defaults()
-        val sanitized = sanitize(raw)
         for (param in params) {
             when (param) {
                 is StyleTuningParam.FloatRange -> {
@@ -163,14 +164,26 @@ data class StyleTuningSchema(
 
 internal fun snapFloat(param: StyleTuningParam.FloatRange, raw: Float): Float {
     val clamped = raw.coerceIn(param.min, param.max)
-    val steps = ((clamped - param.min) / param.step).roundToInt()
-    val stepped = (param.min + steps * param.step).coerceIn(param.min, param.max)
+    val minDec = BigDecimal(param.min.toString())
+    val maxDec = BigDecimal(param.max.toString())
+    val stepDec = BigDecimal(param.step.toString())
+    val clampedDec = BigDecimal(clamped.toString())
+    val steps = clampedDec
+        .subtract(minDec)
+        .divide(stepDec, MaxDecimalPrecision + 4, RoundingMode.HALF_UP)
+        .setScale(0, RoundingMode.HALF_UP)
+    val steppedDec = minDec.add(stepDec.multiply(steps))
+    val boundedDec = when {
+        steppedDec < minDec -> minDec
+        steppedDec > maxDec -> maxDec
+        else -> steppedDec
+    }
     val precision = maxOf(
         decimalPlaces(param.step),
         decimalPlaces(param.min),
         decimalPlaces(param.max),
     ).coerceAtMost(MaxDecimalPrecision)
-    val rounded = BigDecimal.valueOf(stepped.toDouble())
+    val rounded = boundedDec
         .setScale(precision, RoundingMode.HALF_UP)
         .toFloat()
         .coerceIn(param.min, param.max)
@@ -179,7 +192,7 @@ internal fun snapFloat(param: StyleTuningParam.FloatRange, raw: Float): Float {
 
 private fun decimalPlaces(value: Float): Int {
     if (!value.isFinite()) return 0
-    val normalized = BigDecimal.valueOf(value.toDouble()).stripTrailingZeros()
+    val normalized = BigDecimal(value.toString()).stripTrailingZeros()
     return normalized.scale().coerceAtLeast(0)
 }
 

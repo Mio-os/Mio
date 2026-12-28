@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -30,7 +33,13 @@ internal fun VisualStyleSection(
     onUpdateStyleTuning: (String, StyleTuningValue) -> Unit = { _, _ -> },
     onResetStyleTuning: () -> Unit = {},
 ) {
-    val activePack = StylePackRegistry.resolve(styleKitId)
+    val registryRevision by StylePackRegistry.revision.collectAsState()
+    val activePack = remember(styleKitId, registryRevision) {
+        StylePackRegistry.resolve(styleKitId)
+    }
+    val visiblePackRows = remember(registryRevision) {
+        StylePackRegistry.allVisible().chunked(2)
+    }
     val activeTuning = styleTuningByStyleKit[activePack.id].orEmpty()
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
@@ -45,7 +54,7 @@ internal fun VisualStyleSection(
             ),
         )
 
-        StylePackRegistry.allVisible().chunked(2).forEach { rowPacks ->
+        visiblePackRows.forEach { rowPacks ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),

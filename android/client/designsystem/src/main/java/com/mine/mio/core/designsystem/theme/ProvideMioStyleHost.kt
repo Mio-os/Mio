@@ -3,6 +3,8 @@ package com.mine.mio.core.designsystem.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
@@ -33,7 +35,8 @@ fun ProvideMioStyleHost(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val pack = remember(effectSettings.styleKitId) {
+    val registryRevision by StylePackRegistry.revision.collectAsState()
+    val pack = remember(effectSettings.styleKitId, registryRevision) {
         StylePackRegistry.resolve(effectSettings.styleKitId)
     }
     val rawTuning = remember(effectSettings.tuningByStyleKit, pack.id) {

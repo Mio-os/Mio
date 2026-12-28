@@ -1,11 +1,13 @@
 package com.mine.mio.feature.settings
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.StyleTuningValue
@@ -72,7 +74,7 @@ class PreferenceVisualScreenLayoutTest {
     }
 
     @Test
-    fun `t06_M3E空schema零渲染微调面板且纯新拟态仅展示斜面高光强度`() {
+    fun `t06_M3E空schema零渲染微调面板`() {
         compose.setContent {
             MioTheme {
                 PreferenceVisualScreen(
@@ -92,7 +94,8 @@ class PreferenceVisualScreenLayoutTest {
     }
 
     @Test
-    fun `t06_纯新拟态展示单滑杆且点击恢复默认直连ViewModel重置仓库微调`() {
+    fun `t06_纯新拟态展示单滑杆且拖动滑杆与点击恢复默认直连ViewModel写回仓库`() {
+        val setCalls = mutableListOf<Triple<String, String, StyleTuningValue>>()
         val resetCalls = mutableListOf<String>()
         val repo = object : SettingsLayoutRepo(
             effect = EffectSettings(
@@ -104,6 +107,10 @@ class PreferenceVisualScreenLayoutTest {
                 ),
             ),
         ) {
+            override suspend fun setStyleTuningValue(styleKitId: String, key: String, value: StyleTuningValue) {
+                setCalls += Triple(styleKitId, key, value)
+            }
+
             override suspend fun resetStyleTuning(styleKitId: String) {
                 resetCalls += styleKitId
             }
@@ -121,6 +128,23 @@ class PreferenceVisualScreenLayoutTest {
         compose.onNodeWithText("风格参数微调").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("斜面高光强度").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("模糊半径").assertDoesNotExist()
+
+        compose.onNodeWithTag("style_tuning_slider_bevel_strength")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.65f) }
+        compose.waitForIdle()
+
+        assertEquals(
+            listOf(
+                Triple(
+                    EffectSettings.NEUMORPHISM_STYLE_KIT_ID,
+                    "bevel_strength",
+                    StyleTuningValue.FloatVal(0.65f),
+                ),
+            ),
+            setCalls,
+        )
+
         compose.onNodeWithTag("style_tuning_reset").performScrollTo().performClick()
         compose.waitForIdle()
 

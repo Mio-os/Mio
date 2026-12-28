@@ -59,15 +59,18 @@ internal fun hasInlineMath(nodes: List<InlineNode>): Boolean = nodes.any { node 
 } }
 
 @Composable
-internal fun paragraphEnvironment(html: Boolean) = ParagraphEnvironment(
-    MaterialTheme.colorScheme,
-    LocalTextStyle.current,
-    LocalContentColor.current,
-    LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer(),
-    LocalBodyFonts.current,
-    html,
-    rememberMarkdownContentColors(),
-)
+internal fun paragraphEnvironment(html: Boolean): ParagraphEnvironment {
+    val bodyFonts = LocalBodyFonts.current
+    return ParagraphEnvironment(
+        MaterialTheme.colorScheme,
+        bodyFonts.applyToStyle(LocalTextStyle.current),
+        LocalContentColor.current,
+        LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer(),
+        bodyFonts,
+        html,
+        rememberMarkdownContentColors(),
+    )
+}
 
 internal fun paragraphPlaceholders(text: AnnotatedString, contents: Map<String, InlineTextContent>) =
     text.getStringAnnotations(0, text.length).mapNotNull { range ->

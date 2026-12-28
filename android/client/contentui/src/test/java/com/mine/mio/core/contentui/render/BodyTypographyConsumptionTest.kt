@@ -1,6 +1,14 @@
 package com.mine.mio.core.contentui.render
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -10,11 +18,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.ListItemModel
 import com.mine.mio.core.contentui.document.SourceSpan
+import com.mine.mio.core.contentui.document.TableCellModel
+import com.mine.mio.core.contentui.document.TableRowModel
+import com.mine.mio.core.contentui.document.TextAlignKind
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
@@ -31,7 +43,8 @@ import org.robolectric.annotation.Config
 
 /**
  * T08 真入口渲染测试：验证 FontSettings.fontSize / fontWeight 与 StylePack.tokens.typography.fontFamily
- * 经 ProvideMioStyleHost -> LocalBodyFonts 真实落入 PlainContentText 与 MarkdownBlocks/MarkdownParagraphText 布局结果。
+ * 经 ProvideMioStyleHost -> LocalBodyFonts 真实落入 PlainContentText、MarkdownBlocks、MarkdownTable、
+ * SettledProseRunContent 与 bodySmall 小号正文（等比缩放不破坏 12sp 层级）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -124,6 +137,154 @@ class BodyTypographyConsumptionTest {
                 headingLayout.layoutInput.style.fontSize.value > 24f,
             )
             assertEquals(FontFamily.Serif, headingLayout.layoutInput.style.fontFamily)
+        } finally {
+            StylePackRegistry.unregister(serifPack.id)
+        }
+    }
+
+    @Test
+    fun t08_bodySmallScalesProportionallyWithoutInflatingDefaultSize() {
+        var fontSettings by mutableStateOf(FontSettings(fontSize = 16, fontWeight = 400))
+        val smallParagraph = DocumentBlock.Paragraph(
+            blockId = "small_p",
+            inlines = listOf(InlineNode.Text("思考链小号正文样本")),
+        )
+
+        compose.setContent {
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(),
+                effectSettings = EffectSettings(),
+                fontSettings = fontSettings,
+                isDark = false,
+            ) {
+                ProvideTextStyle(MaterialTheme.typography.bodySmall) {
+                    Column {
+                        PlainContentText(
+                            text = "小号纯文本样本",
+                            modifier = Modifier.testTag("small_plain"),
+                        )
+                        MarkdownDocumentBlock(block = smallParagraph, hazeState = null)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        // Default 16sp body must preserve bodySmall = 12sp (never inflate to 16sp)
+        val defaultPlain = layoutResultOf(compose.onNodeWithTag("small_plain").fetchSemanticsNode())
+        val defaultMd = layoutResultOf(compose.onNodeWithText("思考链小号正文样本").fetchSemanticsNode())
+        assertEquals(12.sp, defaultPlain.layoutInput.style.fontSize)
+        assertEquals(12.sp, defaultMd.layoutInput.style.fontSize)
+
+        // Scaling user body fontSize 16 -> 24 (1.5x) proportionally scales 12sp -> 18sp
+        compose.runOnIdle {
+            fontSettings = FontSettings(fontSize = 24, fontWeight = 700)
+        }
+        compose.waitForIdle()
+
+        val scaledPlain = layoutResultOf(compose.onNodeWithTag("small_plain").fetchSemanticsNode())
+        val scaledMd = layoutResultOf(compose.onNodeWithText("思考链小号正文样本").fetchSemanticsNode())
+        assertEquals(18.sp, scaledPlain.layoutInput.style.fontSize)
+        assertEquals(FontWeight(700), scaledPlain.layoutInput.style.fontWeight)
+        assertEquals(18.sp, scaledMd.layoutInput.style.fontSize)
+        assertEquals(FontWeight(700), scaledMd.layoutInput.style.fontWeight)
+    }
+
+    @Test
+    fun t08_markdownTableAndSettledProseRunConsumeBodyFontSizeWeightAndPackFontFamily() {
+        val serifPack = StylePackRegistry.Original.copy(
+            id = "test_contentui_table_prose_pack",
+            label = "Table Prose Serif",
+            tokens = StylePackRegistry.Original.tokens.copy(
+                typography = StyleTypographyTokens(
+                    fontFamily = FontFamily.Serif,
+                    useExpressiveTypography = false,
+                ),
+            ),
+        )
+        val tableBlock = DocumentBlock.Table(
+            blockId = "tbl1",
+            alignments = listOf(TextAlignKind.START, TextAlignKind.START),
+            rows = listOf(
+                TableRowModel(
+                    cells = listOf(
+                        TableCellModel(listOf(InlineNode.Text("表头列")), isHeader = true),
+                        TableCellModel(listOf(InlineNode.Text("说明列")), isHeader = true),
+                    ),
+                    isHeader = true,
+                ),
+                TableRowModel(
+                    cells = listOf(
+                        TableCellModel(listOf(InlineNode.Text("单元格正文样本"))),
+                        TableCellModel(listOf(InlineNode.Text("单元格数值"))),
+                    ),
+                ),
+            ),
+        )
+        val settledBlocks = listOf(
+            StableMarkdownBlock(
+                signature = "sp-h1",
+                block = DocumentBlock.Heading("sp-h1", 1, listOf(InlineNode.Text("定稿标题"))),
+                stableKey = "sp-h1",
+            ),
+            StableMarkdownBlock(
+                signature = "sp-p1",
+                block = DocumentBlock.Paragraph("sp-p1", listOf(InlineNode.Text("定稿散文跑道正文"))),
+                stableKey = "sp-p1",
+            ),
+        )
+        var capturedOps: List<ProseDrawOp> = emptyList()
+
+        try {
+            StylePackRegistry.register(serifPack)
+            compose.setContent {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(),
+                    effectSettings = EffectSettings(styleKitId = serifPack.id),
+                    fontSettings = FontSettings(fontSize = 24, fontWeight = 700),
+                    isDark = false,
+                ) {
+                    CompositionLocalProvider(
+                        LocalContentViewport provides null,
+                        LocalProseOpsObserver provides { ops, _ -> capturedOps = ops },
+                    ) {
+                        Column(Modifier.width(360.dp)) {
+                            MarkdownTable(table = tableBlock)
+                            Box(Modifier.width(320.dp)) {
+                                SettledProseRunContent(
+                                    blocks = settledBlocks,
+                                    blockGap = 12.dp,
+                                    htmlEnabled = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            compose.waitForIdle()
+
+            // MarkdownTable cell consumes fontSize, fontWeight, and pack fontFamily
+            val tableCellLayout = layoutResultOf(compose.onNodeWithText("单元格正文样本").fetchSemanticsNode())
+            assertEquals(24.sp, tableCellLayout.layoutInput.style.fontSize)
+            assertEquals(FontWeight(700), tableCellLayout.layoutInput.style.fontWeight)
+            assertEquals(FontFamily.Serif, tableCellLayout.layoutInput.style.fontFamily)
+
+            // SettledProseRunContent consumes fontSize, fontWeight, and pack fontFamily on prose + scales heading
+            val textOps = capturedOps.filterIsInstance<ProseDrawOp.Text>()
+            val bodyOp = textOps.firstOrNull { it.layout.layoutInput.text.text.contains("定稿散文跑道正文") }
+            val headingOp = textOps.firstOrNull { it.layout.layoutInput.text.text.contains("定稿标题") }
+            assertTrue("Expected SettledProseRunContent body op", bodyOp != null)
+            assertTrue("Expected SettledProseRunContent heading op", headingOp != null)
+            val resolvedBody = requireNotNull(bodyOp)
+            val resolvedHeading = requireNotNull(headingOp)
+            assertEquals(24.sp, resolvedBody.layout.layoutInput.style.fontSize)
+            assertEquals(FontWeight(700), resolvedBody.layout.layoutInput.style.fontWeight)
+            assertEquals(FontFamily.Serif, resolvedBody.layout.layoutInput.style.fontFamily)
+            assertTrue(
+                "SettledProseRun heading must scale larger than 24.sp body (actual=${resolvedHeading.layout.layoutInput.style.fontSize})",
+                resolvedHeading.layout.layoutInput.style.fontSize.value > 24f,
+            )
+            assertEquals(FontFamily.Serif, resolvedHeading.layout.layoutInput.style.fontFamily)
         } finally {
             StylePackRegistry.unregister(serifPack.id)
         }

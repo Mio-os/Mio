@@ -59,19 +59,32 @@ class CustomTextFonts private constructor(
     val fontScaleFactor: Float
         get() = (fontSizeSp ?: FontSettings.DEFAULT_FONT_SIZE).toFloat() / FontSettings.DEFAULT_FONT_SIZE.toFloat()
 
-    /** 将 1 包 1 字体与用户个人阅读字号/字重真实投影到正文 [TextStyle]（保持行高比例协调）。 */
+    /** 将 1 包 1 字体与用户个人阅读字号/字重真实投影到正文 [TextStyle]：
+     * - `base.fontSize` 为正 `sp` 时按 `fontScaleFactor`（`sizeSp / 16f`）等比缩放，保住 `bodySmall(12sp)` 等小号正文层级；
+     * - `base.fontSize` 未指定时回落为 `sizeSp.sp`；行高同步按比例缩放。
+     */
     fun applyToStyle(base: TextStyle): TextStyle {
         if (this === System) return base
         val resolvedFamily = fontFamily ?: base.fontFamily
         val sizeSp = fontSizeSp
-        val resolvedSize = if (sizeSp != null) TextUnit(sizeSp.toFloat(), TextUnitType.Sp) else base.fontSize
+        val scale = fontScaleFactor
+        val resolvedSize = if (sizeSp != null) {
+            if (base.fontSize.isSp && base.fontSize.value > 0f) {
+                TextUnit(base.fontSize.value * scale, TextUnitType.Sp)
+            } else {
+                TextUnit(sizeSp.toFloat(), TextUnitType.Sp)
+            }
+        } else {
+            base.fontSize
+        }
         val resolvedWeight = fontWeightValue?.let(::FontWeight) ?: base.fontWeight
         val resolvedLineHeight = if (sizeSp != null) {
-            if (base.lineHeight.isSp && base.fontSize.isSp && base.fontSize.value > 0f) {
-                val ratio = base.lineHeight.value / base.fontSize.value
-                TextUnit(sizeSp.toFloat() * ratio, TextUnitType.Sp)
-            } else {
-                TextUnit(sizeSp.toFloat() * DefaultBodyLineHeightRatio, TextUnitType.Sp)
+            when {
+                base.lineHeight.isSp && base.lineHeight.value > 0f ->
+                    TextUnit(base.lineHeight.value * scale, TextUnitType.Sp)
+                resolvedSize.isSp && resolvedSize.value > 0f ->
+                    TextUnit(resolvedSize.value * DefaultBodyLineHeightRatio, TextUnitType.Sp)
+                else -> TextUnit(sizeSp.toFloat() * DefaultBodyLineHeightRatio, TextUnitType.Sp)
             }
         } else {
             base.lineHeight

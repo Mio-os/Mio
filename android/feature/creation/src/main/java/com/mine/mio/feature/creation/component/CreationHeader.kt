@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -68,7 +69,7 @@ internal fun CreationSurfaceCard(
     )
 }
 
-// 与当前激活风格包的通用描边能力联动：消费 Composer 槽位描边/匀质边缘光（无描边或 alpha 归零时返回 null）。
+// 与当前激活风格包的通用描边能力联动：消费 Composer 槽位描边/边缘光（含新拟态双色斜面柔和描边回退）。
 @Composable
 internal fun creationHairlineBorder(): BorderStroke? {
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, null)
@@ -79,7 +80,11 @@ internal fun creationHairlineBorder(): BorderStroke? {
         is SurfaceRimStroke.Uniform -> rim.takeIf { it.color.alpha > 0.01f }?.let {
             BorderStroke(it.width, it.color)
         }
-        else -> null
+        is SurfaceRimStroke.DirectionalBevel -> {
+            val blended = lerp(rim.lightColor, rim.darkColor, 0.5f)
+            blended.takeIf { it.alpha > 0.01f }?.let { BorderStroke(rim.width, it) }
+        }
+        null -> null
     }
 }
 

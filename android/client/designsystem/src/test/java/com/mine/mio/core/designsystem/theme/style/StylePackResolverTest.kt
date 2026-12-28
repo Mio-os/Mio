@@ -494,11 +494,27 @@ class StylePackResolverTest {
             assertEquals(24, resolvedBodyFonts.fontSizeSp)
             assertEquals(700, resolvedBodyFonts.fontWeightValue)
 
-            val applied = resolvedBodyFonts.applyToStyle(TextStyle(fontSize = 14.sp, lineHeight = 21.sp))
-            assertEquals(FontFamily.Serif, applied.fontFamily)
-            assertEquals(24.sp, applied.fontSize)
-            assertEquals(FontWeight(700), applied.fontWeight)
-            assertEquals(36.sp, applied.lineHeight)
+            val appliedBodyLarge = resolvedBodyFonts.applyToStyle(TextStyle(fontSize = 16.sp, lineHeight = 24.sp))
+            assertEquals(FontFamily.Serif, appliedBodyLarge.fontFamily)
+            assertEquals(24.sp, appliedBodyLarge.fontSize)
+            assertEquals(FontWeight(700), appliedBodyLarge.fontWeight)
+            assertEquals(36.sp, appliedBodyLarge.lineHeight)
+
+            // Small body text (e.g. ReasoningContent 12.sp) scales proportionally rather than inflating to 16.sp/24.sp
+            val appliedBodySmall = resolvedBodyFonts.applyToStyle(TextStyle(fontSize = 12.sp, lineHeight = 16.sp))
+            assertEquals(FontFamily.Serif, appliedBodySmall.fontFamily)
+            assertEquals(18.sp, appliedBodySmall.fontSize)
+            assertEquals(FontWeight(700), appliedBodySmall.fontWeight)
+            assertEquals(24.sp, appliedBodySmall.lineHeight)
+
+            val defaultBodyFonts = CustomTextFonts.forStylePack(FontFamily.Serif, fontSizeSp = 16, fontWeight = 400)
+            val preservedSmall = defaultBodyFonts.applyToStyle(TextStyle(fontSize = 12.sp, lineHeight = 16.sp))
+            assertEquals(12.sp, preservedSmall.fontSize)
+            assertEquals(16.sp, preservedSmall.lineHeight)
+
+            val appliedUnspecified = resolvedBodyFonts.applyToStyle(TextStyle.Default)
+            assertEquals(24.sp, appliedUnspecified.fontSize)
+            assertEquals(36.sp, appliedUnspecified.lineHeight)
 
             // Out-of-bounds clamping
             val clampedLow = CustomTextFonts.forStylePack(FontFamily.Serif, fontSizeSp = 4, fontWeight = 20)

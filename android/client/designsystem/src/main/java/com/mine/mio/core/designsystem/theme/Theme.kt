@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
@@ -43,7 +44,9 @@ import com.mine.mio.core.designsystem.theme.style.ResolvedStylePack
 import com.mine.mio.core.designsystem.theme.style.StyleResolver
 import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.prewarmGrainNoiseSource
+import com.mine.mio.core.designsystem.theme.style.resolveEffectiveEffectPreferences
 import com.mine.mio.core.model.CustomTheme
+import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.ThemeSettings
 import kotlinx.coroutines.Dispatchers
@@ -202,6 +205,15 @@ fun MioTheme(
     }
 
     val effectiveScrollBounce = if (activePack.suspensions.suspendScrollBounce) false else scrollBounce
+    val fallbackEffectiveEffects = remember(activePack.id, activePack.suspensions, scrollBounce) {
+        resolveEffectiveEffectPreferences(
+            effectSettings = EffectSettings(
+                styleKitId = activePack.id,
+                scrollBounce = scrollBounce,
+            ),
+            suspensions = activePack.suspensions,
+        )
+    }
     val overscrollFactory = if (effectiveScrollBounce) LocalOverscrollFactory.current else NoOverscrollFactory
     val shapes = remember(activePack.tokens.shapes) { activePack.tokens.shapes.toMaterialShapes() }
     val resolvedTypography = remember(activePack.tokens.typography) {
@@ -216,6 +228,7 @@ fun MioTheme(
         LocalDarkMode provides darkTheme,
         LocalMioStyleKit provides activePack,
         LocalSurfaceEngine provides surfaceEngine,
+        LocalEffectiveEffectPreferences provides fallbackEffectiveEffects,
         LocalMioIconPack provides activePack.iconPack,
         LocalExtendColors provides extendColors,
         LocalCodeHighlightColors provides codeHighlightColors,

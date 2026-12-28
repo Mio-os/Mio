@@ -6,6 +6,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
@@ -213,5 +215,7 @@ object MioStyleKits {
 val LocalMioStyleKit = staticCompositionLocalOf { StylePackRegistry.Default }
 
 @Composable
-fun rememberMioStyleKit(styleKitId: String): StylePack =
-    remember(styleKitId) { StylePackRegistry.resolve(id = styleKitId) }
+fun rememberMioStyleKit(styleKitId: String): StylePack {
+    val registryRevision by StylePackRegistry.revision.collectAsState()
+    return remember(styleKitId, registryRevision) { StylePackRegistry.resolve(id = styleKitId) }
+}
