@@ -31,7 +31,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.contentui.render.parseToArtifactCached
-import com.mine.mio.core.contentui.selection.LocalSelectionContainerActive
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
@@ -60,6 +59,7 @@ import com.mine.mio.core.model.MessageSource
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
 import com.mine.mio.feature.chat.composer.ComposerBindings
 import com.mine.mio.feature.chat.message.BubbleGroupPosition
+import com.mine.mio.feature.chat.message.LocalSelectionContainerActive
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
 import com.mine.mio.feature.chat.message.MessageInteraction
 import com.mine.mio.feature.chat.message.MessageInteractionState
