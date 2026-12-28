@@ -22,11 +22,11 @@ KOTLIN_HARD_KEYWORDS = frozenset(
     }
 )
 FUN_KEYWORD_RE = re.compile(r"(?<![A-Za-z0-9_.`])fun(?![A-Za-z0-9_`])")
-_EXPR_BEFORE_FUN_CHARS = frozenset("=(,:+-*/&|?>")
+_EXPR_BEFORE_FUN_CHARS = frozenset("=(,:+-*/&|")
 IDENT_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`")
 
 PREVIEW_ANNOT_RE = re.compile(r"@Preview\b")
-FUN_DECL_RE = re.compile(r"\bfun\b")
+FUN_DECL_RE = FUN_KEYWORD_RE
 NON_FUN_DECL_RE = re.compile(
     r"^\s*(?:(?:public|private|internal|abstract|final|open|sealed|data|inner|value|enum|annotation|expect|actual)\s+)*(?:class|interface|object)\b"
 )
@@ -216,7 +216,7 @@ def mask_fun_decl_names(clean: str) -> str:
     n = len(clean)
     for m in FUN_KEYWORD_RE.finditer(clean):
         prev = m.start() - 1
-        while prev >= 0 and clean[prev].isspace():
+        while prev >= 0 and clean[prev] in " \t":
             prev -= 1
         if prev >= 0 and clean[prev] in _EXPR_BEFORE_FUN_CHARS:
             continue
@@ -251,7 +251,7 @@ def mask_fun_decl_names(clean: str) -> str:
                         look = paren_end
                         while look < n and clean[look].isspace():
                             look += 1
-                        if look < n and (clean[look : look + 2] == "->" or clean[look] == "."):
+                        if look < n and (clean[look : look + 2] == "->" or clean[look] in ".?"):
                             k = paren_end
                             continue
                 break

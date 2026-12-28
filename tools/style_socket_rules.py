@@ -72,8 +72,9 @@ RAW_M3_CONTROLS_EXTENDED = frozenset(
 
 RAW_M3_CONTROLS = RAW_M3_CONTROLS_CORE | RAW_M3_CONTROLS_EXTENDED
 
+_ALIAS_IDENT_PAT = r"(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)"
 M3_IMPORT_LINE_RE = re.compile(
-    r"^\s*import\s+androidx\.compose\.material3\.(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?",
+    r"^\s*import\s+androidx\.compose\.material3\.(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
     re.MULTILINE,
 )
 NON_M3_EXPLICIT_IMPORT_RE = re.compile(
@@ -164,13 +165,13 @@ S6_ANON_MOTION_RE = re.compile(r"\bStyleMotionTokens\s*\(")
 S6_INFINITE_REPEATABLE_RE = re.compile(r"\binfiniteRepeatable\s*(?:<[^>]+>\s*)?\(")
 S6_ICONS_RE = re.compile(r"\bAppIcons\s*\.\s*[A-Za-z_][A-Za-z0-9_]*")
 S6_IMPORT_ICON_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*AppIcons(?:\.(?:\*|[A-Za-z_][A-Za-z0-9_]*)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])"
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*AppIcons(?:\.(?:\*|[A-Za-z_][A-Za-z0-9_]*)|\s+as\s+" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])"
 )
 S6_FONTS_RE = re.compile(
     r"\bFontFamily\s*(?:\.\s*Companion)?\s*\.\s*(?:Monospace|SansSerif|Serif|Default|Cursive)\b"
 )
 S6_IMPORT_FONT_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*FontFamily(?:\.(?:Companion(?:\.(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)?|\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+[A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])"
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*FontFamily(?:\.(?:Companion(?:\.(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+" + _ALIAS_IDENT_PAT + r")?|\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])"
 )
 S6_ANIMATED_VISIBILITY_RE = re.compile(r"(?<![A-Za-z0-9_])AnimatedVisibility\s*\(")
 S6_ENTER_ARG_RE = re.compile(r"^enter\s*=")
@@ -258,12 +259,12 @@ def scan_business_file(
         core_names = _resolve_active_m3_names(clean_unwrapped, RAW_M3_CONTROLS_CORE)
         ext_names = _resolve_active_m3_names(clean_unwrapped, RAW_M3_CONTROLS_EXTENDED)
         core_call_re = (
-            re.compile(r"(?<![A-Za-z0-9_.])(" + "|".join(sorted(core_names)) + r")\s*[({]")
+            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(core_names)) + r")\s*[({]")
             if core_names
             else None
         )
         ext_call_re = (
-            re.compile(r"(?<![A-Za-z0-9_.])(" + "|".join(sorted(ext_names)) + r")\s*[({]")
+            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(ext_names)) + r")\s*[({]")
             if ext_names
             else None
         )
@@ -448,18 +449,32 @@ def _skip_kotlin_type(text: str, k: int) -> int:
     n = len(text)
     while True:
         k = _skip_ws(text, k)
-        while k < n and text[k] == "@":
-            am = ANY_ANNOT_HEAD_RE.match(text, k)
-            if not am:
-                break
-            k = am.end()
-            k_ws = _skip_ws(text, k)
-            if k_ws < n and text[k_ws] == "(":
-                end_p = skip_balanced(text, k_ws, "(", ")")
-                k = end_p if end_p is not None else k_ws + 1
-            k = _skip_ws(text, k)
-        if text.startswith("suspend", k) and (k + 7 == n or not (text[k + 7].isalnum() or text[k + 7] == "_")):
-            k = _skip_ws(text, k + 7)
+        while k < n:
+            if text[k] == "@":
+                am = ANY_ANNOT_HEAD_RE.match(text, k)
+                if not am:
+                    break
+                k = am.end()
+                k_ws = _skip_ws(text, k)
+                if k_ws < n and text[k_ws] == "(":
+                    end_p = skip_balanced(text, k_ws, "(", ")")
+                    if end_p is not None:
+                        after_p = _skip_ws(text, end_p)
+                        if after_p < n and (
+                            text[after_p] == "("
+                            or (text[after_p] == "@" and "\n" not in text[end_p:after_p])
+                            or (
+                                (im_a := IDENT_OR_BACKTICK_RE.match(text, after_p)) is not None
+                                and im_a.group(0) != "where"
+                            )
+                        ):
+                            k = end_p
+                k = _skip_ws(text, k)
+                continue
+            if text.startswith("suspend", k) and (k + 7 == n or not (text[k + 7].isalnum() or text[k + 7] == "_")):
+                k = _skip_ws(text, k + 7)
+                continue
+            break
         if k >= n:
             return k
         if text[k] == "(":
@@ -530,7 +545,7 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
             if ch in ";}" or (
                 ch == "\n"
                 and re.match(
-                    r"\s*(?:@|package\b|import\b|class\b|interface\b|object\b|fun\b|val\b|var\b|typealias\b|private\b|internal\b|public\b|open\b|abstract\b|final\b|sealed\b|data\b|enum\b|expect\b|actual\b)",
+                    r"\s*(?:@|package\b|import\b|class\b|interface\b|object\b|fun\b|val\b|var\b|typealias\b|private\b|internal\b|public\b|open\b|abstract\b|final\b|sealed\b|data\b|enum\b|inner\b|value\b|annotation\b|expect\b|actual\b)",
                     clean[j + 1 :],
                 )
             ):
@@ -581,7 +596,7 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
                                     p_end = skip_balanced(body, k, "(", ")")
                                     if p_end is not None:
                                         after_p = _skip_ws(body, p_end)
-                                        if after_p < n and (body[after_p : after_p + 2] == "->" or body[after_p] == "."):
+                                        if after_p < n and (body[after_p : after_p + 2] == "->" or body[after_p] in ".?"):
                                             k = p_end
                                             continue
                                 break

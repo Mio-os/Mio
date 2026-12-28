@@ -1431,23 +1431,6 @@ fun BadS6(show: Boolean) {
         self.assertEqual(sum("[S6 s6_shapes]" in h for h in hits), 2, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_motion]" in h for h in hits), 6, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_icons]" in h for h in hits), 1, f"hits={hits}")
-
-        # 4) N1: Backticked hard keywords (`fun`/`package`/`import`) must NOT unwrap into real keywords
-        keyword_backtick_bypass = (
-            "package demo\n"
-            "import androidx.compose.material3.Button\n"
-            "@Composable\n"
-            "fun KeywordBacktick() {\n"
-            "    val a = `fun`\n"
-            "    Button(onClick = {}) {}\n"
-            "    val b = Unit `fun` Button(onClick = {}) {}\n"
-            "    `package` == CircleShape\n"
-            "    `import` == Button(onClick = {}) {}\n"
-            "}\n"
-        )
-        kw_hits = ssg.scan_kotlin_source(keyword_backtick_bypass, "android/feature/chat/src/main/java/KwBacktick.kt")
-        self.assertEqual(sum("[S1 raw-m3]" in h for h in kw_hits), 3, f"expected 3 Button hits despite backtick keywords: {kw_hits}")
-        self.assertEqual(sum("[S6 s6_shapes]" in h for h in kw_hits), 1, f"expected CircleShape hit despite `package`: {kw_hits}")
         self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits), 4, f"hits={hits}")
         self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in hits), 2, f"hits={hits}")
 
@@ -1803,6 +1786,49 @@ fun SneakyBacktick() {
         self.assertEqual(sum("[S1 raw-m3]" in h for h in kw_hits), 3, f"expected 3 Button hits despite backtick keywords: {kw_hits}")
         self.assertEqual(sum("[S6 s6_shapes]" in h for h in kw_hits), 1, f"expected CircleShape hit despite `package`: {kw_hits}")
 
+        # 5) R1/R2/R3: Backticked `as` alias (`as `in``), nullable/generic preceding line (no false positive),
+        #    and `@Preview(group = `fun`)` Multipreview annotation class (must NOT swallow ProdUi)
+        r1_backtick_alias = (
+            "package demo\n"
+            "import androidx.compose.material3.Button as `in`\n"
+            "import com.mine.mio.core.designsystem.icon.AppIcons as `in`\n"
+            "import androidx.compose.ui.text.font.FontFamily as `in`\n"
+            "@Composable fun AliasTrap() {\n"
+            "    `in`(onClick = {}) {}\n"
+            "}\n"
+        )
+        r1_hits = ssg.scan_kotlin_source(r1_backtick_alias, "android/feature/chat/src/main/java/R1Alias.kt")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in r1_hits), 1, f"expected `in`(onClick) S1 hit: {r1_hits}")
+        self.assertEqual(sum("[S6 s6_icons]" in h for h in r1_hits), 1, f"expected AppIcons as `in` hit: {r1_hits}")
+        self.assertEqual(sum("[S6 s6_fonts]" in h for h in r1_hits), 1, f"expected FontFamily as `in` hit: {r1_hits}")
+
+        r2_no_false_positive = (
+            "package demo\n"
+            "import androidx.compose.material3.Button\n"
+            "interface MySocket {\n"
+            "    val label: String?\n"
+            "    fun Button(onClick: () -> Unit)\n"
+            "}\n"
+            "typealias Items = List<String>\n"
+            "fun Button(onClick: () -> Unit) {}\n"
+            "fun (() -> Unit)?.Button(onClick: () -> Unit) {}\n"
+        )
+        self.assertEqual(
+            ssg.scan_kotlin_source(r2_no_false_positive, "android/feature/chat/src/main/java/R2Safe.kt"),
+            [],
+        )
+
+        r3_multipreview = (
+            "package demo\n"
+            "import androidx.compose.material3.Button\n"
+            'const val `fun` = "dark"\n'
+            "@Preview(group = `fun`)\n"
+            "annotation class DarkPreview\n"
+            "@Composable fun ProdUi() { Button(onClick = {}) {} }\n"
+        )
+        r3_hits = ssg.scan_kotlin_source(r3_multipreview, "android/feature/chat/src/main/java/R3Preview.kt")
+        self.assertEqual(len(r3_hits), 1, f"expected ProdUi Button hit after @Preview(group = `fun`): {r3_hits}")
+
     def test_c3_s2_and_s5_block_concrete_pack_props_refs_and_string_id_literals(self) -> None:
         bad_s2_packs = """
 package demo
@@ -1874,19 +1900,41 @@ fun badPacks(kit: Any, kitId: String) {
                 "    @Composable\n"
                 "    fun (() -> Unit).FnReceiver() { Unit }\n"
                 "    @Composable\n"
+                "    fun (() -> Unit)?.NullableFnReceiver() { Unit }\n"
+                "    @Composable\n"
+                "    fun (@Composable () -> Unit)?.NullableComposableFnReceiver() { Unit }\n"
+                "    @Composable\n"
+                "    fun SuspendAnnotatedRet(): suspend @Composable () -> Unit = {}\n"
+                "    @Composable\n"
+                "    fun ComposableRet(): @Composable () -> Unit = {}\n"
+                "    @Composable\n"
+                "    fun NullableComposableRet(): @Composable (() -> Unit)? = null\n"
+                "    @Composable\n"
                 "    fun LegitAbstract(x: Int): String\n"
+                "    @Composable\n"
+                "    fun LegitComposableRet(): @Composable () -> Unit\n"
+                "    @Composable\n"
+                "    fun FollowingBodyMethod() { Unit }\n"
                 "}\n"
                 "interface MarkerOnly\n"
                 "open class BaseRenderer {\n"
                 "    @Composable\n"
                 "    fun NormalClassImpl() { Unit }\n"
+                "}\n"
+                "interface MarkerTwo\n"
+                "inner class InnerRenderer {\n"
+                "    @Composable\n"
+                "    fun NormalInnerImpl() { Unit }\n"
                 "}\n",
             )
             errs = ssg.run_style_socket_gate(root)
             i1_hits = [e for e in errs if "[S5 composable-interface-default-body]" in e and "CustomSlots.kt" in e]
-            self.assertEqual(len(i1_hits), 12, f"expected all 12 I1 bypasses caught (0 false positive on BaseRenderer), got: {errs}")
-            self.assertFalse(any("LegitAbstract" in e for e in i1_hits))
-            self.assertFalse(any("NormalClassImpl" in e for e in i1_hits))
+            self.assertEqual(len(i1_hits), 18, f"expected all 18 I1 bypasses caught (0 false positive on classes), got: {errs}")
+            self.assertTrue(any("fun FollowingBodyMethod`" in e for e in i1_hits))
+            self.assertFalse(any("fun LegitAbstract`" in e for e in i1_hits))
+            self.assertFalse(any("fun LegitComposableRet`" in e for e in i1_hits))
+            self.assertFalse(any("fun NormalClassImpl`" in e for e in i1_hits))
+            self.assertFalse(any("fun NormalInnerImpl`" in e for e in i1_hits))
             (root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/CustomSlots.kt").unlink()
 
             # I3: theme/ direct files (Theme.kt, ProvideMioStyleHost.kt) must be scanned by S5
