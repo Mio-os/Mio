@@ -155,11 +155,6 @@ export function subscribeActiveStylePackState(listener: ActiveStylePackListener)
   };
 }
 
-/** 供过渡期 `applyStyleKitToDocument` 同步当前激活包引用（零 DOM 内联写入）。 */
-export function syncActiveStylePackRef(pack: StylePack): void {
-  commitActiveAppliedStylePack(pack);
-}
-
 /** 由 `stylePackRegistry.ts` 在模块初始化时注册，保持 `stylePackApplier` 零反向依赖。 */
 export function registerDynamicStyleSheetSync(handler: (pack: StylePack) => void): void {
   dynamicCssSyncHandler = handler;
@@ -358,7 +353,6 @@ function writeStylePackDatasetAttributes(
   canvasMode: CompiledPackSurface["canvasMode"],
 ): void {
   root.dataset.styleKit = pack.id;
-  root.dataset.shellVariant = pack.chromeMeta.shellVariant ?? "folder_frame";
   root.dataset.groupCard = pack.tokens.groupCardVariant;
   root.dataset.cornerCurve = pack.tokens.cornerCurve;
   root.dataset.chromeBlur = pack.chromeMeta.bleedsLiveContent
@@ -366,13 +360,6 @@ function writeStylePackDatasetAttributes(
     : pack.suspensions.suspendWallpaper
       ? "none"
       : "background_only";
-  // 过渡能力投影：供 Task D4/D8 退场前旧 DOM 选择器与回归测试读取，零包 ID 硬编码
-  root.dataset.canvasTheme =
-    canvasMode === "monolith"
-      ? "monolith_base"
-      : pack.chromeMeta.bleedsLiveContent
-        ? "liquid_glass_oled"
-        : "standard";
   root.dataset.surfacePack = pack.id;
   root.dataset.surfaceCanvas = canvasMode;
 }
@@ -437,7 +424,7 @@ export function applyResolvedStylePackToDocument(
 /**
  * 热注销已激活风格包时的完整 DOM 回退清理（不读写任何持久化存储）：
  * - 若该包曾由 `applyResolvedStylePackToDocument` 激活，直接用同一色板/明暗/墨水上下文重跑默认包；
- * - 否则重置全部 15 个 `dataset` 属性、清空包私有变量与残余内联 `--mio-slot-*` / 字体 / 过渡覆盖。
+ * - 否则重置全部 `dataset` 属性、清空包私有变量与残余内联 `--mio-slot-*` / 字体 / 过渡覆盖。
  */
 export function resetDocumentToFallbackStylePack(
   unregisteredId: string,

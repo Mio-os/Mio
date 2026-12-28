@@ -1,5 +1,4 @@
 import type { MioPalette } from "../../presets";
-import type { SlotElevation } from "../../styleKits";
 import type { CompiledPackSurface, CssPinMap, ResolvedPackPalette } from "../../stylePack";
 import {
   readNumberTuning,
@@ -7,7 +6,7 @@ import {
   type StyleTuningSchema,
   type StyleTuningValues,
 } from "../../styleTuning";
-import type { SurfaceMaterialSlotSpec, SurfaceSlot } from "../../surfaceEngine";
+import type { SurfaceSlot, SurfaceSlotSpec } from "../../surfaceEngine";
 import {
   mixRgb,
   parseHexRgb,
@@ -66,15 +65,6 @@ export interface LiquidGlassTokens {
   track: string;
   knob: string;
 }
-
-export const LIQUID_GLASS_ELEVATION_SHADOW_MAP: Record<SlotElevation, string> = {
-  none: "none",
-  inset: "none",
-  subtle: "var(--mio-lg-shadow-island)",
-  card: "var(--mio-lg-shadow-card)",
-  float: "var(--mio-lg-shadow-float)",
-  pill: "var(--mio-lg-shadow-island)",
-};
 
 /**
  * 液态玻璃色学派生器：
@@ -153,13 +143,13 @@ export function buildLiquidGlassCssVars(
   };
 }
 
-/** 过渡期兼容：编译液态玻璃 9 槽纯光学配方（供 `surfaceBaseProfiles.ts` 复用）。 */
-export function buildLiquidGlassSlotSpecs(
+/** 编译液态玻璃 9 槽光学基础配方（不含阴影，由 compileLiquidGlassSurface 组装完整槽位）。 */
+function buildLiquidGlassSlotSpecs(
   opacity: number,
   blurPx: number,
   borderOpacity: number,
   isDark: boolean,
-): Record<SurfaceSlot, SurfaceMaterialSlotSpec> {
+): Record<SurfaceSlot, Omit<SurfaceSlotSpec, "shadow">> {
   const glassStroke = borderOpacity <= 0.01 ? "transparent" : "var(--mio-lg-glass-border)";
   const contentStroke = borderOpacity <= 0.01 ? "transparent" : "var(--mio-lg-sep)";
   const glassPct = Math.round(Math.min(1, Math.max(0.45, opacity)) * 100);

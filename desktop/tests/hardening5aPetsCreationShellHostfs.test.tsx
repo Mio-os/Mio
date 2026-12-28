@@ -26,7 +26,8 @@ import {
 } from "@/shared/hostfs/HostDirectoryBrowserPanel";
 import { NodeFilePreviewModal } from "@/shared/hostfs/NodeFilePreviewModal";
 import { ToastHost } from "@/designsystem";
-import { DesktopFolderFrame } from "@/shell/DesktopFolderFrame";
+import { ShellFrameHost } from "@/shell/ShellFrameHost";
+import { computeWindowFluid } from "@/shell/useWindowTier";
 import { useChatStore } from "@/store/chatStore";
 import { useNodeStore } from "@/store/nodeStore";
 import { usePetStore } from "@/store/petStore";
@@ -407,7 +408,7 @@ describe("5A-5 [P0/P1]: creationStore 跨节点隔离/无负缓存、ComfyArgsFo
   });
 });
 
-describe("5A-8 [P1]: HostDirectoryBrowserPanel UNC 面包屑/新建报错、NodeFilePreviewModal 与 DesktopFolderFrame Portal 双击守卫", () => {
+describe("5A-8 [P1]: HostDirectoryBrowserPanel UNC 面包屑/新建报错、NodeFilePreviewModal 与 ShellFrameHost Portal 双击守卫", () => {
   it("正反例：splitBreadcrumbs 完整支持 Windows UNC (\\\\server\\share\\dir)、盘符与 POSIX；submitNewFolder 失败时展示错误并保留输入", async () => {
     expect(splitBreadcrumbs("\\\\fileserver\\shared\\projects\\mio")).toEqual([
       { label: "\\\\fileserver\\shared", path: "\\\\fileserver\\shared" },
@@ -505,7 +506,7 @@ describe("5A-8 [P1]: HostDirectoryBrowserPanel UNC 面包屑/新建报错、Node
     expect(revokeSpy).toHaveBeenCalledWith("blob:dl-1");
   });
 
-  it("反例：DesktopFolderFrame 顶栏 slot 内的 React Portal 双击绝不冒泡触发全屏/最大化", () => {
+  it("反例：ShellFrameHost 顶栏 slot 内的 React Portal 双击绝不冒泡触发全屏/最大化", () => {
     const reqFs = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(document.documentElement, "requestFullscreen", {
       configurable: true,
@@ -516,13 +517,14 @@ describe("5A-8 [P1]: HostDirectoryBrowserPanel UNC 面包屑/新建报错、Node
     document.body.appendChild(portalTarget);
     try {
       render(
-        <DesktopFolderFrame
+        <ShellFrameHost
           activePage="chat"
           onSelectPage={vi.fn()}
+          fluid={computeWindowFluid(1200)}
           leftSlot={createPortal(<div data-testid="portal-inside-slot">Portal Content</div>, portalTarget)}
         >
           <div>body</div>
-        </DesktopFolderFrame>,
+        </ShellFrameHost>,
       );
 
       fireEvent.doubleClick(screen.getByTestId("portal-inside-slot"));

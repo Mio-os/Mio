@@ -1,7 +1,7 @@
 import { fluidPack } from "./packs/fluid";
 import { liquidGlassPack } from "./packs/liquid_glass";
 import { neumorphismPack } from "./packs/neumorphism";
-import { buildStyleKitCssRule, type StyleKitCssInput } from "./styleKitCssCompiler";
+import { buildStyleKitCssRule } from "./styleKitCssCompiler";
 import {
   DEFAULT_STYLE_PACK_ID,
   type BuiltinStylePackId,
@@ -150,18 +150,21 @@ export function resolveStylePack(
   return BUILTIN_STYLE_PACKS[DEFAULT_STYLE_PACK_ID];
 }
 
-/** 同步动态注册风格包及瞬时预览包的明暗双态 CSS 规则到 `<head>`。 */
-export function syncDynamicStylePackSheet(transient?: StyleKitCssInput): void {
+/** 同步全部内置风格包、动态注册风格包及瞬时预览包的明暗双态 CSS 规则到 `<head>`。 */
+export function syncDynamicStylePackSheet(transient?: StylePack): void {
   if (typeof document === "undefined" || !document.head) return;
   const rules: string[] = [];
-  for (const pack of CUSTOM_STYLE_PACKS.values()) {
+  const seenIds = new Set<string>();
+  for (const pack of STYLE_PACK_LIST) {
+    seenIds.add(pack.id);
     rules.push(buildStyleKitCssRule(pack));
   }
-  if (
-    transient &&
-    !isBuiltinStylePackId(transient.id) &&
-    !CUSTOM_STYLE_PACKS.has(transient.id)
-  ) {
+  for (const pack of CUSTOM_STYLE_PACKS.values()) {
+    if (seenIds.has(pack.id)) continue;
+    seenIds.add(pack.id);
+    rules.push(buildStyleKitCssRule(pack));
+  }
+  if (transient && !seenIds.has(transient.id)) {
     rules.push(buildStyleKitCssRule(transient));
   }
   const existing = document.getElementById(DYNAMIC_STYLE_ELEMENT_ID) as HTMLStyleElement | null;
@@ -182,10 +185,9 @@ export function syncDynamicStylePackSheet(transient?: StyleKitCssInput): void {
 
 registerDefaultFallbackStylePack(fluidPack);
 registerDynamicStyleSheetSync((pack) => {
-  if (!isBuiltinStylePackId(pack.id)) {
-    syncDynamicStylePackSheet(pack);
-  }
+  syncDynamicStylePackSheet(pack);
 });
+syncDynamicStylePackSheet();
 
 /** 运行期动态注册自定义/外部 `StylePack`（经语法安全校验并自动注入明暗 CSS 规则）。 */
 export function registerStylePack(pack: StylePack): void {

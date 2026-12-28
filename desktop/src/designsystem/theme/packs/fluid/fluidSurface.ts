@@ -6,7 +6,7 @@ import {
   type StyleTuningSchema,
   type StyleTuningValues,
 } from "../../styleTuning";
-import type { SurfaceMaterialSlotSpec, SurfaceSlot } from "../../surfaceEngine";
+import type { SurfaceSlot, SurfaceSlotSpec } from "../../surfaceEngine";
 
 /**
  * Mio 流体画框（`mio_fluid`）原风微调声明：
@@ -76,8 +76,7 @@ function resolveFluidAccentStroke(borderStrength: number, basePct: number): stri
 }
 
 /**
- * 毛玻璃 9 槽光学配方单一真相源（由 `compileFluidSurface` 与过渡期 `surfaceBaseProfiles.buildGlassPack` 共用，
- * 杜绝双份公式漂移；内嵌槽 inset / thinking / codeBlock 焊死零模糊）。
+ * 毛玻璃 9 槽光学配方单一真相源（内嵌槽 inset / thinking / codeBlock 焊死零模糊）。
  */
 export function buildFluidGlassOpticalSlots(
   opacity: number,
@@ -87,7 +86,7 @@ export function buildFluidGlassOpticalSlots(
 ): {
   frameBorder: string;
   fallbackGrainOpacity: number;
-  slots: Record<SurfaceSlot, SurfaceMaterialSlotSpec>;
+  slots: Record<SurfaceSlot, Omit<SurfaceSlotSpec, "shadow">>;
 } {
   const darkShift = isDark ? -0.06 : 0;
   const stroke = resolveFluidStroke(borderStrength, isDark, 78, 0.085);

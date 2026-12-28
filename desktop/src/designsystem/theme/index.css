@@ -1,16 +1,11 @@
 @import "tailwindcss";
 @import "katex/dist/katex.min.css";
-@import "./kits/mio-fluid.css";
 @import "./tokens.css";
 @import "./base.css";
 @import "./surfaces.css";
 @import "./controls.css";
 @import "./overlays.css";
 @import "./controlSockets.css";
-@import "./kits/mio-neumorphism.css";
-@import "./kits/mio-liquid-glass.css";
-@import "./packs/neumorphism/neumorphism.css";
-@import "./packs/liquid_glass/liquidGlass.css";
 @import "./swatchDeck.css";
 @import "./lockscreen.css";
 

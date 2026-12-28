@@ -15,7 +15,7 @@ import {
   type M3SchemeVariant,
   type PreferenceSuspensions,
   type SavedCustomTheme,
-  type StyleKitId,
+  type StylePackId,
   type StyleTuningValue,
   type StyleTuningValues,
   type ThemePresetId,
@@ -59,7 +59,7 @@ function resolveColorMode(mode: ColorMode): "light" | "dark" {
 
 let pendingPersistedStyleKitId: string | null = null;
 
-function readStyleKit(): StyleKitId {
+function readStyleKit(): StylePackId {
   const raw = safeStorageGet(KEY_STYLE_KIT);
   if (typeof raw !== "string" || !isSyntacticallySafeStyleKitId(raw)) {
     pendingPersistedStyleKitId = null;
@@ -199,7 +199,7 @@ interface ThemeState {
   resolvedMode: "light" | "dark";
 
   // 第 2 层：UI 风格本体（按风格独立记忆声明式微调参数，零跨基底切换）
-  styleKitId: StyleKitId;
+  styleKitId: StylePackId;
   tuningByStyleKit: Record<string, Record<string, StyleTuningValue>>;
   activeTuning: StyleTuningValues;
   isTuningCustomized: boolean;
@@ -216,7 +216,7 @@ interface ThemeState {
   setColorMode: (mode: ColorMode) => void;
 
   // 第 2 层操作（仅影响当前 UI 风格，绝不改配色、明暗与外置偏好）
-  setStyleKitId: (id: StyleKitId) => void;
+  setStyleKitId: (id: StylePackId) => void;
   setStyleTuningValue: (key: string, value: StyleTuningValue) => void;
   resetStyleTuning: () => void;
 
@@ -238,7 +238,7 @@ interface ThemeState {
 
 interface CoreThemeSnapshot {
   colorMode: ColorMode;
-  styleKitId: StyleKitId;
+  styleKitId: StylePackId;
   tuningByStyleKit: Record<string, Record<string, StyleTuningValue>>;
   presetId: ThemePresetId;
   activeCustomColorId: string | null;

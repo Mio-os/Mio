@@ -1,14 +1,12 @@
 import type {
+  CssPinMap,
   StyleKitControls,
-  StyleKitDefinition,
   StyleKitIcons,
   StyleKitRadii,
   StyleKitSpacing,
   StyleKitTypography,
-} from "./styleKits";
-import type { CssPinMap, StylePack } from "./stylePack";
-
-export type StyleKitCssInput = StyleKitDefinition | StylePack;
+  StylePack,
+} from "./stylePack";
 
 const TYPOGRAPHY_KEYS: readonly (keyof StyleKitTypography)[] = [
   "2xs",
@@ -37,6 +35,9 @@ const CONTROL_KEYS: readonly (keyof StyleKitControls)[] = ["xs", "sm", "md", "lg
 
 const SAFE_CUSTOM_PROP_NAME_RE = /^--mio-[a-z0-9-]+$/i;
 const DEFAULT_EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+const DEFAULT_MOTION_FAST_MS = 140;
+const DEFAULT_MOTION_NORMAL_MS = 200;
+const DEFAULT_MOTION_SLOW_MS = 300;
 
 function escapeCssDoubleQuotedAttr(raw: string): string {
   let out = "";
@@ -55,7 +56,7 @@ function escapeCssDoubleQuotedAttr(raw: string): string {
 }
 
 /**
- * 校验用户自定义/导入 `StyleKitDefinition` / `StylePack` 中的 CSS 变量值安全性：
+ * 校验内置与动态 `StylePack` 中的 CSS 变量值安全性：
  * 严禁声明分隔符、规则块大括号、换行控制符、注释逃逸、外部资源加载 (`url(` / `@import`) 或未闭合引号/括号。
  */
 export function isSafeStyleKitCssValue(raw: unknown): raw is string {
@@ -93,10 +94,6 @@ function finiteOr(value: unknown, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 
-function isStylePackInput(input: StyleKitCssInput): input is StylePack {
-  return "tokens" in input && "chromeMeta" in input;
-}
-
 function compileSafePins(pins: CssPinMap | Readonly<Record<string, string>> | undefined): string[] {
   if (!pins) return [];
   const lines: string[] = [];
@@ -109,66 +106,27 @@ function compileSafePins(pins: CssPinMap | Readonly<Record<string, string>> | un
 }
 
 /**
- * 纯函数将 `StyleKitDefinition` 或开放式 `StylePack` 声明的几何、动效、字体及经安全校验的
+ * 纯函数将开放式 `StylePack` 声明的几何、动效、字体及经安全校验的
  * `controlPins` / `lightPins` / `darkPins` 编译为明暗双态 CSS 规则表：
- * - `:root[data-style-kit="<id>"] { ... }`（公共几何/动效/字体/引脚）
+ * - `:root[data-style-kit="<id>"] { ... }`（公共几何/动效/字体/引脚，权重 `(0,2,0)` 高于暗色默认 `(0,1,0)`）
  * - `:root[data-style-kit="<id>"][data-mode="light"] { ... }`（若声明合法 `lightPins`）
  * - `:root[data-style-kit="<id>"][data-mode="dark"] { ... }`（若声明合法 `darkPins`）
  */
-export function buildStyleKitCssRule(input: StyleKitCssInput): string {
-  const escapedId = escapeCssDoubleQuotedAttr(input.id);
-
-  let density: number;
-  let topBarHeightPx: number;
-  let frameOuterRadiusPx: number;
-  let typography: StyleKitTypography;
-  let radii: StyleKitRadii;
-  let spacing: StyleKitSpacing;
-  let icons: StyleKitIcons;
-  let controls: StyleKitControls;
-  let overlays: StyleKitDefinition["overlays"];
-  let borders: StyleKitDefinition["borders"];
-  let motion: StyleKitDefinition["motion"];
-  let packMeta: {
-    fontFamily: string;
-    monoFontFamily: string;
-    colorTransitionMs: number;
-    suspendColorTransition: boolean;
-    isInstantMotion: boolean;
-  } | null = null;
-
-  if (isStylePackInput(input)) {
-    density = input.tokens.density;
-    topBarHeightPx = input.chromeMeta.topBarHeightPx;
-    frameOuterRadiusPx = input.chromeMeta.frameOuterRadiusPx;
-    typography = input.tokens.typography.scale;
-    radii = input.tokens.radii;
-    spacing = input.tokens.spacing;
-    icons = input.tokens.icons;
-    controls = input.tokens.controls;
-    overlays = input.tokens.overlays;
-    borders = input.tokens.borders;
-    motion = input.tokens.motion;
-    packMeta = {
-      fontFamily: input.tokens.typography.fontFamily,
-      monoFontFamily: input.tokens.typography.monoFontFamily,
-      colorTransitionMs: input.tokens.motion.colorTransitionMs,
-      suspendColorTransition: input.suspensions.suspendColorTransition,
-      isInstantMotion: input.tokens.motion.paradigm === "instant",
-    };
-  } else {
-    density = input.density;
-    topBarHeightPx = input.chrome.topBarHeightPx;
-    frameOuterRadiusPx = input.chrome.frameOuterRadiusPx;
-    typography = input.typography;
-    radii = input.radii;
-    spacing = input.spacing;
-    icons = input.icons;
-    controls = input.controls;
-    overlays = input.overlays;
-    borders = input.borders;
-    motion = input.motion;
-  }
+export function buildStyleKitCssRule(pack: StylePack): string {
+  const escapedId = escapeCssDoubleQuotedAttr(pack.id);
+  const {
+    density,
+    radii,
+    spacing,
+    icons,
+    controls,
+    overlays,
+    borders,
+    typography,
+    motion,
+  } = pack.tokens;
+  const { topBarHeightPx, frameOuterRadiusPx } = pack.chromeMeta;
+  const isInstantMotion = motion.paradigm === "instant";
 
   const lines: string[] = [
     `  --mio-density: ${finiteOr(density, 1)};`,
@@ -176,7 +134,7 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
     `  --mio-frame-outer-radius: ${finiteOr(frameOuterRadiusPx, 16)}px;`,
   ];
   for (const k of TYPOGRAPHY_KEYS) {
-    const v = typography[k];
+    const v = typography.scale[k];
     if (typeof v === "number" && Number.isFinite(v)) {
       lines.push(`  --mio-text-${k}: ${v}px;`);
     }
@@ -209,8 +167,23 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
   const safeEaseOut = isSafeStyleKitCssValue(motion.easeOut)
     ? motion.easeOut.trim()
     : DEFAULT_EASE_OUT;
-
-  const isInstantMotion = Boolean(packMeta?.isInstantMotion);
+  const fastMs = isInstantMotion
+    ? 0
+    : Math.max(0, Math.round(finiteOr(motion.fastMs, DEFAULT_MOTION_FAST_MS)));
+  const normalMs = isInstantMotion
+    ? 0
+    : Math.max(0, Math.round(finiteOr(motion.normalMs, DEFAULT_MOTION_NORMAL_MS)));
+  const slowMs = isInstantMotion
+    ? 0
+    : Math.max(0, Math.round(finiteOr(motion.slowMs, DEFAULT_MOTION_SLOW_MS)));
+  const pressMs = isInstantMotion ? 0 : Math.max(0, Math.round(finiteOr(motion.pressDurationMs, 140)));
+  const viewFadeMs = isInstantMotion
+    ? 0
+    : Math.max(0, Math.round(finiteOr(motion.viewFadeDurationMs, 160)));
+  const colorTransMs =
+    pack.suspensions.suspendColorTransition || isInstantMotion
+      ? 0
+      : Math.max(0, Math.round(finiteOr(motion.colorTransitionMs, 220)));
 
   lines.push(
     `  --mio-dialog-ideal-sm: ${finiteOr(overlays.dialogIdealSm, 400)}px;`,
@@ -224,37 +197,33 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
     `  --mio-border-hairline: ${finiteOr(borders.hairline, 1)}px;`,
     `  --mio-border-strong: ${finiteOr(borders.strong, 2)}px;`,
     `  --mio-ease-out: ${safeEaseOut};`,
-    `  --mio-press-duration: ${isInstantMotion ? 0 : finiteOr(motion.pressDurationMs, 140)}ms;`,
+    `  --mio-motion-fast: ${fastMs}ms;`,
+    `  --mio-motion-normal: ${normalMs}ms;`,
+    `  --mio-motion-slow: ${slowMs}ms;`,
+    `  --mio-press-duration: ${pressMs}ms;`,
     `  --mio-press-scale: ${finiteOr(motion.pressScale, 0.985)};`,
-    `  --mio-view-fade-duration: ${isInstantMotion ? 0 : finiteOr(motion.viewFadeDurationMs, 160)}ms;`,
+    `  --mio-view-fade-duration: ${viewFadeMs}ms;`,
   );
 
-  if (packMeta) {
-    if (isSafeStyleKitCssValue(packMeta.fontFamily)) {
-      lines.push(`  --mio-font-ui: ${packMeta.fontFamily.trim()};`);
-    }
-    if (isSafeStyleKitCssValue(packMeta.monoFontFamily)) {
-      lines.push(`  --mio-font-mono: ${packMeta.monoFontFamily.trim()};`);
-    }
-    const colorTransMs =
-      packMeta.suspendColorTransition || packMeta.isInstantMotion
-        ? 0
-        : Math.max(0, Math.round(finiteOr(packMeta.colorTransitionMs, 220)));
-    lines.push(`  --mio-color-transition-duration: ${colorTransMs}ms;`);
+  if (isSafeStyleKitCssValue(typography.fontFamily)) {
+    lines.push(`  --mio-font-ui: ${typography.fontFamily.trim()};`);
   }
-
-  lines.push(...compileSafePins(input.controlPins));
+  if (isSafeStyleKitCssValue(typography.monoFontFamily)) {
+    lines.push(`  --mio-font-mono: ${typography.monoFontFamily.trim()};`);
+  }
+  lines.push(`  --mio-color-transition-duration: ${colorTransMs}ms;`);
+  lines.push(...compileSafePins(pack.controlPins));
 
   const blocks: string[] = [`:root[data-style-kit="${escapedId}"] {\n${lines.join("\n")}\n}`];
 
-  const lightLines = compileSafePins(input.lightPins);
+  const lightLines = compileSafePins(pack.lightPins);
   if (lightLines.length > 0) {
     blocks.push(
       `:root[data-style-kit="${escapedId}"][data-mode="light"] {\n${lightLines.join("\n")}\n}`,
     );
   }
 
-  const darkLines = compileSafePins(input.darkPins);
+  const darkLines = compileSafePins(pack.darkPins);
   if (darkLines.length > 0) {
     blocks.push(
       `:root[data-style-kit="${escapedId}"][data-mode="dark"] {\n${darkLines.join("\n")}\n}`,

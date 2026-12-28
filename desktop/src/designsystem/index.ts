@@ -27,6 +27,17 @@ export {
   createPreferenceSuspensions,
   type BuiltinStylePackId,
   type StylePackId,
+  type ShellVariant,
+  type GroupCardVariant,
+  type CornerCurve,
+  type StyleKitChrome,
+  type StyleKitTypography,
+  type StyleKitRadii,
+  type StyleKitSpacing,
+  type StyleKitIcons,
+  type StyleKitControls,
+  type StyleKitOverlays,
+  type StyleKitBorders,
   type CssPinMap,
   type PreferenceSuspensions,
   type StylePackTypographyTokens,
@@ -46,6 +57,11 @@ export {
   type StylePackLegacyV3Migration,
   type StylePack,
 } from "./theme/stylePack";
+
+export {
+  buildStyleKitCssRule,
+  isSafeStyleKitCssValue,
+} from "./theme/styleKitCssCompiler";
 
 export {
   BUILTIN_STYLE_PACKS,
@@ -159,75 +175,12 @@ export {
 } from "./theme/packs/shared";
 
 export {
-  DEFAULT_STYLE_KIT_ID,
-  STYLE_KITS,
-  STYLE_KIT_LIST,
-  isBuiltinStyleKitId,
-  isStyleKitId,
-  getAllStyleKits,
-  registerStyleKit,
-  unregisterStyleKit,
-  subscribeStyleKitRegistry,
-  buildStyleKitCssRule,
-  isSafeStyleKitCssValue,
-  resolveStyleKit,
-  defaultSurfaceRecipeForStyleKit,
-  applyStyleKitToDocument,
-  type StyleKitRegistryEvent,
-  type BuiltinStyleKitId,
-  type StyleKitId,
-  type ShellVariant,
-  type SlotElevation,
-  type SlotTranslucency,
-  type GroupCardVariant,
-  type CornerCurve,
-  type CanvasThemeMode,
-  type ChromeBlurTarget,
-  type SlotTopology,
-  type StyleKitChrome,
-  type StyleKitTypography,
-  type StyleKitRadii,
-  type StyleKitSpacing,
-  type StyleKitIcons,
-  type StyleKitControls,
-  type StyleKitOverlays,
-  type StyleKitBorders,
-  type StyleKitMotion,
-  type StyleKitSurfaceCapabilities,
-  type StyleKitDefinition,
-} from "./theme/styleKits";
-
-export {
   SURFACE_SLOTS,
-  BUILTIN_SURFACE_PACK_IDS,
-  BUILTIN_SURFACE_RECIPES,
-  SURFACE_BASE_KIND_OPTIONS,
-  SURFACE_BASE_PROFILES,
-  DEFAULT_SURFACE_PACK_ID,
-  isBuiltinSurfacePackId,
-  isSurfaceBaseKind,
-  normalizeSurfacePackRecipe,
-  resolveSurfacePackRecipe,
-  isSurfaceRecipeEqual,
-  surfaceRecipeSuspendsWallpaper,
-  buildSurfaceMaterialPack,
-  resolveSurfaceMaterialPack,
-  composeSurfacePack,
   buildSlotGrainImage,
   buildCompiledPackSlotCssVars,
-  buildComposedSlotCssVars,
-  applyComposedSurfaceToDocument,
-  type SurfaceBaseProfile,
   type SurfaceSlot,
-  type BuiltinSurfacePackId,
-  type SurfacePackId,
-  type SurfaceBaseKind,
   type SurfaceCanvasMode,
-  type SurfacePackRecipe,
-  type SurfaceMaterialSlotSpec,
-  type SurfaceMaterialPack,
   type SurfaceSlotSpec,
-  type ComposedSurfacePack,
 } from "./theme/surfaceEngine";
 
 export {
@@ -242,10 +195,6 @@ export {
   type SemanticSurfacePaletteInput,
   type SemanticSurfaceVars,
 } from "./theme/surfaceLighting";
-
-export {
-  resolveSemanticSurfaceVars,
-} from "./theme/surfaceBaseProfiles";
 
 export {
   INK_PACK_LIST,

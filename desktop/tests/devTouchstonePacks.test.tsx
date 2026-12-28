@@ -375,7 +375,9 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       expect(einkRule).toContain("--mio-modal-scrim-backdrop: none;");
       expect(einkRule).toContain("--mio-lock-scrim-backdrop: none;");
       expect(einkRule).toContain("--mio-nav-active-shadow: none;");
-      expect(dynamicCss).not.toContain(':root[data-style-kit="mio_fluid"]');
+      expect(dynamicCss).toContain(':root[data-style-kit="mio_fluid"]');
+      expect(dynamicCss).toContain(':root[data-style-kit="mio_neumorphism"]');
+      expect(dynamicCss).toContain(':root[data-style-kit="mio_liquid_glass"]');
 
       const overlaysCss = fs.readFileSync(
         path.resolve(__dirname, "../src/designsystem/theme/overlays.css"),

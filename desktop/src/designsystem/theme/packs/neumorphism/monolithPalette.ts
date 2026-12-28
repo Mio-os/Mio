@@ -1,5 +1,4 @@
 import type { MioPalette } from "../../presets";
-import type { SlotElevation } from "../../styleKits";
 import type { CompiledPackSurface, CssPinMap, ResolvedPackPalette } from "../../stylePack";
 import {
   readNumberTuning,
@@ -7,7 +6,6 @@ import {
   type StyleTuningSchema,
   type StyleTuningValues,
 } from "../../styleTuning";
-import type { SurfaceMaterialSlotSpec, SurfaceSlot } from "../../surfaceEngine";
 import {
   clampLuma,
   mixRgb,
@@ -47,15 +45,6 @@ export interface MonolithTokens {
   etchDark: string;
   etchLight: string;
 }
-
-export const MONOLITH_ELEVATION_SHADOW_MAP: Record<SlotElevation, string> = {
-  none: "none",
-  inset: "var(--mio-neu-shadow-inset)",
-  subtle: "var(--mio-neu-shadow-sm)",
-  card: "var(--mio-neu-shadow-card)",
-  float: "var(--mio-neu-shadow-float)",
-  pill: "var(--mio-neu-shadow-sm)",
-};
 
 /**
  * 纯新拟态母板色学派生器：
@@ -135,35 +124,6 @@ export function buildMonolithCssVars(
       "linear-gradient(var(--mio-neu-base), var(--mio-neu-base)), linear-gradient(135deg, var(--mio-neu-rim-light), transparent 50%, var(--mio-neu-rim-dark))",
     "--mio-neu-bevel-inset":
       "linear-gradient(var(--mio-neu-base), var(--mio-neu-base)), linear-gradient(135deg, var(--mio-neu-rim-dark), transparent 50%, var(--mio-neu-rim-light))",
-  };
-}
-
-/** 过渡期兼容：编译纯新拟态 9 槽纯光学配方（供 `surfaceBaseProfiles.ts` 复用）。 */
-export function buildMonolithSlotSpecs(
-  borderOpacity: number,
-): Record<SurfaceSlot, SurfaceMaterialSlotSpec> {
-  const hasBevel = borderOpacity > 0.01;
-  const raisedBgImage = hasBevel ? "var(--mio-neu-bevel-raised)" : undefined;
-  const insetBgImage = hasBevel ? "var(--mio-neu-bevel-inset)" : undefined;
-  const baseSpec: SurfaceMaterialSlotSpec = {
-    bg: "var(--mio-neu-base)",
-    opaqueBg: "var(--mio-neu-base)",
-    blurPx: 0,
-    border: "transparent",
-    grainOpacity: 0,
-    raisedBgImage,
-    insetBgImage,
-  };
-  return {
-    panel: { ...baseSpec },
-    card: { ...baseSpec },
-    float: { ...baseSpec },
-    inset: { ...baseSpec },
-    assistantBubble: { ...baseSpec },
-    userBubble: { ...baseSpec },
-    pill: { ...baseSpec },
-    thinking: { ...baseSpec },
-    codeBlock: { ...baseSpec },
   };
 }
 

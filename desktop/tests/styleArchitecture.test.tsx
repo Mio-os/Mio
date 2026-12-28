@@ -4,18 +4,16 @@ import {
   applyMioThemeToDocument,
   buildM3SwatchDeck,
   buildPresetSwatchDeck,
-  buildSurfaceMaterialPack,
-  composeSurfacePack,
-  DEFAULT_STYLE_KIT_ID,
+  DEFAULT_STYLE_PACK_ID,
+  defaultTuningValues,
   getHexLuminance,
   INK_PACK_LIST,
-  resolveStyleKit,
-  resolveSurfaceMaterialPack,
+  neumorphismPack,
+  resolveStylePack,
   Surface,
   SURFACE_SLOTS,
   THEME_PRESET_LIST,
-  type StyleKitDefinition,
-  type SurfacePackRecipe,
+  THEME_PRESETS,
 } from "@/designsystem";
 import { ModelEditorPanel } from "@/features/provider/ModelEditorPanel";
 import { PreferenceGeneralLayoutPanel } from "@/features/settings/PreferenceOtherPanels";
@@ -30,54 +28,43 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     useThemeStore.getState().reloadFromStorage();
   });
 
-  it("纯函数合成器 composeSurfacePack 按骨相拓扑合成投影与透光权限，内嵌槽强制零模糊", () => {
-    const fluidKit = resolveStyleKit(DEFAULT_STYLE_KIT_ID);
-    const glassPack = resolveSurfaceMaterialPack("glass", false);
-    const composed = composeSurfacePack(glassPack, fluidKit);
+  it("fluidPack 单基调 9 槽表面编译：透光槽消费毛玻璃模糊与投影，内嵌槽焊死零模糊且零阴影", () => {
+    const fluid = resolveStylePack(DEFAULT_STYLE_PACK_ID);
+    const pal = fluid.paletteTransform(THEME_PRESETS.claude.light, false, {});
+    const compiled = fluid.compileSurfaces(pal, false, defaultTuningValues(fluid.tuningSchema));
 
-    expect(composed.packId).toBe("glass");
-    expect(composed.styleKitId).toBe("mio_fluid");
-    expect(composed.canvasMode).toBe("ambient");
+    expect(fluid.id).toBe("mio_fluid");
+    expect(compiled.canvasMode).toBe("ambient");
 
     // 透光槽消费毛玻璃模糊 + 骨相对应投影
-    expect(composed.slots.panel.blurPx).toBe(24);
-    expect(composed.slots.panel.shadow).toBe("var(--mio-highlight-top)");
-    expect(composed.slots.card.blurPx).toBe(20);
-    expect(composed.slots.card.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-card)");
-    expect(composed.slots.float.blurPx).toBe(26);
-    expect(composed.slots.float.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-float)");
-    expect(composed.slots.pill.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-pill)");
+    expect(compiled.slots.panel.blurPx).toBe(24);
+    expect(compiled.slots.panel.shadow).toBe("var(--mio-highlight-top)");
+    expect(compiled.slots.card.blurPx).toBe(20);
+    expect(compiled.slots.card.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-card)");
+    expect(compiled.slots.float.blurPx).toBe(26);
+    expect(compiled.slots.float.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-float)");
+    expect(compiled.slots.pill.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-pill)");
 
     // 实底/内嵌槽强制零模糊且零投影
     for (const slot of ["inset", "thinking", "codeBlock"] as const) {
-      expect(composed.slots[slot].blurPx).toBe(0);
-      expect(composed.slots[slot].saturatePct).toBeUndefined();
-      expect(composed.slots[slot].shadow).toBe("none");
+      expect(compiled.slots[slot].blurPx).toBe(0);
+      expect(compiled.slots[slot].saturatePct).toBeUndefined();
+      expect(compiled.slots[slot].shadow).toBe("none");
     }
-
-    // 改变槽位拓扑（例如把 card 声明为平铺实底）时无需任何 kit×pack 特判即可自动生效
-    const flatCardKit: StyleKitDefinition = {
-      ...fluidKit,
-      slotTopology: {
-        ...fluidKit.slotTopology,
-        card: { elevation: "none", translucency: "opaque" },
-      },
-    };
-    const flatComposed = composeSurfacePack(glassPack, flatCardKit);
-    expect(flatComposed.slots.card.blurPx).toBe(0);
-    expect(flatComposed.slots.card.shadow).toBe("none");
-    expect(flatComposed.slots.card.bg).toBe(glassPack.slots.card.opaqueBg);
   });
 
-  it("原风锁定单基调不接受跨基底切换，且纯函数合成器下细颗粒与纯色面料在所有 9 槽均零模糊", () => {
+  it("原风锁定单基调不接受跨基底切换，且纯新拟态全部 9 槽零模糊", () => {
+    for (const key of Object.keys(document.documentElement.dataset)) {
+      delete document.documentElement.dataset[key];
+    }
     applyMioThemeToDocument("claude", "light", null, null, "tonal_spot", "standard", "mio_fluid");
     const root = document.documentElement;
 
     expect(root.dataset.styleKit).toBe("mio_fluid");
-    expect(root.dataset.shellVariant).toBe("folder_frame");
+    expect(root.dataset.shellVariant).toBeUndefined();
     expect(root.dataset.surfacePack).toBe("mio_fluid");
     expect(root.dataset.surfaceCanvas).toBe("ambient");
-    // 风格几何与动效刻度现由 kits/mio-fluid.css 按 [data-style-kit] 原生级联接管，不写内联 style 覆写
+    // 风格几何与动效刻度由 StylePack 单源编译器按 [data-style-kit] 原生级联接管，不写内联 style 覆写
     expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("");
     expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toContain("blur(20px)");
     expect(root.style.getPropertyValue("--mio-slot-inset-backdrop")).toBe("none");
@@ -87,17 +74,10 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(root.dataset.surfacePack).toBe("mio_fluid");
     expect(root.dataset.surfaceCanvas).toBe("ambient");
 
+    const neuPal = neumorphismPack.paletteTransform(THEME_PRESETS.claude.dark, true, {});
+    const neuCompiled = neumorphismPack.compileSurfaces(neuPal, true, {});
     for (const slot of SURFACE_SLOTS) {
-      const cleanSpec = composeSurfacePack(
-        resolveSurfaceMaterialPack("clean", true),
-        resolveStyleKit("mio_fluid"),
-      ).slots[slot];
-      expect(cleanSpec.blurPx).toBe(0);
-      const grainSpec = composeSurfacePack(
-        resolveSurfaceMaterialPack("grain", false),
-        resolveStyleKit("mio_fluid"),
-      ).slots[slot];
-      expect(grainSpec.blurPx).toBe(0);
+      expect(neuCompiled.slots[slot].blurPx).toBe(0);
     }
   });
 
@@ -221,24 +201,20 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     usePreferencesStore.getState().resetDefaults();
   });
 
-  it("自定义材质光学边界锁定内嵌零模糊，且外置「我的配色」支持原位新建/持久化/删除（零弹窗）", () => {
-    const customRecipe: SurfacePackRecipe = {
-      id: "custom-frost",
-      name: "轻透冰雾",
-      baseKind: "glass",
-      opacity: 0.62,
-      blurPx: 30,
-      grainOpacity: 0.05, // 玻璃基底应自动归零无效颗粒通道
-      borderOpacity: 0.5,
-    };
-    const kit = resolveStyleKit(DEFAULT_STYLE_KIT_ID);
-    const composed = composeSurfacePack(buildSurfaceMaterialPack(customRecipe, false), kit);
+  it("光学微调边界锁定内嵌零模糊，且外置「我的配色」支持原位新建/持久化/删除（零弹窗）", () => {
+    const fluid = resolveStylePack(DEFAULT_STYLE_PACK_ID);
+    const pal = fluid.paletteTransform(THEME_PRESETS.claude.light, false, {});
+    const compiled = fluid.compileSurfaces(pal, false, {
+      surface_opacity: 0.62,
+      surface_blur: 30,
+      border_strength: 0.5,
+    });
 
-    expect(composed.slots.card.blurPx).toBe(30);
-    expect(composed.slots.card.grainOpacity).toBe(0);
+    expect(compiled.slots.card.blurPx).toBe(30);
+    expect(compiled.slots.card.grainOpacity).toBe(0);
     for (const slot of ["inset", "thinking", "codeBlock"] as const) {
-      expect(composed.slots[slot].blurPx).toBe(0);
-      expect(composed.slots[slot].shadow).toBe("none");
+      expect(compiled.slots[slot].blurPx).toBe(0);
+      expect(compiled.slots[slot].shadow).toBe("none");
     }
 
     // 外置主题配色原位新建 M3 自定义配色（零弹窗）

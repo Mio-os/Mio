@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { initKeyboardNavFocusGuard } from "@/designsystem";
 import "@/designsystem/theme/index.css";
+import { initKeyboardNavFocusGuard } from "@/designsystem";
 import { useThemeStore } from "@/store/themeStore";
 import { App } from "./App";
 

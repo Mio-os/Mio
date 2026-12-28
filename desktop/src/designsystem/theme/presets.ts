@@ -1,9 +1,8 @@
 import type { InkPackId } from "./inkEngine";
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
-import { DEFAULT_STYLE_KIT_ID, type StyleKitId } from "./styleKits";
+import { DEFAULT_STYLE_PACK_ID, type StylePackId } from "./stylePack";
 import { applyResolvedStylePackToDocument } from "./stylePackApplier";
 import { resolveStylePack } from "./stylePackRegistry";
-import type { SurfacePackId } from "./surfaceEngine";
 
 export { applyResolvedStylePackToDocument };
 
@@ -334,11 +333,11 @@ export function resolveThemePalette(
 export function applyMioThemeToDocument(
   presetId: ThemePresetId,
   colorMode: ColorMode,
-  tuningOrLegacySurface: Record<string, unknown> | SurfacePackId | null = null,
+  tuningOrLegacySurface: Record<string, unknown> | string | null = null,
   customSeedHex: string | null = null,
   m3Variant: M3SchemeVariant = "tonal_spot",
   inkPackId: InkPackId = "standard",
-  styleKitId: StyleKitId = DEFAULT_STYLE_KIT_ID,
+  styleKitId: StylePackId = DEFAULT_STYLE_PACK_ID,
 ) {
   const root = document.documentElement;
   const prefersDark =

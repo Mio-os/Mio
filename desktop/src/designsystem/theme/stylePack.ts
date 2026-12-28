@@ -19,18 +19,6 @@ import type {
 } from "./chatStageContracts";
 import type { MioPalette } from "./presets";
 import type { LockscreenModel, ShellFrameModel, WindowControlsModel } from "./shellContracts";
-import type {
-  CornerCurve,
-  GroupCardVariant,
-  ShellVariant,
-  StyleKitBorders,
-  StyleKitControls,
-  StyleKitIcons,
-  StyleKitOverlays,
-  StyleKitRadii,
-  StyleKitSpacing,
-  StyleKitTypography,
-} from "./styleKits";
 import type { StyleTuningSchema, StyleTuningValues } from "./styleTuning";
 import type { SurfaceCanvasMode, SurfaceSlot, SurfaceSlotSpec } from "./surfaceEngine";
 
@@ -50,6 +38,78 @@ import type { SurfaceCanvasMode, SurfaceSlot, SurfaceSlotSpec } from "./surfaceE
 export type BuiltinStylePackId = "mio_fluid" | "mio_neumorphism" | "mio_liquid_glass";
 export type StylePackId = BuiltinStylePackId | (string & {});
 export const DEFAULT_STYLE_PACK_ID: BuiltinStylePackId = "mio_fluid";
+
+export type ShellVariant = "folder_frame" | "monolith_slab" | "floating_islands";
+export type GroupCardVariant = "split" | "single_etched" | "single_hairline_inset";
+export type CornerCurve = "circular" | "squircle";
+
+export interface StyleKitChrome {
+  topBarHeightPx: number;
+  frameOuterRadiusPx: number;
+}
+
+export interface StyleKitRadii {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+  pill: number;
+}
+
+export interface StyleKitTypography {
+  "2xs": number;
+  xs: number;
+  sm: number;
+  base: number;
+  md: number;
+  lg: number;
+  xl: number;
+  "2xl": number;
+}
+
+export interface StyleKitSpacing {
+  "2xs": number;
+  xs: number;
+  sm: number;
+  md: number;
+  compact: number;
+  base: number;
+  lg: number;
+  xl: number;
+  "2xl": number;
+}
+
+export interface StyleKitIcons {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+  xl: number;
+}
+
+export interface StyleKitControls {
+  xs: number;
+  sm: number;
+  md: number;
+  lg: number;
+}
+
+export interface StyleKitOverlays {
+  dialogIdealSm: number;
+  dialogIdealMd: number;
+  dialogIdealLg: number;
+  dialogIdealMaxH: number;
+  popoverIdealSm: number;
+  popoverIdealMd: number;
+  popoverIdealLg: number;
+  popoverIdealMaxH: number;
+}
+
+export interface StyleKitBorders {
+  hairline: number;
+  strong: number;
+}
 
 export type CssPinMap = Readonly<Record<`--mio-${string}`, string>>;
 
@@ -101,6 +161,9 @@ export interface StylePackMotionTokens {
   readonly pressDurationMs: number;
   readonly pressScale: number;
   readonly viewFadeDurationMs: number;
+  readonly fastMs?: number;
+  readonly normalMs?: number;
+  readonly slowMs?: number;
 }
 
 export interface StylePackChromeMeta {

@@ -25,7 +25,8 @@ import { computePetPopupPlacement } from "@/features/pets/PetQuickPanels";
 import { PetCanvasStage } from "@/features/pets/PetCanvasStage";
 import { PetsPage } from "@/features/pets/PetsPage";
 import { copyTextToClipboard, ModelCapsule } from "@/shared";
-import { MobileShellFrame } from "@/shell/MobileShellFrame";
+import { ShellFrameHost } from "@/shell/ShellFrameHost";
+import { computeWindowFluid } from "@/shell/useWindowTier";
 import { SettingsPage } from "@/shell/SettingsPage";
 import { SettingsTreeNav } from "@/shell/SettingsTreeNav";
 import { useNavStore } from "@/store/navStore";
@@ -312,12 +313,12 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
     });
   });
 
-  it("MobileShellFrame 聚焦聊天输入框时自动隐藏底部导航栏，失焦后恢复", async () => {
+  it("ShellFrameHost 移动端聚焦聊天输入框时自动隐藏底部导航栏，失焦后恢复", async () => {
     render(
-      <MobileShellFrame activePage="chat" onSelectPage={vi.fn()}>
+      <ShellFrameHost activePage="chat" onSelectPage={vi.fn()} fluid={computeWindowFluid(390)}>
         <textarea data-chat-composer="true" aria-label="聊天输入框" />
         <button type="button">外部按钮</button>
-      </MobileShellFrame>,
+      </ShellFrameHost>,
     );
 
     expect(screen.getByRole("navigation", { name: "移动端主导航" })).toBeInTheDocument();
@@ -520,10 +521,10 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
     expect(onDelete).toHaveBeenCalledWith("s-1");
     cleanup();
 
-    // 4. MobileShellFrame 下从 textarea 按下 Composer 内部「发送」按钮不闪回底栏
+    // 4. ShellFrameHost 移动端下从 textarea 按下 Composer 内部「发送」按钮不闪回底栏
     const onSend = vi.fn().mockResolvedValue(undefined);
     render(
-      <MobileShellFrame activePage="chat" onSelectPage={vi.fn()}>
+      <ShellFrameHost activePage="chat" onSelectPage={vi.fn()} fluid={computeWindowFluid(390)}>
         <ComposerBar
           models={SAMPLE_MODELS}
           selectedModelId="m-claude"
@@ -533,7 +534,7 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
           onSend={onSend}
           onStop={vi.fn().mockResolvedValue(undefined)}
         />
-      </MobileShellFrame>,
+      </ShellFrameHost>,
     );
     const textarea = screen.getByPlaceholderText("输入消息…（支持粘贴图片）");
     act(() => {
@@ -583,9 +584,9 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
   });
 
   it("Pass 2 回归：底栏点工具按钮不误隐藏、FollowState 向上微拖不反拽、LIFO Escape 逐层收起、Settings 抽屉切宽自动清理、右键菜单 Portal 挂 body", async () => {
-    // 1. MobileShellFrame 下未聚焦输入框时点击 Composer 内工具按钮（如模型切换）不得误隐藏/卡死底栏
+    // 1. ShellFrameHost 移动端下未聚焦输入框时点击 Composer 内工具按钮（如模型切换）不得误隐藏/卡死底栏
     render(
-      <MobileShellFrame activePage="chat" onSelectPage={vi.fn()}>
+      <ShellFrameHost activePage="chat" onSelectPage={vi.fn()} fluid={computeWindowFluid(390)}>
         <ComposerBar
           models={SAMPLE_MODELS}
           selectedModelId="m-claude"
@@ -595,7 +596,7 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
           onSend={vi.fn().mockResolvedValue(undefined)}
           onStop={vi.fn().mockResolvedValue(undefined)}
         />
-      </MobileShellFrame>,
+      </ShellFrameHost>,
     );
     const modelBtn = screen.getByRole("button", { name: /切换模型/ });
     fireEvent.pointerDown(modelBtn);
@@ -686,9 +687,10 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
   });
 
   it("Pass 3 回归：切页复位底栏隐藏、ChatStatusStrip 接入 escapeStack、Select 选项跨搜索阈值不重排栈序且阻断同层监听", () => {
-    // 1. MobileShellFrame：在聊天输入框聚焦隐藏底栏后切页离开再切回，底栏必须恢复显示
+    // 1. ShellFrameHost 移动端：在聊天输入框聚焦隐藏底栏后切页离开再切回，底栏必须恢复显示
+    const mobileFluid = computeWindowFluid(390);
     const { rerender: rerenderFrame } = render(
-      <MobileShellFrame activePage="chat" onSelectPage={vi.fn()}>
+      <ShellFrameHost activePage="chat" onSelectPage={vi.fn()} fluid={mobileFluid}>
         <ComposerBar
           models={SAMPLE_MODELS}
           selectedModelId="m-claude"
@@ -698,7 +700,7 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
           onSend={vi.fn().mockResolvedValue(undefined)}
           onStop={vi.fn().mockResolvedValue(undefined)}
         />
-      </MobileShellFrame>,
+      </ShellFrameHost>,
     );
     const input = screen.getByPlaceholderText("输入消息…（支持粘贴图片）");
     act(() => {
@@ -706,14 +708,14 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
     });
     expect(screen.queryByRole("navigation", { name: "移动端主导航" })).not.toBeInTheDocument();
     rerenderFrame(
-      <MobileShellFrame activePage="settings" onSelectPage={vi.fn()}>
+      <ShellFrameHost activePage="settings" onSelectPage={vi.fn()} fluid={mobileFluid}>
         <div>设置页</div>
-      </MobileShellFrame>,
+      </ShellFrameHost>,
     );
     rerenderFrame(
-      <MobileShellFrame activePage="chat" onSelectPage={vi.fn()}>
+      <ShellFrameHost activePage="chat" onSelectPage={vi.fn()} fluid={mobileFluid}>
         <div>回到聊天页</div>
-      </MobileShellFrame>,
+      </ShellFrameHost>,
     );
     expect(screen.getByRole("navigation", { name: "移动端主导航" })).toBeInTheDocument();
     cleanup();

@@ -5,16 +5,12 @@ import {
   applyResolvedStylePackToDocument,
   buildStyleKitCssRule,
   createPreferenceSuspensions,
-  getAllStyleKits,
   getAllStylePacks,
   isSafeStyleKitCssValue,
   isSyntacticallySafeStyleKitId,
-  registerStyleKit,
   registerStylePack,
   resolveStylePack,
-  STYLE_KITS,
   THEME_PRESETS,
-  unregisterStyleKit,
   unregisterStylePack,
   type StylePack,
 } from "@/designsystem";
@@ -61,7 +57,6 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     unregisterStylePack("custom_malicious_pack");
     unregisterStylePack("custom_hot_unreg_pack");
     unregisterStylePack("custom_inline_inject_pack");
-    unregisterStyleKit("custom_bad_kit");
   });
 
   it("动态注册自定义 StylePack 支持明暗双态 CSS 编译、注入拦截与内联安全防线（C1 & I4）", () => {
@@ -108,10 +103,9 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     expect(compiledCss).toContain("--mio-font-ui:");
     expect(compiledCss).toContain("--mio-font-mono:");
 
-    // 注册后双向同步 StylePackRegistry 与 StyleKitRegistry，并向 <head> 注入明暗规则
+    // 注册后同步 StylePackRegistry，并向 <head> 注入明暗规则
     registerStylePack(customPack);
     expect(getAllStylePacks().some((p) => p.id === "custom_test_pack")).toBe(true);
-    expect(getAllStyleKits().some((k) => k.id === "custom_test_pack")).toBe(true);
     const sheet = document.getElementById("mio-dynamic-style-kits");
     expect(sheet?.textContent).toContain(':root[data-style-kit="custom_test_pack"][data-mode="dark"]');
 
@@ -131,7 +125,6 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
 
     unregisterStylePack("custom_test_pack");
     expect(getAllStylePacks().some((p) => p.id === "custom_test_pack")).toBe(false);
-    expect(getAllStyleKits().some((k) => k.id === "custom_test_pack")).toBe(false);
 
     // 敌对注入测试：lightPins / darkPins / fontFamily 夹带恶意载荷必须全部拦截
     const maliciousPack: StylePack = {
@@ -330,14 +323,8 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     for (const badId of badIds) {
       expect(isSyntacticallySafeStyleKitId(badId), `未拦截非法 ID: ${badId}`).toBe(false);
       registerStylePack({ ...fluid, id: badId });
-      registerStyleKit({ ...STYLE_KITS.mio_fluid, id: badId });
     }
     expect(getAllStylePacks().map((p) => p.id)).toEqual([
-      "mio_fluid",
-      "mio_neumorphism",
-      "mio_liquid_glass",
-    ]);
-    expect(getAllStyleKits().map((k) => k.id)).toEqual([
       "mio_fluid",
       "mio_neumorphism",
       "mio_liquid_glass",

@@ -319,11 +319,12 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
 
       expect(indexCss).toContain("--border-width-mio-hairline: var(--mio-border-hairline);");
       expect(indexCss).toContain("--border-width-mio-strong: var(--mio-border-strong);");
-      expect(indexCss.indexOf('./packs/neumorphism/neumorphism.css')).toBeGreaterThan(
-        indexCss.indexOf('./tokens.css'),
-      );
-      expect(indexCss.indexOf('./packs/liquid_glass/liquidGlass.css')).toBeGreaterThan(
-        indexCss.indexOf('./tokens.css'),
+      expect(indexCss).not.toContain("./packs/neumorphism/neumorphism.css");
+      expect(indexCss).not.toContain("./packs/liquid_glass/liquidGlass.css");
+      const mainTsx = fs.readFileSync(path.join(SRC_ROOT, "main.tsx"), "utf8");
+      expect(mainTsx.indexOf('"@/designsystem/theme/index.css"')).toBeGreaterThan(-1);
+      expect(mainTsx.indexOf('"@/designsystem/theme/index.css"')).toBeLessThan(
+        mainTsx.indexOf('from "@/designsystem"'),
       );
 
       // 渲染 5 基础组件并传入外部 Tailwind 覆写类：外部类原样保留，默认几何走 @layer components 而非竞态工具类

@@ -1,6 +1,8 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DesktopFolderFrame } from "@/shell/DesktopFolderFrame";
+import { ShellFrameHost } from "@/shell/ShellFrameHost";
+import { computeWindowFluid } from "@/shell/useWindowTier";
+import { useThemeStore } from "@/store/themeStore";
 
 const mockInvoke = vi.fn();
 const mockStartDragging = vi.fn();
@@ -35,8 +37,9 @@ vi.mock("@/api/capabilities", async (importOriginal) => {
   };
 });
 
-describe("DesktopFolderFrame & useDesktopWindowChrome：单一入口防双击打架与拖曳阈值", () => {
+describe("ShellFrameHost (mio_fluid) & useDesktopWindowChrome：单一入口防双击打架与拖曳阈值", () => {
   beforeEach(() => {
+    useThemeStore.getState().setStyleKitId("mio_fluid");
     mockInvoke.mockReset();
     mockStartDragging.mockReset().mockResolvedValue(undefined);
     mockIsMaximized.mockReset().mockResolvedValue(true);
@@ -51,12 +54,13 @@ describe("DesktopFolderFrame & useDesktopWindowChrome：单一入口防双击打
 
   function renderFrame() {
     return render(
-      <DesktopFolderFrame
+      <ShellFrameHost
         activePage="chat"
         onSelectPage={() => {}}
+        fluid={computeWindowFluid(1200)}
       >
         <div>主舞台内容</div>
-      </DesktopFolderFrame>,
+      </ShellFrameHost>,
     );
   }
 

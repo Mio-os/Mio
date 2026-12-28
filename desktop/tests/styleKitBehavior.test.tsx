@@ -4,10 +4,12 @@ import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   applyMioThemeToDocument,
-  applyStyleKitToDocument,
+  applyResolvedStylePackToDocument,
+  BUILTIN_STYLE_PACKS,
+  buildStyleKitCssRule,
   CardGroup,
   SettingRow,
-  STYLE_KITS,
+  THEME_PRESETS,
 } from "@/designsystem";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { MemoryExtractPolicyCard } from "@/features/memory/MemoryExtractPolicyCard";
@@ -29,38 +31,58 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
     useThemeStore.getState().setStyleKitId("mio_fluid");
   });
 
-  it("declares exactly 3 kits with chromeBlurTarget and removes iOS prefix from Liquid Glass", () => {
-    expect(Object.keys(STYLE_KITS)).toEqual([
+  it("declares exactly 3 builtin packs with chrome bleed / wallpaper suspension semantics and removes iOS prefix from Liquid Glass", () => {
+    expect(Object.keys(BUILTIN_STYLE_PACKS)).toEqual([
       "mio_fluid",
       "mio_neumorphism",
       "mio_liquid_glass",
     ]);
-    expect(STYLE_KITS.mio_liquid_glass.label).toBe("液态玻璃");
-    expect(STYLE_KITS.mio_liquid_glass.borders.hairline).toBe(0.5);
+    expect(BUILTIN_STYLE_PACKS.mio_liquid_glass.label).toBe("液态玻璃");
+    expect(BUILTIN_STYLE_PACKS.mio_liquid_glass.tokens.borders.hairline).toBe(0.5);
 
-    for (const kit of Object.values(STYLE_KITS)) {
-      expect(kit.label).not.toContain("iOS");
-      expect(kit.description).not.toContain("iOS");
+    for (const pack of Object.values(BUILTIN_STYLE_PACKS)) {
+      expect(pack.label).not.toContain("iOS");
+      expect(pack.description).not.toContain("iOS");
     }
 
-    expect(STYLE_KITS.mio_fluid.chromeBlurTarget).toBe("background_only");
-    expect(STYLE_KITS.mio_neumorphism.chromeBlurTarget).toBe("none");
-    expect(STYLE_KITS.mio_liquid_glass.chromeBlurTarget).toBe("live_content");
+    expect(BUILTIN_STYLE_PACKS.mio_fluid.chromeMeta.bleedsLiveContent).toBe(false);
+    expect(BUILTIN_STYLE_PACKS.mio_fluid.suspensions.suspendWallpaper).toBe(false);
+    expect(BUILTIN_STYLE_PACKS.mio_neumorphism.chromeMeta.bleedsLiveContent).toBe(false);
+    expect(BUILTIN_STYLE_PACKS.mio_neumorphism.suspensions.suspendWallpaper).toBe(true);
+    expect(BUILTIN_STYLE_PACKS.mio_liquid_glass.chromeMeta.bleedsLiveContent).toBe(true);
   });
 
-  it("writes document.documentElement.dataset.chromeBlur for each kit", () => {
-    applyStyleKitToDocument(STYLE_KITS.mio_fluid);
+  it("writes document.documentElement.dataset.chromeBlur for each pack", () => {
+    applyResolvedStylePackToDocument(
+      BUILTIN_STYLE_PACKS.mio_fluid,
+      THEME_PRESETS.claude.light,
+      false,
+      null,
+      "standard",
+    );
     expect(document.documentElement.dataset.chromeBlur).toBe("background_only");
 
-    applyStyleKitToDocument(STYLE_KITS.mio_neumorphism);
+    applyResolvedStylePackToDocument(
+      BUILTIN_STYLE_PACKS.mio_neumorphism,
+      THEME_PRESETS.claude.light,
+      false,
+      null,
+      "standard",
+    );
     expect(document.documentElement.dataset.chromeBlur).toBe("none");
 
-    applyStyleKitToDocument(STYLE_KITS.mio_liquid_glass);
+    applyResolvedStylePackToDocument(
+      BUILTIN_STYLE_PACKS.mio_liquid_glass,
+      THEME_PRESETS.claude.light,
+      false,
+      null,
+      "standard",
+    );
     expect(document.documentElement.dataset.chromeBlur).toBe("live_content");
   });
 
-  it("uses 0.5px hairline in mio-liquid-glass.css and suppresses duplicate SettingRow border inside CardGroup divided", () => {
-    const lgCss = fs.readFileSync(path.join(THEME_DIR, "kits/mio-liquid-glass.css"), "utf8");
+  it("compiles 0.5px hairline for mio_liquid_glass and suppresses duplicate SettingRow border inside CardGroup divided", () => {
+    const lgCss = buildStyleKitCssRule(BUILTIN_STYLE_PACKS.mio_liquid_glass);
     const surfacesCss = fs.readFileSync(path.join(THEME_DIR, "surfaces.css"), "utf8");
 
     expect(lgCss).toContain("--mio-border-hairline: 0.5px;");

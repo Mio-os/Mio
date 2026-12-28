@@ -3,15 +3,18 @@ import path from "node:path";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  applyResolvedStylePackToDocument,
   Badge,
+  buildStyleKitCssRule,
   Button,
   EmptyState,
   IconButton,
-  STYLE_KITS,
+  STYLE_PACK_LIST,
   SwitchRow,
   TextArea,
   TextInput,
-  applyStyleKitToDocument,
+  THEME_PRESETS,
+  resolveStylePack,
 } from "@/designsystem";
 import {
   BARE_VAR_FONT_SIZE_RE,
@@ -24,12 +27,6 @@ const srcRoot = path.resolve(__dirname, "../src");
 const themeDir = path.join(srcRoot, "designsystem/theme");
 const tokensCss = fs.readFileSync(path.join(themeDir, "tokens.css"), "utf8");
 const indexCss = fs.readFileSync(path.join(themeDir, "index.css"), "utf8");
-
-const KIT_CSS_FILES = [
-  { id: "mio_fluid" as const, file: "kits/mio-fluid.css" },
-  { id: "mio_neumorphism" as const, file: "kits/mio-neumorphism.css" },
-  { id: "mio_liquid_glass" as const, file: "kits/mio-liquid-glass.css" },
-] as const;
 
 function collectSourceFiles(dir: string, exts: readonly string[]): string[] {
   const out: string[] = [];
@@ -45,43 +42,64 @@ function collectSourceFiles(dir: string, exts: readonly string[]): string[] {
   return out;
 }
 
-describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底线）", () => {
-  it("全部 3 套 kits/*.css 与 STYLE_KITS 的 G1~G7 及动效槽位 1:1 对齐，且 --mio-density 真实驱动间距", () => {
-    for (const { id, file } of KIT_CSS_FILES) {
-      const kit = STYLE_KITS[id];
-      const kitCss = fs.readFileSync(path.join(themeDir, file), "utf8");
+describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底线）", () => {
+  it("全部 3 套内置 StylePack 经 buildStyleKitCssRule 编译产出完整 G1~G7 及动效槽位，且 --mio-density 真实驱动间距", () => {
+    for (const pack of STYLE_PACK_LIST) {
+      const compiledCss = buildStyleKitCssRule(pack);
+      const { tokens, chromeMeta } = pack;
       const exactEntries: Array<[string, string]> = [
-        ["--mio-density", String(kit.density)],
-        ["--mio-top-bar-inset", `${kit.chrome.topBarHeightPx}px`],
-        ["--mio-frame-outer-radius", `${kit.chrome.frameOuterRadiusPx}px`],
-        ...Object.entries(kit.typography).map(([k, v]): [string, string] => [`--mio-text-${k}`, `${v}px`]),
-        ...Object.entries(kit.radii).map(([k, v]): [string, string] => [`--mio-radius-${k}`, `${v}px`]),
-        ...Object.entries(kit.icons).map(([k, v]): [string, string] => [`--mio-icon-${k}`, `${v}px`]),
-        ...Object.entries(kit.controls).map(([k, v]): [string, string] => [`--mio-control-h-${k}`, `${v}px`]),
-        ["--mio-dialog-ideal-sm", `${kit.overlays.dialogIdealSm}px`],
-        ["--mio-dialog-ideal-md", `${kit.overlays.dialogIdealMd}px`],
-        ["--mio-dialog-ideal-lg", `${kit.overlays.dialogIdealLg}px`],
-        ["--mio-dialog-ideal-max-h", `${kit.overlays.dialogIdealMaxH}px`],
-        ["--mio-popover-ideal-sm", `${kit.overlays.popoverIdealSm}px`],
-        ["--mio-popover-ideal-md", `${kit.overlays.popoverIdealMd}px`],
-        ["--mio-popover-ideal-lg", `${kit.overlays.popoverIdealLg}px`],
-        ["--mio-popover-ideal-max-h", `${kit.overlays.popoverIdealMaxH}px`],
-        ["--mio-border-hairline", `${kit.borders.hairline}px`],
-        ["--mio-border-strong", `${kit.borders.strong}px`],
-        ["--mio-press-duration", `${kit.motion.pressDurationMs}ms`],
-        ["--mio-press-scale", String(kit.motion.pressScale)],
-        ["--mio-view-fade-duration", `${kit.motion.viewFadeDurationMs}ms`],
+        ["--mio-density", String(tokens.density)],
+        ["--mio-top-bar-inset", `${chromeMeta.topBarHeightPx}px`],
+        ["--mio-frame-outer-radius", `${chromeMeta.frameOuterRadiusPx}px`],
+        ...Object.entries(tokens.typography.scale).map(([k, v]): [string, string] => [
+          `--mio-text-${k}`,
+          `${v}px`,
+        ]),
+        ...Object.entries(tokens.radii).map(([k, v]): [string, string] => [
+          `--mio-radius-${k}`,
+          `${v}px`,
+        ]),
+        ...Object.entries(tokens.icons).map(([k, v]): [string, string] => [
+          `--mio-icon-${k}`,
+          `${v}px`,
+        ]),
+        ...Object.entries(tokens.controls).map(([k, v]): [string, string] => [
+          `--mio-control-h-${k}`,
+          `${v}px`,
+        ]),
+        ["--mio-dialog-ideal-sm", `${tokens.overlays.dialogIdealSm}px`],
+        ["--mio-dialog-ideal-md", `${tokens.overlays.dialogIdealMd}px`],
+        ["--mio-dialog-ideal-lg", `${tokens.overlays.dialogIdealLg}px`],
+        ["--mio-dialog-ideal-max-h", `${tokens.overlays.dialogIdealMaxH}px`],
+        ["--mio-popover-ideal-sm", `${tokens.overlays.popoverIdealSm}px`],
+        ["--mio-popover-ideal-md", `${tokens.overlays.popoverIdealMd}px`],
+        ["--mio-popover-ideal-lg", `${tokens.overlays.popoverIdealLg}px`],
+        ["--mio-popover-ideal-max-h", `${tokens.overlays.popoverIdealMaxH}px`],
+        ["--mio-border-hairline", `${tokens.borders.hairline}px`],
+        ["--mio-border-strong", `${tokens.borders.strong}px`],
+        ["--mio-motion-fast", `${tokens.motion.fastMs ?? 140}ms`],
+        ["--mio-motion-normal", `${tokens.motion.normalMs ?? 200}ms`],
+        ["--mio-motion-slow", `${tokens.motion.slowMs ?? 300}ms`],
+        ["--mio-press-duration", `${tokens.motion.pressDurationMs}ms`],
+        ["--mio-press-scale", String(tokens.motion.pressScale)],
+        ["--mio-view-fade-duration", `${tokens.motion.viewFadeDurationMs}ms`],
       ];
 
       for (const [varName, value] of exactEntries) {
         const pattern = new RegExp(`${varName}\\s*:\\s*${value.replace(".", "\\.")}\\s*;`);
-        expect(kitCss, `${file} 缺少或值不一致: ${varName}: ${value}`).toMatch(pattern);
+        expect(compiledCss, `${pack.id} 编译结果缺少或值不一致: ${varName}: ${value}`).toMatch(
+          pattern,
+        );
       }
 
       // G3 间距必须经 calc(Xpx * var(--mio-density)) 真实消费 --mio-density，杜绝假抽象死变量
-      for (const [k, v] of Object.entries(kit.spacing)) {
-        const pattern = new RegExp(`--mio-space-${k}\\s*:\\s*calc\\(${v}px\\s*\\*\\s*var\\(--mio-density\\)\\)\\s*;`);
-        expect(kitCss, `${file} 未将 --mio-density 接入 --mio-space-${k}`).toMatch(pattern);
+      for (const [k, v] of Object.entries(tokens.spacing)) {
+        const pattern = new RegExp(
+          `--mio-space-${k}\\s*:\\s*calc\\(${v}px\\s*\\*\\s*var\\(--mio-density\\)\\)\\s*;`,
+        );
+        expect(compiledCss, `${pack.id} 未将 --mio-density 接入 --mio-space-${k}`).toMatch(
+          pattern,
+        );
       }
     }
   });
@@ -129,11 +147,21 @@ describe("StyleKit 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底�
     }
   });
 
-  it("applyStyleKitToDocument 仅切换 data-style-kit 与 data-shell-variant 属性，零内联覆写", () => {
+  it("applyResolvedStylePackToDocument 仅切换有效语义 dataset 且零几何内联覆写，不写死属性 data-shell-variant/data-canvas-theme", () => {
     document.documentElement.removeAttribute("style");
-    applyStyleKitToDocument(STYLE_KITS.mio_fluid);
+    for (const key of Object.keys(document.documentElement.dataset)) {
+      delete document.documentElement.dataset[key];
+    }
+    applyResolvedStylePackToDocument(
+      resolveStylePack("mio_fluid"),
+      THEME_PRESETS.claude.light,
+      false,
+      {},
+      "standard",
+    );
     expect(document.documentElement.dataset.styleKit).toBe("mio_fluid");
-    expect(document.documentElement.dataset.shellVariant).toBe("folder_frame");
+    expect(document.documentElement.dataset.shellVariant).toBeUndefined();
+    expect(document.documentElement.dataset.canvasTheme).toBeUndefined();
     expect(document.documentElement.style.getPropertyValue("--mio-radius-md")).toBe("");
     expect(document.documentElement.style.getPropertyValue("--mio-top-bar-inset")).toBe("");
   });
