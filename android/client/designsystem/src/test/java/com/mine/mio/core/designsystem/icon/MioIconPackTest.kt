@@ -9,8 +9,52 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 class MioIconPackTest {
+
+    @Test
+    fun t17_everyAppIconsImageVectorPropertyIsCoveredByMioIconKeyWithExactIdentity() {
+        val appIconGetters = AppIcons::class.java.declaredMethods
+            .filter { method ->
+                Modifier.isPublic(method.modifiers) &&
+                    !Modifier.isStatic(method.modifiers) &&
+                    method.parameterCount == 0 &&
+                    method.name.startsWith("get") &&
+                    method.returnType == ImageVector::class.java
+            }
+            .sortedBy { it.name }
+
+        assertEquals(
+            "Expected AppIcons to expose 96 ImageVector properties, got ${appIconGetters.size}",
+            96,
+            appIconGetters.size,
+        )
+
+        val resolvedByKey: Map<MioIconKey, ImageVector> = MioIconKey.entries.associateWith { key ->
+            DefaultMioIconPack.resolve(key)
+        }
+        val missing = mutableListOf<String>()
+        for (getter in appIconGetters) {
+            val propertyName = getter.name.removePrefix("get")
+            val appIconValue = getter.invoke(AppIcons) as ImageVector
+            val matchedKey = resolvedByKey.entries.firstOrNull { (_, resolved) -> resolved === appIconValue }?.key
+            if (matchedKey == null) {
+                missing += propertyName
+            } else {
+                assertSame(
+                    "DefaultMioIconPack.resolve($matchedKey) must be identical (===) to AppIcons.$propertyName",
+                    appIconValue,
+                    DefaultMioIconPack.resolve(matchedKey),
+                )
+            }
+        }
+
+        assertTrue(
+            "All 96 AppIcons properties must have exact MioIconKey mappings; missing ${missing.size}: $missing",
+            missing.isEmpty(),
+        )
+    }
 
     @Test
     fun allIconKeysResolveCleanlyInDefaultPack() {
@@ -108,6 +152,24 @@ class MioIconPackTest {
         assertEquals(AppIcons.Workenv_Shell, DefaultMioIconPack.resolve(MioIconKey.Shell))
         assertEquals(AppIcons.Assistant_CharacterCard, DefaultMioIconPack.resolve(MioIconKey.CharacterCard))
         assertEquals(AppIcons.Assistant_TavernBinding, DefaultMioIconPack.resolve(MioIconKey.TavernBinding))
+
+        // T17 补齐的全部 16 个新增键精确引用映射
+        assertSame(AppIcons.Model_Test, DefaultMioIconPack.resolve(MioIconKey.ModelTest))
+        assertSame(AppIcons.Model_Get, DefaultMioIconPack.resolve(MioIconKey.ModelGet))
+        assertSame(AppIcons.Settings_Mcp_Outline, DefaultMioIconPack.resolve(MioIconKey.SettingsMcpOutline))
+        assertSame(AppIcons.Netcapture_Export, DefaultMioIconPack.resolve(MioIconKey.NetcaptureExport))
+        assertSame(AppIcons.Workenv_Import, DefaultMioIconPack.resolve(MioIconKey.WorkenvImport))
+        assertSame(AppIcons.Datamanage_Export, DefaultMioIconPack.resolve(MioIconKey.DatamanageExport))
+        assertSame(AppIcons.Tool_Browser, DefaultMioIconPack.resolve(MioIconKey.ToolBrowser))
+        assertSame(AppIcons.Tool_Device, DefaultMioIconPack.resolve(MioIconKey.ToolDevice))
+        assertSame(AppIcons.Tool_Goal, DefaultMioIconPack.resolve(MioIconKey.ToolGoal))
+        assertSame(AppIcons.Tool_Google, DefaultMioIconPack.resolve(MioIconKey.ToolGoogle))
+        assertSame(AppIcons.Tool_Hanime, DefaultMioIconPack.resolve(MioIconKey.ToolHanime))
+        assertSame(AppIcons.Tool_Moegirl, DefaultMioIconPack.resolve(MioIconKey.ToolMoegirl))
+        assertSame(AppIcons.Tool_Schedule, DefaultMioIconPack.resolve(MioIconKey.ToolSchedule))
+        assertSame(AppIcons.Tool_Todo, DefaultMioIconPack.resolve(MioIconKey.ToolTodo))
+        assertSame(AppIcons.Tool_Vercel, DefaultMioIconPack.resolve(MioIconKey.ToolVercel))
+        assertSame(AppIcons.Tool_WebGrab, DefaultMioIconPack.resolve(MioIconKey.ToolWebGrab))
     }
 
     @Test

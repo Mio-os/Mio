@@ -311,10 +311,6 @@ class SurfaceEngine(
 }
 
 @Composable
-fun solidStyle(slot: SchemeColorSlot, alpha: Float = 1f): SurfaceStyle =
-    resolveSurfaceStyle(SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(slot), alpha)))
-
-@Composable
 fun solidColor(slot: SchemeColorSlot): Color = resolveColorSpec(ColorSpec.Scheme(slot))
 
 private val DefaultEngine: SurfaceEngine by lazy {

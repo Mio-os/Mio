@@ -46,6 +46,9 @@ enum class MioIconKey {
     History,
     Export,
     Import,
+    DatamanageExport,
+    NetcaptureExport,
+    WorkenvImport,
     Visibility,
     VisibilityOff,
 
@@ -58,6 +61,8 @@ enum class MioIconKey {
     AttachCamera,
     AiAgent,
     Thinking,
+    ModelTest,
+    ModelGet,
     ModelTagArrow,
     ChatTask,
     ChatGauge,
@@ -87,6 +92,7 @@ enum class MioIconKey {
     SettingsPreset,
     SettingsRegex,
     SettingsMcp,
+    SettingsMcpOutline,
     SettingsKnowledge,
     SettingsWorkEnv,
     SettingsMemory,
@@ -99,7 +105,17 @@ enum class MioIconKey {
     SettingsDeveloper,
     SettingsFeature,
     SettingsDataUsage,
+    ToolBrowser,
+    ToolDevice,
+    ToolGoal,
+    ToolGoogle,
+    ToolHanime,
+    ToolMoegirl,
+    ToolSchedule,
+    ToolTodo,
+    ToolVercel,
     ToolVideo,
+    ToolWebGrab,
     Folder,
     File,
     Shell,
@@ -167,6 +183,9 @@ object DefaultMioIconPack : MioIconPack {
         MioIconKey.History -> AppIcons.History
         MioIconKey.Export -> AppIcons.Export
         MioIconKey.Import -> AppIcons.Datamanage_Import
+        MioIconKey.DatamanageExport -> AppIcons.Datamanage_Export
+        MioIconKey.NetcaptureExport -> AppIcons.Netcapture_Export
+        MioIconKey.WorkenvImport -> AppIcons.Workenv_Import
         // AppIcons currently lacks dedicated eye/eye-off glyphs; temporary fallbacks until SVGs are added or overridden.
         MioIconKey.Visibility -> AppIcons.Settings_Render
         MioIconKey.VisibilityOff -> AppIcons.Close
@@ -180,6 +199,8 @@ object DefaultMioIconPack : MioIconPack {
         MioIconKey.AttachCamera -> AppIcons.Composer_Camera
         MioIconKey.AiAgent -> AppIcons.Agent
         MioIconKey.Thinking -> AppIcons.Model_Thinking
+        MioIconKey.ModelTest -> AppIcons.Model_Test
+        MioIconKey.ModelGet -> AppIcons.Model_Get
         MioIconKey.ModelTagArrow -> AppIcons.Model_TagArrow
         MioIconKey.ChatTask -> AppIcons.Chat_Task
         MioIconKey.ChatGauge -> AppIcons.Chat_Gauge
@@ -212,6 +233,7 @@ object DefaultMioIconPack : MioIconPack {
         MioIconKey.SettingsPreset -> AppIcons.Settings_Preset
         MioIconKey.SettingsRegex -> AppIcons.Settings_Regex
         MioIconKey.SettingsMcp -> AppIcons.Settings_Mcp
+        MioIconKey.SettingsMcpOutline -> AppIcons.Settings_Mcp_Outline
         MioIconKey.SettingsKnowledge -> AppIcons.Settings_Knowledge
         MioIconKey.SettingsWorkEnv -> AppIcons.Settings_WorkEnv
         MioIconKey.SettingsMemory -> AppIcons.Settings_Memory
@@ -224,7 +246,17 @@ object DefaultMioIconPack : MioIconPack {
         MioIconKey.SettingsDeveloper -> AppIcons.Settings_Developer
         MioIconKey.SettingsFeature -> AppIcons.Settings_Feature
         MioIconKey.SettingsDataUsage -> AppIcons.Settings_DataUsage
+        MioIconKey.ToolBrowser -> AppIcons.Tool_Browser
+        MioIconKey.ToolDevice -> AppIcons.Tool_Device
+        MioIconKey.ToolGoal -> AppIcons.Tool_Goal
+        MioIconKey.ToolGoogle -> AppIcons.Tool_Google
+        MioIconKey.ToolHanime -> AppIcons.Tool_Hanime
+        MioIconKey.ToolMoegirl -> AppIcons.Tool_Moegirl
+        MioIconKey.ToolSchedule -> AppIcons.Tool_Schedule
+        MioIconKey.ToolTodo -> AppIcons.Tool_Todo
+        MioIconKey.ToolVercel -> AppIcons.Tool_Vercel
         MioIconKey.ToolVideo -> AppIcons.Tool_Video
+        MioIconKey.ToolWebGrab -> AppIcons.Tool_WebGrab
         MioIconKey.Folder -> AppIcons.Workenv_Folder
         MioIconKey.File -> AppIcons.Workenv_File
         MioIconKey.Shell -> AppIcons.Workenv_Shell
