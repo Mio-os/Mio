@@ -31,9 +31,11 @@ class PreCommitGateTests(unittest.TestCase):
             [
                 "keystore/mio-release.jks",
                 "sub/keystore/secret.pem",
+                "android/keystore/release.jks",
                 "website/.env.local",
                 ".env",
                 "local.properties",
+                "android/local.properties",
                 ".env.example",
                 "tools/__pycache__/hygiene_gate.cpython-313.pyc",
                 "desktop/tsconfig.tsbuildinfo",
@@ -41,19 +43,30 @@ class PreCommitGateTests(unittest.TestCase):
             ],
             errors,
         )
-        self.assertEqual(len(errors), 7, f"expected 7 blocked paths, got: {errors}")
-        self.assertTrue(any("keystore" in e for e in errors))
+        self.assertEqual(len(errors), 9, f"expected 9 blocked paths, got: {errors}")
+        self.assertTrue(any("keystore/mio-release.jks" in e for e in errors))
+        self.assertTrue(any("android/keystore/release.jks" in e for e in errors))
         self.assertTrue(any(".env.local" in e for e in errors))
-        self.assertTrue(any("local.properties" in e for e in errors))
+        self.assertTrue(any("`local.properties`" in e for e in errors))
+        self.assertTrue(any("android/local.properties" in e for e in errors))
         self.assertFalse(any(".env.example" in e for e in errors))
         self.assertTrue(any("pyc" in e or "__pycache__" in e for e in errors))
         self.assertTrue(any("tsbuildinfo" in e for e in errors))
+
+    def test_android_style_socket_trigger_matches_new_android_prefix(self) -> None:
+        self.assertTrue(pc.needs_android_style_socket_gate(["android/feature/chat/Demo.kt"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["android/app/src/main/Main.kt"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["android/client/designsystem/Foo.kt"]))
+        self.assertFalse(pc.needs_android_style_socket_gate(["feature/chat/Demo.kt"]))
+        self.assertFalse(pc.needs_android_style_socket_gate(["android/api/model/Foo.kt"]))
+        self.assertFalse(pc.needs_android_style_socket_gate(["desktop/src/App.tsx"]))
 
     def test_line_limits_enforce_hard_cap_and_emit_85_percent_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "core-rs" / "crates" / "demo" / "src").mkdir(parents=True)
-            (root / "feature" / "demo").mkdir(parents=True)
+            (root / "android" / "feature" / "demo").mkdir(parents=True)
+            (root / "android" / "app" / "baselineprofile").mkdir(parents=True)
 
             # 1. Production Rust 700 lines + 200 test lines -> allowed, emits 85% warning
             rs_warn = root / "core-rs/crates/demo/src/warn.rs"
@@ -65,11 +78,14 @@ class PreCommitGateTests(unittest.TestCase):
             rs_fail = root / "core-rs/crates/demo/src/fail.rs"
             rs_fail.write_text("\n".join(["fn a() {}"] * 805), encoding="utf-8")
             # 3. Production Kotlin 530 lines -> allowed, emits 85% warning
-            kt_warn = root / "feature/demo/Warn.kt"
+            kt_warn = root / "android/feature/demo/Warn.kt"
             kt_warn.write_text("\n".join(["val x = 1"] * 530), encoding="utf-8")
             # 4. Production Kotlin 605 lines -> hard error
-            kt_fail = root / "feature/demo/Fail.kt"
+            kt_fail = root / "android/feature/demo/Fail.kt"
             kt_fail.write_text("\n".join(["val x = 1"] * 605), encoding="utf-8")
+            # 5. Baselineprofile test 700 lines -> allowed under 800-line test cap
+            kt_bp = root / "android/app/baselineprofile/Bench.kt"
+            kt_bp.write_text("\n".join(["val x = 1"] * 700), encoding="utf-8")
 
             errors: list[str] = []
             warnings: list[str] = []
@@ -77,8 +93,9 @@ class PreCommitGateTests(unittest.TestCase):
                 [
                     "core-rs/crates/demo/src/warn.rs",
                     "core-rs/crates/demo/src/fail.rs",
-                    "feature/demo/Warn.kt",
-                    "feature/demo/Fail.kt",
+                    "android/feature/demo/Warn.kt",
+                    "android/feature/demo/Fail.kt",
+                    "android/app/baselineprofile/Bench.kt",
                 ],
                 errors,
                 warnings,
@@ -158,7 +175,7 @@ class HygieneGateTests(unittest.TestCase):
         }
         """
         errs1: list[str] = []
-        hg._check_viewmodel_skeleton_combine("feature/demo/DemoViewModel.kt", bad_multi, errs1)
+        hg._check_viewmodel_skeleton_combine("android/feature/demo/DemoViewModel.kt", bad_multi, errs1)
         self.assertEqual(len(errs1), 1, f"H4 must reject unguarded combine: {errs1}")
 
         # Counterexample 2: single unguarded auxiliary flow inside flatMapLatest (WorkEnv 501 deadlock)
@@ -175,7 +192,7 @@ class HygieneGateTests(unittest.TestCase):
         }
         """
         errs2: list[str] = []
-        hg._check_viewmodel_skeleton_combine("feature/workenv/WorkEnvBadViewModel.kt", bad_flatmap, errs2)
+        hg._check_viewmodel_skeleton_combine("android/feature/workenv/WorkEnvBadViewModel.kt", bad_flatmap, errs2)
         self.assertEqual(len(errs2), 1, f"H4 must reject flatMapLatest-nested unguarded flow: {errs2}")
 
         # Positive example: every auxiliary Repository flow has `.onStart` / `.catch`
@@ -192,7 +209,7 @@ class HygieneGateTests(unittest.TestCase):
         }
         """
         errs3: list[str] = []
-        hg._check_viewmodel_skeleton_combine("feature/workenv/GoodViewModel.kt", good_vm, errs3)
+        hg._check_viewmodel_skeleton_combine("android/feature/workenv/GoodViewModel.kt", good_vm, errs3)
         self.assertEqual(errs3, [], f"H4 must allow guarded flows, got: {errs3}")
 
     def test_h5_and_h6_catch_prod_temp_dir_and_raw_zero_clamp_while_allowing_safe_patterns(self) -> None:
@@ -234,9 +251,9 @@ class HygieneGateTests(unittest.TestCase):
             "}\n"
         )
         errors: list[str] = []
-        hg._check_dialog_lowest_surface("feature/chat/src/main/java/BadDialog.kt", bad_dialog, errors)
-        hg._check_dialog_lowest_surface("feature/chat/src/main/java/GoodDialog.kt", good_dialog, errors)
-        hg._check_dialog_lowest_surface("feature/settings/src/main/java/ThemePaletteGroups.kt", bad_dialog, errors)
+        hg._check_dialog_lowest_surface("android/feature/chat/src/main/java/BadDialog.kt", bad_dialog, errors)
+        hg._check_dialog_lowest_surface("android/feature/chat/src/main/java/GoodDialog.kt", good_dialog, errors)
+        hg._check_dialog_lowest_surface("android/feature/settings/src/main/java/ThemePaletteGroups.kt", bad_dialog, errors)
         self.assertEqual(len(errors), 1, f"expected exactly 1 H7 error, got: {errors}")
         self.assertIn("H7", errors[0])
         self.assertIn("BadDialog.kt", errors[0])
@@ -262,10 +279,18 @@ class HygieneGateTests(unittest.TestCase):
         bad_kt = 'suspend fun f() = runCatching { client.get<String>("/x") }.getOrNull()\n'
         good_kt = 'suspend fun g() = runSuspendCatching { client.get<String>("/x") }.getOrNull()\n'
         h9_errs: list[str] = []
-        hg._check_remote_suspend_run_catching("core/remote/src/main/java/Bad.kt", bad_kt, h9_errs)
-        hg._check_remote_suspend_run_catching("core/remote/src/main/java/Good.kt", good_kt, h9_errs)
+        hg._check_remote_suspend_run_catching("android/api/remote/src/main/java/Bad.kt", bad_kt, h9_errs)
+        hg._check_remote_suspend_run_catching("android/api/remote/src/main/java/Good.kt", good_kt, h9_errs)
         self.assertEqual(len(h9_errs), 1, f"expected 1 H9 error, got: {h9_errs}")
         self.assertIn("H9", h9_errs[0])
+
+    def test_hygiene_gate_fails_closed_when_kotlin_root_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            errs = hg.run_hygiene_gate(Path(tmp))
+            self.assertTrue(
+                any("android/app" in e for e in errs),
+                f"hygieneGate must fail closed when Kotlin roots are missing, got: {errs}",
+            )
 
 
 class LiveSchemaContractWiringTests(unittest.TestCase):
@@ -363,7 +388,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
 
         bad = 'fun destroy() { thread { Runtime.getRuntime().exit(0) }.start() }\n'
         errs: list[str] = []
-        hg._check_kotlin_thread_double_start("platform/android/mobile/Bad.kt", bad, errs)
+        hg._check_kotlin_thread_double_start("android/platform/mobile/Bad.kt", bad, errs)
         self.assertEqual(len(errs), 1)
         self.assertIn("hygieneGate[H11]", errs[0])
 
@@ -372,7 +397,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
             'fun deferred() { thread(start = false) { work() }.start() }\n'
         )
         ok_errs: list[str] = []
-        hg._check_kotlin_thread_double_start("platform/android/mobile/Good.kt", good, ok_errs)
+        hg._check_kotlin_thread_double_start("android/platform/mobile/Good.kt", good, ok_errs)
         self.assertEqual(ok_errs, [])
 
     def test_h12_and_h13_block_unbounded_channel_and_bare_windows_shell_in_prod_only(self) -> None:
@@ -419,7 +444,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
         }
         """
         errs: list[str] = []
-        hg._check_webview_override_blocking_dns("platform/android/tools-android/Bad.kt", bad, errs)
+        hg._check_webview_override_blocking_dns("android/platform/tools/Bad.kt", bad, errs)
         self.assertEqual(len(errs), 1)
         self.assertIn("hygieneGate[H16]", errs[0])
 
@@ -434,7 +459,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
         }
         """
         ok_errs: list[str] = []
-        hg._check_webview_override_blocking_dns("platform/android/tools-android/Good.kt", good, ok_errs)
+        hg._check_webview_override_blocking_dns("android/platform/tools/Good.kt", good, ok_errs)
         self.assertEqual(ok_errs, [])
 
     def test_h17_blocks_kotlin_delete_recursively_and_allows_delete_tree_no_follow(self) -> None:
@@ -442,7 +467,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
 
         bad = "fun clean(dir: File) { dir.deleteRecursively() }\n"
         errs: list[str] = []
-        hg._check_kotlin_delete_recursively("core/plugin/Bad.kt", bad, errs)
+        hg._check_kotlin_delete_recursively("android/api/contract/Bad.kt", bad, errs)
         self.assertEqual(len(errs), 1)
         self.assertIn("hygieneGate[H17]", errs[0])
 
@@ -451,7 +476,7 @@ class HygieneH11ToH13Tests(unittest.TestCase):
             "fun clean(dir: File) { deleteTreeNoFollow(dir) }\n"
         )
         ok_errs: list[str] = []
-        hg._check_kotlin_delete_recursively("core/plugin/Good.kt", good, ok_errs)
+        hg._check_kotlin_delete_recursively("android/api/contract/Good.kt", good, ok_errs)
         self.assertEqual(ok_errs, [])
 
     def test_h18_blocks_case_sensitive_env_scheme_git_and_ext_and_allows_primitives(self) -> None:
@@ -547,11 +572,19 @@ class DocGateModularTests(unittest.TestCase):
 
 class DimensGateContractTests(unittest.TestCase):
     def test_gradle_wires_dimens_gate_script_and_quality_check(self) -> None:
-        gradle_text = (REPO_ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        gradle_text = (REPO_ROOT / "android" / "build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('tasks.register<Exec>("dimensGate")', gradle_text)
         self.assertIn('tools/dimens_gate.py', gradle_text)
         self.assertIn('dependsOn("dimensGate")', gradle_text)
-        self.assertEqual(dg.CODE_ROOTS, ("app", "client", "feature", "platform"))
+        self.assertEqual(dg.CODE_ROOTS, ("android/app", "android/client", "android/feature", "android/platform"))
+
+    def test_dimens_gate_fails_closed_when_code_root_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            errs = dg.run_dimens_gate(Path(tmp))
+            self.assertTrue(
+                any("android/app" in e for e in errs),
+                f"dimensGate must fail closed when scan roots are missing, got: {errs}",
+            )
 
     def test_dimens_gate_rejects_local_val_lambdas_literals_and_edge_bypasses(self) -> None:
         bad_cases = {
@@ -653,10 +686,19 @@ private fun ExprPreview() = Box(
 
 class StyleSocketGateTests(unittest.TestCase):
     def test_gradle_wires_style_socket_gate_and_quality_check(self) -> None:
-        gradle_text = (REPO_ROOT / "build.gradle.kts").read_text(encoding="utf-8")
+        gradle_text = (REPO_ROOT / "android" / "build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('tasks.register<Exec>("styleSocketGate")', gradle_text)
         self.assertIn("tools/style_socket_gate.py", gradle_text)
         self.assertIn('dependsOn("styleSocketGate")', gradle_text)
+        self.assertEqual(ssg.CODE_ROOTS, ("android/app", "android/feature", "android/client"))
+
+    def test_style_socket_gate_fails_closed_when_code_root_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            errs = ssg.run_style_socket_gate(Path(tmp))
+            self.assertTrue(
+                any("android/app" in e for e in errs),
+                f"styleSocketGate must fail closed when scan roots are missing, got: {errs}",
+            )
 
     def test_rejects_raw_m3_controls_style_leaks_and_surface_bypass(self) -> None:
         bad_m3 = """
@@ -799,6 +841,21 @@ fun createNativeView(ctx: Any) {
 
     def test_style_socket_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(ssg.run_style_socket_gate(REPO_ROOT), [])
+
+
+class ProviderCatalogGateWiringTests(unittest.TestCase):
+    def test_provider_catalog_codegen_targets_android_api_model_and_is_wired(self) -> None:
+        import check_docs_and_contracts as cdc
+        from codegen import generate_provider_catalog as gpc
+
+        self.assertEqual(
+            gpc.OUT_KT_REL.as_posix(),
+            "android/api/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt",
+        )
+        cdc_src = (TOOLS_DIR / "check_docs_and_contracts.py").read_text(encoding="utf-8")
+        self.assertIn("verify_provider_catalog", cdc_src)
+        errs, _ = gpc.verify_provider_catalog(REPO_ROOT)
+        self.assertEqual(errs, [], f"live provider catalog drift: {errs}")
 
 
 if __name__ == "__main__":

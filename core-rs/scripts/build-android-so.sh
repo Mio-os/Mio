@@ -11,7 +11,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 CORE_RS="$REPO_ROOT/core-rs"
-OUT_DIR="$REPO_ROOT/platform/android/rustcore/src/main/jniLibs/arm64-v8a"
+OUT_DIR="$REPO_ROOT/android/platform/rustcore/src/main/jniLibs/arm64-v8a"
 
 NDK_ROOT="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 if [[ -z "$NDK_ROOT" ]]; then

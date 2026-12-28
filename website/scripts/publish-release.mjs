@@ -8,7 +8,7 @@
  *
  * 用法示例：
  *   node scripts/publish-release.mjs
- *   node scripts/publish-release.mjs --apk ../app/build/outputs/apk/release/mio-release.apk
+ *   node scripts/publish-release.mjs --apk ../android/app/build/outputs/apk/release/mio-release.apk
  *   node scripts/publish-release.mjs --android-only --notes "修复流式渲染;新增插件桥接"
  */
 
@@ -84,7 +84,7 @@ function loadEnvLocalToken() {
 }
 
 function findLatestApk() {
-  const dir = path.join(REPO_ROOT, "app", "build", "outputs", "apk", "release");
+  const dir = path.join(REPO_ROOT, "android", "app", "build", "outputs", "apk", "release");
   if (!fs.existsSync(dir)) return "";
   const files = fs
     .readdirSync(dir)
@@ -103,7 +103,7 @@ function findLatestWindowsZip() {
 }
 
 function readAndroidVersion() {
-  const gradlePath = path.join(REPO_ROOT, "app", "build.gradle.kts");
+  const gradlePath = path.join(REPO_ROOT, "android", "app", "build.gradle.kts");
   const content = fs.readFileSync(gradlePath, "utf8");
   const match = /versionName\s*=\s*"([^"]+)"/.exec(content);
   return match?.[1] || "0.0.1-beta.1";

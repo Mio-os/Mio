@@ -10,7 +10,7 @@
 |---|---|---|
 | 文档、契约与代码卫生 | `python tools/check_docs_and_contracts.py` | `python tools/test_gates.py` · `python tools/test_doc_gate.py` |
 | Rust 核心 | `cd core-rs; cargo check --workspace; cargo test --workspace` | `cd core-rs; cargo clippy --workspace --all-targets -- -D warnings` |
-| Android | `./gradlew :app:compileDebugKotlin :core:remote:test` | `./gradlew lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate` |
+| Android | `cd android; .\gradlew.bat :app:compileDebugKotlin :api:remote:test --rerun` | `cd android; .\gradlew.bat lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate` |
 | Desktop / Web | `cd desktop; pnpm test; pnpm build` | `cd desktop; pnpm check` |
 | 官网与下载站 | `cd website; pnpm.cmd test; pnpm.cmd build` | `.\website\scripts\publish-release.ps1 -DryRun` · `.\website\scripts\check-stats.ps1` |
 | 提供商词典代码生成 | `python tools/codegen/generate_provider_catalog.py` | 由 `docs/specs/provider_catalog.json` 生成 Kotlin 与 TS 词典（勿手改 `*.generated.*`） |
@@ -19,12 +19,12 @@
 ### 跨端协议 / 表结构同步步骤
 改动 `/api/v1/*` 枚举、DTO 字段、运行限值或 SQLite 表结构时：
 1. 更新唯一契约源 [contracts.json](../specs/contracts.json)（改表同时更新 [sqlite_columns_golden.json](../specs/sqlite_columns_golden.json)，改提供商词典只改 [provider_catalog.json](../specs/provider_catalog.json) 并运行代码生成脚本）。
-2. 在 `core-rs/crates/mio-model` / `mio-db` / `mio-server` 与两端客户端（`core/model`、`core/server-api`、`core/remote`、`desktop/src/api`）同步实现；改 SQLite 表必须递增版本号并编写幂等无损 `Migration` 与单测。
-3. 按序跑通：`python tools/check_docs_and_contracts.py` → `cd core-rs; cargo test -p mio-model -p mio-db -p mio-server` → `./gradlew :core:remote:test` → `cd desktop; pnpm check`。
+2. 在 `core-rs/crates/mio-model` / `mio-db` / `mio-server` 与两端客户端（`android/api/model`、`android/api/protocol`、`android/api/remote`、`desktop/src/api`）同步实现；改 SQLite 表必须递增版本号并编写幂等无损 `Migration` 与单测。
+3. 按序跑通：`python tools/check_docs_and_contracts.py` → `cd core-rs; cargo test -p mio-model -p mio-db -p mio-server` → `cd android; .\gradlew.bat :api:remote:test --rerun` → `cd desktop; pnpm check`。
 
 ### 行数门禁豁免路径
-- `client/renderengine/src/main/java/org/intellij/markdown/`（JetBrains Markdown 外来源码，本地补丁标注 `[Mio patch]`）
-- `client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（Material Color Utilities 移植代码）
+- `android/client/renderengine/src/main/java/org/intellij/markdown/`（JetBrains Markdown 外来源码，本地补丁标注 `[Mio patch]`）
+- `android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（Material Color Utilities 移植代码）
 - `desktop/src/api/generated/`（脚本生成的 TypeScript 类型与词典）
 
 ---
@@ -35,14 +35,14 @@
 - **Android 16KB 页对齐 `libmio_ffi.so`**：
   - Windows：`powershell -ExecutionPolicy Bypass -File core-rs\scripts\build-android-so.ps1 -Profile release`
   - Linux / macOS：`bash core-rs/scripts/build-android-so.sh release`
-  - 产物落于 `platform/android/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so`（脚本校验 `0x4000` ELF 对齐）。
+  - 产物落于 `android/platform/rustcore/src/main/jniLibs/arm64-v8a/libmio_ffi.so`（脚本校验 `0x4000` ELF 对齐）。
 - **Android Release 签名与原生二进制约定**：
-  - 正式签名读取未入库的 `keystore/keystore.properties`（`STORE_FILE`、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`）；正式发包传 `-PmioRequireReleaseSigning=true`（或 `MIO_REQUIRE_RELEASE_SIGNING=true`），支持 `-PmioVersionName` / `-PmioVersionCode`。
-  - Android 10+ 随包可执行二进制以 `lib*.so` 命名放 `src/main/jniLibs/arm64-v8a/`，`app/build.gradle.kts` 保持 `useLegacyPackaging = true`。
+  - 正式签名读取仓库根未入库的 `keystore/keystore.properties`（`STORE_FILE`、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`，由 `android/app/build.gradle.kts` 基于 `repoRoot` 解析）；正式发包传 `-PmioRequireReleaseSigning=true`（或 `MIO_REQUIRE_RELEASE_SIGNING=true`），支持 `-PmioVersionName` / `-PmioVersionCode`。
+  - Android 10+ 随包可执行二进制以 `lib*.so` 命名放 `android/platform/{rustcore,workenv}/src/main/jniLibs/arm64-v8a/`，`android/app/build.gradle.kts` 保持 `useLegacyPackaging = true`。
 - **Windows 桌面便携包**：`powershell -ExecutionPolicy Bypass -File desktop\scripts\build-portable.ps1`（编译最新 `mio-server-rs.exe` 与 `Mio.exe`，保留既有 `data\` 目录）。
 - **GitHub Actions 自动发版**（[.github/workflows/release.yml](../../.github/workflows/release.yml)）：推送 `v*` 标签或手动 `workflow_dispatch`，经 [release_version.py](../../tools/release_version.py) 计算版本，并行打签名 APK 与 Windows 便携 ZIP 并同步至 `https://mio.minestars.cn`。
 - **官网手工发版与下载统计（`website/`）**：本地密钥放在未入库的 `website/.env.local`（`MIO_RELEASE_TOKEN`）。先跑 `.\website\scripts\publish-release.ps1 -DryRun` 核对版本与 SHA-256，再正式执行 `.\website\scripts\publish-release.ps1`；统计查询用 `.\website\scripts\check-stats.ps1`。
-- **缓存与凭证**：`core-rs/Cargo.toml` 保持 `debug = 0`、`incremental = false`，`pre-commit` 会调 `tools/prune_dev_cache.py` 控盘；`keystore/`、`website/.env.local`、`.env*`、`local.properties` 不可入库。
+- **缓存与凭证**：`core-rs/Cargo.toml` 保持 `debug = 0`、`incremental = false`，`pre-commit` 会调 `tools/prune_dev_cache.py` 控盘；`keystore/`、`website/.env.local`、`.env*`、`android/local.properties`（及根 `local.properties`）不可入库。
 
 ---
 

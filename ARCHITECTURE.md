@@ -1,13 +1,13 @@
 # Mio Architecture Overview
 
-> 高层系统拓扑与模块边界。具体实现以源码为唯一真源；模块清单见 [settings.gradle.kts](settings.gradle.kts) 与 [core-rs/Cargo.toml](core-rs/Cargo.toml)。
+> 高层系统拓扑与模块边界。具体实现以源码为唯一真源；模块清单见 [android/settings.gradle.kts](android/settings.gradle.kts) 与 [core-rs/Cargo.toml](core-rs/Cargo.toml)。
 
 ## 1. 系统拓扑
 
 ```mermaid
 flowchart LR
     subgraph Clients["客户端（按 nodeCapabilities 动态呈现业务）"]
-        Android["Android (:app + feature/* + client/* + core:remote)"]
+        Android["Android (android/: :app + feature/* + client/* + api/*)"]
         Desktop["Desktop / Web (desktop/ Tauri 2 + React)"]
     end
 
@@ -20,7 +20,7 @@ flowchart LR
     end
 
     subgraph Adapters["平台能力适配层（经 PlatformAdapters 注入）"]
-        PAndroid["Android: libmio_ffi.so JNI / PRoot / 无障碍 / WebView"]
+        PAndroid["Android: libmio_ffi.so JNI 9 域桥 ← android/platform/{rustcore,browser,mobile,workenv,tools}"]
         PDesktop["Desktop: CDP / AppContainer·Landlock·Seatbelt / Win32 UIA"]
     end
 
@@ -45,7 +45,7 @@ flowchart LR
 ## 3. 模块依赖边界（由静态门禁校验）
 
 - **Rust 核心**：`core-rs/crates/*` 不包含 OS 特判；宿主机能力在 `core-rs/platforms/{android,desktop,windows}/` 实现并经 `PlatformAdapters` 注入。
-- **Android / Kotlin**（`./gradlew architectureBoundaryGate`）：`core:model` 零内部依赖；`core:domain` 仅依赖 `core:model`；`core/*` 不依赖 `client/*`、`platform/*`、`feature/*` 或 Android UI；`feature/*` 互不依赖且不依赖 `:app`。
+- **Android / Kotlin**（`cd android; .\gradlew.bat architectureBoundaryGate`）：四层单向依赖且禁止 `:core:*` 复辟（见 [ADR-0009](docs/adr/0009-android-workspace-isolation-and-legacy-core-purge.md)）——`:api:*`（`model`/`contract`/`protocol`/`remote`）纯 JVM 无头零 `android.*`/UI，`:api:model` 零内部依赖；`:client:*` 仅依 `:api:{model,contract}` 与同层；`:platform:*`（`rustcore`/`browser`/`mobile`/`workenv`/`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁依 `:client:*`；`:feature:*` 互不依赖且禁依 `:api:{remote,protocol}`、`:app` 与白名单外 `:platform:*`（仅白名单 `:feature:browser → :platform:browser`）。
 - **Desktop / Web**（`cd desktop; pnpm check`）：`src/designsystem/` 不依赖业务、状态与宿主层；`src/shared/` 不反向依赖 `shell/` 或 `features/`；`src/features/<A>` 不跨模块引用 `features/<B>`；后端请求统一走 `MioBackendClient`。
 
 ## 4. 关键入口

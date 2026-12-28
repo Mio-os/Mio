@@ -36,11 +36,11 @@ if str(TOOLS_DIR) not in sys.path:
 
 import dimens_gate as dg  # noqa: E402
 
-CODE_ROOTS = ("app", "feature", "client")
+CODE_ROOTS = ("android/app", "android/feature", "android/client")
 EXEMPT_PREFIXES = (
-    "client/designsystem/",
-    "client/datastore/",
-    "client/renderengine/",
+    "android/client/designsystem/",
+    "android/client/datastore/",
+    "android/client/renderengine/",
 )
 TEST_SOURCE_DIR_RE = re.compile(
     r"(^|/)src/(?:test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/"
@@ -300,7 +300,7 @@ def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
 
 
 def is_exempt_path(rel: str) -> bool:
-    if TEST_SOURCE_DIR_RE.search(rel) or rel.startswith("app/baselineprofile/"):
+    if TEST_SOURCE_DIR_RE.search(rel) or rel.startswith("android/app/baselineprofile/"):
         return True
     if any(rel.startswith(prefix) for prefix in EXEMPT_PREFIXES):
         return True
@@ -312,6 +312,7 @@ def run_style_socket_gate(root: Path = ROOT) -> list[str]:
     for top in CODE_ROOTS:
         top_dir = root / top
         if not top_dir.is_dir():
+            offenders.append(f"styleSocketGate: 扫描根目录缺失 `{top}`（防空转 fail-closed）")
             continue
         for kt_file in sorted(top_dir.rglob("*.kt")):
             rel = kt_file.relative_to(root).as_posix()

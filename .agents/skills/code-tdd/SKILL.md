@@ -40,7 +40,7 @@ flowchart LR
 
 - **Rust**：`cd core-rs; cargo test -p <crate> <test_name>`
 - **Desktop / Web**：`cd desktop; pnpm.cmd test -- <test_file>`
-- **Android**（必带 `--rerun`，不信 `UP-TO-DATE`）：`.\gradlew.bat :<module>:testDebugUnitTest --tests "<fqcn>" --rerun`（纯 JVM 模块用 `:test`）
+- **Android**（必带 `--rerun`，不信 `UP-TO-DATE`）：`cd android; .\gradlew.bat :<module>:testDebugUnitTest --tests "<fqcn>" --rerun`（纯 JVM `:api:*` 模块用 `:test`）
 - **门禁自测**：`python tools/test_gates.py` · `python tools/test_doc_gate.py`
 
 ## 三、红旗警报——冒出以下念头立刻停止

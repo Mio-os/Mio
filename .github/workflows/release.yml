@@ -273,6 +273,7 @@ jobs:
 
       - name: Assemble signed Android Release APK
         shell: bash
+        working-directory: android
         env:
           GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4096m -Dfile.encoding=UTF-8"
         run: |
@@ -290,7 +291,7 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          APK_SRC="$(ls -t app/build/outputs/apk/release/*.apk | head -n 1)"
+          APK_SRC="$(ls -t android/app/build/outputs/apk/release/*.apk | head -n 1)"
           if [[ -z "$APK_SRC" || ! -f "$APK_SRC" ]]; then
             echo "::error::未找到编译产出的 Release APK"
             exit 1

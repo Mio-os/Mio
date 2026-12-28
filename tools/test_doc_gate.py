@@ -60,7 +60,7 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
     def test_h20_blocks_chat_reverse_layout_true(self) -> None:
         errs: list[str] = []
         hg._check_chat_reverse_layout(
-            "feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt",
+            "android/feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt",
             "LazyColumn(state = state, reverseLayout = true) {}\n",
             errs,
         )
@@ -69,7 +69,7 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
 
         ok_errs: list[str] = []
         hg._check_chat_reverse_layout(
-            "feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt",
+            "android/feature/chat/src/main/java/com/mine/mio/feature/chat/message/MessageListBody.kt",
             "// 禁止 reverseLayout = true\nLazyColumn(state = state, reverseLayout = false) {}\n",
             ok_errs,
         )

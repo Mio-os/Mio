@@ -3,7 +3,7 @@
 
 Source of truth: `docs/specs/provider_catalog.json`
 Generates deterministically (LF line endings):
-  - `core/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt`
+  - `android/api/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt`
   - `desktop/src/api/generated/providerCatalog.generated.ts`
 (Rust `core-rs/crates/mio-model/src/provider_catalog.rs` embeds the JSON directly via `include_str!`.)
 
@@ -24,7 +24,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 CATALOG_REL = Path("docs/specs/provider_catalog.json")
-OUT_KT_REL = Path("core/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt")
+OUT_KT_REL = Path("android/api/model/src/main/java/com/mine/mio/core/model/ProviderCatalogGenerated.kt")
 OUT_TS_REL = Path("desktop/src/api/generated/providerCatalog.generated.ts")
 RUST_PROVIDER_REL = Path("core-rs/crates/mio-model/src/provider.rs")
 RUST_DIALECT_REL = Path("core-rs/crates/mio-model/src/dialect.rs")

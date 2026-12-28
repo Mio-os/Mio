@@ -22,9 +22,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-ICONS_REL = Path("client/designsystem/src/main/assets/icons")
+ICONS_REL = Path("android/client/designsystem/src/main/assets/icons")
 OUT_KT_REL = Path(
-    "client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/GeneratedBrandIconCatalog.kt"
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/GeneratedBrandIconCatalog.kt"
 )
 
 ICON_TYPES: tuple[tuple[str, str], ...] = (

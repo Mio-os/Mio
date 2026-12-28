@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $coreRs = Join-Path $repoRoot "core-rs"
-$outDir = Join-Path $repoRoot "platform\android\rustcore\src\main\jniLibs\arm64-v8a"
+$outDir = Join-Path $repoRoot "android\platform\rustcore\src\main\jniLibs\arm64-v8a"
 
 if (-not $NdkRoot) {
     $sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "D:\AndroidDev\AndroidSDK" }

@@ -29,7 +29,7 @@ description: 在准备宣称工作已完成、Bug 已修复、测试已通过，
 | **Rust 核心（`core-rs/`）** | `cd core-rs; cargo test --workspace` 与 `cd core-rs; cargo clippy --workspace --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
 | **Desktop / Web（`desktop/`）** | `cd desktop; pnpm.cmd check; pnpm.cmd build` | 类型/单测/构建全过，退出码 `0` |
 | **Tauri 原生壳（`desktop/src-tauri/`）** | `cd desktop\src-tauri; cargo test; cargo clippy --all-targets -- -D warnings` | 0 failed、0 warnings，退出码 `0` |
-| **Android（`app/` `feature/` `client/` `core/` `platform/`）** | `.\gradlew.bat :app:compileDebugKotlin <受影响模块测试 --rerun> lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate --console=plain` | **每个受影响测试任务后必须单独附 `--rerun`**（注意 Gradle `--rerun` 仅作用于紧邻前一个任务！）；0 failures、0 errors，5 大门禁全绿 |
+| **Android（`android/`：`app/` `api/` `feature/` `client/` `platform/`）** | `cd android; .\gradlew.bat :app:compileDebugKotlin <受影响模块测试 --rerun> lineGate architectureBoundaryGate popoverGate dimensGate styleSocketGate --console=plain` | **每个受影响测试任务后必须单独附 `--rerun`**（注意 Gradle `--rerun` 仅作用于紧邻前一个任务！）；0 failures、0 errors，5 大门禁全绿 |
 | **官网（`website/`）** | `cd website; pnpm.cmd test; pnpm.cmd build` | 全部通过，退出码 `0` |
 
 ## 三、红旗警报——冒出以下念头立刻停止

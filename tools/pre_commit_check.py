@@ -25,8 +25,8 @@ RUST_TEST_MOD_RE = re.compile(r"#\[cfg\((?:test|all\([^)]*\btest\b[^)]*\))\)\]")
 PROD_RS_WARN_THRESHOLD = 680   # 85% of 800
 PROD_UI_WARN_THRESHOLD = 510   # 85% of 600
 LINE_EXEMPT_PREFIXES = (
-    "client/renderengine/src/main/java/org/intellij/markdown/",
-    "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+    "android/client/renderengine/src/main/java/org/intellij/markdown/",
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     "desktop/src/api/generated/",
 )
 
@@ -83,6 +83,7 @@ def check_staged_line_limits(
             or "/tests/" in rel
             or "/androidTest/" in rel
             or "/jvmTest/" in rel
+            or rel.startswith("android/app/baselineprofile/")
             or rel.startswith("desktop/tests/")
         )
         if suffix == ".rs":
@@ -109,6 +110,13 @@ def check_staged_line_limits(
                 warnings.append(
                     f"pre-commit[lineWarn]: `{rel}` 已达 {len(lines)}/600 行（超 85% 预警线，建议尽早拆分）"
                 )
+
+
+def needs_android_style_socket_gate(files: list[str]) -> bool:
+    return any(
+        f.endswith(".kt") and f.startswith(("android/app/", "android/feature/", "android/client/"))
+        for f in files
+    )
 
 
 def main() -> int:
@@ -156,7 +164,7 @@ def main() -> int:
             return res_desk.returncode
 
     # If Android Kotlin code changed, run CPU-socket style gate (~0.3s)
-    if any(f.endswith(".kt") and f.startswith(("app/", "feature/", "client/")) for f in files):
+    if needs_android_style_socket_gate(files):
         res_sock = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "style_socket_gate.py")],
             cwd=ROOT,

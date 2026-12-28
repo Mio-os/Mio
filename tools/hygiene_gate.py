@@ -7,7 +7,7 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H2. Kotlin typed empty `catch (x: Type) {}` with neither handling nor rationale comment.
   H3. Rust `core-rs/crates/` & `core-rs/platforms/` production `.stderr(Stdio::null())` dropping
       subprocess crash diagnostics (unless marked `// best-effort: <reason>`).
-  H4. Android `feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
+  H4. Android `android/feature/**/*ViewModel.kt` combining Repository flows into `loaded = false` skeleton state
       must guard each auxiliary Repository flow per `combine(...)` block with `.catch` / `.onStart` /
       resilient fallback (or `// combine-guarded: <reason>`).
   H5. Rust `core-rs/crates/` production code must NOT call `std::env::temp_dir()` directly (Android SELinux
@@ -16,12 +16,12 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H6. Rust tool argument parsers in `core-rs/crates/` must NOT clamp raw `arg_usize` / `as_u64` / `as_i64`
       directly to `.clamp(1, ...)` / `.max(1)` (silently turns `0` into `1`; use `opt_positive_*` or
       `.filter(|&v| v > 0)`).
-  H7. Android dialog files (`feature/**/*Dialog*.kt`) must NOT use `surfaceContainerLowest` inside dialog
+  H7. Android dialog files (`android/feature/**/*Dialog*.kt`) must NOT use `surfaceContainerLowest` inside dialog
       surfaces (nearly pure black in dark mode, clashing with `surfaceContainerHigh`; use `AppDialogInsetSurface`
       or `surfaceContainer` instead).
   H8. Rust `core-rs/crates/` & `core-rs/platforms/` production code must NOT construct `reqwest::Client::new()`
       directly (lacks connect/request timeouts; use `reqwest::Client::builder().connect_timeout(...).timeout(...)`).
-  H9. Kotlin `core/remote/src/main/` production code must NOT wrap suspending `client.*(...)` RPC calls
+  H9. Kotlin `android/api/remote/src/main/` production code must NOT wrap suspending `client.*(...)` RPC calls
       in raw `runCatching { ... }` (swallows `CancellationException`; use `runSuspendCatching { ... }`).
   H10. Kotlin production code must NOT use raw `runCatching { ... }` inside `mapLatest`/`flatMapLatest`/`collectLatest`
        blocks (swallows `*Latest` `CancellationException` and flashes stale/empty UI state; use `runSuspendCatching`
@@ -55,7 +55,7 @@ Prevents recurring small detail regressions across Rust & Kotlin:
   H19. Kotlin production code must NOT call `isXIncludeAware` or `setXIncludeAware(...)` on Android XML
        parsers (Android Harmony `DocumentBuilderFactoryImpl` / `SAXParserFactoryImpl` throws
        `UnsupportedOperationException` at runtime even though Desktop JVM tests pass).
-  H20. Android chat timeline (`feature/chat/`) production code must NOT set `reverseLayout = true`
+  H20. Android chat timeline (`android/feature/chat/`) production code must NOT set `reverseLayout = true`
        (main chat is locked to forward list + `MessageScrollController` / `StickToBottomSpring`
        per ADR-0004).
 """
@@ -65,7 +65,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-KOTLIN_ROOTS = ("app", "feature", "core", "client", "platform")
+KOTLIN_ROOTS = ("android/app", "android/api", "android/feature", "android/client", "android/platform")
 TYPED_EMPTY_CATCH_RE = re.compile(r"\bcatch\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*:\s*[^)]+\)\s*\{\s*\}")
 KT_DIALOG_LOWEST_SURFACE_RE = re.compile(r"\bsurfaceContainerLowest\b")
 RS_STDERR_NULL_RE = re.compile(r"\.stderr\s*\(\s*(?:std::process::)?Stdio::null\(\s*\)\s*\)")
@@ -165,10 +165,12 @@ def _find_matching_brace(text: str, open_pos: int) -> int:
     return -1
 
 
-def _iter_prod_kotlin(root: Path):
+def _iter_prod_kotlin(root: Path, errors: list[str] | None = None):
     for top in KOTLIN_ROOTS:
         base = root / top
         if not base.is_dir():
+            if errors is not None:
+                errors.append(f"hygieneGate: Kotlin 扫描根目录缺失 `{top}`（防空转 fail-closed）")
             continue
         for p in sorted(base.rglob("*.kt")):
             parts = p.parts
@@ -425,7 +427,7 @@ def _has_flow_guard(snippet: str) -> bool:
 
 
 def _check_viewmodel_skeleton_combine(rel: str, text: str, errors: list[str]) -> None:
-    if not (rel.startswith("feature/") and rel.endswith("ViewModel.kt")):
+    if not (rel.startswith("android/feature/") and rel.endswith("ViewModel.kt")):
         return
     if "loaded = false" not in text or "combine(" not in text:
         return
@@ -541,7 +543,7 @@ def _check_rust_temp_dir_and_zero_clamp(root: Path, errors: list[str]) -> None:
 
 
 def _check_dialog_lowest_surface(rel: str, text: str, errors: list[str]) -> None:
-    if not rel.startswith("feature/") or "Dialog" not in Path(rel).name:
+    if not rel.startswith("android/feature/") or "Dialog" not in Path(rel).name:
         return
     for m in KT_DIALOG_LOWEST_SURFACE_RE.finditer(text):
         line_start = text.rfind("\n", 0, m.start()) + 1
@@ -579,7 +581,7 @@ def _check_rust_reqwest_client_new(root: Path, errors: list[str]) -> None:
 
 
 def _check_remote_suspend_run_catching(rel: str, text: str, errors: list[str]) -> None:
-    if not rel.startswith("core/remote/src/main/"):
+    if not rel.startswith("android/api/remote/src/main/"):
         return
     idx = 0
     while True:
@@ -601,7 +603,7 @@ def _check_remote_suspend_run_catching(rel: str, text: str, errors: list[str]) -
         if KT_REMOTE_CLIENT_RPC_RE.search(body):
             ln = text[:pos].count("\n") + 1
             errors.append(
-                f"hygieneGate[H9]: {rel}:{ln} `core/remote` 挂起 RPC 禁止包裹在裸 `runCatching` 中（会吞掉 `CancellationException`；请改用 `runSuspendCatching`）"
+                f"hygieneGate[H9]: {rel}:{ln} `android/api/remote` 挂起 RPC 禁止包裹在裸 `runCatching` 中（会吞掉 `CancellationException`；请改用 `runSuspendCatching`）"
             )
 
 
@@ -820,7 +822,7 @@ KT_CHAT_REVERSE_LAYOUT_RE = re.compile(r"\breverseLayout\s*=\s*true\b")
 
 
 def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
-    if not rel.startswith("feature/chat/"):
+    if not rel.startswith("android/feature/chat/"):
         return
     lines = text.splitlines()
     for m in KT_CHAT_REVERSE_LAYOUT_RE.finditer(text):
@@ -835,7 +837,7 @@ def _check_chat_reverse_layout(rel: str, text: str, errors: list[str]) -> None:
 
 def run_hygiene_gate(root: Path) -> list[str]:
     errors: list[str] = []
-    for p in _iter_prod_kotlin(root):
+    for p in _iter_prod_kotlin(root, errors):
         rel = p.relative_to(root).as_posix()
         text = p.read_text(encoding="utf-8")
         _check_kotlin_run_catching(rel, text, errors)

@@ -2,7 +2,7 @@
 """Android Kotlin dimension-slot mechanical gate (`dimensGate`).
 
 Enforces Mio's 4-tier dimension boundary across production Kotlin files:
-  - Scans `app/`, `client/`, `feature/`, `platform/` (excluding tests, baselineprofile,
+  - Scans `android/app/`, `android/client/`, `android/feature/`, `android/platform/` (excluding tests, baselineprofile,
     vendored markdown/MCU trees, and canonical token definition files).
   - Full template-aware Kotlin lexer strips line comments, nested block comments,
     char literals, regular strings, and raw strings (including 4+ trailing quotes
@@ -23,19 +23,19 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-CODE_ROOTS = ("app", "client", "feature", "platform")
+CODE_ROOTS = ("android/app", "android/client", "android/feature", "android/platform")
 EXEMPT_PREFIXES = (
-    "client/renderengine/src/main/java/org/intellij/markdown/",
-    "client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/imagevector/",
-    "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+    "android/client/renderengine/src/main/java/org/intellij/markdown/",
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/imagevector/",
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
 )
 EXEMPT_FILES = frozenset(
     {
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Dimens.kt",
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt",
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpecPacks.kt",
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Type.kt",
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Shape.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Dimens.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSpecPacks.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Type.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Shape.kt",
     }
 )
 TEST_SOURCE_DIR_RE = re.compile(
@@ -370,7 +370,7 @@ def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
 
 
 def is_exempt_path(rel: str) -> bool:
-    if TEST_SOURCE_DIR_RE.search(rel) or rel.startswith("app/baselineprofile/"):
+    if TEST_SOURCE_DIR_RE.search(rel) or rel.startswith("android/app/baselineprofile/"):
         return True
     if any(rel.startswith(prefix) for prefix in EXEMPT_PREFIXES):
         return True
@@ -384,6 +384,7 @@ def run_dimens_gate(root: Path = ROOT) -> list[str]:
     for top in CODE_ROOTS:
         top_dir = root / top
         if not top_dir.is_dir():
+            offenders.append(f"dimensGate: 扫描根目录缺失 `{top}`（防空转 fail-closed）")
             continue
         for kt_file in sorted(top_dir.rglob("*.kt")):
             rel = kt_file.relative_to(root).as_posix()

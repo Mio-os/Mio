@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 from codegen.generate_brand_icons import check_brand_icons_synced
+from codegen.generate_provider_catalog import verify_provider_catalog
 from hygiene_gate import run_hygiene_gate
 from schema_contract_gate import verify_core_dto_fields, verify_sqlite_column_golden
 
@@ -98,7 +99,7 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     # Verify zero broken relative links across root docs, optional sub-AGENTS.md, skills & docs/**/*.md
     skip_dirs = {"node_modules", "target", "build", ".git", ".gradle", "out"}
     sub_agents_files: list[Path] = []
-    for sub_name in ("core-rs", "desktop", "feature", "client", "core", "platform", "app", "website"):
+    for sub_name in ("core-rs", "desktop", "android", "website"):
         sub_dir = root / sub_name
         if sub_dir.is_dir():
             for p in sorted(sub_dir.rglob("AGENTS.md")):
@@ -258,11 +259,11 @@ def run_contract_gate() -> list[str]:
     # 2. Kotlin/JVM: ServerProtocol.kt & ServerEvents.kt
     kt_proto = (
         ROOT
-        / "core/server-api/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt"
+        / "android/api/protocol/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt"
     ).read_text(encoding="utf-8")
     kt_events = (
         ROOT
-        / "core/server-api/src/main/java/com/mine/mio/core/server/api/ServerEvents.kt"
+        / "android/api/protocol/src/main/java/com/mine/mio/core/server/api/ServerEvents.kt"
     ).read_text(encoding="utf-8")
     kt_caps = set(
         re.findall(r'const val [A-Z0-9_]+\s*=\s*"([^"]+)"', extract_block(kt_proto, "object ServerCapabilities"))
@@ -322,7 +323,7 @@ def run_contract_gate() -> list[str]:
         rs_tc_block = extract_block(rs_tc_impl, "pub fn as_db_str")
         rs_tc = set(re.findall(r'"([A-Z_]+)"', rs_tc_block))
         kt_part = (
-            ROOT / "core/model/src/main/java/com/mine/mio/core/model/ChatMessagePart.kt"
+            ROOT / "android/api/model/src/main/java/com/mine/mio/core/model/ChatMessagePart.kt"
         ).read_text(encoding="utf-8")
         kt_tc_block = extract_block(kt_part, "enum class ToolCallStatus")
         kt_tc = set(re.findall(r'@SerialName\("([A-Z_]+)"\)', kt_tc_block))
@@ -345,6 +346,10 @@ def run_contract_gate() -> list[str]:
 
     # 8. Android static brand icon catalog drift check
     errors.extend(check_brand_icons_synced(ROOT))
+
+    # 9. Single-source ProviderCatalog JSON -> Kotlin / TS generated catalog drift check
+    pc_errors, _ = verify_provider_catalog(ROOT)
+    errors.extend(pc_errors)
 
     return errors
 
@@ -388,19 +393,19 @@ def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
         return
     checks = [
         ("Rust DEFAULT_CONTEXT_WINDOW_TOKENS", "core-rs/crates/mio-prompt/src/compression.rs", r"DEFAULT_CONTEXT_WINDOW_TOKENS:\s*i32\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
-        ("Kotlin DEFAULT_CONTEXT_TOKENS", "core/model/src/main/java/com/mine/mio/core/model/ModelInfo.kt", r"const val DEFAULT_CONTEXT_TOKENS\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
+        ("Kotlin DEFAULT_CONTEXT_TOKENS", "android/api/model/src/main/java/com/mine/mio/core/model/ModelInfo.kt", r"const val DEFAULT_CONTEXT_TOKENS\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
         ("Desktop DEFAULT_CONTEXT_WINDOW_TOKENS", "desktop/src/api/capabilities.ts", r"export const DEFAULT_CONTEXT_WINDOW_TOKENS\s*=\s*([0-9_]+)", limits["defaultContextWindowTokens"]),
         ("Rust compressor defaultPrecompactPercent", "core-rs/crates/mio-kernel/src/compressor.rs", r'compressPrecompactPercent",\s*([0-9_]+)\)', limits["defaultPrecompactPercent"]),
         ("Rust sessions_db defaultPrecompactPercent", "core-rs/crates/mio-db/src/sessions_db.rs", r'"compressPrecompactPercent":\s*([0-9_]+)', limits["defaultPrecompactPercent"]),
         ("Rust runner/target defaultPrecompactPercent", "core-rs/crates/mio-kernel/src/runner/target.rs", r'compressPrecompactPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultPrecompactPercent"]),
-        ("Kotlin DEFAULT_COMPRESS_PRECOMPACT_PERCENT", "core/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT\s*=\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
+        ("Kotlin DEFAULT_COMPRESS_PRECOMPACT_PERCENT", "android/api/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_PRECOMPACT_PERCENT\s*=\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
         ("Desktop GlobalConfig precompact default", "desktop/src/features/settings/GlobalConfigSection.tsx", r"compressPrecompactPercent\s*\?\?\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
         ("Desktop SessionCompressTab precompact default", "desktop/src/features/chat/composer/sessionConfig/SessionCompressTab.tsx", r"compressPrecompactPercent\s*\?\?\s*([0-9_]+)", limits["defaultPrecompactPercent"]),
         ("Rust compressor defaultTriggerPercent", "core-rs/crates/mio-kernel/src/compressor.rs", r'compressTriggerPercent",\s*([0-9_]+)\)', limits["defaultTriggerPercent"]),
         ("Rust sessions_db defaultTriggerPercent", "core-rs/crates/mio-db/src/sessions_db.rs", r'"compressTriggerPercent":\s*([0-9_]+)', limits["defaultTriggerPercent"]),
         ("Rust runner/target defaultTriggerPercent", "core-rs/crates/mio-kernel/src/runner/target.rs", r'compressTriggerPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultTriggerPercent"]),
         ("Rust runner/ports defaultTriggerPercent", "core-rs/crates/mio-kernel/src/runner/ports.rs", r'compressTriggerPercent"[\s\S]{0,80}?\.unwrap_or\(([0-9_]+)\)', limits["defaultTriggerPercent"]),
-        ("Kotlin DEFAULT_COMPRESS_TRIGGER_PERCENT", "core/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_TRIGGER_PERCENT\s*=\s*([0-9_]+)", limits["defaultTriggerPercent"]),
+        ("Kotlin DEFAULT_COMPRESS_TRIGGER_PERCENT", "android/api/model/src/main/java/com/mine/mio/core/model/Assistant.kt", r"const val DEFAULT_COMPRESS_TRIGGER_PERCENT\s*=\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Desktop GlobalConfig trigger default", "desktop/src/features/settings/GlobalConfigSection.tsx", r"compressTriggerPercent\s*\?\?\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Desktop SessionCompressTab trigger default", "desktop/src/features/chat/composer/sessionConfig/SessionCompressTab.tsx", r"compressTriggerPercent\s*\?\?\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Rust SPILL_THRESHOLD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_THRESHOLD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
@@ -464,7 +469,7 @@ def main() -> int:
             all_errors.extend(errs)
         else:
             print(
-                "contractGate ✓ Rust / Kotlin / Desktop 能力词典、SSE 作用域、错误码、线协议枚举、单源限值、7 大 DTO(99 字段)与 3 库 SQLite(26 表 239 列) 100% 对齐"
+                "contractGate ✓ Rust / Kotlin / Desktop 能力词典、SSE 作用域、错误码、线协议枚举、单源限值、7 大 DTO(99 字段)、3 库 SQLite(26 表 239 列)、BrandIcon 与 ProviderCatalog 100% 对齐"
             )
 
     if run_all or args.hygiene:

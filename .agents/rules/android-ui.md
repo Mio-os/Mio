@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: 编写、修改或审查 Mio Android 客户端（app/、feature/、client/、core/、platform/）UI、状态流与宿主机桥接代码时必须遵循的禁动区与规范。
+description: 编写、修改或审查 Mio Android 客户端（android/ 下的 app/、api/、feature/、client/、platform/）UI、状态流与宿主机桥接代码时必须遵循的禁动区与规范。
 ---
 
 # Mio Android 端红线与 UI 禁动区
@@ -11,9 +11,11 @@ description: 编写、修改或审查 Mio Android 客户端（app/、feature/、
 - **零魔法尺寸（`dimensGate`）**：生产 Kotlin 禁止裸写 `.dp`/`.sp` 字面量（全局走 `StyleKit`/`Dimens`，组件私有走文件顶层/`object`/`companion object` 命名 `private val`）。
 - **弹窗与表面规范**：所有菜单锚点必须挂在 `AppPopover` 下（`popoverGate`）；`feature/*` 弹窗禁止裸用 `surfaceContainerLowest`（H7）。
 
-## 模块依赖边界（`architectureBoundaryGate`）
-- `core:model` 零内部依赖；`core:domain` 仅依赖 `core:model`；`core/*` 不得依赖 `client/*`、`platform/*`、`feature/*` 或 Android UI。
-- `feature/*` 彼此禁止互依赖，且不得依赖 `:app`。
+## 模块依赖边界（`cd android; .\gradlew.bat architectureBoundaryGate`）
+- **禁止 `:core:*` 复辟**：所有 Android 模块位于 `android/` 四层架构内。
+- `:api:model` 零内部依赖；`:api:contract` / `:api:protocol` 仅依赖 `:api:model`；`:api:*` 必须为纯 `kotlin.jvm` 且不得依赖 `client/*`、`platform/*`、`feature/*` 或 Android UI。
+- `:client:*` 仅依赖 `:api:{model,contract}` 与同层；`:platform:*`（`rustcore`、`browser`、`mobile`、`workenv`、`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁止依赖 `:client:*`。
+- `:feature:*` 彼此禁止互依赖，禁止依赖 `:api:{remote,protocol}`、`:app` 与白名单外 `:platform:*`（唯一白名单 `:feature:browser → :platform:browser`）。
 
 ## 状态投影、并发与平台桥接
 - **多节点四级隔离**：除纯内容哈希缓存（L0）外，一切状态、本地缓存与订阅流必须按 `nodeId` 隔离。

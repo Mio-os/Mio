@@ -16,7 +16,7 @@ description: 当实现与 check-verify 全量验证均已通过，需要决定�
    git branch --show-current
    git status -s
    ```
-3. **敏感路径硬核查**：确认未暂存、未提交任何禁止入库路径（`keystore/`、`local.properties`、`website/.env.local`、`.env*`、签名私钥、`docs/superpowers/`）；若有未预期脏文件，先向用户说明并确认处理方式。
+3. **敏感路径硬核查**：确认未暂存、未提交任何禁止入库路径（`keystore/`、`local.properties`、`android/local.properties`、`website/.env.local`、`.env*`、签名私钥、`docs/superpowers/`）；若有未预期脏文件，先向用户说明并确认处理方式。
 
 ### Step 2：确认目标基线分支
 确认当前特性分支是从哪个基线分支（通常为 `main`）切出的；若有歧义，先向用户确认，避免合错基线分支。

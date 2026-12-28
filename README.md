@@ -55,6 +55,7 @@ pnpm install
 pnpm dev
 
 # 编译 Android 客户端
+cd android
 ./gradlew :app:compileDebugKotlin
 ```
 
@@ -68,7 +69,7 @@ pnpm dev
 |---|---|
 | `core-rs/` | Rust 无头核心运行时（`crates/*`）与各平台适配层（`platforms/*`） |
 | `desktop/` | Tauri 2 + React 19 + TypeScript 桌面端与独立 Web 客户端 |
-| `app/` · `feature/` · `client/` · `core/` · `platform/` | Android Jetpack Compose 客户端、领域通信层与宿主适配模块（模块清单见 [settings.gradle.kts](settings.gradle.kts)） |
+| `android/` | 独立 Android Jetpack Compose Gradle 工程（`app/` · `api/` · `client/` · `feature/` · `platform/`，模块清单见 [android/settings.gradle.kts](android/settings.gradle.kts)） |
 | `examples/plugins/` | Agent Plugins 官方示例（并行评审、QQ / Telegram 机器人等） |
 | `website/` | 产品官网与安装包分发服务（详见 [website/README.md](website/README.md)） |
 | `docs/` · `tools/` | 架构文档、ADR 决策记录、跨端机器契约与自动化校验脚本 |

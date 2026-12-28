@@ -4,8 +4,8 @@
 Called by `tools/check_docs_and_contracts.py` inside `contractGate`:
   1. Verifies 7 high-risk core DTOs (99 wire fields) across Rust, Kotlin, and Desktop TS.
   2. Verifies 239 columns (name, affinity type, NOT NULL, PK) across all 26 shared SQLite
-     tables (`mio.db`, `knowledge.db`, `memory.db`) against `docs/specs/sqlite_columns_golden.json`,
-     Room KSP-exported `2.json` / `1.json`, and Rust DDL executed in `:memory:` SQLite.
+     tables (`mio.db`, `knowledge.db`, `memory.db`) against `docs/specs/sqlite_columns_golden.json`
+     and Rust DDL executed in `:memory:` SQLite.
 """
 
 from __future__ import annotations
@@ -255,7 +255,7 @@ def verify_core_dto_fields(root: Path, dto_spec: dict[str, list[str]], errors: l
     m_def = re.search(r"pub fn get_global_config[\s\S]*?json!\(\{([\s\S]*?)\}\);", sdb)
     rs_sc = set(re.findall(r'"([a-zA-Z0-9_]+)":', m_def.group(1))) if m_def else set()
     kt_sc = _extract_kt_dataclass_fields(
-        root, "core/model/src/main/java/com/mine/mio/core/model/SessionConfig.kt", "SessionConfig"
+        root, "android/api/model/src/main/java/com/mine/mio/core/model/SessionConfig.kt", "SessionConfig"
     )
     ts_sc = _extract_ts_interface_fields(root, "desktop/src/api/types.ts", "SessionConfig")
     _compare_exact("Rust SessionConfig (sessions_db)", exp_sc, rs_sc, errors)
@@ -264,12 +264,12 @@ def verify_core_dto_fields(root: Path, dto_spec: dict[str, list[str]], errors: l
 
     # 2. Remaining 6 shared DTOs
     matrix = [
-        ("WorkEnv", "core-rs/crates/mio-model/src/workenv_dtos.rs", "WorkEnv", "core/model/src/main/java/com/mine/mio/core/model/WorkEnv.kt", "WorkEnv", "desktop/src/api/configTypes.ts", "WorkEnv", True),
-        ("Workspace", "core-rs/crates/mio-model/src/tools.rs", "Workspace", "core/model/src/main/java/com/mine/mio/core/model/Workspace.kt", "Workspace", "desktop/src/api/types.ts", "Workspace", True),
-        ("ChatSession", "core-rs/crates/mio-model/src/chat.rs", "ChatSession", "core/model/src/main/java/com/mine/mio/core/model/ChatSession.kt", "ChatSession", "desktop/src/api/types.ts", "ChatSession", True),
-        ("AutomationTask", "core-rs/crates/mio-model/src/ops.rs", "AutomationTask", "core/model/src/main/java/com/mine/mio/core/model/Automation.kt", "AutomationTask", "desktop/src/api/configTypes.ts", "AutomationTask", True),
-        ("KnowledgeBase", "core-rs/crates/mio-model/src/knowledge.rs", "KnowledgeBase", "core/model/src/main/java/com/mine/mio/core/model/KnowledgeBase.kt", "KnowledgeBase", "desktop/src/api/configTypes.ts", "KnowledgeBase", True),
-        ("ServerInfoResponse", "core-rs/crates/mio-model/src/protocol.rs", "ServerInfoResponse", "core/server-api/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt", "ServerInfoResponse", "desktop/src/api/types.ts", "ServerInfoResponse", True),
+        ("WorkEnv", "core-rs/crates/mio-model/src/workenv_dtos.rs", "WorkEnv", "android/api/model/src/main/java/com/mine/mio/core/model/WorkEnv.kt", "WorkEnv", "desktop/src/api/configTypes.ts", "WorkEnv", True),
+        ("Workspace", "core-rs/crates/mio-model/src/tools.rs", "Workspace", "android/api/model/src/main/java/com/mine/mio/core/model/Workspace.kt", "Workspace", "desktop/src/api/types.ts", "Workspace", True),
+        ("ChatSession", "core-rs/crates/mio-model/src/chat.rs", "ChatSession", "android/api/model/src/main/java/com/mine/mio/core/model/ChatSession.kt", "ChatSession", "desktop/src/api/types.ts", "ChatSession", True),
+        ("AutomationTask", "core-rs/crates/mio-model/src/ops.rs", "AutomationTask", "android/api/model/src/main/java/com/mine/mio/core/model/Automation.kt", "AutomationTask", "desktop/src/api/configTypes.ts", "AutomationTask", True),
+        ("KnowledgeBase", "core-rs/crates/mio-model/src/knowledge.rs", "KnowledgeBase", "android/api/model/src/main/java/com/mine/mio/core/model/KnowledgeBase.kt", "KnowledgeBase", "desktop/src/api/configTypes.ts", "KnowledgeBase", True),
+        ("ServerInfoResponse", "core-rs/crates/mio-model/src/protocol.rs", "ServerInfoResponse", "android/api/protocol/src/main/java/com/mine/mio/core/server/api/ServerProtocol.kt", "ServerInfoResponse", "desktop/src/api/types.ts", "ServerInfoResponse", True),
     ]
     for key, r_rel, r_cls, k_rel, k_cls, t_rel, t_cls, ts_exact in matrix:
         exp = set(dto_spec[key])

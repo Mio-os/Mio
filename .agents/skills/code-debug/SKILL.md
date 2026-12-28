@@ -15,7 +15,7 @@ description: 在 Mio 中遇到任何 Bug、测试失败、安全绕过、竞态�
 3. **核查近期变更**：检查 `git status`、`git diff` 与最近相关提交，看是什么改动打破了原有不变量。
 4. **跨层边界加诊断探针**：在 Mio 多层链路中逐边界打印入参/状态，精准锁定故障到底发生在哪一层：
    - **Rust 核心**：`mio-server` 路由 → `mio-kernel` Runner / Hooks / 策略 → `mio-tools` 路径与工具 → `mio-db` / `mio-knowledge`（SQLite 三库）；
-   - **Android 链路**：Compose UI / ViewModel → `core:remote`（HTTP + SSE）→ `AndroidRustHostBridge` JNI → `libmio_ffi.so` / PRoot；
+   - **Android 链路**：Compose UI / ViewModel → `android/api/remote`（HTTP + SSE）→ `android/platform/rustcore` `AndroidRustHostBridge` JNI → `libmio_ffi.so` / PRoot；
    - **Desktop 链路**：React UI / Store → `MioBackendClient` → Tauri Sidecar / `mio-server`。
 5. **深度回溯调用链**：若错误爆发在深层函数，按 [root-cause-tracing.md](root-cause-tracing.md) 一层层倒推最初坏数据的来源，绝不在报错点就地打补丁。
 

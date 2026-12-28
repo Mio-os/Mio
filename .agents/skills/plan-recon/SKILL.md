@@ -27,7 +27,7 @@ description: 在 Mio 敲定技术契约或任务拆解之前，需要全仓测�
 
 ### 1. 真实生产链路 vs 退役死代码
 - 逐端写出本次能力在生产环境的**真实执行路径**（Android 嵌入式 Rust `libmio_ffi.so` / Desktop Tauri Sidecar / 独立 `mio-server` / 前端调用入口）；
-- 显式标出需要绕开的退役 JVM 本地模块（`core/workenv/tool/*`、`core/device/tool/*`、`core/tools/local/*`）或历史死路径，防止后续白改死代码或产生分叉。
+- 显式标出需要绕开的非生产/历史死路径，并确认严禁在 `android/api/*` 或 `android/platform/*` 复辟旧 `:core:*` 通用后端逻辑。
 
 ### 2. 全仓调用者与同类旁路清单
 - 用全仓检索穷举所有**同类能力入口**，逐条核对谁走了统一入口、谁在走旁路：
@@ -58,5 +58,5 @@ description: 在 Mio 敲定技术契约或任务拆解之前，需要全仓测�
 |---|---|
 | “我知道这个函数怎么写的，不用点开看” | 凭印象复用旧函数是解引用误删目录、洗白安全键、强绑 `default` 的头号元凶。 |
 | “只改 `workenv_files.rs`，其他工具不管” | 同类旁路工具（`present`、`device_adb_shell`、`code_exec`、插件桥）往往共用同一攻击面，必须全量测绘。 |
-| “顺手把 Android `core/workenv/tool` 也同步改了吧” | 先确认它是不是已退役的非生产 JVM 模块，避免堆砌平行死代码。 |
+| “顺手把 Android `platform/workenv` 或 `api/contract` 里也写一份通用逻辑吧” | 先确认该能力是否属于全端共性业务（应单源落在 `core-rs/`），严禁在 Android 端复辟平行后端实现。 |
 | “边写代码边看调用链更快” | 写到一半才发现旁路会迫使你打丑陋的临时 `if` 补丁，反而返工十倍。 |

@@ -12,3 +12,4 @@
 | [ADR-0006](0006-open-plugin-and-skill-standards.md) | Agent Plugins 1.0.0、SEP-2640 技能与内嵌 QuickJS 沙箱 | Accepted | 2026-12-15 |
 | [ADR-0007](0007-rust-single-core-retirement-of-jvm.md) | Rust 单核收口与旧 JVM 后端退役 | Accepted | 2026-12-19 |
 | [ADR-0008](0008-tool-execution-occupancy-and-ten-state-lifecycle.md) | 工具前后台占用语义、10 态生命周期与流式入参契约 | Accepted | 2026-12-21 |
+| [ADR-0009](0009-android-workspace-isolation-and-legacy-core-purge.md) | Android 独立工程隔离、历史 `:core:*` 彻底清退与四层架构收口 | Accepted | 2026-12-28 |
