@@ -311,11 +311,20 @@ fn all_five_formatters_invoke_per_instance_host_image_encoder_including_interact
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn concurrent_llm_clients_with_distinct_host_image_encoders_never_cross_talk() {
+#[tokio::test]
+async fn concurrent_llm_clients_stream_once_with_distinct_host_image_encoders_never_cross_talk() {
+    use axum::body::Body;
+    use axum::http::{header, HeaderMap, StatusCode};
+    use axum::response::Response;
+    use axum::routing::post;
+    use axum::Router;
     use mio_llm::util::HostImageEncoderFn;
-    use mio_llm::LlmClient;
-    use std::sync::{Arc, Barrier};
+    use mio_llm::{ChatStreamEvent, LlmClient};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    use tokio::net::TcpListener;
+    use tokio::sync::Barrier;
+    use tokio_util::sync::CancellationToken;
 
     const JPEG_A: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'A', b'A', b'A', 0xAA];
     const JPEG_C: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'C', b'C', b'C', 0xCC];
@@ -323,36 +332,96 @@ fn concurrent_llm_clients_with_distinct_host_image_encoders_never_cross_talk() {
     let b64_png = base64::engine::general_purpose::STANDARD.encode(TINY_PNG);
     let b64_c = base64::engine::general_purpose::STANDARD.encode(JPEG_C);
 
-    let dir = std::env::temp_dir().join(format!("mio-llm-conc-{}", uuid::Uuid::new_v4()));
+    let dir = std::env::temp_dir().join(format!("mio-llm-conc-wire-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let valid_png = dir.join("shared.png");
     std::fs::write(&valid_png, TINY_PNG).unwrap();
 
-    let enc_a: HostImageEncoderFn =
-        Arc::new(|_p, _e, _px, _q| Some(("image/jpeg".to_string(), JPEG_A.to_vec())));
-    let enc_c: HostImageEncoderFn =
-        Arc::new(|_p, _e, _px, _q| Some(("image/jpeg".to_string(), JPEG_C.to_vec())));
+    // 真实本地 HTTP/SSE Mock 服务端：直接校验 LlmClient::stream_once 经 spawn_blocking 发出的线上请求 JSON 体
+    let captured: Arc<Mutex<Vec<(String, String, String)>>> = Arc::new(Mutex::new(Vec::new()));
+    let cap_ref = Arc::clone(&captured);
+    let app = Router::new().route(
+        "/messages",
+        post(move |headers: HeaderMap, axum::Json(body): axum::Json<Value>| {
+            let cap_ref = Arc::clone(&cap_ref);
+            async move {
+                let tag = headers
+                    .get("x-test-client")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("unknown")
+                    .to_string();
+                let parts = body["messages"][0]["content"]
+                    .as_array()
+                    .expect("Claude wire request must contain multipart content");
+                let img_blk = parts
+                    .iter()
+                    .find(|p| p["type"] == "image")
+                    .expect("Claude wire request must contain image block");
+                let mime = img_blk["source"]["media_type"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                let data = img_blk["source"]["data"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string();
+                cap_ref.lock().unwrap().push((tag, mime, data));
+                let sse = concat!(
+                    "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+                    "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\n",
+                    "data: {\"type\":\"message_stop\"}\n\n"
+                );
+                Response::builder()
+                    .status(StatusCode::OK)
+                    .header(header::CONTENT_TYPE, "text/event-stream")
+                    .body(Body::from(sse))
+                    .unwrap()
+            }
+        }),
+    );
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let calls_a = Arc::new(AtomicUsize::new(0));
+    let calls_c = Arc::new(AtomicUsize::new(0));
+    let ca = Arc::clone(&calls_a);
+    let cc = Arc::clone(&calls_c);
+    let enc_a: HostImageEncoderFn = Arc::new(move |_p, _e, _px, _q| {
+        ca.fetch_add(1, Ordering::SeqCst);
+        Some(("image/jpeg".to_string(), JPEG_A.to_vec()))
+    });
+    let enc_c: HostImageEncoderFn = Arc::new(move |_p, _e, _px, _q| {
+        cc.fetch_add(1, Ordering::SeqCst);
+        Some(("image/jpeg".to_string(), JPEG_C.to_vec()))
+    });
 
     let client_a = LlmClient::new().unwrap().with_host_image_encoder(Some(enc_a));
     let client_b = LlmClient::new().unwrap().with_host_image_encoder(None);
     let client_c = LlmClient::new().unwrap().with_host_image_encoder(Some(enc_c));
 
     let barrier = Arc::new(Barrier::new(3));
-    let specs: Vec<(LlmClient, String, String)> = vec![
-        (client_a, "image/jpeg".to_string(), b64_a),
-        (client_b, "image/png".to_string(), b64_png),
-        (client_c, "image/jpeg".to_string(), b64_c),
+    let base_url = format!("http://{addr}");
+    let specs: Vec<(&'static str, LlmClient)> = vec![
+        ("A", client_a),
+        ("B", client_b),
+        ("C", client_c),
     ];
 
     let handles: Vec<_> = specs
         .into_iter()
-        .map(|(client, exp_mime, exp_b64)| {
+        .map(|(tag, client)| {
             let png_url = valid_png.to_string_lossy().to_string();
             let bar = Arc::clone(&barrier);
-            std::thread::spawn(move || {
-                bar.wait();
-                for _ in 0..50 {
-                    let req = make_request(
+            let url = base_url.clone();
+            tokio::spawn(async move {
+                bar.wait().await;
+                for _ in 0..10 {
+                    let mut req = make_request(
                         ProviderType::Claude,
                         "claude-sonnet-4-5",
                         PromptImage {
@@ -361,20 +430,142 @@ fn concurrent_llm_clients_with_distinct_host_image_encoders_never_cross_talk() {
                             base64_data: None,
                         },
                     );
-                    let fmt = client.registry().resolve(&req).unwrap();
-                    let spec = fmt.build_request_with_encoder(&req, client.host_image_encoder());
-                    let parts = spec.body["messages"][0]["content"].as_array().unwrap();
-                    let img_blk = parts.iter().find(|p| p["type"] == "image").unwrap();
-                    assert_eq!(img_blk["source"]["media_type"].as_str(), Some(exp_mime.as_str()));
-                    assert_eq!(img_blk["source"]["data"].as_str(), Some(exp_b64.as_str()));
+                    req.provider.base_url = url.clone();
+                    req.extra_headers
+                        .insert("x-test-client".to_string(), tag.to_string());
+                    let (tx, mut rx) = tokio::sync::mpsc::channel(16);
+                    let mut emitted = false;
+                    client
+                        .stream_once(&req, CancellationToken::new(), &tx, &mut emitted)
+                        .await
+                        .expect("stream_once must succeed");
+                    drop(tx);
+                    let mut saw_ok = false;
+                    while let Some(ev) = rx.recv().await {
+                        if matches!(ev, ChatStreamEvent::TextDelta(t) if t == "ok") {
+                            saw_ok = true;
+                        }
+                    }
+                    assert!(saw_ok);
                 }
             })
         })
         .collect();
 
     for h in handles {
-        h.join().expect("worker thread must succeed without cross-talk");
+        h.await.expect("concurrent stream_once task must succeed");
     }
 
+    let wire = captured.lock().unwrap().clone();
+    assert_eq!(wire.len(), 30, "expected 30 total wire requests");
+    for (tag, mime, data) in &wire {
+        match tag.as_str() {
+            "A" => {
+                assert_eq!(mime, "image/jpeg");
+                assert_eq!(data, &b64_a);
+            }
+            "B" => {
+                assert_eq!(mime, "image/png");
+                assert_eq!(data, &b64_png);
+            }
+            "C" => {
+                assert_eq!(mime, "image/jpeg");
+                assert_eq!(data, &b64_c);
+            }
+            other => panic!("unexpected client tag: {other}"),
+        }
+    }
+    assert_eq!(calls_a.load(Ordering::SeqCst), 10);
+    assert_eq!(calls_c.load(Ordering::SeqCst), 10);
+
+    server.abort();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ws_response_create_frame_and_claude_post_tool_user_blocks_use_instance_encoder() {
+    use mio_llm::format::responses_ext::build_ws_response_create_frame_with_encoder;
+    use mio_llm::util::HostImageEncoderFn;
+    use mio_llm::ToolCall;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    const JPEG_OUT: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'W', b'S', 0x42];
+    let expected_b64 = base64::engine::general_purpose::STANDARD.encode(JPEG_OUT);
+    let expected_data_uri = format!("data:image/jpeg;base64,{expected_b64}");
+
+    let dir = std::env::temp_dir().join(format!("mio-llm-ws-claude-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let valid_png = dir.join("shot.png");
+    std::fs::write(&valid_png, TINY_PNG).unwrap();
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_ref = Arc::clone(&calls);
+    let encoder: HostImageEncoderFn = Arc::new(move |_p, _e, _px, _q| {
+        calls_ref.fetch_add(1, Ordering::SeqCst);
+        Some(("image/jpeg".to_string(), JPEG_OUT.to_vec()))
+    });
+
+    let img = PromptImage {
+        url: valid_png.to_string_lossy().to_string(),
+        mime_type: None,
+        base64_data: None,
+    };
+
+    // 1. OpenAI Responses WS response.create 离线帧构造透传实例编码器并剥离 stream/background
+    let ws_frame = build_ws_response_create_frame_with_encoder(
+        &make_request(ProviderType::OpenAIResponses, "gpt-5", img.clone()),
+        Some(&encoder),
+    );
+    assert_eq!(ws_frame["type"], "response.create");
+    assert!(ws_frame.get("stream").is_none());
+    assert!(ws_frame.get("background").is_none());
+    let ws_parts = ws_frame["input"][1]["content"].as_array().unwrap();
+    assert!(ws_parts
+        .iter()
+        .any(|p| p["type"] == "input_image" && p["image_url"].as_str() == Some(expected_data_uri.as_str())));
+
+    // 2. Claude push_user_blocks 路径（tool_result 后紧跟带图的 user 消息，如截屏回灌）
+    let mut asst = PromptMessage::text("assistant", "taking screenshot");
+    asst.tool_calls.push(ToolCall {
+        id: "call_shot".into(),
+        name: "device_screenshot".into(),
+        arguments: serde_json::Map::new(),
+        thought_signature: None,
+    });
+    let tool_res = PromptMessage::tool_result("call_shot", "device_screenshot", "saved");
+    let mut followup_user = PromptMessage::text("user", "（device_screenshot 返回的图片）");
+    followup_user.images.push(img);
+
+    let mut claude_req = make_request(
+        ProviderType::Claude,
+        "claude-sonnet-4-5",
+        PromptImage {
+            url: String::new(),
+            mime_type: None,
+            base64_data: None,
+        },
+    );
+    claude_req.messages = vec![
+        PromptMessage::text("user", "take a shot"),
+        asst,
+        tool_res,
+        followup_user,
+    ];
+    let claude_spec = format_for(ProviderType::Claude)
+        .build_request_with_encoder(&claude_req, Some(&encoder));
+    let claude_msgs = claude_spec.body["messages"].as_array().unwrap();
+    // tool_result 与紧随其后的 user 图片块合并入同一条 role=user
+    let merged_content = claude_msgs[2]["content"].as_array().unwrap();
+    assert!(merged_content
+        .iter()
+        .any(|b| b["type"] == "tool_result" && b["tool_use_id"] == "call_shot"));
+    assert!(merged_content.iter().any(|b| {
+        b["type"] == "image"
+            && b["source"]["media_type"] == "image/jpeg"
+            && b["source"]["data"].as_str() == Some(expected_b64.as_str())
+    }));
+
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
     let _ = std::fs::remove_dir_all(&dir);
 }

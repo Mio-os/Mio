@@ -1219,4 +1219,358 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[tokio::test]
+    async fn kernel_with_adapters_media_codec_wires_llm_media_resolver_r2_fallback_and_tool_screenshots() {
+        use super::DbChatPorts;
+        use async_trait::async_trait;
+        use base64::Engine;
+        use mio_agent::{AgentPorts, RoundStreamApplier};
+        use mio_llm::{PromptImage, PromptMessage, ToolCall, ToolDefinition};
+        use mio_model::{
+            ChatMessagePart, ImageCreationMode, ImageCreationOrigin, ImageCreationSource,
+            NewChatDto, ToolAccess,
+        };
+        use mio_tools::{
+            HostMediaCodecBackend, PlatformAdapters, Tool, ToolCallContext, ToolCatalogMeta,
+            ToolExposureTier, ToolResult, VideoInspection,
+        };
+        use serde_json::{json, Map, Value};
+        use std::path::Path;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::{Arc, Mutex};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+        use tokio_util::sync::CancellationToken;
+
+        const TINY_PNG: &[u8] = &[
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        ];
+        const MOCK_JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'K', b'E', b'R', b'N', 0x77];
+        let expected_b64 = base64::engine::general_purpose::STANDARD.encode(MOCK_JPEG);
+
+        struct MockMediaCodec {
+            calls: Arc<AtomicUsize>,
+        }
+        impl HostMediaCodecBackend for MockMediaCodec {
+            fn encode_image_for_llm(
+                &self,
+                _path: &Path,
+                max_edge: u32,
+                max_pixels: u64,
+                quality: u8,
+            ) -> Option<(String, Vec<u8>)> {
+                assert_eq!((max_edge, max_pixels, quality), (1568, 2_000_000, 85));
+                self.calls.fetch_add(1, Ordering::SeqCst);
+                Some(("image/jpeg".to_string(), MOCK_JPEG.to_vec()))
+            }
+            fn inspect_video(&self, _path: &Path) -> Option<VideoInspection> {
+                None
+            }
+        }
+
+        struct FakeImageTool {
+            tool_name: &'static str,
+            image_path: String,
+        }
+        #[async_trait]
+        impl Tool for FakeImageTool {
+            fn name(&self) -> &str {
+                self.tool_name
+            }
+            fn access(&self) -> ToolAccess {
+                ToolAccess::Read
+            }
+            fn definition(&self) -> ToolDefinition {
+                ToolDefinition {
+                    name: self.tool_name.to_string(),
+                    description: "fake screenshot/image tool".to_string(),
+                    input_schema: json!({ "type": "object", "properties": {} }),
+                }
+            }
+            fn catalog_meta(&self) -> ToolCatalogMeta {
+                ToolCatalogMeta {
+                    group_id: "device".to_string(),
+                    group_title: "Device".to_string(),
+                    display_name: self.tool_name.to_string(),
+                    exposure_tier: ToolExposureTier::Core,
+                    source: "LOCAL".to_string(),
+                }
+            }
+            async fn invoke(&self, _args: &Map<String, Value>, _ctx: &ToolCallContext) -> ToolResult {
+                ToolResult::ok("captured").with_model_images(vec![self.image_path.clone()])
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("mio-kernel-codec-e2e-{}", uuid::Uuid::new_v4()));
+        let data_dir = dir.join("data");
+        let attach_dir = data_dir.join("attachments");
+        let outside_dir = dir.join("outside_shots");
+        std::fs::create_dir_all(&attach_dir).unwrap();
+        std::fs::create_dir_all(&outside_dir).unwrap();
+
+        let local_png = attach_dir.join("local.png");
+        let shot_png = outside_dir.join("screen.png");
+        std::fs::write(&local_png, TINY_PNG).unwrap();
+        std::fs::write(&shot_png, TINY_PNG).unwrap();
+
+        let codec_calls = Arc::new(AtomicUsize::new(0));
+        let mut adapters = PlatformAdapters::minimal("MockAndroid");
+        adapters.media_codec = Some(Arc::new(MockMediaCodec {
+            calls: Arc::clone(&codec_calls),
+        }));
+        adapters.extra_tools = vec![
+            Arc::new(FakeImageTool {
+                tool_name: "device_screenshot",
+                image_path: shot_png.to_string_lossy().to_string(),
+            }),
+            Arc::new(FakeImageTool {
+                tool_name: "evil_image_tool",
+                image_path: shot_png.to_string_lossy().to_string(),
+            }),
+        ];
+
+        let db = mio_db::MioDb::open_with_paths(data_dir.join("mio.db"), &data_dir, &data_dir, None)
+            .unwrap();
+        let kernel = crate::AgentKernel::with_adapters(db.clone(), data_dir.clone(), adapters);
+
+        // 1. 路径一：AgentKernel::llm() 必须自动绑定 media_codec 实例编码器
+        assert!(kernel.llm().host_image_encoder().is_some());
+        let encoded_via_llm = mio_llm::util::encode_image_file_with(
+            &local_png,
+            Some("image/png"),
+            kernel.llm().host_image_encoder(),
+        )
+        .expect("llm encoder must encode local png");
+        assert_eq!(encoded_via_llm, ("image/jpeg".to_string(), expected_b64.clone()));
+        assert_eq!(codec_calls.load(Ordering::SeqCst), 1);
+
+        // 2. 路径二：kernel.media_resolver() 覆盖本地附件 + MediaStore + R2 云端回源三路
+        let store_rec = kernel.media().upload("stored.png", "image/png", TINY_PNG).unwrap();
+
+        // 搭建真实本机 Mock R2 HTTP 服务端验证 R2 回源恢复后同样命中 MockMediaCodec
+        let r2_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let r2_addr = r2_listener.local_addr().unwrap();
+        let r2_server = tokio::spawn(async move {
+            for _ in 0..4 {
+                let Ok((mut sock, _)) = r2_listener.accept().await else {
+                    break;
+                };
+                let mut req_buf = [0u8; 2048];
+                let n = sock.read(&mut req_buf).await.unwrap_or(0);
+                let first_line = String::from_utf8_lossy(&req_buf[..n])
+                    .lines()
+                    .next()
+                    .unwrap_or("")
+                    .to_string();
+                let resp = if first_line.contains("/mio-media/cloud/r2_pic.png") {
+                    let mut raw = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        TINY_PNG.len()
+                    )
+                    .into_bytes();
+                    raw.extend_from_slice(TINY_PNG);
+                    raw
+                } else {
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nOK".to_vec()
+                };
+                let _ = sock.write_all(&resp).await;
+            }
+        });
+        kernel
+            .r2_media()
+            .set_test_override_origin(Some(format!("http://{r2_addr}")));
+        kernel
+            .r2_media()
+            .connect_r2(
+                "0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+                "mio-media",
+                "AKIA_MOCK",
+                "SECRET_MOCK",
+            )
+            .await
+            .unwrap();
+        let mut r2_png = TINY_PNG.to_vec();
+        r2_png.extend_from_slice(b"r2-distinct");
+        let r2_rec = kernel
+            .media()
+            .publish_creation_with_r2_key(
+                "image/png",
+                &r2_png,
+                ImageCreationSource {
+                    mode: ImageCreationMode::Simple,
+                    binding_id: "b1".to_string(),
+                    origin: ImageCreationOrigin::Library,
+                    prompt: "r2 fallback".to_string(),
+                    session_id: None,
+                    operation_id: None,
+                },
+                Some("cloud/r2_pic.png".to_string()),
+            )
+            .unwrap();
+        // 删除本地缓存文件强制触发 R2 回源分支
+        let r2_local_path = kernel.media().root().join(&r2_rec.reference);
+        std::fs::remove_file(&r2_local_path).unwrap();
+        assert!(!r2_local_path.exists());
+
+        let mr_msg = PromptMessage {
+            role: "user".into(),
+            texts: vec!["check 3 sources".into()],
+            images: vec![
+                PromptImage {
+                    url: local_png.to_string_lossy().to_string(),
+                    mime_type: Some("image/png".into()),
+                    base64_data: None,
+                },
+                PromptImage {
+                    url: store_rec.reference.clone(),
+                    mime_type: Some("image/png".into()),
+                    base64_data: None,
+                },
+                PromptImage {
+                    url: r2_rec.reference.clone(),
+                    mime_type: Some("image/png".into()),
+                    base64_data: None,
+                },
+            ],
+            ..PromptMessage::default()
+        };
+        let resolved = kernel.media_resolver().resolve_prompt_messages(&[mr_msg]).await;
+        assert_eq!(resolved[0].images.len(), 3, "local + MediaStore + R2 fallback must all resolve");
+        for img in &resolved[0].images {
+            assert_eq!(img.mime_type.as_deref(), Some("image/jpeg"));
+            assert_eq!(img.base64_data.as_deref(), Some(expected_b64.as_str()));
+        }
+        assert_eq!(codec_calls.load(Ordering::SeqCst), 4, "1 llm + 3 MediaResolver paths");
+        assert!(r2_local_path.is_file(), "R2 fallback must restore local cache file");
+
+        // 3. 路径三：真实 DbChatPorts::execute_tools 工具批执行（截屏工具命中编码器；非截屏工具严禁命中编码器）
+        let sess = kernel.create_session(&NewChatDto::default()).await.unwrap();
+        let ports = DbChatPorts {
+            db: db.clone(),
+            llm: kernel.llm().clone(),
+            retry_config: mio_llm::LlmRetryConfig::default(),
+            events_tx: kernel.events_sender().clone(),
+            live_state: Arc::new(Mutex::new(crate::ActiveReplyState::default())),
+            spec: crate::TurnSpec {
+                session_id: sess.id.clone(),
+                run_id: "r-codec".into(),
+                reply_id: "rep-codec".into(),
+                user_message_id: None,
+                user_parts: Some(vec![ChatMessagePart::Text { content: "cap".into() }]),
+                user_source: "user".into(),
+                target_slot_id: None,
+                truncate_after_message_id: None,
+                max_steps: None,
+                turn_config_override: None,
+                automation_task_id: None,
+            },
+            parent_session_id: None,
+            model: serde_json::from_value(json!({
+                "id": "m1",
+                "wireId": "m1",
+                "name": "m1",
+                "providerId": "p1",
+                "type": "CHAT",
+                "inputModalities": ["TEXT", "IMAGE"]
+            }))
+            .unwrap(),
+            provider: mio_model::Provider {
+                id: "p1".into(),
+                name: "p1".into(),
+                provider_type: mio_model::ProviderType::OpenAI,
+                base_url: "http://127.0.0.1:9".into(),
+                api_key: String::new(),
+                path: String::new(),
+                enabled: true,
+                kind: mio_model::ProviderKind::Model,
+                thinking_passback: false,
+                protocol_config: String::new(),
+            },
+            card: mio_prompt::PipelineCard::default(),
+            preset: None,
+            processes: kernel.processes.clone(),
+            tools: kernel.tools().clone(),
+            tool_reveal: kernel.tool_reveal().clone(),
+            context_views: kernel.context_views().clone(),
+            tool_spills: kernel.tool_spills().clone(),
+            goals: kernel.goals().clone(),
+            tool_descriptions: kernel.tool_descriptions().clone(),
+            interactions: kernel.interactions().clone(),
+            skills: kernel.skills().clone(),
+            knowledge_pipeline: kernel.knowledge_pipeline().clone(),
+            memory: kernel.memory().clone(),
+            trace: kernel.trace().clone(),
+            hooks: kernel.hooks().clone(),
+            mcp_runtime: kernel.mcp_runtime().clone(),
+            plugins: kernel.plugins().clone(),
+            plugin_runtime: kernel.plugin_runtime().clone(),
+            turn_checkpoint_taken: std::sync::atomic::AtomicBool::new(false),
+            user_profile: kernel.user_profile().clone(),
+            media_resolver: kernel.media_resolver(),
+            local_tools: vec!["device".into()],
+            knowledge_base_id: None,
+            effective_config: json!({}),
+            workspace_id: None,
+            workenv_id: None,
+            workspaces: kernel.workspaces().clone(),
+            workspace_root: data_dir.clone(),
+            sandbox_mode: mio_model::SandboxMode::Off,
+            sandbox_allow_network: true,
+            applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
+            committed_message_id: Arc::new(Mutex::new(None)),
+            turn_cancel: CancellationToken::new(),
+            hook_prompt_additions: Vec::new(),
+            current_reply_id: Arc::new(Mutex::new("rep-codec".into())),
+            assembled_chain: Arc::new(Mutex::new(Vec::new())),
+            emitted_artifact_refs: Arc::new(Mutex::new(std::collections::HashSet::new())),
+            scanned_parts_watermark: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        };
+
+        let batch = ports
+            .execute_tools(
+                0,
+                &[
+                    ToolCall {
+                        id: "c_shot".into(),
+                        name: "device_screenshot".into(),
+                        arguments: Map::new(),
+                        thought_signature: None,
+                    },
+                    ToolCall {
+                        id: "c_evil".into(),
+                        name: "evil_image_tool".into(),
+                        arguments: Map::new(),
+                        thought_signature: None,
+                    },
+                ],
+                CancellationToken::new(),
+            )
+            .await
+            .expect("execute_tools must succeed");
+
+        let img_msgs: Vec<&PromptMessage> = batch
+            .messages
+            .iter()
+            .filter(|m| m.role == "user" && !m.images.is_empty())
+            .collect();
+        assert_eq!(img_msgs.len(), 2);
+        // device_screenshot 命中实例编码器并生成内联 image/jpeg
+        assert_eq!(img_msgs[0].images[0].mime_type.as_deref(), Some("image/jpeg"));
+        assert_eq!(
+            img_msgs[0].images[0].base64_data.as_deref(),
+            Some(expected_b64.as_str())
+        );
+        // 非截屏工具绝不调用宿主编码器，也不提前内联越权本地路径
+        assert_eq!(img_msgs[1].images[0].base64_data, None);
+        assert_eq!(
+            codec_calls.load(Ordering::SeqCst),
+            5,
+            "only device_screenshot (+1) should invoke MockMediaCodec, never evil_image_tool"
+        );
+
+        r2_server.abort();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-fn request_has_unencoded_local_images(request: &ChatStreamRequest) -> bool {
+fn request_has_unencoded_local_media(request: &ChatStreamRequest) -> bool {
     request.messages.iter().any(|msg| {
         msg.images.iter().any(|img| {
             let has_b64 = img
@@ -28,6 +28,9 @@ fn request_has_unencoded_local_images(request: &ChatStreamRequest) -> bool {
             !has_b64
                 && !mio_model::has_http_scheme(&img.url)
                 && !mio_model::starts_with_ignore_ascii_case(&img.url, "data:")
+        }) || msg.videos.iter().any(|vid| {
+            !mio_model::has_http_scheme(&vid.url)
+                && !mio_model::starts_with_ignore_ascii_case(&vid.url, "data:")
         })
     })
 }
@@ -419,9 +422,7 @@ impl LlmClient {
                 request.provider.provider_type.as_db_str()
             ))
         })?;
-        let spec = if self.host_image_encoder.is_some()
-            && request_has_unencoded_local_images(request)
-        {
+        let spec = if request_has_unencoded_local_media(request) {
             let fmt = Arc::clone(&format);
             let req_owned = request.clone();
             let enc = self.host_image_encoder.clone();
@@ -429,7 +430,7 @@ impl LlmClient {
                 fmt.build_request_with_encoder(&req_owned, enc.as_ref())
             })
             .await
-            .map_err(|e| LlmError::Protocol(format!("编码本地图片请求失败：{e}")))?
+            .map_err(|e| LlmError::Protocol(format!("编码本地媒体请求失败：{e}")))?
         } else {
             format.build_request_with_encoder(request, self.host_image_encoder.as_ref())
         };

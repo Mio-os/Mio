@@ -163,7 +163,7 @@ fn is_process_alive(pid: u32) -> bool {
 
 #[cfg(unix)]
 fn is_process_alive(pid: u32) -> bool {
-    if pid == 0 {
+    if pid == 0 || pid > i32::MAX as u32 {
         return false;
     }
     extern "C" {
@@ -243,14 +243,43 @@ fn remove_dir_best_effort(path: &Path) {
     }
 }
 
+fn is_symlink_path(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+}
+
+fn has_symlink_in_ancestor_chain(base: &Path, rel: &[&str]) -> bool {
+    if is_symlink_path(base) {
+        return true;
+    }
+    let mut cur = base.to_path_buf();
+    for part in &rel[..rel.len().saturating_sub(1)] {
+        cur = cur.join(part);
+        if is_symlink_path(&cur) {
+            return true;
+        }
+    }
+    false
+}
+
 fn prune_tier2_webview_caches(webview_udf: &Path) {
+    if is_symlink_path(webview_udf) {
+        return;
+    }
     for rel in TIER2_WEBVIEW_CACHE_SUBDIRS {
+        if has_symlink_in_ancestor_chain(webview_udf, rel) {
+            continue;
+        }
         let target = rel
             .iter()
             .fold(webview_udf.to_path_buf(), |acc, part| acc.join(part));
         remove_dir_best_effort(&target);
     }
-    let _ = std::fs::remove_file(webview_udf.join(TIER2_SENTINEL_FILE));
+    let sentinel = webview_udf.join(TIER2_SENTINEL_FILE);
+    if !is_symlink_path(&sentinel) {
+        let _ = std::fs::remove_file(&sentinel);
+    }
 }
 
 impl BootstrapManager {
@@ -946,5 +975,45 @@ mod tests {
         let t2 = next_atomic_temp_path(&target);
         assert_ne!(t1, t2);
         assert!(t1.to_string_lossy().contains(".tmp."));
+    }
+
+    #[test]
+    fn crash_loop_prune_does_not_traverse_intermediate_directory_symlink_to_external_victim() {
+        let tmp = TempTestDir::new("intermediate-symlink-guard");
+        let state_root = tmp.state_root();
+        let webview_udf = tmp.webview_udf();
+        let victim_dir = tmp.root.join("external_profile");
+        let victim_cache_file = victim_dir.join("Cache").join("precious.txt");
+        write_file(&victim_cache_file, b"must-not-delete");
+
+        // 中间目录 EBWebView/Default 为指向外部目录的符号链接/NTFS 联接点
+        let default_link = webview_udf.join("EBWebView").join("Default");
+        create_dir_link(&default_link, &victim_dir);
+        assert!(default_link.join("Cache").join("precious.txt").is_file());
+
+        let b0 = BootstrapManager::default();
+        let _ = b0.prepare_on_boot(&state_root, &webview_udf, "0.1.0", "h1", true);
+        b0.mark_complete("a".into(), "r".into(), 1).expect("complete");
+        b0.mark_healthy().expect("healthy");
+
+        let b1 = BootstrapManager::default();
+        let _ = b1.prepare_on_boot(&state_root, &webview_udf, "0.1.0", "h1", true);
+        let b2 = BootstrapManager::default();
+        let _ = b2.prepare_on_boot(&state_root, &webview_udf, "0.1.0", "h1", true);
+        let b3 = BootstrapManager::default();
+        let ctx3 = b3.prepare_on_boot(&state_root, &webview_udf, "0.1.0", "h1", true);
+
+        assert!(ctx3.pruned_on_boot);
+        assert!(
+            victim_cache_file.is_file(),
+            "intermediate symlink ancestor must block traversal into external victim"
+        );
+        assert_eq!(std::fs::read(&victim_cache_file).unwrap(), b"must-not-delete");
+    }
+
+    #[test]
+    fn is_process_alive_rejects_zero_and_overflow_pid() {
+        assert!(!is_process_alive(0));
+        assert!(!is_process_alive(u32::MAX));
     }
 }

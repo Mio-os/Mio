@@ -776,12 +776,18 @@ mod tests {
         });
 
         let trav = sub.join("..").join("valid.png");
+        let oversized_png = dir.join("oversized.png");
+        let mut huge = vec![0u8; MAX_INLINE_IMAGE_BYTES + 1];
+        huge[..PNG_HDR.len()].copy_from_slice(PNG_HDR);
+        std::fs::write(&oversized_png, &huge).unwrap();
+
         assert!(encode_image_file_with(&trav, None, Some(&good_enc)).is_none());
         assert!(encode_image_file_with(&fake_png, Some("image/png"), Some(&good_enc)).is_none());
+        assert!(encode_image_file_with(&oversized_png, Some("image/png"), Some(&good_enc)).is_none());
         assert_eq!(
             calls.load(Ordering::SeqCst),
             0,
-            "host image encoder must NEVER be called for traversal or non-image files"
+            "host image encoder must NEVER be called for traversal, non-image, or oversized (>20 MiB) files"
         );
 
         // 2. 合法 PNG 传入正常编码器必须返回编码器生成的 JPEG

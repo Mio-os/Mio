@@ -207,8 +207,8 @@ fn find_sidecar_binary_with_inputs(
     exe_dir: Option<&Path>,
     cargo_target_dir: Option<&str>,
 ) -> Option<PathBuf> {
-    if let Some(env_path) = env_override {
-        let p = PathBuf::from(env_path.trim());
+    if let Some(env_path) = env_override.map(str::trim).filter(|s| !s.is_empty()) {
+        let p = PathBuf::from(env_path);
         if p.is_file() {
             return Some(p);
         }
@@ -234,8 +234,8 @@ fn find_sidecar_binary_with_inputs(
         }
     }
 
-    if let Some(target_dir) = cargo_target_dir {
-        let root = PathBuf::from(target_dir.trim());
+    if let Some(target_dir) = cargo_target_dir.map(str::trim).filter(|s| !s.is_empty()) {
+        let root = PathBuf::from(target_dir);
         for sub in ["release", "debug", "core/release", "core/debug"] {
             if let Some(found) = find_in_dir(&root.join(sub), &names) {
                 return Some(found);
@@ -408,12 +408,6 @@ impl SidecarManager {
         } else {
             false
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn mark_pre_spawned_for_test(&self) {
-        self.claimed.store(false, Ordering::SeqCst);
-        self.pre_spawned_unclaimed.store(true, Ordering::SeqCst);
     }
 
     pub fn pre_spawn(&self, paths: &SidecarHostPaths) -> Result<SidecarSessionInfo, String> {
@@ -613,6 +607,13 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicU64;
 
+    impl SidecarManager {
+        fn mark_pre_spawned_for_test(&self) {
+            self.claimed.store(false, Ordering::SeqCst);
+            self.pre_spawned_unclaimed.store(true, Ordering::SeqCst);
+        }
+    }
+
     static ENV_LOCK: Mutex<()> = Mutex::new(());
     static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -801,9 +802,18 @@ mod tests {
             assert_eq!(find_sidecar_binary(&paths), Some(manifest_triple));
         }
 
-        // 4: CARGO_TARGET_DIR beats dev_manifest
+        // 4: CARGO_TARGET_DIR beats dev_manifest (verify both public find_sidecar_binary and whitespace guard)
         let ct_bin = cargo_target_rel.join(bare_name);
         std::fs::write(&ct_bin, b"ct").expect("write ct");
+        {
+            let _g_ws = EnvVarGuard::set("CARGO_TARGET_DIR", Some(std::ffi::OsStr::new("   ")));
+            let found = find_sidecar_binary(&paths);
+            assert_ne!(found.as_ref(), Some(&ct_bin));
+        }
+        {
+            let _g_ct = EnvVarGuard::set("CARGO_TARGET_DIR", Some(cargo_target.as_os_str()));
+            assert_eq!(find_sidecar_binary(&paths), Some(ct_bin.clone()));
+        }
         assert_eq!(
             find_sidecar_binary_with_inputs(
                 &paths,
@@ -862,11 +872,31 @@ mod tests {
         let root = mk_tmp("handshake");
         let app_data = root.join("appdata");
         std::fs::create_dir_all(&app_data).expect("mkdir appdata");
+        let lock_file = root.join("child.lock");
+        let stop_file = root.join("child.stop");
+        let pid_file = root.join("child.pid");
 
         #[cfg(windows)]
         let fake_bin = {
             let p = root.join("fake-sidecar.cmd");
-            let script = "@echo off\r\nif \"%MIO_SERVER_TOKEN%\"==\"\" exit /b 9\r\necho MIO_READY {\"baseUrl\":\"http://127.0.0.1:51234\",\"host\":\"127.0.0.1\",\"port\":51234,\"nodeId\":\"fake-node\",\"name\":\"Fake Mio\",\"protocolVersion\":1,\"stateFile\":\"state.json\"}\r\n";
+            let lock_str = lock_file.to_string_lossy();
+            let stop_str = stop_file.to_string_lossy();
+            let script = format!(
+                "@echo off\r\n\
+                 setlocal EnableDelayedExpansion\r\n\
+                 if \"!MIO_SERVER_TOKEN!\"==\"\" exit /b 9\r\n\
+                 for %%A in (%*) do (\r\n\
+                   set \"ARG=%%~A\"\r\n\
+                   if \"!ARG!\"==\"--token\" exit /b 12\r\n\
+                   if not \"!ARG:%MIO_SERVER_TOKEN%=!\"==\"!ARG!\" exit /b 11\r\n\
+                 )\r\n\
+                 call :hold 9>\"{lock_str}\"\r\n\
+                 exit /b 0\r\n\
+                 :hold\r\n\
+                 echo MIO_READY {{\"baseUrl\":\"http://127.0.0.1:51234\",\"host\":\"127.0.0.1\",\"port\":51234,\"nodeId\":\"fake-node\",\"name\":\"Fake Mio\",\"protocolVersion\":1,\"stateFile\":\"state.json\"}}\r\n\
+                 for /L %%i in (1,1,200000) do @if exist \"{stop_str}\" exit /b 0\r\n\
+                 exit /b 0\r\n"
+            );
             std::fs::write(&p, script).expect("write fake cmd");
             p
         };
@@ -874,7 +904,19 @@ mod tests {
         let fake_bin = {
             use std::os::unix::fs::PermissionsExt;
             let p = root.join("fake-sidecar.sh");
-            let script = "#!/bin/sh\nif [ -z \"$MIO_SERVER_TOKEN\" ]; then exit 9; fi\necho 'MIO_READY {\"baseUrl\":\"http://127.0.0.1:51234\",\"host\":\"127.0.0.1\",\"port\":51234,\"nodeId\":\"fake-node\",\"name\":\"Fake Mio\",\"protocolVersion\":1,\"stateFile\":\"state.json\"}'\n";
+            let pid_str = pid_file.to_string_lossy();
+            let script = format!(
+                "#!/bin/sh\n\
+                 if [ -z \"$MIO_SERVER_TOKEN\" ]; then exit 9; fi\n\
+                 for a in \"$@\"; do\n\
+                   case \"$a\" in\n\
+                     --token|*\"$MIO_SERVER_TOKEN\"*) exit 11 ;;\n\
+                   esac\n\
+                 done\n\
+                 printf '%s\\n' \"$$\" > \"{pid_str}\"\n\
+                 printf '%s\\n' 'MIO_READY {{\"baseUrl\":\"http://127.0.0.1:51234\",\"host\":\"127.0.0.1\",\"port\":51234,\"nodeId\":\"fake-node\",\"name\":\"Fake Mio\",\"protocolVersion\":1,\"stateFile\":\"state.json\"}}'\n\
+                 exec sleep 30\n"
+            );
             std::fs::write(&p, script).expect("write fake sh");
             std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).expect("chmod");
             p
@@ -886,19 +928,74 @@ mod tests {
             app_data_dir: Some(app_data),
             dev_manifest_dir: None,
         };
+
+        // 1. Drop 生命周期：存活子进程在 Drop 时必须被真正杀掉并回收
+        {
+            let mgr_drop = SidecarManager::default();
+            let info = mgr_drop
+                .start(&paths)
+                .expect("fake sidecar handshake should succeed");
+            assert_eq!(info.base_url, "http://127.0.0.1:51234");
+            assert_eq!(info.port, 51234);
+            assert_eq!(info.node_id, "fake-node");
+            assert_eq!(info.token.len(), 64);
+
+            std::thread::sleep(Duration::from_millis(80));
+            let st = mgr_drop.status(&paths);
+            assert!(st.running, "live sidecar must report running=true before Drop");
+
+            #[cfg(windows)]
+            assert!(
+                std::fs::remove_file(&lock_file).is_err(),
+                "live child must still hold exclusive lock before Drop"
+            );
+            #[cfg(not(windows))]
+            let drop_pid: i32 = std::fs::read_to_string(&pid_file)
+                .expect("read pid")
+                .trim()
+                .parse()
+                .expect("parse pid");
+
+            drop(mgr_drop);
+
+            #[cfg(windows)]
+            assert!(
+                std::fs::remove_file(&lock_file).is_ok(),
+                "Drop must kill and reap live child so lock file can be removed immediately"
+            );
+            #[cfg(not(windows))]
+            {
+                extern "C" {
+                    fn kill(pid: i32, sig: i32) -> i32;
+                }
+                assert_ne!(
+                    unsafe { kill(drop_pid, 0) },
+                    0,
+                    "Drop must terminate live Unix sidecar"
+                );
+            }
+        }
+
+        // 2. shutdown() 生命周期：立即终止存活子进程并拒绝后续 start()
         let mgr = SidecarManager::default();
-        let info = mgr
+        let _info = mgr
             .start(&paths)
-            .expect("fake sidecar handshake should succeed");
-        assert_eq!(info.base_url, "http://127.0.0.1:51234");
-        assert_eq!(info.port, 51234);
-        assert_eq!(info.node_id, "fake-node");
-        assert_eq!(info.token.len(), 64);
+            .expect("second fake sidecar handshake should succeed");
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(mgr.status(&paths).running, "sidecar must be running before shutdown");
 
         mgr.shutdown();
+        assert!(!mgr.status(&paths).running, "shutdown must stop running sidecar");
+        #[cfg(windows)]
+        assert!(
+            std::fs::remove_file(&lock_file).is_ok(),
+            "shutdown must release lock held by live child"
+        );
         let after_shutdown = mgr.start(&paths);
         assert!(after_shutdown.is_err(), "shutdown must reject subsequent start");
 
+        let _ = std::fs::write(&stop_file, b"stop");
+        let _ = std::fs::remove_file(&pid_file);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

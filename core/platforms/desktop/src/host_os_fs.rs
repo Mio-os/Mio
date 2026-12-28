@@ -99,14 +99,22 @@ mod tests {
             assert_eq!(env.os_display_name(), "Windows");
             assert!(env.path_eq_ignore_case());
             assert_eq!(env.normalize_bare_drive("C:"), r"C:\");
+            assert_eq!(env.normalize_bare_drive("c:"), r"c:\");
             assert_eq!(env.normalize_bare_drive("C:/Users"), "C:/Users");
             assert!(roots.iter().any(|r| r.id.starts_with("drive_")));
+            if std::env::var_os("USERPROFILE").is_some() || std::env::var_os("HOME").is_some() {
+                assert!(env.home_dir().is_some());
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
             assert!(!env.path_eq_ignore_case());
             assert_eq!(env.normalize_bare_drive("C:"), "C:");
+            assert_eq!(env.normalize_bare_drive("c:"), "c:");
             assert!(roots.iter().any(|r| r.id == "host_root" && r.path == "/"));
+            if std::env::var_os("HOME").is_some() {
+                assert!(env.home_dir().is_some());
+            }
         }
     }
 }

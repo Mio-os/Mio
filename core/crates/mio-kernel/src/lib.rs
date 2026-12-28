@@ -338,9 +338,11 @@ impl AgentKernel {
                     },
                 ) as mio_llm::util::HostImageEncoderFn
             });
+        let effective_encoder =
+            host_image_encoder.or_else(|| llm.host_image_encoder().cloned());
         let llm = llm
             .with_wire_observer(wire_observer.clone())
-            .with_host_image_encoder(host_image_encoder);
+            .with_host_image_encoder(effective_encoder);
         let tool_descriptions = node_stores::open_tool_descriptions_with_db(&data_dir, db.clone());
         let web_search = node_stores::open_web_search_with_db(&data_dir, db.clone())
             .with_wire_observer(Some(wire_observer.clone()));
@@ -853,6 +855,32 @@ mod tests {
         assert!(!out.text.contains("mcp_alpha_off"), "disabled MCP tool must be hidden: {}", out.text);
         assert!(!out.text.contains("mcp_alpha_deleted"), "deleted MCP tool must be hidden: {}", out.text);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn kernel_preserves_external_llm_host_image_encoder_when_platform_media_codec_is_none() {
+        let dir = std::env::temp_dir().join(format!("mio-kernel-enc-keep-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = MioDb::open_with_paths(dir.join("mio.db"), &dir, &dir, None).unwrap();
+        let ext_enc: mio_llm::util::HostImageEncoderFn =
+            Arc::new(|_p, _e, _px, _q| Some(("image/jpeg".into(), vec![0xFF, 0xD8, 0xFF, 0xE0])));
+        let llm = LlmClient::new()
+            .unwrap()
+            .with_host_image_encoder(Some(ext_enc));
+        let kernel = AgentKernel::with_full_paths(
+            db,
+            llm,
+            LlmRetryConfig::default(),
+            dir.clone(),
+            dir.join("databases"),
+            PlatformAdapters::minimal("Headless"),
+        );
+        assert!(
+            kernel.llm().host_image_encoder().is_some(),
+            "AgentKernel must preserve pre-configured LlmClient host_image_encoder when platform.media_codec is None"
+        );
+        assert!(kernel.media_resolver().host_image_encoder().is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

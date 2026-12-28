@@ -517,8 +517,10 @@ fn parse_safe_host_fs_path(raw: &str, os_fs: Option<&dyn HostOsFsEnv>) -> Option
     if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
         return None;
     }
-    // 拦截 Windows 盘符相对路径（如 "C:foo"），仅允许裸盘符 "C:" 或带分隔符 "C:/..." / "C:\..."
-    let b = trimmed.as_bytes();
+    let safe = mio_kernel::parse_safe_local_file_path(trimmed)?;
+    let safe_str = safe.to_str()?;
+    let b = safe_str.as_bytes();
+    // 拦截 Windows 盘符相对路径（含 "C:foo" 及 "file:///C:foo" 解包后），仅允许裸盘符 "C:" 或带分隔符 "C:/..." / "C:\..."
     if b.len() > 2
         && b[0].is_ascii_alphabetic()
         && b[1] == b':'
@@ -526,12 +528,18 @@ fn parse_safe_host_fs_path(raw: &str, os_fs: Option<&dyn HostOsFsEnv>) -> Option
     {
         return None;
     }
-    let safe = mio_kernel::parse_safe_local_file_path(trimmed)?;
-    if let Some(env) = os_fs {
-        let normalized = env.normalize_bare_drive(trimmed);
-        if normalized != trimmed {
+    if b.len() == 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+        let normalized = os_fs?.normalize_bare_drive(safe_str);
+        // 裸盘符只有在平台插槽规范化为绝对盘符根（如 "C:\" / "C:/"）时才放行，无插槽时一律 Fail-Closed
+        let nb = normalized.as_bytes();
+        if nb.len() >= 3
+            && nb[0].is_ascii_alphabetic()
+            && nb[1] == b':'
+            && matches!(nb[2], b'\\' | b'/')
+        {
             return Some(PathBuf::from(normalized));
         }
+        return None;
     }
     Some(safe)
 }
@@ -696,17 +704,25 @@ mod tests {
         assert!(!roots.os_name.is_empty());
         assert!(!roots.default_path.is_empty());
         assert!(roots.roots.iter().any(|r| r.is_default));
-        #[cfg(not(target_os = "android"))]
+        #[cfg(target_os = "windows")]
         {
-            let env = mio_platform_desktop::DesktopHostOsFsEnv;
-            assert_eq!(roots.os_name, env.os_display_name());
-            for expected_root in env.system_roots() {
-                assert!(
-                    roots.roots.iter().any(|r| r.id == expected_root.id),
-                    "desktop adapter must expose OS root {:?}",
-                    expected_root.id
-                );
-            }
+            assert_eq!(roots.os_name, "Windows");
+            assert!(
+                roots.roots.iter().any(|r| r.id.starts_with("drive_")),
+                "Windows desktop adapter must expose drive_* roots, got: {:?}",
+                roots.roots
+            );
+        }
+        #[cfg(all(not(target_os = "windows"), not(target_os = "android")))]
+        {
+            assert!(
+                roots
+                    .roots
+                    .iter()
+                    .any(|r| r.id == "host_root" && r.path == "/"),
+                "Unix desktop adapter must expose host_root '/', got: {:?}",
+                roots.roots
+            );
         }
 
         // 2. GET /workenvs/fs/dirs (includeFiles=false vs true)
@@ -816,6 +832,7 @@ mod tests {
         assert!(temp_root.join("new_workspace").is_dir());
 
         let bad_mkdir_resp = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
@@ -825,7 +842,7 @@ mod tests {
                     .body(Body::from(
                         serde_json::to_string(&HostDirectoryCreateDto {
                             workenv_id: String::new(),
-                            parent_path: dir_str,
+                            parent_path: dir_str.clone(),
                             name: "../escape".to_string(),
                         })
                         .unwrap(),
@@ -844,6 +861,88 @@ mod tests {
         )
         .unwrap();
         assert!(bad_json["value"].is_null());
+
+        // 4. GET /workenvs/default/resolve-dir（正向目录解析 + Windows 裸盘符/file:///C: 规范化 + file:///C:foo 拦截）
+        let resolve_ok_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/workenvs/default/resolve-dir?path={encoded}"))
+                    .header(AUTHORIZATION, "Bearer fs-tok")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resolve_ok_resp.status(), StatusCode::OK);
+        let resolve_ok: serde_json::Value = serde_json::from_slice(
+            &resolve_ok_resp
+                .into_body()
+                .collect()
+                .await
+                .unwrap()
+                .to_bytes(),
+        )
+        .unwrap();
+        assert_eq!(
+            resolve_ok["value"].as_str(),
+            Some(canonical_or_normalized(&temp_root).as_str())
+        );
+
+        #[cfg(target_os = "windows")]
+        {
+            for bare_uri in ["C:", "file:///C:"] {
+                let enc_drive = crate::percent_encode_query(bare_uri);
+                let drive_resp = app
+                    .clone()
+                    .oneshot(
+                        Request::builder()
+                            .uri(format!(
+                                "/api/v1/workenvs/default/resolve-dir?path={enc_drive}"
+                            ))
+                            .header(AUTHORIZATION, "Bearer fs-tok")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                assert_eq!(drive_resp.status(), StatusCode::OK);
+                let drive_json: serde_json::Value = serde_json::from_slice(
+                    &drive_resp.into_body().collect().await.unwrap().to_bytes(),
+                )
+                .unwrap();
+                assert_eq!(
+                    drive_json["value"].as_str(),
+                    Some("C:/"),
+                    "Windows desktop adapter must normalize {bare_uri} to C:/"
+                );
+            }
+        }
+
+        for drive_rel in ["C:foo", "file:///C:foo", "file:///c:%66oo"] {
+            let enc_rel = crate::percent_encode_query(drive_rel);
+            let rel_resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!(
+                            "/api/v1/workenvs/default/resolve-dir?path={enc_rel}"
+                        ))
+                        .header(AUTHORIZATION, "Bearer fs-tok")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let rel_json: serde_json::Value = serde_json::from_slice(
+                &rel_resp.into_body().collect().await.unwrap().to_bytes(),
+            )
+            .unwrap();
+            assert!(
+                rel_json["value"].is_null(),
+                "resolve-dir must reject drive-relative path {drive_rel}: {rel_json}"
+            );
+        }
 
         let _ = fs::remove_dir_all(&temp_root);
     }
@@ -877,6 +976,11 @@ mod tests {
             r"\\?\UNC\attacker\share",
             "file://attacker/share/x",
             "file:////attacker/share/x",
+            "C:foo",
+            "file:///C:foo",
+            "file:///c:%66oo",
+            "C:",
+            "file:///C:",
             &format!("{dir_str}:Zone.Identifier"),
         ] {
             assert!(
@@ -1008,11 +1112,18 @@ mod tests {
             std::env::temp_dir().join(format!("mio-host-fs-headless-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&temp_root).unwrap();
 
+        let ws_dir = temp_root.join("registered_ws");
+        fs::create_dir_all(&ws_dir).unwrap();
+
         let kernel = AgentKernel::with_adapters(
             MioDb::open_in_memory().unwrap(),
             temp_root.join("data"),
             mio_tools::PlatformAdapters::minimal("Headless"),
         );
+        let registered_ws = kernel
+            .workspaces()
+            .create("HeadlessWs", &ws_dir.to_string_lossy())
+            .expect("create registered workspace");
         let state = Arc::new(AppState {
             node_id: "node-fs-headless".to_string(),
             node_name: "FS Headless".to_string(),
@@ -1042,12 +1153,41 @@ mod tests {
         assert_eq!(roots.os_name, "Headless");
         assert!(roots.roots.iter().any(|r| r.is_default));
         assert!(
+            roots
+                .roots
+                .iter()
+                .any(|r| r.id == format!("workspace_{}", registered_ws.id) && r.is_workspace),
+            "headless roots must preserve registered workspaces, got: {:?}",
+            roots.roots
+        );
+        assert!(
             !roots
                 .roots
                 .iter()
                 .any(|r| r.id.starts_with("drive_") || r.id == "host_root" || r.id == "host_home"),
             "headless adapters without HostOsFsEnv must not probe OS drive/home/root entries, got: {:?}",
             roots.roots
+        );
+
+        let enc_bare = crate::percent_encode_query("C:");
+        let bare_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/v1/workenvs/default/resolve-dir?path={enc_bare}"))
+                    .header(AUTHORIZATION, "Bearer fs-hl-tok")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let bare_json: serde_json::Value = serde_json::from_slice(
+            &bare_resp.into_body().collect().await.unwrap().to_bytes(),
+        )
+        .unwrap();
+        assert!(
+            bare_json["value"].is_null(),
+            "headless mode without HostOsFsEnv must fail closed on bare drive 'C:'"
         );
 
         let enc = crate::percent_encode_query(r"\\attacker\share\secret");

@@ -73,10 +73,15 @@ fn portable_webview_data_dir() -> Option<PathBuf> {
 }
 
 fn sidecar_host_paths(app: &AppHandle) -> SidecarHostPaths {
+    #[cfg(debug_assertions)]
+    let dev_manifest_dir = option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    #[cfg(not(debug_assertions))]
+    let dev_manifest_dir = None;
+
     SidecarHostPaths {
         resource_dir: app.path().resource_dir().ok(),
         app_data_dir: app.path().app_data_dir().ok(),
-        dev_manifest_dir: option_env!("CARGO_MANIFEST_DIR").map(PathBuf::from),
+        dev_manifest_dir,
     }
 }
 
