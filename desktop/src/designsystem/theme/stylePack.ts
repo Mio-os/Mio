@@ -125,7 +125,7 @@ export interface StylePackTokens {
   readonly groupCardVariant: GroupCardVariant;
 }
 
-/** 风格包色板派生结果：覆写后的语义表面色 + 本包自持 CSS 变量（切包时由内核按集合差值彻底清除）。 */
+/** 风格包色板派生结果：覆写后的语义表面色（含可选全色板语义通道）+ 本包自持 CSS 变量（切包时由内核按集合差值彻底清除）。 */
 export interface ResolvedPackPalette {
   readonly bg: string;
   readonly surface: string;
@@ -133,6 +133,18 @@ export interface ResolvedPackPalette {
   readonly surfaceContainer: string;
   readonly surfaceElevated: string;
   readonly border: string;
+  readonly outline?: string;
+  readonly text?: string;
+  readonly textMuted?: string;
+  readonly accent?: string;
+  readonly accentFg?: string;
+  readonly accentSoft?: string;
+  readonly accentSoftFg?: string;
+  readonly userBubble?: string;
+  readonly danger?: string;
+  readonly dangerFg?: string;
+  readonly dangerSoft?: string;
+  readonly success?: string;
   readonly packVars: CssPinMap;
 }
 

@@ -8,9 +8,19 @@ const defaultDistDir = path.resolve(__dirname, "..", "dist");
 export const DEV_STYLE_PACK_FORBIDDEN_PATTERNS = Object.freeze([
   "dev_brutalist",
   "dev_eink",
+  "dev-brutalist",
+  "dev-eink",
+  "devBrutalist",
+  "devEink",
   "DevBrutalist",
   "DevEink",
+  "data-brutalist-",
+  "--mio-pack-brutalist",
+  "--mio-pack-eink",
   "packs/dev",
+  "packs\\dev",
+  "packs\\\\dev",
+  "UI 风格包开发试金石",
 ]);
 
 function walkFiles(dir) {

@@ -44,20 +44,8 @@ function grayHexFromByte(byte: number): string {
   return rgbToHex({ r: v, g: v, b: v });
 }
 
-function mapLumaToGrayHex(
-  sourceHex: string,
-  minByte: number,
-  maxByte: number,
-  contrastBoost: boolean,
-  biasHigh: boolean,
-): string {
-  const luma = srgbPerceptualLuma(parseHexRgb(sourceHex));
-  const shaped = contrastBoost
-    ? biasHigh
-      ? Math.min(1, luma * 1.35 + 0.15)
-      : Math.max(0, luma * 0.65 - 0.1)
-    : luma;
-  const clamped = Math.max(0, Math.min(1, shaped));
+function mapLumaToGrayHex(sourceHex: string, minByte: number, maxByte: number): string {
+  const clamped = Math.max(0, Math.min(1, srgbPerceptualLuma(parseHexRgb(sourceHex))));
   return grayHexFromByte(minByte + (maxByte - minByte) * clamped);
 }
 
@@ -70,24 +58,24 @@ export function transformEinkPalette(
   const contrastBoost = readBooleanTuning(tuning, "contrast_boost", false);
 
   if (isDark) {
-    const bg = contrastBoost ? "#000000" : mapLumaToGrayHex(basePalette.bg, 10, 20, false, false);
-    const surface = contrastBoost
-      ? "#0A0A0A"
-      : mapLumaToGrayHex(basePalette.surface, 18, 30, false, false);
-    const surfaceLow = contrastBoost
-      ? "#050505"
-      : mapLumaToGrayHex(basePalette.surfaceLow, 14, 24, false, false);
+    const bg = contrastBoost ? "#000000" : mapLumaToGrayHex(basePalette.bg, 10, 20);
+    const surface = contrastBoost ? "#0A0A0A" : mapLumaToGrayHex(basePalette.surface, 18, 30);
+    const surfaceLow = contrastBoost ? "#050505" : mapLumaToGrayHex(basePalette.surfaceLow, 14, 24);
     const surfaceContainer = contrastBoost
       ? "#141414"
-      : mapLumaToGrayHex(basePalette.surfaceContainer, 24, 38, false, false);
+      : mapLumaToGrayHex(basePalette.surfaceContainer, 24, 38);
     const surfaceElevated = contrastBoost
       ? "#1E1E1E"
-      : mapLumaToGrayHex(basePalette.surfaceHigh, 32, 48, false, false);
+      : mapLumaToGrayHex(basePalette.surfaceHigh, 32, 48);
     const border = contrastBoost ? "#FFFFFF" : "#A6A6A6";
     const ink = contrastBoost ? "#FFFFFF" : "#EAEAEA";
     const muted = contrastBoost ? "#CCCCCC" : "#A8A8A8";
     const accent = contrastBoost ? "#FFFFFF" : "#D9D9D9";
     const accentFg = "#000000";
+    const accentSoft = contrastBoost ? "#242424" : "#2E2E2E";
+    const danger = contrastBoost ? "#F0F0F0" : "#D4D4D4";
+    const dangerSoft = contrastBoost ? "#1C1C1C" : "#262626";
+    const success = contrastBoost ? "#E0E0E0" : "#C4C4C4";
 
     return {
       bg,
@@ -96,6 +84,18 @@ export function transformEinkPalette(
       surfaceContainer,
       surfaceElevated,
       border,
+      outline: border,
+      text: ink,
+      textMuted: muted,
+      accent,
+      accentFg,
+      accentSoft,
+      accentSoftFg: ink,
+      userBubble: surfaceContainer,
+      danger,
+      dangerFg: accentFg,
+      dangerSoft,
+      success,
       packVars: {
         "--mio-pack-eink-paper": bg,
         "--mio-pack-eink-surface": surface,
@@ -109,24 +109,24 @@ export function transformEinkPalette(
     };
   }
 
-  const bg = contrastBoost ? "#FFFFFF" : mapLumaToGrayHex(basePalette.bg, 242, 250, false, true);
-  const surface = contrastBoost
-    ? "#FFFFFF"
-    : mapLumaToGrayHex(basePalette.surface, 246, 253, false, true);
-  const surfaceLow = contrastBoost
-    ? "#F7F7F7"
-    : mapLumaToGrayHex(basePalette.surfaceLow, 236, 244, false, true);
+  const bg = contrastBoost ? "#FFFFFF" : mapLumaToGrayHex(basePalette.bg, 242, 250);
+  const surface = contrastBoost ? "#FFFFFF" : mapLumaToGrayHex(basePalette.surface, 246, 253);
+  const surfaceLow = contrastBoost ? "#F7F7F7" : mapLumaToGrayHex(basePalette.surfaceLow, 236, 244);
   const surfaceContainer = contrastBoost
     ? "#EFEFEF"
-    : mapLumaToGrayHex(basePalette.surfaceContainer, 228, 238, false, true);
+    : mapLumaToGrayHex(basePalette.surfaceContainer, 228, 238);
   const surfaceElevated = contrastBoost
     ? "#E4E4E4"
-    : mapLumaToGrayHex(basePalette.surfaceHigh, 220, 232, false, true);
+    : mapLumaToGrayHex(basePalette.surfaceHigh, 220, 232);
   const border = contrastBoost ? "#000000" : "#5C5C5C";
   const ink = contrastBoost ? "#000000" : "#1A1A1A";
   const muted = contrastBoost ? "#2E2E2E" : "#555555";
   const accent = contrastBoost ? "#000000" : "#222222";
   const accentFg = "#FFFFFF";
+  const accentSoft = contrastBoost ? "#E0E0E0" : "#E6E6E6";
+  const danger = contrastBoost ? "#141414" : "#2B2B2B";
+  const dangerSoft = contrastBoost ? "#E8E8E8" : "#ECECEC";
+  const success = contrastBoost ? "#222222" : "#3B3B3B";
 
   return {
     bg,
@@ -135,6 +135,18 @@ export function transformEinkPalette(
     surfaceContainer,
     surfaceElevated,
     border,
+    outline: border,
+    text: ink,
+    textMuted: muted,
+    accent,
+    accentFg,
+    accentSoft,
+    accentSoftFg: ink,
+    userBubble: surfaceContainer,
+    danger,
+    dangerFg: accentFg,
+    dangerSoft,
+    success,
     packVars: {
       "--mio-pack-eink-paper": bg,
       "--mio-pack-eink-surface": surface,
@@ -236,6 +248,35 @@ const EINK_CONTROL_PINS: CssPinMap = Object.freeze({
   "--mio-flow-subagent": "var(--mio-pack-eink-ink)",
 });
 
+/** 暗色独立引脚（编译为 `:root[data-style-kit="dev_eink"][data-mode="dark"]`，权重 (0,3,0) 稳压 tokens.css (0,2,0)）。 */
+const EINK_DARK_PINS: CssPinMap = Object.freeze({
+  "--mio-canvas-bg": "var(--mio-pack-eink-paper)",
+  "--mio-folder-trough": "var(--mio-pack-eink-paper)",
+  "--mio-hairline": "var(--mio-pack-eink-border)",
+  "--mio-highlight-top": "none",
+  "--mio-field-bg": "var(--mio-pack-eink-surface)",
+  "--mio-field-bg-hover": "var(--mio-pack-eink-surface)",
+  "--mio-segment-track": "var(--mio-pack-eink-paper)",
+  "--mio-segment-active": "var(--mio-pack-eink-surface)",
+  "--mio-nav-guide": "var(--mio-pack-eink-border)",
+  "--mio-nav-active-bg": "var(--mio-pack-eink-surface)",
+  "--mio-nav-active-border": "var(--mio-pack-eink-border)",
+  "--mio-shadow-card": "none",
+  "--mio-shadow-float": "none",
+  "--mio-shadow-pill": "none",
+  "--mio-shadow-nav-parent": "none",
+  "--mio-shadow-nav-child": "none",
+  "--mio-surface-opaque-bg": "var(--mio-pack-eink-surface)",
+  "--mio-surface-opaque-border": "var(--mio-pack-eink-border)",
+  "--mio-surface-opaque-float-shadow": "none",
+  "--mio-surface-opaque-pill-shadow": "none",
+  "--mio-danger-fg": "#000000",
+  "--mio-flow-active": "var(--mio-pack-eink-ink)",
+  "--mio-flow-wait": "var(--mio-pack-eink-muted)",
+  "--mio-flow-thinking": "var(--mio-pack-eink-muted)",
+  "--mio-flow-subagent": "var(--mio-pack-eink-ink)",
+});
+
 /** 墨水屏纯 Props 缩略预览卡（全黑白灰阶，实时响应 `contrast_boost`）。 */
 export function EinkPreviewCard({ palette, isDark, tuning }: StylePackPreviewProps) {
   const { resolved, contrastBoost } = useMemo(() => {
@@ -311,7 +352,7 @@ export const devEinkPack: StylePack = {
     topBarHeightPx: 50,
     frameOuterRadiusPx: 6,
     bleedsLiveContent: false,
-    shellVariant: "monolith_slab",
+    shellVariant: "folder_frame",
   },
   tokens: {
     density: 1,
@@ -389,6 +430,7 @@ export const devEinkPack: StylePack = {
     groupCardVariant: "split",
   },
   controlPins: EINK_CONTROL_PINS,
+  darkPins: EINK_DARK_PINS,
   paletteTransform: transformEinkPalette,
   compileSurfaces: compileEinkSurface,
   PreviewCard: EinkPreviewCard,

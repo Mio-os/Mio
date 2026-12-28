@@ -30,19 +30,30 @@ import {
  *   `data-prose-anchor` 与 `data-chat-composer="true"` 四条滚动/输入舱 DOM 契约。
  */
 
-/** 粗野主义自定义 `Send` 图标：棱角方块箭头，验证 `AppIcons.Send` 引用恒等热切。 */
-export function BrutalistSendIcon({ className, strokeWidth = 2.4 }: AppIconSlotProps) {
+/** 粗野主义自定义 `Send` 图标：棱角方块箭头，验证 `AppIcons.Send` 引用恒等热切并完整透传 SVG 属性。 */
+export function BrutalistSendIcon({
+  size,
+  width,
+  height,
+  className,
+  strokeWidth = 2.4,
+  absoluteStrokeWidth: _absoluteStrokeWidth,
+  ...rest
+}: AppIconSlotProps) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
+      width={width ?? size}
+      height={height ?? size}
       strokeWidth={strokeWidth}
       strokeLinecap="square"
       strokeLinejoin="miter"
       aria-hidden="true"
       data-dev-brutalist-icon="Send"
       className={className}
+      {...rest}
     >
       <path d="M3 4h18v16H3z" />
       <path d="M7 12h10" />
@@ -55,7 +66,7 @@ export const BRUTALIST_ICON_PACK: StylePackIconPack = Object.freeze({
   Send: BrutalistSendIcon,
 });
 
-/** 粗野主义按钮覆写：硬框 + 0 模糊硬阴影 + 按压位移归零阴影。 */
+/** 粗野主义按钮覆写：硬框 + 0 模糊硬阴影 + 按压位移随 `shadow_offset_px` 联动（禁用 `.mio-tactile` 叠加）。 */
 export function BrutalistButton({
   variant = "secondary",
   size = "md",
@@ -67,17 +78,21 @@ export function BrutalistButton({
   onPointerUp,
   onPointerLeave,
   onPointerCancel,
+  onBlur,
   children,
   ...rest
 }: ButtonProps) {
   const [pressed, setPressed] = useState(false);
   const isGhost = variant === "ghost";
+  const isPressed = pressed && !rest.disabled;
   const mergedStyle: CSSProperties = isGhost
     ? { borderRadius: "0px", ...style }
     : {
         ...BRUTALIST_HARD_SHADOW_SM_STYLE,
-        transform: pressed ? "translate(2px, 2px)" : "none",
-        boxShadow: pressed
+        transform: isPressed
+          ? "translate(var(--mio-pack-brutalist-press-offset, 2px), var(--mio-pack-brutalist-press-offset, 2px))"
+          : "none",
+        boxShadow: isPressed
           ? "none"
           : variant === "primary"
             ? "var(--mio-pack-brutalist-shadow, 4px 4px 0 0 var(--mio-border))"
@@ -90,9 +105,9 @@ export function BrutalistButton({
       variant={variant}
       size={size}
       pill={false}
-      pressFeedback={pressFeedback}
+      pressFeedback={isGhost ? pressFeedback : "none"}
       data-brutalist-control="Button"
-      data-brutalist-pressed={pressed ? "true" : "false"}
+      data-brutalist-pressed={isPressed ? "true" : "false"}
       style={mergedStyle}
       className={`rounded-none font-bold uppercase tracking-wider ${className}`.trim()}
       onPointerDown={(e) => {
@@ -111,6 +126,10 @@ export function BrutalistButton({
         setPressed(false);
         onPointerCancel?.(e);
       }}
+      onBlur={(e) => {
+        setPressed(false);
+        onBlur?.(e);
+      }}
       {...rest}
     >
       {children}
@@ -118,10 +137,12 @@ export function BrutalistButton({
   );
 }
 
-/** 粗野主义徽标覆写：0px 硬框直角标签。 */
+/** 粗野主义徽标覆写：0px 硬框直角标签（显式消费 `pill`/`mono` 与全 6 档 `tone`，零非法 DOM 属性透传）。 */
 export function BrutalistBadge({
   tone = "neutral",
   size = "xs",
+  pill: _pill,
+  mono = false,
   className = "",
   style,
   children,
@@ -136,15 +157,23 @@ export function BrutalistBadge({
           ? "mio-badge-tone-success"
           : tone === "warning"
             ? "mio-badge-tone-warning"
-            : "mio-badge-neutral mio-badge-tone-neutral";
+            : tone === "outline"
+              ? "mio-badge-tone-outline"
+              : "mio-badge-neutral mio-badge-tone-neutral";
 
   return (
     <span
       data-brutalist-control="Badge"
       style={{ ...BRUTALIST_HARD_BORDER_STYLE, ...style }}
-      className={`mio-badge rounded-none font-bold uppercase tracking-wide ${
-        size === "sm" ? "mio-badge-sm" : "mio-badge-xs"
-      } ${toneCls} ${className}`.trim()}
+      className={[
+        "mio-badge rounded-none font-bold uppercase tracking-wide",
+        size === "sm" ? "mio-badge-sm" : "mio-badge-xs",
+        toneCls,
+        mono ? "font-mono" : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
       {...rest}
     >
       {children}
@@ -405,7 +434,8 @@ export function BrutalistTurnProcessChrome({
         </span>
         {trailingSlot}
       </Surface>
-      {bodySlot}
+      {bodySlot &&
+        (variant === "step" ? <div className="px-2.5 pb-2 pt-1">{bodySlot}</div> : bodySlot)}
     </div>
   );
 }

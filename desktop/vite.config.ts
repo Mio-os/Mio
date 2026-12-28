@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { mioBrandSpritePlugin } from "./scripts/brandSpritePlugin.mjs";
+import { mioStripDevStylePacksPlugin } from "./scripts/devStylePackStripPlugin.mjs";
 import {
   filterShikiInfoArray,
   SHIKI_ALLOWED_LANGS,
@@ -128,49 +129,7 @@ function mioSlimShikiPlugin(): Plugin {
   };
 }
 
-const EMPTY_DEV_STYLE_PACKS_VIRTUAL_ID = "\0mio-empty-dev-style-packs";
-
-/**
- * 构建期物理裁剪开发试金石风格包（`apply: "build"`、`enforce: "pre"`）：
- * 拦截任何解析到 `designsystem/theme/packs/dev`（含 `@/designsystem/theme/packs/dev` 与相对路径 `./packs/dev`）
- * 的模块请求并返回空虚拟模块，与 `__MIO_DEV_STYLE_PACKS__ === false` 死代码消除构成双保险。
- */
-function mioStripDevStylePacksPlugin(): Plugin {
-  return {
-    name: "mio-strip-dev-style-packs",
-    apply: "build",
-    enforce: "pre",
-    resolveId(source, importer) {
-      const normSource = source.replace(/\\/g, "/");
-      if (
-        normSource === "@/designsystem/theme/packs/dev" ||
-        normSource.startsWith("@/designsystem/theme/packs/dev/") ||
-        /(?:^|\/)designsystem\/theme\/packs\/dev(?:\/|$|\.)/.test(normSource)
-      ) {
-        return EMPTY_DEV_STYLE_PACKS_VIRTUAL_ID;
-      }
-      if (importer && normSource.startsWith(".")) {
-        const cleanImporter = importer.split("?")[0];
-        const resolved = path.resolve(path.dirname(cleanImporter), normSource).replace(/\\/g, "/");
-        if (/(?:^|\/)src\/designsystem\/theme\/packs\/dev(?:\/|$|\.)/.test(resolved)) {
-          return EMPTY_DEV_STYLE_PACKS_VIRTUAL_ID;
-        }
-      }
-      return null;
-    },
-    load(id) {
-      if (id === EMPTY_DEV_STYLE_PACKS_VIRTUAL_ID) {
-        return [
-          "export const DEV_STYLE_PACKS = Object.freeze([]);",
-          "export function registerDevStylePacks() { return []; }",
-          "export function unregisterDevStylePacks() {}",
-          "",
-        ].join("\n");
-      }
-      return null;
-    },
-  };
-}
+export { mioStripDevStylePacksPlugin };
 
 export default defineConfig(({ command }) => ({
   define: {

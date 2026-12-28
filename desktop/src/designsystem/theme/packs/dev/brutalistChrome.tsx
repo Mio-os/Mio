@@ -327,7 +327,7 @@ export function BrutalistLockscreenShell({
               ...BRUTALIST_HARD_SHADOW_BOX_STYLE,
               backgroundColor: "var(--mio-pack-brutalist-surface, var(--mio-surface))",
             }}
-            className="relative z-10 flex w-full max-w-[var(--mio-dialog-w-sm)] flex-col items-center gap-4 rounded-none p-6 text-center"
+            className={`relative ${Z_CLASS.content} my-auto flex w-full max-w-[var(--mio-dialog-w-sm)] shrink-0 flex-col items-center gap-4 rounded-none p-6 text-center`}
           >
             <div
               style={BRUTALIST_HARD_BORDER_STYLE}

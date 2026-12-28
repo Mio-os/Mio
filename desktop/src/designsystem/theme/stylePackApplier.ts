@@ -266,14 +266,7 @@ export function writeCommonPaletteAndTypography(
   root: HTMLElement,
   pack: StylePack,
   basePalette: MioPalette,
-  sem: {
-    bg: string;
-    surface: string;
-    surfaceLow: string;
-    surfaceContainer: string;
-    surfaceElevated: string;
-    border: string;
-  },
+  sem: Omit<ResolvedPackPalette, "packVars">,
   userBubbleFg: string | undefined,
   isDark: boolean,
 ): void {
@@ -286,6 +279,10 @@ export function writeCommonPaletteAndTypography(
   const surfaceContainer = safeCssOr(sem.surfaceContainer, basePalette.surfaceContainer);
   const surfaceElevated = safeCssOr(sem.surfaceElevated, basePalette.surfaceHigh);
   const border = safeCssOr(sem.border, basePalette.border);
+  const accentSoftFg = safeCssOr(
+    sem.accentSoftFg,
+    safeCssOr(basePalette.onPrimaryContainer, "#8A3E23"),
+  );
 
   root.style.setProperty("--mio-bg", bg);
   root.style.setProperty("--mio-surface", surface);
@@ -293,24 +290,51 @@ export function writeCommonPaletteAndTypography(
   root.style.setProperty("--mio-surface-container", surfaceContainer);
   root.style.setProperty("--mio-surface-elevated", surfaceElevated);
   root.style.setProperty("--mio-border", border);
-  root.style.setProperty("--mio-outline", safeCssOr(basePalette.outline, basePalette.border));
-  root.style.setProperty("--mio-text", safeCssOr(basePalette.text, "#262624"));
-  root.style.setProperty("--mio-text-muted", safeCssOr(basePalette.textMuted, "#6F675C"));
-  root.style.setProperty("--mio-accent", safeCssOr(basePalette.primary, "#C96442"));
-  root.style.setProperty("--mio-accent-fg", safeCssOr(basePalette.onPrimary, "#FFFFFF"));
-  root.style.setProperty("--mio-accent-soft", safeCssOr(basePalette.primaryContainer, "#F7E3D9"));
-  root.style.setProperty("--mio-accent-soft-fg", safeCssOr(basePalette.onPrimaryContainer, "#8A3E23"));
-
-  root.style.setProperty("--mio-user-bubble", safeCssOr(basePalette.primaryContainer, "#F7E3D9"));
   root.style.setProperty(
-    "--mio-user-bubble-fg",
-    safeCssOr(userBubbleFg, basePalette.onPrimaryContainer),
+    "--mio-outline",
+    safeCssOr(sem.outline, safeCssOr(basePalette.outline, basePalette.border)),
   );
+  root.style.setProperty("--mio-text", safeCssOr(sem.text, safeCssOr(basePalette.text, "#262624")));
+  root.style.setProperty(
+    "--mio-text-muted",
+    safeCssOr(sem.textMuted, safeCssOr(basePalette.textMuted, "#6F675C")),
+  );
+  root.style.setProperty(
+    "--mio-accent",
+    safeCssOr(sem.accent, safeCssOr(basePalette.primary, "#C96442")),
+  );
+  root.style.setProperty(
+    "--mio-accent-fg",
+    safeCssOr(sem.accentFg, safeCssOr(basePalette.onPrimary, "#FFFFFF")),
+  );
+  root.style.setProperty(
+    "--mio-accent-soft",
+    safeCssOr(sem.accentSoft, safeCssOr(basePalette.primaryContainer, "#F7E3D9")),
+  );
+  root.style.setProperty("--mio-accent-soft-fg", accentSoftFg);
+
+  root.style.setProperty(
+    "--mio-user-bubble",
+    safeCssOr(sem.userBubble, safeCssOr(basePalette.primaryContainer, "#F7E3D9")),
+  );
+  root.style.setProperty("--mio-user-bubble-fg", safeCssOr(userBubbleFg, accentSoftFg));
   root.style.setProperty("--mio-assistant-bubble", isDark ? surfaceContainer : surface);
-  root.style.setProperty("--mio-danger", safeCssOr(basePalette.danger, "#B03D2E"));
-  root.style.setProperty("--mio-danger-fg", safeCssOr(basePalette.onDanger, "#FFFFFF"));
-  root.style.setProperty("--mio-danger-soft", safeCssOr(basePalette.dangerContainer, "#F8E1DC"));
-  root.style.setProperty("--mio-success", safeCssOr(basePalette.success, "#2E7D5B"));
+  root.style.setProperty(
+    "--mio-danger",
+    safeCssOr(sem.danger, safeCssOr(basePalette.danger, "#B03D2E")),
+  );
+  root.style.setProperty(
+    "--mio-danger-fg",
+    safeCssOr(sem.dangerFg, safeCssOr(basePalette.onDanger, "#FFFFFF")),
+  );
+  root.style.setProperty(
+    "--mio-danger-soft",
+    safeCssOr(sem.dangerSoft, safeCssOr(basePalette.dangerContainer, "#F8E1DC")),
+  );
+  root.style.setProperty(
+    "--mio-success",
+    safeCssOr(sem.success, safeCssOr(basePalette.success, "#2E7D5B")),
+  );
 
   const safeUiFont = safeCssOr(pack.tokens.typography.fontFamily, DEFAULT_SAFE_UI_FONT);
   const safeMonoFont = safeCssOr(pack.tokens.typography.monoFontFamily, DEFAULT_SAFE_MONO_FONT);

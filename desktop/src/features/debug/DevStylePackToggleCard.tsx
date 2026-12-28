@@ -1,20 +1,14 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   areDevStylePacksEnabled,
   CardGroup,
-  isDevStylePacksAvailable,
   setDevStylePacksEnabled,
   StatusBanner,
   subscribeDevStylePacks,
   SwitchRow,
 } from "@/designsystem";
 
-/**
- * 开发态 UI 风格包试金石调试开关卡（归属 `features/debug`）：
- * - 仅从 `@/designsystem` 总出口导入，严格遵守零子路径穿透与零硬编码色值门禁；
- * - 生产构建中 `isDevStylePacksAvailable()` 恒为 `false`，直接返回 `null` 零渲染。
- */
-export function DevStylePackToggleCard() {
+function DevStylePackToggleCardInner() {
   const enabled = useSyncExternalStore(
     subscribeDevStylePacks,
     areDevStylePacksEnabled,
@@ -22,8 +16,14 @@ export function DevStylePackToggleCard() {
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
 
-  if (!isDevStylePacksAvailable()) return null;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   async function handleToggle(next: boolean) {
     if (busy) return;
@@ -32,9 +32,13 @@ export function DevStylePackToggleCard() {
     try {
       await setDevStylePacksEnabled(next);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (mountedRef.current) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   }
 
@@ -52,4 +56,14 @@ export function DevStylePackToggleCard() {
       </div>
     </CardGroup>
   );
+}
+
+/**
+ * 开发态 UI 风格包试金石调试开关卡（归属 `features/debug`）：
+ * - 仅从 `@/designsystem` 总出口导入，严格遵守零子路径穿透与零硬编码色值门禁；
+ * - 编译期直接以 `__MIO_DEV_STYLE_PACKS__` 短路，使 `vite build` 死代码消除彻底剔除内层组件与全部文案。
+ */
+export function DevStylePackToggleCard() {
+  if (!__MIO_DEV_STYLE_PACKS__) return null;
+  return <DevStylePackToggleCardInner />;
 }

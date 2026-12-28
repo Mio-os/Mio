@@ -80,6 +80,7 @@ export function transformBrutalistPalette(
   const surfaceElevated = isDark ? "#2B2B2B" : "#FFF59D";
   const hardShadow = buildHardShadow(shadowOffset, ink);
   const smallShadow = buildHardShadow(smallOffset, ink);
+  const pressOffset = shadowOffset > 0 ? Math.min(2, shadowOffset) : 0;
 
   return {
     bg: paper,
@@ -94,6 +95,7 @@ export function transformBrutalistPalette(
       "--mio-pack-brutalist-surface": surface,
       "--mio-pack-brutalist-border-w": `${borderWidth}px`,
       "--mio-pack-brutalist-shadow-offset": `${shadowOffset}px`,
+      "--mio-pack-brutalist-press-offset": `${pressOffset}px`,
       "--mio-pack-brutalist-shadow": hardShadow,
       "--mio-pack-brutalist-shadow-sm": smallShadow,
     },
@@ -174,6 +176,34 @@ const BRUTALIST_CONTROL_PINS: CssPinMap = Object.freeze({
   "--mio-seg-track-border": "var(--mio-pack-brutalist-ink)",
   "--mio-seg-tab-active-shadow": "var(--mio-pack-brutalist-shadow-sm)",
   "--mio-badge-neutral-shadow": "var(--mio-pack-brutalist-shadow-sm)",
+});
+
+/** 暗色独立引脚（编译为 `:root[data-style-kit="dev_brutalist"][data-mode="dark"]`，权重 (0,3,0) 稳压 tokens.css (0,2,0)）。 */
+const BRUTALIST_DARK_PINS: CssPinMap = Object.freeze({
+  "--mio-canvas-bg": "var(--mio-pack-brutalist-paper)",
+  "--mio-folder-trough": "var(--mio-pack-brutalist-paper)",
+  "--mio-hairline": "var(--mio-pack-brutalist-ink)",
+  "--mio-highlight-top": "none",
+  "--mio-field-bg": "var(--mio-pack-brutalist-surface)",
+  "--mio-field-bg-hover": "var(--mio-pack-brutalist-surface)",
+  "--mio-segment-track": "var(--mio-pack-brutalist-paper)",
+  "--mio-segment-active": "var(--mio-pack-brutalist-surface)",
+  "--mio-nav-guide": "var(--mio-pack-brutalist-ink)",
+  "--mio-nav-active-bg": "var(--mio-pack-brutalist-surface)",
+  "--mio-nav-active-border": "var(--mio-pack-brutalist-ink)",
+  "--mio-shadow-card": "var(--mio-pack-brutalist-shadow)",
+  "--mio-shadow-float": "var(--mio-pack-brutalist-shadow)",
+  "--mio-shadow-pill": "var(--mio-pack-brutalist-shadow-sm)",
+  "--mio-shadow-nav-parent": "var(--mio-pack-brutalist-shadow-sm)",
+  "--mio-shadow-nav-child": "var(--mio-pack-brutalist-shadow-sm)",
+  "--mio-surface-opaque-bg": "var(--mio-pack-brutalist-surface)",
+  "--mio-surface-opaque-border": "var(--mio-pack-brutalist-ink)",
+  "--mio-surface-opaque-float-shadow": "var(--mio-pack-brutalist-shadow)",
+  "--mio-surface-opaque-pill-shadow": "var(--mio-pack-brutalist-shadow-sm)",
+  "--mio-flow-active": "var(--mio-pack-brutalist-ink)",
+  "--mio-flow-wait": "var(--mio-pack-brutalist-ink)",
+  "--mio-flow-thinking": "var(--mio-pack-brutalist-ink)",
+  "--mio-flow-subagent": "var(--mio-pack-brutalist-ink)",
 });
 
 /** 粗野主义纯 Props 缩略预览卡（响应 `border_width_px` 与 `shadow_offset_px` 实时微调）。 */
@@ -342,6 +372,7 @@ export const devBrutalistPack: StylePack = {
     groupCardVariant: "split",
   },
   controlPins: BRUTALIST_CONTROL_PINS,
+  darkPins: BRUTALIST_DARK_PINS,
   paletteTransform: transformBrutalistPalette,
   compileSurfaces: compileBrutalistSurface,
   iconPack: BRUTALIST_ICON_PACK,

@@ -24,14 +24,16 @@ function notifyListeners(): void {
   }
 }
 
-subscribeStylePackRegistry((event) => {
-  if (event.type !== "unregister") return;
-  if (!registeredPackIds.delete(event.id)) return;
-  if (registeredPackIds.size === 0 && enabledState) {
-    enabledState = false;
-    notifyListeners();
-  }
-});
+if (__MIO_DEV_STYLE_PACKS__) {
+  subscribeStylePackRegistry((event) => {
+    if (event.type !== "unregister") return;
+    if (!registeredPackIds.delete(event.id)) return;
+    if (registeredPackIds.size === 0 && enabledState) {
+      enabledState = false;
+      notifyListeners();
+    }
+  });
+}
 
 /** 当前运行环境是否具备开发态风格包试金石能力（`vite build` 恒为 `false`）。 */
 export function isDevStylePacksAvailable(): boolean {
