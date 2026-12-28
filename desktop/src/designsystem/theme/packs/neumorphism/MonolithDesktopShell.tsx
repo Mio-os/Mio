@@ -119,7 +119,7 @@ export function MonolithDesktopShell({
             <div className="flex min-w-0 items-center gap-mio-md">
               <span
                 aria-hidden="true"
-                className="inline-block h-[var(--mio-indicator-dot-size)] w-[var(--mio-indicator-dot-size)] shrink-0 rounded-full bg-[var(--mio-accent)]"
+                className="inline-block h-[var(--mio-indicator-dot-size)] w-[var(--mio-indicator-dot-size)] shrink-0 rounded-mio-pill bg-[var(--mio-accent)]"
               />
               <span className="truncate text-mio-lg font-semibold tracking-tight text-[var(--mio-text)]">
                 {title}
@@ -173,13 +173,13 @@ export function MonolithDesktopShell({
                   className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-mio-pill text-mio-base transition-colors ${
                     active
                       ? "mio-btn-secondary font-medium text-[var(--mio-accent)]"
-                      : "border border-transparent text-[var(--mio-text-muted)]"
+                      : "border-mio-hairline border-transparent text-[var(--mio-text-muted)]"
                   }`}
                 >
                   {active && fluid.labelT > 0.45 && (
                     <span
                       aria-hidden="true"
-                      className="mr-mio-sm inline-block h-[var(--mio-indicator-dot-size)] w-[var(--mio-indicator-dot-size)] shrink-0 rounded-full bg-[var(--mio-accent)]"
+                      className="mr-mio-sm inline-block h-[var(--mio-indicator-dot-size)] w-[var(--mio-indicator-dot-size)] shrink-0 rounded-mio-pill bg-[var(--mio-accent)]"
                     />
                   )}
                   <Icon
@@ -199,7 +199,7 @@ export function MonolithDesktopShell({
                   {item.showStatusDot && (
                     <span
                       aria-label={item.statusDotLabel ?? "运行中"}
-                      className="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-[var(--mio-success)]"
+                      className="pointer-events-none absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-mio-pill bg-[var(--mio-success)]"
                     />
                   )}
                 </button>

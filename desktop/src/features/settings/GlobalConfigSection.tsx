@@ -297,7 +297,7 @@ export function GlobalConfigSection() {
           以下配置作为新建工作区与会话的默认基线，不影响已创建的历史会话；记忆自动提取策略位于「记忆」页。
         </span>
         {syncState !== "idle" && (
-          <span className="shrink-0 rounded-full bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
+          <span className="shrink-0 rounded-mio-pill bg-[var(--mio-accent-soft)]/70 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]">
             {syncState === "saving" ? "正在同步…" : "已自动保存"}
           </span>
         )}

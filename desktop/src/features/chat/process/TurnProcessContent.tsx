@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AppIcons, EmptyState, IconButton } from "@/designsystem";
+import { AppIcons, Button, EmptyState, IconButton } from "@/designsystem";
 import type { ProcessTurnSummary } from "../timeline/turnGrouping";
 import {
   formatTurnSummaryLabel,
@@ -134,12 +134,13 @@ export function TurnProcessContent({
         <AppIcons.ChevronRight className="h-3.5 w-3.5" />
       </IconButton>
 
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="xs"
         aria-pressed={followLive}
         onClick={onToggleFollowLive}
-        className={`mio-pressable inline-flex shrink-0 cursor-pointer items-center rounded-mio-sm border text-mio-xs font-medium ${
-          isMobile ? "min-h-mio-control-sm px-2.5" : "h-mio-control-xs px-2"
+        className={`mio-pressable rounded-mio-sm border-mio-hairline text-mio-xs font-medium ${
+          isMobile ? "h-auto min-h-mio-control-sm px-2.5" : "h-mio-control-xs px-2"
         } ${
           followLive
             ? "border-[var(--mio-accent)]/40 text-[var(--mio-accent)]"
@@ -147,16 +148,16 @@ export function TurnProcessContent({
         }`}
       >
         {followLive ? "跟随中" : "已暂停跟随"}
-      </button>
+      </Button>
     </div>
   );
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* 钉住双行顶栏 */}
-      <div className="shrink-0 border-b border-[var(--mio-border)]/70 px-3.5 py-2.5">
+      <div className="shrink-0 border-b-mio-hairline border-[var(--mio-border)]/70 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotCls}`} />
+          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-mio-pill ${dotCls}`} />
           <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
             执行过程
           </span>

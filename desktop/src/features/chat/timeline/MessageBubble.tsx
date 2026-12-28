@@ -357,7 +357,7 @@ function MessageBubbleContent({
         <div className="flex w-full select-none items-center justify-between gap-2 px-1 text-mio-sm text-[var(--mio-text-muted)]">
           {effectiveShowAssistantHeader ? (
             <div className="flex min-w-0 items-center gap-2">
-              <span className={`inline-flex shrink-0 rounded-full ${streaming && avatarSurge ? "mio-avatar-surge" : ""}`}>
+              <span className={`inline-flex shrink-0 rounded-mio-pill ${streaming && avatarSurge ? "mio-avatar-surge" : ""}`}>
                 {assistantHeaderMode === "model" || !assistantName ? (
                   <EntityIcon
                     name={modelLabel || "Mio"}
@@ -458,26 +458,26 @@ function MessageBubbleContent({
         ) : (
           <div className="flex min-h-7 select-none items-center gap-1.5 px-1 text-mio-sm text-[var(--mio-text-muted)]">
             {!isSummaryMsg && isGreeting && versionList && versionIdx >= 0 && onSelectVersion && (
-              <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5">
-                <button
-                  type="button"
+              <Surface slot="pill" className="inline-flex items-center gap-0.5 rounded-mio-pill px-1.5 py-0.5">
+                <IconButton
+                  label="上一版本"
+                  shape="circle"
                   disabled={sessionBusy || versionIdx <= 0}
                   onClick={() => { anchor.enterReading(); onSelectVersion(versionList[versionIdx - 1]); }}
-                  className="cursor-pointer p-0.5 disabled:opacity-35"
-                  aria-label="上一版本"
+                  className="h-5 w-5 p-0.5 disabled:opacity-35"
                 >
                   <AppIcons.ChevronLeft className="h-3.5 w-3.5" />
-                </button>
+                </IconButton>
                 <span className="px-1 font-mono text-mio-xs">{versionIdx + 1}/{versionList.length}</span>
-                <button
-                  type="button"
+                <IconButton
+                  label="下一版本"
+                  shape="circle"
                   disabled={sessionBusy || versionIdx >= versionList.length - 1}
                   onClick={() => { anchor.enterReading(); onSelectVersion(versionList[versionIdx + 1]); }}
-                  className="cursor-pointer p-0.5 disabled:opacity-35"
-                  aria-label="下一版本"
+                  className="h-5 w-5 p-0.5 disabled:opacity-35"
                 >
                   <AppIcons.ChevronRight className="h-3.5 w-3.5" />
-                </button>
+                </IconButton>
               </Surface>
             )}
 

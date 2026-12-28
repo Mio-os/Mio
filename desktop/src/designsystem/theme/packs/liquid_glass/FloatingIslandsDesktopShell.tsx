@@ -203,7 +203,7 @@ export function FloatingIslandsDesktopShell({
                   {item.showStatusDot && (
                     <span
                       aria-label={item.statusDotLabel ?? "运行中"}
-                      className="pointer-events-none absolute right-1.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--mio-success)]"
+                      className="pointer-events-none absolute right-1.5 top-1 h-1.5 w-1.5 rounded-mio-pill bg-[var(--mio-success)]"
                     />
                   )}
                 </button>

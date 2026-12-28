@@ -1,4 +1,4 @@
-import { AppIcons, Surface } from "@/designsystem";
+import { AppIcons, Button, Surface } from "@/designsystem";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import type { GenerationStats, TokenUsage } from "@/api/types";
 
@@ -115,10 +115,11 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           onMouseEnter={() => scheduleHoverOpen("speed")}
           onMouseLeave={() => cancelHover("speed")}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => toggleTap("speed")}
-            className="inline-flex cursor-pointer items-center gap-1 text-left text-inherit"
+            className="h-auto gap-1 border-0 px-0 py-0 text-left font-mono text-mio-xs font-normal text-inherit"
           >
             <AppIcons.ViewStats
               className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
@@ -128,7 +129,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
               {tps > 0 ? ` · ${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s` : ""}
               {stats?.interrupted ? " · 已中断" : ""}
             </span>
-          </button>
+          </Button>
 
           {hovered === "speed" && (
             <Surface
@@ -163,17 +164,18 @@ export const MessageStatsLine = memo(function MessageStatsLine({
           onMouseEnter={() => scheduleHoverOpen("tokens")}
           onMouseLeave={() => cancelHover("tokens")}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="xs"
             onClick={() => toggleTap("tokens")}
-            className="inline-flex cursor-pointer items-center gap-1 text-left text-inherit"
+            className="h-auto gap-1 border-0 px-0 py-0 text-left font-mono text-mio-xs font-normal text-inherit"
           >
             <AppIcons.Knowledge className="h-3 w-3 shrink-0 opacity-80" />
             <span>
               {formatCompactTokens(total)} tok
               {prompt > 0 ? ` · 缓存${cachePct}%` : ""}
             </span>
-          </button>
+          </Button>
 
           {hovered === "tokens" && (
             <Surface

@@ -10,7 +10,7 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import { AppIcons, DefaultChatComposerChrome, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack, useStylePackChatStage } from "@/designsystem";
+import { AppIcons, Button, DefaultChatComposerChrome, IconButton, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack, useStylePackChatStage } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
@@ -399,7 +399,7 @@ export const ComposerBar = memo(function ComposerBar({
                           role="img"
                           aria-label="图片预览失败"
                           title="图片加载或解码失败"
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)] text-[var(--mio-text-muted)]"
                         >
                           <AppIcons.Image className="h-3.5 w-3.5 opacity-60" />
                         </span>
@@ -411,14 +411,14 @@ export const ComposerBar = memo(function ComposerBar({
                     </span>
                   )}
                   <span className="max-w-[140px] truncate text-[var(--mio-text)]">{att.name}</span>
-                  <button
-                    type="button"
-                    aria-label={`移除 ${att.name}`}
+                  <IconButton
+                    label={`移除 ${att.name}`}
+                    shape="circle"
                     onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== att.id))}
-                    className="mio-tactile ml-0.5 inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                    className="ml-0.5 h-6 w-6"
                   >
                     <AppIcons.Close className="h-3.5 w-3.5" />
-                  </button>
+                  </IconButton>
                 </Surface>
               ))}
               {uploadingCount > 0 && (
@@ -466,15 +466,16 @@ export const ComposerBar = memo(function ComposerBar({
         actionsSlot={
           <div className="mt-2.5 flex select-none items-center justify-between gap-3">
             <div className="relative flex items-center gap-1.5">
-              <button
-                type="button"
+              <IconButton
+                size="lg"
+                shape="circle"
                 disabled={disabled}
                 onClick={() => setModelPopoverOpen((v) => !v)}
                 data-model-trigger-mode={!activeModel ? "unselected-icon" : hasModelBrandAsset ? "bare-brand" : "single-fallback"}
-                aria-label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
+                label={activeModel ? `切换模型（${activeModel.name || activeModel.wireId}）` : "选择模型"}
                 title={activeModel ? activeModel.name || activeModel.wireId : "选择模型"}
-                className={`mio-tactile inline-flex h-mio-control-md w-mio-control-md cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-default disabled:opacity-40 ${
-                  !activeModel || hasModelBrandAsset ? "mio-icon-btn text-[var(--mio-text)]" : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
+                className={`transition-colors ${
+                  !activeModel || hasModelBrandAsset ? "text-[var(--mio-text)]" : "bg-[var(--mio-accent-soft)]/85 text-[var(--mio-accent-soft-fg)]"
                 }`}
               >
                 {!activeModel ? (
@@ -482,32 +483,33 @@ export const ComposerBar = memo(function ComposerBar({
                 ) : (
                   <ModelBrandIcon wireId={activeModel.wireId} name={activeModel.name} bareFallback className="h-mio-icon-xl w-mio-icon-xl" />
                 )}
-              </button>
+              </IconButton>
               <ComposerModelPopover open={modelPopoverOpen} onClose={() => setModelPopoverOpen(false)} modelList={modelList} activeModel={activeModel} onSelectModel={onSelectModel} />
             </div>
 
             <div className="flex items-center gap-1.5">
               {generating && hasContent && onEnqueue && activeSessionId && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  pill
                   disabled={disabled || uploadingCount > 0}
                   onClick={() => void submit()}
                   title="加入排队队列，当前轮结束后自动发送 (Enter)"
-                  className="mio-tactile inline-flex h-[34px] cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
+                  className="h-[34px] gap-1 bg-[var(--mio-accent-soft)]/90 px-3 text-mio-sm font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-40"
                 >
                   <AppIcons.Send className="h-3.5 w-3.5" />
                   <span>排队</span>
-                </button>
+                </Button>
               )}
 
               {voiceSupported && (
-                <button
-                  type="button"
+                <IconButton
+                  shape="circle"
                   disabled={disabled || transcribing}
                   onClick={() => void toggleVoiceInput()}
-                  aria-label={recording ? "停止录音并转写" : "语音输入（ASR）"}
+                  label={recording ? "停止录音并转写" : "语音输入（ASR）"}
                   title={recording ? "点击停止并转写文字" : transcribing ? "正在识别语音…" : "语音输入"}
-                  className={`mio-tactile inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+                  className={`h-[38px] w-[38px] transition-colors ${
                     recording ? "animate-pulse bg-[var(--mio-danger)] text-[var(--mio-danger-fg)]" : "mio-action-orb text-[var(--mio-text-muted)]"
                   }`}
                 >
@@ -518,7 +520,7 @@ export const ComposerBar = memo(function ComposerBar({
                   ) : (
                     <AppIcons.Mic className="h-mio-icon-md w-mio-icon-md" />
                   )}
-                </button>
+                </IconButton>
               )}
 
               <ComposerAttachMenu
@@ -531,26 +533,26 @@ export const ComposerBar = memo(function ComposerBar({
                 onOpenInApp={() => setInAppModalOpen(true)}
               />
               {generating ? (
-                <button
-                  type="button"
+                <IconButton
+                  shape="circle"
                   onClick={() => void onStop()}
-                  aria-label="停止"
+                  label="停止"
                   title="停止 (Esc)"
-                  className="mio-tactile mio-btn-danger-solid inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full"
+                  className="mio-btn-danger-solid h-[38px] w-[38px]"
                 >
                   <AppIcons.Stop className="h-mio-icon-md w-mio-icon-md" />
-                </button>
+                </IconButton>
               ) : (
-                <button
-                  type="button"
+                <IconButton
+                  shape="circle"
                   disabled={disabled || !hasContent || uploadingCount > 0}
                   onClick={() => void submit()}
-                  className="mio-tactile mio-btn-primary inline-flex h-[38px] w-[38px] cursor-pointer items-center justify-center rounded-full disabled:cursor-default disabled:opacity-35 disabled:shadow-none"
-                  aria-label="发送"
+                  className="mio-btn-primary h-[38px] w-[38px] disabled:opacity-35 disabled:shadow-none"
+                  label="发送"
                   title="发送 (Enter)"
                 >
                   <AppIcons.Send className="h-5 w-5" />
-                </button>
+                </IconButton>
               )}
             </div>
           </div>

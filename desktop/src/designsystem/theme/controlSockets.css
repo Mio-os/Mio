@@ -74,6 +74,7 @@
     .mio-btn-primary:hover:not(:disabled) {
       filter: var(--mio-btn-primary-hover-filter);
       background-color: var(--mio-btn-primary-bg-hover);
+      color: var(--mio-btn-primary-color);
     }
     .mio-btn-secondary:hover:not(:disabled) {
       background-color: var(--mio-btn-secondary-bg-hover);
@@ -89,6 +90,8 @@
     }
     .mio-btn-danger-solid:hover:not(:disabled) {
       filter: brightness(1.06);
+      background: var(--mio-danger);
+      color: var(--mio-danger-fg);
     }
   }
 
@@ -98,8 +101,8 @@
     height: var(--mio-switch-h);
     padding: var(--mio-switch-pad);
     transition:
-      background-color var(--mio-press-duration, 160ms) ease,
-      box-shadow var(--mio-press-duration, 160ms) ease;
+      background-color var(--mio-press-duration) ease,
+      box-shadow var(--mio-press-duration) ease;
   }
   .mio-tactile-switch-thumb {
     display: inline-flex;
@@ -108,7 +111,7 @@
     width: var(--mio-switch-thumb-size);
     height: var(--mio-switch-thumb-size);
     transform: translateX(0);
-    transition: transform var(--mio-press-duration, 160ms) var(--mio-ease-out);
+    transition: transform var(--mio-press-duration) var(--mio-ease-out);
   }
   .mio-tactile-switch[aria-checked="true"] .mio-tactile-switch-thumb {
     transform: translateX(
@@ -163,7 +166,7 @@
     border: var(--mio-border-strong) solid var(--mio-slider-thumb-border);
     background-color: var(--mio-slider-thumb-bg);
     box-shadow: var(--mio-slider-thumb-shadow);
-    transition: transform var(--mio-press-duration, 160ms) var(--mio-ease-out);
+    transition: transform var(--mio-press-duration) var(--mio-ease-out);
   }
   .mio-slider:active:not(:disabled)::-webkit-slider-thumb {
     transform: scale(0.94);
@@ -205,6 +208,14 @@
     background-color: var(--mio-nav-parent-active-bg);
     color: var(--mio-nav-parent-active-fg);
     box-shadow: var(--mio-shadow-nav-parent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mio-btn-ghost.mio-nav-parent-active:hover:not(:disabled),
+    .mio-icon-btn.mio-nav-parent-active:hover:not(:disabled) {
+      background-color: var(--mio-nav-parent-active-bg);
+      color: var(--mio-nav-parent-active-fg);
+      filter: brightness(1.04);
+    }
   }
 
   /* 移动 Web 底部胶囊导航选中态插槽 */

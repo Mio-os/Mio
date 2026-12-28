@@ -69,7 +69,7 @@ export function BackgroundJobCard({
   const durationLabel = formatDuration(job.startedAt, job.finishedAt);
 
   return (
-    <div className="rounded-mio-md border border-[var(--mio-border)]/70 p-3 text-mio-sm">
+    <div className="rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 p-3 text-mio-sm">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -144,14 +144,15 @@ export function BackgroundJobCard({
         <div className="mt-2.5 space-y-1.5">
           <div className="flex items-center justify-between text-mio-xs text-[var(--mio-text-muted)]">
             <span className="truncate font-mono">{job.command || job.id}</span>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="xs"
               disabled={loadingOutput}
               onClick={onRefreshOutput}
-              className="mio-tactile cursor-pointer text-[var(--mio-accent)] disabled:opacity-45"
+              className="h-auto px-1 py-0 text-mio-xs text-[var(--mio-accent)]"
             >
               {loadingOutput ? "读取中…" : "刷新输出"}
-            </button>
+            </Button>
           </div>
           {loadingOutput && output === undefined ? (
             <Surface as="pre" slot="codeBlock" className="mio-scroll-hidden m-0 max-h-[200px] select-text overflow-auto rounded-mio-sm px-3 py-2 font-mono text-mio-xs leading-relaxed whitespace-pre-wrap break-all text-[var(--mio-text)]">

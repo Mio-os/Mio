@@ -181,7 +181,7 @@ export const UserMessageBubble = memo(function UserMessageBubble({
           <ImageWithFallback
             src={userAvatarUrl}
             alt={userName || "用户"}
-            className="h-[30px] w-[30px] shrink-0 rounded-full object-cover"
+            className="h-[30px] w-[30px] shrink-0 rounded-mio-pill object-cover"
             fallback={<EntityIcon name={userName || "我"} size={30} shape="circle" accent />}
           />
         )}

@@ -46,22 +46,22 @@ function ContextBudgetBar({
   return (
     <div
       data-context-budget-bar="true"
-      className="my-2.5 rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/45 px-3.5 py-2.5"
+      className="my-2.5 rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]/45 px-3.5 py-2.5"
     >
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-[var(--mio-text)]/10">
+      <div className="relative h-2 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-text)]/10">
         <div
-          className="absolute inset-y-0 left-0 bg-[var(--mio-accent)]/85 transition-all duration-200"
+          className="absolute inset-y-0 left-0 bg-[var(--mio-accent)]/85 transition-all duration-mio-normal"
           style={{ width: `${keepPct}%` }}
         />
         {prePct > keepPct && (
           <div
-            className="absolute inset-y-0 bg-[var(--mio-flow-wait)]/75 transition-all duration-200"
+            className="absolute inset-y-0 bg-[var(--mio-flow-wait)]/75 transition-all duration-mio-normal"
             style={{ left: `${keepPct}%`, width: `${Math.max(0, prePct - keepPct)}%` }}
           />
         )}
         {trigPct > Math.max(keepPct, prePct) && (
           <div
-            className="absolute inset-y-0 bg-[var(--mio-danger)]/75 transition-all duration-200"
+            className="absolute inset-y-0 bg-[var(--mio-danger)]/75 transition-all duration-mio-normal"
             style={{
               left: `${Math.max(keepPct, prePct)}%`,
               width: `${Math.max(0, trigPct - Math.max(keepPct, prePct))}%`,
@@ -72,15 +72,15 @@ function ContextBudgetBar({
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-mio-xs text-[var(--mio-text-muted)]">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-accent)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-accent)]" />
           <span>保留 {keep}%</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-flow-wait)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-flow-wait)]" />
           <span>预压缩 {precompact > 0 ? `${precompact}%` : "关闭"}</span>
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full bg-[var(--mio-danger)]" />
+          <span className="h-2 w-2 rounded-mio-pill bg-[var(--mio-danger)]" />
           <span>触顶硬压 {trigger > 0 ? `${trigger}%` : "关闭"}</span>
         </span>
         <span className="ml-auto text-[var(--mio-text-muted)]/85">目标压缩比 {ratio}:1</span>
@@ -283,7 +283,7 @@ export function GlobalConfigRuntimeCards({
           }
           bodyClassName="flex flex-col gap-3"
         >
-          <div className="divide-y divide-[var(--mio-hairline)]">
+          <div className="divide-y-mio-hairline divide-[var(--mio-hairline)]">
             {sandbox.visible && (
               <>
                 <SwitchRow
@@ -321,7 +321,7 @@ export function GlobalConfigRuntimeCards({
             />
           </div>
           {sandbox.visible && strictSandboxOn && !sandbox.ready && (
-            <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+            <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
               当前节点的 OS 沙箱底座（{sandbox.backendLabel}）尚未就绪；严格模式下将按 Fail-Closed
               原则直接拒绝执行 Shell 命令。
             </div>

@@ -48,7 +48,7 @@ function WallpaperSlotCard({
 }: SlotCardProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <div className="flex flex-col gap-2.5 rounded-[var(--mio-radius-md)] border border-[var(--mio-border)] bg-[var(--mio-surface-container)]/50 p-3">
+    <div className="flex flex-col gap-2.5 rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-border)] bg-[var(--mio-surface-container)]/50 p-3">
       <input
         ref={inputRef}
         type="file"
@@ -85,7 +85,7 @@ function WallpaperSlotCard({
       </div>
 
       <div
-        className={`relative w-full overflow-hidden rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-bg)] ${aspectClass}`}
+        className={`relative w-full overflow-hidden rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-bg)] ${aspectClass}`}
       >
         {hasImage && previewUrl ? (
           <>
@@ -150,7 +150,7 @@ export function NodeWallpaperSlots({
 }: NodeWallpaperSlotsProps) {
   const effectiveOpacity = opacityValue ?? nodeBg.imageOpacity;
   return (
-    <div className="flex flex-col gap-3.5 border-t border-[var(--mio-hairline)] pt-3.5">
+    <div className="flex flex-col gap-3.5 border-t-mio-hairline border-[var(--mio-hairline)] pt-3.5">
       <div className="text-mio-xs text-[var(--mio-text-muted)]">
         支持 PNG / JPEG / WebP / GIF（单张 ≤ 16 MiB），只传一张时横竖屏自动互补复用。
       </div>
@@ -203,7 +203,7 @@ export function NodeWallpaperSlots({
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-[var(--mio-hairline)] pt-3">
+      <div className="flex items-center justify-between gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
         <div className="min-w-0">
           <div className="text-mio-sm font-medium text-[var(--mio-text)]">
             允许在 Web 锁屏页展示壁纸

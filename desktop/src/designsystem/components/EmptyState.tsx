@@ -27,7 +27,7 @@ export function EmptyState({
         className={`flex min-h-[248px] w-full flex-1 select-none flex-col items-center justify-center gap-3 px-6 py-14 text-center ${className}`.trim()}
       >
         {icon && (
-          <span className="flex h-12 w-12 items-center justify-center rounded-[var(--mio-radius-md)] border border-[var(--mio-accent)]/15 bg-[var(--mio-accent-soft)]/30 text-[var(--mio-accent)]/85">
+          <span className="flex h-12 w-12 items-center justify-center rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-accent)]/15 bg-[var(--mio-accent-soft)]/30 text-[var(--mio-accent)]/85">
             <AppIcon name={icon} size="xl" />
           </span>
         )}

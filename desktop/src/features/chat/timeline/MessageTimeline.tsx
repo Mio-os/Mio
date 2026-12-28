@@ -1,4 +1,4 @@
-import { AppIcons, Surface, useActiveStylePack } from "@/designsystem";
+import { AppIcons, IconButton, Surface, useActiveStylePack } from "@/designsystem";
 import { useCallback, useEffect, useMemo, useRef, type CSSProperties, type MutableRefObject } from "react";
 import type { RegexScript } from "@/api/configTypes";
 import type { ChatMessage, LiveDisplayStats, LiveViewInfo, ModelInfo } from "@/api/types";
@@ -441,7 +441,7 @@ export function MessageTimeline({
                   type="button"
                   slot="pill"
                   onClick={scroll.loadOlderWindow}
-                  className="mio-tactile cursor-pointer rounded-full px-3.5 py-1 text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+                  className="mio-tactile cursor-pointer rounded-mio-pill px-3.5 py-1 text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
                 >
                   加载更早消息（剩余 {scroll.hiddenOlderCount} 条）
                 </Surface>
@@ -540,25 +540,23 @@ export function MessageTimeline({
           className="pointer-events-none absolute right-4 z-20 flex flex-col items-center gap-2 sm:right-7"
         >
           {showNavPill && (
-            <Surface slot="pill" className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-full p-1">
-              <button
-                type="button"
+            <Surface slot="pill" className="pointer-events-auto flex flex-col items-center gap-0.5 rounded-mio-pill p-1">
+              <IconButton
+                label="上一条提问"
+                shape="circle"
                 onClick={() => scroll.jumpRelativeUser(-1)}
-                aria-label="上一条提问"
-                title="上一条提问"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+                className="h-8 w-8 text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronLeft className="h-4 w-4 rotate-90" />
-              </button>
-              <button
-                type="button"
+              </IconButton>
+              <IconButton
+                label="下一条提问"
+                shape="circle"
                 onClick={() => scroll.jumpRelativeUser(1)}
-                aria-label="下一条提问"
-                title="下一条提问"
-                className="mio-tactile inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text)]"
+                className="h-8 w-8 text-[var(--mio-text)]"
               >
                 <AppIcons.ChevronRight className="h-4 w-4 rotate-90" />
-              </button>
+              </IconButton>
             </Surface>
           )}
 
@@ -572,7 +570,7 @@ export function MessageTimeline({
             tabIndex={scroll.showJumpBottom ? 0 : -1}
             disabled={!scroll.showJumpBottom}
             onClick={scroll.handleJumpBottom}
-            className={`mio-tactile inline-flex h-10 w-10 select-none items-center justify-center rounded-full text-[var(--mio-text)] transition-[opacity,transform] duration-150 ${
+            className={`mio-tactile inline-flex h-10 w-10 select-none items-center justify-center rounded-mio-pill text-[var(--mio-text)] transition-[opacity,transform] duration-mio-fast ${
               scroll.showJumpBottom
                 ? "pointer-events-auto translate-y-0 cursor-pointer opacity-100"
                 : "pointer-events-none translate-y-1.5 opacity-0"

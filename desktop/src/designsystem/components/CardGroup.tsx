@@ -37,7 +37,7 @@ export function DefaultCardGroup({
   children,
 }: CardGroupProps) {
   const radius = variant === "inset" ? "md" : "lg";
-  const divideClass = divided ? "mio-group-divided divide-y divide-[var(--mio-hairline)]" : "";
+  const divideClass = divided ? "mio-group-divided divide-y-mio-hairline divide-[var(--mio-hairline)]" : "";
 
   return (
     <section className={`mio-group-shell flex min-w-0 flex-col gap-2 ${className}`.trim()}>

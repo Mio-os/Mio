@@ -28,7 +28,7 @@
     }
   }
   .mio-view-fade {
-    animation: mio-view-fade var(--mio-view-fade-duration, 165ms) var(--mio-ease-out);
+    animation: mio-view-fade var(--mio-view-fade-duration) var(--mio-ease-out);
   }
 
   @keyframes mio-drawer-in {
@@ -42,7 +42,7 @@
     }
   }
   .mio-drawer-in {
-    animation: mio-drawer-in 170ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: mio-drawer-in var(--mio-motion-normal) var(--mio-ease-out);
   }
 
   @keyframes mio-drawer-in-left {
@@ -56,7 +56,7 @@
     }
   }
   .mio-drawer-in-left {
-    animation: mio-drawer-in-left 180ms cubic-bezier(0.23, 1, 0.32, 1);
+    animation: mio-drawer-in-left var(--mio-motion-normal) var(--mio-ease-out);
   }
 
   /* 消息生成时的助手头像涌动光环（对齐安卓 avatarSurge） */
@@ -104,9 +104,9 @@
     transform: translate(-50%, -50%) scaleY(0.7);
     background: transparent;
     transition:
-      background-color 150ms ease,
-      height 180ms cubic-bezier(0.22, 1, 0.36, 1),
-      transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      background-color var(--mio-motion-fast) ease,
+      height var(--mio-motion-normal) var(--mio-ease-out),
+      transform var(--mio-motion-normal) var(--mio-ease-out);
   }
   .mio-col-resize-handle:hover::before,
   .mio-edge-resize-handle:hover::before {
@@ -161,10 +161,10 @@
     height: var(--_sheet-h-half);
     border-top-left-radius: var(--_sheet-radius);
     border-top-right-radius: var(--_sheet-radius);
-    animation: mio-sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+    animation: mio-sheet-in var(--mio-motion-normal) var(--mio-ease-out);
     transition:
-      height 260ms cubic-bezier(0.32, 0.72, 0, 1),
-      transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
+      height var(--mio-motion-slow) var(--mio-ease-out),
+      transform var(--mio-motion-slow) var(--mio-ease-out);
   }
   .mio-process-sheet[data-sheet-snap="full"] {
     height: var(--_sheet-h-full);

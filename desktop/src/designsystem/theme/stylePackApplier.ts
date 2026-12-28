@@ -170,7 +170,9 @@ function safeCssOr(raw: unknown, fallback: string): string {
 }
 
 function safeColorTransitionMs(pack: StylePack): number {
-  if (pack.suspensions.suspendColorTransition) return 0;
+  if (pack.suspensions.suspendColorTransition || pack.tokens.motion.paradigm === "instant") {
+    return 0;
+  }
   const raw = pack.tokens.motion.colorTransitionMs;
   if (typeof raw !== "number" || !Number.isFinite(raw)) {
     return DEFAULT_COLOR_TRANSITION_MS;

@@ -77,7 +77,7 @@ export function ToastHost() {
             key={item.id}
             data-mio-toast={item.tone}
             onClick={() => dismissToast(item.id)}
-            className={`mio-slot-float mio-pop-in pointer-events-auto flex max-w-[var(--mio-dialog-w-md)] cursor-pointer items-center gap-2 rounded-[var(--mio-radius-xl)] border py-2 pl-4 pr-2 text-left text-mio-sm font-medium ${toneCls}`}
+            className={`mio-slot-float mio-pop-in pointer-events-auto flex max-w-[var(--mio-dialog-w-md)] cursor-pointer items-center gap-2 rounded-[var(--mio-radius-xl)] border-mio-hairline py-2 pl-4 pr-2 text-left text-mio-sm font-medium ${toneCls}`}
           >
             {item.tone === "success" && (
               <AppIcons.Copied className="h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)]" />

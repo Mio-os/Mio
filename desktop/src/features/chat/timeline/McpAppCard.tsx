@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { McpServer } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { McpAppResource } from "@/api/runtimeTypes";
-import { AppIcons, Surface } from "@/designsystem";
+import { AppIcons, Button, Surface } from "@/designsystem";
 import { useClientScope, type ClientRunScope } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
 
@@ -184,7 +184,7 @@ export function McpAppCard({
 
   return (
     <Surface slot="inset" className="my-2 overflow-hidden rounded-mio-lg">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/60 px-3.5 py-2 text-mio-sm">
+      <div className="flex items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/60 px-3.5 py-2 text-mio-sm">
         <div className="flex min-w-0 items-center gap-2">
           <AppIcons.Plugin className="h-4 w-4 shrink-0 text-[var(--mio-accent)]" />
           <span className="truncate font-medium text-[var(--mio-text)]">
@@ -194,14 +194,16 @@ export function McpAppCard({
             {resourceUri}
           </span>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="xs"
+          pill
           disabled={loading || !client}
           onClick={() => void loadApp()}
-          className="mio-tactile shrink-0 cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
+          className="h-auto bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
         >
           {loading ? "加载中…" : activeApp ? "刷新视图" : "打开交互视图"}
-        </button>
+        </Button>
       </div>
 
       {error && (

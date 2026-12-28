@@ -92,9 +92,14 @@
   --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));
   --mio-page-column: min(100%, clamp(640px, 95%, 1520px));
 
-  /* 9. 全局风格字体栈（由激活 StylePack 派发）、色彩过渡时长与聊天正文阅读字号/字重 */
+  /* 9. 全局风格字体栈（由激活 StylePack 派发）、语义动效刻度与聊天正文阅读字号/字重 */
   --mio-font-ui: system-ui, -apple-system, sans-serif;
   --mio-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mio-motion-fast: 140ms;
+  --mio-motion-normal: 200ms;
+  --mio-motion-slow: 300ms;
+  --mio-press-duration: 160ms;
+  --mio-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --mio-color-transition-duration: 220ms;
   --mio-chat-font-family: var(--mio-font-ui);
   --mio-chat-font-size: 14.5px;

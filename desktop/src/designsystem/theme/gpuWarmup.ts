@@ -65,7 +65,7 @@ export function runGpuCompositorWarmup(
     container.appendChild(floatNode);
 
     const pill = document.createElement("div");
-    pill.className = "mio-slot-pill rounded-full";
+    pill.className = "mio-slot-pill rounded-mio-pill";
     pill.style.cssText = "position:absolute;left:16px;bottom:16px;width:120px;height:32px;";
     container.appendChild(pill);
 

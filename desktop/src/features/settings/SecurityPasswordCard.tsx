@@ -104,7 +104,7 @@ export function SecurityPasswordCard({
           <span>改密后同步踢出其余已登录网页设备</span>
         </label>
         {pwdErr && (
-          <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+          <div className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
             {pwdErr}
           </div>
         )}

@@ -57,6 +57,10 @@
   animation: mio-flow-trail-fade 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+:root[data-motion-mode="instant"] .mio-flow-motion-particle {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mio-flow-dash,
   .mio-flow-dash-fast,

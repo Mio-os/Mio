@@ -158,7 +158,7 @@ export function DefaultMobileShell({
                   aria-current={active ? "page" : undefined}
                   onMouseEnter={() => onPrefetchNav?.(item.id)}
                   onClick={() => onSelectNav(item.id)}
-                  className={`mio-tactile relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-mio-2xs ${
+                  className={`mio-tactile relative flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-mio-pill px-1 py-1.5 text-mio-2xs ${
                     active
                       ? "mio-mobile-nav-active font-semibold"
                       : "font-medium text-[var(--mio-text-muted)]"
@@ -169,7 +169,7 @@ export function DefaultMobileShell({
                   {item.showStatusDot && (
                     <span
                       aria-label={item.statusDotLabel ?? "运行中"}
-                      className="pointer-events-none absolute right-2.5 top-1 h-1.5 w-1.5 rounded-full bg-[var(--mio-success)]"
+                      className="pointer-events-none absolute right-2.5 top-1 h-1.5 w-1.5 rounded-mio-pill bg-[var(--mio-success)]"
                     />
                   )}
                 </button>

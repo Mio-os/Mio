@@ -393,7 +393,7 @@ export function AppShell() {
                 label="展开会话列表"
                 size="md"
                 onClick={() => setMobileSidebarOpen((v) => !v)}
-                className="h-8 w-8 rounded-full"
+                className="h-8 w-8 rounded-mio-pill"
               >
                 <AppIcons.SidebarToggle className="h-mio-icon-md w-mio-icon-md" />
               </IconButton>
@@ -435,7 +435,7 @@ export function AppShell() {
               className={`h-full shrink-0 overflow-hidden ${
                 sidebarResizing
                   ? ""
-                  : "transition-[width,opacity,transform] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                  : "transition-[width,opacity,transform] duration-mio-normal ease-mio-out"
               } ${sidebarVisible ? "pointer-events-auto" : "pointer-events-none"}`}
             >
               <div className="h-full w-full pb-2.5 pl-2.5 pr-1 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))]">

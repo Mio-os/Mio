@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { InkPackDefinition } from "@/designsystem";
+import { Button, type InkPackDefinition } from "@/designsystem";
 
 interface InkSwatchCardProps {
   pack: InkPackDefinition;
@@ -27,14 +27,14 @@ export function InkSwatchCard({ pack, active, onSelect }: InkSwatchCardProps) {
   ) as CSSProperties;
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onSelect}
       aria-pressed={active}
       aria-label={accessibleName}
       title={accessibleName}
       data-active={active ? "true" : "false"}
-      className={`mio-ink-card w-full text-left ${pack.backdrop ? "" : "mio-ink-card--standard"}`}
+      className={`mio-ink-card h-auto w-full whitespace-normal text-left ${pack.backdrop ? "" : "mio-ink-card--standard"}`}
       style={cardStyle}
     >
       <div className="mio-ink-stage" aria-hidden="true">
@@ -83,6 +83,6 @@ export function InkSwatchCard({ pack, active, onSelect }: InkSwatchCardProps) {
           <span className="mio-swatch-star-line mio-swatch-star-line--right" />
         </div>
       </div>
-    </button>
+    </Button>
   );
 }

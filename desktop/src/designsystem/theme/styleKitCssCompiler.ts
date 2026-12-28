@@ -134,6 +134,7 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
     monoFontFamily: string;
     colorTransitionMs: number;
     suspendColorTransition: boolean;
+    isInstantMotion: boolean;
   } | null = null;
 
   if (isStylePackInput(input)) {
@@ -153,6 +154,7 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
       monoFontFamily: input.tokens.typography.monoFontFamily,
       colorTransitionMs: input.tokens.motion.colorTransitionMs,
       suspendColorTransition: input.suspensions.suspendColorTransition,
+      isInstantMotion: input.tokens.motion.paradigm === "instant",
     };
   } else {
     density = input.density;
@@ -232,9 +234,10 @@ export function buildStyleKitCssRule(input: StyleKitCssInput): string {
     if (isSafeStyleKitCssValue(packMeta.monoFontFamily)) {
       lines.push(`  --mio-font-mono: ${packMeta.monoFontFamily.trim()};`);
     }
-    const colorTransMs = packMeta.suspendColorTransition
-      ? 0
-      : Math.max(0, Math.round(finiteOr(packMeta.colorTransitionMs, 220)));
+    const colorTransMs =
+      packMeta.suspendColorTransition || packMeta.isInstantMotion
+        ? 0
+        : Math.max(0, Math.round(finiteOr(packMeta.colorTransitionMs, 220)));
     lines.push(`  --mio-color-transition-duration: ${colorTransMs}ms;`);
   }
 

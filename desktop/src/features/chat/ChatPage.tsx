@@ -373,18 +373,20 @@ export function ChatPage({
                 </span>
               </div>
               {activeSubagentBanner.parentSessionId && (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  pill
                   onClick={() =>
                     void useChatStore
                       .getState()
                       .selectSession(client, activeSubagentBanner.parentSessionId ?? null)
                   }
-                  className="mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
+                  className="h-auto bg-[var(--mio-accent-soft)]/85 px-2.5 py-1 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                 >
                   <AppIcons.Back className="h-3.5 w-3.5" />
                   <span>返回父会话</span>
-                </button>
+                </Button>
               )}
             </Surface>
           )}

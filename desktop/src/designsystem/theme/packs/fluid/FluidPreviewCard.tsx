@@ -34,6 +34,8 @@ export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewPr
       "--mio-accent-fg": palette.onPrimary,
       "--mio-border": resolved.border,
       "--mio-hairline": resolved.border,
+      "--mio-radius-pill": "9999px",
+      "--mio-border-hairline": "1px",
       borderRadius: "11px",
       backgroundColor: resolved.bg,
       borderColor: compiled.frameBorder === "transparent" ? resolved.border : compiled.frameBorder,
@@ -46,7 +48,7 @@ export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewPr
       data-style-pack-preview="mio_fluid"
       data-mode={isDark ? "dark" : "light"}
       style={previewStyle}
-      className="relative flex h-[112px] w-full flex-col overflow-hidden border p-mio-sm"
+      className="relative flex h-[112px] w-full flex-col overflow-hidden border-mio-hairline p-mio-sm"
     >
       <div className="mb-mio-sm flex h-4.5 shrink-0 items-center justify-between gap-mio-xs px-0.5">
         <Surface as="span" slot="panel" radius="pill" noBackdrop className="h-2.5 w-10" />
@@ -57,8 +59,8 @@ export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewPr
           noBackdrop
           className="flex items-center gap-1 px-1.5 py-0.5"
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-accent)]" />
-          <span className="h-1.5 w-3 rounded-full bg-[var(--mio-text-muted)]/35" />
+          <span className="h-1.5 w-1.5 rounded-mio-pill bg-[var(--mio-accent)]" />
+          <span className="h-1.5 w-3 rounded-mio-pill bg-[var(--mio-text-muted)]/35" />
         </Surface>
         <Surface
           as="span"
@@ -67,8 +69,8 @@ export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewPr
           noBackdrop
           className="flex items-center gap-0.5 px-1 py-0.5"
         >
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-text-muted)]/40" />
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mio-accent)]/70" />
+          <span className="h-1.5 w-1.5 rounded-mio-pill bg-[var(--mio-text-muted)]/40" />
+          <span className="h-1.5 w-1.5 rounded-mio-pill bg-[var(--mio-accent)]/70" />
         </Surface>
       </div>
 
@@ -79,9 +81,9 @@ export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewPr
           style={{ borderRadius: "8px" }}
           className="flex w-[32%] shrink-0 flex-col justify-between p-1.5"
         >
-          <span className="h-1.5 w-4/5 rounded-full bg-[var(--mio-accent)]/80" />
-          <span className="h-2 w-4/5 rounded-full bg-[var(--mio-surface-container)]" />
-          <span className="h-1.5 w-3/5 rounded-full bg-[var(--mio-text-muted)]/35" />
+          <span className="h-1.5 w-4/5 rounded-mio-pill bg-[var(--mio-accent)]/80" />
+          <span className="h-2 w-4/5 rounded-mio-pill bg-[var(--mio-surface-container)]" />
+          <span className="h-1.5 w-3/5 rounded-mio-pill bg-[var(--mio-text-muted)]/35" />
         </Surface>
 
         <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5">
@@ -100,7 +102,7 @@ export function FluidPreviewCard({ palette, isDark, tuning }: StylePackPreviewPr
             style={{ borderRadius: "8px" }}
             className="flex flex-1 flex-col justify-center gap-1 p-1.5"
           >
-            <span className="h-1.5 w-4/5 rounded-full bg-[var(--mio-text)]/40" />
+            <span className="h-1.5 w-4/5 rounded-mio-pill bg-[var(--mio-text)]/40" />
             <Surface as="span" slot="codeBlock" noBackdrop className="h-3 w-full rounded-mio-xs" />
           </Surface>
         </div>

@@ -58,14 +58,14 @@ export function StyleTuningPanel({
       slot="inset"
       radius="md"
       data-style-tuning-panel="true"
-      className={`mt-mio-base border border-[var(--mio-hairline)] ${className}`.trim()}
+      className={`mt-mio-base border-mio-hairline border-[var(--mio-hairline)] ${className}`.trim()}
     >
       <div className="flex flex-wrap items-center justify-between gap-mio-md px-mio-base py-mio-compact">
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-expanded={expanded}
           onClick={() => setExpanded((prev) => !prev)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-mio-md text-left"
+          className="h-auto min-w-0 flex-1 justify-start gap-mio-md border-0 px-0 py-0 text-left font-normal"
         >
           <AppIcons.ChevronDown
             className={`h-4 w-4 shrink-0 text-[var(--mio-text-muted)] transition-transform ${
@@ -83,7 +83,7 @@ export function StyleTuningPanel({
               已微调
             </Badge>
           )}
-        </button>
+        </Button>
 
         {(expanded || isCustomized) && (
           <Button
@@ -98,7 +98,7 @@ export function StyleTuningPanel({
       </div>
 
       {expanded && (
-        <div className="flex flex-col gap-mio-base border-t border-[var(--mio-hairline)] px-mio-base py-mio-base">
+        <div className="flex flex-col gap-mio-base border-t-mio-hairline border-[var(--mio-hairline)] px-mio-base py-mio-base">
           {schema.map((param) => {
             if (param.kind === "float_range") {
               const numVal = safeValues[param.key] as number;

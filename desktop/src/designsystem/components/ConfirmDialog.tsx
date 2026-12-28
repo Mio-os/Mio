@@ -74,7 +74,7 @@ export function ConfirmDialog({
 
   return (
     <ModalDialog open={open} onClose={handleRequestClose} maxWidthClass="max-w-[var(--mio-dialog-w-sm)]">
-      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 pl-5 pr-3">
         <span className="truncate text-mio-md font-semibold text-[var(--mio-text)]">{title}</span>
         <IconButton label="关闭" size="sm" disabled={effectiveBusy} onClick={handleRequestClose}>
           <AppIcons.Close className="h-4 w-4" />
@@ -87,7 +87,7 @@ export function ConfirmDialog({
           </div>
         )}
         {errorText && (
-          <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
+          <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger)]/10 px-3 py-2 text-mio-sm text-[var(--mio-danger)]">
             {errorText}
           </div>
         )}

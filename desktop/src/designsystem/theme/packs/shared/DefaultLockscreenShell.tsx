@@ -92,7 +92,7 @@ export function DefaultLockscreenShell({
                   <div
                     role="alert"
                     data-testid="lock-bootstrap-error"
-                    className="max-w-full rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-mio-xs text-[var(--mio-danger)]"
+                    className="max-w-full rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-mio-xs text-[var(--mio-danger)]"
                   >
                     {errorMessage || "无法连接认证服务，请重试"}
                   </div>
@@ -112,7 +112,7 @@ export function DefaultLockscreenShell({
                     <div
                       role="alert"
                       data-testid="lock-status-error"
-                      className="max-w-full rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-mio-xs text-[var(--mio-danger)]"
+                      className="max-w-full rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-1.5 text-center text-mio-xs text-[var(--mio-danger)]"
                     >
                       {errorMessage}
                     </div>

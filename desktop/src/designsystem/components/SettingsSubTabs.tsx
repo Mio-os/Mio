@@ -116,7 +116,7 @@ export function DefaultSettingsSubTabs<T extends string>({
               aria-selected={active}
               onClick={() => onChange(opt.value)}
               style={active ? { boxShadow: "var(--mio-shadow-nav-child)" } : undefined}
-              className={`inline-flex h-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-mio-sm font-medium ${
+              className={`inline-flex h-full shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-mio-pill border-mio-hairline px-3.5 text-mio-sm font-medium ${
                 active
                   ? "mio-tactile border-[var(--mio-nav-active-border)] bg-[var(--mio-nav-active-bg)] text-[var(--mio-text)]"
                   : "mio-pressable border-transparent text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"

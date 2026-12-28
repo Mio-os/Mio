@@ -89,7 +89,7 @@ export function ObserverNodeInspector({
 
   return (
     <EntityCard padding="none" className="flex min-h-[380px] flex-col overflow-hidden">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 px-4 py-3">
+      <div className="flex items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/70 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-mio-sm bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
             <meta.Icon className="h-4 w-4" />
@@ -121,7 +121,7 @@ export function ObserverNodeInspector({
               {telemetry.feed.map((item, idx) => (
                 <div
                   key={`${item.seq}-${idx}`}
-                  className="rounded-mio-sm border border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/45 px-3 py-2 text-mio-sm"
+                  className="rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 bg-[var(--mio-surface-container)]/45 px-3 py-2 text-mio-sm"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono text-mio-xs font-semibold text-[var(--mio-accent)]">
@@ -139,7 +139,7 @@ export function ObserverNodeInspector({
         ) : (
           <div className="flex flex-col gap-3.5 text-mio-sm">
             {/* 节点实时状态摘要 */}
-            <div className="rounded-mio-md border border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-3.5 py-2.5">
+            <div className="rounded-mio-md border-mio-hairline border-[var(--mio-border)]/70 bg-[var(--mio-surface-container)]/50 px-3.5 py-2.5">
               <div className="flex items-center justify-between text-mio-xs text-[var(--mio-text-muted)]">
                 <span>当前摘要 · 累计 {nodeRt.count} 次</span>
                 <span className="font-mono">{fmtTime(nodeRt.lastActiveAt)}</span>
@@ -162,7 +162,7 @@ export function ObserverNodeInspector({
             {selectedNode === "context" && (
               <div className="flex flex-col gap-2.5">
                 {telemetry.liveView?.activity && (
-                  <div className="rounded-mio-sm border border-[var(--mio-accent)]/40 bg-[var(--mio-accent-soft)]/35 px-3 py-2">
+                  <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-accent)]/40 bg-[var(--mio-accent-soft)]/35 px-3 py-2">
                     <div className="font-mono text-mio-xs text-[var(--mio-accent)]">
                       正在执行：{telemetry.liveView.activity.hookId} · {telemetry.liveView.activity.stage}
                     </div>
@@ -179,7 +179,7 @@ export function ObserverNodeInspector({
                     {telemetry.hooks.slice(0, 8).map((h) => (
                       <div
                         key={h.id}
-                        className="flex items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-border)]/60 px-3 py-1.5"
+                        className="flex items-center justify-between gap-2 rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/60 px-3 py-1.5"
                       >
                         <div className="min-w-0">
                           <div className="truncate font-mono text-mio-xs text-[var(--mio-text)]">
@@ -206,7 +206,7 @@ export function ObserverNodeInspector({
                     {promptLogs.map((p, idx) => (
                       <div
                         key={p.seq ?? idx}
-                        className="flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/60 px-3 py-1.5 font-mono text-mio-xs"
+                        className="flex items-center justify-between rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/60 px-3 py-1.5 font-mono text-mio-xs"
                       >
                         <span>
                           步 #{String(p.payload?.step ?? "?")} · {String(p.payload?.messageCount ?? 0)} 条消息
@@ -237,7 +237,7 @@ export function ObserverNodeInspector({
                     {telemetry.approvals.map((ap) => (
                       <div
                         key={ap.id}
-                        className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/50 px-3 py-2"
+                        className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/50 px-3 py-2"
                       >
                         <div className="font-mono text-mio-xs font-semibold text-[var(--mio-danger)]">
                           {ap.toolName}
@@ -257,7 +257,7 @@ export function ObserverNodeInspector({
                     {telemetry.questions.map((q) => (
                       <div
                         key={q.id}
-                        className="rounded-mio-sm border border-[var(--mio-border)]/70 px-3 py-2 text-mio-sm"
+                        className="rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/70 px-3 py-2 text-mio-sm"
                       >
                         {q.question}
                       </div>
@@ -270,13 +270,13 @@ export function ObserverNodeInspector({
             {selectedNode === "llm" && (
               <div className="flex flex-col gap-2.5">
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-mio-sm border border-[var(--mio-border)]/65 px-3 py-2">
+                  <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 px-3 py-2">
                     <div className="text-mio-xs text-[var(--mio-text-muted)]">当前模型</div>
                     <div className="mt-0.5 truncate font-medium text-[var(--mio-text)]">
                       {activeModel?.name || "未指定"}
                     </div>
                   </div>
-                  <div className="rounded-mio-sm border border-[var(--mio-border)]/65 px-3 py-2">
+                  <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 px-3 py-2">
                     <div className="text-mio-xs text-[var(--mio-text-muted)]">实时速率 / 首字</div>
                     <div className="mt-0.5 font-mono text-mio-sm text-[var(--mio-text)]">
                       {(() => {
@@ -301,7 +301,7 @@ export function ObserverNodeInspector({
                   </div>
                 </div>
                 {telemetry.liveView?.retry && (
-                  <div className="rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/45 px-3 py-2 text-mio-xs text-[var(--mio-danger)]">
+                  <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)]/45 px-3 py-2 text-mio-xs text-[var(--mio-danger)]">
                     重试 {telemetry.liveView.retry.attempt}/{telemetry.liveView.retry.maxAttempts}：
                     {telemetry.liveView.retry.reason}
                   </div>
@@ -328,10 +328,10 @@ export function ObserverNodeInspector({
                       return (
                         <div
                           key={`${i}-${t.text}`}
-                          className="flex items-center gap-2 rounded-mio-sm border border-[var(--mio-border)]/55 px-2.5 py-1 text-mio-sm"
+                          className="flex items-center gap-2 rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/55 px-2.5 py-1 text-mio-sm"
                         >
                           <span
-                            className={`h-2 w-2 shrink-0 rounded-full ${
+                            className={`h-2 w-2 shrink-0 rounded-mio-pill ${
                               done ? "bg-[var(--mio-success)]" : "bg-[var(--mio-accent)]"
                             }`}
                           />
@@ -381,7 +381,7 @@ export function ObserverNodeInspector({
                     {jobs.slice(0, 6).map((j) => (
                       <div
                         key={j.id}
-                        className="flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/65 px-3 py-1.5 text-mio-xs"
+                        className="flex items-center justify-between rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 px-3 py-1.5 text-mio-xs"
                       >
                         <span className="truncate font-mono">{j.title || j.command || j.id}</span>
                         <Badge tone="neutral" mono>
@@ -399,13 +399,13 @@ export function ObserverNodeInspector({
 
             {selectedNode === "storage" && (
               <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-mio-sm border border-[var(--mio-border)]/65 px-3 py-2">
+                <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 px-3 py-2">
                   <div className="text-mio-xs text-[var(--mio-text-muted)]">已落库消息</div>
                   <div className="mt-0.5 font-mono text-mio-xl font-semibold text-[var(--mio-text)]">
                     {messages.length}
                   </div>
                 </div>
-                <div className="rounded-mio-sm border border-[var(--mio-border)]/65 px-3 py-2">
+                <div className="rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/65 px-3 py-2">
                   <div className="text-mio-xs text-[var(--mio-text-muted)]">日志事件数</div>
                   <div className="mt-0.5 font-mono text-mio-xl font-semibold text-[var(--mio-text)]">
                     {logs.length}

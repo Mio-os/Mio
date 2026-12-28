@@ -45,7 +45,7 @@ function OfflineQrCodeSvg({ size, modules }: { size: number; modules: number[] }
       role="img"
       aria-label="身份验证器绑定二维码"
       data-testid="totp-qr-svg"
-      className="h-44 w-44 rounded-mio-md border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2 shadow-sm"
+      className="h-44 w-44 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2 shadow-sm"
     >
       <rect x="0" y="0" width={viewSize} height={viewSize} fill="white" />
       <path d={pathData} fill="black" />
@@ -216,7 +216,7 @@ export function SecurityTotpCard({
       {recoveryCodes && recoveryCodes.length > 0 && (
         <div
           data-testid="totp-recovery-box"
-          className="flex flex-col gap-2.5 rounded-[var(--mio-radius-md)] border border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/50 p-3"
+          className="flex flex-col gap-2.5 rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-accent)]/35 bg-[var(--mio-accent-soft)]/50 p-3"
         >
           <div className="text-mio-sm font-semibold text-[var(--mio-text)]">
             应急恢复码（仅展示一次，请妥善保存）
@@ -225,7 +225,7 @@ export function SecurityTotpCard({
             {recoveryCodes.map((c) => (
               <div
                 key={c}
-                className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1.5 text-center"
+                className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1.5 text-center"
               >
                 {c}
               </div>
@@ -265,11 +265,11 @@ export function SecurityTotpCard({
       )}
 
       {pendingSetup && (
-        <div className="flex flex-col gap-3 rounded-[var(--mio-radius-md)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3.5 sm:flex-row sm:items-start">
+        <div className="flex flex-col gap-3 rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3.5 sm:flex-row sm:items-start">
           <OfflineQrCodeSvg size={pendingSetup.qrSize} modules={pendingSetup.qrModules} />
           <div className="flex min-w-0 flex-1 flex-col gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <code className="break-all rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono text-mio-sm text-[var(--mio-text)]">
+              <code className="break-all rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] px-2.5 py-1 font-mono text-mio-sm text-[var(--mio-text)]">
                 {pendingSetup.secretBase32}
               </code>
               <Button
@@ -343,7 +343,7 @@ export function SecurityTotpCard({
           {manageMode !== "none" && (
             <form
               onSubmit={(e) => void handleManageSubmit(e)}
-              className="flex flex-col gap-2 rounded-[var(--mio-radius-md)] border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3 sm:max-w-md"
+              className="flex flex-col gap-2 rounded-[var(--mio-radius-md)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-3 sm:max-w-md"
             >
               <div className="text-mio-sm font-medium text-[var(--mio-text)]">
                 {manageMode === "disable"
@@ -388,7 +388,7 @@ export function SecurityTotpCard({
       )}
 
       {err && (
-        <div className="rounded-[var(--mio-radius-sm)] border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
+        <div className="rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)] px-3 py-1.5 text-mio-sm text-[var(--mio-danger)]">
           {err}
         </div>
       )}

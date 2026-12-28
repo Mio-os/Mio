@@ -46,7 +46,7 @@ function PermissionModeIcon({ mode }: { mode: SessionPermission }) {
         : "bg-[var(--mio-surface)]";
   return (
     <span className="relative inline-flex h-mio-icon-md w-mio-icon-md items-center justify-center">
-      <span className={`h-[5px] w-[5px] rounded-full border border-current ${dotColor}`} />
+      <span className={`h-[5px] w-[5px] rounded-mio-pill border-mio-hairline border-current ${dotColor}`} />
       <AppIcons.Permission className="absolute inset-0 h-mio-icon-md w-mio-icon-md" />
     </span>
   );
@@ -142,17 +142,18 @@ export function ConfigBoxPopover({
               title="上下文压缩"
               onClick={() => openTab("compress")}
             />
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               disabled={compressing}
               onClick={() => {
                 onClose();
                 onCompressNow();
               }}
-              className="mio-tactile shrink-0 cursor-pointer rounded-mio-sm px-2.5 py-1 text-mio-sm font-medium text-[var(--mio-accent)] disabled:opacity-45"
+              className="h-auto px-2.5 py-1 text-mio-sm font-medium text-[var(--mio-accent)]"
             >
               {compressing ? "压缩中…" : "立即压缩"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -178,7 +179,7 @@ export function ConfigBoxPopover({
             );
           })}
           {permissionChallengeId && (
-            <div className="mt-1 flex items-center justify-between gap-2 rounded-mio-sm border border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-2.5 py-2 text-mio-xs text-[var(--mio-danger)]">
+            <div className="mt-1 flex items-center justify-between gap-2 rounded-mio-sm border-mio-hairline border-[var(--mio-danger)]/35 bg-[var(--mio-danger-soft)] px-2.5 py-2 text-mio-xs text-[var(--mio-danger)]">
               <span>切换完全放行需确认</span>
               <div className="flex shrink-0 items-center gap-1">
                 {onCancelPermission && (

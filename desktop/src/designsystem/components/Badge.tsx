@@ -96,7 +96,7 @@ export function StatusDot({
     <span
       aria-label={label}
       aria-hidden={label ? undefined : true}
-      className={`inline-block shrink-0 rounded-full ${dim} ${DOT_TONE_CLS[tone]} ${
+      className={`inline-block shrink-0 rounded-mio-pill ${dim} ${DOT_TONE_CLS[tone]} ${
         pulse ? "animate-pulse" : ""
       } ${className}`.trim()}
     />

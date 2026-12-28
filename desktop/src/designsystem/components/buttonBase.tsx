@@ -23,8 +23,14 @@ export function buildButtonClass(
   pill: boolean,
   className: string,
 ): string {
+  const hasWhitespaceOverride = /\bwhitespace-(?:normal|pre|pre-line|pre-wrap|break-spaces)\b/.test(
+    className,
+  );
+  const hasShrinkOverride = /\bshrink\b/.test(className);
   return [
-    "mio-tactile mio-btn inline-flex shrink-0 cursor-pointer items-center whitespace-nowrap font-medium disabled:cursor-default disabled:opacity-45",
+    "mio-tactile mio-btn cursor-pointer disabled:cursor-default disabled:opacity-45",
+    hasShrinkOverride ? "" : "shrink-0",
+    hasWhitespaceOverride ? "" : "whitespace-nowrap",
     VARIANT_CLS[variant],
     SIZE_CLS[size],
     pill ? "rounded-mio-pill" : "",

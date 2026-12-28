@@ -1,5 +1,5 @@
 import { formatGoalProgress, normalizeActiveGoal } from "@/api/sessionGoal";
-import { AppIcons, IconButton, pushEscapeHandler, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, pushEscapeHandler, Surface } from "@/designsystem";
 import { useEffect, useRef, useState } from "react";
 import type {
   LiveViewInfo,
@@ -206,7 +206,7 @@ export function ChatStatusStrip({
                     className="flex items-start gap-2 text-mio-sm leading-snug"
                   >
                     <span
-                      className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                      className={`mt-1 h-2 w-2 shrink-0 rounded-mio-pill ${
                         done
                           ? "bg-[var(--mio-success)]"
                           : active
@@ -259,16 +259,17 @@ export function ChatStatusStrip({
                           <AppIcons.Promote className="h-3.5 w-3.5" />
                         </IconButton>
                       )}
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="xs"
                         disabled={busy}
                         onClick={() =>
                           void runQueueAction(item.id, () => onStopAndSendPending(item.id))
                         }
-                        className="mio-tactile cursor-pointer rounded-mio-sm bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)] disabled:opacity-45"
+                        className="h-auto rounded-mio-sm bg-[var(--mio-accent-soft)]/80 px-2 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                       >
                         打断直发
-                      </button>
+                      </Button>
                       <IconButton
                         label="取消排队"
                         size="sm"
@@ -296,7 +297,7 @@ export function ChatStatusStrip({
             as="span"
             slot="pill"
             opaque
-            className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium ${
+            className={`mio-pop-in inline-flex shrink-0 items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium ${
               liveBanner.tone === "danger"
                 ? "border-[var(--mio-danger)]/40 text-[var(--mio-danger)]"
                 : liveBanner.tone === "accent"
@@ -317,7 +318,7 @@ export function ChatStatusStrip({
             opaque
             aria-expanded={effectiveOpenDetail === "queue"}
             onClick={() => toggleDetail("queue")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "queue"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -336,7 +337,7 @@ export function ChatStatusStrip({
             opaque
             aria-expanded={effectiveOpenDetail === "goal"}
             onClick={() => toggleDetail("goal")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "goal"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"
@@ -355,7 +356,7 @@ export function ChatStatusStrip({
             opaque
             aria-expanded={effectiveOpenDetail === "todos"}
             onClick={() => toggleDetail("todos")}
-            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-1 text-mio-xs font-medium transition-colors ${
+            className={`mio-tactile inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-mio-pill px-2.5 py-1 text-mio-xs font-medium transition-colors ${
               effectiveOpenDetail === "todos"
                 ? "border-[var(--mio-accent)]/55 text-[var(--mio-accent)]"
                 : "text-[var(--mio-text)]"

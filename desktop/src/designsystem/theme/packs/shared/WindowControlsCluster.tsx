@@ -75,7 +75,7 @@ export function WindowControlsCluster({
 
   const sizeStyle = { width: btnSizePx, height: btnSizePx };
   const baseBtnCls =
-    "mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full";
+    "mio-tactile inline-flex shrink-0 cursor-pointer items-center justify-center rounded-mio-pill";
 
   const renderBtn = (
     key: string,

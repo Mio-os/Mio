@@ -325,11 +325,11 @@ export function WorkspaceSwitcherBar({
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         onClick={() => setSwitcherOpen(true)}
         title={activeWs ? `${activeWs.name} · ${activeWs.path}` : "切换工作区"}
-        className="mio-tactile flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors"
+        className="flex h-auto w-full justify-start gap-3 rounded-none border-0 px-4 py-3 text-left transition-colors"
       >
         <EntityIcon
           name={activeWs?.name || "W"}
@@ -341,7 +341,7 @@ export function WorkspaceSwitcherBar({
           {activeWs?.name || "工作区"}
         </span>
         <AppIcons.ChevronDown className="h-mio-icon-md w-mio-icon-md shrink-0 text-[var(--mio-text-muted)]" />
-      </button>
+      </Button>
 
       {/* 居中工作区切换弹窗（挂到 document.body，全窗居中） */}
       <ModalDialog
@@ -353,7 +353,7 @@ export function WorkspaceSwitcherBar({
         }}
         maxWidthClass="max-w-[var(--mio-dialog-w-sm)]"
       >
-        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 pl-5 pr-3">
           <span className="text-mio-md font-semibold text-[var(--mio-text)]">工作区</span>
           {connected && (
             <IconButton label="新建工作区" size="sm" onClick={() => void openCreateDialog()}>
@@ -419,13 +419,13 @@ export function WorkspaceSwitcherBar({
                         </span>
                       </div>
                     ) : (
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
                         onClick={() => {
                           onSelectWorkspace(ws.id);
                           setSwitcherOpen(false);
                         }}
-                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                        className="flex h-auto min-w-0 flex-1 justify-start gap-3 border-0 px-0 py-0 text-left font-normal"
                       >
                         <EntityIcon
                           name={ws.name}
@@ -439,7 +439,7 @@ export function WorkspaceSwitcherBar({
                               {ws.name}
                             </span>
                             {isActive && (
-                              <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--mio-success)]" />
+                              <span className="h-2 w-2 shrink-0 rounded-mio-pill bg-[var(--mio-success)]" />
                             )}
                           </span>
                           {ws.path && (
@@ -448,7 +448,7 @@ export function WorkspaceSwitcherBar({
                             </span>
                           )}
                         </span>
-                      </button>
+                      </Button>
                     )}
 
                     {!isEditing && (

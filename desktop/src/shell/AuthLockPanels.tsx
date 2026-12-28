@@ -3,6 +3,7 @@ import {
   AppIcons,
   Button,
   Checkbox,
+  IconButton,
   ImageWithFallback,
   Surface,
   TextInput,
@@ -91,7 +92,7 @@ export function LoginChallengeModal({
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-mio-pill border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)]">
               <ImageWithFallback
                 src={avatarSrc}
                 alt={displayName}
@@ -153,15 +154,15 @@ export function LoginChallengeModal({
                 placeholder="输入管理员登录密码"
                 className="h-10 rounded-mio-md pl-3.5 pr-10 text-mio-base"
               />
-              <button
-                type="button"
+              <IconButton
                 tabIndex={-1}
-                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                shape="circle"
+                label={showPassword ? "隐藏密码" : "显示密码"}
                 onClick={onToggleShowPassword}
-                className="mio-tactile absolute right-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                className="absolute right-2 h-7 w-7"
               >
                 {showPassword ? <AppIcons.EyeOff className="h-4 w-4" /> : <AppIcons.Eye className="h-4 w-4" />}
-              </button>
+              </IconButton>
             </div>
           </div>
 
@@ -173,7 +174,7 @@ export function LoginChallengeModal({
           {(activeError || lockedOut) && (
             <div
               role="alert"
-              className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
+              className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
             >
               {lockedOut ? `登录尝试过于频繁，请 ${retryAfterSeconds} 秒后再试` : activeError}
             </div>
@@ -187,7 +188,7 @@ export function LoginChallengeModal({
               type="submit"
               variant="primary"
               disabled={!username.trim() || !password || submitting || lockedOut}
-              className="h-10 rounded-full px-5"
+              className="h-10 rounded-mio-pill px-5"
             >
               {submitting ? (
                 <AppIcons.Loading className="h-4 w-4 animate-spin" />
@@ -304,15 +305,15 @@ export function OobeSetupModal({
               placeholder="建议使用大小写字母 + 数字 + 符号"
               className="h-10 rounded-mio-md pl-3 pr-10 text-mio-base"
             />
-            <button
-              type="button"
+            <IconButton
               tabIndex={-1}
-              aria-label={showPassword ? "隐藏密码" : "显示密码"}
+              shape="circle"
+              label={showPassword ? "隐藏密码" : "显示密码"}
               onClick={onToggleShowPassword}
-              className="mio-tactile absolute right-2 inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+              className="absolute right-2 h-7 w-7"
             >
               {showPassword ? <AppIcons.EyeOff className="h-4 w-4" /> : <AppIcons.Eye className="h-4 w-4" />}
-            </button>
+            </IconButton>
           </div>
         </div>
 
@@ -357,7 +358,7 @@ export function OobeSetupModal({
         {(activeError || lockedOut) && (
           <div
             role="alert"
-            className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
+            className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
           >
             {lockedOut ? `尝试次数过多，请 ${retryAfterSeconds} 秒后再试` : activeError}
           </div>
@@ -375,7 +376,7 @@ export function OobeSetupModal({
               !confirmPassword ||
               (requiresSetupCode && !setupCode.trim())
             }
-            className="h-10 rounded-full px-5"
+            className="h-10 rounded-mio-pill px-5"
           >
             {submitting ? (
               <AppIcons.Loading className="h-4 w-4 animate-spin" />
@@ -460,7 +461,7 @@ export function TotpChallengeModal({
         {(activeError || lockedOut) && (
           <div
             role="alert"
-            className="rounded-mio-md border border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
+            className="rounded-mio-md border-mio-hairline border-[var(--mio-danger)]/25 bg-[var(--mio-danger-soft)]/70 px-3 py-2 text-mio-sm text-[var(--mio-danger)]"
           >
             {lockedOut ? `尝试次数过多，请 ${retryAfterSeconds} 秒后再试` : activeError}
           </div>
@@ -474,7 +475,7 @@ export function TotpChallengeModal({
             type="submit"
             variant="primary"
             disabled={submitting || lockedOut || !code.trim()}
-            className="h-10 rounded-full px-5"
+            className="h-10 rounded-mio-pill px-5"
           >
             {submitting ? (
               <AppIcons.Loading className="h-4 w-4 animate-spin" />

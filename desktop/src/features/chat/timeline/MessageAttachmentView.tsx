@@ -1,4 +1,4 @@
-import { AppIcons, IconButton, ImageWithFallback, ModalDialog, Surface } from "@/designsystem";
+import { AppIcons, Button, IconButton, ImageWithFallback, ModalDialog, Surface } from "@/designsystem";
 import { NodeFilePreviewModal } from "@/shared";
 import { useEffect, useState } from "react";
 import { useNodeStore } from "@/store/nodeStore";
@@ -84,15 +84,15 @@ export function MessageImageAttachment({ url }: { url: string }) {
 
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         aria-label="预览图片附件"
         title="预览图片附件"
         onClick={() => {
           anchor.enterReading();
           setPreviewOpen(true);
         }}
-        className="mio-tactile block cursor-pointer overflow-hidden rounded-mio-md border border-[var(--mio-border)]/60"
+        className="block h-auto overflow-hidden rounded-mio-md border-mio-hairline border-[var(--mio-border)]/60 p-0"
       >
         <ImageWithFallback
           src={effectiveSrc}
@@ -105,14 +105,14 @@ export function MessageImageAttachment({ url }: { url: string }) {
             </div>
           }
         />
-      </button>
+      </Button>
 
       <ModalDialog
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         maxWidthClass="max-w-[min(860px,calc(100vw-48px))]"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[var(--mio-border)]/60 px-4 py-2.5">
+        <div className="flex shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/60 px-4 py-2.5">
           <span className="text-mio-base font-medium">图片预览</span>
           <IconButton label="关闭预览" size="sm" onClick={() => setPreviewOpen(false)}>
             <AppIcons.Close className="h-4 w-4" />
@@ -219,7 +219,7 @@ export function MessageDocumentAttachment({
           onClose={() => setOpen(false)}
           maxWidthClass="max-w-[min(860px,calc(100vw-48px))]"
         >
-          <div className="flex shrink-0 items-center justify-between border-b border-[var(--mio-border)]/60 px-4 py-2.5">
+          <div className="flex shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/60 px-4 py-2.5">
             <span className="truncate text-mio-base font-medium">{displayName}</span>
             <IconButton label="关闭预览" size="sm" onClick={() => setOpen(false)}>
               <AppIcons.Close className="h-4 w-4" />

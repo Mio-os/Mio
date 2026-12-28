@@ -380,7 +380,7 @@ export function Select({
         </span>
         <AppIcons.ChevronsUpDown
           aria-hidden="true"
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)] transition-transform duration-mio-fast ${
             open ? "text-[var(--mio-accent)]" : ""
           }`}
         />
@@ -409,7 +409,7 @@ export function Select({
               className="mio-select-surface overflow-hidden p-1.5"
             >
               {showSearch && (
-                <div className="mb-1 flex items-center gap-2 border-b border-[var(--mio-hairline)] px-2 pb-1.5 pt-0.5">
+                <div className="mb-1 flex items-center gap-2 border-b-mio-hairline border-[var(--mio-hairline)] px-2 pb-1.5 pt-0.5">
                   <AppIcons.Search className="h-3.5 w-3.5 shrink-0 text-[var(--mio-text-muted)]" />
                   <input
                     ref={searchRef}
@@ -428,7 +428,7 @@ export function Select({
                         setQuery("");
                         searchRef.current?.focus();
                       }}
-                      className="mio-icon-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--mio-text-muted)]"
+                      className="mio-icon-btn inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-mio-pill text-[var(--mio-text-muted)]"
                     >
                       <AppIcons.Close className="h-3.5 w-3.5" />
                     </button>

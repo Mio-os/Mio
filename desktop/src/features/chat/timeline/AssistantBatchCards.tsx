@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { ChatMessagePart } from "@/api/types";
 import {
   AppIcons,
+  Button,
   DefaultChatMessageFrame,
   Surface,
   useStylePackChatStage,
@@ -114,16 +115,18 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
                     <div className="mb-1 flex select-none items-center justify-between gap-2">
                       <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
                       {onUnfoldSummary && !streaming && !sessionBusy && (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          pill
                           onClick={() => {
                             onEnterReading();
                             onUnfoldSummary(messageId);
                           }}
-                          className="mio-tactile cursor-pointer rounded-full bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
+                          className="h-auto bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
                         >
                           展开原文
-                        </button>
+                        </Button>
                       )}
                     </div>
                     <div className="select-text whitespace-pre-wrap">{part.content}</div>

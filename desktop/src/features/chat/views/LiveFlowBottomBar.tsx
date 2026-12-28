@@ -1,5 +1,6 @@
 import {
   AppIcons,
+  Button,
   EmptyState,
   IconButton,
   Surface,
@@ -72,7 +73,7 @@ export function LiveFlowBottomBar({
   return (
     <Surface slot="card" className="shrink-0 overflow-hidden rounded-mio-lg">
       {/* 极简条头：折叠/展开开关 + 总览摘要 */}
-      <div className="flex h-mio-control-sm items-center justify-between gap-2 border-b border-[var(--mio-border)]/55 px-3">
+      <div className="flex h-mio-control-sm items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/55 px-3">
         <div className="flex min-w-0 items-center gap-2 text-mio-xs">
           <span className="font-semibold text-[var(--mio-text)]">实时遥测条</span>
           <span className="text-[var(--mio-text-muted)]">·</span>
@@ -90,7 +91,7 @@ export function LiveFlowBottomBar({
           onClick={onToggleCollapsed}
         >
           <AppIcons.ChevronDown
-            className={`h-3.5 w-3.5 transition-transform duration-150 ${
+            className={`h-3.5 w-3.5 transition-transform duration-mio-fast ${
               collapsed ? "rotate-180" : ""
             }`}
           />
@@ -98,7 +99,7 @@ export function LiveFlowBottomBar({
       </div>
 
       {!collapsed && (
-        <div className="grid grid-cols-1 divide-y divide-[var(--mio-border)]/55 lg:grid-cols-[1fr_1.35fr] lg:divide-x lg:divide-y-0">
+        <div className="grid grid-cols-1 divide-y-mio-hairline divide-[var(--mio-border)]/55 lg:grid-cols-[1fr_1.35fr] lg:divide-x-mio-hairline lg:divide-y-0">
           {/* 左半区：上下文总线构成占比条 */}
           <div className="flex flex-col justify-between gap-2 px-3.5 py-2.5">
             <div className="flex items-center justify-between text-mio-xs">
@@ -108,7 +109,7 @@ export function LiveFlowBottomBar({
               </span>
             </div>
 
-            <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+            <div className="flex h-2.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
               {totalBytes > 0 ? (
                 slices.map((it) => {
                   const pct = Math.max(2.5, (it.bytes / totalBytes) * 100);
@@ -117,7 +118,7 @@ export function LiveFlowBottomBar({
                       key={it.key}
                       title={`${it.label}: ${fmtBytes(it.bytes) ?? "0 B"} (${Math.round((it.bytes / totalBytes) * 100)}%)`}
                       style={{ width: `${pct}%`, backgroundColor: it.color }}
-                      className="h-full transition-all duration-300"
+                      className="h-full transition-all duration-mio-slow"
                     />
                   );
                 })
@@ -133,7 +134,7 @@ export function LiveFlowBottomBar({
                   return (
                     <span key={it.key} className="inline-flex items-center gap-1.5 text-[var(--mio-text-muted)]">
                       <span
-                        className="h-2 w-2 shrink-0 rounded-full"
+                        className="h-2 w-2 shrink-0 rounded-mio-pill"
                         style={{ backgroundColor: it.color }}
                       />
                       <span className="text-[var(--mio-text)]">{it.label}</span>
@@ -170,19 +171,19 @@ export function LiveFlowBottomBar({
                   const isSelected = selectedEdgeKey === edgeKey;
                   const bytesStr = fmtBytes(sig.bytes);
                   return (
-                    <button
+                    <Button
                       key={`${sig.flowId}-${sig.seq}-${idx}`}
-                      type="button"
+                      variant="ghost"
                       onClick={() => onSelectSignalFiber(sig)}
-                      className={`mio-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-mio-sm px-2 py-1 text-left text-mio-xs ${surfaceSlotClass("inset")} ${
+                      className={`mio-pressable flex h-auto w-full justify-between gap-2 rounded-mio-sm px-2 py-1 text-left text-mio-xs ${surfaceSlotClass("inset")} ${
                         isSelected
                           ? "font-semibold text-[var(--mio-accent)]"
-                          : "text-[var(--mio-text)]"
+                          : "font-normal text-[var(--mio-text)]"
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
+                          className={`shrink-0 rounded-mio-pill px-1.5 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
                         >
                           {PHASE_LABELS[sig.phase] ?? sig.phase}
                         </span>
@@ -202,7 +203,7 @@ export function LiveFlowBottomBar({
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
-                    </button>
+                    </Button>
                   );
                 })
               )}

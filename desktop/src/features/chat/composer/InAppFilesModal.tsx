@@ -198,7 +198,7 @@ function InAppFilesModalContent({
       onClose={handleRequestClose}
       maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
     >
-      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 pl-5 pr-3">
         <span className="text-mio-md font-semibold text-[var(--mio-text)]">应用内图片与文件</span>
         <IconButton label="关闭" size="sm" disabled={confirming} onClick={handleRequestClose}>
           <AppIcons.Close className="h-4 w-4" />
@@ -234,11 +234,11 @@ function InAppFilesModalContent({
                         </div>
                       );
                       return (
-                        <button
+                        <Button
                           key={img.reference}
-                          type="button"
+                          variant="ghost"
                           onClick={() => toggleImg(img.reference)}
-                          className={`mio-pressable relative aspect-square cursor-pointer overflow-hidden rounded-mio-md border bg-[var(--mio-surface-container)]/50 ${
+                          className={`mio-pressable relative aspect-square h-auto w-full overflow-hidden rounded-mio-md border-mio-hairline bg-[var(--mio-surface-container)]/50 p-0 ${
                             active
                               ? "border-[var(--mio-accent)] ring-2 ring-[var(--mio-accent)]/35"
                               : "border-[var(--mio-border)]/75"
@@ -264,11 +264,11 @@ function InAppFilesModalContent({
                             </div>
                           )}
                           {active && (
-                            <span className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]">
+                            <span className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded-mio-pill bg-[var(--mio-accent)] text-[var(--mio-accent-fg)]">
                               <AppIcons.Copied className="h-3 w-3" />
                             </span>
                           )}
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
@@ -309,7 +309,7 @@ function InAppFilesModalContent({
           )}
         </div>
 
-        <div className="flex shrink-0 justify-end gap-2 border-t border-[var(--mio-border)]/60 pt-3">
+        <div className="flex shrink-0 justify-end gap-2 border-t-mio-hairline border-[var(--mio-border)]/60 pt-3">
           <Button disabled={confirming} onClick={handleRequestClose} variant="secondary">
             取消
           </Button>

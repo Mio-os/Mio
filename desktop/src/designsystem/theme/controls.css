@@ -6,12 +6,12 @@
 /* 小型图标按钮/胶囊轻触感反馈（由 styleKits.ts 派发时长、缓动曲线与按压缩放比例） */
 .mio-tactile {
   transition:
-    transform var(--mio-press-duration, 160ms) var(--mio-ease-out),
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
-    box-shadow var(--mio-press-duration, 160ms) ease,
-    opacity 140ms ease;
+    transform var(--mio-press-duration) var(--mio-ease-out),
+    background-color var(--mio-motion-fast) ease,
+    border-color var(--mio-motion-fast) ease,
+    color var(--mio-motion-fast) ease,
+    box-shadow var(--mio-press-duration) ease,
+    opacity var(--mio-motion-fast) ease;
 }
 .mio-tactile:active:not(:disabled) {
   transform: scale(var(--mio-press-scale, 0.97));
@@ -20,10 +20,10 @@
 /* 列表行与卡片专用按压反馈：悬停柔和提亮、点击干脆直达、零缩放变形 */
 .mio-pressable {
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
-    opacity 110ms ease;
+    background-color var(--mio-motion-fast) ease,
+    border-color var(--mio-motion-fast) ease,
+    color var(--mio-motion-fast) ease,
+    opacity var(--mio-motion-fast) ease;
 }
 .mio-pressable:active:not(:disabled) {
   opacity: 0.82;
@@ -34,8 +34,12 @@
  */
 .mio-btn {
   --_btn-gap: 6px;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
   justify-content: center;
   gap: var(--_btn-gap);
+  font-weight: 500;
 }
 .mio-btn-xs {
   --_btn-h-xs: 24px;
@@ -188,9 +192,9 @@
   box-shadow: var(--mio-field-shadow);
   outline: none;
   transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 160ms var(--mio-ease-out);
+    border-color var(--mio-motion-fast) ease,
+    background-color var(--mio-motion-fast) ease,
+    box-shadow var(--mio-press-duration) var(--mio-ease-out);
 }
 .mio-field::placeholder {
   color: color-mix(in srgb, var(--mio-text-muted) 68%, transparent);
@@ -237,9 +241,9 @@ input[type="number"].mio-field,
   outline: none;
   text-align: left;
   transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 160ms var(--mio-ease-out);
+    border-color var(--mio-motion-fast) ease,
+    background-color var(--mio-motion-fast) ease,
+    box-shadow var(--mio-press-duration) var(--mio-ease-out);
 }
 .mio-select-field:focus-visible,
 .mio-select-field-open {
@@ -274,9 +278,9 @@ input[type="number"].mio-field,
   outline: none;
   text-align: left;
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    box-shadow 150ms var(--mio-ease-out);
+    background-color var(--mio-motion-fast) ease,
+    border-color var(--mio-motion-fast) ease,
+    box-shadow var(--mio-motion-fast) var(--mio-ease-out);
 }
 .mio-select-inline-open {
   background: var(--mio-hover-fill);
@@ -308,8 +312,8 @@ input[type="number"].mio-field,
   background: transparent;
   color: var(--mio-text);
   transition:
-    background-color 110ms ease,
-    color 110ms ease;
+    background-color var(--mio-motion-fast) ease,
+    color var(--mio-motion-fast) ease;
 }
 .mio-select-option-indented {
   --_select-indent: 36px;
@@ -343,9 +347,9 @@ input[type="number"].mio-field,
   color: var(--mio-text);
   text-align: left;
   transition:
-    background-color 110ms ease,
-    color 110ms ease,
-    transform 100ms ease;
+    background-color var(--mio-motion-fast) ease,
+    color var(--mio-motion-fast) ease,
+    transform var(--mio-motion-fast) ease;
 }
 .mio-option-row:active:not(:disabled) {
   transform: scale(0.99);
@@ -374,11 +378,11 @@ input[type="number"].mio-field,
   box-shadow: var(--mio-chip-shadow);
   font-weight: 500;
   transition:
-    background-color 120ms ease,
-    border-color 120ms ease,
-    color 120ms ease,
-    box-shadow 120ms ease,
-    transform 100ms ease;
+    background-color var(--mio-motion-fast) ease,
+    border-color var(--mio-motion-fast) ease,
+    color var(--mio-motion-fast) ease,
+    box-shadow var(--mio-motion-fast) ease,
+    transform var(--mio-motion-fast) ease;
 }
 .mio-choice-chip:disabled {
   opacity: 0.5;
@@ -415,12 +419,12 @@ input[type="number"].mio-field,
 .mio-select-menu-down {
   transform-origin: top center;
   will-change: transform, opacity;
-  animation: mio-select-enter-down 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: mio-select-enter-down var(--mio-motion-fast) var(--mio-ease-out);
 }
 .mio-select-menu-up {
   transform-origin: bottom center;
   will-change: transform, opacity;
-  animation: mio-select-enter-up 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: mio-select-enter-up var(--mio-motion-fast) var(--mio-ease-out);
 }
 
 /* 单元后缀紧凑数字框（聚焦联动边框高光） */
@@ -435,9 +439,9 @@ input[type="number"].mio-field,
   box-shadow: var(--mio-field-shadow);
   padding: 0 var(--mio-space-compact);
   transition:
-    border-color 150ms ease,
-    background-color 150ms ease,
-    box-shadow 160ms var(--mio-ease-out);
+    border-color var(--mio-motion-fast) ease,
+    background-color var(--mio-motion-fast) ease,
+    box-shadow var(--mio-press-duration) var(--mio-ease-out);
 }
 .mio-number-field:focus-within {
   border-color: var(--mio-field-focus-border);
@@ -489,7 +493,7 @@ input[type="number"].mio-field,
 }
 .mio-pop-in {
   will-change: transform, opacity;
-  animation: mio-pop-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: mio-pop-in var(--mio-motion-fast) var(--mio-ease-out);
 }
 
 @media (pointer: coarse) {

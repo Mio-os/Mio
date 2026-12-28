@@ -165,10 +165,10 @@ export function HomePage({ visible = true }: HomePageProps) {
               canOpenNodes ? "mio-pressable cursor-pointer" : ""
             }`}
           >
-            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]">
               <AppIcons.Server className="h-6 w-6" />
               <span
-                className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[var(--mio-surface)] ${
+                className={`absolute bottom-0 right-0 h-3 w-3 rounded-mio-pill border-mio-strong border-[var(--mio-surface)] ${
                   nodeStatus === "connected"
                     ? "bg-[var(--mio-success)]"
                     : nodeStatus === "error"
@@ -239,7 +239,7 @@ export function HomePage({ visible = true }: HomePageProps) {
 
                 {/* 当前所选时间范围的 Token 三色构成条 + 细分明细 */}
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+                  <div className="flex h-1.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
                     {composition.hasAny && (
                       <>
                         {composition.cachedPct > 0 && (
@@ -417,7 +417,7 @@ function FilterPill({
       type="button"
       slot={active ? "pill" : "inset"}
       onClick={onClick}
-      className={`mio-tactile h-8 cursor-pointer select-none rounded-full px-3.5 text-mio-sm transition-colors ${
+      className={`mio-tactile h-8 cursor-pointer select-none rounded-mio-pill px-3.5 text-mio-sm transition-colors ${
         active ? "font-medium text-[var(--mio-accent)]" : "text-[var(--mio-text-muted)]"
       }`}
     >

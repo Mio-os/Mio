@@ -73,7 +73,7 @@ export function ContentReveal({
           setRendered(false);
         }
       }}
-      className={`grid transition-[grid-template-rows,opacity,visibility] duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+      className={`grid transition-[grid-template-rows,opacity,visibility] duration-mio-normal ease-mio-out ${
         openVisual
           ? "visible grid-rows-[1fr] opacity-100"
           : "invisible pointer-events-none grid-rows-[0fr] opacity-0"

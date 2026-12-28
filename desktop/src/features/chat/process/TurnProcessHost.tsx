@@ -8,6 +8,7 @@ import {
 import { createPortal } from "react-dom";
 import {
   AppIcons,
+  Button,
   IconButton,
   pushEscapeHandler,
   ResizeHandle,
@@ -241,7 +242,7 @@ export function TurnProcessHost({
         className={`h-full shrink-0 overflow-hidden ${
           resizing
             ? ""
-            : "transition-[width,opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            : "transition-[width,opacity,transform] duration-mio-normal ease-mio-out motion-reduce:transition-none"
         } ${dockedOpen ? "pointer-events-auto" : "pointer-events-none"}`}
       >
         <div className="h-full w-full pb-2.5 pl-1 pr-2.5 pt-[calc(var(--mio-top-bar-inset)+var(--mio-space-md))]">
@@ -352,18 +353,19 @@ export function TurnProcessHost({
           className="flex shrink-0 touch-none select-none flex-col items-center pb-1 pt-2"
           onPointerDown={handleSheetPointerDown}
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            pill
             aria-label={sheetExpanded ? "收起至半屏" : "展开至全屏"}
             aria-expanded={sheetExpanded}
             onClick={handleHandleClick}
-            className="flex h-5 w-16 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60"
+            className="h-5 w-16 border-0 px-0 py-0 outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60"
           >
             <span
               aria-hidden="true"
-              className="h-1 w-9 rounded-full bg-[var(--mio-outline)]/60"
+              className="h-1 w-9 rounded-mio-pill bg-[var(--mio-outline)]/60"
             />
-          </button>
+          </Button>
         </div>
 
         <div className="min-h-0 flex-1 overflow-hidden">

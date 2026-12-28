@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import {
   AppIcons,
+  Button,
   IconButton,
   SWATCH_FAN_OFFSETS_PX,
   type ThemeSwatchDeck,
@@ -96,18 +97,18 @@ export function ThemeSwatchCard({
   }
 
   const buttonNode = (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       onClick={onSelect}
       aria-pressed={active}
       aria-label={accessibleName}
       title={accessibleName}
       data-active={active ? "true" : "false"}
-      className="mio-swatch-card w-full text-left"
+      className="mio-swatch-card h-auto w-full whitespace-normal text-left"
       style={cardStyle}
     >
       {content}
-    </button>
+    </Button>
   );
 
   if (!onEdit && !onDelete) return buttonNode;

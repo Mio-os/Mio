@@ -91,14 +91,14 @@ export function WebSearchReportCard({ report }: { report: unknown }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 title={s.url}
-                className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-mio-xs text-[var(--mio-accent)] underline-offset-2 hover:underline"
+                className="max-w-[220px] truncate rounded-mio-pill bg-[var(--mio-surface)] px-2 py-0.5 text-mio-xs text-[var(--mio-accent)] underline-offset-2 hover:underline"
               >
                 {label}
               </a>
             ) : (
               <span
                 key={si}
-                className="max-w-[220px] truncate rounded-full bg-[var(--mio-surface)] px-2 py-0.5 text-mio-xs text-[var(--mio-text-muted)]"
+                className="max-w-[220px] truncate rounded-mio-pill bg-[var(--mio-surface)] px-2 py-0.5 text-mio-xs text-[var(--mio-text-muted)]"
               >
                 {label}
               </span>

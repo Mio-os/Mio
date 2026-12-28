@@ -220,7 +220,7 @@ export function ChatSidebar({
                 setEditingId(null);
               }
             }}
-            className="mio-field w-full rounded-full border-[var(--mio-accent)]/75 px-3 py-mio-sm text-mio-base leading-[20px]"
+            className="mio-field w-full rounded-mio-pill border-[var(--mio-accent)]/75 px-3 py-mio-sm text-mio-base leading-[20px]"
           />
         ) : (
           <div
@@ -247,7 +247,7 @@ export function ChatSidebar({
                   }
                 : undefined
             }
-            className={`mio-pressable relative flex items-center justify-between gap-1 rounded-full transition-colors ${
+            className={`mio-pressable relative flex items-center justify-between gap-1 rounded-mio-pill transition-colors ${
               batchMode ? "pl-2.5" : ""
             }`}
           >
@@ -259,24 +259,25 @@ export function ChatSidebar({
                 onChange={() => toggleSelectId(s.id)}
               />
             )}
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              pill
               onClick={() => (batchMode ? toggleSelectId(s.id) : onSelectSession(s.id))}
               aria-current={active ? "page" : undefined}
               aria-pressed={batchMode ? checked : undefined}
               title={s.title || "新对话"}
-              className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-full py-mio-sm text-left text-mio-base leading-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60 ${
+              className={`h-auto min-w-0 flex-1 justify-start gap-1.5 border-0 py-mio-sm text-left text-mio-base leading-[20px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--mio-accent)]/60 ${
                 batchMode ? "pl-1 pr-3" : "px-3"
-              } ${active ? "font-medium text-[var(--mio-text)]" : "text-[var(--mio-text)]/88"}`}
+              } ${active ? "font-medium text-[var(--mio-text)]" : "font-normal text-[var(--mio-text)]/88"}`}
             >
               <span className="min-w-0 flex-1 truncate">{s.title || "新对话"}</span>
               {running && (
                 <span
                   aria-label="运行中"
-                  className="mr-0.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[var(--mio-accent)]"
+                  className="mr-0.5 h-1.5 w-1.5 shrink-0 animate-pulse rounded-mio-pill bg-[var(--mio-accent)]"
                 />
               )}
-            </button>
+            </Button>
 
             {!batchMode && (
               <div
@@ -287,7 +288,7 @@ export function ChatSidebar({
                   label={s.pinned ? "取消置顶" : "置顶"}
                   size="sm"
                   onClick={() => onTogglePin(s.id, !s.pinned)}
-                  className="h-7 w-7 rounded-full"
+                  className="h-7 w-7 rounded-mio-pill"
                 >
                   {s.pinned ? (
                     <AppIcons.Unpin className="h-3.5 w-3.5" />
@@ -299,7 +300,7 @@ export function ChatSidebar({
                   label="重命名"
                   size="sm"
                   onClick={() => startRename(s)}
-                  className="h-7 w-7 rounded-full"
+                  className="h-7 w-7 rounded-mio-pill"
                 >
                   <AppIcons.Edit className="h-3.5 w-3.5" />
                 </IconButton>
@@ -308,7 +309,7 @@ export function ChatSidebar({
                     label="创建分支"
                     size="sm"
                     onClick={() => onBranchSession(s.id)}
-                    className="h-7 w-7 rounded-full"
+                    className="h-7 w-7 rounded-mio-pill"
                   >
                     <AppIcons.Branch className="h-3.5 w-3.5" />
                   </IconButton>
@@ -318,7 +319,7 @@ export function ChatSidebar({
                   size="sm"
                   danger
                   onClick={() => onDeleteSession(s.id)}
-                  className="h-7 w-7 rounded-full"
+                  className="h-7 w-7 rounded-mio-pill"
                 >
                   <AppIcons.Delete className="h-3.5 w-3.5" />
                 </IconButton>
@@ -366,7 +367,7 @@ export function ChatSidebar({
               />
             </div>
             {onCloseDrawer && (
-              <IconButton label="关闭会话列表" size="sm" onClick={onCloseDrawer} className="mr-2.5 h-8 w-8 shrink-0 rounded-full">
+              <IconButton label="关闭会话列表" size="sm" onClick={onCloseDrawer} className="mr-2.5 h-8 w-8 shrink-0 rounded-mio-pill">
                 <AppIcons.Close className="h-4 w-4" />
               </IconButton>
             )}
@@ -374,13 +375,13 @@ export function ChatSidebar({
         }
         searchSlot={
           batchMode ? (
-            <div className="mx-2 mb-1 flex items-center justify-between rounded-mio-sm border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/55 px-2.5 py-1 text-mio-xs">
+            <div className="mx-2 mb-1 flex items-center justify-between rounded-mio-sm border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/55 px-2.5 py-1 text-mio-xs">
               <span className="text-[var(--mio-text-muted)]">已选 {selectedIds.length}/{sessions.length}</span>
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setSelectedIds(allSelected ? [] : sessions.map((s) => s.id))} className="cursor-pointer font-medium text-[var(--mio-accent)]">
+                <Button variant="ghost" size="xs" onClick={() => setSelectedIds(allSelected ? [] : sessions.map((s) => s.id))} className="h-auto px-1 py-0 text-mio-xs font-medium text-[var(--mio-accent)]">
                   {allSelected ? "全不选" : "全选"}
-                </button>
-                <button type="button" onClick={exitBatchMode} className="cursor-pointer text-[var(--mio-text-muted)]">完成</button>
+                </Button>
+                <Button variant="ghost" size="xs" onClick={exitBatchMode} className="h-auto px-1 py-0 text-mio-xs text-[var(--mio-text-muted)]">完成</Button>
               </div>
             </div>
           ) : undefined
@@ -396,7 +397,7 @@ export function ChatSidebar({
                     <div className="flex items-center justify-between px-3 pb-1 pt-2.5 text-mio-sm font-medium text-[var(--mio-accent)]">
                       <span>{group.label}</span>
                       {gi === 0 && (onBatchPinSessions || onBatchDeleteSessions) && !batchMode && (
-                        <IconButton label="批量管理会话" size="sm" onClick={() => setBatchMode(true)} className="h-7 w-7 rounded-full opacity-75">
+                        <IconButton label="批量管理会话" size="sm" onClick={() => setBatchMode(true)} className="h-7 w-7 rounded-mio-pill opacity-75">
                           <AppIcons.BatchSelect className="h-3.5 w-3.5" />
                         </IconButton>
                       )}

@@ -269,7 +269,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
         onClose={() => busyPath === null && setReviewOpen(false)}
         maxWidthClass="max-w-[var(--mio-dialog-w-lg)]"
       >
-        <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 px-5">
+        <div className="flex h-[52px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 px-5">
           <div className="flex items-center gap-2">
             <AppIcons.Permission className="h-4 w-4 text-[var(--mio-accent)]" />
             <span className="text-mio-md font-semibold">
@@ -287,7 +287,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
 
         <div className="mio-scroll-hidden flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto p-5 text-mio-sm">
           <div
-            className={`rounded-mio-md border px-3.5 py-2.5 leading-relaxed ${
+            className={`rounded-mio-md border-mio-hairline px-3.5 py-2.5 leading-relaxed ${
               tamperedCount > 0
                 ? "border-[var(--mio-danger)]/40 bg-[var(--mio-danger-soft)]/80 text-[var(--mio-danger)]"
                 : "border-[var(--mio-flow-wait)]/40 bg-[var(--mio-flow-wait)]/10 text-[var(--mio-text)]"
@@ -304,7 +304,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
             return (
               <div
                 key={skill.relPath}
-                className="flex flex-col gap-2.5 rounded-mio-md border border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3.5"
+                className="flex flex-col gap-2.5 rounded-mio-md border-mio-hairline border-[var(--mio-border)]/75 bg-[var(--mio-surface-container)]/35 p-3.5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -350,7 +350,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
                   </div>
                 )}
 
-                <div className="flex flex-col gap-1 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
+                <div className="flex flex-col gap-1 rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs text-[var(--mio-text-muted)]">
                   <div className="break-all">整包 SHA-256：{skill.sha256 || "—"}</div>
                   {skill.tampered && skill.trustedSha256 && (
                     <div className="break-all text-[var(--mio-danger)]">
@@ -404,7 +404,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
                       return (
                         <div
                           key={`${fileKey}:view`}
-                          className="flex flex-col gap-1 rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5"
+                          className="flex flex-col gap-1 rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] p-2.5"
                         >
                           <div className="flex items-center justify-between gap-2 font-mono text-mio-2xs text-[var(--mio-text-muted)]">
                             <span className="truncate">{file}</span>
@@ -446,7 +446,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
                       {fileErrorByKey[`${skill.dirRelPath}:SKILL.md`]}
                     </span>
                   )}
-                  <pre className="mio-scroll-hidden max-h-[32dvh] overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words rounded-mio-sm border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
+                  <pre className="mio-scroll-hidden max-h-[32dvh] overflow-y-auto overflow-x-auto whitespace-pre-wrap break-words rounded-mio-sm border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2 font-mono text-mio-xs leading-relaxed text-[var(--mio-text)]">
                     {loadedFiles[`${skill.dirRelPath}:SKILL.md`]?.content ??
                       (skill.contentPreview || "（空文件）")}
                   </pre>
@@ -461,7 +461,7 @@ export const WorkspaceProjectSkillsBanner = memo(function WorkspaceProjectSkills
           })}
         </div>
 
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-[var(--mio-border)]/70 px-5 py-3.5">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t-mio-hairline border-[var(--mio-border)]/70 px-5 py-3.5">
           <Button disabled={busyPath !== null} variant="secondary" onClick={() => setReviewOpen(false)}>
             保持拦截
           </Button>

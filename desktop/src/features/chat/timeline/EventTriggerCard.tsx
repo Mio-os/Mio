@@ -1,4 +1,4 @@
-import { AppIcons, Surface } from "@/designsystem";
+import { AppIcons, Button, Surface } from "@/designsystem";
 import { memo, useMemo, useState } from "react";
 import type { ChatMessage } from "@/api/types";
 import { useListAnchor } from "./ListAnchorContext";
@@ -79,7 +79,7 @@ export const EventTriggerCard = memo(function EventTriggerCard({
       {timeLabel && <span className="font-mono text-mio-xs opacity-70">{timeLabel}</span>}
       {hasBody && (
         <AppIcons.ChevronRight
-          className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)] transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 text-[var(--mio-accent)] transition-transform duration-mio-fast ${
             open ? "rotate-90" : ""
           }`}
         />
@@ -91,24 +91,24 @@ export const EventTriggerCard = memo(function EventTriggerCard({
     <div className="my-1.5 w-full">
       <Surface slot="inset" className="overflow-hidden rounded-mio-lg">
         {hasBody ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             onClick={() => {
               if (!open) anchor.enterReading();
               setOpen((prev) => !prev);
             }}
             aria-expanded={open}
-            className="flex w-full cursor-pointer select-none items-center gap-2 px-3.5 py-2 text-left text-mio-sm text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
+            className="flex h-auto w-full select-none justify-start gap-2 rounded-none border-0 px-3.5 py-2 text-left text-mio-sm font-normal text-[var(--mio-text-muted)] transition-colors hover:text-[var(--mio-text)]"
           >
             {headerContent}
-          </button>
+          </Button>
         ) : (
           <div className="flex w-full select-none items-center gap-2 px-3.5 py-2 text-left text-mio-sm text-[var(--mio-text-muted)]">
             {headerContent}
           </div>
         )}
         {open && hasBody && (
-          <div className="max-h-[240px] overflow-y-auto border-t border-[var(--mio-border)]/60 px-3.5 py-2.5 text-mio-sm leading-relaxed whitespace-pre-wrap break-words text-[var(--mio-text-muted)]">
+          <div className="max-h-[240px] overflow-y-auto border-t-mio-hairline border-[var(--mio-border)]/60 px-3.5 py-2.5 text-mio-sm leading-relaxed whitespace-pre-wrap break-words text-[var(--mio-text-muted)]">
             {body}
           </div>
         )}

@@ -98,7 +98,7 @@ export function SecuritySessionsCard({
         {sessions.length === 0 ? (
           <EmptyState />
         ) : (
-          <div className="flex flex-col divide-y divide-[var(--mio-hairline)]">
+          <div className="flex flex-col divide-y-mio-hairline divide-[var(--mio-hairline)]">
             {sessions.map((s) => (
               <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <div className="min-w-0">

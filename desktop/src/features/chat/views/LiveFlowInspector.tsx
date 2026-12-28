@@ -81,7 +81,7 @@ function SignalCard({
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
+            className={`shrink-0 rounded-mio-pill px-2 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(sig.phase)}`}
           >
             {PHASE_LABELS[sig.phase] ?? sig.phase}
           </span>
@@ -251,7 +251,7 @@ export function LiveFlowInspector({
   return (
     <Surface as="aside" slot="float" className="mio-drawer-in absolute top-2 right-2 bottom-2 z-20 flex w-[min(390px,calc(100%-16px))] flex-col overflow-hidden rounded-mio-lg">
       {/* 抽屉头 */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/70 px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/70 px-3.5 py-2.5">
         <div className="flex min-w-0 items-center gap-2">
           <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-mio-sm bg-[var(--mio-accent-soft)]/70 text-[var(--mio-accent)]">
             <primaryMeta.Icon className="h-3.5 w-3.5" />
@@ -272,7 +272,7 @@ export function LiveFlowInspector({
       </div>
 
       {/* 标签切换栏 */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--mio-border)]/50 px-3.5 py-2">
+      <div className="flex items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-border)]/50 px-3.5 py-2">
         <SegmentedPill<"focus" | "pulse">
           size="sm"
           value={effectivePane}
@@ -329,7 +329,7 @@ export function LiveFlowInspector({
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(selectedEdge.lastPhase)}`}
+                    className={`rounded-mio-pill px-2 py-0.5 text-mio-2xs font-semibold ${phaseBadgeClass(selectedEdge.lastPhase)}`}
                   >
                     {PHASE_LABELS[selectedEdge.lastPhase] ?? selectedEdge.lastPhase}
                   </span>

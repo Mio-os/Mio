@@ -201,7 +201,7 @@ export function ColumnResizeHandles({
         />
 
         {dragging && liveWidth != null && (
-          <div className="mio-slot-pill absolute left-1/2 top-3 -translate-x-1/2 rounded-full px-3 py-1 font-mono text-mio-xs text-[var(--mio-text)]">
+          <div className="mio-slot-pill absolute left-1/2 top-3 -translate-x-1/2 rounded-mio-pill px-3 py-1 font-mono text-mio-xs text-[var(--mio-text)]">
             {liveWidth} px · 双击复位
           </div>
         )}

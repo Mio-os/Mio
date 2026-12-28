@@ -43,8 +43,8 @@ export function DefaultListRow({
   const surfaceCls =
     appearance === "standalone"
       ? active
-        ? "rounded-[var(--mio-radius-sm)] border border-[var(--mio-accent)]/60 bg-[var(--mio-field-bg)] px-3 py-2"
-        : "rounded-[var(--mio-radius-sm)] border border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2"
+        ? "rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-accent)]/60 bg-[var(--mio-field-bg)] px-3 py-2"
+        : "rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-field-bg)] px-3 py-2"
       : "rounded-[var(--mio-radius-sm)] px-2.5 py-2";
 
   const interactiveCls = clickable ? "mio-pressable cursor-pointer" : "";

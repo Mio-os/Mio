@@ -2,6 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   AppIcons,
+  Button,
   CardGroup,
   getAllStylePacks,
   resolveStylePack,
@@ -63,12 +64,12 @@ export function PreferenceUiStyleCard() {
           const active = pack.id === activePack.id;
           const Preview = pack.PreviewCard;
           return (
-            <button
+            <Button
               key={pack.id}
-              type="button"
+              variant="ghost"
               aria-pressed={active}
               onClick={() => theme.setStyleKitId(pack.id)}
-              className={`mio-pressable flex cursor-pointer flex-col gap-mio-compact rounded-[var(--mio-radius-lg)] border bg-[var(--mio-slot-card-bg)] p-mio-base text-left ${
+              className={`mio-pressable flex h-auto flex-col items-stretch justify-start gap-mio-compact whitespace-normal rounded-[var(--mio-radius-lg)] border-mio-hairline bg-[var(--mio-slot-card-bg)] p-mio-base text-left font-normal ${
                 active
                   ? "border-[var(--mio-accent)] ring-1 ring-[var(--mio-accent)]/20"
                   : "border-[var(--mio-hairline)]"
@@ -88,7 +89,7 @@ export function PreferenceUiStyleCard() {
                   {active && (
                     <span
                       aria-label="当前启用"
-                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--mio-accent)]/14 text-[var(--mio-accent)]"
+                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent)]/14 text-[var(--mio-accent)]"
                     >
                       <AppIcons.Copied className="h-3 w-3" />
                     </span>
@@ -98,7 +99,7 @@ export function PreferenceUiStyleCard() {
                   {pack.description}
                 </div>
               </div>
-            </button>
+            </Button>
           );
         })}
       </div>

@@ -217,7 +217,7 @@ export function MasterDetailLayout({
       {showListPane && (
         <div className={`relative min-w-0 md:sticky md:top-[var(--mio-settings-sticky-top,0px)] ${listOrderClass}`}>
           <Surface as="section" slot="card" radius="lg" className="flex min-w-0 flex-col overflow-hidden">
-            <div className="flex min-h-mio-touch items-center justify-between gap-2 border-b border-[var(--mio-hairline)] px-3.5 py-2">
+            <div className="flex min-h-mio-touch items-center justify-between gap-2 border-b-mio-hairline border-[var(--mio-hairline)] px-3.5 py-2">
               <h3 className="m-0 truncate text-mio-sm font-semibold tracking-[0.01em] text-[var(--mio-text)]">
                 {listTitle}
               </h3>
@@ -240,7 +240,7 @@ export function MasterDetailLayout({
               )}
             </div>
             {listTop && (
-              <div className="border-b border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
+              <div className="border-b-mio-hairline border-[var(--mio-hairline)] px-2.5 py-2">{listTop}</div>
             )}
             <div
               onClick={(e) => {

@@ -78,4 +78,11 @@
   /* G7. 描边粗细语义类：border-mio-hairline / border-mio-strong */
   --border-width-mio-hairline: var(--mio-border-hairline);
   --border-width-mio-strong: var(--mio-border-strong);
+
+  /* G8. 动效语义类：duration-mio-fast / duration-mio-normal / duration-mio-slow / ease-mio-out */
+  --default-transition-duration: var(--mio-motion-fast);
+  --transition-duration-mio-fast: var(--mio-motion-fast);
+  --transition-duration-mio-normal: var(--mio-motion-normal);
+  --transition-duration-mio-slow: var(--mio-motion-slow);
+  --ease-mio-out: var(--mio-ease-out);
 }

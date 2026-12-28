@@ -1,6 +1,6 @@
 import { memo, useMemo, useState } from "react";
 import type { ToolCallStatus } from "@/api/types";
-import { AppIcons, ContentReveal, Surface } from "@/designsystem";
+import { AppIcons, Button, ContentReveal, Surface } from "@/designsystem";
 import {
   ERROR_LIKE_TOOL_STATUSES,
   FOREGROUND_ACTIVE_TOOL_STATUSES,
@@ -159,11 +159,11 @@ export const ProcessFoldRow = memo(function ProcessFoldRow({
 
   return (
     <div className="mb-2">
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         aria-expanded={expanded}
         onClick={handleToggleOuter}
-        className={`flex w-full cursor-pointer select-none items-center justify-between gap-2 rounded-mio-sm py-1.5 text-left text-mio-sm transition-colors ${
+        className={`flex h-auto w-full select-none justify-between gap-2 rounded-mio-sm border-0 px-0 py-1.5 text-left text-mio-sm font-normal transition-colors ${
           isRunning
             ? "text-[var(--mio-accent)]"
             : "text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
@@ -180,11 +180,11 @@ export const ProcessFoldRow = memo(function ProcessFoldRow({
           <span className="truncate font-medium">{summaryLabel}</span>
         </span>
         <AppIcons.ChevronRight
-          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-200 ${
+          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-mio-normal ${
             expanded ? "rotate-90" : "rotate-0"
           }`}
         />
-      </button>
+      </Button>
 
       <ContentReveal visible={expanded} releaseWhenClosed>
         <div className="flex flex-col pb-1.5 pt-1">
@@ -293,17 +293,17 @@ function TimelineStepRow({
           )}
         </div>
         {hasNext && (
-          <div className="my-1 w-0.5 flex-1 rounded-full bg-[var(--mio-border)]/75" />
+          <div className="my-1 w-0.5 flex-1 rounded-mio-pill bg-[var(--mio-border)]/75" />
         )}
       </div>
 
       {/* 右侧步骤内容（透明融入大气泡，无多余嵌套色块） */}
       <div className={`min-w-0 flex-1 ${hasNext ? "pb-2.5" : ""}`}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
           aria-expanded={detailOpen}
           onClick={handleToggleStep}
-          className={`flex h-5 w-full cursor-pointer select-none items-center justify-between gap-2 text-left text-mio-sm font-medium transition-colors ${
+          className={`flex h-5 w-full select-none justify-between gap-2 border-0 px-0 py-0 text-left text-mio-sm font-medium transition-colors ${
             isRunning
               ? "text-[var(--mio-accent)]"
               : isErrorLike
@@ -331,7 +331,7 @@ function TimelineStepRow({
                     ? "已中断"
                     : `${hookDurationLabel ? `${hookDurationLabel} · ` : ""}${detailOpen ? "收起" : "展开"}`}
           </span>
-        </button>
+        </Button>
 
         <ContentReveal visible={detailOpen} releaseWhenClosed={part.type !== "thinking"}>
           <div className="mt-1 flex flex-col gap-1.5">

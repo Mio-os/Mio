@@ -35,13 +35,18 @@
 }
 
 .mio-markdown blockquote {
-  --_quote-bar-w: 3px;
   margin: 0.8em 0;
   padding: 0.35em 0.9em;
-  border-left: var(--_quote-bar-w) solid var(--mio-accent);
+  border-left: max(var(--mio-border-strong), calc(var(--mio-border-hairline) * 3)) solid var(--mio-accent);
   background: color-mix(in srgb, var(--mio-surface-elevated) 55%, transparent);
   border-radius: 0 var(--mio-radius-sm) var(--mio-radius-sm) 0;
   color: var(--mio-text-muted);
+}
+
+.mio-markdown hr {
+  margin: 1em 0;
+  border: none;
+  border-top: var(--mio-border-hairline) solid var(--mio-border);
 }
 
 .mio-markdown code:not(pre code) {

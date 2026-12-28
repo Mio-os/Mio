@@ -118,7 +118,7 @@ export function SettingRow({
 }: SettingRowProps) {
   return (
     <div
-      className={`mio-setting-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[var(--mio-hairline)] py-3 first:pt-0.5 last:border-b-0 last:pb-0.5 ${className}`.trim()}
+      className={`mio-setting-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b-mio-hairline border-[var(--mio-hairline)] py-3 first:pt-0.5 last:border-b-0 last:pb-0.5 ${className}`.trim()}
     >
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
@@ -296,10 +296,10 @@ export function StatusBanner({
   const status = error ? "error" : noticeTone === "success" ? "success" : "info";
   const toneCls =
     status === "error"
-      ? "border border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
+      ? "border-mio-hairline border-[var(--mio-danger)]/28 bg-[var(--mio-danger-soft)]/85 text-[var(--mio-danger)]"
       : status === "success"
-        ? "border border-[var(--mio-success)]/30 bg-[var(--mio-success)]/12 text-[var(--mio-success)]"
-        : "border border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]";
+        ? "border-mio-hairline border-[var(--mio-success)]/30 bg-[var(--mio-success)]/12 text-[var(--mio-success)]"
+        : "border-mio-hairline border-[var(--mio-accent)]/25 bg-[var(--mio-accent-soft)]/55 text-[var(--mio-accent-soft-fg)]";
   return (
     <div
       role="status"

@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { ChatMessage, ToolCallStatus } from "@/api/types";
 import {
   AppIcons,
+  Button,
   ContentReveal,
   DefaultChatTurnProcessChrome,
   Surface,
@@ -142,14 +143,14 @@ function ProseMarkerRow({
   }
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
       data-process-entry="prose_marker"
       onClick={() => onJumpToProse(entry.proseAnchorKey)}
-      className="mio-pressable flex w-full cursor-pointer items-center gap-2 rounded-mio-sm px-1 py-2 text-left text-mio-xs text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
+      className="mio-pressable flex h-auto w-full justify-start gap-2 rounded-mio-sm border-0 px-1 py-2 text-left text-mio-xs font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)]"
     >
       {content}
-    </button>
+    </Button>
   );
 }
 
@@ -181,7 +182,7 @@ function EventMarkerRow({
       )}
       {hasBody && (
         <AppIcons.ChevronRight
-          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-150 ${
+          className={`h-3.5 w-3.5 shrink-0 opacity-70 transition-transform duration-mio-fast ${
             expanded ? "rotate-90" : "rotate-0"
           }`}
         />
@@ -193,14 +194,14 @@ function EventMarkerRow({
     <div data-process-entry="event_marker" className="py-1.5">
       <Surface slot="inset" className="overflow-hidden rounded-mio-md">
         {hasBody ? (
-          <button
-            type="button"
+          <Button
+            variant="ghost"
             aria-expanded={expanded}
             onClick={onToggle}
-            className={`mio-pressable flex w-full cursor-pointer select-none items-center gap-2 px-3 py-2 text-left text-mio-sm text-[var(--mio-text-muted)] hover:text-[var(--mio-text)] ${heightCls}`}
+            className={`mio-pressable flex h-auto w-full select-none justify-start gap-2 rounded-none border-0 px-3 py-2 text-left text-mio-sm font-normal text-[var(--mio-text-muted)] hover:text-[var(--mio-text)] ${heightCls}`}
           >
             {headerInner}
-          </button>
+          </Button>
         ) : (
           <div
             className={`flex w-full select-none items-center gap-2 px-3 py-2 text-left text-mio-sm text-[var(--mio-text-muted)] ${heightCls}`}
@@ -210,7 +211,7 @@ function EventMarkerRow({
         )}
         {hasBody && (
           <ContentReveal visible={expanded} releaseWhenClosed>
-            <div className="select-text whitespace-pre-wrap break-words border-t border-[var(--mio-border)]/60 px-3 py-2 text-mio-xs leading-relaxed text-[var(--mio-text-muted)]">
+            <div className="select-text whitespace-pre-wrap break-words border-t-mio-hairline border-[var(--mio-border)]/60 px-3 py-2 text-mio-xs leading-relaxed text-[var(--mio-text-muted)]">
               {entry.body}
             </div>
           </ContentReveal>

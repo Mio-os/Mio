@@ -241,7 +241,7 @@ export function UserProfileModal({
 
   return (
     <ModalDialog open={open} onClose={onClose} maxWidthClass="max-w-[var(--mio-dialog-w-md)]">
-      <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[var(--mio-border)]/70 pl-5 pr-3">
+      <div className="flex h-[52px] shrink-0 items-center justify-between border-b-mio-hairline border-[var(--mio-border)]/70 pl-5 pr-3">
         <span className="text-mio-md font-semibold text-[var(--mio-text)]">用户资料</span>
         <IconButton label="关闭" size="sm" onClick={onClose}>
           <AppIcons.Close className="h-mio-icon-md w-mio-icon-md" />

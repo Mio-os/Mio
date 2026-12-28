@@ -95,7 +95,7 @@ export function CornerCountBadge({
 
   return (
     <span
-      className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1.5 font-mono text-mio-2xs font-semibold leading-none tabular-nums ${toneCls} ${className}`.trim()}
+      className={`inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-mio-pill px-1.5 font-mono text-mio-2xs font-semibold leading-none tabular-nums ${toneCls} ${className}`.trim()}
     >
       {label}
     </span>

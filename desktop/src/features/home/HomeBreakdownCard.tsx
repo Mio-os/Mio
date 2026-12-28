@@ -124,7 +124,7 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
                 <div key={m.modelWireId} className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between gap-2 text-mio-sm">
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--mio-surface-container)]">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-surface-container)]">
                         <ModelBrandIcon
                           wireId={m.modelWireId}
                           name={m.displayName}
@@ -144,10 +144,10 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
                       {formatCompactCount(total)} · {sharePct}%
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+                  <div className="h-1.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
                     <div
                       style={{ width: `${barPct}%` }}
-                      className={`h-full rounded-full transition-[width] duration-300 ${
+                      className={`h-full rounded-mio-pill transition-[width] duration-mio-slow ${
                         idx === 0 ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-accent)]/55"
                       }`}
                     />
@@ -191,10 +191,10 @@ export function HomeBreakdownCard({ models, assistants }: HomeBreakdownCardProps
                     {formatCompactCount(total)} · {sharePct}%
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--mio-surface-container)]">
+                <div className="h-1.5 w-full overflow-hidden rounded-mio-pill bg-[var(--mio-surface-container)]">
                   <div
                     style={{ width: `${barPct}%` }}
-                    className={`h-full rounded-full transition-[width] duration-300 ${
+                    className={`h-full rounded-mio-pill transition-[width] duration-mio-slow ${
                       idx === 0 ? "bg-[var(--mio-accent)]" : "bg-[var(--mio-accent)]/55"
                     }`}
                   />

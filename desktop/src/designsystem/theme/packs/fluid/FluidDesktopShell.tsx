@@ -245,7 +245,7 @@ export function FluidDesktopShell({
                 {windowControls.windowControlsSide === "left" && hasWindowCluster && (
                   <div className="mr-2 flex shrink-0 items-center">{windowControlsNode}</div>
                 )}
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--mio-accent)]" />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-mio-pill bg-[var(--mio-accent)]" />
                 <span
                   style={{
                     maxWidth: `${fluid.titleT * 64}px`,
@@ -329,7 +329,7 @@ export function FluidDesktopShell({
                           ? "0 6px 18px -8px color-mix(in srgb, var(--mio-accent) 65%, transparent)"
                           : undefined,
                       }}
-                      className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border text-mio-base transition-colors ${
+                      className={`mio-tactile relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-mio-pill border-mio-hairline text-mio-base transition-colors ${
                         active
                           ? "border-transparent bg-[var(--mio-accent)] font-medium text-[var(--mio-accent-fg)]"
                           : hasActiveWallpaper
@@ -359,7 +359,7 @@ export function FluidDesktopShell({
                             right: fluid.labelT < 0.35 ? "5px" : "8px",
                             top: fluid.labelT < 0.35 ? "5px" : "8px",
                           }}
-                          className={`pointer-events-none absolute h-1.5 w-1.5 rounded-full ${
+                          className={`pointer-events-none absolute h-1.5 w-1.5 rounded-mio-pill ${
                             active ? "bg-current" : "bg-[var(--mio-success)]"
                           }`}
                         />
