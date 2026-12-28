@@ -424,7 +424,16 @@ function stripAllowedStylePackContractNodes(sf, rawText) {
 
 export function unwrapParens(expr) {
   let cur = expr;
-  while (cur && ts.isParenthesizedExpression(cur)) cur = cur.expression;
+  while (
+    cur &&
+    (ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isTypeAssertionExpression(cur) ||
+      ts.isSatisfiesExpression(cur) ||
+      ts.isNonNullExpression(cur))
+  ) {
+    cur = cur.expression;
+  }
   return cur;
 }
 

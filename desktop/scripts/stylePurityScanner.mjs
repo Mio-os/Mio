@@ -14,7 +14,6 @@ import {
 const RAW_BUTTON_ALLOWED_FILES = new Set([
   // 底层设计系统交互原语自身（派发底座）
   "designsystem/components/buttonBase.tsx",
-  "designsystem/components/IconButton.tsx",
   "designsystem/components/ChoiceChip.tsx",
   "designsystem/components/SegmentedPill.tsx",
   "designsystem/components/TactileSwitch.tsx",
@@ -85,7 +84,7 @@ const BUTTON_COMPONENT_TAGS = new Set([
 const ROUNDED_FULL_BASE_RE = /^rounded(?:-[trblse]{1,2})?-full$/;
 const BARE_ROUNDED_BASE_RE = /^rounded(?:-[trblse]{1,2})?$/;
 const RAW_SHADOW_BASE_RE =
-  /^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[(?!var\(--mio-)[^\]]+\])?$/;
+  /^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[(?!var\(--mio-)[^\]]+\])?(?:\/(?:\d+|\[[^\]]+\]))?$/;
 const RAW_BORDER_BASE_RE =
   /^border(?:-[trblxyse])?(?:-[1-9]\d*|-\[(?!0+(?:\.0+)?(?:px|rem)\])(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\])?$/;
 const RAW_DIVIDE_BASE_RE =
@@ -178,6 +177,18 @@ function isShapePropRoundedLiteral(node, sf) {
     }
     if (ts.isBindingElement(cur) || ts.isParameter(cur)) {
       return cur.initializer === child && cur.name.getText(sf) === "shape";
+    }
+    if (
+      ts.isBinaryExpression(cur) &&
+      (cur.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken ||
+        cur.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken ||
+        cur.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken ||
+        cur.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsToken)
+    ) {
+      const other = unwrapParens(cur.left === child ? cur.right : cur.left);
+      if (other && ts.isIdentifier(other) && other.text === "shape") return true;
+      if (other && ts.isPropertyAccessExpression(other) && other.name.text === "shape") return true;
+      return false;
     }
     if (
       ts.isParenthesizedExpression(cur) ||

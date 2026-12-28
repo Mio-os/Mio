@@ -225,6 +225,8 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       ["designsystem/components/BadOverlay.tsx", 'el.style.zIndex = "42";'],
       ["features/chat/BadChatBanner.tsx", '<div className="absolute z-20" />'],
       ["shell/BadShellDrawer.tsx", "<div style={{ zIndex: 30 }} />"],
+      ["features/chat/BadCastZ.tsx", "<div style={{ zIndex: 99 as number }} />"],
+      ["features/chat/BadCastImport.tsx", 'export const f = () => import("@/designsystem/theme/styleKits" as string);'],
     ] as const) {
       expect(
         gates.findDesktopStyleSocketLeaks(rel, badZ).length,
@@ -296,7 +298,7 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     expect(sharedHits.some((h) => h.includes("[rounded-full]"))).toBe(true);
     expect(sharedHits.some((h) => h.includes("[raw-button]"))).toBe(true);
 
-    // T08-2：<Surface as="button">（含花括号表达式、模板字面量、三元分支）必报红，合法语义标签放行
+    // T08-2：<Surface as="button">（含花括号表达式、模板字面量、三元分支、TS 类型断言）必报红，合法语义标签放行
     const surfaceBad = `
       export function BadSurfaces({ active }: { active: boolean }) {
         return (
@@ -305,12 +307,20 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
             <Surface slot="card" as={'button'} />
             <Surface slot="card" as={\`button\`} />
             <Surface slot="card" as={active ? "button" : "div"} />
+            <Surface slot="card" as={"button" as SurfaceTag} />
+            <Surface slot="card" as={"button" as never} />
           </>
         );
       }
     `;
     const surfaceHits = gateApi.scanStylePurityForFile!("features/tools/BadSurfaces.tsx", surfaceBad);
-    expect(surfaceHits.filter((h) => h.includes("[surface-as-button]"))).toHaveLength(4);
+    expect(surfaceHits.filter((h) => h.includes("[surface-as-button]"))).toHaveLength(6);
+    expect(
+      gateApi.scanStylePurityForFile!(
+        "features/chat/BadCastFont.tsx",
+        'export const X = () => <div style={{ fontFamily: "Arial" as string }} />;',
+      ).length,
+    ).toBeGreaterThan(0);
 
     const surfaceGood = `
       export function GoodSurfaces() {
@@ -345,27 +355,28 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     const roundedGood = `
       export function GoodRounded({ shape = "rounded", isChips = false }: { shape?: "rounded" | "pill"; isChips?: boolean }) {
         const helper = (shape = "rounded") => shape;
+        const isRounded = shape === "rounded";
         return (
           <div className="rounded-mio-sm rounded-mio-pill rounded-none rounded-[var(--mio-radius-md)]">
             <IconButton label="a" shape="rounded" />
             <IconButton label="b" shape={"rounded"} />
-            <ChoiceChip selected={false} shape={isChips ? "pill" : "rounded"}>{helper(shape)}</ChoiceChip>
+            <ChoiceChip selected={isRounded} shape={isChips ? "pill" : "rounded"}>{helper(shape)}</ChoiceChip>
           </div>
         );
       }
     `;
     expect(gateApi.scanStylePurityForFile!("shared/GoodRounded.tsx", roundedGood)).toEqual([]);
 
-    // T08-4：shadow / shadow-sm / shadow-md / shadow-lg / shadow-xl / shadow-2xl / shadow-inner / 任意非令牌阴影必红；shadow-none 与 shadow-[var(--mio-...)] 放行
+    // T08-4：shadow / shadow-sm / shadow-md / shadow-lg / shadow-xl / shadow-2xl / shadow-inner / 透明度修饰符 / 任意非令牌阴影必红；shadow-none 与 shadow-[var(--mio-...)] 放行
     const shadowBad = `
       export function BadShadows() {
         return (
-          <div className="shadow shadow-sm shadow-md hover:shadow-lg !shadow-xl shadow-2xl shadow-inner shadow-[0_4px_12px_rgba(0,0,0,0.2)]" />
+          <div className="shadow shadow-sm shadow-md hover:shadow-lg !shadow-xl shadow-2xl shadow-inner shadow-sm/50 shadow/20 shadow-[0_4px_12px_rgba(0,0,0,0.2)]" />
         );
       }
     `;
     const shadowHits = gateApi.scanStylePurityForFile!("features/tools/BadShadows.tsx", shadowBad);
-    expect(shadowHits.filter((h) => h.includes("[raw-shadow]"))).toHaveLength(8);
+    expect(shadowHits.filter((h) => h.includes("[raw-shadow]"))).toHaveLength(10);
 
     const shadowGood = `
       export function GoodShadows() {

@@ -357,6 +357,7 @@ function normalizeSelectedValues(raw: string[] | string | undefined): string[] {
 
 export function MioA2uiChoicePicker({
   props,
+  accessibilityRef,
   validationErrorsRef,
 }: ReactA2uiComponentProps<A2uiChoicePickerProps>) {
   const labelId = useId();
@@ -422,15 +423,18 @@ export function MioA2uiChoicePicker({
         />
       )}
       {useSegmented ? (
-        <SegmentedPill
-          value={localSelected[0] ?? ""}
-          options={segmentedOptions}
-          onChange={toggle}
-          ariaLabelledBy={label ? labelId : undefined}
-          size="sm"
-        />
+        <div ref={accessibilityRef}>
+          <SegmentedPill
+            value={localSelected[0] ?? ""}
+            options={segmentedOptions}
+            onChange={toggle}
+            ariaLabelledBy={label ? labelId : undefined}
+            size="sm"
+          />
+        </div>
       ) : (
         <div
+          ref={accessibilityRef}
           role="group"
           aria-label={a11y?.label || undefined}
           aria-labelledby={!a11y?.label && label ? labelId : undefined}
