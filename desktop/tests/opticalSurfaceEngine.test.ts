@@ -387,19 +387,16 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     expect(rule).not.toContain("opacity: 0");
     expect(rule).toContain("--mio-ease-out: cubic-bezier(0.22, 1, 0.36, 1);");
 
-    // 迟到注册恢复：若 localStorage 保存了启动后才由插件注册的自定义 StyleKit 与专属材质微调，
-    // 启动初态安全回退至默认风格，待 registerStyleKit 到达后自动恢复用户选中的风格与受支持材质
+    // 迟到注册恢复：若 localStorage 保存了启动后才由插件注册的自定义 StyleKit 与专属 v4 微调参数，
+    // 启动初态安全回退至默认风格，待 registerStyleKit 到达后自动恢复用户选中的风格与微调参数
     localStorage.setItem("mio.desktop.theme.styleKit.v3", "late_plugin_kit");
     localStorage.setItem(
-      "mio.desktop.theme.surfaceByStyle.v3",
+      "mio.desktop.theme.tuningByStyle.v4",
       JSON.stringify({
         late_plugin_kit: {
-          id: "late_plugin_kit-surface",
-          baseKind: "glass",
-          blurPx: 28,
-          opacity: 0.74,
-          grainOpacity: 0.02,
-          borderOpacity: 0.24,
+          surface_blur: 28,
+          surface_opacity: 0.74,
+          border_strength: 0.25,
         },
       }),
     );
@@ -413,7 +410,7 @@ describe("4 通道光学底座与光影派生（Desktop Phase 1）", () => {
     };
     registerStyleKit(lateKit);
     expect(useThemeStore.getState().styleKitId).toBe("late_plugin_kit");
-    expect(useThemeStore.getState().activeSurfaceRecipe.blurPx).toBe(28);
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(28);
     expect(document.documentElement.dataset.styleKit).toBe("late_plugin_kit");
     unregisterStyleKit("late_plugin_kit");
   });

@@ -1,5 +1,6 @@
 import { Z_LAYER } from "./layers";
-import { FONT_FAMILY_PRESETS } from "./typography";
+import { isSafeStyleKitCssValue } from "./styleKitCssCompiler";
+import { getAllStylePacks } from "./stylePackRegistry";
 
 export interface GpuWarmupOptions {
   timeoutMs?: number;
@@ -68,11 +69,23 @@ export function runGpuCompositorWarmup(
     pill.style.cssText = "position:absolute;left:16px;bottom:16px;width:120px;height:32px;";
     container.appendChild(pill);
 
-    for (const preset of FONT_FAMILY_PRESETS) {
-      const span = document.createElement("span");
-      span.textContent = "AaBb0123模型提供商";
-      span.style.cssText = `position:absolute;left:0;top:0;font-size:12px;font-family:${preset.css};`;
-      container.appendChild(span);
+    const warmedFonts = new Set<string>();
+    for (const pack of getAllStylePacks()) {
+      const candidates = [pack.tokens.typography.fontFamily, pack.tokens.typography.monoFontFamily];
+      for (const stack of candidates) {
+        if (!isSafeStyleKitCssValue(stack)) continue;
+        const cleanStack = stack.trim();
+        if (warmedFonts.has(cleanStack)) continue;
+        warmedFonts.add(cleanStack);
+        const span = document.createElement("span");
+        span.textContent = "AaBb0123模型提供商";
+        span.style.position = "absolute";
+        span.style.left = "0";
+        span.style.top = "0";
+        span.style.fontSize = "12px";
+        span.style.fontFamily = cleanStack;
+        container.appendChild(span);
+      }
     }
 
     const finish = (timedOut: boolean) => {

@@ -1,27 +1,9 @@
-import { applyInkPackToDocument, type InkPackId } from "./inkEngine";
+import type { InkPackId } from "./inkEngine";
 import { generateM3Palette, type M3SchemeVariant } from "./m3Generator";
-import {
-  applyStyleKitToDocument,
-  DEFAULT_STYLE_KIT_ID,
-  defaultSurfaceRecipeForStyleKit,
-  resolveStyleKit,
-  type StyleKitId,
-} from "./styleKits";
-import {
-  applyResolvedStylePackToDocument,
-  syncAppliedPackVars,
-  writeCommonPaletteAndTypography,
-} from "./stylePackApplier";
+import { DEFAULT_STYLE_KIT_ID, type StyleKitId } from "./styleKits";
+import { applyResolvedStylePackToDocument } from "./stylePackApplier";
 import { resolveStylePack } from "./stylePackRegistry";
-import { resolveSemanticSurfaceVars } from "./surfaceBaseProfiles";
-import {
-  applyComposedSurfaceToDocument,
-  composeSurfacePack,
-  resolveSurfaceMaterialPack,
-  resolveSurfacePackRecipe,
-  type SurfacePackId,
-  type SurfacePackRecipe,
-} from "./surfaceEngine";
+import type { SurfacePackId } from "./surfaceEngine";
 
 export { applyResolvedStylePackToDocument };
 
@@ -333,16 +315,30 @@ export const THEME_PRESET_LIST: ThemePresetDefinition[] = [
   THEME_PRESETS.indigo,
 ];
 
-/** 过渡兼容总入口：默认全走 `applyResolvedStylePackToDocument` 新管线，并兼容尚在 D2 迁出前的旧跨基底调用。 */
+/** 解析当前明暗与预设/自定义 M3 种子色对应的唯一基础语义色板。 */
+export function resolveThemePalette(
+  presetId: ThemePresetId,
+  isDark: boolean,
+  customSeedHex: string | null = null,
+  m3Variant: M3SchemeVariant = "tonal_spot",
+): MioPalette {
+  const preset = THEME_PRESETS[presetId] ?? THEME_PRESETS.claude;
+  return customSeedHex
+    ? generateM3Palette(customSeedHex, isDark, m3Variant)
+    : isDark
+      ? preset.dark
+      : preset.light;
+}
+
+/** 唯一主题文档派发入口：100% 经 `applyResolvedStylePackToDocument` 单基调管线派发，无任何跨基底旁路。 */
 export function applyMioThemeToDocument(
   presetId: ThemePresetId,
   colorMode: ColorMode,
-  surfacePackId: SurfacePackId,
+  tuningOrLegacySurface: Record<string, unknown> | SurfacePackId | null = null,
   customSeedHex: string | null = null,
   m3Variant: M3SchemeVariant = "tonal_spot",
   inkPackId: InkPackId = "standard",
   styleKitId: StyleKitId = DEFAULT_STYLE_KIT_ID,
-  customSurfacePacks: readonly SurfacePackRecipe[] = [],
 ) {
   const root = document.documentElement;
   const prefersDark =
@@ -350,41 +346,15 @@ export function applyMioThemeToDocument(
       ? window.matchMedia("(prefers-color-scheme: dark)").matches
       : false;
   const isDark = colorMode === "dark" || (colorMode === "system" && prefersDark);
-  const preset = THEME_PRESETS[presetId] ?? THEME_PRESETS.claude;
-  const p = customSeedHex
-    ? generateM3Palette(customSeedHex, isDark, m3Variant)
-    : isDark
-      ? preset.dark
-      : preset.light;
-  const styleKit = resolveStyleKit(styleKitId);
+  const p = resolveThemePalette(presetId, isDark, customSeedHex, m3Variant);
   const pack = resolveStylePack(styleKitId);
-  const defaultRecipe = defaultSurfaceRecipeForStyleKit(styleKit);
-  const recipe = resolveSurfacePackRecipe(surfacePackId, customSurfacePacks);
+  const rawTuning =
+    tuningOrLegacySurface &&
+    typeof tuningOrLegacySurface === "object" &&
+    !Array.isArray(tuningOrLegacySurface)
+      ? tuningOrLegacySurface
+      : null;
 
   root.dataset.theme = customSeedHex ? "custom_m3" : presetId;
-
-  if (recipe.baseKind === defaultRecipe.baseKind) {
-    const mappedTuning: Record<string, unknown> = {
-      surface_opacity: recipe.opacity,
-      surface_blur: recipe.blurPx,
-      border_strength: recipe.borderOpacity,
-      glass_opacity: recipe.opacity,
-      glass_blur: recipe.blurPx,
-      rim_strength: recipe.borderOpacity,
-      bevel_strength: recipe.borderOpacity,
-    };
-    applyResolvedStylePackToDocument(pack, p, isDark, mappedTuning, inkPackId);
-    return;
-  }
-
-  // 过渡兼容分支（供 Task D2 前 `grain`/`clean` 等旧跨基底用例），同样执行零残留安全清理
-  const materialPack = resolveSurfaceMaterialPack(surfacePackId, isDark, customSurfacePacks);
-  const composed = composeSurfacePack(materialPack, styleKit);
-  const sem = resolveSemanticSurfaceVars(p, isDark, composed.canvasMode, styleKit.canvasThemeMode);
-
-  syncAppliedPackVars(root, pack.paletteTransform(p, isDark, {}).packVars);
-  writeCommonPaletteAndTypography(root, pack, p, sem, composed.userBubbleFg, isDark);
-  applyStyleKitToDocument(styleKit);
-  applyComposedSurfaceToDocument(composed);
-  applyInkPackToDocument(pack.suspensions.suspendInkPack ? "standard" : inkPackId, isDark);
+  applyResolvedStylePackToDocument(pack, p, isDark, rawTuning, inkPackId);
 }

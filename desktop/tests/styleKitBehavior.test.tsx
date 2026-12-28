@@ -152,16 +152,27 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
       expect(val).not.toContain("color-mix");
     }
 
+    // mio_fluid 锁定单基调毛玻璃，旧跨基底实参不再切换画布；非毛玻璃风格包无回退颗粒
     applyMioThemeToDocument("claude", "light", "grain", null, "tonal_spot", "standard", "mio_fluid");
-    expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toBe("none");
+    expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toContain(
+      "data:image/svg+xml",
+    );
 
-    applyMioThemeToDocument("claude", "light", "clean", null, "tonal_spot", "standard", "mio_fluid");
+    applyMioThemeToDocument(
+      "claude",
+      "light",
+      null,
+      null,
+      "tonal_spot",
+      "standard",
+      "mio_neumorphism",
+    );
     expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toBe("none");
 
     applyMioThemeToDocument(
       "claude",
       "light",
-      "liquid_glass",
+      null,
       null,
       "tonal_spot",
       "standard",

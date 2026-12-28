@@ -14,11 +14,13 @@ import {
   FieldLabel,
   INK_PACK_LIST,
   M3_VARIANT_OPTIONS,
+  StatusBanner,
   TextInput,
   THEME_PRESET_LIST,
   type M3SchemeVariant,
   type SavedCustomTheme,
 } from "@/designsystem";
+import { useEffectiveVisualPrefs } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { InkSwatchCard } from "./InkSwatchCard";
 import { ThemeSwatchCard } from "./ThemeSwatchCard";
@@ -158,6 +160,7 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
       setInkPackId: s.setInkPackId,
     })),
   );
+  const { suspensions } = useEffectiveVisualPrefs();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const savedDecks = useMemo(
     () =>
@@ -235,6 +238,12 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
               为标题、指标与正文切换纯色或渐变文字效果
             </div>
           </div>
+          {suspensions.suspendInkPack && (
+            <StatusBanner
+              notice="当前 UI 风格已暂挂渐变文字墨水并临时降级为标准纯色；你保存的墨水选择完好无损，切回其他风格后将自动恢复。"
+              noticeTone="info"
+            />
+          )}
           <div className="mio-ink-grid">
             {INK_PACK_LIST.map((ink) => (
               <InkSwatchCard

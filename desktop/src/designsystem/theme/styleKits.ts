@@ -223,7 +223,7 @@ export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
     chromeBlurTarget: "background_only",
     surfaceCapabilities: {
       defaultPresetId: "glass",
-      supportedKinds: ["glass", "grain", "solid"],
+      supportedKinds: ["glass"],
     },
     slotTopology: {
       panel: { elevation: "subtle", translucency: "full" },
@@ -261,7 +261,7 @@ export const STYLE_KITS: Record<BuiltinStyleKitId, StyleKitDefinition> = {
     chromeBlurTarget: "live_content",
     surfaceCapabilities: {
       defaultPresetId: "liquid_glass",
-      supportedKinds: ["liquid_glass", "glass", "solid"],
+      supportedKinds: ["liquid_glass"],
     },
     slotTopology: {
       panel: { elevation: "subtle", translucency: "full" },
@@ -324,8 +324,8 @@ function adaptStylePackToStyleKit(pack: StylePack): StyleKitDefinition {
     surfaceCapabilities: isMono
       ? { defaultPresetId: "neumorphism", supportedKinds: ["monolith"] }
       : isLive
-        ? { defaultPresetId: "liquid_glass", supportedKinds: ["liquid_glass", "glass", "solid"] }
-        : { defaultPresetId: "glass", supportedKinds: ["glass", "grain", "solid"] },
+        ? { defaultPresetId: "liquid_glass", supportedKinds: ["liquid_glass"] }
+        : { defaultPresetId: "glass", supportedKinds: ["glass"] },
     slotTopology: isMono
       ? STYLE_KITS.mio_neumorphism.slotTopology
       : isLive

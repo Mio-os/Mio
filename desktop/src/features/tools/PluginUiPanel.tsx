@@ -29,6 +29,9 @@ const THEME_VARS = [
   "--mio-danger-fg",
   "--mio-danger-soft",
   "--mio-success",
+  "--mio-font-ui",
+  "--mio-font-mono",
+  "--mio-chat-font-family",
 ];
 
 const PLUGIN_UI_BRIDGE_SHIM = `<script id="mio-plugin-bridge">(function(){
@@ -206,7 +209,8 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
       activeCustomColorId: s.activeCustomColorId,
       savedColorThemes: s.savedColorThemes,
       styleKitId: s.styleKitId,
-      activeSurfaceRecipe: s.activeSurfaceRecipe,
+      tuningByStyleKit: s.tuningByStyleKit,
+      activeTuning: s.activeTuning,
     })),
   );
   const iframeRef = useRef<HTMLIFrameElement>(null);

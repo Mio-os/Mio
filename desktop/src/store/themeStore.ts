@@ -1,42 +1,46 @@
 import { create } from "zustand";
 import {
   applyMioThemeToDocument,
-  BUILTIN_SURFACE_RECIPES,
-  DEFAULT_STYLE_KIT_ID,
-  defaultSurfaceRecipeForStyleKit,
+  DEFAULT_STYLE_PACK_ID,
   INK_PACK_MAP,
-  isStyleKitId,
-  isSurfaceRecipeEqual,
-  normalizeSurfacePackRecipe,
-  resolveStyleKit,
-  subscribeStyleKitRegistry,
-  surfaceRecipeSuspendsWallpaper,
-  type BuiltinSurfacePackId,
+  isStylePackId,
+  isSyntacticallySafeStyleKitId,
+  isTuningCustomized,
+  migrateLegacySurfaceV3Entry,
+  resolveStylePack,
+  sanitizeTuningValues,
+  subscribeStylePackRegistry,
   type ColorMode,
   type InkPackId,
   type M3SchemeVariant,
+  type PreferenceSuspensions,
   type SavedCustomTheme,
   type StyleKitId,
-  type SurfacePackRecipe,
+  type StyleTuningValue,
+  type StyleTuningValues,
   type ThemePresetId,
 } from "@/designsystem";
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
 /**
- * 桌面端 4 层正交外观状态仓库（严格分离「风格独立」与「外置共用」）：
+ * 桌面端 4 层正交外观状态仓库（开放式 StylePack 架构）：
  * 1. 环境态（全局共用）：colorMode（跟随系统 / 浅色 / 深色）；
- * 2. UI 风格本体（各自独立）：styleKitId + surfaceByStyleKit（每套风格各自独立记忆其材质档位与光学微调）；
+ * 2. UI 风格本体（各自独立）：styleKitId + tuningByStyleKit（每套风格按 `tuningSchema` 白名单独立记忆微调参数，
+ *    零跨基底大类切换；旧 `surfaceByStyle.v3` 仅对尚未在 v4 显式存在的同基底条目做单条容错迁移）；
  * 3. 色彩系统（外置全风格共用）：presetId / activeCustomColorId / savedColorThemes / inkPackId；
- * 4. 个人习惯（壁纸与字体，独立存于 preferencesStore）。
+ * 4. 个人习惯（壁纸与阅读字号/字重，独立存于 preferencesStore；字体家族由激活 StylePack 1:1 决定）。
  */
 
 const KEY_MODE = "mio.desktop.theme.mode";
 const KEY_STYLE_KIT = "mio.desktop.theme.styleKit.v3";
-const KEY_SURFACE_BY_STYLE = "mio.desktop.theme.surfaceByStyle.v3";
+const KEY_TUNING_BY_STYLE = "mio.desktop.theme.tuningByStyle.v4";
+const LEGACY_KEY_SURFACE_BY_STYLE = "mio.desktop.theme.surfaceByStyle.v3";
 const KEY_COLOR_PRESET = "mio.desktop.theme.colorPreset.v3";
 const KEY_ACTIVE_CUSTOM_COLOR = "mio.desktop.theme.activeCustomColor.v3";
 const KEY_SAVED_COLORS = "mio.desktop.theme.savedColors.v3";
 const KEY_INK_PACK = "mio.desktop.theme.inkPack.v3";
+
+const FORBIDDEN_TUNING_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function readMode(): ColorMode {
   const v = safeStorageGet(KEY_MODE);
@@ -55,49 +59,93 @@ function resolveColorMode(mode: ColorMode): "light" | "dark" {
 
 let pendingPersistedStyleKitId: string | null = null;
 
-function isSyntacticallySafeStyleKitId(raw: unknown): raw is string {
-  if (typeof raw !== "string") return false;
-  const trimmed = raw.trim();
-  return (
-    trimmed.length > 0 &&
-    trimmed.length <= 128 &&
-    !/[\x00-\x1f\x7f]/.test(trimmed) &&
-    trimmed !== "__proto__" &&
-    trimmed !== "constructor" &&
-    trimmed !== "prototype"
-  );
-}
-
 function readStyleKit(): StyleKitId {
   const raw = safeStorageGet(KEY_STYLE_KIT);
-  const v = typeof raw === "string" ? raw.trim() : "";
-  if (isStyleKitId(v)) {
+  if (typeof raw !== "string" || !isSyntacticallySafeStyleKitId(raw)) {
+    pendingPersistedStyleKitId = null;
+    return DEFAULT_STYLE_PACK_ID;
+  }
+  const v = raw.trim();
+  if (isStylePackId(v)) {
     pendingPersistedStyleKitId = null;
     return v;
   }
-  pendingPersistedStyleKitId = isSyntacticallySafeStyleKitId(v) ? v : null;
-  return DEFAULT_STYLE_KIT_ID;
+  pendingPersistedStyleKitId = v;
+  return DEFAULT_STYLE_PACK_ID;
 }
 
-function readSurfaceByStyle(): Partial<Record<StyleKitId, SurfacePackRecipe>> {
-  try {
-    const raw = safeStorageGet(KEY_SURFACE_BY_STYLE);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object") return {};
-    const out: Partial<Record<StyleKitId, SurfacePackRecipe>> = {};
-    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
-      if (!isSyntacticallySafeStyleKitId(key) || !val || typeof val !== "object") continue;
-      const cleanKey = key.trim();
-      out[cleanKey] = normalizeSurfacePackRecipe({
-        ...(val as SurfacePackRecipe),
-        id: `${cleanKey}-surface`,
-      });
+function extractSafePrimitiveTuning(raw: Record<string, unknown>): Record<string, StyleTuningValue> {
+  const clean: Record<string, StyleTuningValue> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (FORBIDDEN_TUNING_KEYS.has(k)) continue;
+    if (typeof v === "number" && Number.isFinite(v)) {
+      clean[k] = v;
+    } else if (typeof v === "boolean" || typeof v === "string") {
+      clean[k] = v;
     }
-    return out;
-  } catch {
+  }
+  return clean;
+}
+
+function sanitizeStoredEntryForPack(
+  packId: string,
+  rawObj: Record<string, unknown>,
+): Record<string, StyleTuningValue> {
+  if (!isStylePackId(packId)) {
+    return extractSafePrimitiveTuning(rawObj);
+  }
+  if (Object.keys(rawObj).length === 0) {
     return {};
   }
+  const pack = resolveStylePack(packId);
+  const sanitized = sanitizeTuningValues(pack.tuningSchema, rawObj);
+  return isTuningCustomized(pack.tuningSchema, sanitized) ? sanitized : {};
+}
+
+function parseJsonObjectSafe(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    // 损坏或截断的持久化 JSON 静默忽略，回退默认值
+    return null;
+  }
+}
+
+function readTuningByStyle(): Record<string, Record<string, StyleTuningValue>> {
+  const out: Record<string, Record<string, StyleTuningValue>> = {};
+  const explicitV4Keys = new Set<string>();
+
+  const parsedV4 = parseJsonObjectSafe(safeStorageGet(KEY_TUNING_BY_STYLE));
+  if (parsedV4) {
+    for (const [key, val] of Object.entries(parsedV4)) {
+      if (!isSyntacticallySafeStyleKitId(key)) continue;
+      if (!val || typeof val !== "object" || Array.isArray(val)) continue;
+      const cleanKey = key.trim();
+      explicitV4Keys.add(cleanKey);
+      out[cleanKey] = sanitizeStoredEntryForPack(cleanKey, val as Record<string, unknown>);
+    }
+  }
+
+  // 单条容错迁移旧 v3：仅当该风格尚未在 v4 显式存在且旧条目与该风格基调一致时迁入浮点微调
+  const parsedV3 = parseJsonObjectSafe(safeStorageGet(LEGACY_KEY_SURFACE_BY_STYLE));
+  if (parsedV3) {
+    for (const [key, val] of Object.entries(parsedV3)) {
+      if (!isSyntacticallySafeStyleKitId(key)) continue;
+      const cleanKey = key.trim();
+      if (explicitV4Keys.has(cleanKey)) continue;
+      const migrated = migrateLegacySurfaceV3Entry(cleanKey, val);
+      if (!migrated) continue;
+      const pack = resolveStylePack(cleanKey);
+      if (isTuningCustomized(pack.tuningSchema, migrated)) {
+        out[cleanKey] = migrated;
+      }
+    }
+  }
+
+  return out;
 }
 
 function readPresetId(): ThemePresetId {
@@ -114,20 +162,21 @@ function readSavedColors(): SavedCustomTheme[] {
   try {
     const raw = safeStorageGet(KEY_SAVED_COLORS);
     if (!raw) return [];
-    const arr = JSON.parse(raw);
+    const arr: unknown = JSON.parse(raw);
     if (!Array.isArray(arr)) return [];
     return arr.filter(
       (item): item is SavedCustomTheme =>
         Boolean(
           item &&
             typeof item === "object" &&
-            typeof item.id === "string" &&
-            typeof item.name === "string" &&
-            typeof item.seedHex === "string" &&
-            /^#[0-9a-fA-F]{6}$/.test(item.seedHex),
+            typeof (item as SavedCustomTheme).id === "string" &&
+            typeof (item as SavedCustomTheme).name === "string" &&
+            typeof (item as SavedCustomTheme).seedHex === "string" &&
+            /^#[0-9a-fA-F]{6}$/.test((item as SavedCustomTheme).seedHex),
         ),
     );
   } catch {
+    // 自定义配色列表 JSON 损坏时安全降级为空列表
     return [];
   }
 }
@@ -144,20 +193,17 @@ function readInkPack(): InkPackId {
   return "standard";
 }
 
-export type SurfaceTuningPatch = Partial<
-  Pick<SurfacePackRecipe, "baseKind" | "opacity" | "blurPx" | "grainOpacity" | "borderOpacity">
->;
-
 interface ThemeState {
   // 第 1 层：环境态（全局共用）
   colorMode: ColorMode;
   resolvedMode: "light" | "dark";
 
-  // 第 2 层：UI 风格本体（按风格独立记忆材质）
+  // 第 2 层：UI 风格本体（按风格独立记忆声明式微调参数，零跨基底切换）
   styleKitId: StyleKitId;
-  surfaceByStyleKit: Partial<Record<StyleKitId, SurfacePackRecipe>>;
-  activeSurfaceRecipe: SurfacePackRecipe;
-  isSurfaceCustomized: boolean;
+  tuningByStyleKit: Record<string, Record<string, StyleTuningValue>>;
+  activeTuning: StyleTuningValues;
+  isTuningCustomized: boolean;
+  suspensions: PreferenceSuspensions;
   suspendsWallpaper: boolean;
 
   // 第 3 层：外置色彩系统（跨所有 UI 风格共用）
@@ -169,13 +215,12 @@ interface ThemeState {
   // 第 1 层操作
   setColorMode: (mode: ColorMode) => void;
 
-  // 第 2 层操作（仅影响当前 UI 风格，绝不改配色与明暗）
+  // 第 2 层操作（仅影响当前 UI 风格，绝不改配色、明暗与外置偏好）
   setStyleKitId: (id: StyleKitId) => void;
-  selectStyleSurfacePreset: (presetId: BuiltinSurfacePackId) => void;
-  patchStyleSurface: (patch: SurfaceTuningPatch) => void;
-  resetStyleSurface: () => void;
+  setStyleTuningValue: (key: string, value: StyleTuningValue) => void;
+  resetStyleTuning: () => void;
 
-  // 第 3 层操作（全风格共用，绝不改 UI 风格与材质）
+  // 第 3 层操作（全风格共用，绝不改 UI 风格与微调）
   selectPresetColor: (presetId: ThemePresetId) => void;
   selectCustomColor: (id: string) => void;
   saveCustomColor: (entry: {
@@ -194,7 +239,7 @@ interface ThemeState {
 interface CoreThemeSnapshot {
   colorMode: ColorMode;
   styleKitId: StyleKitId;
-  surfaceByStyleKit: Partial<Record<StyleKitId, SurfacePackRecipe>>;
+  tuningByStyleKit: Record<string, Record<string, StyleTuningValue>>;
   presetId: ThemePresetId;
   activeCustomColorId: string | null;
   savedColorThemes: SavedCustomTheme[];
@@ -202,21 +247,16 @@ interface CoreThemeSnapshot {
 }
 
 function buildDerived(snap: CoreThemeSnapshot) {
-  const kit = resolveStyleKit(snap.styleKitId);
-  const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
-  const rawScoped = snap.surfaceByStyleKit[kit.id];
-  const scopedRecipe =
-    rawScoped && kit.surfaceCapabilities.supportedKinds.includes(rawScoped.baseKind)
-      ? rawScoped
-      : undefined;
-  const activeSurfaceRecipe = scopedRecipe ?? defaultRecipe;
-  const isSurfaceCustomized = !isSurfaceRecipeEqual(activeSurfaceRecipe, defaultRecipe);
+  const pack = resolveStylePack(snap.styleKitId);
+  const rawScoped = snap.tuningByStyleKit[pack.id];
+  const activeTuning = sanitizeTuningValues(pack.tuningSchema, rawScoped);
   return {
     ...snap,
     resolvedMode: resolveColorMode(snap.colorMode),
-    activeSurfaceRecipe,
-    isSurfaceCustomized,
-    suspendsWallpaper: surfaceRecipeSuspendsWallpaper(activeSurfaceRecipe),
+    activeTuning,
+    isTuningCustomized: isTuningCustomized(pack.tuningSchema, activeTuning),
+    suspensions: pack.suspensions,
+    suspendsWallpaper: pack.suspensions.suspendWallpaper,
   };
 }
 
@@ -228,12 +268,11 @@ function syncDom(state: ReturnType<typeof buildDerived>) {
   applyMioThemeToDocument(
     state.presetId,
     state.colorMode,
-    state.activeSurfaceRecipe.id,
+    state.activeTuning,
     activeCustom ? activeCustom.seedHex : null,
     activeCustom ? activeCustom.variant : "tonal_spot",
     state.inkPackId,
     state.styleKitId,
-    [state.activeSurfaceRecipe],
   );
 }
 
@@ -242,7 +281,7 @@ function loadInitial() {
   return buildDerived({
     colorMode: readMode(),
     styleKitId: readStyleKit(),
-    surfaceByStyleKit: readSurfaceByStyle(),
+    tuningByStyleKit: readTuningByStyle(),
     presetId: readPresetId(),
     activeCustomColorId: readActiveCustomColorId(savedColorThemes),
     savedColorThemes,
@@ -250,8 +289,8 @@ function loadInitial() {
   });
 }
 
-function persistSurfaceMap(map: Partial<Record<StyleKitId, SurfacePackRecipe>>) {
-  safeStorageSet(KEY_SURFACE_BY_STYLE, JSON.stringify(map));
+function persistTuningMap(map: Record<string, Record<string, StyleTuningValue>>) {
+  safeStorageSet(KEY_TUNING_BY_STYLE, JSON.stringify(map));
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => {
@@ -269,65 +308,42 @@ export const useThemeStore = create<ThemeState>((set, get) => {
 
     setStyleKitId(styleKitId) {
       pendingPersistedStyleKitId = null;
-      const kit = resolveStyleKit(styleKitId);
-      safeStorageSet(KEY_STYLE_KIT, kit.id);
-      const next = buildDerived({ ...get(), styleKitId: kit.id });
+      const pack = resolveStylePack(styleKitId);
+      safeStorageSet(KEY_STYLE_KIT, pack.id);
+      const next = buildDerived({ ...get(), styleKitId: pack.id });
       set(next);
       syncDom(next);
     },
 
-    selectStyleSurfacePreset(presetId) {
+    setStyleTuningValue(key, value) {
       const s = get();
-      const kit = resolveStyleKit(s.styleKitId);
-      const preset = BUILTIN_SURFACE_RECIPES.find((r) => r.id === presetId);
-      if (!preset) return;
-      if (!kit.surfaceCapabilities.supportedKinds.includes(preset.baseKind)) return;
+      const pack = resolveStylePack(s.styleKitId);
+      if (!pack.tuningSchema.some((param) => param.key === key)) return;
 
-      const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
-      const nextMap = { ...s.surfaceByStyleKit };
-      if (isSurfaceRecipeEqual(preset, defaultRecipe)) {
-        delete nextMap[kit.id];
-      } else {
-        nextMap[kit.id] = { ...preset, id: `${kit.id}-surface`, builtIn: false };
-      }
-      persistSurfaceMap(nextMap);
-      const next = buildDerived({ ...s, surfaceByStyleKit: nextMap });
-      set(next);
-      syncDom(next);
-    },
-
-    patchStyleSurface(patch) {
-      const s = get();
-      const kit = resolveStyleKit(s.styleKitId);
-      const baseKind = patch.baseKind ?? s.activeSurfaceRecipe.baseKind;
-      if (!kit.surfaceCapabilities.supportedKinds.includes(baseKind)) return;
-
-      const merged = normalizeSurfacePackRecipe({
-        ...s.activeSurfaceRecipe,
-        ...patch,
-        id: `${kit.id}-surface`,
-        name: `${kit.label} · 材质`,
-        builtIn: false,
+      const sanitized = sanitizeTuningValues(pack.tuningSchema, {
+        ...s.activeTuning,
+        [key]: value,
       });
-      const defaultRecipe = defaultSurfaceRecipeForStyleKit(kit);
-      const nextMap = { ...s.surfaceByStyleKit };
-      if (isSurfaceRecipeEqual(merged, defaultRecipe)) {
-        delete nextMap[kit.id];
-      } else {
-        nextMap[kit.id] = merged;
-      }
-      persistSurfaceMap(nextMap);
-      const next = buildDerived({ ...s, surfaceByStyleKit: nextMap });
+      const nextMap: Record<string, Record<string, StyleTuningValue>> = {
+        ...s.tuningByStyleKit,
+        [pack.id]: isTuningCustomized(pack.tuningSchema, sanitized) ? sanitized : {},
+      };
+      persistTuningMap(nextMap);
+      const next = buildDerived({ ...s, tuningByStyleKit: nextMap });
       set(next);
       syncDom(next);
     },
 
-    resetStyleSurface() {
+    resetStyleTuning() {
       const s = get();
-      const nextMap = { ...s.surfaceByStyleKit };
-      delete nextMap[s.styleKitId];
-      persistSurfaceMap(nextMap);
-      const next = buildDerived({ ...s, surfaceByStyleKit: nextMap });
+      const pack = resolveStylePack(s.styleKitId);
+      // 显式写入空对象接管标记，确保冷重启时绝不从旧 v3 存档复活
+      const nextMap: Record<string, Record<string, StyleTuningValue>> = {
+        ...s.tuningByStyleKit,
+        [pack.id]: {},
+      };
+      persistTuningMap(nextMap);
+      const next = buildDerived({ ...s, tuningByStyleKit: nextMap });
       set(next);
       syncDom(next);
     },
@@ -420,21 +436,43 @@ export const useThemeStore = create<ThemeState>((set, get) => {
   };
 });
 
-subscribeStyleKitRegistry((event) => {
+subscribeStylePackRegistry((event) => {
   const st = useThemeStore.getState();
   if (
     event.type === "unregister" &&
-    (st.styleKitId === event.id || !isStyleKitId(st.styleKitId))
+    (st.styleKitId === event.id || !isStylePackId(st.styleKitId))
   ) {
-    pendingPersistedStyleKitId = null;
-    st.setStyleKitId(DEFAULT_STYLE_KIT_ID);
-  } else if (
-    event.type === "register" &&
-    (st.styleKitId === event.id || pendingPersistedStyleKitId === event.id)
-  ) {
-    pendingPersistedStyleKitId = null;
-    const next = buildDerived({ ...st, styleKitId: event.id });
+    // 仅运行时回退至默认风格包，严禁覆写 localStorage 中的 KEY_STYLE_KIT（与 pendingPersistedStyleKitId 对称）
+    const persisted = safeStorageGet(KEY_STYLE_KIT);
+    if (typeof persisted === "string" && persisted.trim() === event.id) {
+      pendingPersistedStyleKitId = event.id;
+    }
+    const next = buildDerived({ ...st, styleKitId: DEFAULT_STYLE_PACK_ID });
     useThemeStore.setState(next);
     syncDom(next);
+    return;
+  }
+
+  if (event.type === "register") {
+    const hasPendingEntry = Object.prototype.hasOwnProperty.call(st.tuningByStyleKit, event.id);
+    const nextTuningMap = hasPendingEntry
+      ? {
+          ...st.tuningByStyleKit,
+          [event.id]: sanitizeStoredEntryForPack(event.id, st.tuningByStyleKit[event.id]),
+        }
+      : st.tuningByStyleKit;
+
+    if (st.styleKitId === event.id || pendingPersistedStyleKitId === event.id) {
+      pendingPersistedStyleKitId = null;
+      const next = buildDerived({
+        ...st,
+        styleKitId: event.id,
+        tuningByStyleKit: nextTuningMap,
+      });
+      useThemeStore.setState(next);
+      syncDom(next);
+    } else if (hasPendingEntry) {
+      useThemeStore.setState({ tuningByStyleKit: nextTuningMap });
+    }
   }
 });

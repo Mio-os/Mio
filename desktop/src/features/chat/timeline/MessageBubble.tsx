@@ -19,7 +19,7 @@ import {
   transformDisplayMessageParts,
 } from "@/shared";
 import { useNodeStore } from "@/store/nodeStore";
-import { usePreferencesStore } from "@/store/preferencesStore";
+import { useEffectiveVisualPrefs, usePreferencesStore } from "@/store/preferencesStore";
 import { AssistantBatchCards, AssistantDeliverableCards } from "./AssistantBatchCards";
 import { useListAnchor } from "./ListAnchorContext";
 import { MessageStatsLine } from "./MessageStatsLine";
@@ -130,10 +130,9 @@ function MessageBubbleContent({
 
   const showUserAvatar = usePreferencesStore((s) => s.showUserAvatar);
   const assistantHeaderMode = usePreferencesStore((s) => s.assistantHeaderMode);
-  const showMessageBubble = usePreferencesStore((s) => s.showMessageBubble);
   const showDateTime = usePreferencesStore((s) => s.showDateTime);
   const showTokenStats = usePreferencesStore((s) => s.showTokenStats);
-  const avatarSurge = usePreferencesStore((s) => s.avatarSurge);
+  const { showMessageBubble, avatarSurge } = useEffectiveVisualPrefs();
 
   const isUser = message.role === "User";
   const isOptimistic = message.id.startsWith("optimistic-");

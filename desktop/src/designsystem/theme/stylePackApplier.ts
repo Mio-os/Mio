@@ -187,14 +187,11 @@ export function writeCommonPaletteAndTypography(
   root.style.setProperty("--mio-danger-soft", safeCssOr(basePalette.dangerContainer, "#F8E1DC"));
   root.style.setProperty("--mio-success", safeCssOr(basePalette.success, "#2E7D5B"));
 
-  root.style.setProperty(
-    "--mio-font-ui",
-    safeCssOr(pack.tokens.typography.fontFamily, DEFAULT_SAFE_UI_FONT),
-  );
-  root.style.setProperty(
-    "--mio-font-mono",
-    safeCssOr(pack.tokens.typography.monoFontFamily, DEFAULT_SAFE_MONO_FONT),
-  );
+  const safeUiFont = safeCssOr(pack.tokens.typography.fontFamily, DEFAULT_SAFE_UI_FONT);
+  const safeMonoFont = safeCssOr(pack.tokens.typography.monoFontFamily, DEFAULT_SAFE_MONO_FONT);
+  root.style.setProperty("--mio-font-ui", safeUiFont);
+  root.style.setProperty("--mio-font-mono", safeMonoFont);
+  root.style.setProperty("--mio-chat-font-family", safeUiFont);
   root.style.setProperty("--mio-color-transition-duration", `${safeColorTransitionMs(pack)}ms`);
 
   root.dataset.motionMode = pack.tokens.motion.paradigm;
@@ -326,6 +323,7 @@ export function resetDocumentToFallbackStylePack(
       prop === "--mio-fallback-grain-img" ||
       prop === "--mio-font-ui" ||
       prop === "--mio-font-mono" ||
+      prop === "--mio-chat-font-family" ||
       prop === "--mio-color-transition-duration"
     ) {
       root.style.removeProperty(prop);

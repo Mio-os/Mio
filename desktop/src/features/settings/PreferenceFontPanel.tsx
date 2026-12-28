@@ -5,8 +5,6 @@ import {
   ChoiceChip,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_CHAT_FONT_WEIGHT,
-  DEFAULT_FONT_FAMILY_ID,
-  FONT_FAMILY_PRESETS,
   FONT_WEIGHT_OPTIONS,
   Slider,
   Surface,
@@ -14,13 +12,12 @@ import {
 import { usePreferencesStore } from "@/store/preferencesStore";
 
 /**
- * 偏好设置 · 外观分区子卡：个人阅读字体排版（家族 / 字号 / 字重），独立于 UI 风格包保存。
- * （文字墨水已收口进 UI 风格包，避免与字体设置双处重复。）
+ * 偏好设置 · 外观分区子卡：个人阅读排版无障碍调节（字号 / 字重）。
+ * 1 风格包 = 1 字体家族：字体家族由当前激活 UI 风格包统一决定，此处不再提供外部字体家族切换或导入入口。
  */
 export function PreferenceFontPanel() {
   const prefs = usePreferencesStore(
     useShallow((s) => ({
-      fontFamilyId: s.fontFamilyId,
       fontSize: s.fontSize,
       fontWeight: s.fontWeight,
       update: s.update,
@@ -34,7 +31,6 @@ export function PreferenceFontPanel() {
         <Button
           size="xs"
           onClick={() => {
-            prefs.update("fontFamilyId", DEFAULT_FONT_FAMILY_ID);
             prefs.update("fontSize", DEFAULT_CHAT_FONT_SIZE);
             prefs.update("fontWeight", DEFAULT_CHAT_FONT_WEIGHT);
           }}
@@ -45,26 +41,9 @@ export function PreferenceFontPanel() {
       }
       bodyClassName="flex flex-col gap-4"
     >
-      <div className="flex flex-col gap-2">
-        <span className="text-mio-sm text-[var(--mio-text-muted)]">字体家族</span>
-        <div className="flex flex-wrap gap-2">
-          {FONT_FAMILY_PRESETS.map((f) => {
-            const active = prefs.fontFamilyId === f.id;
-            return (
-              <ChoiceChip
-                key={f.id}
-                selected={active}
-                shape="rounded"
-                size="md"
-                style={{ fontFamily: f.css }}
-                onClick={() => prefs.update("fontFamilyId", f.id)}
-              >
-                {f.label}
-              </ChoiceChip>
-            );
-          })}
-        </div>
-      </div>
+      <p className="m-0 text-mio-xs leading-relaxed text-[var(--mio-text-muted)]">
+        字体家族由当前 UI 风格包统一决定，此处仅调节个人无障碍阅读字号与字重。
+      </p>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-mio-base text-[var(--mio-text)]">

@@ -59,6 +59,7 @@ export {
   unregisterStylePack,
   subscribeStylePackRegistry,
   syncDynamicStylePackSheet,
+  migrateLegacySurfaceV3Entry,
   type StylePackRegistryEvent,
 } from "./theme/stylePackRegistry";
 
@@ -196,6 +197,7 @@ export {
 export {
   THEME_PRESETS,
   THEME_PRESET_LIST,
+  resolveThemePalette,
   applyMioThemeToDocument,
   type ThemePresetId,
   type ColorMode,
@@ -223,13 +225,9 @@ export {
 } from "./theme/swatchDeck";
 
 export {
-  FONT_FAMILY_PRESETS,
   FONT_WEIGHT_OPTIONS,
-  DEFAULT_FONT_FAMILY_ID,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_CHAT_FONT_WEIGHT,
-  resolveFontFamilyPreset,
-  type FontFamilyPreset,
   type FontWeightOption,
 } from "./theme/typography";
 
@@ -274,6 +272,10 @@ export {
   type SurfaceRadius,
 } from "./components/Surface";
 export { CardGroup, type CardGroupProps } from "./components/CardGroup";
+export {
+  StyleTuningPanel,
+  type StyleTuningPanelProps,
+} from "./components/StyleTuningPanel";
 export { ListRow, type ListRowProps } from "./components/ListRow";
 export {
   OptionRow,

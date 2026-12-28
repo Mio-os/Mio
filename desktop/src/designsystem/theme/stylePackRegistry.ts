@@ -9,6 +9,10 @@ import {
   type StylePackId,
 } from "./stylePack";
 import {
+  sanitizeTuningValues,
+  type StyleTuningValue,
+} from "./styleTuning";
+import {
   registerDynamicStyleSheetSync,
   resetDocumentToFallbackStylePack,
 } from "./stylePackApplier";
@@ -52,16 +56,75 @@ function rebuildAllStylePacksSnapshot(): void {
       : Object.freeze([...STYLE_PACK_LIST, ...CUSTOM_STYLE_PACKS.values()]);
 }
 
-/** 唯一权威风格包 ID 语法安全校验：拦截空串、超长（>128）、控制字符与原型污染键。 */
+/** 唯一权威风格包 ID 语法安全校验：先拦截控制字符，再拦截空串、超长（>128）与原型污染键。 */
 export function isSyntacticallySafeStyleKitId(raw: unknown): raw is string {
   if (typeof raw !== "string") return false;
+  if (/[\x00-\x1f\x7f]/.test(raw)) return false;
   const trimmed = raw.trim();
   return (
     trimmed.length > 0 &&
     trimmed.length <= 128 &&
-    !/[\x00-\x1f\x7f]/.test(trimmed) &&
     !FORBIDDEN_STYLE_ID_KEYS.has(trimmed)
   );
+}
+
+const LEGACY_V3_MIGRATION_RULES: Readonly<
+  Record<
+    BuiltinStylePackId,
+    {
+      readonly expectedBaseKind: string;
+      readonly fieldMap: Readonly<Record<string, string>>;
+    }
+  >
+> = Object.freeze({
+  mio_fluid: {
+    expectedBaseKind: "glass",
+    fieldMap: {
+      opacity: "surface_opacity",
+      blurPx: "surface_blur",
+      borderOpacity: "border_strength",
+    },
+  },
+  mio_liquid_glass: {
+    expectedBaseKind: "liquid_glass",
+    fieldMap: {
+      opacity: "glass_opacity",
+      blurPx: "glass_blur",
+      borderOpacity: "rim_strength",
+    },
+  },
+  mio_neumorphism: {
+    expectedBaseKind: "monolith",
+    fieldMap: {
+      borderOpacity: "bevel_strength",
+    },
+  },
+});
+
+/**
+ * 单条容错迁移旧 `surfaceByStyle.v3` 存档条目至 `tuningByStyle.v4`：
+ * 仅当 `packId` 为已知内置风格且旧条目 `baseKind` 与该风格唯一基调严格一致时，
+ * 按白名单映射有限浮点微调参数并过 `sanitizeTuningValues` 清洗；跨基底或损坏条目一律静默忽略返回 `null`。
+ */
+export function migrateLegacySurfaceV3Entry(
+  packId: string,
+  rawEntry: unknown,
+): Record<string, StyleTuningValue> | null {
+  if (!isBuiltinStylePackId(packId)) return null;
+  if (!rawEntry || typeof rawEntry !== "object" || Array.isArray(rawEntry)) return null;
+
+  const rule = LEGACY_V3_MIGRATION_RULES[packId];
+  const record = rawEntry as Record<string, unknown>;
+  if (record.baseKind !== rule.expectedBaseKind) return null;
+
+  const mapped: Record<string, unknown> = {};
+  for (const [legacyKey, nextKey] of Object.entries(rule.fieldMap)) {
+    const val = record[legacyKey];
+    if (typeof val === "number" && Number.isFinite(val)) {
+      mapped[nextKey] = val;
+    }
+  }
+  return sanitizeTuningValues(BUILTIN_STYLE_PACKS[packId].tuningSchema, mapped);
 }
 
 export function subscribeStylePackRegistry(listener: StylePackRegistryListener): () => void {

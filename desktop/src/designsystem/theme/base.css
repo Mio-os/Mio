@@ -13,11 +13,13 @@ body,
   overflow: hidden;
   background: var(--mio-bg);
   color: var(--mio-text);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--mio-font-ui);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-user-select: none;
-  transition: background-color 240ms ease, color 200ms ease;
+  transition:
+    background-color var(--mio-color-transition-duration, 220ms) ease,
+    color var(--mio-color-transition-duration, 220ms) ease;
 }
 
 /* 桌面端原生选区铁律：外壳与背景默认禁止拖选，仅对正文、思考、代码、日志与输入框放行 */
@@ -70,6 +72,7 @@ input[type="checkbox"]:focus-visible {
 }
 
 .font-mono {
+  font-family: var(--mio-font-mono);
   font-variant-numeric: tabular-nums;
 }
 

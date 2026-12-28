@@ -20,6 +20,7 @@ import {
 import { useNodeStore } from "@/store/nodeStore";
 import {
   resolveEffectiveBgImage,
+  useEffectiveVisualPrefs,
   usePreferencesStore,
   type BgSourcePolicy,
   type ChatBgMode,
@@ -80,7 +81,8 @@ function nodeBgToUiMode(nb: NodeBackground): ChatBgMode {
 /** 外观设置 · 聊天背景卡片（支持云端节点双槽同步 + 原生端可选本机按节点覆盖）。 */
 export function PreferenceBackgroundCard() {
   const resolvedMode = useThemeStore((s) => s.resolvedMode);
-  const suspendsWallpaper = useThemeStore((s) => s.suspendsWallpaper);
+  const { suspensions } = useEffectiveVisualPrefs();
+  const suspendsWallpaper = suspensions.suspendWallpaper;
   const client = useNodeStore((s) => s.client);
   const activeNodeId = useNodeStore((s) => s.activeNodeId);
   const isWeb = isBrowserWebRuntime();

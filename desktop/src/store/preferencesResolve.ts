@@ -5,8 +5,8 @@ import {
   DEFAULT_BG_SOLID_COLOR,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_CHAT_FONT_WEIGHT,
-  DEFAULT_FONT_FAMILY_ID,
-  resolveFontFamilyPreset,
+  type InkPackId,
+  type PreferenceSuspensions,
 } from "@/designsystem";
 import { detectViewportSlot } from "./nodeBackgroundSync";
 import { safeStorageGet } from "./safeStorage";
@@ -26,7 +26,6 @@ export interface DesktopPreferences {
   bgImageUrl: string;
   bgLocalName: string;
   bgOpacity: number;
-  fontFamilyId: string;
   fontSize: number;
   fontWeight: number;
   renderMarkdown: boolean;
@@ -55,7 +54,6 @@ export const DEFAULT_PREFS: DesktopPreferences = {
   bgImageUrl: "",
   bgLocalName: "",
   bgOpacity: 0.45,
-  fontFamilyId: DEFAULT_FONT_FAMILY_ID,
   fontSize: DEFAULT_CHAT_FONT_SIZE,
   fontWeight: DEFAULT_CHAT_FONT_WEIGHT,
   renderMarkdown: true,
@@ -83,7 +81,7 @@ export function loadPreferences(): DesktopPreferences {
       parsed.bgSourcePolicy === undefined &&
       !isBrowserWebRuntime() &&
       Boolean(parsed.bgMode && parsed.bgMode !== "default");
-    return {
+    return extractPreferencesData({
       ...DEFAULT_PREFS,
       ...parsed,
       bgSourcePolicy: hasLegacyLocalBg
@@ -91,7 +89,7 @@ export function loadPreferences(): DesktopPreferences {
         : parsed.bgSourcePolicy === "local"
           ? "local"
           : "follow_node",
-    };
+    });
   } catch (err) {
     console.warn("[preferencesStore] 读取本地偏好失败，回退默认配置:", err);
     return DEFAULT_PREFS;
@@ -105,6 +103,48 @@ export interface EffectiveBackgroundView {
   bgOpacity: number;
   activeImageUrl: string;
   isNodeManaged: boolean;
+}
+
+export interface EffectiveVisualPrefsInput {
+  readonly background: EffectiveBackgroundView;
+  readonly inkPackId: InkPackId;
+  readonly avatarSurge: boolean;
+  readonly showMessageBubble: boolean;
+  readonly colorTransitionMs: number;
+}
+
+export interface EffectiveVisualPrefs {
+  readonly background: EffectiveBackgroundView;
+  readonly inkPackId: InkPackId;
+  readonly avatarSurge: boolean;
+  readonly showMessageBubble: boolean;
+  readonly colorTransitionMs: number;
+  readonly suspensions: PreferenceSuspensions;
+}
+
+/**
+ * 唯一权威非破坏性外置特效暂挂解析器：
+ * 按当前激活 `StylePack.suspensions` 计算运行时有效视觉偏好，绝不修改用户持久化的原始偏好值。
+ */
+export function resolveEffectiveVisualPrefs(
+  raw: EffectiveVisualPrefsInput,
+  suspensions: PreferenceSuspensions,
+): EffectiveVisualPrefs {
+  const safeTransitionMs =
+    typeof raw.colorTransitionMs === "number" && Number.isFinite(raw.colorTransitionMs)
+      ? Math.max(0, Math.round(raw.colorTransitionMs))
+      : 220;
+
+  return {
+    background: suspensions.suspendWallpaper
+      ? { ...raw.background, bgMode: "default", activeImageUrl: "" }
+      : raw.background,
+    inkPackId: suspensions.suspendInkPack ? "standard" : raw.inkPackId,
+    avatarSurge: suspensions.suspendAvatarSurge ? false : raw.avatarSurge,
+    showMessageBubble: suspensions.suspendMessageBubble ? false : raw.showMessageBubble,
+    colorTransitionMs: suspensions.suspendColorTransition ? 0 : safeTransitionMs,
+    suspensions,
+  };
 }
 
 export function resolveEffectiveBgImage(state: {
@@ -201,8 +241,7 @@ export function applyPreferencesToDocument(
   },
 ) {
   const root = document.documentElement;
-  const font = resolveFontFamilyPreset(prefs.fontFamilyId);
-  root.style.setProperty("--mio-chat-font-family", font.css);
+  // 1 包 1 字体：--mio-chat-font-family 由 stylePackApplier.ts 跟随当前 StylePack 派发，此处仅派发阅读字号与字重
   root.style.setProperty("--mio-chat-font-size", `${prefs.fontSize}px`);
   root.style.setProperty("--mio-chat-font-weight", String(prefs.fontWeight));
   const resolved = resolveEffectiveBgView({
@@ -229,7 +268,6 @@ export function extractPreferencesData(s: DesktopPreferences): DesktopPreference
     bgImageUrl: s.bgImageUrl,
     bgLocalName: s.bgLocalName,
     bgOpacity: s.bgOpacity,
-    fontFamilyId: s.fontFamilyId,
     fontSize: s.fontSize,
     fontWeight: s.fontWeight,
     renderMarkdown: s.renderMarkdown,
