@@ -8,7 +8,6 @@ import com.mine.mio.core.browser.BrowserResult
 import com.mine.mio.core.browser.BrowserTraceCall
 import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
-import com.mine.mio.core.device.HeadlessDeviceBackend
 import com.mine.mio.core.device.DeviceShellResult
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.HostDirectoryListing
@@ -215,7 +214,7 @@ class AndroidRustCoreBridgeHardeningTest {
         var seenWakeup: Long? = -1L
         val queriedEnvIds = mutableListOf<String>()
 
-        val fakeDevice = object : DeviceBackend by HeadlessDeviceBackend(HostPlatform.ANDROID) {
+        val fakeDevice = object : StubDeviceBackend(HostPlatform.ANDROID) {
             override suspend fun tap(x: Int, y: Int, button: String, doubleClick: Boolean): DeviceOpResult<String> {
                 seenTap = "$x,$y,$button,$doubleClick"
                 return DeviceOpResult.Ok("ok")
@@ -364,7 +363,7 @@ class AndroidRustCoreBridgeHardeningTest {
                 PrivilegedExecResult(exitCode = 0, output = oversizedAscii, timedOut = false)
             },
             deviceProvider = {
-                object : DeviceBackend by HeadlessDeviceBackend(HostPlatform.ANDROID) {
+                object : StubDeviceBackend(HostPlatform.ANDROID) {
                     override suspend fun runAdbShell(command: String, timeoutMs: Long): DeviceOpResult<DeviceShellResult> =
                         DeviceOpResult.Ok(DeviceShellResult(exitCode = 0, output = oversizedAscii))
                 }
@@ -504,7 +503,7 @@ class AndroidRustCoreBridgeHardeningTest {
         var webGrabCalled = false
         val bridge = AndroidRustHostBridge(
             deviceProvider = {
-                object : DeviceBackend by HeadlessDeviceBackend(HostPlatform.ANDROID) {
+                object : StubDeviceBackend(HostPlatform.ANDROID) {
                     override suspend fun swipe(direction: String, distance: Float): DeviceOpResult<String> {
                         seenSwipe = distance
                         return DeviceOpResult.Ok("ok")

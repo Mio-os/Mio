@@ -74,21 +74,3 @@ interface BrowserBackend {
 
     suspend fun handoff(sessionId: String, reason: String, kind: String): JsonObject
 }
-
-/**
- * 跨平台浏览器后端统一分流路由器（按 `HostPlatform` 集中路由）。
- */
-object BrowserBackendRouter {
-    fun resolve(
-        platform: HostPlatform,
-        androidBackend: (() -> BrowserBackend)? = null,
-        cdpBackend: (() -> BrowserBackend)? = null,
-    ): BrowserBackend = when (platform) {
-        HostPlatform.ANDROID -> requireNotNull(androidBackend) {
-            "Android 平台必须注入 AndroidBrowserBackend"
-        }.invoke()
-        HostPlatform.WINDOWS, HostPlatform.LINUX -> requireNotNull(cdpBackend) {
-            "${platform.wire} 平台必须注入 CdpBrowserBackend"
-        }.invoke()
-    }
-}

@@ -98,14 +98,3 @@ class AndroidBrowserBackend(
     override suspend fun handoff(sessionId: String, reason: String, kind: String): JsonObject =
         session.handoff(sessionId, reason, kind)
 }
-
-/**
- * Android 端浏览器工具组装配入口（兼容原签名，经统一 `BrowserBackendRouter` 分流至 `AndroidBrowserBackend`）。
- */
-fun browserTools(session: BrowserSession, context: Context): List<Tool> {
-    val backend = BrowserBackendRouter.resolve(
-        platform = HostPlatform.ANDROID,
-        androidBackend = { AndroidBrowserBackend(session, context) },
-    )
-    return browserTools(backend)
-}

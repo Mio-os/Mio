@@ -1,7 +1,6 @@
 package com.mine.mio.core.browser
 
 import android.view.KeyEvent
-import com.mine.mio.core.domain.tool.BROWSER_TOOL_ID
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextPipeline
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextResult
@@ -9,10 +8,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -20,87 +17,14 @@ import org.junit.jupiter.api.Test
 class BrowserM3ToolsTest {
 
     @Test
-    fun `unified toolset registers all 12 tools under single BROWSER_TOOL_ID`() {
-        val fakeBackend = object : BrowserBackend {
-            override val platform = com.mine.mio.core.model.HostPlatform.ANDROID
-            private fun stub() = browserErrorPayload("unavailable")
-            override suspend fun sessionStatus() = stub()
-            override suspend fun sessionStart(sessionId: String, rawUrl: String?, desktop: Boolean?, reveal: Boolean) = stub()
-            override suspend fun sessionClose() = stub()
-            override suspend fun tabsList() = stub()
-            override suspend fun tabNew(sessionId: String, rawUrl: String?, desktop: Boolean?) = BrowserResult("unavailable")
-            override suspend fun tabSwitch(tabId: String) = stub()
-            override suspend fun tabClose(tabId: String) = stub()
-            override suspend fun open(sessionId: String, rawUrl: String, newTab: Boolean, desktop: Boolean?, trace: BrowserTraceCall?) = BrowserResult("unavailable")
-            override suspend fun observe(sessionId: String, arguments: kotlinx.serialization.json.JsonObject, trace: BrowserTraceCall?) = BrowserResult("unavailable")
-            override suspend fun readPageContent(sessionId: String, request: BrowserReadRequest) = "" to BrowserReadOutcome.Fail("unavailable", "unavailable")
-            override suspend fun captureScreenshot(sessionId: String, grid: Boolean, numbers: Boolean, quality: Int) = stub() to null
-            override suspend fun waitFor(sessionId: String, condition: String, value: String, timeoutMs: Long) = stub()
-            override suspend fun act(sessionId: String, command: kotlinx.serialization.json.JsonObject, waitText: String, trace: BrowserTraceCall?) = BrowserResult("unavailable")
-            override suspend fun navigate(sessionId: String, action: BrowserHistoryAction, trace: BrowserTraceCall?) = BrowserResult("unavailable")
-            override suspend fun pressKey(sessionId: String, keyName: String) = stub()
-            override suspend fun touch(sessionId: String, action: String, x: Int?, y: Int?, fromX: Int?, fromY: Int?, toX: Int?, toY: Int?, durationMs: Long?) = stub()
-            override suspend fun evalJs(sessionId: String, expression: String, timeoutMs: Long) = stub()
-            override suspend fun cookies(sessionId: String, action: String, domain: String?) = stub()
-            override suspend fun handoff(sessionId: String, reason: String, kind: String) = stub()
+    fun `resolveNewTabUrl accepts blank variants and valid http urls, rejects dangerous schemes`() {
+        for (blank in listOf(null, "", "   ", "about:blank", "ABOUT:BLANK", "  About:Blank  ")) {
+            assertEquals("", resolveNewTabUrl(blank), "expected blank for '$blank'")
         }
-        val tools = browserTools(fakeBackend)
-        val expected = setOf(
-            "browser_session", "browser_tabs", "browser_open", "browser_handoff",
-            "browser_observe", "browser_read", "browser_screenshot", "browser_wait",
-            "browser_act", "browser_touch", "browser_eval", "browser_cookies",
-        )
-        assertEquals(expected, tools.map { it.definition.name }.toSet())
-        assertTrue(tools.all { it.definition.group == BROWSER_TOOL_ID })
-        assertTrue(tools.all { it.definition.inputSchema["properties"]?.jsonObject?.containsKey("browser_id") == true })
-    }
-
-    @Test
-    fun `validateBrowserId accepts omitted or default and rejects unknown`() {
-        assertNull(validateBrowserId(buildJsonObject {}))
-        assertNull(validateBrowserId(buildJsonObject { put("browser_id", "default") }))
-        val err = validateBrowserId(buildJsonObject { put("browser_id", "instance-2") })
-        assertNotNull(err)
-        assertTrue(err!!.isError)
-        assertTrue(err.text.contains("unknown_browser_id"))
-    }
-
-    @Test
-    fun `buildBrowserActCommand accepts Playwright locator, clear, hover, and scroll_to`() {
-        val locCmd = buildBrowserActCommand(buildJsonObject {
-            put("action", "click")
-            putJsonObject("locator") {
-                put("by", "role")
-                put("role", "button")
-                put("value", "Sign in")
-            }
-        })
-        assertNotNull(locCmd)
-        assertEquals("click", locCmd!!.string("action"))
-        assertEquals("role", locCmd["locator"]?.jsonObject?.string("by"))
-
-        val clearCmd = buildBrowserActCommand(buildJsonObject {
-            put("action", "clear")
-            put("target", "doc-1:5")
-        })
-        assertNotNull(clearCmd)
-        assertEquals("clear", clearCmd!!.string("action"))
-
-        val hoverCmd = buildBrowserActCommand(buildJsonObject {
-            put("action", "hover")
-            putJsonObject("locator") { put("by", "text"); put("value", "Menu") }
-        })
-        assertNotNull(hoverCmd)
-
-        val scrollTopCmd = buildBrowserActCommand(buildJsonObject {
-            put("action", "scroll_to")
-            put("direction", "top")
-        })
-        assertNotNull(scrollTopCmd)
-        assertEquals("top", scrollTopCmd!!.string("direction"))
-
-        // click 既无 target 也无 locator 必须拒绝
-        assertNull(buildBrowserActCommand(buildJsonObject { put("action", "click") }))
+        assertEquals("https://example.com/a", resolveNewTabUrl("https://example.com/a"))
+        for (bad in listOf("javascript:alert(1)", "file:///etc/passwd", "data:text/html,hi")) {
+            assertNull(resolveNewTabUrl(bad), "expected null for '$bad'")
+        }
     }
 
     @Test

@@ -60,4 +60,10 @@ object GoogleUrl {
         "https://lens.google.com/uploadbyurl?url=" + enc(imageUrl) + "&hl=en"
 
     const val LENS_HOME_URL = "https://images.google.com/?hl=en"
+
+    const val SOCS_COOKIE_NAME = "SOCS"
+    const val SOCS_COOKIE_VALUE =
+        "CAISHAgBEhJnd3NfMjAyMzA4MTAtMDMtMDAtcHJpdmFjeS5wcm9maWxlX2Nvb2tpZV9leGFtcHRlZBqCAkNvbnNlbnRfQ29va2llEiABSgEZAioAAhgAYgAAigAAWAAqAGIAAJIAAJAAaIAA"
+    const val SOCS_COOKIE_HEADER =
+        "$SOCS_COOKIE_NAME=$SOCS_COOKIE_VALUE; Path=/; Domain=.google.com; Secure"
 }

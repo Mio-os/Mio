@@ -1,5 +1,6 @@
 package com.mine.mio.core.browser
 
+import com.mine.mio.core.model.ToolResultContent
 import com.mine.mio.core.tools.local.webgrab.WebGrabTextFormat
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 
 @Serializable
 data class BrowserElement(
@@ -231,3 +233,73 @@ data class BrowserEvalOutcome(
     val error: String? = null,
     val truncated: Boolean = false,
 )
+
+private val OK_BROWSER_STATUSES = setOf(
+    "ready", "closed", "dispatched", "page_changed", "navigation_observed",
+    "expected_text_observed", "result_unconfirmed", "form_value_confirmed",
+    "condition_met", "timeout", "handoff_requested",
+)
+
+fun BrowserResult.toToolResult(filter: JsonObject?): ToolResultContent {
+    val payload = buildJsonObject {
+        put("status", status)
+        put("browser_id", DEFAULT_BROWSER_ID)
+        loadFailure?.let { failure ->
+            putJsonObject("error") {
+                put("kind", failure.kind)
+                put("code", failure.code)
+                put("description", failure.description)
+            }
+        }
+        historyTrace?.let { put("history_trace", it) }
+        (snapshot?.url ?: url)?.let { put("url", it) }
+        text?.takeIf { it.isNotEmpty() }?.let { put("page_text", it) }
+        scroll?.let { put("scroll_result", it) }
+        content?.let { fields ->
+            for (key in listOf("table_count", "table", "json_body", "tab_id", "text_total", "next_text_offset")) {
+                fields[key]?.let { put(key, it) }
+            }
+        }
+        form?.let { value ->
+            putJsonObject("form_result") {
+                put("verified", value.verified)
+                value.selectedValue?.let { put("selected_value", it) }
+                value.selectedLabel?.let { put("selected_label", it) }
+            }
+        }
+        snapshot?.let { page ->
+            put("title", page.title)
+            val requestedScope = filter?.string("scope")
+            val query = filter?.string("query").orEmpty().trim()
+            val kind = filter?.string("kind").orEmpty()
+            val region = filter?.string("region").orEmpty().trim()
+            val initial = page.filtered(query, kind, region, loaded = requestedScope == "loaded").toList()
+            val candidates = if (initial.isEmpty() && requestedScope == null) {
+                page.filtered(query, kind, region, loaded = true).toList()
+            } else {
+                initial
+            }
+            val offset = filter?.string("offset")?.toIntOrNull()?.coerceIn(0, candidates.size) ?: 0
+            put("matched", candidates.size)
+            if (offset + 30 < candidates.size) put("next_offset", offset + 30)
+            putJsonArray("elements") {
+                for (item in candidates.drop(offset).take(30)) add(buildJsonObject {
+                    put("id", item.id)
+                    put("target", page.reference(item.id))
+                    put("kind", item.kind)
+                    put("name", item.name)
+                    put("region", item.region)
+                    item.frameOrigin?.let { put("frame_origin", it) }
+                    put("visibility", item.visibility)
+                    if (item.disabled) put("disabled", true)
+                    if (item.manual) put("needs_user", true)
+                    item.checked?.let { put("checked", it) }
+                    item.toggleType?.let { put("toggle_type", it) }
+                    if (item.indeterminate) put("indeterminate", true)
+                })
+            }
+        }
+    }
+    val ok = status in OK_BROWSER_STATUSES
+    return ToolResultContent(payload.toString(), isError = !ok)
+}

@@ -3,7 +3,7 @@ package com.mine.mio.core.tools.android
 import android.content.Context
 import android.webkit.CookieManager
 import com.mine.mio.core.tools.local.google.GoogleLensUploader
-import com.mine.mio.core.tools.local.google.GooglePlatformDeps
+import com.mine.mio.core.tools.local.google.GoogleUrl
 import com.mine.mio.core.tools.local.webgrab.GrabFormat
 import com.mine.mio.core.tools.local.webgrab.GrabOutcome
 import com.mine.mio.core.tools.local.webgrab.WebGrabEngine
@@ -35,7 +35,7 @@ object AndroidToolsBridge {
                 runCatching {
                     CookieManager.getInstance().setCookie(
                         "https://google.com/",
-                        GooglePlatformDeps.SOCS_COOKIE_HEADER,
+                        GoogleUrl.SOCS_COOKIE_HEADER,
                     )
                 }
             }

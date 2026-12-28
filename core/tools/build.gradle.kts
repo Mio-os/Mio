@@ -21,11 +21,8 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.okhttp)
-    implementation(libs.jsoup)
-    implementation(libs.koin.core)
 
-    // 纯 JVM 单测（dispatcher 出口截断、工具契约、HttpWebPageFetcher 等；零 Android 依赖）
+    // 纯 JVM 单测（WebGrab 过滤/脚本/URL 与 GoogleUrl；零 Android 依赖）
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.jupiter.engine)

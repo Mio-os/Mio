@@ -404,15 +404,10 @@ def _verify_agent_limits(limits: dict[str, int], errors: list[str]) -> None:
         ("Desktop GlobalConfig trigger default", "desktop/src/features/settings/GlobalConfigSection.tsx", r"compressTriggerPercent\s*\?\?\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Desktop SessionCompressTab trigger default", "desktop/src/features/chat/composer/sessionConfig/SessionCompressTab.tsx", r"compressTriggerPercent\s*\?\?\s*([0-9_]+)", limits["defaultTriggerPercent"]),
         ("Rust SPILL_THRESHOLD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_THRESHOLD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
-        ("Kotlin OUTPUT_CAP_CHARS", "core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt", r"const val OUTPUT_CAP_CHARS\s*=\s*([0-9_]+)", limits["spillThresholdChars"]),
         ("Rust SPILL_HEAD_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_HEAD_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillHeadChars"]),
-        ("Kotlin OUTPUT_HEAD_CHARS", "core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt", r"const val OUTPUT_HEAD_CHARS\s*=\s*([0-9_]+)", limits["spillHeadChars"]),
         ("Rust SPILL_TAIL_CHARS", "core-rs/crates/mio-kernel/src/tool_spills.rs", r"SPILL_TAIL_CHARS:\s*usize\s*=\s*([0-9_]+)", limits["spillTailChars"]),
-        ("Kotlin OUTPUT_TAIL_CHARS", "core/tools/src/main/java/com/mine/mio/core/tools/ToolOutputSpillHook.kt", r"const val OUTPUT_TAIL_CHARS\s*=\s*([0-9_]+)", limits["spillTailChars"]),
         ("Rust MAX_SUBAGENT_DEPTH", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_SUBAGENT_DEPTH:\s*i32\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
-        ("Kotlin AgentToolCore.MAX_DEPTH", "core/tools/src/main/java/com/mine/mio/core/tools/local/AgentToolCore.kt", r"const val MAX_DEPTH\s*=\s*([0-9_]+)", limits["maxSubagentDepth"]),
         ("Rust MAX_CONCURRENT_SUBAGENTS_PER_PARENT", "core-rs/crates/mio-kernel/src/subagent.rs", r"MAX_CONCURRENT_SUBAGENTS_PER_PARENT:\s*usize\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
-        ("Kotlin AgentBackgroundJobs.MAX_ACTIVE_PER_SESSION", "core/tools/src/main/java/com/mine/mio/core/tools/local/AgentBackgroundJobs.kt", r"const val MAX_ACTIVE_PER_SESSION\s*=\s*([0-9_]+)", limits["maxConcurrentSubagentsPerParent"]),
         ("Rust MAX_PINNED_MEMORY_INJECTION_BYTES", "core-rs/crates/mio-knowledge/src/memory_format.rs", r"MAX_PINNED_MEMORY_INJECTION_BYTES:\s*usize\s*=\s*([0-9_*\s]+);", limits["pinnedMemoryTotalBudgetBytes"]),
         ("Kotlin MAX_PINNED_MEMORY_INJECTION_BYTES", "core/domain/src/main/java/com/mine/mio/core/domain/prompt/memory/MemoryPoolBuilder.kt", r"const val MAX_PINNED_MEMORY_INJECTION_BYTES\s*=\s*([0-9_*\s]+)", limits["pinnedMemoryTotalBudgetBytes"]),
         ("Rust DEFAULT_FIRST_BYTE_TIMEOUT", "core-rs/crates/mio-llm/src/retry.rs", r"DEFAULT_FIRST_BYTE_TIMEOUT:\s*Duration\s*=\s*Duration::from_secs\(([0-9_]+)\)", limits["llmFirstByteTimeoutSecs"]),
@@ -436,59 +431,6 @@ def _extract_rs_tables(rel_path: str) -> set[str]:
         )
     )
     return {t for t in raw if t != "room_master_table" and not t.startswith("_mio_mig_")}
-
-
-def _find_matching_paren(text: str, open_pos: int) -> int:
-    depth = 0
-    in_str = False
-    i = open_pos
-    while i < len(text):
-        ch = text[i]
-        if in_str:
-            if ch == "\\":
-                i += 2
-                continue
-            if ch == '"':
-                in_str = False
-        else:
-            if ch == '"':
-                in_str = True
-            elif ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-                if depth == 0:
-                    return i
-        i += 1
-    return -1
-
-
-def _extract_kotlin_entity_tables(dir_rel: str, class_filter: set[str] | None = None) -> set[str]:
-    out: set[str] = set()
-    for p in sorted((ROOT / dir_rel).rglob("*.kt")):
-        txt = p.read_text(encoding="utf-8")
-        idx = 0
-        while True:
-            pos = txt.find("@Entity", idx)
-            if pos < 0:
-                break
-            idx = pos + 7
-            open_p = txt.find("(", idx)
-            if open_p < 0 or txt[idx:open_p].strip():
-                continue
-            close_p = _find_matching_paren(txt, open_p)
-            if close_p < 0:
-                continue
-            ann = txt[open_p + 1 : close_p]
-            m_tbl = re.search(r'tableName\s*=\s*"([^"]+)"', ann)
-            m_cls = re.search(
-                r"\bdata\s+class\s+([A-Za-z0-9_]+)", txt[close_p + 1 : close_p + 160]
-            )
-            if m_tbl and m_cls:
-                table, cls = m_tbl.group(1), m_cls.group(1)
-                if class_filter is None or cls in class_filter:
-                    out.add(table)
-    return out
 
 
 def _verify_sqlite_tables(tables_spec: dict[str, list[str]], errors: list[str]) -> None:

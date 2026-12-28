@@ -17,16 +17,6 @@ class BrowserHistoryTraceTest {
     private val after = before.copy(timestampMs = 200, index = 1, webViewUrl = "form")
 
     @Test
-    fun `replaying the original back automatically captures history and other actions remain opt in`() {
-        assertEquals(true, traceBrowserHistory("back", null))
-        assertEquals(false, traceBrowserHistory("back", false))
-        assertEquals(false, traceBrowserHistory("click", null))
-        assertEquals(true, traceBrowserHistory("click", true))
-        assertEquals(true, traceBrowserHistory(null, true))
-        assertEquals(false, traceBrowserHistory("fill", true))
-    }
-
-    @Test
     fun `report correlates raw call and native indices even when URLs repeat`() {
         val trace = call.report(before, after, sameView = true, status = "navigation_observed")
         assertEquals(arguments, trace["arguments"])

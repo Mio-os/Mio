@@ -15,6 +15,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 const val DEFAULT_BROWSER_ID = "default"
 const val BROWSER_WAIT_MIN_MS = 50L
@@ -170,26 +171,29 @@ fun JsonObject.boolean(key: String): Boolean? =
 fun JsonObject.intValue(key: String): Int? =
     (get(key) as? JsonPrimitive)?.intOrNull
 
+private val WHOLE_PAGE_SELECTORS = setOf("null", "none", "undefined", "*", "body", "html", "document")
+
+fun sanitizeReadSelector(raw: String?): String? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    return if (trimmed.lowercase() in WHOLE_PAGE_SELECTORS) null else trimmed
+}
+
+fun observeContentCommand(arguments: JsonObject) = buildJsonObject {
+    put("op", "observe")
+    (arguments["text_offset"] as? JsonPrimitive)?.intOrNull?.let { put("textOffset", it.coerceAtLeast(0)) }
+    putJsonObject("content") {
+        for (key in listOf("table_index", "row_offset", "column_offset", "cell_offset", "json_offset")) {
+            (arguments[key] as? JsonPrimitive)?.intOrNull?.let { put(key, it.coerceAtLeast(0)) }
+        }
+    }
+}
+
 /**
- * 浏览器隔离世界注入脚本包（classpath 单源，Android WebView 与 Desktop/Linux CDP 共用）。
+ * 浏览器隔离世界注入脚本包（Android WebView classpath 单源）。
  */
 object BrowserScriptBundle {
     private val coreCache = AtomicReference<String?>(null)
-
-    private const val CDP_SHIM_JS = """
-(function() {
-  if (!globalThis.mineBrowser && typeof globalThis.__mioCdpSend === 'function') {
-    var bridge = {
-      onmessage: null,
-      postMessage: function(data) { globalThis.__mioCdpSend(String(data)); }
-    };
-    globalThis.mineBrowser = bridge;
-    globalThis.__mioCdpRecv = function(data) {
-      if (typeof bridge.onmessage === 'function') bridge.onmessage({ data: data });
-    };
-  }
-})();
-"""
 
     fun loadCoreScript(): String {
         coreCache.get()?.let { return it }
@@ -198,8 +202,6 @@ object BrowserScriptBundle {
         coreCache.set(combined)
         return combined
     }
-
-    fun loadCdpScript(): String = CDP_SHIM_JS + "\n" + loadCoreScript()
 
     private fun readResource(path: String): String {
         val stream = BrowserScriptBundle::class.java.classLoader?.getResourceAsStream(path)

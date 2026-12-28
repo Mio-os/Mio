@@ -8,7 +8,6 @@ import com.mine.mio.core.browser.BrowserResult
 import com.mine.mio.core.browser.BrowserTraceCall
 import com.mine.mio.core.device.DeviceBackend
 import com.mine.mio.core.device.DeviceOpResult
-import com.mine.mio.core.device.HeadlessDeviceBackend
 import com.mine.mio.core.domain.repository.LinuxEnvRepository
 import com.mine.mio.core.model.HostPlatform
 import com.mine.mio.core.model.HostDirectoryEntry
@@ -722,7 +721,7 @@ class AndroidRustHostBridgeTest {
     @Test
     fun `device open_url bridge fails closed on dangerous schemes and forwards valid http urls`() {
         val opened = mutableListOf<String>()
-        val fakeDevice = object : DeviceBackend by HeadlessDeviceBackend(HostPlatform.ANDROID) {
+        val fakeDevice = object : StubDeviceBackend(HostPlatform.ANDROID) {
             override suspend fun openUrl(url: String): DeviceOpResult<String> {
                 opened += url
                 return DeviceOpResult.Ok("已打开：$url")

@@ -282,24 +282,6 @@ def verify_core_dto_fields(root: Path, dto_spec: dict[str, list[str]], errors: l
             _compare_subset(f"Desktop {key}", exp, ts_actual, errors)
 
 
-def _load_room_columns(root: Path, json_rel: str) -> dict[str, dict[str, dict[str, object]]]:
-    data = json.loads((root / json_rel).read_text(encoding="utf-8"))
-    tables: dict[str, dict[str, dict[str, object]]] = {}
-    for ent in data["database"]["entities"]:
-        if ent.get("ftsVersion"):
-            continue
-        pks = set(ent.get("primaryKey", {}).get("columnNames", []))
-        cols: dict[str, dict[str, object]] = {}
-        for f in ent["fields"]:
-            cols[f["columnName"]] = {
-                "type": f["affinity"].upper(),
-                "notNull": bool(f.get("notNull", False)),
-                "pk": f["columnName"] in pks,
-            }
-        tables[ent["tableName"]] = cols
-    return tables
-
-
 def _load_rust_columns_from_ddl(root: Path, rs_rel: str) -> dict[str, dict[str, dict[str, object]]]:
     txt = (root / rs_rel).read_text(encoding="utf-8").split("#[cfg(test)]", 1)[0]
     stmts = re.findall(
