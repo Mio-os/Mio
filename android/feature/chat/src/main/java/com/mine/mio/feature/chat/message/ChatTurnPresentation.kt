@@ -1,12 +1,12 @@
 package com.mine.mio.feature.chat.message
 
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
+import com.mine.mio.core.designsystem.theme.style.cornerShapeFor
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -39,11 +39,11 @@ internal fun chatBubbleShape(
     outerCorner: Dp = Dimens.cardGroupCorner,
     innerCorner: Dp = Dimens.cardGroupInnerCorner,
     tailCorner: Dp = BubbleTailCorner,
-    @Suppress("UNUSED_PARAMETER") cornerCurve: CornerCurve = CornerCurve.Circular,
+    cornerCurve: CornerCurve = CornerCurve.Circular,
 ): CornerBasedShape {
-    // 聊天气泡始终走硬件 SkRRect 快路径（RoundedCornerShape），避免滚屏时 Path 轮廓打废 RenderNode 裁剪与阴影加速。
     fun build(topStart: Dp, topEnd: Dp, bottomEnd: Dp, bottomStart: Dp): CornerBasedShape =
-        RoundedCornerShape(
+        cornerShapeFor(
+            curve = cornerCurve,
             topStart = topStart,
             topEnd = topEnd,
             bottomEnd = bottomEnd,

@@ -123,7 +123,7 @@ data class MioStyleBorders(
  * 5. 色板派生函数（paletteTransform）
  * 6. 21 槽单基调表面编译器（surfaceCompiler）
  * 7. 导航模糊引脚（chromeBlurTarget）
- * + 扩展槽 1（iconPack / controlRenderer / chromeRenderer）
+ * + 扩展槽 1（iconPack / controlRenderer / chromeRenderer / chatStageRenderer）
  * + 扩展槽 2（previewCard 纯参数缩略图）
  */
 @Immutable
@@ -138,6 +138,7 @@ data class StylePack(
     val iconPack: MioIconPack = DefaultMioIconPack,
     val controlRenderer: MioControlRenderer = MaterialControlRenderer,
     val chromeRenderer: MioPageChromeRenderer = FloatingPageChromeRenderer,
+    val chatStageRenderer: MioChatStageRenderer = StandardChatStageRenderer,
     val paletteTransform: (
         baseScheme: ColorScheme,
         extendColors: ExtendColors,

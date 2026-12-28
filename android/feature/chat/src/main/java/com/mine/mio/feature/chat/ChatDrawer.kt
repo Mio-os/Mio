@@ -3,19 +3,13 @@ package com.mine.mio.feature.chat
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,16 +21,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
-import com.mine.mio.core.designsystem.icon.AppIcons
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
@@ -51,11 +42,9 @@ import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-private val DrawerOverlayCorner = 24.dp
-
 // 聊天页侧边栏：顶部工作区切换器（大头像 + 工作区名称 + 靠右下拉箭头，点击弹居中切换浮窗）→
 // 当前工作区会话列表（置顶 + 日期独立稳定分区头）→ 底部多选操作栏 / 昼夜时钟卡。
-// 覆盖模式下右侧带 24dp 圆角，挤压模式下保持直角贴合页面。
+// 侧栏容器表面与形状由当前 StylePack.chatStageRenderer.DrawerChrome 承载。
 @Composable
 fun ChatDrawer(
     active: Boolean,
@@ -75,75 +64,58 @@ fun ChatDrawer(
     var multiSelectMode by remember(activeNodeId) { mutableStateOf(false) }
     var selectedIds by remember(activeNodeId) { mutableStateOf(emptySet<String>()) }
 
-    val drawerShape = if (roundedEnd) {
-        com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(
-            topStart = 0.dp,
-            topEnd = DrawerOverlayCorner,
-            bottomEnd = DrawerOverlayCorner,
-            bottomStart = 0.dp,
-        )
-    } else {
-        RectangleShape
-    }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth(0.8f)
-            .fillMaxHeight()
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface), drawerShape),
-        shape = drawerShape,
-        color = androidx.compose.ui.graphics.Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    LocalMioStyleKit.current.chatStageRenderer.DrawerChrome(
+        modifier = modifier,
+        roundedEnd = roundedEnd,
     ) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            if (multiSelectMode) {
-                MultiSelectHeader(
-                    count = selectedIds.size,
-                    onExit = { multiSelectMode = false; selectedIds = emptySet() },
-                )
-            } else {
-                androidx.compose.runtime.key(activeNodeId) {
-                    DrawerWorkspaceHeaderBar(
-                        workspaces = workspaces,
-                        activeWorkspace = activeWorkspace,
-                        onSelectWorkspace = drawerViewModel::selectWorkspace,
-                        onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
-                        onRenameWorkspace = drawerViewModel::renameWorkspace,
-                        onUpdateWorkspaceAvatar = drawerViewModel::updateWorkspaceAvatar,
-                        onDeleteWorkspace = drawerViewModel::deleteWorkspace,
-                    )
-                }
-            }
+        if (multiSelectMode) {
+            MultiSelectHeader(
+                count = selectedIds.size,
+                onExit = { multiSelectMode = false; selectedIds = emptySet() },
+            )
+        } else {
             androidx.compose.runtime.key(activeNodeId) {
-                SessionDrawerList(
-                    items = items,
-                    selectedSessionId = selectedSessionId,
-                    multiSelectMode = multiSelectMode,
-                    selectedIds = selectedIds,
-                    onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
-                    onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
-                    onSessionClick = onSessionClick,
-                    onDeleteRequest = drawerViewModel::deleteSession,
-                    scrollIndex = drawerViewModel.drawerScrollIndex,
-                    scrollOffset = drawerViewModel.drawerScrollOffset,
-                    onScrolled = drawerViewModel::onDrawerScrolled,
-                    modifier = Modifier.weight(1f),
+                DrawerWorkspaceHeaderBar(
+                    workspaces = workspaces,
+                    activeWorkspace = activeWorkspace,
+                    onSelectWorkspace = drawerViewModel::selectWorkspace,
+                    onAddWorkspaceClick = drawerViewModel::openCreateWorkspace,
+                    onRenameWorkspace = drawerViewModel::renameWorkspace,
+                    onUpdateWorkspaceAvatar = drawerViewModel::updateWorkspaceAvatar,
+                    onDeleteWorkspace = drawerViewModel::deleteWorkspace,
                 )
             }
-            if (multiSelectMode) {
-                DrawerMultiSelectFooter(
-                    items = items,
-                    selectedIds = selectedIds,
-                    onDeleteSessions = drawerViewModel::deleteSessions,
-                    onExit = { multiSelectMode = false; selectedIds = emptySet() },
-                    modifier = Modifier.navigationBarsPadding(),
-                )
-            } else {
-                DrawerDayNightFooter(
-                    active = active,
-                    drawerViewModel = drawerViewModel,
-                    modifier = Modifier.navigationBarsPadding(),
-                )
-            }
+        }
+        androidx.compose.runtime.key(activeNodeId) {
+            SessionDrawerList(
+                items = items,
+                selectedSessionId = selectedSessionId,
+                multiSelectMode = multiSelectMode,
+                selectedIds = selectedIds,
+                onToggleSelect = { id -> selectedIds = if (id in selectedIds) selectedIds - id else selectedIds + id },
+                onEnterMultiSelect = { id -> multiSelectMode = true; selectedIds = setOf(id) },
+                onSessionClick = onSessionClick,
+                onDeleteRequest = drawerViewModel::deleteSession,
+                scrollIndex = drawerViewModel.drawerScrollIndex,
+                scrollOffset = drawerViewModel.drawerScrollOffset,
+                onScrolled = drawerViewModel::onDrawerScrolled,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (multiSelectMode) {
+            DrawerMultiSelectFooter(
+                items = items,
+                selectedIds = selectedIds,
+                onDeleteSessions = drawerViewModel::deleteSessions,
+                onExit = { multiSelectMode = false; selectedIds = emptySet() },
+                modifier = Modifier.navigationBarsPadding(),
+            )
+        } else {
+            DrawerDayNightFooter(
+                active = active,
+                drawerViewModel = drawerViewModel,
+                modifier = Modifier.navigationBarsPadding(),
+            )
         }
     }
 
@@ -216,7 +188,7 @@ private fun MultiSelectHeader(
         )
         IconButton(onClick = onExit) {
             Icon(
-                imageVector = AppIcons.Close,
+                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                 contentDescription = stringResource(R.string.drawer_exit_multi_select),
             )
         }

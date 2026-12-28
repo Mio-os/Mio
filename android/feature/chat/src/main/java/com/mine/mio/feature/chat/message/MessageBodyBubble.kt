@@ -12,16 +12,14 @@ import com.mine.mio.core.contentui.render.LocalMarkdownContentColors
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.onPrimaryMarkdownContentColors
-import com.mine.mio.core.contentui.render.respectMessageSurface
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.GlassSurface
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.feature.chat.message.parts.TextPart
 
-// 用户消息正文容器（支持容器底 / 母板底 / 强调色实底三态：强调色实底上同步切换高对比链接/行内代码/引用/选区色板）；
-// 复用 GlassSurface 同步享受静态预模糊玻璃免每帧模糊。
+// 用户消息正文容器（支持容器底 / 母板底 / 强调色实底三态与文档流无气泡形态）：
+// 表面壳体 100% 委派给当前 StylePack.chatStageRenderer.MessageFrame，同步保留高对比内容色与嵌套玻璃降级护栏。
 @Composable
 internal fun UserBodyBubble(
     content: String,
@@ -31,33 +29,36 @@ internal fun UserBodyBubble(
     preparedArtifact: MarkdownArtifact? = null,
 ) {
     val haze = config.hazeState
+    val kit = LocalMioStyleKit.current
     val engine = LocalSurfaceEngine.current
-    val surfaceVisible = LocalMessageSurfaceVisible.current
+    val effectivePrefs = LocalEffectiveEffectPreferences.current
+    val surfaceVisible = LocalMessageSurfaceVisible.current &&
+        config.messageBubble &&
+        effectivePrefs.messageBubble &&
+        !kit.suspensions.suspendMessageBubble
     val usesPrimaryFill = surfaceVisible && engine.userBubbleUsesPrimaryFill
-    val style = engine.surface(SurfaceSlot.UserBubble, haze).respectMessageSurface()
-    val shapes = LocalMioStyleKit.current.shapes
-    val shape = chatBubbleShape(
+    val shape = chatBubbleShapeForPack(
+        tokens = kit.tokens,
         isUser = true,
         position = bubblePosition,
-        outerCorner = shapes.groupOuterCorner,
-        innerCorner = shapes.groupInnerCorner,
-        tailCorner = shapes.bubbleTailCorner,
-        cornerCurve = shapes.cornerCurve,
     )
     val colorScheme = MaterialTheme.colorScheme
     val contentColors = remember(colorScheme, usesPrimaryFill) {
         if (usesPrimaryFill) onPrimaryMarkdownContentColors(colorScheme) else null
     }
     val selectionColors = engine.userBubbleTextSelectionColors(surfaceVisible = surfaceVisible)
-    GlassSurface(
-        style = style,
-        shape = shape,
+    kit.chatStageRenderer.MessageFrame(
+        isUser = true,
+        openTop = false,
+        openBottom = false,
+        isSliced = false,
+        surfaceVisible = surfaceVisible,
         hazeState = haze,
-        contentColor = engine.userBubbleContentColor(surfaceVisible = surfaceVisible),
-        isolateBackdropLayer = true,
+        shape = shape,
         modifier = modifier,
     ) {
         CompositionLocalProvider(
+            LocalMessageSurfaceVisible provides surfaceVisible,
             LocalMarkdownContentColors provides contentColors,
             LocalTextSelectionColors provides selectionColors,
         ) {

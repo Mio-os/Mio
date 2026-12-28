@@ -6,9 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -18,22 +19,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.audio.TtsPlaybackPhase
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
-import com.mine.mio.core.contentui.render.respectMessageSurface
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.MioEaseOut
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.GlassSurface
+import com.mine.mio.core.designsystem.theme.style.ContinuousRoundedCornerShape
+import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.StylePackTokens
+import com.mine.mio.core.designsystem.theme.style.cornerShapeFor
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.LocalChatRuntimeDeps
@@ -55,47 +60,66 @@ private val RowSliceHalfGap = 6.dp
 private val RowBlockSpacing = 6.dp
 private val RowZeroCorner = 0.dp
 private const val RowBodyRevealMillis = 140
+private val BubbleZeroProbeSize = Size(100f, 100f)
+private val BubbleZeroProbeDensity = Density(1f)
+private const val BubbleZeroCornerEpsilonPx = 0.01f
 
-// 无缝切片圆角派生：保留批次首切片顶圆角与末切片底圆角，拼缝边拉直为 0dp 并由 openTop/openBottom 隐去边线与阴影。
-internal fun chatBubbleSliceShape(
+private fun CornerBasedShape.isZeroCornerBubble(): Boolean =
+    topStart.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx &&
+        topEnd.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx &&
+        bottomEnd.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx &&
+        bottomStart.toPx(BubbleZeroProbeSize, BubbleZeroProbeDensity) <= BubbleZeroCornerEpsilonPx
+
+// 唯一气泡形状派生入口：真实消费 StylePack.tokens.shapes.bubble 与 geometry.cornerCurve，
+// 支持 0dp 硬框（RectangleShape / 0dp 圆角）、切角族、超椭圆（Squircle）及长文切片 openTop/openBottom 无缝拼接。
+internal fun chatBubbleShapeForPack(
+    tokens: StylePackTokens,
+    isUser: Boolean,
     position: BubbleGroupPosition,
-    openTop: Boolean,
-    openBottom: Boolean,
-    outerCorner: Dp,
-    innerCorner: Dp,
-    tailCorner: Dp,
+    openTop: Boolean = false,
+    openBottom: Boolean = false,
 ): Shape {
-    if (openTop && openBottom) return RectangleShape
-    if (!openTop && !openBottom) {
-        return chatBubbleShape(
-            isUser = false,
-            position = position,
-            outerCorner = outerCorner,
-            innerCorner = innerCorner,
-            tailCorner = tailCorner,
-        )
+    val bubbleToken = tokens.shapes.bubble
+    if (bubbleToken !is CornerBasedShape) {
+        return tokens.shapes.bubbleSlice(openTop = openTop, openBottom = openBottom)
     }
+    if (bubbleToken.isZeroCornerBubble() || (openTop && openBottom)) {
+        return RectangleShape
+    }
+    val geometry = tokens.geometry
+    val outer = geometry.groupOuterCorner
+    val inner = geometry.groupInnerCorner
+    val tail = geometry.bubbleTailCorner
     val topStart = when {
         openTop -> RowZeroCorner
-        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.First -> tailCorner
-        else -> innerCorner
+        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.First -> if (isUser) outer else tail
+        else -> inner
     }
     val topEnd = when {
         openTop -> RowZeroCorner
-        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.First -> outerCorner
-        else -> innerCorner
+        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.First -> if (isUser) tail else outer
+        else -> inner
     }
     val bottomEnd = when {
         openBottom -> RowZeroCorner
-        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.Last -> outerCorner
-        else -> innerCorner
+        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.Last -> outer
+        else -> inner
     }
     val bottomStart = when {
         openBottom -> RowZeroCorner
-        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.Last -> outerCorner
-        else -> innerCorner
+        position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.Last -> outer
+        else -> inner
     }
-    return RoundedCornerShape(
+    if (bubbleToken !is RoundedCornerShape && bubbleToken !is ContinuousRoundedCornerShape) {
+        return bubbleToken.copy(
+            topStart = CornerSize(topStart),
+            topEnd = CornerSize(topEnd),
+            bottomEnd = CornerSize(bottomEnd),
+            bottomStart = CornerSize(bottomStart),
+        )
+    }
+    return cornerShapeFor(
+        curve = geometry.cornerCurve,
         topStart = topStart,
         topEnd = topEnd,
         bottomEnd = bottomEnd,
@@ -198,7 +222,9 @@ internal fun AssistantBubbleRowItem(
 ) {
     val phase = if (row.isMessageActive) MessagePhase.Streaming else MessagePhase.Settled
     val bodyStreaming = phase.isActive
-    val shouldReveal = shouldRevealAssistantBubbleRow(row)
+    val kit = LocalMioStyleKit.current
+    val instantMotion = LocalReducedMotion.current || kit.tokens.motion.paradigm == MotionParadigm.Instant
+    val shouldReveal = !instantMotion && shouldRevealAssistantBubbleRow(row)
     var revealDone by remember(row.stableKey) { mutableStateOf(!shouldReveal) }
     val revealAlpha = if (!revealDone) remember(row.stableKey) { Animatable(0f) } else null
     if (revealAlpha != null) {
@@ -228,27 +254,28 @@ internal fun AssistantBubbleRowItem(
     }
 
     val haze = config.hazeState
-    val shapes = LocalMioStyleKit.current.shapes
-    val sliceShape = chatBubbleSliceShape(
+    val sliceShape = chatBubbleShapeForPack(
+        tokens = kit.tokens,
+        isUser = false,
         position = row.bubblePosition,
         openTop = row.openTop,
         openBottom = row.openBottom,
-        outerCorner = shapes.groupOuterCorner,
-        innerCorner = shapes.groupInnerCorner,
-        tailCorner = shapes.bubbleTailCorner,
     )
     // 长单批被拆成无缝多切片时统一拉满容器宽，保证上下切片左右边线 0.0px 对齐；短气泡保持自然包裹宽度。
     val isSliced = row.openTop || row.openBottom
     val widthMod = if (isSliced) Modifier.fillMaxWidth() else Modifier
     val topPad = if (row.openTop) RowSliceHalfGap else RowBubbleVerticalPadding
     val bottomPad = if (row.openBottom) RowSliceHalfGap else RowBubbleVerticalPadding
+    val effectivePrefs = LocalEffectiveEffectPreferences.current
+    val surfaceVisible = config.messageBubble &&
+        effectivePrefs.messageBubble &&
+        !kit.suspensions.suspendMessageBubble
 
     CompositionLocalProvider(
         LocalMessagePhase provides phase,
         LocalBodyStreaming provides bodyStreaming,
-        LocalMessageSurfaceVisible provides config.messageBubble,
+        LocalMessageSurfaceVisible provides surfaceVisible,
     ) {
-        val style = LocalSurfaceEngine.current.surface(SurfaceSlot.AssistantBubble, haze).respectMessageSurface()
         Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             MessageBubbleContent(
                 message = message,
@@ -268,14 +295,14 @@ internal fun AssistantBubbleRowItem(
                 allowEdit = true,
                 rowKey = row.stableKey,
             ) {
-                GlassSurface(
-                    style = style,
-                    shape = sliceShape,
-                    hazeState = haze,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                kit.chatStageRenderer.MessageFrame(
+                    isUser = false,
                     openTop = row.openTop,
                     openBottom = row.openBottom,
-                    isolateBackdropLayer = true,
+                    isSliced = isSliced,
+                    surfaceVisible = surfaceVisible,
+                    hazeState = haze,
+                    shape = sliceShape,
                     modifier = widthMod.then(revealMod),
                 ) {
                     Column(

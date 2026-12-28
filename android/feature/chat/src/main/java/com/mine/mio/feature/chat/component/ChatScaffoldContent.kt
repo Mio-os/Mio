@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -41,6 +40,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.domain.session.HistoryPage
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
@@ -57,6 +57,7 @@ import com.mine.mio.feature.chat.composer.rememberConfigBoxMenuController
 import com.mine.mio.feature.chat.history.SessionHistoryPane
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.message.MessageDisplayConfig
+import com.mine.mio.feature.chat.message.parts.LocalActiveProcessSheetMessageId
 import com.mine.mio.feature.chat.message.parts.LocalOpenProcessSheet
 import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetHost
 import com.mine.mio.feature.chat.message.parts.resolveSheetMessageAfterSessionChange
@@ -143,6 +144,7 @@ internal fun ChatScaffoldContent(
     CompositionLocalProvider(
         LocalComposerGlass provides composerGlass,
         LocalOpenProcessSheet provides openProcessSheet,
+        LocalActiveProcessSheetMessageId provides activeProcessSheetMessageId,
     ) {
         Box {
             var bottomBarHeightPx by remember { mutableIntStateOf(0) }
@@ -176,7 +178,7 @@ internal fun ChatScaffoldContent(
                 // 简洁顶栏只改变首项位置，浏览器独立叠放，不参与聊天布局测量。
                 val density = LocalDensity.current
                 val statusBarTop = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
-                val floatingTopBarSpace = chatTopBarFloatingHeight + Dimens.spacingS
+                val floatingTopBarSpace = LocalMioStyleKit.current.chatStageRenderer.topBarHeight + Dimens.spacingS
                 val viewShiftPx = with(density) { viewSwitchShift.roundToPx() }
                 Box {
                     AnimatedContent(
@@ -226,7 +228,7 @@ internal fun ChatScaffoldContent(
                             )
                         }
                     }
-                    // 简洁形态顶栏：纯平通透叠在内容之上（零顶部渐隐遮罩、零布局高度），命中区为侧栏按钮与右侧胶囊
+                    // 简洁形态顶栏：纯平通透叠在内容之上（零顶部渐隐遮罩、零布局高度），由当前 StylePack.chatStageRenderer 承载表面与状态栏让位
                     ChatTopBar(
                         sessionId = chrome.sessionId,
                         view = view, select = { view = it },
@@ -237,10 +239,8 @@ internal fun ChatScaffoldContent(
                         onNewChatClick = onNewChatClick,
                         onOpenSubagent = onOpenSubagent,
                         configMenuController = configMenuController,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            // 状态栏（edge-to-edge）让位：悬浮顶栏必须自己躲开刘海/状态栏
-                            .windowInsetsPadding(WindowInsets.statusBars),
+                        topInsetHeight = statusBarTop,
+                        modifier = Modifier.align(Alignment.TopCenter),
                     )
                     if (view == SessionView.Chat) {
                         val gateWorkspaceId = resolveGateWorkspaceId(effectiveConfig, configOwner)
