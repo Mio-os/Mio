@@ -13,8 +13,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 
@@ -51,7 +50,7 @@ internal fun BackgroundWorkRow(
             Box(
                 Modifier
                     .size(runningDotSize)
-                    .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary)), MaterialTheme.mioShapes.pill),
+                    .surface(dataTrackSurface(MaterialTheme.colorScheme.primary), MaterialTheme.mioShapes.pill),
             )
         }
         trailing?.invoke()

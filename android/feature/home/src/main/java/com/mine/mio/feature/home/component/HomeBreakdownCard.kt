@@ -37,9 +37,8 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantUsageSummary
@@ -275,7 +274,7 @@ private fun BreakdownItemRow(
                     modifier = Modifier
                         .fillMaxWidth(ratio.coerceAtLeast(0.03f))
                         .fillMaxHeight()
-                        .surface(SurfaceStyle(fill = SurfaceFill.Solid(barColor)), pillShape),
+                        .surface(dataTrackSurface(barColor), pillShape),
                 )
             }
         }

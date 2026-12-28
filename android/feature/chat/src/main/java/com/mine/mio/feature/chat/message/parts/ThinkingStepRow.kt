@@ -27,8 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 
@@ -181,7 +180,7 @@ private fun ThinkingStepIconSlot(icon: (@Composable () -> Unit)?) {
                 modifier = Modifier
                     .size(ChatPartsDimens.iconDotSize)
                     .surface(
-                        SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.onSurfaceVariant)),
+                        dataTrackSurface(MaterialTheme.colorScheme.onSurfaceVariant),
                         MaterialTheme.mioShapes.pill,
                     ),
             )

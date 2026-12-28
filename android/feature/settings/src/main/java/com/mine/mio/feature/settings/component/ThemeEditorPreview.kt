@@ -21,9 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.SectionLabel
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.settings.R
@@ -39,9 +37,10 @@ internal fun ThemeEditorPreview(scheme: ColorScheme) {
             modifier = Modifier
                 .fillMaxWidth()
                 .surface(
-                    SurfaceStyle(
-                        fill = SurfaceFill.Solid(scheme.background),
-                        stroke = SurfaceStroke(SampleBorder, scheme.outlineVariant),
+                    colorSwatchSurface(
+                        color = scheme.background,
+                        borderColor = scheme.outlineVariant,
+                        borderWidth = SampleBorder,
                     ),
                     containerShape,
                 ),
@@ -68,7 +67,7 @@ internal fun ThemeEditorPreview(scheme: ColorScheme) {
 @Composable
 private fun SampleText(label: Int, color: Color, contentColor: Color, modifier: Modifier = Modifier) {
     Box(
-        modifier = modifier.surface(SurfaceStyle(fill = SurfaceFill.Solid(color)), MaterialTheme.mioShapes.control),
+        modifier = modifier.surface(colorSwatchSurface(color), MaterialTheme.mioShapes.control),
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             Text(

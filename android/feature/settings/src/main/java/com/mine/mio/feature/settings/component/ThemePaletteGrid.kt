@@ -28,10 +28,8 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.ThemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -139,9 +137,10 @@ internal fun ThemeColorSample(argb: Long) {
         Modifier
             .size(PaletteSampleSize)
             .surface(
-                SurfaceStyle(
-                    fill = SurfaceFill.Solid(Color(argb)),
-                    stroke = SurfaceStroke(PaletteSampleBorder, MaterialTheme.colorScheme.outlineVariant),
+                colorSwatchSurface(
+                    color = Color(argb),
+                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    borderWidth = PaletteSampleBorder,
                 ),
                 shape,
             ),

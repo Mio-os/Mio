@@ -29,9 +29,8 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaImageSize
@@ -107,7 +106,7 @@ internal fun BoxScope.WorkOverlay(
     val scrim = MaterialTheme.colorScheme.scrim
     val onScrim = MaterialTheme.extendColors.onScrim
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    val badgeSurface = SurfaceStyle(fill = SurfaceFill.Solid(scrim.copy(alpha = badgeBgAlpha)))
+    val badgeSurface = mediaScrimSurface(scrim.copy(alpha = badgeBgAlpha))
     Box(
         modifier = Modifier
             .align(Alignment.TopStart)

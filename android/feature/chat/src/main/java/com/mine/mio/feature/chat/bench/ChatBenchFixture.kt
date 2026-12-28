@@ -39,11 +39,10 @@ import com.mine.mio.core.designsystem.component.MorphPopup
 import com.mine.mio.core.designsystem.component.rememberAppPopoverState
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.bakeStaticBlurredWallpaper
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessage
@@ -315,7 +314,7 @@ private fun ChatBenchPopoverContent() {
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(hazeState)
-                    .surface(SurfaceStyle(fill = SurfaceFill.Solid(canvasColor)), RectangleShape),
+                    .surface(pageCanvasSurface(canvasColor), RectangleShape),
             )
             Row(
                 modifier = Modifier

@@ -36,9 +36,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -216,6 +214,7 @@ private fun SlashCommandRow(
     onClick: () -> Unit,
 ) {
     val badge = commandBadgeStyle(command.source)
+    val engine = LocalSurfaceEngine.current
     val badgeShape = MaterialTheme.mioShapes.shapeFor(slashBadgeBoxCorner)
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val codeFont = MaterialTheme.mioCodeFontFamily
@@ -233,13 +232,13 @@ private fun SlashCommandRow(
         Box(
             modifier = Modifier
                 .size(slashBadgeBoxSize)
-                .surface(SurfaceStyle(fill = SurfaceFill.Solid(badge.container)), badgeShape),
+                .surface(engine.surface(SurfaceSlot.DialogInset, null), badgeShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = badge.icon,
                 contentDescription = null,
-                tint = badge.content,
+                tint = badge.iconTint,
                 modifier = Modifier.size(slashBadgeIconSize),
             )
         }
@@ -281,13 +280,13 @@ private fun SlashCommandRow(
         }
         Box(
             modifier = Modifier
-                .surface(SurfaceStyle(fill = SurfaceFill.Solid(badge.container.copy(alpha = 0.72f))), pillShape)
+                .surface(engine.surface(SurfaceSlot.Badge, null), pillShape)
                 .padding(horizontal = slashPillHorizontal, vertical = slashPillVertical),
         ) {
             Text(
                 text = stringResource(badge.labelRes),
                 style = MaterialTheme.typography.labelSmall,
-                color = badge.content,
+                color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
             )
         }
     }
@@ -295,8 +294,7 @@ private fun SlashCommandRow(
 
 private data class SlashBadgeStyle(
     val icon: ImageVector,
-    val container: Color,
-    val content: Color,
+    val iconTint: Color,
     val labelRes: Int,
 )
 
@@ -306,20 +304,17 @@ private fun commandBadgeStyle(source: SlashCommandSource): SlashBadgeStyle {
     return when (source) {
         SlashCommandSource.BUILTIN -> SlashBadgeStyle(
             icon = iconPack.resolve(MioIconKey.Shell),
-            container = MaterialTheme.colorScheme.primaryContainer,
-            content = MaterialTheme.colorScheme.onPrimaryContainer,
+            iconTint = MaterialTheme.colorScheme.primary,
             labelRes = R.string.chat_slash_source_builtin,
         )
         SlashCommandSource.PLUGIN -> SlashBadgeStyle(
             icon = iconPack.resolve(MioIconKey.Tools),
-            container = MaterialTheme.colorScheme.secondaryContainer,
-            content = MaterialTheme.colorScheme.onSecondaryContainer,
+            iconTint = MaterialTheme.colorScheme.secondary,
             labelRes = R.string.chat_slash_source_plugin,
         )
         SlashCommandSource.SKILL -> SlashBadgeStyle(
             icon = iconPack.resolve(MioIconKey.SettingsSkill),
-            container = MaterialTheme.colorScheme.tertiaryContainer,
-            content = MaterialTheme.colorScheme.onTertiaryContainer,
+            iconTint = MaterialTheme.colorScheme.tertiary,
             labelRes = R.string.chat_slash_source_skill,
         )
     }

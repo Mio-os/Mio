@@ -28,9 +28,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ClientActivityStats
@@ -179,8 +177,9 @@ private fun AppInfoTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
         ) {
+            val engine = LocalSurfaceEngine.current
             val badgeShape = LocalMioStyleKit.current.tokens.shapes.pill
-            val badgeStyle = SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)))
+            val badgeStyle = engine.surface(SurfaceSlot.Badge, null)
             Box(
                 modifier = Modifier
                     .size(appTileIconCircleSize)
@@ -190,7 +189,7 @@ private fun AppInfoTile(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
                     modifier = Modifier.size(appTileIconGlyphSize),
                 )
             }

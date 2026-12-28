@@ -188,10 +188,17 @@ private fun basicCatalog(context: Context) = materialA2uiBasicCatalogV1(
     audioPlayer = MaterialA2uiBasicCatalogV1Defaults.audioPlayer(
         A2uiAudioPlayerRenderer { _, _, modifier, _ -> Box(modifier) },
     ),
+    card = MioA2uiCard,
     tabs = MioA2uiTabs,
+    modal = MioA2uiModal,
+    divider = MioA2uiDivider,
+    button = MioA2uiButton,
     column = MioA2uiColumn,
     // 卡内输入框派发公共 EditorTextField（单行/多行同一件），详见 A2uiTextField.kt
     textField = MioA2uiTextField,
+    checkBox = MioA2uiCheckBox,
+    choicePicker = MioA2uiChoicePicker,
+    slider = MioA2uiSlider,
     functions = A2uiBasicCatalogV1.Functions(
         context,
         localeProvider = A2uiLocaleProvider { Locale.getDefault() },

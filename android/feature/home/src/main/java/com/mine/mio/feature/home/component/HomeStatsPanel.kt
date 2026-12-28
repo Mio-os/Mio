@@ -33,9 +33,8 @@ import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -341,7 +340,7 @@ private fun HomeCoreMetricsStrip(
             value = metrics.totalMessages.compactNumber(),
             modifier = Modifier.weight(1f),
         )
-        val dividerSurface = SurfaceStyle(fill = SurfaceFill.Solid(dividerColor))
+        val dividerSurface = dataTrackSurface(dividerColor)
         val dividerWidth = MaterialTheme.mioBorders.hairline
         Box(
             modifier = Modifier

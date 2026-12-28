@@ -18,9 +18,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -71,21 +71,21 @@ internal fun TraceRow(row: TraceRecord, time: String, onClick: () -> Unit) {
 
 @Composable
 private fun ActorTag(actor: TraceActor, error: Boolean) {
-    val container = when {
-        error -> MaterialTheme.colorScheme.errorContainer
-        actor == TraceActor.Tool -> MaterialTheme.colorScheme.tertiaryContainer
-        actor == TraceActor.Assistant -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    val engine = LocalSurfaceEngine.current
+    val slot = when {
+        error -> SurfaceSlot.SnackbarError
+        actor == TraceActor.Assistant -> SurfaceSlot.Badge
+        else -> SurfaceSlot.DialogInset
     }
     val content = when {
-        error -> MaterialTheme.colorScheme.onErrorContainer
-        actor == TraceActor.Tool -> MaterialTheme.colorScheme.onTertiaryContainer
-        actor == TraceActor.Assistant -> MaterialTheme.colorScheme.onPrimaryContainer
+        error -> MaterialTheme.textColors.danger
+        actor == TraceActor.Tool -> MaterialTheme.colorScheme.tertiary
+        actor == TraceActor.Assistant -> engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer)
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = Modifier.surface(
-            SurfaceStyle(fill = SurfaceFill.Solid(container)),
+            engine.surface(slot, null),
             MaterialTheme.mioShapes.shapeFor(actorBadgeCorner),
         ),
     ) {

@@ -27,8 +27,9 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 
 // 图标容器底色：语义化，具体颜色由派发器从主题取
@@ -123,13 +124,13 @@ fun EntityIcon(
         }
     }
     val resolvedShape = style.shape ?: LocalMioStyleKit.current.tokens.shapes.avatar
-    val surfaceColor = when (val background = style.background) {
+    val surfaceStyle = when (val background = style.background) {
         EntityIconBackground.None -> null
-        EntityIconBackground.SurfaceBright -> MaterialTheme.colorScheme.surfaceBright
-        is EntityIconBackground.Custom -> background.color
+        EntityIconBackground.SurfaceBright -> LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
+        is EntityIconBackground.Custom -> colorSwatchSurface(background.color)
     }
-    val surfaceModifier = if (surfaceColor != null) {
-        Modifier.surface(SurfaceStyle(fill = SurfaceFill.Solid(surfaceColor)), resolvedShape)
+    val surfaceModifier = if (surfaceStyle != null) {
+        Modifier.surface(surfaceStyle, resolvedShape)
     } else {
         Modifier
     }

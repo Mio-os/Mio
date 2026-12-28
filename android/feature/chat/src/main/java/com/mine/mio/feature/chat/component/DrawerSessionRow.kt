@@ -9,11 +9,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,8 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppPopover
+import com.mine.mio.core.designsystem.component.MioDropdownMenu
+import com.mine.mio.core.designsystem.component.MioDropdownMenuItem
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -202,33 +200,30 @@ private fun SessionMenu(
     onBranch: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    DropdownMenu(
+    MioDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.width(ChatDimens.drawerMenuWidth),
         offset = DpOffset(offsetX, 0.dp),
         shape = MaterialTheme.mioShapes.shapeFor(DrawerMenuCorner),
-        containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
-        // 无焦点（不动焦点链/不收键盘）；外点与返回键归宿主 AppPopover
-        properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
     ) {
-        DropdownMenuItem(
+        MioDropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_multi_select)) },
             onClick = onMultiSelect,
         )
-        DropdownMenuItem(
+        MioDropdownMenuItem(
             text = { Text(if (pinned) stringResource(R.string.drawer_unpin) else stringResource(R.string.drawer_pin)) },
             onClick = onTogglePin,
         )
-        DropdownMenuItem(
+        MioDropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_rename)) },
             onClick = onRename,
         )
-        DropdownMenuItem(
+        MioDropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_branch)) },
             onClick = onBranch,
         )
-        DropdownMenuItem(
+        MioDropdownMenuItem(
             text = { Text(stringResource(R.string.drawer_delete)) },
             onClick = onDelete,
         )

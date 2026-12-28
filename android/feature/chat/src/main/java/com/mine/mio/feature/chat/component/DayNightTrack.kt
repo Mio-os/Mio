@@ -59,6 +59,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
@@ -129,7 +130,7 @@ internal fun DayTrack(
             listOf(scheme.primary.copy(alpha = TrackLeftStartAlpha), scheme.primary.copy(alpha = TrackLeftEndAlpha)),
         ),
     )
-    val rightStyle = SurfaceStyle(fill = SurfaceFill.Solid(scheme.onSurface.copy(alpha = TrackRightAlpha)))
+    val rightStyle = dataTrackSurface(scheme.onSurface.copy(alpha = TrackRightAlpha))
     BoxWithConstraints(modifier.height(ThumbZoneHeight)) {
         val trackWidth = maxWidth
         val thumbX = trackWidth * thumb.value

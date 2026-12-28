@@ -68,10 +68,13 @@ internal object MioA2uiTextField : A2uiBasicCatalogV1.TextField {
                 draft = it
                 onValueChange(it)
             },
-            modifier = modifier.fillMaxWidth().onFocusChanged {
-                if (it.hasFocus && !focused) anchor?.enterReading()
-                focused = it.hasFocus
-            },
+            modifier = modifier
+                .accessibilityModifier(accessibility)
+                .fillMaxWidth()
+                .onFocusChanged {
+                    if (it.hasFocus && !focused) anchor?.enterReading()
+                    focused = it.hasFocus
+                },
             minLines = if (longText) A2uiLongTextMinLines else 1,
             maxLines = if (longText) A2uiLongTextMaxLines else 1,
             enabled = enabled,

@@ -31,9 +31,8 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.pets.pack.PetClipId
@@ -85,7 +84,7 @@ private fun PetActionBarButton(
     val scheme = MaterialTheme.colorScheme
     val pillShape = MaterialTheme.mioShapes.pill
     val buttonSurface = when {
-        item == PetShortcut.Input -> SurfaceStyle(fill = SurfaceFill.Solid(scheme.primary))
+        item == PetShortcut.Input -> colorSwatchSurface(scheme.primary)
         highlighted -> LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
         else -> null
     }

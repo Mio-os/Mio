@@ -38,8 +38,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -233,7 +232,7 @@ internal fun MetricStripCard(
     val shape = MaterialTheme.mioShapes.shapeFor(CardCorner)
     val engine = LocalSurfaceEngine.current
     val dividerColor = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-    val dividerStyle = SurfaceStyle(fill = SurfaceFill.Solid(dividerColor))
+    val dividerStyle = dataTrackSurface(dividerColor)
     Row(
         modifier = modifier
             .fillMaxWidth()

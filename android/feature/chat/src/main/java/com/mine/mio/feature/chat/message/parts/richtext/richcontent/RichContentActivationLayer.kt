@@ -22,17 +22,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioDialog
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
@@ -47,9 +47,8 @@ internal fun RichContentActivationLayer(
 ) {
     val activation by host.activation.collectAsStateWithLifecycle()
     val live by host.activationLiveState.collectAsStateWithLifecycle()
-    if (!LocalNavForeground.current) return
     val act = activation ?: return
-    Dialog(
+    MioDialog(
         onDismissRequest = host::activationBack, // 手势返回 = 页内回退；无历史吞掉（退出只认左上钮）
         properties = DialogProperties(
             dismissOnClickOutside = false,
@@ -58,11 +57,12 @@ internal fun RichContentActivationLayer(
             decorFitsSystemWindows = false,
         ),
     ) {
+        val canvasColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.background)
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .surface(
-                    SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.background)),
+                    pageCanvasSurface(canvasColor),
                     RectangleShape,
                 ),
         ) {
@@ -127,7 +127,7 @@ private fun ActivationFailedFace(retry: () -> Unit) {
     }
 }
 
-// 常驻悬浮圆片钮：半透明蒙版 + 24dp 图标。
+// 常驻悬浮圆片钮：走 SurfaceSlot.Pill 表面槽 + 24dp 图标。
 @Composable
 private fun FloatingChip(
     icon: MioIconKey,
@@ -136,21 +136,16 @@ private fun FloatingChip(
     modifier: Modifier = Modifier,
 ) {
     val chipShape = MaterialTheme.mioShapes.pill
+    val chipStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
     Icon(
         imageVector = LocalMioIconPack.current.resolve(icon),
         contentDescription = contentDescription,
-        tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
+        tint = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .size(MaterialTheme.mioControls.heightLg)
-            .surface(
-                SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.background.copy(alpha = CHIP_MASK_ALPHA))),
-                chipShape,
-            )
+            .surface(chipStyle, chipShape, hazeState = null)
             .clip(chipShape)
             .clickable(onClick = onClick)
             .padding(MaterialTheme.mioSpacing.s),
     )
 }
-
-// 蒙版不透明度：透见底部页面、又保有悬浮层次感。
-private const val CHIP_MASK_ALPHA = 0.55f

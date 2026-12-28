@@ -33,8 +33,8 @@ import org.koin.compose.koinInject
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessagePart
@@ -172,6 +172,7 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
         MediaImageThumbnail(image.source, image.info?.title, Modifier.fillMaxSize(),
             isolated = image.info?.hasCloudObject == true, scale = ContentScale.Crop)
         if (isSelected) {
+            val engine = LocalSurfaceEngine.current
             val badgeShape = MaterialTheme.mioShapes.pill
             Box(
                 contentAlignment = Alignment.Center,
@@ -179,12 +180,12 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
                     .align(Alignment.TopEnd)
                     .padding(MaterialTheme.mioSpacing.sm)
                     .size(PickerCheckBadgeSize)
-                    .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary)), badgeShape),
+                    .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape),
             ) {
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
+                    tint = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
                     modifier = Modifier.padding(MaterialTheme.mioSpacing.xs),
                 )
             }

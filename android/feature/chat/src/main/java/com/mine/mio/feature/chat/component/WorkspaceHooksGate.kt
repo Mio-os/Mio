@@ -29,9 +29,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -45,8 +43,6 @@ import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 import com.mine.mio.core.designsystem.component.MioAlertDialog
 import com.mine.mio.core.designsystem.component.MioTextButton
-
-private val HookBannerElevation = 2.dp
 
 private val HooksBannerCorner = 14.dp
 private val HooksBannerPadH = 12.dp
@@ -147,15 +143,12 @@ internal fun WorkspaceHooksBannerBar(
     modifier: Modifier = Modifier,
 ) {
     val danger = status.isTampered || !status.parseError.isNullOrBlank()
-    val container = if (danger) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
+    val bannerSlot = if (danger) SurfaceSlot.SnackbarError else SurfaceSlot.Card
+    val bannerStyle = LocalSurfaceEngine.current.surface(bannerSlot, null)
     val contentColor = if (danger) {
-        MaterialTheme.colorScheme.onErrorContainer
+        MaterialTheme.textColors.danger
     } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+        MaterialTheme.colorScheme.onSurface
     }
     val headline = when {
         !status.parseError.isNullOrBlank() -> "工作区 .mio/hooks.json 解析失败：${status.parseError}"
@@ -168,7 +161,7 @@ internal fun WorkspaceHooksBannerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageSideInset)
-            .surface(SurfaceStyle(fill = SurfaceFill.Solid(container), elevation = HookBannerElevation), bannerShape),
+            .surface(bannerStyle, bannerShape),
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             Row(

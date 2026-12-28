@@ -11,8 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.RectangleShape
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.activity.compose.BackHandler
@@ -76,7 +75,7 @@ fun AppNavHost(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .surface(SurfaceStyle(SurfaceFill.Solid(rootCanvas)), RectangleShape),
+            .surface(pageCanvasSurface(rootCanvas), RectangleShape),
     ) {
         SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
             CompositionLocalProvider(

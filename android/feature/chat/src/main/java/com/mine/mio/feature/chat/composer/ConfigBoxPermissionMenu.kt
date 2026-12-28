@@ -3,7 +3,6 @@ package com.mine.mio.feature.chat.composer
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,6 +15,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioDropdownMenuItem
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -44,7 +44,7 @@ internal fun ConfigBoxPermissionRows(
     Column {
         SessionPermission.entries.forEach { mode ->
             val isSelected = controls.state.mode == mode
-            DropdownMenuItem(
+            MioDropdownMenuItem(
                 text = { PermissionModeText(mode, isSelected) },
                 modifier = Modifier.semantics { selected = isSelected },
                 leadingIcon = { PermissionModeIcon(mode) },

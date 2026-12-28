@@ -39,8 +39,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
@@ -173,7 +172,7 @@ private fun RemoveImageButton(onClick: () -> Unit, modifier: Modifier = Modifier
             modifier = Modifier
                 .padding(top = RemoveBadgeInset, end = RemoveBadgeInset)
                 .size(RemoveBadgeSize)
-                .surface(SurfaceStyle(fill = SurfaceFill.Solid(badgeBg)), pillShape),
+                .surface(mediaScrimSurface(badgeBg), pillShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

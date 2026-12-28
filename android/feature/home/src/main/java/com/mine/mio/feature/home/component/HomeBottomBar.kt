@@ -39,9 +39,8 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.home.HomeTab
@@ -241,7 +240,7 @@ private fun RowScope.ChatOrb(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val orbShape = MaterialTheme.mioShapes.pill
-    val orbSurface = SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary))
+    val orbSurface = colorSwatchSurface(MaterialTheme.colorScheme.primary)
     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier

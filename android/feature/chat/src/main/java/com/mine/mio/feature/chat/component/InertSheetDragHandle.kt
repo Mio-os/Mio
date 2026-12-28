@@ -13,8 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 
@@ -47,7 +46,7 @@ internal fun InertSheetDragHandle(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .size(width = HandleWidth, height = HandleHeight)
-                .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.onSurfaceVariant)), MaterialTheme.mioShapes.pill),
+                .surface(dataTrackSurface(MaterialTheme.colorScheme.onSurfaceVariant), MaterialTheme.mioShapes.pill),
         )
     }
 }

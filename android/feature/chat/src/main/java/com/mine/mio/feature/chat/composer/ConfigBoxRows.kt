@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioDropdownMenuItem
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.textColors
@@ -41,7 +41,7 @@ internal fun ConfigBoxRow(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    DropdownMenuItem(
+    MioDropdownMenuItem(
         contentPadding = PaddingValues(horizontal = configRowHorizontalPadding, vertical = 0.dp),
         modifier = Modifier.defaultMinSize(minHeight = configRowMinHeight),
         text = {

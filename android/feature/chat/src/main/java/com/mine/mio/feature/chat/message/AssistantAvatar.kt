@@ -37,10 +37,9 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -133,7 +132,7 @@ private fun AvatarSurgeShapePreview() {
             modifier = Modifier
                 .size(PreviewAvatarSize)
                 .rotatingAvatarOutline()
-                .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.surfaceBright)), RectangleShape),
+                .surface(pageCanvasSurface(MaterialTheme.colorScheme.surfaceBright), RectangleShape),
         )
     }
 }

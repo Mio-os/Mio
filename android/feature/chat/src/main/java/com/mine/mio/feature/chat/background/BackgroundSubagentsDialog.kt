@@ -1,37 +1,31 @@
 package com.mine.mio.feature.chat.background
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.component.FocuslessScrimDialog
+import com.mine.mio.core.designsystem.component.MioDropdownMenu
+import com.mine.mio.core.designsystem.component.MioDropdownMenuItem
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.model.ChatSession
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.mioControls
-import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 
 // 子代理列表：侧边栏行式——单行「会话名（左） + 运行中小圆点（右）」，点行进子代理会话页。
 // 长按只留「删除」（先弹确认）：严格只展示当前会话的直属子代理（含本会话派生的自动化子代理）。
@@ -137,15 +131,11 @@ private fun SubagentRow(
             onClick = onClick,
             onLongClick = onLongClick,
         )
-        DropdownMenu(
+        MioDropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = onMenuDismiss,
-            shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
-            containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
-            // 不抢焦点：宿主弹窗已无焦点，行菜单同口径（键盘/焦点链全程不断）；外点/返回归 AppPopover
-            properties = PopupProperties(focusable = false, dismissOnClickOutside = false, dismissOnBackPress = false),
         ) {
-            DropdownMenuItem(
+            MioDropdownMenuItem(
                 text = { Text(stringResource(R.string.drawer_delete)) },
                 onClick = onDeleteClick,
             )

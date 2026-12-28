@@ -42,8 +42,8 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -66,7 +66,6 @@ private val ApprovalTitleIconSize = 20.dp
 private const val ApprovalPreviewMaxLines = 3
 private const val ApprovalPreviewMaxChars = 140
 private const val ApprovalSubtitleMaxChars = 48
-private const val ApprovalRiskContainerAlpha = 0.55f
 private const val LegacyGenericRiskWarning = "此操作将修改工作区或执行宿主机命令，请确认后放行。"
 
 private val RawToolJsonPattern = Regex("""^([A-Za-z0-9_.:-]+)\s+(\{[\s\S]*\})$""")
@@ -308,14 +307,14 @@ internal fun ShellApprovalCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .surface(
-                            SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.errorContainer.copy(alpha = ApprovalRiskContainerAlpha))),
+                            LocalSurfaceEngine.current.surface(SurfaceSlot.SnackbarError, null),
                             riskShape,
                         ),
                 ) {
                     Text(
                         text = warning,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = MaterialTheme.textColors.danger,
                         modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
                     )
                 }

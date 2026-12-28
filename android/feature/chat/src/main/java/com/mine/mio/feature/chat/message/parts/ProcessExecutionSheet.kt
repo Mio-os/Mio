@@ -71,8 +71,8 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -376,7 +376,7 @@ private fun ProcessSheetHeader(
                                     Modifier
                                 },
                             )
-                            .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.primary)), dotShape),
+                            .surface(colorSwatchSurface(MaterialTheme.colorScheme.primary), dotShape),
                     )
                     Text(
                         text = stringResource(R.string.chat_process_sheet_running),
@@ -389,7 +389,7 @@ private fun ProcessSheetHeader(
                     Box(
                         modifier = Modifier
                             .size(SheetStatusDotSize)
-                            .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.textColors.danger)), dotShape),
+                            .surface(colorSwatchSurface(MaterialTheme.textColors.danger), dotShape),
                     )
                     Text(
                         text = stringResource(R.string.chat_process_sheet_failed),
@@ -456,18 +456,14 @@ private fun ProcessProseMarkerRow(preview: String) {
 
 // 回合内折入事件（GOAL / SAME_RUN 回执）在抽屉内的行内可展开条目：>=48dp 触控热区、零嵌套弹窗、响应减动效、零信息丢失。
 @Composable
-private fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
+internal fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
     var expanded by remember(entry.key) { mutableStateOf(false) }
     val reducedMotion = LocalReducedMotion.current
     val title = stringResource(triggerTitleResOf(entry.source, entry.receiptPlacement))
     val hasBody = entry.body.isNotBlank()
     val expandStateDesc = if (expanded) "已展开" else "已收起"
     val markerShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)
-    val markerStyle = SurfaceStyle(
-        fill = SurfaceFill.Solid(
-            LocalSurfaceEngine.current.insetContainerColor(MaterialTheme.colorScheme.surfaceContainerLow),
-        ),
-    )
+    val markerStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.DialogInset, null)
     val iconPack = LocalMioIconPack.current
     val expandSpec = mioSpring<IntSize>()
     Column(

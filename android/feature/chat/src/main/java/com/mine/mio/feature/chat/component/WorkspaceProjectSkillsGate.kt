@@ -32,7 +32,6 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
@@ -48,7 +47,6 @@ import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
 
-private val SkillBannerElevation = 2.dp
 private val SkillBannerCorner = 14.dp
 private val SkillBannerPadH = 12.dp
 private val SkillBannerPadV = 6.dp
@@ -193,15 +191,12 @@ internal fun WorkspaceProjectSkillsBannerBar(
     modifier: Modifier = Modifier,
 ) {
     val hasTampered = untrustedSkills.any { it.isTampered }
-    val container = if (hasTampered) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
+    val bannerSlot = if (hasTampered) SurfaceSlot.SnackbarError else SurfaceSlot.Card
+    val bannerStyle = LocalSurfaceEngine.current.surface(bannerSlot, null)
     val contentColor = if (hasTampered) {
-        MaterialTheme.colorScheme.onErrorContainer
+        MaterialTheme.textColors.danger
     } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+        MaterialTheme.colorScheme.onSurface
     }
     val headline = if (hasTampered) {
         "检测到工作区项目技能已变更（${untrustedSkills.size} 个），已重新拦截"
@@ -214,7 +209,7 @@ internal fun WorkspaceProjectSkillsBannerBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.pageSideInset)
-            .surface(SurfaceStyle(fill = SurfaceFill.Solid(container), elevation = SkillBannerElevation), bannerShape),
+            .surface(bannerStyle, bannerShape),
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
             Row(

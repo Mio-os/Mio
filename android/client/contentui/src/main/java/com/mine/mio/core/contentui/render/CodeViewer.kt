@@ -32,9 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.MioDialog
 import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
@@ -48,7 +48,6 @@ import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.R
-import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.mioIcons
 
 // 完整代码查看器（2026-11-08 预览方案 P0）：>50 行代码块的全屏阅读面——
@@ -68,12 +67,11 @@ internal fun CodeViewerScreen(
     language: String,
     onDismiss: () -> Unit,
 ) {
-    if (!LocalNavForeground.current) return
-    LocalContentInteraction.current.ReadingEntry()
-    Dialog(
+    MioDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        LocalContentInteraction.current.ReadingEntry()
         CodeViewerContent(code = code, language = language, onDismiss = onDismiss)
     }
 }

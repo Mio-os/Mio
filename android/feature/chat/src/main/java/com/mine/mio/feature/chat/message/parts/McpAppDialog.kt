@@ -7,17 +7,10 @@ import android.webkit.WebResourceResponse
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,13 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
-import com.mine.mio.core.designsystem.component.MioIconButton
-import com.mine.mio.core.designsystem.icon.LocalMioIconPack
+import com.mine.mio.core.designsystem.component.MioDialog
+import com.mine.mio.core.designsystem.component.MioWebHostScaffold
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
@@ -66,11 +57,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.koin.compose.koinInject
-import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.component.MioButton
 
 private const val MCP_APP_DIALOG_TAG = "McpAppDialog"
-private val DialogIconSize = 20.dp
 
 private sealed interface McpAppLoadState {
     data object Loading : McpAppLoadState
@@ -86,7 +74,26 @@ internal fun McpAppFullscreenDialog(
     serverRepo: McpServerRepository = koinInject<com.mine.mio.core.domain.api.MioApi>().tools.mcpServers,
     registry: McpToolRegistry = koinInject<com.mine.mio.core.domain.api.MioApi>().tools.mcpToolRegistry,
 ) {
-    if (!LocalNavForeground.current) return
+    MioDialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        McpAppFullscreenDialogContent(
+            part = part,
+            onDismiss = onDismiss,
+            serverRepo = serverRepo,
+            registry = registry,
+        )
+    }
+}
+
+@Composable
+private fun McpAppFullscreenDialogContent(
+    part: ChatMessagePart.McpApp,
+    onDismiss: () -> Unit,
+    serverRepo: McpServerRepository,
+    registry: McpToolRegistry,
+) {
     var reloadNonce by remember(part.serverId, part.resourceUri) { mutableIntStateOf(0) }
     var loadState by remember(part.serverId, part.resourceUri, reloadNonce) {
         mutableStateOf<McpAppLoadState>(McpAppLoadState.Loading)
@@ -111,62 +118,33 @@ internal fun McpAppFullscreenDialog(
         }
     }
 
-    val iconPack = LocalMioIconPack.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = part.title.ifBlank { part.toolName },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    navigationIcon = {
-                        MioIconButton(onClick = onDismiss) {
-                            Icon(iconPack.resolve(MioIconKey.Close), contentDescription = stringResource(R.string.chat_mcp_app_close), modifier = Modifier.size(DialogIconSize))
-                        }
-                    },
-                    actions = {
-                        MioIconButton(onClick = { reloadNonce++ }) {
-                            Icon(iconPack.resolve(MioIconKey.Refresh), contentDescription = stringResource(R.string.chat_mcp_app_reload), modifier = Modifier.size(DialogIconSize))
-                        }
-                    },
-                )
-            },
-        ) { innerPadding ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding)
-                    .imePadding(),
-            ) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    when (val state = loadState) {
-                        McpAppLoadState.Loading -> MioCircularProgressIndicator()
-                        is McpAppLoadState.Error -> Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
-                            modifier = Modifier.padding(Dimens.spacingL),
-                        ) {
-                            Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            MioButton(onClick = { reloadNonce++ }) { Text(stringResource(R.string.chat_mcp_app_retry)) }
-                        }
-                        is McpAppLoadState.Ready -> McpAppSandboxSurface(
-                            part = part,
-                            server = state.server,
-                            resource = state.resource,
-                            reloadNonce = reloadNonce,
-                            registry = registry,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
+    MioWebHostScaffold(
+        title = part.title.ifBlank { part.toolName },
+        onNavigateUp = onDismiss,
+        navigationIconKey = MioIconKey.Close,
+        navigationContentDescription = stringResource(R.string.chat_mcp_app_close),
+        onReload = { reloadNonce++ },
+        reloadContentDescription = stringResource(R.string.chat_mcp_app_reload),
+    ) { contentModifier ->
+        Box(modifier = contentModifier, contentAlignment = Alignment.Center) {
+            when (val state = loadState) {
+                McpAppLoadState.Loading -> MioCircularProgressIndicator()
+                is McpAppLoadState.Error -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
+                    modifier = Modifier.padding(Dimens.spacingL),
+                ) {
+                    Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    MioButton(onClick = { reloadNonce++ }) { Text(stringResource(R.string.chat_mcp_app_retry)) }
                 }
+                is McpAppLoadState.Ready -> McpAppSandboxSurface(
+                    part = part,
+                    server = state.server,
+                    resource = state.resource,
+                    reloadNonce = reloadNonce,
+                    registry = registry,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
     }

@@ -40,9 +40,7 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 
 internal const val SnackbarCollapsedMaxLines = 2
@@ -167,7 +165,7 @@ private fun SnackbarStatusBadge(
     accentColor: Color,
 ) {
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    val badgeSurface = SurfaceStyle(fill = SurfaceFill.Solid(accentColor.copy(alpha = 0.14f)))
+    val badgeSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null)
     Box(
         modifier = Modifier
             .size(Dimens.snackbarBadgeSize)
@@ -194,7 +192,7 @@ private fun SnackbarDetailChip(
     onClick: () -> Unit,
 ) {
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    val chipSurface = SurfaceStyle(fill = SurfaceFill.Solid(accentColor.copy(alpha = 0.12f)))
+    val chipSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge, null)
     Text(
         text = stringResource(R.string.snackbar_view),
         style = MaterialTheme.typography.labelMedium,

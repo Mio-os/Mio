@@ -58,8 +58,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.tweenSpec
@@ -99,7 +98,7 @@ internal fun SettingsCollapsingTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .surface(SurfaceStyle(SurfaceFill.Solid(barBg)), RectangleShape)
+            .surface(pageCanvasSurface(barBg), RectangleShape)
             .statusBarsPadding()
             .height(SettingsTopBarHeight),
         verticalAlignment = Alignment.CenterVertically,

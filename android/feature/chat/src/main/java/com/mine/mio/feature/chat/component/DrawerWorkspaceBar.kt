@@ -39,15 +39,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityIcon
 import com.mine.mio.core.designsystem.component.HostDirectoryBrowserPanel
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.component.MioSurfaceDialog
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.component.SheetAction
@@ -57,8 +56,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.ChatDimens
@@ -313,113 +311,109 @@ private fun DrawerWorkspaceSwitcherDialog(
     onOpenActions: (DrawerWorkspaceOption) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!LocalNavForeground.current) return
-    Dialog(
+    MioSurfaceDialog(
         onDismissRequest = onDismiss,
+        modifier = Modifier
+            .padding(horizontal = Dimens.spacingXl)
+            .widthIn(max = SwitcherDialogMaxWidth)
+            .fillMaxWidth(),
+        shape = MaterialTheme.mioShapes.shapeFor(DialogCorner),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        AppDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = Dimens.spacingXl)
-                .widthIn(max = SwitcherDialogMaxWidth)
-                .fillMaxWidth(),
-            shape = MaterialTheme.mioShapes.shapeFor(DialogCorner),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(SwitcherHeaderHeight)
-                        .padding(start = Dimens.spacingL, end = Dimens.spacingS),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.drawer_workspace_switch_title),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.textColors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(SwitcherHeaderHeight)
+                    .padding(start = Dimens.spacingL, end = Dimens.spacingS),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.drawer_workspace_switch_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.textColors.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                MioIconButton(onClick = onAddWorkspace) {
+                    Icon(
+                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
+                        contentDescription = stringResource(R.string.drawer_workspace_create),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    MioIconButton(onClick = onAddWorkspace) {
-                        Icon(
-                            imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
-                            contentDescription = stringResource(R.string.drawer_workspace_create),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
-                MioDivider()
-                val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-                val moreIcon = LocalMioIconPack.current.resolve(MioIconKey.MoreVertical)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = SwitcherListMaxHeight),
-                    contentPadding = PaddingValues(Dimens.spacingS),
-                    verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
-                ) {
-                    items(workspaces, key = { it.id }) { ws ->
-                        val selected = ws.id == activeWorkspaceId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.mioShapes.shapeFor(SwitcherRowCorner))
-                                .clickable { onSelectWorkspace(ws.id) }
-                                .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingS),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            EntityIcon(
-                                name = ws.name.trim().take(1).ifEmpty { "W" },
-                                image = ws.avatar.takeIf { it.isNotBlank() },
-                                style = entityAvatarStyle(SwitcherAvatarSize),
-                            )
-                            Spacer(modifier = Modifier.width(Dimens.spacingM))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = ws.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.textColors.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                    if (selected) {
-                                        Spacer(modifier = Modifier.width(SwitcherActiveDotGap))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(SwitcherActiveDotSize)
-                                                .surface(SurfaceStyle(fill = SurfaceFill.Solid(MaterialTheme.textColors.success)), pillShape),
-                                        )
-                                    }
-                                }
-                                if (ws.path.isNotBlank()) {
-                                    ScrollableSingleLineText(
-                                        text = ws.path,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.textColors.secondary,
-                                        modifier = Modifier.fillMaxWidth(),
+            }
+            MioDivider()
+            val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+            val moreIcon = LocalMioIconPack.current.resolve(MioIconKey.MoreVertical)
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = SwitcherListMaxHeight),
+                contentPadding = PaddingValues(Dimens.spacingS),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingXs),
+            ) {
+                items(workspaces, key = { it.id }) { ws ->
+                    val selected = ws.id == activeWorkspaceId
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.mioShapes.shapeFor(SwitcherRowCorner))
+                            .clickable { onSelectWorkspace(ws.id) }
+                            .padding(horizontal = Dimens.spacingS, vertical = Dimens.spacingS),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        EntityIcon(
+                            name = ws.name.trim().take(1).ifEmpty { "W" },
+                            image = ws.avatar.takeIf { it.isNotBlank() },
+                            style = entityAvatarStyle(SwitcherAvatarSize),
+                        )
+                        Spacer(modifier = Modifier.width(Dimens.spacingM))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = ws.name,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.textColors.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (selected) {
+                                    Spacer(modifier = Modifier.width(SwitcherActiveDotGap))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(SwitcherActiveDotSize)
+                                            .surface(dataTrackSurface(MaterialTheme.textColors.success), pillShape),
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(Dimens.spacingXs))
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(SwitcherMoreButtonSize)
-                                    .clip(pillShape)
-                                    .clickable { onOpenActions(ws) },
-                            ) {
-                                Icon(
-                                    imageVector = moreIcon,
-                                    contentDescription = stringResource(R.string.drawer_workspace_more),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(SwitcherMoreIconSize),
+                            if (ws.path.isNotBlank()) {
+                                ScrollableSingleLineText(
+                                    text = ws.path,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.textColors.secondary,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
+                        }
+                        Spacer(modifier = Modifier.width(Dimens.spacingXs))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(SwitcherMoreButtonSize)
+                                .clip(pillShape)
+                                .clickable { onOpenActions(ws) },
+                        ) {
+                            Icon(
+                                imageVector = moreIcon,
+                                contentDescription = stringResource(R.string.drawer_workspace_more),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(SwitcherMoreIconSize),
+                            )
                         }
                     }
                 }
@@ -499,62 +493,58 @@ internal fun DrawerCreateWorkspaceDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!LocalNavForeground.current) return
-    Dialog(
+    MioSurfaceDialog(
         onDismissRequest = { if (!state.creating) onDismiss() },
+        modifier = Modifier
+            .padding(horizontal = Dimens.pageSideInset)
+            .widthIn(max = CreateDialogMaxWidth)
+            .fillMaxWidth(),
+        shape = MaterialTheme.mioShapes.shapeFor(DialogCorner),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        AppDialogSurface(
-            modifier = Modifier
-                .padding(horizontal = Dimens.pageSideInset)
-                .widthIn(max = CreateDialogMaxWidth)
-                .fillMaxWidth(),
-            shape = MaterialTheme.mioShapes.shapeFor(DialogCorner),
-        ) {
-            HostDirectoryBrowserPanel(
-                title = stringResource(R.string.drawer_workspace_create),
-                loaded = state.loaded,
-                loading = state.loading,
-                creating = state.creatingDir,
-                roots = state.roots,
-                listing = state.listing,
-                isRemoteHost = state.isRemoteHost,
-                errorText = state.error ?: state.listing.error,
-                onBrowse = onBrowseDirectory,
-                onRefresh = onRefreshDirectory,
-                onCreateDirectory = onCreateSubdirectory,
-                panelWidth = null,
-                listHeight = CreateDialogListHeight,
-                topContent = {
-                    Box(modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS)) {
-                        EditorTextField(
-                            label = stringResource(R.string.drawer_workspace_name_label),
-                            value = state.name,
-                            onValueChange = onNameChange,
-                            enabled = !state.creating,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+        HostDirectoryBrowserPanel(
+            title = stringResource(R.string.drawer_workspace_create),
+            loaded = state.loaded,
+            loading = state.loading,
+            creating = state.creatingDir,
+            roots = state.roots,
+            listing = state.listing,
+            isRemoteHost = state.isRemoteHost,
+            errorText = state.error ?: state.listing.error,
+            onBrowse = onBrowseDirectory,
+            onRefresh = onRefreshDirectory,
+            onCreateDirectory = onCreateSubdirectory,
+            panelWidth = null,
+            listHeight = CreateDialogListHeight,
+            topContent = {
+                Box(modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS)) {
+                    EditorTextField(
+                        label = stringResource(R.string.drawer_workspace_name_label),
+                        value = state.name,
+                        onValueChange = onNameChange,
+                        enabled = !state.creating,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            footer = {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MioTextButton(onClick = onDismiss, enabled = !state.creating) {
+                        Text(stringResource(R.string.drawer_rename_cancel))
                     }
-                },
-                footer = {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingS),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        MioTextButton(onClick = onDismiss, enabled = !state.creating) {
-                            Text(stringResource(R.string.drawer_rename_cancel))
-                        }
-                        Spacer(Modifier.width(Dimens.spacingS))
-                        MioButton(onClick = onConfirm, enabled = state.canConfirm) {
-                            Text(stringResource(R.string.drawer_workspace_create_confirm))
-                        }
+                    Spacer(Modifier.width(Dimens.spacingS))
+                    MioButton(onClick = onConfirm, enabled = state.canConfirm) {
+                        Text(stringResource(R.string.drawer_workspace_create_confirm))
                     }
-                },
-            )
-        }
+                }
+            },
+        )
     }
 }
 

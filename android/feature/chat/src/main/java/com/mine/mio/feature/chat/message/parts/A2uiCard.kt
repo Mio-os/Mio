@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -104,7 +105,7 @@ internal fun A2uiCard(
 // 卡内把 surface/outline 两槽改透明，玻璃壳透出；其余组件色（按钮/chips/文字）原样保留。
 @Composable
 private fun A2uiShell(hazeState: HazeState?, content: @Composable () -> Unit) {
-    val contour = MaterialTheme.shapes.large
+    val contour = MaterialTheme.mioShapes.container
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
     val innerScheme = MaterialTheme.colorScheme.copy(
         surface = Color.Transparent,

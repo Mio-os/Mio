@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
@@ -41,10 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 
 // 表格单元格私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
@@ -207,9 +204,9 @@ fun MarkdownTable(
     val viewport = LocalContentViewport.current
     val contentColors = rememberMarkdownContentColors()
     val tableSurface = if (LocalMarkdownContentColors.current != null) {
-        SurfaceStyle(
-            fill = SurfaceFill.Solid(Color.Transparent),
-            stroke = SurfaceStroke(MaterialTheme.mioBorders.hairline, contentColors.tableBorder),
+        outlinedTransparentSurface(
+            borderColor = contentColors.tableBorder,
+            borderWidth = MaterialTheme.mioBorders.hairline,
         )
     } else {
         LocalSurfaceEngine.current.surface(SurfaceSlot.Details, null).respectMessageSurface()

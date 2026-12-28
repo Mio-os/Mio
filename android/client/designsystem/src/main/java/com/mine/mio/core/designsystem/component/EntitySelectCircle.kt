@@ -23,9 +23,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.surface
 
 // 列表卡左侧 40dp 圆形单选槽（与 EntityCard(selected = ...) 配套）：
@@ -41,12 +39,13 @@ fun EntitySelectCircle(
     enabled: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val avatarShape = LocalMioStyleKit.current.tokens.shapes.avatar
-    val selectSurface = if (selected) {
-        SurfaceStyle(fill = SurfaceFill.Solid(scheme.primary))
-    } else {
-        LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
-    }
+    val kit = LocalMioStyleKit.current
+    val avatarShape = kit.tokens.shapes.avatar
+    val selectSurface = LocalSurfaceEngine.current.surface(
+        if (selected) SurfaceSlot.CardSelected else SurfaceSlot.ControlInset,
+        null,
+    )
+    val selectedContent = kit.controlRenderer.selectedCardContentColor()
     Box(
         modifier = modifier
             .size(Dimens.entitySelectCircleSize)
@@ -65,12 +64,12 @@ fun EntitySelectCircle(
             loading -> MioCircularProgressIndicator(
                 modifier = Modifier.size(Dimens.entitySelectIconSize),
                 strokeWidth = Dimens.entitySelectSpinnerStrokeWidth,
-                color = if (selected) scheme.onPrimary else scheme.primary,
+                color = if (selected) selectedContent else scheme.primary,
             )
             selected -> Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                 contentDescription = null,
-                tint = scheme.onPrimary,
+                tint = selectedContent,
                 modifier = Modifier.size(Dimens.entitySelectIconSize),
             )
             else -> Icon(
