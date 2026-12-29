@@ -9,7 +9,7 @@ import {
   isDevStylePacksAvailable,
   setDevStylePacksEnabled,
 } from "@/designsystem";
-import * as devStylePackBridge from "@/designsystem/theme/devStylePackBridge";
+import * as devStylePackBridge from "@/designsystem/core/devStylePackBridge";
 import {
   DevStylePackToggleCard,
   DevStylePackToggleCardGate,
@@ -120,20 +120,25 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
     expect(plugin.apply).toBe("build");
     expect(plugin.enforce).toBe("pre");
 
-    const bridgeImporter = "D:\\Mine\\MineChat\\desktop\\src\\designsystem\\theme\\devStylePackBridge.ts";
-    const fluidImporter = "/repo/desktop/src/designsystem/theme/packs/fluid/index.ts";
+    const bridgeImporter = "D:\\Mine\\MineChat\\desktop\\src\\designsystem\\core\\devStylePackBridge.ts";
+    const fluidImporter = "/repo/desktop/src/designsystem/packs/fluid/index.ts";
+    const legacyBridgeImporter = "D:\\Mine\\MineChat\\desktop\\src\\designsystem\\theme\\devStylePackBridge.ts";
 
     const blockedCases: Array<[string, string | undefined]> = [
-      ["@/designsystem/theme/packs/dev", bridgeImporter],
-      ["@/designsystem/theme/packs/dev/brutalist", bridgeImporter],
-      ["@/designsystem/theme/packs/dev/brutalist.tsx?raw", bridgeImporter],
-      ["@/designsystem/theme/packs/dev/eink?url#hash", bridgeImporter],
-      ["./packs/dev", bridgeImporter],
-      ["./packs/dev/index.ts?import", bridgeImporter],
-      [".\\packs\\dev\\brutalist.tsx", bridgeImporter],
-      [".\\packs\\dev\\eink?raw#frag", bridgeImporter],
+      ["@/designsystem/packs/dev", bridgeImporter],
+      ["@/designsystem/packs/dev/brutalist", bridgeImporter],
+      ["@/designsystem/packs/dev/brutalist.tsx?raw", bridgeImporter],
+      ["@/designsystem/packs/dev/eink?url#hash", bridgeImporter],
+      ["../packs/dev", bridgeImporter],
+      ["../packs/dev/index.ts?import", bridgeImporter],
+      ["..\\packs\\dev\\brutalist.tsx", bridgeImporter],
+      ["..\\packs\\dev\\eink?raw#frag", bridgeImporter],
       ["../dev", fluidImporter],
       ["../dev/brutalistChrome.tsx?raw", fluidImporter],
+      ["D:\\Mine\\MineChat\\desktop\\src\\designsystem\\packs\\dev\\eink.tsx?raw", undefined],
+      // 旧路径防复辟一并拦截
+      ["@/designsystem/theme/packs/dev", legacyBridgeImporter],
+      ["./packs/dev", legacyBridgeImporter],
       ["D:\\Mine\\MineChat\\desktop\\src\\designsystem\\theme\\packs\\dev\\eink.tsx?raw", undefined],
     ];
 
@@ -145,11 +150,11 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
     }
 
     const allowedCases: Array<[string, string | undefined]> = [
-      ["@/designsystem/theme/stylePack", bridgeImporter],
-      ["@/designsystem/theme/packs/fluid", bridgeImporter],
-      ["@/designsystem/theme/packs/developer/tool", bridgeImporter],
-      ["./packs/fluid", bridgeImporter],
-      ["./packs/developer/index.ts", bridgeImporter],
+      ["@/designsystem/core/stylePack", bridgeImporter],
+      ["@/designsystem/packs/fluid", bridgeImporter],
+      ["@/designsystem/packs/developer/tool", bridgeImporter],
+      ["../packs/fluid", bridgeImporter],
+      ["../packs/developer/index.ts", bridgeImporter],
       ["react", bridgeImporter],
     ];
 
@@ -209,19 +214,27 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
   it("6. LogsSection & DevStylePackToggleCard：正常注册/卸载、加载异常展示 StatusBanner、零静态 CSS 与桥接层纯净度", async () => {
     expect(isDevStylePacksAvailable()).toBe(true);
 
-    const devDir = path.resolve(__dirname, "../src/designsystem/theme/packs/dev");
+    const devDir = path.resolve(__dirname, "../src/designsystem/packs/dev");
     expect(fs.readdirSync(devDir).filter((f) => f.endsWith(".css"))).toEqual([]);
 
     const bridgeSrc = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/devStylePackBridge.ts"),
+      path.resolve(__dirname, "../src/designsystem/core/devStylePackBridge.ts"),
+      "utf8",
+    );
+    const bootstrapSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/bootstrapStyleSystem.ts"),
       "utf8",
     );
     expect(bridgeSrc).not.toContain("dev_brutalist");
     expect(bridgeSrc).not.toContain("dev_eink");
     expect(bridgeSrc).not.toContain("DevBrutalist");
     expect(bridgeSrc).not.toContain("DevEink");
-    expect(bridgeSrc).not.toMatch(/^\s*import\s+[\s\S]*from\s+["']\.\/packs\/dev/m);
+    expect(bridgeSrc).not.toContain("packs/dev");
     expect(bridgeSrc).toMatch(/if\s*\(\s*__MIO_DEV_STYLE_PACKS__\s*\)\s*\{\s*subscribeStylePackRegistry/);
+    expect(bootstrapSrc).not.toMatch(/^\s*import\s+[\s\S]*from\s+["']@\/designsystem\/packs\/dev/m);
+    expect(bootstrapSrc).toMatch(
+      /if\s*\(\s*__MIO_DEV_STYLE_PACKS__\s*\)\s*\{\s*registerDevStylePacksLoader\(\s*\(\)\s*=>\s*import\(\s*["']@\/designsystem\/packs\/dev["']\s*\)\s*\)/,
+    );
 
     const view = render(<LogsSection />);
     const toggleSwitch = screen.getByRole("switch", { name: /启用开发试金石风格包/ });
@@ -274,9 +287,13 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
     expect(screen.getByRole("switch", { name: /启用开发试金石风格包/ })).toBeInTheDocument();
     devCard.unmount();
 
-    // 源码顶层保留可被 Rollup 编译期常量折叠的 `if (!__MIO_DEV_STYLE_PACKS__)` 守卫
+    // 源码顶层保留可被 Rollup 编译期常量折叠的 `if (!__MIO_DEV_STYLE_PACKS__)` / `if (__MIO_DEV_STYLE_PACKS__)` 守卫
     const bridgeSrc = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/devStylePackBridge.ts"),
+      path.resolve(__dirname, "../src/designsystem/core/devStylePackBridge.ts"),
+      "utf8",
+    );
+    const bootstrapSrc = fs.readFileSync(
+      path.resolve(__dirname, "../src/bootstrapStyleSystem.ts"),
       "utf8",
     );
     const cardSrc = fs.readFileSync(
@@ -284,6 +301,7 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
       "utf8",
     );
     expect(bridgeSrc).toMatch(/export (?:async )?function setDevStylePacksEnabled[\s\S]*?if\s*\(\s*!__MIO_DEV_STYLE_PACKS__\s*\)\s*return (?:Promise\.resolve\(false\)|false);/);
+    expect(bootstrapSrc).toMatch(/if\s*\(\s*__MIO_DEV_STYLE_PACKS__\s*\)/);
     expect(cardSrc).toMatch(/export function DevStylePackToggleCard\(\)\s*\{\s*if\s*\(\s*!__MIO_DEV_STYLE_PACKS__\s*\)\s*return null;/);
   });
 });

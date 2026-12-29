@@ -1,0 +1,443 @@
+/* 桌面端主题配色：3:4 竖版 7 层等弧胶囊实体色卡 + 迷你单渐变墨水色卡 */
+
+/* 容器查询宿主：常规 PC 宽度下 5 张内置色卡刚好 1 排等分铺满、右侧零留白，窄窗自动折 3 列 / 2 列 */
+.mio-swatch-grid-host {
+  container-type: inline-size;
+  width: 100%;
+}
+
+.mio-swatch-grid {
+  --_swatch-grid-gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--_swatch-grid-gap);
+}
+
+@container (max-width: 739px) {
+  .mio-swatch-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 479px) {
+  .mio-swatch-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mio-swatch-card {
+  container-type: inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--mio-radius-lg);
+  border: var(--mio-border-hairline) solid rgba(255, 255, 255, 0.11);
+  padding: 0;
+  cursor: pointer;
+  min-width: 0;
+  box-shadow: var(--mio-swatch-deck-card-shadow);
+  filter: var(--mio-swatch-deck-filter);
+  transition:
+    transform var(--mio-press-duration) var(--mio-ease-out),
+    box-shadow var(--mio-motion-normal) var(--mio-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 内层子容器消费单张卡片自身的 100cqi，避免容器自身 padding 误读父级整排宽度 */
+.mio-swatch-inner {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10cqi 5cqi 7.5cqi;
+}
+
+:root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-swatch-card:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.mio-swatch-card:focus-visible {
+  outline: var(--mio-border-strong) solid var(--mio-accent);
+  outline-offset: var(--mio-space-2xs);
+}
+
+.mio-swatch-stack {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 7 片等高、等圆角半径胶囊卡片：全部按单张卡片宽度 cqi 等比例缩放。
+ * 严禁在静态列表色片上常驻 will-change: transform（35+ 色片会强制 GPU 冷滚动首帧同时分配数十张合成纹理）。 */
+.mio-swatch-pill {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  width: 56cqi;
+  height: 19.5cqi;
+  padding: 2.5cqi 4cqi 0 8.5cqi;
+  border-radius: var(--mio-radius-pill);
+  transition: transform var(--mio-motion-normal) var(--mio-ease-out);
+  box-shadow: var(--mio-swatch-deck-pill-shadow);
+}
+
+.mio-swatch-pill:not(:first-child) {
+  margin-top: -9.5cqi;
+}
+
+.mio-swatch-pill:last-child {
+  box-shadow: var(--mio-swatch-deck-pill-front-shadow);
+}
+
+.mio-swatch-hex {
+  --_hex-font-size: clamp(7.5px, 4.3cqi, 10px);
+  font-family: var(--mio-font-mono);
+  font-size: var(--_hex-font-size);
+  line-height: 1;
+  letter-spacing: 0.035em;
+  font-weight: 500;
+  opacity: 0.78;
+  transition: opacity var(--mio-motion-normal) ease;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.mio-swatch-signature {
+  margin-top: 4cqi;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.5cqi;
+  color: var(--mio-swatch-idle-wordmark);
+  opacity: 0.48;
+  transition:
+    color var(--mio-motion-normal) ease,
+    opacity var(--mio-motion-normal) ease,
+    text-shadow var(--mio-motion-normal) ease,
+    transform var(--mio-motion-normal) var(--mio-ease-out);
+}
+
+/* 选中态不加外框繁杂装饰，直接用主题主色点亮底部艺术字与四芒星细线 */
+.mio-swatch-card[data-active="true"] .mio-swatch-signature {
+  color: var(--mio-swatch-active-wordmark);
+  opacity: 1;
+}
+
+.mio-swatch-wordmark {
+  --_wordmark-size: clamp(22px, 15.5cqi, 36px);
+  max-width: 92%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 3cqi;
+  /* 精简为本机常见衬线/楷体栈，避免 12 项冷门花体回退触发 Windows DirectWrite 首帧同步扫表卡顿 */
+  font-family: Georgia, "Palatino Linotype", "STKaiti", "KaiTi", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: var(--_wordmark-size);
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  text-shadow: var(--mio-swatch-deck-wordmark-shadow);
+  user-select: none;
+}
+
+.mio-swatch-wordmark[data-cjk="true"] {
+  --_wordmark-size: clamp(14px, 8.6cqi, 20px);
+  font-style: normal;
+  line-height: 1.24;
+  letter-spacing: 0.12em;
+}
+
+.mio-swatch-card[data-active="true"] .mio-swatch-wordmark {
+  text-shadow: var(--mio-swatch-deck-wordmark-active-shadow);
+}
+
+.mio-swatch-star-rule {
+  display: flex;
+  width: 44%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mio-space-md);
+}
+
+.mio-swatch-star-line {
+  height: var(--mio-border-hairline);
+  flex: 1;
+}
+
+.mio-swatch-star-line--left {
+  background: linear-gradient(90deg, transparent 0%, currentColor 100%);
+}
+
+.mio-swatch-star-line--right {
+  background: linear-gradient(270deg, transparent 0%, currentColor 100%);
+}
+
+.mio-swatch-actions {
+  position: absolute;
+  top: var(--mio-space-compact);
+  right: var(--mio-space-compact);
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mio-space-xs);
+  opacity: 0.94;
+  transition: opacity var(--mio-motion-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mio-swatch-actions {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .mio-swatch-card-wrap:hover .mio-swatch-actions,
+  .mio-swatch-card-wrap:focus-within .mio-swatch-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ─── 文字墨水：同家族小一号的单渐变实体色卡 ─────────────────────────────────── */
+
+.mio-ink-grid {
+  --_ink-card-min: 160px;
+  --_ink-card-max: 192px;
+  --_ink-grid-gap: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--_ink-card-min)), var(--_ink-card-max)));
+  gap: var(--_ink-grid-gap);
+}
+
+@media (max-width: 639px) {
+  .mio-ink-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mio-ink-card {
+  --_ink-pad-top: 18px;
+  --_ink-pad-bottom: 14px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mio-space-compact);
+  overflow: hidden;
+  border-radius: var(--mio-radius-lg);
+  border: var(--mio-border-hairline) solid rgba(255, 255, 255, 0.11);
+  padding: var(--_ink-pad-top) var(--mio-space-base) var(--_ink-pad-bottom);
+  cursor: pointer;
+  min-width: 0;
+  box-shadow: var(--mio-swatch-deck-card-shadow);
+  filter: var(--mio-swatch-deck-filter);
+  transition:
+    transform var(--mio-press-duration) var(--mio-ease-out),
+    box-shadow var(--mio-motion-normal) var(--mio-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mio-ink-card--standard {
+  background:
+    radial-gradient(
+      ellipse 85% 55% at 24% 8%,
+      color-mix(in srgb, var(--mio-accent) 22%, var(--mio-outline)) 0%,
+      transparent 72%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--mio-accent) 18%, var(--mio-surface-elevated)) 0%,
+      color-mix(in srgb, var(--mio-accent) 16%, var(--mio-text-muted)) 52%,
+      color-mix(in srgb, var(--mio-accent) 18%, var(--mio-text)) 100%
+    );
+}
+
+:root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-ink-card:active:not(:disabled) {
+  transform: scale(0.982);
+}
+
+.mio-ink-card:focus-visible {
+  outline: var(--mio-border-strong) solid var(--mio-accent);
+  outline-offset: var(--mio-space-2xs);
+}
+
+/* 单枚立体渐变胶囊 + 下方对齐色标节点 */
+.mio-ink-stage {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mio-space-md);
+}
+
+.mio-ink-pill {
+  position: relative;
+  width: 82%;
+  height: var(--mio-control-h-lg);
+  border-radius: var(--mio-radius-pill);
+  transition: transform var(--mio-motion-normal) var(--mio-ease-out);
+  box-shadow: var(--mio-swatch-deck-pill-front-shadow);
+}
+
+.mio-ink-stops {
+  display: grid;
+  width: 92%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--mio-space-xs);
+}
+
+.mio-ink-stops--single {
+  display: flex;
+  justify-content: center;
+}
+
+.mio-ink-stop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mio-space-2xs);
+  min-width: 0;
+}
+
+.mio-ink-stop-dot {
+  --_stop-dot-size: 8px;
+  width: var(--_stop-dot-size);
+  height: var(--_stop-dot-size);
+  border-radius: var(--mio-radius-pill);
+  box-shadow: var(--mio-swatch-deck-dot-shadow);
+}
+
+.mio-ink-stop-hex {
+  --_stop-hex-size: 8.5px;
+  font-family: var(--mio-font-mono);
+  font-size: var(--_stop-hex-size);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  transition: color var(--mio-motion-normal) ease;
+}
+
+.mio-ink-stop-label {
+  font-size: var(--mio-text-2xs);
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.72);
+  user-select: none;
+}
+
+/* 墨水卡底部艺术字：未选中柔和沉静，选中后直接以该渐变墨水（或主题主色）点亮 */
+.mio-ink-signature {
+  margin-top: var(--mio-space-2xs);
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mio-space-xs);
+  color: rgba(255, 255, 255, 0.56);
+  opacity: 0.52;
+  transition:
+    color var(--mio-motion-normal) ease,
+    opacity var(--mio-motion-normal) ease,
+    filter var(--mio-motion-normal) ease;
+}
+
+.mio-ink-card[data-active="true"] .mio-ink-signature {
+  color: var(--mio-ink-card-accent, var(--mio-accent));
+  opacity: 1;
+}
+
+.mio-ink-wordmark {
+  --_ink-wordmark-size: clamp(20px, 6vw, 27px);
+  max-width: 94%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--mio-space-sm);
+  font-family: Georgia, "Palatino Linotype", "STKaiti", "KaiTi", serif;
+  font-style: italic;
+  font-weight: 400;
+  font-size: var(--_ink-wordmark-size);
+  line-height: 1.04;
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.mio-ink-wordmark--gradient {
+  background-image: var(--mio-ink-card-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.mio-ink-card[data-active="true"] .mio-ink-wordmark--gradient {
+  opacity: 1;
+}
+
+.mio-ink-card[data-active="true"] .mio-ink-wordmark--solid {
+  text-shadow: var(--mio-swatch-deck-wordmark-active-shadow);
+}
+
+.mio-ink-star-rule {
+  display: flex;
+  width: 46%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mio-space-sm);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-swatch-card:hover .mio-swatch-pill {
+    transform: translateY(var(--mio-swatch-fan-y, 0px)) scale(1.016);
+  }
+
+  .mio-swatch-card:hover .mio-swatch-hex {
+    opacity: 1;
+  }
+
+  .mio-swatch-card[data-active="false"]:hover .mio-swatch-signature {
+    opacity: 0.76;
+  }
+
+  :root[data-press-feedback="scale"]:not([data-motion-mode="instant"]) .mio-ink-card:hover .mio-ink-pill {
+    transform: translateY(-2px) scale(1.025);
+  }
+
+  .mio-ink-card:hover .mio-ink-stop-hex {
+    color: rgba(255, 255, 255, 0.96);
+  }
+
+  .mio-ink-card[data-active="false"]:hover .mio-ink-signature {
+    opacity: 0.78;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mio-swatch-card,
+  .mio-swatch-pill,
+  .mio-swatch-hex,
+  .mio-swatch-signature,
+  .mio-swatch-actions,
+  .mio-ink-card,
+  .mio-ink-pill,
+  .mio-ink-stop-hex,
+  .mio-ink-signature {
+    transition-duration: 0.01ms !important;
+  }
+  .mio-swatch-card:hover .mio-swatch-pill,
+  .mio-swatch-card:active:not(:disabled),
+  .mio-ink-card:hover .mio-ink-pill,
+  .mio-ink-card:active:not(:disabled) {
+    transform: none !important;
+  }
+}

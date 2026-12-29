@@ -2,21 +2,17 @@ import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   AppIcons,
-  buildM3SwatchDeck,
-  buildPresetSwatchDeck,
   Button,
   CardGroup,
   ChoiceChip,
   ConfirmDialog,
-  DEFAULT_CUSTOM_SEED_HEX,
   DetailPanelHeader,
   EmptyState,
   FieldLabel,
-  INK_PACK_LIST,
-  M3_VARIANT_OPTIONS,
+  getColorCatalogFacade,
   StatusBanner,
   TextInput,
-  THEME_PRESET_LIST,
+  useActiveStylePack,
   type M3SchemeVariant,
   type SavedCustomTheme,
 } from "@/designsystem";
@@ -25,11 +21,6 @@ import { useThemeStore } from "@/store/themeStore";
 import { InkSwatchCard } from "./InkSwatchCard";
 import { ThemeSwatchCard } from "./ThemeSwatchCard";
 
-const PRESET_DECKS = THEME_PRESET_LIST.map((preset) => ({
-  preset,
-  deck: buildPresetSwatchDeck(preset),
-}));
-
 interface PreferenceColorEditorProps {
   initialTheme: SavedCustomTheme | null;
   onDone: () => void;
@@ -37,15 +28,18 @@ interface PreferenceColorEditorProps {
 
 /** 原位零模态「新建 / 编辑自定义配色」面板（Google M3 HCT 种子色 + 7 层实体层叠色卡实时预览）。 */
 export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorEditorProps) {
+  const colorCatalog = getColorCatalogFacade();
+  const defaultSeedHex = colorCatalog.defaultCustomSeedHex();
+  const variantOptions = colorCatalog.m3VariantOptions();
   const saveCustomColor = useThemeStore((s) => s.saveCustomColor);
   const [name, setName] = useState(initialTheme?.name ?? "");
-  const [seedHex, setSeedHex] = useState(initialTheme?.seedHex ?? DEFAULT_CUSTOM_SEED_HEX);
+  const [seedHex, setSeedHex] = useState(initialTheme?.seedHex ?? defaultSeedHex);
   const [variant, setVariant] = useState<M3SchemeVariant>(initialTheme?.variant ?? "tonal_spot");
 
   const validHex = /^#[0-9a-fA-F]{6}$/.test(seedHex);
   const previewDeck = useMemo(
-    () => buildM3SwatchDeck(validHex ? seedHex : DEFAULT_CUSTOM_SEED_HEX, variant, name),
-    [seedHex, validHex, variant, name],
+    () => colorCatalog.buildM3SwatchDeck(validHex ? seedHex : defaultSeedHex, variant, name),
+    [colorCatalog, defaultSeedHex, seedHex, validHex, variant, name],
   );
 
   return (
@@ -76,7 +70,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
               <input
                 type="color"
                 aria-label="选择主题种子色"
-                value={validHex ? seedHex : DEFAULT_CUSTOM_SEED_HEX}
+                value={validHex ? seedHex : defaultSeedHex}
                 onChange={(e) => setSeedHex(e.target.value.toUpperCase())}
                 className="h-10 w-12 cursor-pointer rounded-[var(--mio-radius-sm)] border-mio-hairline border-[var(--mio-border)] bg-transparent p-0.5"
               />
@@ -92,7 +86,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
           <div className="flex flex-col gap-2">
             <span className="text-mio-sm text-[var(--mio-text-muted)]">色彩方案</span>
             <div className="flex flex-wrap gap-1.5">
-              {M3_VARIANT_OPTIONS.map((opt) => {
+              {variantOptions.map((opt) => {
                 const active = variant === opt.value;
                 return (
                   <ChoiceChip
@@ -143,11 +137,14 @@ interface PreferenceColorCardProps {
 }
 
 /**
- * 外观设置第 2 块（外置色彩系统 · 跨所有 UI 风格共用）：
- * - 5 套出厂 7 层实体层叠色卡 + 唯一自建收藏列表「我的配色（N）」；
- * - 底部一行紧凑收纳「文字墨水」（纯色 / 渐变文字），与配色同源归口。
+ * 外观设置第 2 块（外置色彩系统 · 经 `getColorCatalogFacade()` 只读门面访问，跨所有 UI 风格共用）：
+ * - 依据当前激活风格包的 `colorPolicy` 在顶部渲染非破坏性提示横幅（`accent_and_tint` / `locked`），
+ *   始终保持所有色卡、自定义配色与文字墨水可点击、可编辑与可持久化保存；
+ * - 5 套出厂 7 层实体层叠色卡 + 唯一自建收藏列表「我的配色（N）」+ 底部「文字墨水」。
  */
 export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceColorCardProps) {
+  const colorCatalog = getColorCatalogFacade();
+  const activePack = useActiveStylePack();
   const theme = useThemeStore(
     useShallow((s) => ({
       presetId: s.presetId,
@@ -162,21 +159,42 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
   );
   const suspensions = useStyleSuspensions();
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+
+  const presetDecks = useMemo(
+    () =>
+      colorCatalog.presets().map((preset) => ({
+        preset,
+        deck: colorCatalog.buildPresetSwatchDeck(preset.id),
+      })),
+    [colorCatalog],
+  );
+  const inkPacks = useMemo(() => colorCatalog.inkPacks(), [colorCatalog]);
   const savedDecks = useMemo(
     () =>
       theme.savedColorThemes.map((item) => ({
         item,
-        deck: buildM3SwatchDeck(item.seedHex, item.variant, item.name),
+        deck: colorCatalog.buildM3SwatchDeck(item.seedHex, item.variant, item.name),
       })),
-    [theme.savedColorThemes],
+    [colorCatalog, theme.savedColorThemes],
   );
+
+  const policyNotice =
+    activePack.colorPolicy === "locked"
+      ? "当前风格使用专属固定色板；你选择的配色与文字墨水已安全保留，切回其他风格后将自动生效。"
+      : activePack.colorPolicy === "accent_and_tint"
+        ? "当前风格锁定基础表面材质，配色主要作用于强调色与局部点缀。"
+        : null;
+
+  const isInkSuspended = suspensions.suspendInkPack || activePack.colorPolicy === "locked";
 
   return (
     <>
       <CardGroup title="主题配色" bodyClassName="flex flex-col gap-4">
+        {policyNotice && <StatusBanner notice={policyNotice} noticeTone="info" />}
+
         <div className="mio-swatch-grid-host">
           <div className="mio-swatch-grid">
-            {PRESET_DECKS.map(({ preset, deck }) => {
+            {presetDecks.map(({ preset, deck }) => {
               const active = theme.activeCustomColorId === null && preset.id === theme.presetId;
               return (
                 <ThemeSwatchCard
@@ -190,7 +208,6 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
           </div>
         </div>
 
-        {/* 全站唯一自定义配色列表 */}
         <div className="flex flex-col gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">
@@ -230,7 +247,6 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
           )}
         </div>
 
-        {/* 文字墨水（同家族迷你单渐变实体色卡，展示单枚渐变胶囊及组成色标） */}
         <div className="flex flex-col gap-3 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
           <div>
             <div className="text-mio-base font-medium text-[var(--mio-text)]">文字墨水</div>
@@ -238,14 +254,14 @@ export function PreferenceColorCard({ onCreateColor, onEditColor }: PreferenceCo
               为标题、指标与正文切换纯色或渐变文字效果
             </div>
           </div>
-          {suspensions.suspendInkPack && (
+          {isInkSuspended && (
             <StatusBanner
               notice="当前 UI 风格已暂挂渐变文字墨水并临时降级为标准纯色；你保存的墨水选择完好无损，切回其他风格后将自动恢复。"
               noticeTone="info"
             />
           )}
           <div className="mio-ink-grid">
-            {INK_PACK_LIST.map((ink) => (
+            {inkPacks.map((ink) => (
               <InkSwatchCard
                 key={ink.id}
                 pack={ink}

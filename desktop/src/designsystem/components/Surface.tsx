@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import type { SurfaceSlot } from "../theme/surfaceEngine";
+import type { SurfaceSlot } from "../core/surfaceEngine";
 
 const SLOT_CLASS_MAP: Record<SurfaceSlot, string> = {
   panel: "mio-slot-panel",

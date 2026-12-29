@@ -7,9 +7,9 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX, Z_CLASS } from "../theme/layers";
-import type { PopoverTransitionMode } from "../theme/stylePack";
-import { useStylePackMotion } from "../theme/stylePackContext";
+import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX, Z_CLASS } from "../core/layers";
+import type { PopoverTransitionMode } from "../core/stylePack";
+import { useStylePackMotion } from "../core/stylePackContext";
 import { pushEscapeHandler } from "./escapeStack";
 
 interface PopoverProps {

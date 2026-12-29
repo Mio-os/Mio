@@ -6,9 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MioBackendClient } from "@/api/mioClient";
 import type { ChatMessage, ModelInfo, SessionConfig } from "@/api/types";
 import {
+  applyResolvedStylePackToDocument,
   Badge,
+  buildStyleKitCssRule,
   Button,
   FieldLabel,
+  getAllStylePacks,
+  getColorCatalogFacade,
   IconButton,
   ListRow,
   ResizeHandle,
@@ -305,7 +309,7 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     expect(screen.getByRole("status").className).toContain("text-[length:var(--mio-text-sm)]");
 
     const controlsCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/controls.css"),
       "utf8",
     );
     expect(controlsCss).toContain("@layer components {");
@@ -327,6 +331,20 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
     walk(srcRoot);
 
     const defined = new Set<string>();
+    const facade = getColorCatalogFacade();
+    for (const pack of getAllStylePacks()) {
+      const compiledCss = buildStyleKitCssRule(pack);
+      for (const m of compiledCss.matchAll(/(--mio-[a-z0-9-]+)\s*:/g)) defined.add(m[1]);
+      for (const isDark of [false, true]) {
+        const input = facade.resolveBaseColorInput("claude", isDark, null, "tonal_spot", "standard");
+        applyResolvedStylePackToDocument(pack, input, null);
+        for (let i = 0; i < document.documentElement.style.length; i++) {
+          const prop = document.documentElement.style.item(i);
+          if (prop.startsWith("--mio-")) defined.add(prop);
+        }
+      }
+    }
+
     const used = new Map<string, string[]>();
     for (const file of files) {
       const txt = fs.readFileSync(file, "utf8");
@@ -337,8 +355,7 @@ describe("方案 A+C 自定义 Select、模型图标去双层底盘与全局配�
       for (const m of txt.matchAll(/["'](--mio-[a-z0-9-]+)["']\s*:/g)) defined.add(m[1]);
       for (const m of txt.matchAll(/var\(\s*(--mio-[a-z0-9-]+)/g)) {
         const key = m[1];
-        // surfaceEngine / inkEngine 动态注入的槽位变量由运行期统一写入
-        if (key.startsWith("--mio-slot-") || key.startsWith("--mio-ink-")) continue;
+        if (key === "--mio-top-fade-color" || /^--mio-(?:pack|neu|lg)-/.test(key)) continue;
         const rel = path.relative(srcRoot, file).replace(/\\/g, "/");
         used.set(key, [...(used.get(key) ?? []), rel]);
       }

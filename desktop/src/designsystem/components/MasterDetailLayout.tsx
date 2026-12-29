@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AppIcon } from "../icons/AppIcon";
 import { type AppIconName } from "../icons/AppIcons";
-import { Z_CLASS } from "../theme/layers";
+import { Z_CLASS } from "../core/layers";
 import { Button } from "./Button";
 import { EmptyState } from "./EmptyState";
 import { ResizeHandle } from "./ResizeHandle";

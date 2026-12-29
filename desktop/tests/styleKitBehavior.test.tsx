@@ -3,13 +3,13 @@ import path from "node:path";
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  applyMioThemeToDocument,
   applyResolvedStylePackToDocument,
-  BUILTIN_STYLE_PACKS,
   buildStyleKitCssRule,
   CardGroup,
+  getAllStylePacks,
+  getColorCatalogFacade,
+  resolveStylePack,
   SettingRow,
-  THEME_PRESETS,
 } from "@/designsystem";
 import { ChatPage } from "@/features/chat/ChatPage";
 import { MemoryExtractPolicyCard } from "@/features/memory/MemoryExtractPolicyCard";
@@ -21,7 +21,7 @@ import { PageStageShell } from "@/shared";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 
-const THEME_DIR = path.resolve(__dirname, "../src/designsystem/theme");
+const CORE_STYLES_DIR = path.resolve(__dirname, "../src/designsystem/core/styles");
 
 describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hairline dividers", () => {
   beforeEach(() => {
@@ -32,58 +32,51 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
   });
 
   it("declares exactly 3 builtin packs with chrome bleed / wallpaper suspension semantics and removes iOS prefix from Liquid Glass", () => {
-    expect(Object.keys(BUILTIN_STYLE_PACKS)).toEqual([
+    const packs = getAllStylePacks();
+    expect(packs.map((p) => p.id)).toEqual([
       "mio_fluid",
       "mio_neumorphism",
       "mio_liquid_glass",
     ]);
-    expect(BUILTIN_STYLE_PACKS.mio_liquid_glass.label).toBe("液态玻璃");
-    expect(BUILTIN_STYLE_PACKS.mio_liquid_glass.tokens.borders.hairline).toBe(0.5);
+    const fluid = resolveStylePack("mio_fluid");
+    const neu = resolveStylePack("mio_neumorphism");
+    const lg = resolveStylePack("mio_liquid_glass");
+    expect(lg.label).toBe("液态玻璃");
+    expect(lg.tokens.borders.hairline).toBe(0.5);
 
-    for (const pack of Object.values(BUILTIN_STYLE_PACKS)) {
+    for (const pack of packs) {
       expect(pack.label).not.toContain("iOS");
       expect(pack.description).not.toContain("iOS");
     }
 
-    expect(BUILTIN_STYLE_PACKS.mio_fluid.chromeMeta.bleedsLiveContent).toBe(false);
-    expect(BUILTIN_STYLE_PACKS.mio_fluid.suspensions.suspendWallpaper).toBe(false);
-    expect(BUILTIN_STYLE_PACKS.mio_neumorphism.chromeMeta.bleedsLiveContent).toBe(false);
-    expect(BUILTIN_STYLE_PACKS.mio_neumorphism.suspensions.suspendWallpaper).toBe(true);
-    expect(BUILTIN_STYLE_PACKS.mio_liquid_glass.chromeMeta.bleedsLiveContent).toBe(true);
+    expect(fluid.chromeMeta.bleedsLiveContent).toBe(false);
+    expect(fluid.suspensions.suspendWallpaper).toBe(false);
+    expect(neu.chromeMeta.bleedsLiveContent).toBe(false);
+    expect(neu.suspensions.suspendWallpaper).toBe(true);
+    expect(lg.chromeMeta.bleedsLiveContent).toBe(true);
   });
 
   it("writes document.documentElement.dataset.chromeBlur for each pack", () => {
-    applyResolvedStylePackToDocument(
-      BUILTIN_STYLE_PACKS.mio_fluid,
-      THEME_PRESETS.claude.light,
+    const claudeLight = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
       false,
       null,
+      "tonal_spot",
       "standard",
     );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_fluid"), claudeLight, null);
     expect(document.documentElement.dataset.chromeBlur).toBe("background_only");
 
-    applyResolvedStylePackToDocument(
-      BUILTIN_STYLE_PACKS.mio_neumorphism,
-      THEME_PRESETS.claude.light,
-      false,
-      null,
-      "standard",
-    );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_neumorphism"), claudeLight, null);
     expect(document.documentElement.dataset.chromeBlur).toBe("none");
 
-    applyResolvedStylePackToDocument(
-      BUILTIN_STYLE_PACKS.mio_liquid_glass,
-      THEME_PRESETS.claude.light,
-      false,
-      null,
-      "standard",
-    );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_liquid_glass"), claudeLight, null);
     expect(document.documentElement.dataset.chromeBlur).toBe("live_content");
   });
 
   it("compiles 0.5px hairline for mio_liquid_glass and suppresses duplicate SettingRow border inside CardGroup divided", () => {
-    const lgCss = buildStyleKitCssRule(BUILTIN_STYLE_PACKS.mio_liquid_glass);
-    const surfacesCss = fs.readFileSync(path.join(THEME_DIR, "surfaces.css"), "utf8");
+    const lgCss = buildStyleKitCssRule(resolveStylePack("mio_liquid_glass"));
+    const surfacesCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "surfaces.css"), "utf8");
 
     expect(lgCss).toContain("--mio-border-hairline: 0.5px;");
     expect(lgCss).not.toContain("iOS");
@@ -133,7 +126,7 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
   });
 
   it("disables backdrop-filter and applies --mio-fallback-grain-img under mio_fluid with no rich background", () => {
-    const surfacesCss = fs.readFileSync(path.join(THEME_DIR, "surfaces.css"), "utf8");
+    const surfacesCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "surfaces.css"), "utf8");
 
     const slotKeyPairs = [
       [".mio-slot-panel", "panel"],
@@ -159,7 +152,14 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
     expect(surfacesCss).toContain("backdrop-filter: none;");
     expect(surfacesCss).toContain("background-image: var(--mio-fallback-grain-img);");
 
-    applyMioThemeToDocument("claude", "light", "glass", null, "tonal_spot", "standard", "mio_fluid");
+    const claudeLight = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_fluid"), claudeLight, null);
     expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toContain(
       "data:image/svg+xml",
     );
@@ -174,32 +174,11 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
       expect(val).not.toContain("color-mix");
     }
 
-    // mio_fluid 锁定单基调毛玻璃，旧跨基底实参不再切换画布；非毛玻璃风格包无回退颗粒
-    applyMioThemeToDocument("claude", "light", "grain", null, "tonal_spot", "standard", "mio_fluid");
-    expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toContain(
-      "data:image/svg+xml",
-    );
-
-    applyMioThemeToDocument(
-      "claude",
-      "light",
-      null,
-      null,
-      "tonal_spot",
-      "standard",
-      "mio_neumorphism",
-    );
+    // 非毛玻璃风格包无回退颗粒
+    applyResolvedStylePackToDocument(resolveStylePack("mio_neumorphism"), claudeLight, null);
     expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toBe("none");
 
-    applyMioThemeToDocument(
-      "claude",
-      "light",
-      null,
-      null,
-      "tonal_spot",
-      "standard",
-      "mio_liquid_glass",
-    );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_liquid_glass"), claudeLight, null);
     expect(document.documentElement.style.getPropertyValue("--mio-fallback-grain-img")).toBe("none");
   });
 

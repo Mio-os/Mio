@@ -450,15 +450,15 @@ describe("移动端 Web UI 深度加固与无模型占位图标回归测试", ()
 
   it("CSS 防呆：.mio-hover-reveal 与 .mio-swatch-actions 仅在精细指针悬停隐藏，.mio-field 必带 min-width: 0", () => {
     const baseCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/base.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/base.css"),
       "utf-8",
     );
     const controlsCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/controls.css"),
       "utf-8",
     );
     const swatchCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/swatchDeck.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/swatchDeck.css"),
       "utf-8",
     );
 

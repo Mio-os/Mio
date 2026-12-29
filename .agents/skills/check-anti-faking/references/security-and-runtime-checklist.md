@@ -20,7 +20,7 @@
 
 ## 三、Desktop / Tauri 宿主叠加与产物实扫（`desktop/`）
 
-- **真实宿主容器与保活状态联动**：对照 `desktop/src/designsystem/theme/layers.ts` 与真实挂载容器核查舞台/侧栏/浮层遮挡及 `backdrop-filter` 层序；追踪 `SettingsPage` 等保活页在切换节点/工作区并叠加窗口事件+SSE 时的响应竞态。
+- **真实宿主容器与保活状态联动**：对照 `desktop/src/designsystem/core/layers.ts` 与真实挂载容器核查舞台/侧栏/浮层遮挡及 `backdrop-filter` 层序；追踪 `SettingsPage` 等保活页在切换节点/工作区并叠加窗口事件+SSE 时的响应竞态。
 - **Sidecar 多实例与构建产物实扫**：核查切远端节点后未用 Sidecar 回收轨迹与多实例启动状态；对生产裁剪执行 `cd desktop; pnpm.cmd build` 并实扫真实 `dist/**/*` 确认零残留。
 
 ## 四、换皮绕门禁、空转协议与门禁/裁剪动态实证

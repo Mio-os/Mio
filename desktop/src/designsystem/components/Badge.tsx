@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 
 export type BadgeTone = "neutral" | "accent" | "success" | "danger" | "warning" | "outline";
 export type BadgeSize = "xs" | "sm";

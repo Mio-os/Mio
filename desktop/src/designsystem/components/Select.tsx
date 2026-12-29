@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AppIcons } from "../icons/AppIcons";
-import { Z_CLASS } from "../theme/layers";
+import { Z_CLASS } from "../core/layers";
 import { pushEscapeHandler } from "./escapeStack";
 import { IconButton } from "./IconButton";
 import {

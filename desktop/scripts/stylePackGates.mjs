@@ -119,9 +119,16 @@ export function iterCssRuleDeclarations(cleanCss, onDecl, { includeKeyframes = f
   let quote = "";
 
   const inCheckableBlock = () => {
-    const keyframeDepth = blockStack.filter((k) => k === "keyframes").length;
+    const keyframeDepth = blockStack.filter((b) => b.kind === "keyframes").length;
     if (keyframeDepth > 0) return includeKeyframes && keyframeDepth >= 2;
-    return blockStack.includes("rule");
+    return blockStack.some((b) => b.kind === "rule");
+  };
+
+  const currentRuleSelector = () => {
+    for (let i = blockStack.length - 1; i >= 0; i--) {
+      if (blockStack[i].kind === "rule") return blockStack[i].selector;
+    }
+    return "";
   };
 
   const emit = (rawDecl) => {
@@ -131,7 +138,7 @@ export function iterCssRuleDeclarations(cleanCss, onDecl, { includeKeyframes = f
     if (colonIdx <= 0) return;
     const prop = decl.slice(0, colonIdx).trim().toLowerCase();
     const val = decl.slice(colonIdx + 1).trim();
-    if (prop && val) onDecl(prop, val);
+    if (prop && val) onDecl(prop, val, currentRuleSelector());
   };
 
   for (let i = 0; i < cleanCss.length; i++) {
@@ -159,12 +166,12 @@ export function iterCssRuleDeclarations(cleanCss, onDecl, { includeKeyframes = f
     }
     if (parenDepth === 0 && ch === "{") {
       const header = token.trim();
-      if (blockStack.includes("keyframes") || /^@(?:-\w+-)?keyframes\b/i.test(header)) {
-        blockStack.push("keyframes");
+      if (blockStack.some((b) => b.kind === "keyframes") || /^@(?:-\w+-)?keyframes\b/i.test(header)) {
+        blockStack.push({ kind: "keyframes", selector: header });
       } else if (/^@(?:media|container|supports|layer|scope|document)\b/i.test(header)) {
-        blockStack.push("at");
+        blockStack.push({ kind: "at", selector: header });
       } else {
-        blockStack.push("rule");
+        blockStack.push({ kind: "rule", selector: header });
       }
       token = "";
       continue;
@@ -203,16 +210,16 @@ export function stripTwVariantsAndBang(rawTok) {
   return base;
 }
 
-// 风格包 CSS 引脚表判定（仅 packs/**/*.css；退役目录 kits/ 已禁止复辟）。
+// 风格包 CSS 引脚表判定（仅 designsystem/packs/**/*.css；退役目录 theme/ 与 kits/ 已禁止复辟）。
 export function isPackOrKitCss(rel) {
   const normRel = normalizeRelPath(rel);
-  return normRel.endsWith(".css") && normRel.startsWith("designsystem/theme/packs/");
+  return normRel.endsWith(".css") && normRel.startsWith("designsystem/packs/");
 }
 
 /** Gate #23b 仅允许声明 `--mio-*` 引脚变量的 CSS 文件清单。 */
 export function isStylePinTableCss(rel) {
   const normRel = normalizeRelPath(rel);
-  return normRel === "designsystem/theme/tokens.css" || isPackOrKitCss(normRel);
+  return normRel === "designsystem/core/styles/tokens.css" || isPackOrKitCss(normRel);
 }
 
 // ─── Gate #24：CPU 风格插槽、退役路径防复辟、核心主题层纯度、基础组件零正则与零魔法 z-index ───
@@ -236,12 +243,11 @@ const FORBIDDEN_LEGACY_BASENAME_RE =
   /(?:^|\/)(?:styleKits|surfaceBaseProfiles|DesktopFolderFrame|MobileShellFrame)\.(?:ts|tsx|js|mjs|mts|cts)$/;
 const FORBIDDEN_LEGACY_IMPORT_BASENAME_RE =
   /(?:^|\/)(?:styleKits|surfaceBaseProfiles|DesktopFolderFrame|MobileShellFrame)(?:\.(?:ts|tsx|js|mjs|mts|cts))?$/;
-const STYLE_PACK_CONTRACT_FILE = "designsystem/theme/stylePack.ts";
 
-/** Fail-Closed 判定已清退旧主题/壳体路径是否复辟。 */
+/** Fail-Closed 判定已清退旧主题/壳体路径是否复辟（涵盖整个退役目录 `designsystem/theme/`）。 */
 export function isForbiddenLegacyPath(rel) {
   const normRel = normalizeRelPath(rel).replace(/\/+$/, "");
-  if (normRel === "designsystem/theme/kits" || normRel.startsWith("designsystem/theme/kits/")) {
+  if (normRel === "designsystem/theme" || normRel.startsWith("designsystem/theme/")) {
     return true;
   }
   return FORBIDDEN_LEGACY_BASENAME_RE.test(normRel);
@@ -257,9 +263,9 @@ function isForbiddenLegacyImportSpecifier(fromRel, rawSpecifier) {
     normalized = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), cleanSpec));
   }
   if (
-    normalized === "designsystem/theme/kits" ||
-    normalized.startsWith("designsystem/theme/kits/") ||
-    /(?:^|\/)designsystem\/theme\/kits(?:\/|$)/.test(cleanSpec)
+    normalized === "designsystem/theme" ||
+    normalized.startsWith("designsystem/theme/") ||
+    /(?:^|\/)designsystem\/theme(?:\/|$)/.test(cleanSpec)
   ) {
     return true;
   }
@@ -391,37 +397,6 @@ function findCssMagicZIndex(normRel, cleanCss) {
   return hits;
 }
 
-function stripAllowedStylePackContractNodes(sf, rawText) {
-  const ranges = [];
-  const visit = (node) => {
-    if (ts.isTypeAliasDeclaration(node) && node.name.text === "BuiltinStylePackId") {
-      ranges.push([node.getStart(sf), node.getEnd()]);
-      return;
-    }
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === "DEFAULT_STYLE_PACK_ID" &&
-      node.initializer &&
-      ts.isStringLiteral(node.initializer) &&
-      node.initializer.text === "mio_fluid"
-    ) {
-      ranges.push([node.getStart(sf), node.getEnd()]);
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(sf);
-  if (ranges.length === 0) return rawText;
-  let out = "";
-  let cursor = 0;
-  for (const [start, end] of ranges.sort((a, b) => a[0] - b[0])) {
-    out += rawText.slice(cursor, start) + " ".repeat(end - start);
-    cursor = end;
-  }
-  return out + rawText.slice(cursor);
-}
-
 export function unwrapParens(expr) {
   let cur = expr;
   while (
@@ -437,7 +412,7 @@ export function unwrapParens(expr) {
   return cur;
 }
 
-function extractStaticModuleSpec(expr) {
+export function extractStaticModuleSpec(expr) {
   const e = unwrapParens(expr);
   if (!e) return null;
   if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
@@ -601,25 +576,21 @@ export function findDesktopStyleSocketLeaks(rel, rawText) {
 
   hits.push(...findForbiddenLegacyImportsInAst(normRel, sf));
 
-  if (!normRel.startsWith("designsystem/theme/") && normRel !== "designsystem/index.ts") {
+  if (!normRel.startsWith("designsystem/packs/") && !normRel.startsWith("designsystem/core/")) {
     for (const m of code.matchAll(STYLE_ID_LITERAL_RE)) hits.push(`${normRel} (${m[0]})`);
     for (const m of code.matchAll(PACK_PRIVATE_TOKEN_RE)) hits.push(`${normRel} (${m[0]})`);
     for (const m of code.matchAll(LEGACY_CAP_CHECK_RE)) hits.push(`${normRel} (${m[0]})`);
   }
 
-  if (normRel.startsWith("designsystem/theme/") && !normRel.startsWith("designsystem/theme/packs/")) {
+  if (normRel.startsWith("designsystem/core/")) {
     for (const m of code.matchAll(PACK_PRIVATE_TOKEN_RE)) {
-      hits.push(`${normRel} (core theme leaks pack-private token "${m[0]}")`);
+      hits.push(`${normRel} (core leaks pack-private token "${m[0]}")`);
     }
-    const targetCode =
-      normRel === STYLE_PACK_CONTRACT_FILE
-        ? stripComments(stripAllowedStylePackContractNodes(sf, rawText))
-        : code;
-    for (const m of targetCode.matchAll(STYLE_ID_LITERAL_RE)) {
-      hits.push(`${normRel} (core theme leaks specific style id ${m[0]})`);
+    for (const m of code.matchAll(STYLE_ID_LITERAL_RE)) {
+      hits.push(`${normRel} (core leaks specific style id ${m[0]})`);
     }
-    for (const m of targetCode.matchAll(LEGACY_CAP_CHECK_RE)) {
-      hits.push(`${normRel} (core theme leaks obsolete capability check "${m[0]}")`);
+    for (const m of code.matchAll(LEGACY_CAP_CHECK_RE)) {
+      hits.push(`${normRel} (core leaks obsolete capability check "${m[0]}")`);
     }
   }
 
@@ -629,7 +600,7 @@ export function findDesktopStyleSocketLeaks(rel, rawText) {
     }
   }
 
-  if (normRel !== "designsystem/theme/layers.ts") {
+  if (normRel !== "designsystem/core/layers.ts") {
     hits.push(...findMagicZIndexInAst(normRel, sf));
   }
 

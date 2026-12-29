@@ -1,0 +1,371 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import * as gates from "../scripts/check-gates.mjs";
+
+const desktopRoot = path.resolve(__dirname, "..");
+const srcRoot = path.join(desktopRoot, "src");
+
+type GateExports = typeof gates & {
+  findColorAndStyleTierLeaks?: (rel: string, rawText: string) => string[];
+  runDesktopGates?: (options?: {
+    srcDir?: string;
+    baselineFilePath?: string;
+  }) => {
+    ok: boolean;
+    results: Record<string, string[]>;
+  };
+};
+
+const gateApi = gates as GateExports;
+
+function withTempWorkspace(
+  setup: (dirs: { root: string; srcDir: string; baselineFile: string }) => void,
+  fn: (dirs: { root: string; srcDir: string; baselineFile: string }) => void,
+) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "mio-gates-tg04-"));
+  const srcDir = path.join(root, "src");
+  const baselineFile = path.join(root, "style-pack-baseline.json");
+  fs.mkdirSync(srcDir, { recursive: true });
+  try {
+    setup({ root, srcDir, baselineFile });
+    fn({ root, srcDir, baselineFile });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe("T-G04 (Gate #28a/28b/28c & Gate #9/#12 收紧): 三层色彩/风格包无环隔离与零静默兜底", () => {
+  it("T-G04 (Gate #28a/28b/28c & Gate #9/#12 收紧)：三层导入方向、相对路径穿透、getColorSource/Facade 白名单与全仓非 packs CSS 零静默兜底正反例", () => {
+    expect(typeof gateApi.findColorAndStyleTierLeaks).toBe("function");
+
+    // ─── 负向用例（删掉任一子规则必红） ───
+    const forbiddenTierCases: Array<[string, string, string]> = [
+      // 28a：业务层穿透 color/、packs/、core/、components/、icons/（含别名、相对路径与 import() 类型节点）
+      [
+        "features/chat/BadColorImport.tsx",
+        'import { THEME_PRESETS } from "@/designsystem/color/presets"; export const x = THEME_PRESETS;',
+        "features/chat 穿透导入 @/designsystem/color/presets",
+      ],
+      [
+        "features/chat/BadPackImport.tsx",
+        'import { fluidPack } from "@/designsystem/packs/fluid"; export const x = fluidPack;',
+        "features/chat 穿透导入 @/designsystem/packs/fluid",
+      ],
+      [
+        "features/chat/BadRelImport.tsx",
+        'import { fluidPack } from "../../designsystem/packs/fluid"; export const x = fluidPack;',
+        "features/chat 相对路径穿透导入 packs/fluid",
+      ],
+      [
+        "features/chat/BadRelCoreImport.tsx",
+        'import { getColorSource } from "../../designsystem/core/colorCatalog"; export const x = getColorSource;',
+        "features/chat 相对路径穿透导入 ../../designsystem/core/colorCatalog",
+      ],
+      [
+        "shell/BadRelCompImport.tsx",
+        'import { Button } from "../designsystem/components/Button"; export const x = Button;',
+        "shell 相对路径穿透导入 ../designsystem/components/Button",
+      ],
+      [
+        "features/chat/BadImportTypeNode.tsx",
+        'export type Leaked = import("../../designsystem/core/colorCatalog").ColorSource;',
+        "features/chat 通过 import() 类型节点穿透 core/colorCatalog",
+      ],
+      // 28a：core/ 禁引 color/ 或 packs/（含动态 import("../packs/dev") 与 import() 类型节点，无任何特例）
+      [
+        "designsystem/core/BadCoreToPack.ts",
+        'import { fluidPack } from "../packs/fluid"; export const p = fluidPack;',
+        "core 导入 ../packs/fluid",
+      ],
+      [
+        "designsystem/core/devStylePackBridge.ts",
+        'export const load = () => import("../packs/dev");',
+        "core/devStylePackBridge.ts 动态导入 ../packs/dev（I3 撤除特例后必拦）",
+      ],
+      [
+        "designsystem/core/BadCoreToColor.ts",
+        'import { THEME_PRESETS } from "../color/presets"; export const p = THEME_PRESETS;',
+        "core 导入 ../color/presets",
+      ],
+      [
+        "designsystem/core/BadCoreTypeToColor.ts",
+        'import type { MioPalette } from "../color/presets"; export type P = MioPalette;',
+        "core import type ../color/presets",
+      ],
+      [
+        "designsystem/core/BadCoreImportTypeNode.ts",
+        'export type P = import("../color/presets").MioPalette;',
+        "core 通过 import() 类型节点引用 ../color/presets",
+      ],
+      // 28a：components/ 与 index.ts 禁引 color/ 或 packs/
+      [
+        "designsystem/components/BadCompToColor.tsx",
+        'import { THEME_PRESETS } from "../color/presets"; export const x = THEME_PRESETS;',
+        "components 导入 ../color/presets",
+      ],
+      [
+        "designsystem/components/BadCompToPack.tsx",
+        'import { fluidPack } from "../packs/fluid"; export const x = fluidPack;',
+        "components 导入 ../packs/fluid",
+      ],
+      [
+        "designsystem/index.ts",
+        'export { fluidPack } from "./packs/fluid";',
+        "designsystem/index.ts 重导出 packs/fluid",
+      ],
+      [
+        "designsystem/index.ts",
+        'export { THEME_PRESETS } from "./color/presets";',
+        "designsystem/index.ts 重导出 color/presets",
+      ],
+      // 28a：packs/ 禁引 color/（含 import type 与 import() 类型节点）
+      [
+        "designsystem/packs/fluid/BadPackToColor.ts",
+        'import { THEME_PRESETS } from "../../color/presets"; export const x = THEME_PRESETS;',
+        "packs/fluid 导入 ../../color/presets",
+      ],
+      [
+        "designsystem/packs/fluid/BadPackTypeToColor.ts",
+        'import type { MioPalette } from "../../color/presets"; export type X = MioPalette;',
+        "packs/fluid import type ../../color/presets",
+      ],
+      [
+        "designsystem/packs/fluid/BadPackImportTypeNode.ts",
+        'export type X = import("../../color/presets").MioPalette;',
+        "packs/fluid 通过 import() 类型节点引用 ../../color/presets",
+      ],
+      // 28a：color/ 禁运行时导入 core/ 与任何导入 packs/
+      [
+        "designsystem/color/presets.ts",
+        'import { applyResolvedStylePackToDocument } from "../core/stylePackApplier"; export const f = applyResolvedStylePackToDocument;',
+        "color/presets.ts 运行时导入 ../core/stylePackApplier",
+      ],
+      [
+        "designsystem/color/presets.ts",
+        'export const f = () => import("../core/stylePackApplier");',
+        "color/presets.ts 动态导入 ../core/stylePackApplier",
+      ],
+      [
+        "designsystem/color/presets.ts",
+        'import type { fluidPack } from "../packs/fluid"; export type T = typeof fluidPack;',
+        "color/presets.ts 导入 ../packs/fluid",
+      ],
+      // 28b：getColorCatalogFacade / getColorSource / setRegisteredColorSystem 非白名单访问
+      [
+        "features/chat/BadCatalogDirect.tsx",
+        'import { getColorCatalogFacade } from "@/designsystem"; export const f = () => getColorCatalogFacade();',
+        "features/chat 直接调用 getColorCatalogFacade",
+      ],
+      [
+        "features/chat/BadCatalogAlias.tsx",
+        'import { getColorCatalogFacade as getCat } from "@/designsystem"; export const f = () => getCat();',
+        "features/chat 别名导入 getColorCatalogFacade",
+      ],
+      [
+        "features/chat/BadCatalogNs.tsx",
+        'import * as ds from "@/designsystem"; export const f = () => ds.getColorCatalogFacade();',
+        "features/chat 命名空间访问 ds.getColorCatalogFacade",
+      ],
+      [
+        "features/chat/BadCatalogBracket.tsx",
+        'import * as ds from "@/designsystem"; export const f = () => ds["getColorCatalog" + "Facade"]();',
+        "features/chat 字符串拼接括号访问 getColorCatalogFacade",
+      ],
+      [
+        "shell/BadShellCatalog.tsx",
+        'import { getColorCatalogFacade } from "@/designsystem"; export const c = getColorCatalogFacade();',
+        "shell/ 调用 getColorCatalogFacade",
+      ],
+      [
+        "designsystem/index.ts",
+        'export { getColorSource } from "./core/colorCatalog";',
+        "designsystem/index.ts 公开重导出 getColorSource",
+      ],
+      [
+        "features/settings/PreferenceColorCard.tsx",
+        'import { getColorSource } from "@/designsystem"; export const s = getColorSource();',
+        "settings 调用 getColorSource（仅限 designsystem/core/）",
+      ],
+      [
+        "features/chat/BadSetColorSystem.tsx",
+        'import * as ds from "@/designsystem"; export const f = () => ds.setRegisteredColorSystem();',
+        "features/chat 调用 setRegisteredColorSystem",
+      ],
+      // 28c：tokens.css + 全仓非 packs/ CSS 禁静态兜底与 var(--mio-*, fallback) 回退
+      [
+        "designsystem/core/styles/tokens.css",
+        ":root { --mio-bg: #faf9f5; }",
+        "tokens.css 写入 --mio-bg 静态底色",
+      ],
+      [
+        "designsystem/core/styles/tokens.css",
+        ":root { --mio-flow-active: #2563eb; }",
+        "tokens.css 写入 --mio-flow-active 静态流色",
+      ],
+      [
+        "designsystem/core/styles/tokens.css",
+        ":root { --mio-radius-md: 12px; }",
+        "tokens.css 写入 --mio-radius-md 风格默认几何",
+      ],
+      [
+        "designsystem/core/styles/tokens.css",
+        ':root:where([data-mode="dark"]) { --mio-z-content: 10; }',
+        'tokens.css 写入 [data-mode="dark"] 块',
+      ],
+      [
+        "designsystem/core/styles/tokens.css",
+        ":root { --mio-touch-min: #ffffff; }",
+        "tokens.css 夹带十六进制色值",
+      ],
+      [
+        "designsystem/core/styles/base.css",
+        ":root { --mio-bg: #faf9f5; }",
+        "base.css 偷渡 --mio-bg 声明",
+      ],
+      [
+        "designsystem/core/styles/base.css",
+        ":root { --mio-motion-fast: 0ms; }",
+        "base.css 在非 [data-motion-mode=instant] 块声明 --mio-motion-fast",
+      ],
+      [
+        "designsystem/core/styles/surfaces.css",
+        ".mio-slot-card { background: var(--mio-slot-card-bg, #ffffff); }",
+        "surfaces.css 使用 var(--mio-slot-card-bg, ...) 静态回退",
+      ],
+      [
+        "designsystem/core/styles/surfaces.css",
+        ".mio-ink-heading { color: var(--mio-ink-heading-color, #262624); }",
+        "surfaces.css 使用 var(--mio-ink-heading-color, ...) 静态回退",
+      ],
+      [
+        "designsystem/core/styles/surfaces.css",
+        ".mio-bg-canvas { background: var(--mio-canvas-bg, var(--mio-bg)); }",
+        "surfaces.css 使用 var(--mio-canvas-bg, ...) 回退",
+      ],
+      [
+        "designsystem/core/styles/fallback.css",
+        ":root { --mio-bg: #faf9f5; --mio-accent: #c96442; }",
+        "非 packs 新建 fallback.css 偷渡 --mio-* 声明",
+      ],
+      [
+        "shared/render/markdown.css",
+        ".mio-md pre { background: var(--mio-surface-low, #f4f4f4); border-color: var(--mio-flow-active, #2563eb); }",
+        "markdown.css 使用 var(--mio-surface-low / --mio-flow-active, ...) 静态回退",
+      ],
+    ];
+
+    for (const [rel, code, desc] of forbiddenTierCases) {
+      expect(
+        gateApi.findColorAndStyleTierLeaks!(rel, code).length,
+        `Gate #28 漏拦负例 (${desc})`,
+      ).toBeGreaterThan(0);
+    }
+
+    // ─── 正向防误报用例（全部必绿） ───
+    const allowedTierCases: Array<[string, string, string]> = [
+      [
+        "bootstrapStyleSystem.ts",
+        [
+          'import { createDesktopColorCatalogFacade, createDesktopColorSource } from "@/designsystem/color/colorCatalogAdapter";',
+          'import { bootstrapStyleSystem } from "@/designsystem/core/stylePackRegistry";',
+          'import { fluidPack } from "@/designsystem/packs/fluid";',
+          "export const init = () => bootstrapStyleSystem({ colorSource: createDesktopColorSource(), colorCatalog: createDesktopColorCatalogFacade(), primaryPackId: fluidPack.id, builtInPacks: [fluidPack] });",
+        ].join("\n"),
+        "bootstrapStyleSystem.ts 合法装配三层",
+      ],
+      [
+        "features/settings/PreferenceColorCard.tsx",
+        'import { getColorCatalogFacade } from "@/designsystem"; export const C = () => getColorCatalogFacade().presets();',
+        "PreferenceColorCard.tsx 合法调用 getColorCatalogFacade",
+      ],
+      [
+        "features/settings/PreferenceUiStyleCard.tsx",
+        'import { getColorCatalogFacade } from "@/designsystem"; export const C = () => getColorCatalogFacade().presets();',
+        "PreferenceUiStyleCard.tsx 合法调用 getColorCatalogFacade",
+      ],
+      [
+        "store/themeStore.ts",
+        'import { getColorCatalogFacade } from "@/designsystem"; export const C = () => getColorCatalogFacade().presets();',
+        "themeStore.ts 合法调用 getColorCatalogFacade",
+      ],
+      [
+        "designsystem/color/colorCatalogAdapter.ts",
+        'import type { BaseColorInput } from "../core/colorCatalog"; export type T = BaseColorInput;',
+        "color/ 合法 import type 引用 core/ 契约",
+      ],
+      [
+        "features/chat/GoodCommentOnly.tsx",
+        '// 严禁调用 getColorCatalogFacade()\nexport const label = "getColorCatalogFacade";',
+        "注释或纯说明字符串不误报 getColorCatalogFacade",
+      ],
+      [
+        "main.tsx",
+        'import "@/designsystem/core/styles/index.css";\nimport "./bootstrapStyleSystem";\nexport const ok = true;',
+        "main.tsx 合法副作用导入 core/styles/index.css",
+      ],
+    ];
+
+    for (const [rel, code, desc] of allowedTierCases) {
+      expect(
+        gateApi.findColorAndStyleTierLeaks!(rel, code),
+        `Gate #28 误杀正例 (${desc})`,
+      ).toEqual([]);
+    }
+
+    // 真实 core/styles/tokens.css、base.css、surfaces.css、swatchDeck.css 均必须绿灯
+    for (const cssRel of [
+      "designsystem/core/styles/tokens.css",
+      "designsystem/core/styles/base.css",
+      "designsystem/core/styles/surfaces.css",
+      "designsystem/core/styles/swatchDeck.css",
+      "shared/render/markdown.css",
+    ]) {
+      const cssContent = fs.readFileSync(path.join(srcRoot, cssRel), "utf8");
+      expect(
+        gateApi.findColorAndStyleTierLeaks!(cssRel, cssContent),
+        `合法 CSS ${cssRel} 不得被 Gate #28c 误杀`,
+      ).toEqual([]);
+    }
+
+    // 端到端 runDesktopGates：Gate #9 收紧（core/ 禁硬编码 hex）+ Gate #12 放行 bootstrapStyleSystem.ts & main.tsx
+    withTempWorkspace(
+      ({ srcDir }) => {
+        const coreDir = path.join(srcDir, "designsystem/core");
+        fs.mkdirSync(coreDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(coreDir, "BadCoreHex.ts"),
+          'export const FALLBACK = "#C96442";\n',
+          "utf8",
+        );
+      },
+      ({ srcDir, baselineFile }) => {
+        const report = gateApi.runDesktopGates!({ srcDir, baselineFilePath: baselineFile });
+        expect(report.ok).toBe(false);
+        expect(report.results.hardcodedColorLeaks).toContain("designsystem/core/BadCoreHex.ts");
+      },
+    );
+
+    withTempWorkspace(
+      ({ srcDir }) => {
+        fs.writeFileSync(
+          path.join(srcDir, "main.tsx"),
+          'import "@/designsystem/core/styles/index.css";\nimport "./bootstrapStyleSystem";\nexport const booted = true;\n',
+          "utf8",
+        );
+        fs.writeFileSync(
+          path.join(srcDir, "bootstrapStyleSystem.ts"),
+          'import { x } from "@/designsystem/color/presets";\nimport { y } from "@/designsystem/core/stylePackRegistry";\nimport { z } from "@/designsystem/packs/fluid";\nexport const init = () => [x, y, z];\n',
+          "utf8",
+        );
+      },
+      ({ srcDir, baselineFile }) => {
+        const report = gateApi.runDesktopGates!({ srcDir, baselineFilePath: baselineFile });
+        expect(report.ok).toBe(true);
+        expect(report.results.dsBarrelLeaks).toEqual([]);
+        expect(report.results.colorAndStyleTierLeaks).toEqual([]);
+      },
+    );
+  });
+});

@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AppIcons } from "../icons/AppIcons";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 
 export interface ChoiceChipProps {
   /** 是否处于选中态：高亮文字 + 细描边，绝不套外层 accent-soft 浓底色 */

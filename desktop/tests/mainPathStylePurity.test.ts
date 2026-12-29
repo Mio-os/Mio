@@ -6,23 +6,23 @@ import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyResolvedStylePackToDocument,
+  buildStyleKitCssRule,
   Button,
   ContentReveal,
+  getColorCatalogFacade,
   IconButton,
   registerStylePack,
   resolveStylePack,
-  THEME_PRESETS,
   unregisterStylePack,
   type StylePack,
 } from "@/designsystem";
-import { buildStyleKitCssRule } from "@/designsystem/theme/styleKitCssCompiler";
 // @ts-expect-error ESM 门禁扫描脚本无 .d.ts 声明
 import { isStylePurityExcludedPath, scanStylePurityForFile } from "../scripts/stylePurityScanner.mjs";
 
 const require = createRequire(import.meta.url);
 
 const srcRoot = path.resolve(__dirname, "../src");
-const themeDir = path.join(srcRoot, "designsystem/theme");
+const coreStylesDir = path.join(srcRoot, "designsystem/core/styles");
 
 function relFromSrc(absPath: string): string {
   return path.relative(srcRoot, absPath).replace(/\\/g, "/");
@@ -98,15 +98,15 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
         },
       ) => Promise<{ build: (candidates: string[]) => string }>;
     };
-    const compiler = await tw.compile(fs.readFileSync(path.join(themeDir, "index.css"), "utf8"), {
-      base: themeDir,
+    const compiler = await tw.compile(fs.readFileSync(path.join(coreStylesDir, "index.css"), "utf8"), {
+      base: coreStylesDir,
       loadStylesheet: async (id, base) => {
         if (id === "tailwindcss") {
           const p = require.resolve("tailwindcss/index.css");
           return { content: fs.readFileSync(p, "utf8"), base: path.dirname(p) };
         }
         if (id.startsWith(".")) {
-          const p = path.resolve(base || themeDir, id);
+          const p = path.resolve(base || coreStylesDir, id);
           return { content: fs.readFileSync(p, "utf8"), base: path.dirname(p) };
         }
         const resolved = require.resolve(id);
@@ -154,8 +154,9 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
     );
   });
 
-  it("动效契约：tokens.css / base.css / liveFlow.css / overlays.css 与 instant 模式编译器及运行时全链路归零", () => {
-    const tokensCss = stripCssComments(fs.readFileSync(path.join(themeDir, "tokens.css"), "utf8"));
+  it("动效契约：styleKitCssCompiler / base.css / liveFlow.css / overlays.css 与 instant 模式编译器及运行时全链路归零", () => {
+    const fluidPack = resolveStylePack("mio_fluid");
+    const fluidCompiledCss = buildStyleKitCssRule(fluidPack);
     for (const tokenDecl of [
       "--mio-motion-fast: 140ms;",
       "--mio-motion-normal: 200ms;",
@@ -163,10 +164,10 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
       "--mio-press-duration: 160ms;",
       "--mio-ease-out:",
     ]) {
-      expect(tokensCss, `tokens.css 缺少动效变量 ${tokenDecl}`).toContain(tokenDecl);
+      expect(fluidCompiledCss, `mio_fluid 编译 CSS 缺少动效变量 ${tokenDecl}`).toContain(tokenDecl);
     }
 
-    const baseCss = stripCssComments(fs.readFileSync(path.join(themeDir, "base.css"), "utf8"));
+    const baseCss = stripCssComments(fs.readFileSync(path.join(coreStylesDir, "base.css"), "utf8"));
     expect(baseCss).toMatch(/:root\[data-motion-mode="instant"\][\s\S]*?transition-duration:\s*0ms\s*!important/);
     expect(baseCss).toMatch(/:root\[data-motion-mode="instant"\][\s\S]*?transition-delay:\s*0ms\s*!important/);
     expect(baseCss).toMatch(/:root\[data-motion-mode="instant"\][\s\S]*?animation-duration:\s*0ms\s*!important/);
@@ -179,7 +180,7 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
     expect(liveFlowCss).toMatch(/:root\[data-motion-mode="instant"\]\s*\.mio-flow-dash/);
     expect(liveFlowCss).toMatch(/:root\[data-motion-mode="instant"\]\s*\.mio-flow-motion-particle/);
 
-    const overlaysCss = stripCssComments(fs.readFileSync(path.join(themeDir, "overlays.css"), "utf8"));
+    const overlaysCss = stripCssComments(fs.readFileSync(path.join(coreStylesDir, "overlays.css"), "utf8"));
     expect(overlaysCss).toContain("--_sheet-radius: var(--mio-radius-xl);");
 
     const basePack = resolveStylePack("mio_fluid");
@@ -198,7 +199,14 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
 
     tempPackIds.push(instantPack.id);
     registerStylePack(instantPack);
-    applyResolvedStylePackToDocument(instantPack, THEME_PRESETS.claude.light, false, {}, "standard");
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    applyResolvedStylePackToDocument(instantPack, lightInput, {});
     expect(document.documentElement.dataset.motionMode).toBe("instant");
     expect(document.documentElement.style.getPropertyValue("--mio-color-transition-duration")).toBe("0ms");
   });
@@ -217,7 +225,7 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
       "utf8",
     );
     const defaultChatStageSrc = fs.readFileSync(
-      path.join(srcRoot, "designsystem/theme/packs/shared/DefaultChatStage.tsx"),
+      path.join(srcRoot, "designsystem/core/defaults/DefaultChatStage.tsx"),
       "utf8",
     );
 
@@ -301,8 +309,8 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
   });
 
   it("专项回归（修复 #1 / #2 / #4）：IconButton 材质保活、pressFeedback 互斥与 ContentReveal instant 零停滞", () => {
-    const controlsCss = stripCssComments(fs.readFileSync(path.join(themeDir, "controls.css"), "utf8"));
-    const socketsCss = stripCssComments(fs.readFileSync(path.join(themeDir, "controlSockets.css"), "utf8"));
+    const controlsCss = stripCssComments(fs.readFileSync(path.join(coreStylesDir, "controls.css"), "utf8"));
+    const socketsCss = stripCssComments(fs.readFileSync(path.join(coreStylesDir, "controlSockets.css"), "utf8"));
     const iconHoverBlock = controlsCss.match(/\.mio-icon-btn:hover:not\(:disabled\)\s*\{[^}]*\}/)?.[0] ?? "";
     expect(iconHoverBlock).toContain("background-color: var(--mio-hover-fill-strong);");
     expect(iconHoverBlock).not.toMatch(/(?<![a-z-])background\s*:/);
@@ -356,8 +364,15 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
     };
     tempPackIds.push(instantPack.id);
     registerStylePack(instantPack);
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
     act(() => {
-      applyResolvedStylePackToDocument(instantPack, THEME_PRESETS.claude.light, false, {}, "standard");
+      applyResolvedStylePackToDocument(instantPack, lightInput, {});
     });
 
     const revealView = render(
@@ -386,7 +401,7 @@ describe("Task D5 (T08): Desktop 全仓生产源码视觉纯度单源守门 + ma
     revealView.unmount();
 
     act(() => {
-      applyResolvedStylePackToDocument(basePack, THEME_PRESETS.claude.light, false, {}, "standard");
+      applyResolvedStylePackToDocument(basePack, lightInput, {});
       document.documentElement.dataset.motionMode = "instant";
     });
     const domView = render(

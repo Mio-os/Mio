@@ -1,5 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
-import type { SurfaceSlot } from "../theme/surfaceEngine";
+import type { SurfaceSlot } from "../core/surfaceEngine";
 import { NativeButton, type ButtonPressFeedback } from "./buttonBase";
 import { surfaceSlotClass, type SurfaceRadius } from "./Surface";
 

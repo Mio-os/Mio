@@ -5,7 +5,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX } from "../theme/layers";
+import { ANCHOR_GAP_PX, VIEWPORT_EDGE_GAP_PX } from "../core/layers";
 
 export interface SelectOptionItem {
   value: string;

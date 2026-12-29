@@ -8,12 +8,12 @@ import {
   buildStyleKitCssRule,
   Button,
   EmptyState,
+  getAllStylePacks,
+  getColorCatalogFacade,
   IconButton,
-  STYLE_PACK_LIST,
   SwitchRow,
   TextArea,
   TextInput,
-  THEME_PRESETS,
   Z_LAYER,
   resolveStylePack,
 } from "@/designsystem";
@@ -25,9 +25,9 @@ import {
 } from "../scripts/check-gates.mjs";
 
 const srcRoot = path.resolve(__dirname, "../src");
-const themeDir = path.join(srcRoot, "designsystem/theme");
-const tokensCss = fs.readFileSync(path.join(themeDir, "tokens.css"), "utf8");
-const indexCss = fs.readFileSync(path.join(themeDir, "index.css"), "utf8");
+const coreStylesDir = path.join(srcRoot, "designsystem/core/styles");
+const tokensCss = fs.readFileSync(path.join(coreStylesDir, "tokens.css"), "utf8");
+const indexCss = fs.readFileSync(path.join(coreStylesDir, "index.css"), "utf8");
 
 function collectSourceFiles(dir: string, exts: readonly string[]): string[] {
   const out: string[] = [];
@@ -45,7 +45,7 @@ function collectSourceFiles(dir: string, exts: readonly string[]): string[] {
 
 describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底线）", () => {
   it("全部 3 套内置 StylePack 经 buildStyleKitCssRule 编译产出完整 G1~G7 及动效槽位，且 --mio-density 真实驱动间距", () => {
-    for (const pack of STYLE_PACK_LIST) {
+    for (const pack of getAllStylePacks()) {
       const compiledCss = buildStyleKitCssRule(pack);
       const { tokens, chromeMeta } = pack;
       const exactEntries: Array<[string, string]> = [
@@ -153,13 +153,14 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     for (const key of Object.keys(document.documentElement.dataset)) {
       delete document.documentElement.dataset[key];
     }
-    applyResolvedStylePackToDocument(
-      resolveStylePack("mio_fluid"),
-      THEME_PRESETS.claude.light,
+    const claudeLight = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
       false,
-      {},
+      null,
+      "tonal_spot",
       "standard",
     );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_fluid"), claudeLight, {});
     expect(document.documentElement.dataset.styleKit).toBe("mio_fluid");
     expect(document.documentElement.dataset.shellVariant).toBeUndefined();
     expect(document.documentElement.dataset.canvasTheme).toBeUndefined();
@@ -168,7 +169,7 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
   });
 
   it("lockscreen.css 坚持 L3 私有变量 `--_capsule-*` + clamp() 响应式，并用 margin: auto 防矮屏截顶", () => {
-    const lockCss = fs.readFileSync(path.join(themeDir, "lockscreen.css"), "utf8");
+    const lockCss = fs.readFileSync(path.join(coreStylesDir, "lockscreen.css"), "utf8");
     expect(lockCss).toMatch(/--_capsule-w\s*:\s*clamp\(/);
     expect(lockCss).toMatch(/--_capsule-h\s*:\s*clamp\(/);
     expect(lockCss).toContain("width: min(100%, var(--mio-dialog-w-sm));");
@@ -197,41 +198,20 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
       for (const m of content.matchAll(/setProperty\(\s*["'](--mio-[a-z0-9-]+)["']/g)) {
         defined.add(m[1]);
       }
-      // inkEngine 动态生成的 4 角色字体色与底色变量
-      if (file.endsWith("inkEngine.ts")) {
-        for (const role of ["heading", "metric", "assistant", "thinking"]) {
-          defined.add(`--mio-ink-${role}-color`);
-          defined.add(`--mio-ink-${role}-bg`);
-        }
+    }
+    // 真实运行编译产物与运行时派发器，采集全部由编译器/StylePack 写入的变量
+    const catalog = getColorCatalogFacade();
+    const lightInput = catalog.resolveBaseColorInput("claude", false, null, "tonal_spot", "standard");
+    const darkInput = catalog.resolveBaseColorInput("claude", true, null, "tonal_spot", "standard");
+    for (const pack of getAllStylePacks()) {
+      for (const m of buildStyleKitCssRule(pack).matchAll(defRe)) {
+        defined.add(m[1]);
       }
-      // 表面合成器按 9 槽批量生成的 `--mio-slot-${slot}-${prop}`
-      if (file.endsWith("surfaceEngine.ts")) {
-        for (const slot of [
-          "panel",
-          "card",
-          "float",
-          "inset",
-          "assistant-bubble",
-          "user-bubble",
-          "pill",
-          "thinking",
-          "code-block",
-        ]) {
-          for (const prop of [
-            "bg",
-            "opaque-bg",
-            "bg-image",
-            "bg-repeat",
-            "bg-size",
-            "bg-origin",
-            "bg-clip",
-            "grain-image",
-            "backdrop",
-            "border",
-            "shadow",
-          ]) {
-            defined.add(`--mio-slot-${slot}-${prop}`);
-          }
+      for (const input of [lightInput, darkInput]) {
+        applyResolvedStylePackToDocument(pack, input, {});
+        for (let i = 0; i < document.documentElement.style.length; i++) {
+          const prop = document.documentElement.style.item(i);
+          if (prop.startsWith("--mio-")) defined.add(prop);
         }
       }
     }
@@ -333,25 +313,25 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     ).toBe(2);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/packs/custom/custom.css",
+        "designsystem/packs/custom/custom.css",
         ':root[data-style-kit="custom"] .mio-btn-primary { color: red; }',
       ).length,
     ).toBe(1);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/packs/custom/custom.css",
+        "designsystem/packs/custom/custom.css",
         ".mio-neu-ctrl { box-shadow: none; }",
       ).length,
     ).toBe(1);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/packs/custom/custom.css",
+        "designsystem/packs/custom/custom.css",
         ':root[data-style-kit="custom"] { --mio-density: 1; .mio-btn-primary { color: red; } }',
       ).length,
     ).toBe(1);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/surfaces.css",
+        "designsystem/core/styles/surfaces.css",
         ':root[data-style-kit="mio_liquid_glass"] .mio-bg-canvas { background: black; }',
       ).length,
     ).toBe(1);
@@ -361,7 +341,7 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
         "const suspends = useThemeStore((s) => s.suspendsWallpaper);",
       ),
     ).toEqual([]);
-    // 退役目录 kits/ 已物理清退并 Fail-Closed 拦截复辟，即便内容为合法 :root 引脚表也必报红
+    // 退役目录 theme/ 与 kits/ 已物理清退并 Fail-Closed 拦截复辟，即便内容为合法 :root 引脚表也必报红
     expect(
       findDesktopStyleSocketLeaks(
         "designsystem/theme/kits/custom.css",
@@ -370,13 +350,13 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     ).toBeGreaterThan(0);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/packs/custom/custom.css",
+        "designsystem/packs/custom/custom.css",
         ':root[data-style-kit="custom"] { --mio-btn-primary-bg: var(--mio-neu-base); }',
       ),
     ).toEqual([]);
     expect(
       findDesktopStyleSocketLeaks(
-        "designsystem/theme/packs/custom/custom.css",
+        "designsystem/packs/custom/custom.css",
         ':root[data-style-kit="custom"][data-mode="dark"] { --mio-canvas-bg: #000000; }',
       ),
     ).toEqual([]);
@@ -486,7 +466,7 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     areaView.unmount();
 
     // controls.css 必须将 5 基础组件与控件类包裹在 @layer components 中，同时保留 .mio-pressable:hover 无层悬停反馈
-    const controlsCss = fs.readFileSync(path.join(themeDir, "controls.css"), "utf8");
+    const controlsCss = fs.readFileSync(path.join(coreStylesDir, "controls.css"), "utf8");
     expect(controlsCss).toContain("@layer components {");
     expect(controlsCss).toContain(".mio-badge.truncate");
     const layerEndIdx = controlsCss.indexOf("\n}\n\n/* 列表行/卡片通用悬停底色");
@@ -515,11 +495,11 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
       expect(Number(m![1]), `${cssVar} 与 Z_LAYER 不一致`).toBe(expectedVal);
     }
 
-    const baseCss = fs.readFileSync(path.join(themeDir, "base.css"), "utf8");
-    const controlsCss = fs.readFileSync(path.join(themeDir, "controls.css"), "utf8");
-    const socketsCss = fs.readFileSync(path.join(themeDir, "controlSockets.css"), "utf8");
-    const lockCss = fs.readFileSync(path.join(themeDir, "lockscreen.css"), "utf8");
-    const swatchCss = fs.readFileSync(path.join(themeDir, "swatchDeck.css"), "utf8");
+    const baseCss = fs.readFileSync(path.join(coreStylesDir, "base.css"), "utf8");
+    const controlsCss = fs.readFileSync(path.join(coreStylesDir, "controls.css"), "utf8");
+    const socketsCss = fs.readFileSync(path.join(coreStylesDir, "controlSockets.css"), "utf8");
+    const lockCss = fs.readFileSync(path.join(coreStylesDir, "lockscreen.css"), "utf8");
+    const swatchCss = fs.readFileSync(path.join(coreStylesDir, "swatchDeck.css"), "utf8");
 
     // 4 处 CSS 非零魔法 z-index 全部清零（仅允许 0 / 1 / auto / var(--mio-z-*)）
     for (const [name, css] of [
@@ -543,7 +523,8 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     expect(lockCss).toContain("z-index: var(--mio-z-content);");
     expect(lockCss).toContain("z-index: var(--mio-z-frame);");
 
-    // 语义引脚声明与消费：清除 controls.css / controlSockets.css / lockscreen.css / swatchDeck.css 硬编码阴影与模糊，并清理死变量
+    // 语义引脚已从 tokens.css 内聚至 styleKitCssCompiler.ts 与 ResolvedStyleColors.flow，按包作用域编译与派发
+    const fluidCompiledCss = buildStyleKitCssRule(resolveStylePack("mio_fluid"));
     for (const pin of [
       "--mio-select-surface-shadow",
       "--mio-btn-danger-solid-shadow",
@@ -562,10 +543,23 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
       "--mio-swatch-deck-dot-shadow",
       "--mio-swatch-deck-wordmark-shadow",
       "--mio-swatch-deck-wordmark-active-shadow",
-      "--mio-flow-pin-active-shadow",
     ]) {
-      expect(tokensCss, `tokens.css 缺少语义引脚 ${pin}`).toContain(`${pin}:`);
+      expect(fluidCompiledCss, `buildStyleKitCssRule(mio_fluid) 缺少语义引脚 ${pin}`).toContain(
+        `${pin}:`,
+      );
+      expect(tokensCss, `tokens.css 不得保留静态风格引脚 ${pin}`).not.toContain(`${pin}:`);
     }
+    const claudeLight = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    applyResolvedStylePackToDocument(resolveStylePack("mio_fluid"), claudeLight, {});
+    expect(
+      document.documentElement.style.getPropertyValue("--mio-flow-pin-active-shadow"),
+    ).toBeTruthy();
     expect(tokensCss, "tokens.css 不得残留零消费死变量 --mio-shadow-accent-btn").not.toContain(
       "--mio-shadow-accent-btn",
     );

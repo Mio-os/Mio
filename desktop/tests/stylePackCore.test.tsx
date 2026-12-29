@@ -3,13 +3,12 @@ import path from "node:path";
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  applyMioThemeToDocument,
   applyResolvedStylePackToDocument,
   buildStyleKitCssRule,
-  DEFAULT_STYLE_PACK_ID,
   defaultTuningValues,
-  generateM3Palette,
   getAllStylePacks,
+  getColorCatalogFacade,
+  getPrimaryStylePackId,
   isSafeStyleKitCssValue,
   isTuningCustomized,
   parseHexRgb,
@@ -17,18 +16,20 @@ import {
   sanitizeTuningValues,
   srgbPerceptualLuma,
   StylePackProvider,
+  StylePackValidationError,
   SURFACE_SLOTS,
   syncDynamicStylePackSheet,
-  THEME_PRESET_LIST,
-  THEME_PRESETS,
   useStylePack,
   useStylePackTuning,
+  type BaseColorInput,
   type StylePack,
   type StyleTuningSchema,
 } from "@/designsystem";
+import { useThemeStore } from "@/store/themeStore";
 
 const SRC_ROOT = path.resolve(__dirname, "../src");
-const THEME_DIR = path.join(SRC_ROOT, "designsystem/theme");
+const CORE_STYLES_DIR = path.join(SRC_ROOT, "designsystem/core/styles");
+const PACKS_DIR = path.join(SRC_ROOT, "designsystem/packs");
 
 function collectInlinePropNames(prefixRe: RegExp): string[] {
   const style = document.documentElement.style;
@@ -77,7 +78,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       const neu = resolveStylePack("mio_neumorphism");
       const lg = resolveStylePack("mio_liquid_glass");
 
-      expect(fluid.id).toBe(DEFAULT_STYLE_PACK_ID);
+      expect(fluid.id).toBe(getPrimaryStylePackId());
       expect(fluid.suspensions.suspendWallpaper).toBe(false);
       expect(fluid.chromeMeta.bleedsLiveContent).toBe(false);
       expect(fluid.tuningSchema.map((p) => p.key)).toEqual([
@@ -108,22 +109,27 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       const neuDef = defaultTuningValues(neu.tuningSchema);
       const lgDef = defaultTuningValues(lg.tuningSchema);
 
+      const catalog = getColorCatalogFacade();
       const palettes: Array<{
         name: string;
-        light: typeof THEME_PRESETS.claude.light;
-        dark: typeof THEME_PRESETS.claude.dark;
+        light: BaseColorInput;
+        dark: BaseColorInput;
       }> = [
-        ...THEME_PRESET_LIST.map((p) => ({ name: p.id, light: p.light, dark: p.dark })),
+        ...catalog.presets().map((p) => ({
+          name: p.id,
+          light: catalog.resolveBaseColorInput(p.id, false, null, "tonal_spot", "standard"),
+          dark: catalog.resolveBaseColorInput(p.id, true, null, "tonal_spot", "standard"),
+        })),
         ...["#FFFFFF", "#000000", "#FF00AA", "#00FF66", "#1E40AF"].map((seed) => ({
           name: `m3:${seed}`,
-          light: generateM3Palette(seed, false, "tonal_spot"),
-          dark: generateM3Palette(seed, true, "tonal_spot"),
+          light: catalog.resolveBaseColorInput("claude", false, seed, "tonal_spot", "standard"),
+          dark: catalog.resolveBaseColorInput("claude", true, seed, "tonal_spot", "standard"),
         })),
       ];
 
       for (const { name, light, dark } of palettes) {
         // 1. 纯新拟态：亮色 L∈[0.875,0.93] 禁纯白、暗色 L∈[0.15,0.225] 禁纯黑、全 9 槽零模糊
-        const neuLightPal = neu.paletteTransform(light, false, neuDef);
+        const neuLightPal = neu.resolveColors(light, neuDef);
         const neuLightLuma = srgbPerceptualLuma(parseHexRgb(neuLightPal.bg));
         expect(neuLightPal.bg, `${name} light`).not.toBe("#FFFFFF");
         expect(neuLightLuma, `${name} light luma`).toBeGreaterThanOrEqual(0.875);
@@ -131,7 +137,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
         expect(neuLightPal.surface).toBe(neuLightPal.bg);
         expect(neuLightPal.surfaceContainer).toBe(neuLightPal.bg);
 
-        const neuDarkPal = neu.paletteTransform(dark, true, neuDef);
+        const neuDarkPal = neu.resolveColors(dark, neuDef);
         const neuDarkLuma = srgbPerceptualLuma(parseHexRgb(neuDarkPal.bg));
         expect(neuDarkPal.bg, `${name} dark`).not.toBe("#000000");
         expect(neuDarkLuma, `${name} dark luma`).toBeGreaterThanOrEqual(0.15);
@@ -144,16 +150,16 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
         }
 
         // 2. 液态玻璃：暗色真 OLED #000000，正文内容槽零模糊，悬浮控制槽开启模糊
-        const lgLightPal = lg.paletteTransform(light, false, lgDef);
+        const lgLightPal = lg.resolveColors(light, lgDef);
         expect(lgLightPal.surface, `${name} lg light sheet`).toBe("#FFFFFF");
 
-        const lgDarkPal = lg.paletteTransform(dark, true, lgDef);
+        const lgDarkPal = lg.resolveColors(dark, lgDef);
         expect(lgDarkPal.bg, `${name} lg dark oled`).toBe("#000000");
         expect(lgDarkPal.surface, `${name} lg dark sheet`).not.toBe("#000000");
 
         const lgSurface = lg.compileSurfaces(lgDarkPal, true, lgDef);
         expect(lgSurface.userBubbleUsesAccentFill).toBe(true);
-        expect(lgSurface.userBubbleFg).toBe("var(--mio-accent-fg)");
+        expect(lgDarkPal.userBubbleFg).toBe(dark.palette.onPrimary);
         for (const floatingSlot of ["panel", "float", "pill"] as const) {
           expect(lgSurface.slots[floatingSlot].blurPx).toBeGreaterThan(0);
         }
@@ -169,9 +175,9 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
         }
 
         // 3. Mio 流体画框（原风）：亮暗双态唯一毛玻璃基调，零 packVars，内嵌槽焊死零模糊
-        const fluidPal = fluid.paletteTransform(light, false, fluidDef);
+        const fluidPal = fluid.resolveColors(light, fluidDef);
         expect(Object.keys(fluidPal.packVars)).toEqual([]);
-        expect(fluidPal.bg).toBe(light.bg);
+        expect(fluidPal.bg).toBe(light.palette.bg);
 
         const fluidSurface = fluid.compileSurfaces(fluidPal, false, fluidDef);
         expect(fluidSurface.canvasMode).toBe("ambient");
@@ -184,9 +190,9 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
           expect(fluidSurface.slots[insetSlot].shadow).toBe("none");
         }
 
-        const fluidDarkPal = fluid.paletteTransform(dark, true, fluidDef);
+        const fluidDarkPal = fluid.resolveColors(dark, fluidDef);
         expect(Object.keys(fluidDarkPal.packVars)).toEqual([]);
-        expect(fluidDarkPal.bg).toBe(dark.bg);
+        expect(fluidDarkPal.bg).toBe(dark.palette.bg);
         const fluidDarkSurface = fluid.compileSurfaces(fluidDarkPal, true, fluidDef);
         expect(fluidDarkSurface.canvasMode).toBe("ambient");
         expect(fluidDarkSurface.slots.card.bg).toContain("var(--mio-surface-container)");
@@ -199,8 +205,15 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       }
 
       // 新拟态 bevel_strength=0 时关闭 135° 斜面高光边
+      const claudeLightInput = catalog.resolveBaseColorInput(
+        "claude",
+        false,
+        null,
+        "tonal_spot",
+        "standard",
+      );
       const neuFlat = neu.compileSurfaces(
-        neu.paletteTransform(THEME_PRESETS.claude.light, false, { bevel_strength: 0 }),
+        neu.resolveColors(claudeLightInput, { bevel_strength: 0 }),
         false,
         { bevel_strength: 0 },
       );
@@ -312,19 +325,19 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
     it("3 套 PreviewCard 纯 Props 渲染零 store 依赖，且 packs/ 下无任何逆向层引用", () => {
       expect(collectInlinePropNames(/^--mio-(?:neu|lg|pack)-/)).toEqual([]);
 
+      const catalog = getColorCatalogFacade();
+      const claudeLight = catalog.resolveBaseColorInput("claude", false, null, "tonal_spot", "standard");
+      const indigoDark = catalog.resolveBaseColorInput("indigo", true, null, "tonal_spot", "standard");
+
       for (const pack of getAllStylePacks()) {
         const Preview = pack.PreviewCard;
-        const lightView = render(
-          <Preview palette={THEME_PRESETS.claude.light} isDark={false} />,
-        );
+        const lightView = render(<Preview baseInput={claudeLight} />);
         const lightRoot = lightView.container.firstElementChild as HTMLElement | null;
         expect(lightRoot).not.toBeNull();
         expect(lightRoot?.dataset.stylePackPreview).toBe(pack.id);
         lightView.unmount();
 
-        const darkView = render(
-          <Preview palette={THEME_PRESETS.indigo.dark} isDark={true} />,
-        );
+        const darkView = render(<Preview baseInput={indigoDark} />);
         const darkRoot = darkView.container.firstElementChild as HTMLElement | null;
         expect(darkRoot).not.toBeNull();
         if (pack.id === "mio_liquid_glass") {
@@ -337,8 +350,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       }
 
       // 静态守门：packs/ 目录零 store/shell/features/api/shared/tauri 依赖
-      const packsDir = path.join(THEME_DIR, "packs");
-      const packFiles = collectSourceFiles(packsDir, [".ts", ".tsx"]);
+      const packFiles = collectSourceFiles(PACKS_DIR, [".ts", ".tsx"]);
       expect(packFiles.length).toBeGreaterThanOrEqual(6);
       const forbiddenRe =
         /from\s+["']@\/(?:shell|store|features|api|shared)(?:\/|["'])|from\s+["']@tauri-apps\//;
@@ -383,8 +395,13 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       const lg = resolveStylePack("mio_liquid_glass");
       const fluid = resolveStylePack("mio_fluid");
 
+      const catalog = getColorCatalogFacade();
+      const claudeDark = catalog.resolveBaseColorInput("claude", true, null, "tonal_spot", "standard");
+      const indigoDark = catalog.resolveBaseColorInput("indigo", true, null, "tonal_spot", "standard");
+      const claudeLight = catalog.resolveBaseColorInput("claude", false, null, "tonal_spot", "standard");
+
       // Step 1: mio_neumorphism (dark)
-      applyResolvedStylePackToDocument(neu, THEME_PRESETS.claude.dark, true, {}, "standard");
+      applyResolvedStylePackToDocument(neu, claudeDark, {});
       expect(root.dataset.styleKit).toBe("mio_neumorphism");
       expect(root.dataset.mode).toBe("dark");
       expect(root.dataset.suspendsWallpaper).toBe("true");
@@ -397,7 +414,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       expect(collectInlinePropNames(/^--mio-pack-/)).toEqual([]);
 
       // Step 2: mio_liquid_glass (dark) — 必须清零全部 --mio-neu-*
-      applyResolvedStylePackToDocument(lg, THEME_PRESETS.indigo.dark, true, {}, "standard");
+      applyResolvedStylePackToDocument(lg, indigoDark, {});
       expect(root.dataset.styleKit).toBe("mio_liquid_glass");
       expect(root.dataset.mode).toBe("dark");
       expect(root.dataset.suspendsWallpaper).toBe("false");
@@ -409,7 +426,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       expect(collectInlinePropNames(/^--mio-pack-/)).toEqual([]);
 
       // Step 3: mio_fluid (light) — 必须清零全部 --mio-neu-* / --mio-lg-* / --mio-pack-*
-      applyResolvedStylePackToDocument(fluid, THEME_PRESETS.claude.light, false, {}, "standard");
+      applyResolvedStylePackToDocument(fluid, claudeLight, {});
       expect(root.dataset.styleKit).toBe("mio_fluid");
       expect(root.dataset.mode).toBe("light");
       expect(root.dataset.suspendsWallpaper).toBe("false");
@@ -417,12 +434,14 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       expect(collectInlinePropNames(/^--mio-lg-/)).toEqual([]);
       expect(collectInlinePropNames(/^--mio-pack-/)).toEqual([]);
 
-      // 同路径经 applyMioThemeToDocument 验证亦零残留
-      applyMioThemeToDocument("claude", "dark", "neumorphism", null, "tonal_spot", "standard", "mio_neumorphism");
+      // 同路径经 useThemeStore 验证亦零残留
+      useThemeStore.getState().setColorMode("dark");
+      useThemeStore.getState().setStyleKitId("mio_neumorphism");
       expect(collectInlinePropNames(/^--mio-lg-/)).toEqual([]);
-      applyMioThemeToDocument("indigo", "dark", "liquid_glass", null, "tonal_spot", "standard", "mio_liquid_glass");
+      useThemeStore.getState().setStyleKitId("mio_liquid_glass");
       expect(collectInlinePropNames(/^--mio-neu-/)).toEqual([]);
-      applyMioThemeToDocument("claude", "light", "glass", null, "tonal_spot", "standard", "mio_fluid");
+      useThemeStore.getState().setColorMode("light");
+      useThemeStore.getState().setStyleKitId("mio_fluid");
       expect(collectInlinePropNames(/^--mio-(?:neu|lg|pack)-/)).toEqual([]);
     });
   });
@@ -443,12 +462,12 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       return blocks;
     }
 
-    it("T01: 内置 3 包全量由 TS 单源编译至 #mio-dynamic-style-kits，84/37 引脚 100% 过检且克隆等价，tokens.css 承接 49 条零 FOUC 默认", () => {
+    it("T01: 内置 3 包全量由 TS 单源编译至 #mio-dynamic-style-kits，83/37 引脚 100% 过检且克隆等价，tokens.css 仅留 30 条物理/布局不变量", () => {
       const fluid = resolveStylePack("mio_fluid");
       const neu = resolveStylePack("mio_neumorphism");
       const lg = resolveStylePack("mio_liquid_glass");
 
-      // 1) controlPins 84 条 / 37 条 + 各自 9 条 lightPins/darkPins，不重不漏且 100% 通过安全校验
+      // 1) controlPins 83 条（--mio-switch-thumb 迁入 ResolvedStyleColors）/ 37 条 + 各自 9 条 lightPins/darkPins，不重不漏且 100% 通过安全校验
       const neuControlEntries = Object.entries(neu.controlPins ?? {});
       const lgControlEntries = Object.entries(lg.controlPins ?? {});
       const neuLightEntries = Object.entries(neu.lightPins ?? {});
@@ -456,7 +475,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       const lgLightEntries = Object.entries(lg.lightPins ?? {});
       const lgDarkEntries = Object.entries(lg.darkPins ?? {});
 
-      expect(neuControlEntries).toHaveLength(84);
+      expect(neuControlEntries).toHaveLength(83);
       expect(neuLightEntries).toHaveLength(9);
       expect(neuDarkEntries).toHaveLength(9);
       expect(lgControlEntries).toHaveLength(37);
@@ -528,7 +547,14 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
 
       // 3) applyResolvedStylePackToDocument 同步触发时同样保持内置 3 包在 #mio-dynamic-style-kits 中
       document.getElementById("mio-dynamic-style-kits")?.remove();
-      applyResolvedStylePackToDocument(neu, THEME_PRESETS.claude.light, false, {}, "standard");
+      const claudeLight = getColorCatalogFacade().resolveBaseColorInput(
+        "claude",
+        false,
+        null,
+        "tonal_spot",
+        "standard",
+      );
+      applyResolvedStylePackToDocument(neu, claudeLight, {});
       expect(document.getElementById("mio-dynamic-style-kits")?.textContent).toContain(
         ':root[data-style-kit="mio_neumorphism"]',
       );
@@ -543,12 +569,13 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
         buildStyleKitCssRule(cloneLg).replaceAll('data-style-kit="clone_lg"', 'data-style-kit="mio_liquid_glass"'),
       ).toBe(buildStyleKitCssRule(lg));
 
-      // 5) tokens.css 无属性 :root 包含 fluidPack 全部 49 条零 FOUC 默认变量，且无 [data-style-kit]
-      const tokensCss = fs.readFileSync(path.join(THEME_DIR, "tokens.css"), "utf8");
+      // 5) tokens.css 仅留 30 条物理/布局不变量，fluidPack 49 条尺寸与动效变量均编译至 :root[data-style-kit="mio_fluid"]
+      const tokensCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "tokens.css"), "utf8");
       expect(tokensCss).not.toContain("[data-style-kit");
       const tokenBlocks = parseRuleBlocks(tokensCss);
       const rootVars = tokenBlocks.get(":root");
       expect(rootVars).toBeDefined();
+      expect(rootVars!.size).toBe(30);
 
       const fluidDefault49: Array<[string, string]> = [
         ["--mio-density", String(fluid.tokens.density)],
@@ -586,17 +613,20 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       ];
       expect(fluidDefault49).toHaveLength(49);
       for (const [k, v] of fluidDefault49) {
-        expect(rootVars?.get(k), `tokens.css :root 缺失或漂移零 FOUC 变量: ${k}`).toBe(v);
+        expect(fluidBase?.get(k), `buildStyleKitCssRule(mio_fluid) 缺失或漂移变量: ${k}`).toBe(v);
+        expect(rootVars?.has(k), `tokens.css 不得保留 fluid 专属默认变量: ${k}`).toBe(false);
       }
 
-      // 6) main.tsx 导入顺序保证 index.css 早于 @/designsystem；index.css 已移除 5 个静态包 CSS 导入
+      // 6) main.tsx 导入顺序固定：core/styles/index.css → ./bootstrapStyleSystem 早于 store 与 App
       const mainTsx = fs.readFileSync(path.join(SRC_ROOT, "main.tsx"), "utf8");
-      const indexCssImportIdx = mainTsx.indexOf('"@/designsystem/theme/index.css"');
-      const dsImportIdx = mainTsx.indexOf('from "@/designsystem"');
+      const indexCssImportIdx = mainTsx.indexOf('"@/designsystem/core/styles/index.css"');
+      const bootstrapImportIdx = mainTsx.indexOf('"./bootstrapStyleSystem"');
+      const storeImportIdx = mainTsx.indexOf('from "@/store/themeStore"');
       expect(indexCssImportIdx).toBeGreaterThan(-1);
-      expect(dsImportIdx).toBeGreaterThan(indexCssImportIdx);
+      expect(bootstrapImportIdx).toBeGreaterThan(indexCssImportIdx);
+      expect(storeImportIdx).toBeGreaterThan(bootstrapImportIdx);
 
-      const indexCss = fs.readFileSync(path.join(THEME_DIR, "index.css"), "utf8");
+      const indexCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "index.css"), "utf8");
       for (const retiredImport of [
         "kits/mio-fluid.css",
         "kits/mio-neumorphism.css",
@@ -607,55 +637,33 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
         expect(indexCss).not.toContain(retiredImport);
       }
 
-      // 7) 9 个退役文件已物理清退
+      // 7) 退役目录 designsystem/theme/ 与历史旧壳文件已物理清退
       for (const retiredRel of [
-        "designsystem/theme/kits/mio-fluid.css",
-        "designsystem/theme/kits/mio-neumorphism.css",
-        "designsystem/theme/kits/mio-liquid-glass.css",
-        "designsystem/theme/packs/neumorphism/neumorphism.css",
-        "designsystem/theme/packs/liquid_glass/liquidGlass.css",
-        "designsystem/theme/styleKits.ts",
-        "designsystem/theme/surfaceBaseProfiles.ts",
+        "designsystem/theme",
         "shell/DesktopFolderFrame.tsx",
         "shell/MobileShellFrame.tsx",
       ]) {
-        expect(fs.existsSync(path.join(SRC_ROOT, retiredRel)), `退役文件未删: ${retiredRel}`).toBe(
+        expect(fs.existsSync(path.join(SRC_ROOT, retiredRel)), `退役路径未删: ${retiredRel}`).toBe(
           false,
         );
       }
     });
 
-    it("T02: tokens.css 暗色默认块使用 :root:where([data-mode=\"dark\"]) (0,1,0)，自定义包单写 controlPins 即可覆盖暗色默认，mio_fluid 保留全部 30 条暗色默认值", () => {
-      const tokensCss = fs.readFileSync(path.join(THEME_DIR, "tokens.css"), "utf8");
-      expect(tokensCss).toContain(':root:where([data-mode="dark"]) {');
-      expect(tokensCss).not.toMatch(/(?:^|\n)\s*:root\[data-mode="dark"\]/);
-      expect(tokensCss).not.toContain(':where(:root[data-mode="dark"])');
-
-      // 源码顺序：:root:where([data-mode="dark"]) 必须晚于 :root 块（同权 (0,1,0) 按顺序覆写浅色）
-      const lightRootIdx = tokensCss.indexOf(":root {");
-      const darkRootIdx = tokensCss.indexOf(':root:where([data-mode="dark"]) {');
-      expect(lightRootIdx).toBeGreaterThan(-1);
-      expect(darkRootIdx).toBeGreaterThan(lightRootIdx);
-
-      // 提取全部 30 条暗色默认值（含 D2 新增的 --mio-lock-capsule-shadow / --mio-lock-modal-shadow），验证 mio_fluid 不在 controlPins/darkPins 覆写它们
-      const tokenBlocks = parseRuleBlocks(tokensCss);
-      const darkDefaults = tokenBlocks.get(':root:where([data-mode="dark"])');
-      expect(darkDefaults).toBeDefined();
-      expect(darkDefaults!.size).toBe(30);
+    it("T02: tokens.css 零暗色兜底，中性明暗引脚统一由编译器按 :root[data-style-kit][data-mode] 输出，且自定义 controlPins 不被中性明暗基线反压", () => {
+      const tokensCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "tokens.css"), "utf8");
+      expect(tokensCss).not.toContain('[data-mode="dark"]');
+      expect(tokensCss).not.toContain('[data-mode="light"]');
 
       const fluid = resolveStylePack("mio_fluid");
       const fluidRuleBlocks = parseRuleBlocks(buildStyleKitCssRule(fluid));
-      const fluidCompiledBase = fluidRuleBlocks.get(':root[data-style-kit="mio_fluid"]');
-      expect(fluidCompiledBase).toBeDefined();
-      expect(fluidRuleBlocks.has(':root[data-style-kit="mio_fluid"][data-mode="dark"]')).toBe(false);
-      for (const darkVar of darkDefaults!.keys()) {
-        expect(
-          fluidCompiledBase!.has(darkVar),
-          `mio_fluid 不应覆盖默认暗色变量 ${darkVar}`,
-        ).toBe(false);
-      }
+      const fluidCompiledLight = fluidRuleBlocks.get(':root[data-style-kit="mio_fluid"][data-mode="light"]');
+      const fluidCompiledDark = fluidRuleBlocks.get(':root[data-style-kit="mio_fluid"][data-mode="dark"]');
+      expect(fluidCompiledLight).toBeDefined();
+      expect(fluidCompiledDark).toBeDefined();
+      expect(fluidCompiledLight!.get("--mio-field-bg")).toBeTruthy();
+      expect(fluidCompiledDark!.get("--mio-field-bg")).toBe("rgba(0, 0, 0, 0.24)");
 
-      // 自定义包仅写 controlPins["--mio-field-bg"]（不写 darkPins），编译生成 (0,2,0) 选择器压过 (0,1,0) 暗色默认
+      // 自定义包仅写 controlPins["--mio-field-bg"]（不写 lightPins/darkPins），编译器不再于明暗基线块反压该引脚
       const customFieldPack: StylePack = {
         ...fluid,
         id: "custom_dark_control_pin_pack",
@@ -667,10 +675,15 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       const customBlocks = parseRuleBlocks(compiledCustom);
       const customSelector = ':root[data-style-kit="custom_dark_control_pin_pack"]';
       expect(customBlocks.get(customSelector)?.get("--mio-field-bg")).toBe("#123456");
-      expect(customBlocks.has(`${customSelector}[data-mode="dark"]`)).toBe(false);
+      expect(customBlocks.get(`${customSelector}[data-mode="light"]`)?.has("--mio-field-bg")).toBe(
+        false,
+      );
+      expect(customBlocks.get(`${customSelector}[data-mode="dark"]`)?.has("--mio-field-bg")).toBe(
+        false,
+      );
     });
 
-    it("T03: StylePackMotionTokens fastMs/normalMs/slowMs 正常编译为 --mio-motion-*，paradigm === \"instant\" 全输出 0ms", () => {
+    it("T03: StylePackMotionTokens fastMs/normalMs/slowMs 正常编译为 --mio-motion-*，paradigm === \"instant\" 全输出 0ms，非法数值 Fail-Closed 抛错", () => {
       const fluid = resolveStylePack("mio_fluid");
 
       // 默认值 140 / 200 / 300
@@ -718,7 +731,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       expect(instantCss).toContain("--mio-view-fade-duration: 0ms;");
       expect(instantCss).toContain("--mio-color-transition-duration: 0ms;");
 
-      // 敌对非有限/负数输入安全回落与钳位（严禁 NaNms / Infinityms / 负时长）
+      // Fail-Closed：敌对非有限/负数输入必须立即抛出 StylePackValidationError，严禁静默钳位/回落
       const badMotionPack: StylePack = {
         ...fluid,
         id: "custom_motion_bad",
@@ -732,12 +745,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
           },
         },
       };
-      const badCss = buildStyleKitCssRule(badMotionPack);
-      expect(badCss).toContain("--mio-motion-fast: 140ms;");
-      expect(badCss).toContain("--mio-motion-normal: 200ms;");
-      expect(badCss).toContain("--mio-motion-slow: 0ms;");
-      expect(badCss).not.toContain("NaN");
-      expect(badCss).not.toContain("Infinity");
+      expect(() => buildStyleKitCssRule(badMotionPack)).toThrow(StylePackValidationError);
     });
   });
 });

@@ -6,7 +6,7 @@ import {
   type RefObject,
   type WheelEvent as ReactWheelEvent,
 } from "react";
-import { Z_CLASS } from "../theme/layers";
+import { Z_CLASS } from "../core/layers";
 import { showToast } from "./ToastHost";
 
 export interface ColumnResizeHandlesProps {

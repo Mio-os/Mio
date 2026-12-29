@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useStylePackMotion } from "../theme/stylePackContext";
+import { useStylePackMotion } from "../core/stylePackContext";
 
 export interface ContentRevealProps {
   visible: boolean;

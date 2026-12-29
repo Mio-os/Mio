@@ -1,0 +1,83 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "./tokens.css";
+@import "./base.css";
+@import "./surfaces.css";
+@import "./controls.css";
+@import "./overlays.css";
+@import "./controlSockets.css";
+@import "./swatchDeck.css";
+@import "./lockscreen.css";
+
+/* 绑定 Tailwind v4 dark: 变体到 Mio 手动明暗属性，保证 Shiki 代码高亮与主题即时同步 */
+@custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
+
+@source "../../../../node_modules/streamdown/dist/*.js";
+@source "../../../../node_modules/@streamdown/code/dist/*.js";
+@source "../../../../node_modules/@streamdown/math/dist/*.js";
+
+/* 将 Tailwind v4 标准语义色映射至 Mio 色板，避免 Streamdown 的 border-border / bg-sidebar 回退为刺眼纯白/纯黑 */
+@theme inline {
+  --color-background: var(--mio-surface);
+  --color-foreground: var(--mio-text);
+  --color-muted: var(--mio-surface-container);
+  --color-muted-foreground: var(--mio-text-muted);
+  --color-border: var(--mio-border);
+  --color-sidebar: var(--mio-surface-low);
+  --color-primary: var(--mio-accent);
+  --color-primary-foreground: var(--mio-accent-fg);
+
+  /* 全局字体家族语义类：font-sans / font-mono 100% 跟随当前激活 StylePack */
+  --font-sans: var(--mio-font-ui);
+  --font-mono: var(--mio-font-mono);
+
+  /* G1. 风格字阶语义类：text-mio-2xs .. text-mio-2xl（零颜色歧义，随 StyleKit 替换） */
+  --text-mio-2xs: var(--mio-text-2xs);
+  --text-mio-xs: var(--mio-text-xs);
+  --text-mio-sm: var(--mio-text-sm);
+  --text-mio-base: var(--mio-text-base);
+  --text-mio-md: var(--mio-text-md);
+  --text-mio-lg: var(--mio-text-lg);
+  --text-mio-xl: var(--mio-text-xl);
+  --text-mio-2xl: var(--mio-text-2xl);
+
+  /* G2. 骨相圆角语义类：rounded-mio-xs .. rounded-mio-pill */
+  --radius-mio-xs: var(--mio-radius-xs);
+  --radius-mio-sm: var(--mio-radius-sm);
+  --radius-mio-md: var(--mio-radius-md);
+  --radius-mio-lg: var(--mio-radius-lg);
+  --radius-mio-xl: var(--mio-radius-xl);
+  --radius-mio-pill: var(--mio-radius-pill);
+
+  /* G3~G5. 风格间距、标准图标与控件高度语义类 */
+  --spacing-mio-2xs: var(--mio-space-2xs);
+  --spacing-mio-xs: var(--mio-space-xs);
+  --spacing-mio-sm: var(--mio-space-sm);
+  --spacing-mio-md: var(--mio-space-md);
+  --spacing-mio-compact: var(--mio-space-compact);
+  --spacing-mio-base: var(--mio-space-base);
+  --spacing-mio-lg: var(--mio-space-lg);
+  --spacing-mio-xl: var(--mio-space-xl);
+  --spacing-mio-2xl: var(--mio-space-2xl);
+  --spacing-mio-icon-xs: var(--mio-icon-xs);
+  --spacing-mio-icon-sm: var(--mio-icon-sm);
+  --spacing-mio-icon-md: var(--mio-icon-md);
+  --spacing-mio-icon-lg: var(--mio-icon-lg);
+  --spacing-mio-icon-xl: var(--mio-icon-xl);
+  --spacing-mio-control-xs: var(--mio-control-h-xs);
+  --spacing-mio-control-sm: var(--mio-control-h-sm);
+  --spacing-mio-control-md: var(--mio-control-h-md);
+  --spacing-mio-control-lg: var(--mio-control-h-lg);
+  --spacing-mio-touch: var(--mio-touch-min);
+
+  /* G7. 描边粗细语义类：border-mio-hairline / border-mio-strong */
+  --border-width-mio-hairline: var(--mio-border-hairline);
+  --border-width-mio-strong: var(--mio-border-strong);
+
+  /* G8. 动效语义类：duration-mio-fast / duration-mio-normal / duration-mio-slow / ease-mio-out */
+  --default-transition-duration: var(--mio-motion-fast);
+  --transition-duration-mio-fast: var(--mio-motion-fast);
+  --transition-duration-mio-normal: var(--mio-motion-normal);
+  --transition-duration-mio-slow: var(--mio-motion-slow);
+  --ease-mio-out: var(--mio-ease-out);
+}

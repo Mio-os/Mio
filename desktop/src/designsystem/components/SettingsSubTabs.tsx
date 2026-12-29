@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Z_CLASS } from "../theme/layers";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { Z_CLASS } from "../core/layers";
+import { useStylePackControl } from "../core/stylePackContext";
 import type { SegmentedOption } from "./SegmentedPill";
 import { Surface } from "./Surface";
 

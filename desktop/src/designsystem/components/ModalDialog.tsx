@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Z_CLASS } from "../theme/layers";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { Z_CLASS } from "../core/layers";
+import { useStylePackControl } from "../core/stylePackContext";
 import { pushEscapeHandler } from "./escapeStack";
 
 export interface ModalDialogProps {

@@ -1,7 +1,9 @@
 /**
- * Mio 桌面端设计系统唯一派发总出口（对齐安卓 `client:designsystem`）：
- * 铁律：本模块零业务、零 `shell/`、零 `store/`、零 `features/`、零 `api/`、零 `@tauri-apps/*` 依赖；
- * 外部模块一律从 `@/designsystem` 导入，禁止穿透内部子路径。
+ * Mio 桌面端设计系统唯一派发总出口（L2A 契约、中性默认实现与 UI 原语总入口）：
+ * 铁律：
+ * - 零 L1 色彩原料源（色板预设、M3 生成器、墨水包表、默认种子色等）导出，配置期只读目录仅通过 `getColorCatalogFacade()` 访问；
+ * - 零 L2B 具体风格包实例与专属壳体导出，外部模块严禁穿透 `color/` 或 `packs/` 子路径；
+ * - 零业务、`shell/`、`store/`、`features/`、`api/`、`@tauri-apps/*` 依赖。
  */
 
 export {
@@ -19,15 +21,41 @@ export {
   type StyleTuningSchema,
   type StyleTuningValue,
   type StyleTuningValues,
-} from "./theme/styleTuning";
+} from "./core/styleTuning";
 
 export {
-  DEFAULT_STYLE_PACK_ID,
+  INK_SLOTS,
+  SWATCH_FAN_OFFSETS_PX,
+  StyleSystemNotInitializedError,
+  isColorSystemInitialized,
+  getColorCatalogFacade,
+  type ThemePresetId,
+  type ColorMode,
+  type M3SchemeVariant,
+  type SavedCustomTheme,
+  type MioPalette,
+  type ThemePresetDefinition,
+  type InkPackId,
+  type InkSlot,
+  type InkPackSlotSpec,
+  type InkFill,
+  type InkPackDefinition,
+  type BaseFlowColors,
+  type BaseColorInput,
+  type ThemeSwatchLayer,
+  type ThemeSwatchDeck,
+  type ColorSource,
+  type ColorCatalogFacade,
+} from "./core/colorCatalog";
+
+export {
+  COLOR_POLICIES,
   DEFAULT_PREFERENCE_SUSPENSIONS,
   createPreferenceSuspensions,
-  type BuiltinStylePackId,
+  resolveInkSlots,
+  buildSolidInkSlots,
+  type ColorPolicy,
   type StylePackId,
-  type ShellVariant,
   type GroupCardVariant,
   type CornerCurve,
   type StyleKitChrome,
@@ -47,7 +75,7 @@ export {
   type StylePackMotionTokens,
   type StylePackChromeMeta,
   type StylePackTokens,
-  type ResolvedPackPalette,
+  type ResolvedStyleColors,
   type CompiledPackSurface,
   type StylePackPreviewProps,
   type StylePackIconPack,
@@ -56,18 +84,32 @@ export {
   type StylePackChatStage,
   type StylePackLegacyV3Migration,
   type StylePack,
-} from "./theme/stylePack";
+} from "./core/stylePack";
 
 export {
-  buildStyleKitCssRule,
-  isSafeStyleKitCssValue,
-} from "./theme/styleKitCssCompiler";
-
-export {
-  BUILTIN_STYLE_PACKS,
-  STYLE_PACK_LIST,
+  StylePackValidationError,
+  SAFE_PACK_VAR_NAME_RE,
+  SAFE_PIN_NAME_RE,
   isSyntacticallySafeStyleKitId,
-  isBuiltinStylePackId,
+  isSafeStyleKitCssValue,
+  validateStylePackDefinition,
+  validateResolvedStyleColors,
+  validateCompiledPackSurface,
+  type StylePackValidationIssue,
+} from "./core/stylePackValidation";
+
+export {
+  validateExternalStylePackPayload,
+  type ExternalStylePackValidationResult,
+} from "./core/externalStylePackValidator";
+
+export { buildStyleKitCssRule } from "./core/styleKitCssCompiler";
+
+export {
+  bootstrapStyleSystem,
+  resetStyleSystemForTest,
+  isStyleSystemInitialized,
+  getPrimaryStylePackId,
   isStylePackId,
   getAllStylePacks,
   resolveStylePack,
@@ -76,23 +118,25 @@ export {
   subscribeStylePackRegistry,
   syncDynamicStylePackSheet,
   migrateLegacySurfaceV3Entry,
+  type StyleSystemBootstrapConfig,
   type StylePackRegistryEvent,
-} from "./theme/stylePackRegistry";
+} from "./core/stylePackRegistry";
 
 export {
   isDevStylePacksAvailable,
   areDevStylePacksEnabled,
   setDevStylePacksEnabled,
   subscribeDevStylePacks,
-} from "./theme/devStylePackBridge";
+} from "./core/devStylePackBridge";
 
 export {
   applyResolvedStylePackToDocument,
   getActiveAppliedStylePack,
+  getActiveAppliedStylePackSnapshot,
   subscribeActiveStylePack,
-  SAFE_PACK_VAR_NAME_RE,
+  subscribeActiveStylePackState,
   type ActiveStylePackSnapshot,
-} from "./theme/stylePackApplier";
+} from "./core/stylePackApplier";
 
 export {
   StylePackProvider,
@@ -106,7 +150,7 @@ export {
   useStylePackMotion,
   type StylePackContextValue,
   type StylePackProviderProps,
-} from "./theme/stylePackContext";
+} from "./core/stylePackContext";
 
 export {
   type ShellFluidMetrics,
@@ -123,7 +167,7 @@ export {
   type LockscreenStatusSnapshot,
   type LockscreenIcons,
   type LockscreenModel,
-} from "./theme/shellContracts";
+} from "./core/shellContracts";
 
 export {
   type ChatMessageRole,
@@ -133,46 +177,19 @@ export {
   type ChatSidebarFrameProps,
   type ChatTurnProcessVariant,
   type ChatTurnProcessChromeProps,
-} from "./theme/chatStageContracts";
+} from "./core/chatStageContracts";
 
-export {
-  fluidPack,
-  FLUID_TUNING_SCHEMA,
-  FluidDesktopShell,
-  FluidPreviewCard,
-  buildClippedCanvasPath,
-  type CanvasClipGeometry,
-  type ClipPillRect,
-} from "./theme/packs/fluid";
-export {
-  neumorphismPack,
-  MonolithDesktopShell,
-  NEUMORPHISM_CONTROLS,
-  NEUMORPHISM_TUNING_SCHEMA,
-  NeumorphismPreviewCard,
-  deriveMonolithPalette,
-  buildMonolithCssVars,
-  type MonolithTokens,
-} from "./theme/packs/neumorphism";
-export {
-  liquidGlassPack,
-  FloatingIslandsDesktopShell,
-  LIQUID_GLASS_TUNING_SCHEMA,
-  LiquidGlassPreviewCard,
-  deriveLiquidGlassPalette,
-  buildLiquidGlassCssVars,
-  type LiquidGlassTokens,
-} from "./theme/packs/liquid_glass";
 export {
   DefaultChatComposerChrome,
   DefaultChatMessageFrame,
   DefaultChatSidebarFrame,
   DefaultChatTurnProcessChrome,
+  DefaultDesktopShell,
   DefaultMobileShell,
   DefaultLockscreenShell,
   WindowControlsCluster,
   type WindowControlsClusterProps,
-} from "./theme/packs/shared";
+} from "./core/defaults";
 
 export {
   SURFACE_SLOTS,
@@ -181,7 +198,7 @@ export {
   type SurfaceSlot,
   type SurfaceCanvasMode,
   type SurfaceSlotSpec,
-} from "./theme/surfaceEngine";
+} from "./core/surfaceEngine";
 
 export {
   parseHexRgb,
@@ -194,63 +211,22 @@ export {
   type OpticalPaletteInput,
   type SemanticSurfacePaletteInput,
   type SemanticSurfaceVars,
-} from "./theme/surfaceLighting";
-
-export {
-  INK_PACK_LIST,
-  INK_PACK_MAP,
-  applyInkPackToDocument,
-  type InkPackId,
-  type InkSlot,
-  type InkFill,
-  type InkPackDefinition,
-} from "./theme/inkEngine";
-
-export {
-  THEME_PRESETS,
-  THEME_PRESET_LIST,
-  resolveThemePalette,
-  applyMioThemeToDocument,
-  type ThemePresetId,
-  type ColorMode,
-  type MioPalette,
-  type ThemePresetDefinition,
-} from "./theme/presets";
-
-export {
-  M3_VARIANT_OPTIONS,
-  generateM3Palette,
-  previewM3Swatches,
-  buildM3ChromaticRamp,
-  type M3SchemeVariant,
-  type SavedCustomTheme,
-} from "./theme/m3Generator";
-
-export {
-  SWATCH_FAN_OFFSETS_PX,
-  getHexLuminance,
-  derivePaletteChromaticRamp,
-  buildPresetSwatchDeck,
-  buildM3SwatchDeck,
-  type ThemeSwatchLayer,
-  type ThemeSwatchDeck,
-} from "./theme/swatchDeck";
+} from "./core/surfaceLighting";
 
 export {
   FONT_WEIGHT_OPTIONS,
   DEFAULT_CHAT_FONT_SIZE,
   DEFAULT_CHAT_FONT_WEIGHT,
   type FontWeightOption,
-} from "./theme/typography";
+} from "./core/typography";
 
 export {
   GRADIENT_PRESETS,
   DEFAULT_BG_GRADIENT_ID,
   DEFAULT_BG_SOLID_COLOR,
-  DEFAULT_CUSTOM_SEED_HEX,
   resolveGradientPreset,
   type GradientPreset,
-} from "./theme/gradients";
+} from "./core/gradients";
 
 export {
   TOP_BAR_HEIGHT_PX,
@@ -260,7 +236,7 @@ export {
   Z_LAYER,
   Z_CLASS,
   type ZLayerName,
-} from "./theme/layers";
+} from "./core/layers";
 
 export {
   resolveModelIconUrl,
@@ -269,12 +245,12 @@ export {
   resolveFaviconUrl,
 } from "./assets/assetRegistry";
 
-export { initKeyboardNavFocusGuard } from "./theme/focusRing";
+export { initKeyboardNavFocusGuard } from "./core/focusRing";
 export {
   runGpuCompositorWarmup,
   type GpuWarmupOptions,
   type GpuWarmupResult,
-} from "./theme/gpuWarmup";
+} from "./core/gpuWarmup";
 
 export {
   Surface,

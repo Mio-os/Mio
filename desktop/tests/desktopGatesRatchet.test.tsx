@@ -14,6 +14,7 @@ type GateExports = typeof gates & {
   isPackOrKitCss?: (rel: string) => boolean;
   scanStylePurityForFile?: (rel: string, content: string) => string[];
   findDevPackIsolationLeaks?: (rel: string, rawText: string) => string[];
+  findColorAndStyleTierLeaks?: (rel: string, rawText: string) => string[];
   findForbiddenLegacyFilesOnDisk?: (srcDir: string) => string[];
   checkNoLegacyStylePackBaseline?: (baselineFilePath?: string) => string[];
   runDesktopGates?: (options?: {
@@ -43,19 +44,16 @@ function withTempWorkspace(
   }
 }
 
-describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟 + Release 裁剪守门（正反例反安慰剂）", () => {
-  it("Gate #9 & #23b 校准：仅 packs/**/*.css 归类纯引脚表（kits/ 已清退），拦截非法非变量尺寸", () => {
+describe("T08 + T-G04: Desktop 28 条全仓零容忍门禁封口 + 三层色彩/风格隔离 + 退役路径防复辟 + Release 裁剪守门", () => {
+  it("Gate #9 & #23b 校准：仅 designsystem/packs/**/*.css 归类纯引脚表（theme/ 与 kits/ 已清退），拦截非法非变量尺寸", () => {
     expect(typeof gateApi.isPackOrKitCss).toBe("function");
-    expect(gateApi.isPackOrKitCss!("designsystem/theme/packs/neumorphism/neumorphism.css")).toBe(
-      true,
-    );
-    expect(gateApi.isPackOrKitCss!("designsystem/theme/packs/liquid_glass/liquidGlass.css")).toBe(
-      true,
-    );
-    expect(gateApi.isPackOrKitCss!("designsystem\\theme\\packs\\custom\\custom.css")).toBe(true);
+    expect(gateApi.isPackOrKitCss!("designsystem/packs/neumorphism/neumorphism.css")).toBe(true);
+    expect(gateApi.isPackOrKitCss!("designsystem/packs/liquid_glass/liquidGlass.css")).toBe(true);
+    expect(gateApi.isPackOrKitCss!("designsystem\\packs\\custom\\custom.css")).toBe(true);
+    expect(gateApi.isPackOrKitCss!("designsystem/theme/packs/custom/custom.css")).toBe(false);
     expect(gateApi.isPackOrKitCss!("designsystem/theme/kits/mio-fluid.css")).toBe(false);
-    expect(gateApi.isPackOrKitCss!("designsystem/theme/surfaces.css")).toBe(false);
-    expect(gateApi.isPackOrKitCss!("designsystem/theme/packs/fluid/index.ts")).toBe(false);
+    expect(gateApi.isPackOrKitCss!("designsystem/core/styles/surfaces.css")).toBe(false);
+    expect(gateApi.isPackOrKitCss!("designsystem/packs/fluid/index.ts")).toBe(false);
 
     expect(
       gates.findCssHardcodedSizes(
@@ -75,7 +73,7 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     ).toBeGreaterThan(0);
   });
 
-  it("Gate #24a：packs/**/*.css 放行明暗双态 :root 选择器，严拦非 :root / 嵌套 / @import / 非引脚声明", () => {
+  it("Gate #24a：designsystem/packs/**/*.css 放行明暗双态 :root 选择器，严拦非 :root / 嵌套 / @import / 非引脚声明", () => {
     const validSelectors = [
       ':root { --mio-density: 1; }',
       ':root[data-style-kit="custom"] { --mio-density: 1; }',
@@ -90,7 +88,7 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
 
     for (const css of validSelectors) {
       expect(
-        gates.findDesktopStyleSocketLeaks("designsystem/theme/packs/custom/custom.css", css),
+        gates.findDesktopStyleSocketLeaks("designsystem/packs/custom/custom.css", css),
         `packs CSS 合法明暗选择器被误杀: ${css}`,
       ).toEqual([]);
     }
@@ -108,22 +106,25 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
 
     for (const css of forbiddenPackCss) {
       expect(
-        gates.findDesktopStyleSocketLeaks("designsystem/theme/packs/custom/custom.css", css).length,
+        gates.findDesktopStyleSocketLeaks("designsystem/packs/custom/custom.css", css).length,
         `packs CSS 漏放非法选择器: ${css}`,
       ).toBeGreaterThan(0);
     }
   });
 
-  it("Gate #24b：核心主题层（含 surfaceEngine.ts，无 LEGACY_THEME_COMPAT 豁免）与非 pack CSS 严禁具体风格泄漏", () => {
+  it("Gate #24b：核心层 designsystem/core/（已撤除 BuiltinStylePackId/DEFAULT_STYLE_PACK_ID 豁免）与非 pack CSS 严禁具体风格泄漏", () => {
     const strictCoreFiles = [
-      "designsystem/theme/stylePack.ts",
-      "designsystem/theme/stylePackApplier.ts",
-      "designsystem/theme/styleKitCssCompiler.ts",
-      "designsystem/theme/stylePackContext.tsx",
-      "designsystem/theme/surfaceEngine.ts",
-      "designsystem/theme/styleTuning.ts",
-      "designsystem/theme/devStylePackBridge.ts",
-      "designsystem/theme/stylePackRegistry.ts",
+      "designsystem/core/stylePack.ts",
+      "designsystem/core/stylePackApplier.ts",
+      "designsystem/core/styleKitCssCompiler.ts",
+      "designsystem/core/stylePackContext.tsx",
+      "designsystem/core/surfaceEngine.ts",
+      "designsystem/core/styleTuning.ts",
+      "designsystem/core/devStylePackBridge.ts",
+      "designsystem/core/stylePackRegistry.ts",
+      "designsystem/core/colorCatalog.ts",
+      "designsystem/core/stylePackValidation.ts",
+      "designsystem/core/externalStylePackValidator.ts",
     ];
 
     const poisonedSnippets = [
@@ -134,6 +135,8 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       'if (id === "mio_neumorphism") return true;',
       'if (id === `mio_neumorphism`) return true;',
       'if (id === "mio_liquid_glass") return true;',
+      'export const DEFAULT_STYLE_PACK_ID = "mio_fluid";',
+      'export type BuiltinStylePackId = "mio_fluid" | "mio_neumorphism";',
       'if (recipe.baseKind === "monolith") return null;',
       'if ("monolith" === recipe.baseKind) return null;',
       'const a = "x/*"; const leak = "mio_neumorphism"; const b = "*/y";',
@@ -146,16 +149,16 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       for (const snippet of poisonedSnippets) {
         expect(
           gates.findDesktopStyleSocketLeaks(file, snippet).length,
-          `核心主题文件 ${file} 漏放违规: ${snippet}`,
+          `核心文件 ${file} 漏放违规: ${snippet}`,
         ).toBeGreaterThan(0);
       }
     }
 
     for (const cssFile of [
-      "designsystem/theme/surfaces.css",
-      "designsystem/theme/controls.css",
-      "designsystem/theme/controlSockets.css",
-      "designsystem/theme/base.css",
+      "designsystem/core/styles/surfaces.css",
+      "designsystem/core/styles/controls.css",
+      "designsystem/core/styles/controlSockets.css",
+      "designsystem/core/styles/base.css",
     ]) {
       expect(
         gates.findDesktopStyleSocketLeaks(cssFile, ".x { background: var(--mio-neu-base); }")
@@ -177,18 +180,21 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     }
 
     for (const cleanRel of [
-      "designsystem/theme/stylePack.ts",
-      "designsystem/theme/stylePackApplier.ts",
-      "designsystem/theme/styleKitCssCompiler.ts",
-      "designsystem/theme/stylePackContext.tsx",
-      "designsystem/theme/surfaceEngine.ts",
-      "designsystem/theme/styleTuning.ts",
-      "designsystem/theme/devStylePackBridge.ts",
-      "designsystem/theme/stylePackRegistry.ts",
-      "designsystem/theme/tokens.css",
-      "designsystem/theme/base.css",
-      "designsystem/theme/surfaces.css",
-      "designsystem/theme/lockscreen.css",
+      "designsystem/core/stylePack.ts",
+      "designsystem/core/stylePackApplier.ts",
+      "designsystem/core/styleKitCssCompiler.ts",
+      "designsystem/core/stylePackContext.tsx",
+      "designsystem/core/surfaceEngine.ts",
+      "designsystem/core/styleTuning.ts",
+      "designsystem/core/devStylePackBridge.ts",
+      "designsystem/core/stylePackRegistry.ts",
+      "designsystem/core/colorCatalog.ts",
+      "designsystem/core/stylePackValidation.ts",
+      "designsystem/core/externalStylePackValidator.ts",
+      "designsystem/core/styles/tokens.css",
+      "designsystem/core/styles/base.css",
+      "designsystem/core/styles/surfaces.css",
+      "designsystem/core/styles/lockscreen.css",
     ]) {
       const content = fs.readFileSync(path.join(srcRoot, cleanRel), "utf8");
       expect(
@@ -236,14 +242,14 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
 
     expect(
       gates.findDesktopStyleSocketLeaks(
-        "designsystem/theme/layers.ts",
+        "designsystem/core/layers.ts",
         'export const Z_CLASS = { content: "z-10", popover: "z-[45]", modal: "z-50" };',
       ),
     ).toEqual([]);
     expect(
       gates.findDesktopStyleSocketLeaks(
         "designsystem/components/GoodOverlay.tsx",
-        'import { Z_CLASS, Z_LAYER } from "../theme/layers"; export const A = () => <div style={{ zIndex: Z_LAYER.toast + 10 }} className={`z-0 ${Z_CLASS.floating}`} />;',
+        'import { Z_CLASS, Z_LAYER } from "../core/layers"; export const A = () => <div style={{ zIndex: Z_LAYER.toast + 10 }} className={`z-0 ${Z_CLASS.floating}`} />;',
       ),
     ).toEqual([]);
 
@@ -257,7 +263,7 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       "@keyframes bump { to { z-index: 25; } }",
     ]) {
       expect(
-        gates.findDesktopStyleSocketLeaks("designsystem/theme/overlays.css", badCss).length,
+        gates.findDesktopStyleSocketLeaks("designsystem/core/styles/overlays.css", badCss).length,
         `Gate #24 漏放 CSS 魔法 z-index: ${badCss}`,
       ).toBeGreaterThan(0);
     }
@@ -275,9 +281,9 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       .g { z-index: var(--mio-z-frame) !important; }
       .h::before { content: "z-index: 99"; }
     `;
-    expect(gates.findDesktopStyleSocketLeaks("designsystem/theme/tokens.css", goodZCss)).toEqual(
-      [],
-    );
+    expect(
+      gates.findDesktopStyleSocketLeaks("designsystem/core/styles/tokens.css", goodZCss),
+    ).toEqual([]);
   });
 
   it("T08-1 / T08-2 / T08-3 / T08-4：shared/ 违规、<Surface as='button'>、裸 rounded（shape='rounded' 零误报）与裸 shadow-* 精确守门", () => {
@@ -645,11 +651,12 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     );
   });
 
-  it("T08-7：kits/ 目录（含空目录）或 styleKits.ts / surfaceBaseProfiles.ts / DesktopFolderFrame.tsx / MobileShellFrame.tsx 复辟或被导入必报红", () => {
+  it("T08-7：designsystem/theme/ 退役目录（含空目录）与旧兼容文件复辟或被导入必报红", () => {
     expect(typeof gateApi.findForbiddenLegacyFilesOnDisk).toBe("function");
 
     // 单文件级 Fail-Closed
     for (const resurrected of [
+      ["designsystem/theme/presets.ts", "export const ok = 1;"],
       ["designsystem/theme/kits/mio-fluid.css", ':root[data-style-kit="x"] { --mio-density: 1; }'],
       ["designsystem/theme/styleKits.ts", "export const ok = 1;"],
       ["designsystem/theme/surfaceBaseProfiles.ts", "export const ok = 1;"],
@@ -665,11 +672,12 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     // 源码导入复辟必红（TS/TSX import、export、dynamic import、require 与 CSS @import）
     for (const [rel, snippet] of [
       ["designsystem/index.ts", 'export * from "./theme/styleKits";'],
+      ["features/settings/Bad.tsx", 'import { x } from "@/designsystem/theme/presets";'],
       ["features/settings/Bad.tsx", 'import { x } from "@/designsystem/theme/surfaceBaseProfiles";'],
       ["shell/AppShell.tsx", 'import { DesktopFolderFrame } from "./DesktopFolderFrame";'],
       ["shell/AppShell.tsx", 'import { MobileShellFrame } from "./MobileShellFrame";'],
-      ["designsystem/theme/index.css", '@import "./kits/mio-fluid.css";'],
-      ["designsystem/theme/stylePackApplier.ts", 'const m = import("./kits/foo");'],
+      ["designsystem/core/styles/index.css", '@import "../../theme/kits/mio-fluid.css";'],
+      ["designsystem/core/stylePackApplier.ts", 'const m = import("../theme/presets");'],
     ] as const) {
       expect(
         gates.findDesktopStyleSocketLeaks(rel, snippet).length,
@@ -677,25 +685,25 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       ).toBeGreaterThan(0);
     }
 
-    // 磁盘级 Fail-Closed：空 kits/ 目录与 styleKits.ts 复辟经真实 runDesktopGates 必红
+    // 磁盘级 Fail-Closed：空 designsystem/theme/ 目录与 styleKits.ts 复辟经真实 runDesktopGates 必红
     withTempWorkspace(
       ({ srcDir }) => {
-        fs.mkdirSync(path.join(srcDir, "designsystem/theme/kits"), { recursive: true });
+        fs.mkdirSync(path.join(srcDir, "designsystem/theme"), { recursive: true });
       },
       ({ srcDir, baselineFile }) => {
         const report = gateApi.runDesktopGates!({ srcDir, baselineFilePath: baselineFile });
         expect(report.ok).toBe(false);
         expect(
-          report.results.styleSocketLeaks.some((h) => h.includes("designsystem/theme/kits")),
+          report.results.styleSocketLeaks.some((h) => h.includes("designsystem/theme")),
         ).toBe(true);
       },
     );
 
     withTempWorkspace(
       ({ srcDir }) => {
-        const themeDir = path.join(srcDir, "designsystem/theme");
-        fs.mkdirSync(themeDir, { recursive: true });
-        fs.writeFileSync(path.join(themeDir, "styleKits.ts"), "export const legacy = true;\n", "utf8");
+        const coreDir = path.join(srcDir, "designsystem/core");
+        fs.mkdirSync(coreDir, { recursive: true });
+        fs.writeFileSync(path.join(coreDir, "styleKits.ts"), "export const legacy = true;\n", "utf8");
       },
       ({ srcDir, baselineFile }) => {
         const report = gateApi.runDesktopGates!({ srcDir, baselineFilePath: baselineFile });
@@ -707,20 +715,23 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     );
   });
 
-  it("Gate #27：严格隔离 packs/dev（静态引/跨文件动态引/无守卫动态引/字面量泄漏/CSS 必红，合法 devStylePackBridge 放行）", () => {
+  it("Gate #27：严格隔离 designsystem/packs/dev（静态引/新旧路径/跨文件动态引/无守卫动态引/字面量泄漏/CSS 必红，仅 bootstrapStyleSystem.ts 放行守卫动态引）", () => {
     expect(typeof gateApi.findDevPackIsolationLeaks).toBe("function");
 
     for (const [rel, code] of [
+      ["features/debug/Panel.tsx", 'import { registerDevStylePacks } from "@/designsystem/packs/dev";'],
       ["features/debug/Panel.tsx", 'import { registerDevStylePacks } from "@/designsystem/theme/packs/dev";'],
-      ["designsystem/theme/stylePackRegistry.ts", 'import { registerDevStylePacks } from "./packs/dev";'],
-      ["designsystem/theme/devStylePackBridge.ts", 'import { registerDevStylePacks } from "./packs/dev";'],
-      ["designsystem/theme/index.ts", 'export * from "./packs/dev";'],
-      ["features/debug/Panel.tsx", 'export async function load() { if (__MIO_DEV_STYLE_PACKS__) return import("@/designsystem/theme/packs/dev"); }'],
-      ["designsystem/theme/devStylePackBridge.ts", 'export async function load() { return await import("./packs/dev"); }'],
+      ["designsystem/core/stylePackRegistry.ts", 'import { registerDevStylePacks } from "../packs/dev";'],
+      ["designsystem/core/devStylePackBridge.ts", 'import { registerDevStylePacks } from "../packs/dev";'],
+      ["designsystem/core/devStylePackBridge.ts", 'export async function load() { if (__MIO_DEV_STYLE_PACKS__) return import("../packs/dev"); }'],
+      ["designsystem/index.ts", 'export * from "./packs/dev";'],
+      ["features/debug/Panel.tsx", 'export async function load() { if (__MIO_DEV_STYLE_PACKS__) return import("@/designsystem/packs/dev"); }'],
+      ["bootstrapStyleSystem.ts", 'export async function load() { return await import("@/designsystem/packs/dev"); }'],
+      ["bootstrapStyleSystem.ts", 'import { registerDevStylePacks } from "@/designsystem/packs/dev";'],
       ["features/debug/Panel.tsx", 'export async function load() { return await import("./packs/" + "dev"); }'],
       ["features/settings/Bad.tsx", 'const id = "dev_brutalist";'],
       ["features/settings/Bad.tsx", 'const v = "var(--mio-pack-eink-paper)";'],
-      ["designsystem/theme/packs/dev/brutalist.css", ':root[data-style-kit="dev_brutalist"] { --mio-density: 1; }'],
+      ["designsystem/packs/dev/brutalist.css", ':root[data-style-kit="dev_brutalist"] { --mio-density: 1; }'],
     ] as const) {
       expect(
         gateApi.findDevPackIsolationLeaks!(rel, code).length,
@@ -728,22 +739,26 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
       ).toBeGreaterThan(0);
     }
 
+    const realBootstrap = fs.readFileSync(path.join(srcRoot, "bootstrapStyleSystem.ts"), "utf8");
+    expect(
+      gateApi.findDevPackIsolationLeaks!("bootstrapStyleSystem.ts", realBootstrap),
+    ).toEqual([]);
     const realBridge = fs.readFileSync(
-      path.join(srcRoot, "designsystem/theme/devStylePackBridge.ts"),
+      path.join(srcRoot, "designsystem/core/devStylePackBridge.ts"),
       "utf8",
     );
     expect(
-      gateApi.findDevPackIsolationLeaks!("designsystem/theme/devStylePackBridge.ts", realBridge),
+      gateApi.findDevPackIsolationLeaks!("designsystem/core/devStylePackBridge.ts", realBridge),
     ).toEqual([]);
     expect(
       gateApi.findDevPackIsolationLeaks!(
-        "designsystem/theme/packs/dev/brutalist.tsx",
+        "designsystem/packs/dev/brutalist.tsx",
         'export const ID = "dev_brutalist"; const v = "--mio-pack-brutalist-ink";',
       ),
     ).toEqual([]);
   });
 
-  it("T08-8：mainPathStylePurity.test.ts 直接调用 stylePurityScanner.mjs、实仓 27 条门禁全绿、build 链挂载 verify-release-strip.mjs", () => {
+  it("T08-8：mainPathStylePurity.test.ts 直接调用 stylePurityScanner.mjs、实仓 28 条门禁全绿、build 链挂载 verify-release-strip.mjs", () => {
     const mainPurityTestSrc = fs.readFileSync(
       path.join(desktopRoot, "tests/mainPathStylePurity.test.ts"),
       "utf8",
@@ -767,6 +782,7 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
     expect(stdout).toContain("stylePurityLeaks=0");
     expect(stdout).toContain("styleSocketLeaks=0");
     expect(stdout).toContain("devPackIsolationLeaks=0");
-    expect(stdout).toContain("ALL 27 DESKTOP ARCHITECTURE GATES PASSED");
+    expect(stdout).toContain("colorAndStyleTierLeaks=0");
+    expect(stdout).toContain("ALL 28 DESKTOP ARCHITECTURE GATES PASSED");
   });
 });

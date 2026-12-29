@@ -10,8 +10,8 @@ import {
 
 // ─── Gate #27：Dev 试金石风格包物理隔离守门 ───
 
-const DEV_PACK_BRIDGE_FILE = "designsystem/theme/devStylePackBridge.ts";
-const DEV_PACK_DIR_PREFIX = "designsystem/theme/packs/dev/";
+const DEV_PACK_BRIDGE_FILE = "bootstrapStyleSystem.ts";
+const DEV_PACK_DIR_PREFIX = "designsystem/packs/dev/";
 const DEV_PACK_LITERAL_RE =
   /dev_brutalist|dev_eink|dev-brutalist|dev-eink|devBrutalist|devEink|data-brutalist-|--mio-pack-brutalist|--mio-pack-eink/gi;
 const CSS_IMPORT_SPEC_RE = /@import\s+(?:url\(\s*)?["']([^"']+)["']/gi;
@@ -26,6 +26,8 @@ function isDevPackModuleSpecifier(fromRel, rawSpecifier) {
     normalized = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), cleanSpec));
   }
   if (
+    normalized === "designsystem/packs/dev" ||
+    normalized.startsWith("designsystem/packs/dev/") ||
     normalized === "designsystem/theme/packs/dev" ||
     normalized.startsWith("designsystem/theme/packs/dev/")
   ) {

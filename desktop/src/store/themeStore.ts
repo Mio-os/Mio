@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import {
-  applyMioThemeToDocument,
-  DEFAULT_STYLE_PACK_ID,
-  INK_PACK_MAP,
+  applyResolvedStylePackToDocument,
+  getColorCatalogFacade,
+  getPrimaryStylePackId,
   isStylePackId,
   isSyntacticallySafeStyleKitId,
   isTuningCustomized,
@@ -23,7 +23,7 @@ import {
 import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage";
 
 /**
- * 桌面端 4 层正交外观状态仓库（开放式 StylePack 架构）：
+ * 桌面端 4 层正交外观状态仓库（开放式 StylePack × 独立色源三层解耦架构）：
  * 1. 环境态（全局共用）：colorMode（跟随系统 / 浅色 / 深色）；
  * 2. UI 风格本体（各自独立）：styleKitId + tuningByStyleKit（每套风格按 `tuningSchema` 白名单独立记忆微调参数，
  *    零跨基底大类切换；旧 `surfaceByStyle.v3` 仅对尚未在 v4 显式存在的同基底条目做单条容错迁移）；
@@ -41,6 +41,7 @@ const KEY_SAVED_COLORS = "mio.desktop.theme.savedColors.v3";
 const KEY_INK_PACK = "mio.desktop.theme.inkPack.v3";
 
 const FORBIDDEN_TUNING_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const VALID_HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
 function readMode(): ColorMode {
   const v = safeStorageGet(KEY_MODE);
@@ -60,10 +61,11 @@ function resolveColorMode(mode: ColorMode): "light" | "dark" {
 let pendingPersistedStyleKitId: string | null = null;
 
 function readStyleKit(): StylePackId {
+  const primaryId = getPrimaryStylePackId();
   const raw = safeStorageGet(KEY_STYLE_KIT);
   if (typeof raw !== "string" || !isSyntacticallySafeStyleKitId(raw)) {
     pendingPersistedStyleKitId = null;
-    return DEFAULT_STYLE_PACK_ID;
+    return primaryId;
   }
   const v = raw.trim();
   if (isStylePackId(v)) {
@@ -71,7 +73,7 @@ function readStyleKit(): StylePackId {
     return v;
   }
   pendingPersistedStyleKitId = v;
-  return DEFAULT_STYLE_PACK_ID;
+  return primaryId;
 }
 
 function extractSafePrimitiveTuning(raw: Record<string, unknown>): Record<string, StyleTuningValue> {
@@ -149,13 +151,15 @@ function readTuningByStyle(): Record<string, Record<string, StyleTuningValue>> {
 }
 
 function readPresetId(): ThemePresetId {
+  const catalog = getColorCatalogFacade();
   const v = safeStorageGet(KEY_COLOR_PRESET);
   // 旧「马卡龙」已升级替换为「Holst 暮紫」，静默承接旧本地存档避免丢失选择
   if (v === "macaron") return "holst";
-  if (v === "claude" || v === "holst" || v === "pine_ink" || v === "inkstone" || v === "indigo") {
-    return v;
+  if (v) {
+    const matched = catalog.findPreset(v);
+    if (matched) return matched.id;
   }
-  return "claude";
+  return catalog.presets()[0].id;
 }
 
 function readSavedColors(): SavedCustomTheme[] {
@@ -172,7 +176,7 @@ function readSavedColors(): SavedCustomTheme[] {
             typeof (item as SavedCustomTheme).id === "string" &&
             typeof (item as SavedCustomTheme).name === "string" &&
             typeof (item as SavedCustomTheme).seedHex === "string" &&
-            /^#[0-9a-fA-F]{6}$/.test((item as SavedCustomTheme).seedHex),
+            VALID_HEX_RE.test((item as SavedCustomTheme).seedHex),
         ),
     );
   } catch {
@@ -188,17 +192,19 @@ function readActiveCustomColorId(saved: readonly SavedCustomTheme[]): string | n
 }
 
 function readInkPack(): InkPackId {
+  const catalog = getColorCatalogFacade();
   const v = safeStorageGet(KEY_INK_PACK);
-  if (v && INK_PACK_MAP.has(v as InkPackId)) return v as InkPackId;
-  return "standard";
+  if (v) {
+    const matched = catalog.findInkPack(v);
+    if (matched) return matched.id;
+  }
+  return catalog.inkPacks()[0].id;
 }
 
 interface ThemeState {
-  // 第 1 层：环境态（全局共用）
   colorMode: ColorMode;
   resolvedMode: "light" | "dark";
 
-  // 第 2 层：UI 风格本体（按风格独立记忆声明式微调参数，零跨基底切换）
   styleKitId: StylePackId;
   tuningByStyleKit: Record<string, Record<string, StyleTuningValue>>;
   activeTuning: StyleTuningValues;
@@ -206,21 +212,17 @@ interface ThemeState {
   suspensions: PreferenceSuspensions;
   suspendsWallpaper: boolean;
 
-  // 第 3 层：外置色彩系统（跨所有 UI 风格共用）
   presetId: ThemePresetId;
   activeCustomColorId: string | null;
   savedColorThemes: SavedCustomTheme[];
   inkPackId: InkPackId;
 
-  // 第 1 层操作
   setColorMode: (mode: ColorMode) => void;
 
-  // 第 2 层操作（仅影响当前 UI 风格，绝不改配色、明暗与外置偏好）
   setStyleKitId: (id: StylePackId) => void;
   setStyleTuningValue: (key: string, value: StyleTuningValue) => void;
   resetStyleTuning: () => void;
 
-  // 第 3 层操作（全风格共用，绝不改 UI 风格与微调）
   selectPresetColor: (presetId: ThemePresetId) => void;
   selectCustomColor: (id: string) => void;
   saveCustomColor: (entry: {
@@ -252,30 +254,33 @@ function buildDerived(snap: CoreThemeSnapshot) {
     ? snap.tuningByStyleKit[pack.id]
     : undefined;
   const activeTuning = sanitizeTuningValues(pack.tuningSchema, rawScoped);
+  const suspensions: PreferenceSuspensions =
+    pack.colorPolicy === "locked" && !pack.suspensions.suspendInkPack
+      ? Object.freeze({ ...pack.suspensions, suspendInkPack: true })
+      : pack.suspensions;
   return {
     ...snap,
     resolvedMode: resolveColorMode(snap.colorMode),
     activeTuning,
     isTuningCustomized: isTuningCustomized(pack.tuningSchema, activeTuning),
-    suspensions: pack.suspensions,
-    suspendsWallpaper: pack.suspensions.suspendWallpaper,
+    suspensions,
+    suspendsWallpaper: suspensions.suspendWallpaper,
   };
 }
 
 function syncDom(state: ReturnType<typeof buildDerived>) {
+  const pack = resolveStylePack(state.styleKitId);
   const activeCustom = state.activeCustomColorId
     ? state.savedColorThemes.find((t) => t.id === state.activeCustomColorId) ?? null
     : null;
-
-  applyMioThemeToDocument(
+  const baseInput = getColorCatalogFacade().resolveBaseColorInput(
     state.presetId,
-    state.colorMode,
-    state.activeTuning,
+    state.resolvedMode === "dark",
     activeCustom ? activeCustom.seedHex : null,
     activeCustom ? activeCustom.variant : "tonal_spot",
     state.inkPackId,
-    state.styleKitId,
   );
+  applyResolvedStylePackToDocument(pack, baseInput, state.activeTuning);
 }
 
 function loadInitial() {
@@ -341,7 +346,6 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     resetStyleTuning() {
       const s = get();
       const pack = resolveStylePack(s.styleKitId);
-      // 显式写入空对象接管标记，确保冷重启时绝不从旧 v3 存档复活
       const nextMap: Record<string, Record<string, StyleTuningValue>> = {
         ...s.tuningByStyleKit,
         [pack.id]: {},
@@ -370,8 +374,11 @@ export const useThemeStore = create<ThemeState>((set, get) => {
     },
 
     saveCustomColor({ id, name, seedHex, variant }) {
+      const upperHex = seedHex.trim().toUpperCase();
+      if (!VALID_HEX_RE.test(upperHex)) {
+        throw new Error(`Invalid #RRGGBB seedHex: "${seedHex}"`);
+      }
       const s = get();
-      const upperHex = seedHex.toUpperCase();
       const trimmedName = name.trim() || upperHex;
       const existingIdx = id ? s.savedColorThemes.findIndex((t) => t.id === id) : -1;
       const entry: SavedCustomTheme = {
@@ -446,12 +453,12 @@ subscribeStylePackRegistry((event) => {
     event.type === "unregister" &&
     (st.styleKitId === event.id || !isStylePackId(st.styleKitId))
   ) {
-    // 仅运行时回退至默认风格包，严禁覆写 localStorage 中的 KEY_STYLE_KIT（与 pendingPersistedStyleKitId 对称）
+    // 仅运行时回退至主回退风格包，严禁覆写 localStorage 中的 KEY_STYLE_KIT（与 pendingPersistedStyleKitId 对称）
     const persisted = safeStorageGet(KEY_STYLE_KIT);
     if (typeof persisted === "string" && persisted.trim() === event.id) {
       pendingPersistedStyleKitId = event.id;
     }
-    const next = buildDerived({ ...st, styleKitId: DEFAULT_STYLE_PACK_ID });
+    const next = buildDerived({ ...st, styleKitId: getPrimaryStylePackId() });
     syncDom(next);
     useThemeStore.setState(next);
     return;

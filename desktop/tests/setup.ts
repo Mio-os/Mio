@@ -1,7 +1,10 @@
+import "@/bootstrapStyleSystem";
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { configureGlobal } from "fast-check";
 import { afterEach, vi } from "vitest";
+import { initializeDesktopStyleSystem } from "@/bootstrapStyleSystem";
+import { isStyleSystemInitialized } from "@/designsystem";
 
 const fcNumRunsRaw = Number(process.env.FAST_CHECK_NUM_RUNS ?? "256");
 const fcSeedRaw = process.env.FAST_CHECK_SEED;
@@ -14,6 +17,9 @@ configureGlobal({
 
 afterEach(() => {
   cleanup();
+  if (!isStyleSystemInitialized()) {
+    initializeDesktopStyleSystem();
+  }
 });
 
 if (typeof window !== "undefined") {

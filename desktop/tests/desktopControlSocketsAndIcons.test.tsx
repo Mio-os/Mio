@@ -13,6 +13,7 @@ import {
   ChoiceChip,
   EmptyState,
   EntityCard,
+  getColorCatalogFacade,
   IconButton,
   ListRow,
   ModalDialog,
@@ -27,7 +28,6 @@ import {
   TactileSwitch,
   TextArea,
   TextInput,
-  THEME_PRESETS,
   ToastHost,
   unregisterStylePack,
   type AppIconName,
@@ -41,7 +41,8 @@ import {
 
 const SRC_ROOT = path.resolve(__dirname, "../src");
 const DS_DIR = path.join(SRC_ROOT, "designsystem");
-const THEME_DIR = path.join(DS_DIR, "theme");
+const CORE_STYLES_DIR = path.join(DS_DIR, "core/styles");
+const PACKS_DIR = path.join(DS_DIR, "packs");
 const COMP_DIR = path.join(DS_DIR, "components");
 
 const ORIGINAL_MATCH_MEDIA = window.matchMedia;
@@ -114,7 +115,14 @@ function collectRuntimeValueImports(file: string, fileSet: ReadonlySet<string>):
 }
 
 function activatePack(pack: StylePack) {
-  applyResolvedStylePackToDocument(pack, THEME_PRESETS.claude.light, false, null, "standard");
+  const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+    "claude",
+    false,
+    null,
+    "tonal_spot",
+    "standard",
+  );
+  applyResolvedStylePackToDocument(pack, lightInput, null);
 }
 
 function makeCustomPack(overrides: Partial<StylePack> & { id: string }): StylePack {
@@ -240,13 +248,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       const memoBeforeSwitch = memoWrapperRenders;
 
       act(() => {
-        applyResolvedStylePackToDocument(
-          iconOverridePack,
-          THEME_PRESETS.claude.light,
-          false,
-          null,
-          "standard",
-        );
+        activatePack(iconOverridePack);
       });
 
       // 切包前后全部 109 键引用严格恒等
@@ -298,8 +300,8 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
         expect(src, `${file} 仍残留针对 className 的正则检测`).not.toMatch(/\.test\s*\(\s*className\s*\)/);
       }
 
-      const controlsCss = fs.readFileSync(path.join(THEME_DIR, "controls.css"), "utf8");
-      const indexCss = fs.readFileSync(path.join(THEME_DIR, "index.css"), "utf8");
+      const controlsCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "controls.css"), "utf8");
+      const indexCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "index.css"), "utf8");
       const layerComponentsBody = extractLayerComponentsBlock(controlsCss);
       expect(layerComponentsBody.length).toBeGreaterThan(0);
 
@@ -322,8 +324,8 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
       expect(indexCss).not.toContain("./packs/neumorphism/neumorphism.css");
       expect(indexCss).not.toContain("./packs/liquid_glass/liquidGlass.css");
       const mainTsx = fs.readFileSync(path.join(SRC_ROOT, "main.tsx"), "utf8");
-      expect(mainTsx.indexOf('"@/designsystem/theme/index.css"')).toBeGreaterThan(-1);
-      expect(mainTsx.indexOf('"@/designsystem/theme/index.css"')).toBeLessThan(
+      expect(mainTsx.indexOf('"@/designsystem/core/styles/index.css"')).toBeGreaterThan(-1);
+      expect(mainTsx.indexOf('"@/designsystem/core/styles/index.css"')).toBeLessThan(
         mainTsx.indexOf('from "@/designsystem"'),
       );
 
@@ -511,9 +513,9 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
     });
 
     it("mio_neumorphism 由 NeumorphismControls 渲染 5px LED，全局 controlSockets.css 彻底清除 LED 伪元素", () => {
-      const socketsCss = fs.readFileSync(path.join(THEME_DIR, "controlSockets.css"), "utf8");
+      const socketsCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "controlSockets.css"), "utf8");
       const neuCtrlSrc = fs.readFileSync(
-        path.join(THEME_DIR, "packs/neumorphism/NeumorphismControls.tsx"),
+        path.join(PACKS_DIR, "neumorphism/NeumorphismControls.tsx"),
         "utf8",
       );
       expect(neuCtrlSrc).not.toContain("rounded-full");
@@ -614,7 +616,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
           "SettingsSubTabs",
         ].map((name) => path.join(COMP_DIR, `${name}.tsx`)),
       );
-      const packFiles = walkTsFiles(path.join(THEME_DIR, "packs"));
+      const packFiles = walkTsFiles(PACKS_DIR);
       const shellImports: string[] = [];
       for (const pf of packFiles) {
         for (const dep of graph.get(pf) ?? []) {
@@ -631,8 +633,8 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
 
   describe("4. Popover 三态动效协议（morph_spring / fade / instant）与 5 态 pressFeedback CSS 接线", () => {
     it("controls.css 完整接线 5 态 data-press-feedback，且 base.css instant 模式不屏蔽 hard_offset / invert_flash", () => {
-      const controlsCss = fs.readFileSync(path.join(THEME_DIR, "controls.css"), "utf8");
-      const baseCss = fs.readFileSync(path.join(THEME_DIR, "base.css"), "utf8");
+      const controlsCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "controls.css"), "utf8");
+      const baseCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "base.css"), "utf8");
       const layerBody = extractLayerComponentsBlock(controlsCss);
       for (const rule of [
         ':root[data-press-feedback="scale"] .mio-tactile:active:not(:disabled)',
@@ -644,7 +646,7 @@ describe("Task D3 (T12): @layer components 根治正则、StylePack.controls、N
         expect(layerBody, `controls.css @layer components 缺少 ${rule}`).toContain(rule);
       }
       expect(layerBody).toContain("--mio-slot-inset-shadow");
-      expect(layerBody).toContain("translate(var(--mio-press-offset-x, 2px), var(--mio-press-offset-y, 2px))");
+      expect(layerBody).toContain("translate(var(--mio-press-offset-x), var(--mio-press-offset-y))");
       expect(layerBody).toContain("filter: invert(1);");
       expect(layerBody).toContain(':root[data-press-feedback] .mio-tactile.mio-pressable:active:not(:disabled)');
       expect(layerBody).toContain(':root[data-press-feedback] .mio-tactile[data-press-feedback="none"]:active:not(:disabled)');

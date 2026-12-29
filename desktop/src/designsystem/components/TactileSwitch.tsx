@@ -1,4 +1,4 @@
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 
 export interface TactileSwitchProps {
   checked: boolean;

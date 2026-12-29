@@ -10,9 +10,9 @@ import {
   DefaultChatMessageFrame,
   DefaultChatSidebarFrame,
   DefaultChatTurnProcessChrome,
+  getColorCatalogFacade,
   registerStylePack,
   resolveStylePack,
-  THEME_PRESETS,
   unregisterStylePack,
   type ChatComposerChromeProps,
   type ChatMessageFrameProps,
@@ -311,7 +311,14 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz 窄订阅、
     const customPack = makeDocFlowPack("custom_docflow_slots_d5");
     registerTempPack(customPack);
     act(() => {
-      applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
+      const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+        "claude",
+        false,
+        null,
+        "tonal_spot",
+        "standard",
+      );
+      applyResolvedStylePackToDocument(customPack, lightInput, null);
     });
 
     const onOpenProcess = vi.fn();
@@ -469,7 +476,14 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz 窄订阅、
     const customPack = makeDocFlowPack("custom_docflow_perf_d5");
     registerTempPack(customPack);
     act(() => {
-      applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
+      const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+        "claude",
+        false,
+        null,
+        "tonal_spot",
+        "standard",
+      );
+      applyResolvedStylePackToDocument(customPack, lightInput, null);
     });
 
     const h1 = makeTrackedMsg("hist-u1", "User", "历史提问一");
@@ -574,7 +588,14 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz 窄订阅、
     fireEvent.change(textareaBefore, { target: { value: "保活草稿" } });
 
     act(() => {
-      applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
+      const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+        "claude",
+        false,
+        null,
+        "tonal_spot",
+        "standard",
+      );
+      applyResolvedStylePackToDocument(customPack, lightInput, null);
     });
     expect(view.container.querySelectorAll('[data-testid="docflow-message-frame"]')).toHaveLength(2);
     expect(view.container.querySelector('[data-testid="docflow-composer-chrome"]')).not.toBeNull();
@@ -677,7 +698,11 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz 窄订阅、
       // 热切自定义 ComposerChrome：旧节点断开观测，新节点立即重绑并校准高度与焦点
       currentWrapperHeight = 168;
       act(() => {
-        applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.light, false, null, "standard");
+        applyResolvedStylePackToDocument(
+          customPack,
+          getColorCatalogFacade().resolveBaseColorInput("claude", false, null, "tonal_spot", "standard"),
+          null,
+        );
       });
 
       const customWrapper = screen.getByTestId("docflow-composer-chrome");

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AppIcons } from "../icons/AppIcons";
-import { Z_CLASS } from "../theme/layers";
+import { Z_CLASS } from "../core/layers";
 import { IconButton } from "./IconButton";
 
 export type ToastTone = "info" | "success" | "error";

@@ -7,12 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyResolvedStylePackToDocument,
   createPreferenceSuspensions,
-  fluidPack,
-  liquidGlassPack,
-  neumorphismPack,
+  getColorCatalogFacade,
   registerStylePack,
   resolveStylePack,
-  THEME_PRESETS,
   unregisterStylePack,
   type LockscreenModel,
   type ShellFrameModel,
@@ -118,9 +115,9 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
 
   describe("1. ShellFrameHost 桌面/移动双外壳与 WindowControls 委托 StylePack.chrome", () => {
     it("3 套内置风格包均在 chrome.DesktopShell 自持纯 Props 桌面壳且零 data-tauri-drag-region", () => {
-      expect(fluidPack.chrome?.DesktopShell).toBeTypeOf("function");
-      expect(neumorphismPack.chrome?.DesktopShell).toBeTypeOf("function");
-      expect(liquidGlassPack.chrome?.DesktopShell).toBeTypeOf("function");
+      expect(resolveStylePack("mio_fluid").chrome?.DesktopShell).toBeTypeOf("function");
+      expect(resolveStylePack("mio_neumorphism").chrome?.DesktopShell).toBeTypeOf("function");
+      expect(resolveStylePack("mio_liquid_glass").chrome?.DesktopShell).toBeTypeOf("function");
 
       const desktopFluid = computeWindowFluid(1440);
       for (const packId of ["mio_fluid", "mio_neumorphism", "mio_liquid_glass"] as const) {
@@ -630,13 +627,14 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
 
       // 切换至 suspendWallpaper=true 风格包，单源暂挂缓存锁屏壁纸
       act(() => {
-        applyResolvedStylePackToDocument(
-          suspendedCheckingPack,
-          THEME_PRESETS.claude.light,
+        const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+          "claude",
           false,
           null,
+          "tonal_spot",
           "standard",
         );
+        applyResolvedStylePackToDocument(suspendedCheckingPack, lightInput, null);
       });
       expect(probe.getAttribute("data-has-wallpaper")).toBe("false");
 
@@ -748,13 +746,14 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
 
       // 热激活 bleedsLiveContent=true 自定义风格包（经 applyResolvedStylePackToDocument 直接生效，零静态表读死）
       act(() => {
-        applyResolvedStylePackToDocument(
-          bleedingPack,
-          THEME_PRESETS.claude.light,
+        const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+          "claude",
           false,
           null,
+          "tonal_spot",
           "standard",
         );
+        applyResolvedStylePackToDocument(bleedingPack, lightInput, null);
       });
 
       expect(getStageScroller().className).not.toContain("mt-[var(--mio-top-bar-inset)]");

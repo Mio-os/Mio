@@ -6,17 +6,18 @@ import {
   buildStyleKitCssRule,
   createPreferenceSuspensions,
   getAllStylePacks,
+  getColorCatalogFacade,
   isSafeStyleKitCssValue,
   isSyntacticallySafeStyleKitId,
   registerStylePack,
   resolveStylePack,
-  THEME_PRESETS,
+  StylePackValidationError,
   unregisterStylePack,
   type StylePack,
 } from "@/designsystem";
 
 const SRC_ROOT = path.resolve(__dirname, "../src");
-const THEME_DIR = path.join(SRC_ROOT, "designsystem/theme");
+const CORE_STYLES_DIR = path.join(SRC_ROOT, "designsystem/core/styles");
 
 function collectInlinePropNames(prefixRe: RegExp): string[] {
   const style = document.documentElement.style;
@@ -59,8 +60,31 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     unregisterStylePack("custom_inline_inject_pack");
   });
 
-  it("动态注册自定义 StylePack 支持明暗双态 CSS 编译、注入拦截与内联安全防线（C1 & I4）", () => {
+  it("动态注册自定义 StylePack 支持明暗双态 CSS 编译、Fail-Closed 注入拦截与内联安全防线（C1 & I4）", () => {
     const fluid = resolveStylePack("mio_fluid");
+    const catalog = getColorCatalogFacade();
+    const claudeDarkSunset = catalog.resolveBaseColorInput(
+      "claude",
+      true,
+      null,
+      "tonal_spot",
+      "sunset_silk",
+    );
+    const claudeLight = catalog.resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    const indigoDark = catalog.resolveBaseColorInput(
+      "indigo",
+      true,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+
     const customPack: StylePack = {
       ...fluid,
       id: "custom_test_pack",
@@ -80,17 +104,18 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
         "--mio-surface-opaque-bg": "#14161A",
         "--mio-canvas-bg": "#0B0D10",
       },
-      paletteTransform: (base, isDark) => ({
-        bg: isDark ? "#0B0D10" : "#FAF8F2",
-        surface: base.surface,
-        surfaceLow: base.surfaceLow,
-        surfaceContainer: base.surfaceContainer,
-        surfaceElevated: base.surfaceHigh,
-        border: base.border,
-        packVars: {
-          "--mio-pack-custom-glow": isDark ? "rgba(96, 165, 250, 0.25)" : "rgba(37, 99, 235, 0.14)",
-        },
-      }),
+      resolveColors: (baseInput, tuning) => {
+        const base = fluid.resolveColors(baseInput, tuning);
+        return {
+          ...base,
+          bg: baseInput.isDark ? "#0B0D10" : "#FAF8F2",
+          packVars: {
+            "--mio-pack-custom-glow": baseInput.isDark
+              ? "rgba(96, 165, 250, 0.25)"
+              : "rgba(37, 99, 235, 0.14)",
+          },
+        };
+      },
     };
 
     // 明暗双态 CSS 规则编译
@@ -110,7 +135,7 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     expect(sheet?.textContent).toContain(':root[data-style-kit="custom_test_pack"][data-mode="dark"]');
 
     // 激活后验证 packVars、suspendInkPack 与 suspendColorTransition 真实生效
-    applyResolvedStylePackToDocument(customPack, THEME_PRESETS.claude.dark, true, {}, "sunset_silk");
+    applyResolvedStylePackToDocument(customPack, claudeDarkSunset, {});
     expect(document.documentElement.style.getPropertyValue("--mio-pack-custom-glow")).toContain(
       "rgba(96, 165, 250",
     );
@@ -120,13 +145,13 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     );
 
     // 切回 mio_fluid 后自定义 --mio-pack-* 彻底清零
-    applyResolvedStylePackToDocument(fluid, THEME_PRESETS.claude.light, false, {}, "standard");
+    applyResolvedStylePackToDocument(fluid, claudeLight, {});
     expect(collectInlinePropNames(/^--mio-pack-/)).toEqual([]);
 
     unregisterStylePack("custom_test_pack");
     expect(getAllStylePacks().some((p) => p.id === "custom_test_pack")).toBe(false);
 
-    // 敌对注入测试：lightPins / darkPins / fontFamily 夹带恶意载荷必须全部拦截
+    // Fail-Closed 敌对注入测试：lightPins / darkPins / fontFamily 夹带恶意载荷在编译与注册期立即抛错
     const maliciousPack: StylePack = {
       ...fluid,
       id: "custom_malicious_pack",
@@ -149,14 +174,9 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
         "--mio-import-dark": "@import url(evil.css)",
       },
     };
-    const safeCss = buildStyleKitCssRule(maliciousPack);
-    expect(safeCss).toContain("--mio-safe-light: #FAFAFA;");
-    expect(safeCss).toContain("--mio-safe-dark: #101012;");
-    expect(safeCss).not.toContain("display: none");
-    expect(safeCss).not.toContain("visibility: hidden");
-    expect(safeCss).not.toContain("evil.test");
-    expect(safeCss).not.toContain("<script>");
-    expect(safeCss).not.toContain("@import");
+    expect(() => buildStyleKitCssRule(maliciousPack)).toThrow(StylePackValidationError);
+    expect(() => registerStylePack(maliciousPack)).toThrow(StylePackValidationError);
+    expect(getAllStylePacks().some((p) => p.id === "custom_malicious_pack")).toBe(false);
 
     // I4 回归：isSafeStyleKitCssValue 拦截 ASCII 控制字符（含首尾/内嵌 \x00/\x0b/\x1b）与 image-set( / src( 载荷
     for (const badVal of [
@@ -173,7 +193,8 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
       );
     }
 
-    // C1 回归：applyResolvedStylePackToDocument 直接入口拦截内联注入、非有限过渡时长与核心变量越权覆写/误删
+    // C1 回归（Fail-Closed）：applyResolvedStylePackToDocument 直接拒绝内联注入、非有限过渡时长与越权 packVars，零污染现有 DOM
+    const root = document.documentElement;
     const inlineMaliciousPack: StylePack = {
       ...fluid,
       id: "custom_inline_inject_pack",
@@ -189,49 +210,46 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
           colorTransitionMs: Number.NaN,
         },
       },
-      paletteTransform: (base) => ({
-        bg: base.bg,
-        surface: base.surface,
-        surfaceLow: base.surfaceLow,
-        surfaceContainer: base.surfaceContainer,
-        surfaceElevated: base.surfaceHigh,
-        border: base.border,
-        packVars: {
-          "--mio-bg": "red",
-          "--mio-pack-bad-url": "url(https://evil.test/p.png)",
-          "--mio-pack-bad-imgset": 'image-set("https://evil.test/i.png" 1x)',
-          "--mio-pack-safe-accent": "rgba(12, 34, 56, 0.5)",
-        },
-      }),
+      resolveColors: (baseInput, tuning) => {
+        const base = fluid.resolveColors(baseInput, tuning);
+        return {
+          ...base,
+          packVars: {
+            "--mio-bg": "red",
+            "--mio-pack-bad-url": "url(https://evil.test/p.png)",
+            "--mio-pack-bad-imgset": 'image-set("https://evil.test/i.png" 1x)',
+          },
+        };
+      },
     };
-    applyResolvedStylePackToDocument(
-      inlineMaliciousPack,
-      THEME_PRESETS.claude.light,
-      false,
-      {},
-      "standard",
+    expect(() => applyResolvedStylePackToDocument(inlineMaliciousPack, claudeLight, {})).toThrow(
+      StylePackValidationError,
     );
-    const root = document.documentElement;
-    expect(root.style.getPropertyValue("--mio-bg")).toBe(THEME_PRESETS.claude.light.bg);
+    expect(root.style.getPropertyValue("--mio-bg")).toBe(claudeLight.palette.bg);
     expect(root.style.getPropertyValue("--mio-font-ui")).not.toContain("url(");
     expect(root.style.getPropertyValue("--mio-font-mono")).not.toContain("image-set(");
-    expect(root.style.getPropertyValue("--mio-color-transition-duration")).toBe("220ms");
     expect(root.style.getPropertyValue("--mio-pack-bad-url")).toBe("");
     expect(root.style.getPropertyValue("--mio-pack-bad-imgset")).toBe("");
-    expect(root.style.getPropertyValue("--mio-pack-safe-accent")).toBe("rgba(12, 34, 56, 0.5)");
 
-    // 切回原风：核心 --mio-bg 绝不被误删，且合法包私有变量被彻底清除
-    applyResolvedStylePackToDocument(fluid, THEME_PRESETS.indigo.dark, true, {}, "standard");
-    expect(root.style.getPropertyValue("--mio-bg")).toBe(THEME_PRESETS.indigo.dark.bg);
+    // 切回原风：核心 --mio-bg 与 --mio-assistant-bubble 完整写入且零 packVars 残留
+    applyResolvedStylePackToDocument(fluid, indigoDark, {});
+    expect(root.style.getPropertyValue("--mio-bg")).toBe(indigoDark.palette.bg);
     expect(root.style.getPropertyValue("--mio-assistant-bubble")).toBe(
-      THEME_PRESETS.indigo.dark.surfaceContainer,
+      indigoDark.palette.surfaceContainer,
     );
-    expect(root.style.getPropertyValue("--mio-pack-safe-accent")).toBe("");
     expect(collectInlinePropNames(/^--mio-(?:neu|lg|pack)-/)).toEqual([]);
   });
 
-  it("I1 & I2 回归：热注销已激活自定义包彻底清空全部 dataset 与内联变量，且注册表拦截原型污染与超长 ID", () => {
+  it("I1 & I2 回归：热注销已激活自定义包彻底清空全部 dataset 与内联变量，且注册表 Fail-Closed 拒绝原型污染与超长 ID", () => {
     const fluid = resolveStylePack("mio_fluid");
+    const catalog = getColorCatalogFacade();
+    const claudeDarkSunset = catalog.resolveBaseColorInput(
+      "claude",
+      true,
+      null,
+      "tonal_spot",
+      "sunset_silk",
+    );
     const hotPack: StylePack = {
       ...fluid,
       id: "custom_hot_unreg_pack",
@@ -239,7 +257,6 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
       chromeMeta: {
         ...fluid.chromeMeta,
         bleedsLiveContent: true,
-        shellVariant: "floating_islands",
       },
       suspensions: createPreferenceSuspensions({
         suspendWallpaper: true,
@@ -261,21 +278,20 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
           pressFeedback: "hard_offset",
         },
       },
-      paletteTransform: (base) => ({
-        bg: "#101218",
-        surface: base.surface,
-        surfaceLow: base.surfaceLow,
-        surfaceContainer: base.surfaceContainer,
-        surfaceElevated: base.surfaceHigh,
-        border: base.border,
-        packVars: {
-          "--mio-pack-hot-rim": "rgba(255, 255, 255, 0.2)",
-        },
-      }),
+      resolveColors: (baseInput, tuning) => {
+        const base = fluid.resolveColors(baseInput, tuning);
+        return {
+          ...base,
+          bg: "#101218",
+          packVars: {
+            "--mio-pack-hot-rim": "rgba(255, 255, 255, 0.2)",
+          },
+        };
+      },
     };
 
     registerStylePack(hotPack);
-    applyResolvedStylePackToDocument(hotPack, THEME_PRESETS.claude.dark, true, {}, "sunset_silk");
+    applyResolvedStylePackToDocument(hotPack, claudeDarkSunset, {});
     const root = document.documentElement;
     expect(root.dataset.styleKit).toBe("custom_hot_unreg_pack");
     expect(root.dataset.motionMode).toBe("stepped");
@@ -306,10 +322,10 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
       fluid.tokens.typography.monoFontFamily,
     );
     expect(root.style.getPropertyValue("--mio-color-transition-duration")).toBe("220ms");
-    expect(root.style.getPropertyValue("--mio-bg")).toBe(THEME_PRESETS.claude.dark.bg);
+    expect(root.style.getPropertyValue("--mio-bg")).toBe(claudeDarkSunset.palette.bg);
     expect(collectInlinePropNames(/^--mio-(?:neu|lg|pack)-/)).toEqual([]);
 
-    // I2 回归：原型污染键、控制字符、空白与超长 ID 全部拦截
+    // I2 回归（Fail-Closed）：原型污染键、控制字符、空白与超长 ID 全部抛错拦截
     const badIds = [
       "",
       "   ",
@@ -322,7 +338,7 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     ];
     for (const badId of badIds) {
       expect(isSyntacticallySafeStyleKitId(badId), `未拦截非法 ID: ${badId}`).toBe(false);
-      registerStylePack({ ...fluid, id: badId });
+      expect(() => registerStylePack({ ...fluid, id: badId })).toThrow(StylePackValidationError);
     }
     expect(getAllStylePacks().map((p) => p.id)).toEqual([
       "mio_fluid",
@@ -332,7 +348,7 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
   });
 
   it("surfaces.css 彻底清除具体风格硬编码，且全仓零悬空 var(--mio-*) 引用", () => {
-    const surfacesCss = fs.readFileSync(path.join(THEME_DIR, "surfaces.css"), "utf8");
+    const surfacesCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "surfaces.css"), "utf8");
     expect(surfacesCss).not.toContain("--mio-lg-");
     expect(surfacesCss).not.toContain("--mio-neu-");
     expect(surfacesCss).not.toContain("liquid_glass_oled");
@@ -352,39 +368,19 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
       for (const m of content.matchAll(/setProperty\(\s*["'](--mio-[a-z0-9-]+)["']/g)) {
         defined.add(m[1]);
       }
-      if (file.endsWith("inkEngine.ts")) {
-        for (const role of ["heading", "metric", "assistant", "thinking"]) {
-          defined.add(`--mio-ink-${role}-color`);
-          defined.add(`--mio-ink-${role}-bg`);
-        }
+    }
+    const catalog = getColorCatalogFacade();
+    const lightInput = catalog.resolveBaseColorInput("claude", false, null, "tonal_spot", "standard");
+    const darkInput = catalog.resolveBaseColorInput("claude", true, null, "tonal_spot", "standard");
+    for (const pack of getAllStylePacks()) {
+      for (const m of buildStyleKitCssRule(pack).matchAll(/(--mio-[a-z0-9-]+)\s*:/g)) {
+        defined.add(m[1]);
       }
-      if (file.endsWith("surfaceEngine.ts")) {
-        for (const slot of [
-          "panel",
-          "card",
-          "float",
-          "inset",
-          "assistant-bubble",
-          "user-bubble",
-          "pill",
-          "thinking",
-          "code-block",
-        ]) {
-          for (const prop of [
-            "bg",
-            "opaque-bg",
-            "bg-image",
-            "bg-repeat",
-            "bg-size",
-            "bg-origin",
-            "bg-clip",
-            "grain-image",
-            "backdrop",
-            "border",
-            "shadow",
-          ]) {
-            defined.add(`--mio-slot-${slot}-${prop}`);
-          }
+      for (const input of [lightInput, darkInput]) {
+        applyResolvedStylePackToDocument(pack, input, {});
+        for (let i = 0; i < document.documentElement.style.length; i++) {
+          const prop = document.documentElement.style.item(i);
+          if (prop.startsWith("--mio-")) defined.add(prop);
         }
       }
     }

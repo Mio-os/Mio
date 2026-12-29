@@ -6,7 +6,7 @@ import {
   type StyleTuningSchema,
   type StyleTuningValue,
   type StyleTuningValues,
-} from "../theme/styleTuning";
+} from "../core/styleTuning";
 import { Badge } from "./Badge";
 import { Button } from "./Button";
 import { ChoiceChip } from "./ChoiceChip";

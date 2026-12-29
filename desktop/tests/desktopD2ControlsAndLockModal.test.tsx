@@ -8,12 +8,12 @@ import {
   applyResolvedStylePackToDocument,
   Button,
   ButtonLabel,
+  getColorCatalogFacade,
   IconButton,
   InteractiveSurfaceCard,
   registerStylePack,
   resolveStylePack,
   setDevStylePacksEnabled,
-  THEME_PRESETS,
   unregisterStylePack,
   type StylePack,
   type SurfaceTag,
@@ -87,7 +87,14 @@ function makeCustomPack(overrides: Partial<StylePack> & { id: string }): StylePa
 }
 
 function activatePack(pack: StylePack) {
-  applyResolvedStylePackToDocument(pack, THEME_PRESETS.claude.light, false, null, "standard");
+  const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+    "claude",
+    false,
+    null,
+    "tonal_spot",
+    "standard",
+  );
+  applyResolvedStylePackToDocument(pack, lightInput, null);
 }
 
 describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插槽、AuthLock ModalDialog 与阴影模糊引脚", () => {
@@ -372,7 +379,6 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
       "--mio-swatch-deck-dot-shadow",
       "--mio-swatch-deck-wordmark-shadow",
       "--mio-swatch-deck-wordmark-active-shadow",
-      "--mio-flow-pin-active-shadow",
     ] as const;
     for (const pin of zeroedPins) {
       const expectedEink = pin === "--mio-lock-orb-blur" ? "0px" : "none";
@@ -389,7 +395,16 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
     );
     expect(brutalistPack.controlPins?.["--mio-swatch-deck-pill-shadow"]).toBe("none");
     expect(brutalistPack.controlPins?.["--mio-swatch-deck-pill-front-shadow"]).toBe("none");
-    expect(brutalistPack.controlPins?.["--mio-flow-pin-active-shadow"]).toBe("none");
+
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    expect(einkPack.resolveColors(lightInput, {}).flow.pinActiveShadow).toBe("none");
+    expect(brutalistPack.resolveColors(lightInput, {}).flow.pinActiveShadow).toBe("none");
 
     const dynamicCss = document.getElementById("mio-dynamic-style-kits")?.textContent ?? "";
     const einkRule =
@@ -403,14 +418,12 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
     expect(einkRule).toContain("--mio-swatch-deck-card-shadow: none;");
     expect(einkRule).toContain("--mio-swatch-deck-pill-shadow: none;");
     expect(einkRule).toContain("--mio-swatch-deck-pill-front-shadow: none;");
-    expect(einkRule).toContain("--mio-flow-pin-active-shadow: none;");
 
     const brutalistRule =
       dynamicCss.match(/:root\[data-style-kit="dev_brutalist"\]\s*\{[^}]*\}/)?.[0] ?? "";
     expect(brutalistRule).toContain(
       "--mio-swatch-deck-card-shadow: var(--mio-pack-brutalist-shadow);",
     );
-    expect(brutalistRule).toContain("--mio-flow-pin-active-shadow: none;");
 
     // LiveFlowCard 活跃引脚消费语义引脚 --mio-flow-pin-active-shadow + currentColor，无硬编码 0 0 8px 内联光晕
     const flowView = render(

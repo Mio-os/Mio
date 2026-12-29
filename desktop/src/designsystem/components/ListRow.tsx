@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 
 export interface ListRowProps {
   /** 左侧图标/头像槽 */

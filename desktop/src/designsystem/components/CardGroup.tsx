@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 import { Surface } from "./Surface";
 
 export interface CardGroupProps {

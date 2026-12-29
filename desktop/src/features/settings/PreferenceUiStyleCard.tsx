@@ -5,8 +5,8 @@ import {
   Button,
   CardGroup,
   getAllStylePacks,
+  getColorCatalogFacade,
   resolveStylePack,
-  resolveThemePalette,
   StyleTuningPanel,
   subscribeStylePackRegistry,
 } from "@/designsystem";
@@ -14,11 +14,11 @@ import { useThemeStore } from "@/store/themeStore";
 
 /**
  * 外观设置第 1 块：UI 风格包选择与声明式微调（开放式 StylePack 架构）：
- * - 自动枚举内置与运行期注册的全部 `StylePack`，直接委托渲染各包自持的纯 Props `pack.PreviewCard`；
- * - 彻底移除旧跨基底“纯色 / 细颗粒 / 表面材质”大类切换，统一以 `<StyleTuningPanel />` 原位折叠呈现当前包声明的微调项
- *   （当 `activePack.tuningSchema.length === 0` 时零渲染）。
+ * - 自动枚举内置与运行期注册的全部 `StylePack`，将完整 `BaseColorInput` 传入各包自持的 `pack.PreviewCard`；
+ * - 统一以 `<StyleTuningPanel />` 原位折叠呈现当前包声明的微调项（当 `activePack.tuningSchema.length === 0` 时零渲染）。
  */
 export function PreferenceUiStyleCard() {
+  const colorCatalog = getColorCatalogFacade();
   const theme = useThemeStore(
     useShallow((s) => ({
       styleKitId: s.styleKitId,
@@ -26,6 +26,7 @@ export function PreferenceUiStyleCard() {
       presetId: s.presetId,
       activeCustomColorId: s.activeCustomColorId,
       savedColorThemes: s.savedColorThemes,
+      inkPackId: s.inkPackId,
       activeTuning: s.activeTuning,
       isTuningCustomized: s.isTuningCustomized,
       setStyleKitId: s.setStyleKitId,
@@ -40,17 +41,25 @@ export function PreferenceUiStyleCard() {
   );
   const isDark = theme.resolvedMode === "dark";
 
-  const previewPalette = useMemo(() => {
+  const previewBaseInput = useMemo(() => {
     const activeCustom = theme.activeCustomColorId
       ? theme.savedColorThemes.find((t) => t.id === theme.activeCustomColorId) ?? null
       : null;
-    return resolveThemePalette(
+    return colorCatalog.resolveBaseColorInput(
       theme.presetId,
       isDark,
       activeCustom ? activeCustom.seedHex : null,
       activeCustom ? activeCustom.variant : "tonal_spot",
+      theme.inkPackId,
     );
-  }, [theme.presetId, theme.activeCustomColorId, theme.savedColorThemes, isDark]);
+  }, [
+    colorCatalog,
+    theme.presetId,
+    theme.activeCustomColorId,
+    theme.savedColorThemes,
+    theme.inkPackId,
+    isDark,
+  ]);
 
   const activePack = useMemo(
     () => resolveStylePack(theme.styleKitId, packs),
@@ -77,8 +86,7 @@ export function PreferenceUiStyleCard() {
               }`}
             >
               <Preview
-                palette={previewPalette}
-                isDark={isDark}
+                baseInput={previewBaseInput}
                 tuning={active ? theme.activeTuning : undefined}
               />
 

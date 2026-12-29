@@ -21,15 +21,15 @@ const RAW_BUTTON_ALLOWED_FILES = new Set([
   "designsystem/components/OptionRow.tsx",
   "designsystem/components/Select.tsx",
   "designsystem/components/SettingsSubTabs.tsx",
-  // 风格包私有原生控件/壳体实现（0 环 DAG）
-  "designsystem/theme/packs/neumorphism/NeumorphismControls.tsx",
-  "designsystem/theme/packs/fluid/FluidDesktopShell.tsx",
-  "designsystem/theme/packs/liquid_glass/FloatingIslandsDesktopShell.tsx",
-  "designsystem/theme/packs/neumorphism/MonolithDesktopShell.tsx",
-  "designsystem/theme/packs/shared/DefaultChatStage.tsx",
-  "designsystem/theme/packs/shared/DefaultLockscreenShell.tsx",
-  "designsystem/theme/packs/shared/DefaultMobileShell.tsx",
-  "designsystem/theme/packs/shared/WindowControlsCluster.tsx",
+  // 风格包私有原生控件/壳体实现与中性默认壳体（0 环 DAG）
+  "designsystem/packs/neumorphism/NeumorphismControls.tsx",
+  "designsystem/packs/fluid/FluidDesktopShell.tsx",
+  "designsystem/packs/liquid_glass/FloatingIslandsDesktopShell.tsx",
+  "designsystem/packs/neumorphism/MonolithDesktopShell.tsx",
+  "designsystem/core/defaults/DefaultChatStage.tsx",
+  "designsystem/core/defaults/DefaultLockscreenShell.tsx",
+  "designsystem/core/defaults/DefaultMobileShell.tsx",
+  "designsystem/core/defaults/WindowControlsCluster.tsx",
 ]);
 
 const RAW_TEXT_INPUT_ALLOWED_FILES = new Set([
@@ -48,10 +48,9 @@ const ALLOWED_RAW_INPUT_TYPES = new Set([
 ]);
 
 const FONT_STACK_OWNER_FILES = new Set([
-  "designsystem/theme/tokens.css",
-  "designsystem/theme/stylePackApplier.ts",
-  "designsystem/theme/styleKitCssCompiler.ts",
-  "designsystem/theme/gpuWarmup.ts",
+  "designsystem/core/stylePackApplier.ts",
+  "designsystem/core/styleKitCssCompiler.ts",
+  "designsystem/core/gpuWarmup.ts",
 ]);
 
 const AMBIENT_LOOP_KEYFRAMES = new Set([
@@ -263,7 +262,7 @@ function isStringLikeFontExpr(expr) {
 }
 
 function isFontStackOwnerFile(normRel) {
-  return FONT_STACK_OWNER_FILES.has(normRel) || normRel.startsWith("designsystem/theme/packs/");
+  return FONT_STACK_OWNER_FILES.has(normRel) || normRel.startsWith("designsystem/packs/");
 }
 
 function splitTopLevelCommas(val) {
@@ -351,7 +350,7 @@ function scanCssStylePurity(normRel, rawCss) {
   }
 
   const fontCheckable =
-    normRel === "designsystem/theme/swatchDeck.css"
+    normRel === "designsystem/core/styles/swatchDeck.css"
       ? clean.replace(/\.mio-(?:swatch|ink)-wordmark\s*\{[^}]*\}/g, "")
       : clean;
   iterCssRuleDeclarations(fontCheckable, (prop, val) => {

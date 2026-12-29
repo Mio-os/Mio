@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { ModelInfo } from "@/api/types";
 import {
+  buildStyleKitCssRule,
   ChoiceChip,
   CornerCountBadge,
   EntityIcon,
@@ -13,6 +14,7 @@ import {
   OptionRow,
   OptionSectionHeader,
   ReadOnlyFieldRow,
+  resolveStylePack,
   SectionLabel,
   Select,
   ShimmerBox,
@@ -81,19 +83,16 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
 
   it("controls.css 与 Select 鼠标打开态：选中项背景透明无外框，键盘导航与搜索照常可用", () => {
     const controlsCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/controls.css"),
       "utf8",
     );
-    const tokensCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/tokens.css"),
-      "utf8",
-    );
+    const fluidCompiledCss = buildStyleKitCssRule(resolveStylePack("mio_fluid"));
     expect(controlsCss).toMatch(/\.mio-select-option-selected\s*\{[^}]*background:\s*transparent;/);
     expect(controlsCss).toMatch(/\.mio-option-row-selected\s*\{[^}]*background:\s*transparent;/);
     expect(controlsCss).toMatch(
       /\.mio-choice-chip-selected\s*\{[^}]*background:\s*(?:transparent|var\(--mio-chip-bg\));/,
     );
-    expect(tokensCss).toMatch(/--mio-chip-bg:\s*transparent;/);
+    expect(fluidCompiledCss).toMatch(/--mio-chip-bg:\s*transparent;/);
     expect(controlsCss).not.toMatch(
       /\.mio-(?:select-option-selected|option-row-selected|choice-chip-selected|select-inline-open)\s*\{[^}]*--mio-accent-soft/,
     );
@@ -407,7 +406,7 @@ describe("PC 端公共组件体系收口与全局无外框高亮选择态回归�
 
   it("controls.css 定义 .mio-select-option-indented 变量缩进与粗指针最小触控高", () => {
     const controlsCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/controls.css"),
       "utf8",
     );
     expect(controlsCss).toMatch(

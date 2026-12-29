@@ -129,7 +129,7 @@ describe("过夜全量 UI 缺陷根治回归测试（Sweep A/B/C）", () => {
     expect(resolveProviderBrandAsset("英伟达")?.file).toBe("nvidia-color.svg");
 
     const controlsCss = fs.readFileSync(
-      path.resolve(__dirname, "../src/designsystem/theme/controls.css"),
+      path.resolve(__dirname, "../src/designsystem/core/styles/controls.css"),
       "utf8",
     );
     const mioBtnRule = controlsCss.match(/\.mio-btn\s*\{[^}]*\}/)?.[0] ?? "";

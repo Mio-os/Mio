@@ -23,7 +23,7 @@ import {
   Wifi,
   WifiOff,
 } from "lucide-react";
-import { useStylePackIcon } from "../theme/stylePackContext";
+import { useStylePackIcon } from "../core/stylePackContext";
 import {
   MioAddIcon,
   MioAgentIcon,

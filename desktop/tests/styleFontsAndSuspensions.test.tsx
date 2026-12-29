@@ -9,10 +9,11 @@ import type { ChatMessage } from "@/api/types";
 import {
   applyResolvedStylePackToDocument,
   createPreferenceSuspensions,
+  getColorCatalogFacade,
   registerStylePack,
   resolveStylePack,
   runGpuCompositorWarmup,
-  THEME_PRESETS,
+  StylePackValidationError,
   unregisterStylePack,
   type StylePack,
 } from "@/designsystem";
@@ -87,7 +88,14 @@ describe("Task D2 (Part 2): 1 包 1 字体、非破坏性暂挂、窄订阅隔�
       });
       registerTempPack(monoPack);
 
-      applyResolvedStylePackToDocument(monoPack, THEME_PRESETS.claude.dark, true, {}, "standard");
+      const claudeDark = getColorCatalogFacade().resolveBaseColorInput(
+        "claude",
+        true,
+        null,
+        "tonal_spot",
+        "standard",
+      );
+      applyResolvedStylePackToDocument(monoPack, claudeDark, {});
       const root = document.documentElement;
       expect(root.style.getPropertyValue("--mio-font-ui")).toBe(
         '"JetBrains Mono", "Cascadia Code", monospace',
@@ -99,8 +107,8 @@ describe("Task D2 (Part 2): 1 包 1 字体、非破坏性暂挂、窄订阅隔�
 
       // CSS 字体链路防回归：Tailwind @theme、base.css、markdown.css 全部消费 --mio-font-ui / --mio-font-mono
       const srcDir = path.resolve(__dirname, "../src");
-      const indexCss = fs.readFileSync(path.join(srcDir, "designsystem/theme/index.css"), "utf8");
-      const baseCss = fs.readFileSync(path.join(srcDir, "designsystem/theme/base.css"), "utf8");
+      const indexCss = fs.readFileSync(path.join(srcDir, "designsystem/core/styles/index.css"), "utf8");
+      const baseCss = fs.readFileSync(path.join(srcDir, "designsystem/core/styles/base.css"), "utf8");
       const markdownCss = fs.readFileSync(path.join(srcDir, "shared/render/markdown.css"), "utf8");
       expect(indexCss).toContain("--font-sans: var(--mio-font-ui);");
       expect(indexCss).toContain("--font-mono: var(--mio-font-mono);");
@@ -152,7 +160,8 @@ describe("Task D2 (Part 2): 1 包 1 字体、非破坏性暂挂、窄订阅隔�
         },
       });
       registerTempPack(monoPack);
-      registerTempPack(maliciousFontPack);
+      // Fail-Closed：注册期直接拒绝含 url(...)/image-set(...) 的恶意字体栈包
+      expect(() => registerStylePack(maliciousFontPack)).toThrow(StylePackValidationError);
 
       const rafQueue: FrameRequestCallback[] = [];
       let nextRaf = 1;
@@ -409,15 +418,13 @@ describe("Task D2 (Part 2): 1 包 1 字体、非破坏性暂挂、窄订阅隔�
             defaultValue: 0,
           },
         ],
-        paletteTransform: (base, _isDark, tuning) => ({
-          bg: tuning.panel_tint === 1 ? "#112233" : base.bg,
-          surface: base.surface,
-          surfaceLow: base.surfaceLow,
-          surfaceContainer: base.surfaceContainer,
-          surfaceElevated: base.surfaceHigh,
-          border: base.border,
-          packVars: {},
-        }),
+        resolveColors: (baseInput, tuning) => {
+          const base = resolveStylePack("mio_fluid").resolveColors(baseInput, tuning);
+          return {
+            ...base,
+            bg: tuning.panel_tint === 1 ? "#112233" : base.bg,
+          };
+        },
       });
       registerTempPack(tuningReactivePack);
       useThemeStore.getState().setStyleKitId(tuningReactivePack.id);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Z_CLASS } from "../theme/layers";
+import { Z_CLASS } from "../core/layers";
 
 interface ResizeHandleProps {
   side: "left" | "right";

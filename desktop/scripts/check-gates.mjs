@@ -3,13 +3,18 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   KIT_PURE_ROOT_SELECTOR_RE,
+  extractStaticModuleSpec,
   findDesktopStyleSocketLeaks,
   findForbiddenLegacyFilesOnDisk,
   isForbiddenLegacyPath,
   isPackOrKitCss,
   isStylePinTableCss,
+  iterCssRuleDeclarations,
+  normalizeRelPath,
+  parseSourceFile,
   stripComments,
   stripCssBlockComments,
+  ts,
 } from "./stylePackGates.mjs";
 import { findDevPackIsolationLeaks } from "./devPackIsolationGate.mjs";
 import { isStylePurityExcludedPath, scanStylePurityForFile } from "./stylePurityScanner.mjs";
@@ -38,7 +43,344 @@ const SHARED_FORBIDDEN_RE = /from\s+["']@\/(?:shell|features)(?:\/|["'])/;
 const FEATURE_IMPORT_RE = /from\s+["']@\/features\/([^/"']+)/g;
 const HARDCODED_COLOR_RE =
   /\b(?:text-white|bg-white)\b|\b(?:bg|border)-black\/|(?:#[0-9a-fA-F]{6}\b)/i;
-const DS_SUBPATH_RE = /from\s+["']@\/designsystem\/[^"']+["']/;
+const DS_SUBPATH_SPEC_RE =
+  /(?:from\s+|import\s+|import\s*\(\s*)["'](@\/designsystem\/[^"']+)["']/g;
+const MAIN_ALLOWED_DS_CSS_SPEC = "@/designsystem/core/styles/index.css";
+
+// ─── Gate #28：三层色彩与风格包物理隔离（28a 导入方向 · 28b ColorCatalogFacade 白名单 · 28c tokens.css 零静默兜底） ───
+
+const COLOR_CATALOG_FACADE_ALLOWED_FILES = new Set([
+  "designsystem/index.ts",
+  "bootstrapStyleSystem.ts",
+  "store/themeStore.ts",
+  "features/settings/PreferenceColorCard.tsx",
+  "features/settings/PreferenceUiStyleCard.tsx",
+]);
+
+const TOKENS_CSS_ALLOWED_VARS = new Set([
+  "--mio-z-canvas",
+  "--mio-z-content",
+  "--mio-z-floating",
+  "--mio-z-frame",
+  "--mio-z-drawer",
+  "--mio-z-header",
+  "--mio-z-pet",
+  "--mio-z-popover",
+  "--mio-z-modal",
+  "--mio-z-modal-popover",
+  "--mio-z-toast",
+  "--mio-touch-min",
+  "--mio-viewport-edge-gap",
+  "--mio-safe-top",
+  "--mio-safe-bottom",
+  "--mio-safe-left",
+  "--mio-safe-right",
+  "--mio-dialog-w-sm",
+  "--mio-dialog-w-md",
+  "--mio-dialog-w-lg",
+  "--mio-dialog-max-h",
+  "--mio-popover-w-sm",
+  "--mio-popover-w-md",
+  "--mio-popover-w-lg",
+  "--mio-popover-max-h",
+  "--mio-chat-column",
+  "--mio-page-column",
+  "--mio-chat-font-family",
+  "--mio-chat-font-size",
+  "--mio-chat-font-weight",
+]);
+const TOKENS_CSS_COLOR_LITERAL_RE =
+  /(?:#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|color-mix)\s*\()/i;
+
+const INSTANT_MOTION_ZERO_VARS = new Set([
+  "--mio-motion-fast",
+  "--mio-motion-normal",
+  "--mio-motion-slow",
+  "--mio-press-duration",
+  "--mio-view-fade-duration",
+  "--mio-color-transition-duration",
+]);
+
+const FORBIDDEN_CSS_FALLBACK_VAR_RE =
+  /var\(\s*(--mio-(?:slot-[a-z0-9-]+|ink-(?:heading|metric|assistant|thinking)-[a-z0-9-]+|bg|surface(?:-[a-z0-9-]+)?|accent(?:-[a-z0-9-]+)?|flow-[a-z0-9-]+|canvas-bg|text|text-muted|border|outline|user-bubble(?:-fg)?|assistant-bubble|danger(?:-[a-z0-9-]+)?|success))\s*,/gi;
+
+const RESTRICTED_COLOR_SYMBOLS = new Map([
+  [
+    "getColorCatalogFacade",
+    (normRel) =>
+      normRel.startsWith("designsystem/core/") || COLOR_CATALOG_FACADE_ALLOWED_FILES.has(normRel),
+  ],
+  ["getColorSource", (normRel) => normRel.startsWith("designsystem/core/")],
+  [
+    "setRegisteredColorSystem",
+    (normRel) =>
+      normRel.startsWith("designsystem/core/") || normRel === "bootstrapStyleSystem.ts",
+  ],
+]);
+
+function isInstantMotionSelector(selector) {
+  const parts = String(selector ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return parts.length > 0 && parts.every((p) => /\[data-motion-mode=["']instant["']\]/.test(p));
+}
+
+function resolveSpecToSrcRel(fromRel, rawSpecifier) {
+  if (typeof rawSpecifier !== "string" || !rawSpecifier.trim()) return null;
+  const cleanSpec = rawSpecifier.trim().split(/[?#]/, 1)[0].replace(/\\/g, "/");
+  if (cleanSpec.startsWith("@/")) return cleanSpec.slice(2);
+  if (cleanSpec.startsWith(".")) {
+    return path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), cleanSpec));
+  }
+  return null;
+}
+
+function classifyDesignSystemTier(normRel) {
+  if (!normRel) return "external";
+  if (normRel === "designsystem/color" || normRel.startsWith("designsystem/color/")) return "color";
+  if (normRel === "designsystem/core" || normRel.startsWith("designsystem/core/")) return "core";
+  if (normRel === "designsystem/packs" || normRel.startsWith("designsystem/packs/")) return "packs";
+  if (normRel === "designsystem/components" || normRel.startsWith("designsystem/components/")) {
+    return "components";
+  }
+  if (normRel === "designsystem/icons" || normRel.startsWith("designsystem/icons/")) return "icons";
+  if (normRel === "designsystem/index.ts" || normRel === "designsystem/index") return "barrel";
+  return "external";
+}
+
+function isTypeOnlyImportDecl(node) {
+  const clause = node.importClause;
+  if (!clause) return false;
+  if (clause.isTypeOnly) return true;
+  if (clause.name) return false;
+  const nb = clause.namedBindings;
+  if (!nb || ts.isNamespaceImport(nb)) return false;
+  return nb.elements.length > 0 && nb.elements.every((el) => el.isTypeOnly);
+}
+
+function isTypeOnlyExportDecl(node) {
+  if (node.isTypeOnly) return true;
+  const ec = node.exportClause;
+  if (!ec || ts.isNamespaceExport(ec)) return false;
+  return ec.elements.length > 0 && ec.elements.every((el) => el.isTypeOnly);
+}
+
+/**
+ * Gate #28 独立校验器：
+ * - 28a：三层导入方向 + 外部模块禁穿透 `designsystem/{color,core,packs,components,icons}`（含相对路径与 `import()` 类型节点）；
+ * - 28b：`getColorCatalogFacade` / `getColorSource` / `setRegisteredColorSystem` 严格白名单；
+ * - 28c：全仓非 `packs/` CSS 禁静默 `--mio-*` 声明兜底（仅 `tokens.css` 30 条不变量与 `base.css` instant 0ms 覆写）及禁 `var(--mio-*, fallback)` 静态回退。
+ */
+export function findColorAndStyleTierLeaks(rel, rawText) {
+  const normRel = normalizeRelPath(rel);
+  const hits = [];
+
+  // 28c：全仓非 packs/ CSS 守门
+  if (normRel.endsWith(".css")) {
+    if (isPackOrKitCss(normRel)) return hits;
+    const cleanCss = stripCssBlockComments(rawText);
+
+    if (normRel === "designsystem/core/styles/tokens.css") {
+      if (/\[data-mode\s*=/.test(cleanCss)) {
+        hits.push(`${normRel} (28c: tokens.css forbids [data-mode=...] fallback blocks)`);
+      }
+      if (/\[data-style-kit\s*=/.test(cleanCss)) {
+        hits.push(`${normRel} (28c: tokens.css forbids [data-style-kit=...] selectors)`);
+      }
+      iterCssRuleDeclarations(cleanCss, (prop, val) => {
+        if (prop.startsWith("--")) {
+          if (!TOKENS_CSS_ALLOWED_VARS.has(prop)) {
+            hits.push(`${normRel} (28c: tokens.css forbids non-invariant variable "${prop}")`);
+          } else if (TOKENS_CSS_COLOR_LITERAL_RE.test(val)) {
+            hits.push(`${normRel} (28c: tokens.css forbids color literal in "${prop}: ${val}")`);
+          }
+        } else if (prop !== "color-scheme") {
+          hits.push(`${normRel} (28c: tokens.css forbids non-invariant property "${prop}")`);
+        }
+      });
+    } else if (normRel === "designsystem/core/styles/base.css") {
+      iterCssRuleDeclarations(cleanCss, (prop, val, selector) => {
+        if (!prop.startsWith("--mio-")) return;
+        const okInstant =
+          INSTANT_MOTION_ZERO_VARS.has(prop) &&
+          val.trim().toLowerCase() === "0ms" &&
+          isInstantMotionSelector(selector);
+        if (!okInstant) {
+          hits.push(
+            `${normRel} (28c: base.css only allows instant-mode 0ms motion override, got "${prop}: ${val}" under "${selector}")`,
+          );
+        }
+      });
+    } else {
+      iterCssRuleDeclarations(cleanCss, (prop, val) => {
+        if (prop.startsWith("--mio-")) {
+          hits.push(
+            `${normRel} (28c: non-pack CSS forbids static --mio-* declaration "${prop}: ${val}")`,
+          );
+        }
+      });
+    }
+
+    for (const m of cleanCss.matchAll(FORBIDDEN_CSS_FALLBACK_VAR_RE)) {
+      hits.push(`${normRel} (28c: non-pack CSS forbids static fallback in var(${m[1]}, ...))`);
+    }
+    return hits;
+  }
+
+  if (!/\.(?:ts|tsx)$/.test(normRel)) return hits;
+
+  const sf = parseSourceFile(normRel, rawText);
+  const lineOf = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
+  const fromTier = classifyDesignSystemTier(normRel);
+
+  const checkEdge = (specExpr, pos, { isTypeOnly }) => {
+    const rawSpec = extractStaticModuleSpec(specExpr);
+    if (!rawSpec) return;
+    const targetNorm = resolveSpecToSrcRel(normRel, rawSpec);
+    if (!targetNorm) return;
+    const targetTier = classifyDesignSystemTier(targetNorm);
+    const line = lineOf(pos);
+
+    if (fromTier === "color") {
+      if (targetTier === "packs") {
+        hits.push(`${normRel}:${line} (28a: color/ must not import packs/ "${rawSpec}")`);
+      } else if (
+        !isTypeOnly &&
+        (targetTier === "core" ||
+          targetTier === "components" ||
+          targetTier === "icons" ||
+          targetTier === "barrel")
+      ) {
+        hits.push(
+          `${normRel}:${line} (28a: color/ forbids runtime import from ${targetTier}/ "${rawSpec}" — use import type only)`,
+        );
+      }
+      return;
+    }
+
+    if (fromTier === "core") {
+      if (targetTier === "color" || targetTier === "packs") {
+        hits.push(`${normRel}:${line} (28a: core/ must not import ${targetTier}/ "${rawSpec}")`);
+      }
+      return;
+    }
+
+    if (fromTier === "components" || fromTier === "icons" || fromTier === "barrel") {
+      if (targetTier === "color" || targetTier === "packs") {
+        hits.push(`${normRel}:${line} (28a: ${fromTier} must not import ${targetTier}/ "${rawSpec}")`);
+      }
+      return;
+    }
+
+    if (fromTier === "packs") {
+      if (targetTier === "color") {
+        hits.push(`${normRel}:${line} (28a: packs/ must not import color/ "${rawSpec}")`);
+      }
+      return;
+    }
+
+    // 外部业务模块：严禁穿透 designsystem/{color,core,packs,components,icons} 任一子路径（含相对路径），
+    // 唯一例外为 bootstrapStyleSystem.ts 装配入口与 main.tsx 副作用导入 core/styles/index.css
+    const isPenetratingSubpath =
+      targetTier === "color" ||
+      targetTier === "core" ||
+      targetTier === "packs" ||
+      targetTier === "components" ||
+      targetTier === "icons";
+    if (!isPenetratingSubpath) return;
+    if (normRel === "bootstrapStyleSystem.ts") return;
+    if (normRel === "main.tsx" && targetNorm === "designsystem/core/styles/index.css") return;
+    hits.push(
+      `${normRel}:${line} (28a: external module must not penetrate designsystem/${targetTier}/ "${rawSpec}")`,
+    );
+  };
+
+  const reportedSymbolPositions = new Set();
+  const checkRestrictedSymbol = (symName, pos, detail) => {
+    const allowCheck = RESTRICTED_COLOR_SYMBOLS.get(symName);
+    if (!allowCheck || allowCheck(normRel)) return;
+    const line = lineOf(pos);
+    const key = `${symName}:${line}:${detail}`;
+    if (reportedSymbolPositions.has(key)) return;
+    reportedSymbolPositions.add(key);
+    hits.push(`${normRel}:${line} (28b: ${symName} is forbidden in ${normRel} — ${detail})`);
+  };
+
+  const visit = (node) => {
+    if (ts.isImportDeclaration(node) && node.moduleSpecifier) {
+      checkEdge(node.moduleSpecifier, node.getStart(sf), {
+        isTypeOnly: isTypeOnlyImportDecl(node),
+      });
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      checkEdge(node.moduleSpecifier, node.getStart(sf), {
+        isTypeOnly: isTypeOnlyExportDecl(node),
+      });
+    } else if (
+      ts.isImportEqualsDeclaration(node) &&
+      ts.isExternalModuleReference(node.moduleReference)
+    ) {
+      checkEdge(node.moduleReference.expression, node.getStart(sf), {
+        isTypeOnly: false,
+      });
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteral(node.argument.literal)
+    ) {
+      checkEdge(node.argument.literal, node.getStart(sf), {
+        isTypeOnly: true,
+      });
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments.length > 0) {
+        checkEdge(node.arguments[0], node.getStart(sf), { isTypeOnly: false });
+      } else if (
+        ts.isIdentifier(node.expression) &&
+        node.expression.text === "require" &&
+        node.arguments.length > 0
+      ) {
+        checkEdge(node.arguments[0], node.getStart(sf), { isTypeOnly: false });
+      }
+    }
+
+    if (ts.isImportSpecifier(node)) {
+      checkRestrictedSymbol((node.propertyName ?? node.name).text, node.getStart(sf), "import specifier");
+      return;
+    } else if (ts.isExportSpecifier(node)) {
+      checkRestrictedSymbol((node.propertyName ?? node.name).text, node.getStart(sf), "export specifier");
+      return;
+    } else if (ts.isPropertyAccessExpression(node)) {
+      checkRestrictedSymbol(node.name.text, node.name.getStart(sf), "property access");
+    } else if (ts.isElementAccessExpression(node)) {
+      const key = extractStaticModuleSpec(node.argumentExpression);
+      if (key) checkRestrictedSymbol(key, node.getStart(sf), "computed property access");
+    } else if (ts.isBindingElement(node)) {
+      const propName = node.propertyName
+        ? ts.isIdentifier(node.propertyName)
+          ? node.propertyName.text
+          : extractStaticModuleSpec(node.propertyName)
+        : ts.isIdentifier(node.name)
+          ? node.name.text
+          : null;
+      if (propName) checkRestrictedSymbol(propName, node.getStart(sf), "destructuring binding");
+    } else if (ts.isIdentifier(node) && RESTRICTED_COLOR_SYMBOLS.has(node.text)) {
+      const p = node.parent;
+      const alreadyReported =
+        (ts.isPropertyAccessExpression(p) && p.name === node) ||
+        (ts.isImportSpecifier(p) && (p.name === node || p.propertyName === node)) ||
+        (ts.isExportSpecifier(p) && (p.name === node || p.propertyName === node)) ||
+        (ts.isBindingElement(p) && (p.name === node || p.propertyName === node));
+      if (!alreadyReported) {
+        checkRestrictedSymbol(node.text, node.getStart(sf), "identifier reference");
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sf);
+  return hits;
+}
 const SHARED_SUBPATH_RE = /from\s+["']@\/shared\/[^"']+["']/;
 const LEGACY_CLS_RE =
   /\b(?:PRIMARY_BTN_CLS|GHOST_BTN_CLS|DANGER_BTN_CLS|DANGER_SOLID_BTN_CLS|FIELD_CLS)\b/;
@@ -232,6 +574,7 @@ function createEmptyGateResults() {
     rawImgLeaks: [],
     stylePurityLeaks: [],
     devPackIsolationLeaks: [],
+    colorAndStyleTierLeaks: [],
   };
 }
 
@@ -331,7 +674,7 @@ function checkSettingsRouteTreeDepth(rel, text, results) {
   }
 }
 
-/** 运行全量 27 条 Desktop 架构门禁（支持注入临时目录与基线路径供真入口端到端自测）。 */
+/** 运行全量 28 条 Desktop 架构门禁（支持注入临时目录与基线路径供真入口端到端自测）。 */
 export function runDesktopGates({
   srcDir = srcRoot,
   baselineFilePath = stylePackBaselinePath,
@@ -363,21 +706,21 @@ export function runDesktopGates({
         }
         // 19. 列表/卡片 CSS 禁止静态常驻 will-change 导致冷启动合成层爆炸
         if (
-          rel !== "designsystem/theme/controls.css" &&
-          rel !== "designsystem/theme/lockscreen.css" &&
+          rel !== "designsystem/core/styles/controls.css" &&
+          rel !== "designsystem/core/styles/lockscreen.css" &&
           /\bwill-change\s*:/.test(stripCssBlockComments(cssRaw))
         ) {
           results.scrollJankLeaks.push(`${rel} (static will-change)`);
         }
         // 22a. 禁止在 controls.css 为全局选项选中态套回 --mio-accent-soft 外层背景框
         if (
-          rel === "designsystem/theme/controls.css" &&
+          rel === "designsystem/core/styles/controls.css" &&
           SELECTED_CSS_ACCENT_BG_RE.test(stripCssBlockComments(cssRaw))
         ) {
           results.selectionMenuLeaks.push(`${rel} (selected option accent-soft background)`);
         }
         // 23b. 禁止 CSS 规则属性裸写非零尺寸像素（tokens.css / packs/**/*.css 仅豁免 --mio-* 变量声明表，组件 CSS 仅豁免 --mio-* / --_*）
-        if (rel !== "designsystem/theme/index.css") {
+        if (rel !== "designsystem/core/styles/index.css") {
           const cssHits = findCssHardcodedSizes(cssRaw, {
             allowPrivateVars: !isStylePinTableCss(rel),
           });
@@ -391,6 +734,8 @@ export function runDesktopGates({
         results.stylePurityLeaks.push(...scanStylePurityForFile(rel, cssRaw));
         // 27. Dev 试金石风格包隔离守门
         results.devPackIsolationLeaks.push(...findDevPackIsolationLeaks(rel, cssRaw));
+        // 28c. tokens.css 零静态色彩/流色/风格默认兜底守门
+        results.colorAndStyleTierLeaks.push(...findColorAndStyleTierLeaks(rel, cssRaw));
         continue;
       }
       if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
@@ -449,9 +794,11 @@ export function runDesktopGates({
           results.settingsModalLeaks.push(rel);
         }
       }
-      // 9. 禁止散落硬编码黑白与十六进制色值（统一归口 designsystem/theme/）
+      // 9. 禁止散落硬编码黑白与十六进制色值（仅允许 designsystem/color/、designsystem/packs/ 与壁纸/桌宠预设表，core/ 不再整体豁免）
       if (
-        !rel.startsWith("designsystem/theme/") &&
+        !rel.startsWith("designsystem/color/") &&
+        !rel.startsWith("designsystem/packs/") &&
+        rel !== "designsystem/core/gradients.ts" &&
         !rel.endsWith("builtInMioPack.ts") &&
         !rel.endsWith("builtInSpritePack.ts") &&
         HARDCODED_COLOR_RE.test(code)
@@ -462,9 +809,12 @@ export function runDesktopGates({
       if (rel === "shell/routeRegistry.ts") {
         checkSettingsRouteTreeDepth(rel, text, results);
       }
-      // 12. 外部模块一律从 `@/designsystem` 总出口导入（禁止穿透子路径）
-      if (!rel.startsWith("designsystem/") && DS_SUBPATH_RE.test(code)) {
-        results.dsBarrelLeaks.push(rel);
+      // 12. 外部模块一律从 `@/designsystem` 总出口导入（仅放行唯一装配点 bootstrapStyleSystem.ts 与 main.tsx 样式表入口）
+      if (!rel.startsWith("designsystem/") && rel !== "bootstrapStyleSystem.ts") {
+        for (const m of code.matchAll(DS_SUBPATH_SPEC_RE)) {
+          if (rel === "main.tsx" && m[1] === MAIN_ALLOWED_DS_CSS_SPEC) continue;
+          results.dsBarrelLeaks.push(`${rel} (${m[1]})`);
+        }
       }
       // 13. 外部模块一律从 `@/shared` 总出口导入（禁止穿透子路径）
       if (!rel.startsWith("shared/") && SHARED_SUBPATH_RE.test(code)) {
@@ -525,6 +875,8 @@ export function runDesktopGates({
       results.stylePurityLeaks.push(...scanStylePurityForFile(rel, text));
       // 27. Dev 试金石风格包隔离守门
       results.devPackIsolationLeaks.push(...findDevPackIsolationLeaks(rel, text));
+      // 28. 三层色彩与风格包物理隔离（28a 导入方向 + 28b ColorCatalogFacade 白名单）
+      results.colorAndStyleTierLeaks.push(...findColorAndStyleTierLeaks(rel, text));
     }
   }
 
@@ -544,5 +896,5 @@ if (isMain) {
     console.error("DESKTOP ARCHITECTURE GATES FAILED");
     process.exit(1);
   }
-  console.log("ALL 27 DESKTOP ARCHITECTURE GATES PASSED");
+  console.log("ALL 28 DESKTOP ARCHITECTURE GATES PASSED");
 }

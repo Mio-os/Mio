@@ -2,9 +2,9 @@ import path from "node:path";
 
 export const EMPTY_DEV_STYLE_PACKS_VIRTUAL_ID = "\0mio-empty-dev-style-packs";
 
-const DEV_PACK_ALIAS_RE = /^@\/designsystem\/theme\/packs\/dev(?:\/|$|\.)/;
-const DEV_PACK_ANY_PATH_RE = /(?:^|\/)designsystem\/theme\/packs\/dev(?:\/|$|\.)/;
-const DEV_PACK_SRC_PATH_RE = /(?:^|\/)src\/designsystem\/theme\/packs\/dev(?:\/|$|\.)/;
+const DEV_PACK_ALIAS_RE = /^@\/designsystem\/(?:theme\/)?packs\/dev(?:\/|$|\.)/;
+const DEV_PACK_ANY_PATH_RE = /(?:^|\/)designsystem\/(?:theme\/)?packs\/dev(?:\/|$|\.)/;
+const DEV_PACK_SRC_PATH_RE = /(?:^|\/)src\/designsystem\/(?:theme\/)?packs\/dev(?:\/|$|\.)/;
 
 function stripQueryAndHash(specifier) {
   return String(specifier).split(/[?#]/)[0].replace(/\\/g, "/");
@@ -12,8 +12,8 @@ function stripQueryAndHash(specifier) {
 
 /**
  * 构建期物理裁剪开发试金石风格包（`apply: "build"`、`enforce: "pre"`）：
- * 拦截任何解析到 `designsystem/theme/packs/dev`（含 `@/designsystem/theme/packs/dev`、
- * 相对路径 `./packs/dev`、Windows 反斜杠及 `?raw`/`?url`/`#hash` 后缀）的模块请求并返回空虚拟模块，
+ * 拦截任何解析到 `designsystem/packs/dev` 与历史 `designsystem/theme/packs/dev`（含 `@/designsystem/...`、
+ * 相对路径 `../packs/dev`、Windows 反斜杠及 `?raw`/`?url`/`#hash` 后缀）的模块请求并返回空虚拟模块，
  * 与 `__MIO_DEV_STYLE_PACKS__ === false` 死代码消除构成双保险。
  */
 export function mioStripDevStylePacksPlugin() {

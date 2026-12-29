@@ -8,13 +8,14 @@ import {
   AppIcons,
   areDevStylePacksEnabled,
   Badge,
+  buildStyleKitCssRule,
   Button,
   getAllStylePacks,
+  getColorCatalogFacade,
   ModalDialog,
   parseHexRgb,
   resolveStylePack,
   setDevStylePacksEnabled,
-  THEME_PRESETS,
   Z_CLASS,
 } from "@/designsystem";
 import { ComposerBar } from "@/features/chat/composer/ComposerBar";
@@ -212,7 +213,8 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       const originalAccent = document.documentElement.style.getPropertyValue("--mio-accent").trim();
       const originalDanger = document.documentElement.style.getPropertyValue("--mio-danger").trim();
       const originalSuccess = document.documentElement.style.getPropertyValue("--mio-success").trim();
-      expect(originalAccent.toLowerCase()).toBe(THEME_PRESETS.holst.light.primary.toLowerCase());
+      const holstPreset = getColorCatalogFacade().findPreset("holst")!;
+      expect(originalAccent.toLowerCase()).toBe(holstPreset.light.primary.toLowerCase());
 
       let latestEffective: EffectiveVisualPrefs | null = null;
       function VisualPrefsProbe() {
@@ -261,9 +263,9 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       });
 
       const einkPack = resolveStylePack("dev_eink");
+      expect(einkPack.colorPolicy).toBe("locked");
       expect(einkPack.tokens.motion.paradigm).toBe("instant");
       expect(einkPack.tokens.motion.colorTransitionMs).toBe(0);
-      expect(einkPack.chromeMeta.shellVariant).toBe("folder_frame");
       expect(einkPack.suspensions).toEqual({
         suspendWallpaper: true,
         suspendInkPack: true,
@@ -309,10 +311,11 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       act(() => useThemeStore.getState().setColorMode("light"));
 
       // contrast_boost 真实驱动对比度差异
+      const colorFacade = getColorCatalogFacade();
       for (const isDark of [false, true]) {
-        const base = isDark ? THEME_PRESETS.holst.dark : THEME_PRESETS.holst.light;
-        const std = einkPack.paletteTransform(base, isDark, { contrast_boost: false });
-        const hi = einkPack.paletteTransform(base, isDark, { contrast_boost: true });
+        const baseInput = colorFacade.resolveBaseColorInput("holst", isDark, null, "tonal_spot", "jade_ink");
+        const std = einkPack.resolveColors(baseInput, { contrast_boost: false });
+        const hi = einkPack.resolveColors(baseInput, { contrast_boost: true });
         expect(hi.border).not.toBe(std.border);
         expect(hi.packVars["--mio-pack-eink-contrast"]).toBe("high");
         expect(std.packVars["--mio-pack-eink-contrast"]).toBe("standard");
@@ -380,16 +383,18 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       expect(dynamicCss).toContain(':root[data-style-kit="mio_liquid_glass"]');
 
       const overlaysCss = fs.readFileSync(
-        path.resolve(__dirname, "../src/designsystem/theme/overlays.css"),
+        path.resolve(__dirname, "../src/designsystem/core/styles/overlays.css"),
         "utf8",
       );
-      expect(overlaysCss).toContain("--mio-modal-scrim-backdrop: blur(8px);");
       expect(overlaysCss).toContain("backdrop-filter: var(--mio-modal-scrim-backdrop);");
+      expect(buildStyleKitCssRule(resolveStylePack("mio_fluid"))).toContain(
+        "--mio-modal-scrim-backdrop: blur(8px);",
+      );
       const fluidShellSrc = fs.readFileSync(
-        path.resolve(__dirname, "../src/designsystem/theme/packs/fluid/FluidDesktopShell.tsx"),
+        path.resolve(__dirname, "../src/designsystem/packs/fluid/FluidDesktopShell.tsx"),
         "utf8",
       );
-      expect(fluidShellSrc).toContain("var(--mio-nav-active-shadow,");
+      expect(fluidShellSrc).toContain("var(--mio-nav-active-shadow)");
 
       act(() => useThemeStore.getState().setStyleKitId("dev_brutalist"));
       expect(AppIcons.Send).toBe(sendRefBefore);
@@ -664,7 +669,7 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       expect(cardSection?.className).toContain("shrink-0");
       expect(cardSection?.className).toContain(Z_CLASS.content);
       const chromeSrc = fs.readFileSync(
-        path.resolve(__dirname, "../src/designsystem/theme/packs/dev/brutalistChrome.tsx"),
+        path.resolve(__dirname, "../src/designsystem/packs/dev/brutalistChrome.tsx"),
         "utf8",
       );
       expect(chromeSrc).not.toMatch(/\bz-\d+\b/);

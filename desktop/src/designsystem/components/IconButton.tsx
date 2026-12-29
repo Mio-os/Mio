@@ -1,4 +1,4 @@
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 import { DefaultIconButton, type IconButtonProps } from "./iconButtonBase";
 
 export { DefaultIconButton, type IconButtonProps };

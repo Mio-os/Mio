@@ -1,6 +1,7 @@
+import "@/designsystem/core/styles/index.css";
+import "./bootstrapStyleSystem";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "@/designsystem/theme/index.css";
 import { initKeyboardNavFocusGuard } from "@/designsystem";
 import { useThemeStore } from "@/store/themeStore";
 import { App } from "./App";

@@ -12,7 +12,7 @@ description: 编写、修改或审查 Mio Desktop / Web 客户端（desktop/，T
 - 后端请求统一走 `MioBackendClient`，禁止在组件里散落裸 `fetch`。
 
 ## 层级、视觉解耦与安全渲染
-- 所有悬浮条、弹层、模态框的 `z-index` 必须统一使用 `desktop/src/designsystem/theme/layers.ts`（`Z_CLASS` / `Z_LAYER`），严禁裸写 `z-20`/`z-50` 魔法值，防止被不透明舞台遮挡或与停靠面板重叠；`backdrop-filter` 必须位于已绘制像素层之上才生效。
+- 所有悬浮条、弹层、模态框的 `z-index` 必须统一使用 `desktop/src/designsystem/core/layers.ts`（`Z_CLASS` / `Z_LAYER`），严禁裸写 `z-20`/`z-50` 魔法值，防止被不透明舞台遮挡或与停靠面板重叠；`backdrop-filter` 必须位于已绘制像素层之上才生效。
 - **极端风格不覆写 & 禁 Write-Only Token**：视觉封装助手与弹层遮罩 CSS 在极端风格（0dp 直角、零阴影、零模糊）下不得暗中硬覆写不变量；任何新增 DOM 属性/协议字段（如 `data-*`、转场枚举）必须在下游 CSS 或组件渲染分支中存在可执行消费路径，严禁只写不读空转。
 - 未信任内容（如工作区项目技能预览、外部文本）必须纯文本渲染，禁止 `dangerouslySetInnerHTML` 或直接渲染未清洗 HTML。
 

@@ -1,5 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { useStylePackControl } from "../theme/stylePackContext";
+import { useStylePackControl } from "../core/stylePackContext";
 
 export interface EntityCardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;

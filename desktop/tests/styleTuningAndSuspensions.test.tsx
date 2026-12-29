@@ -1,14 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  DEFAULT_STYLE_PACK_ID,
+  getPrimaryStylePackId,
   isSyntacticallySafeStyleKitId,
   registerStylePack,
   resolveStylePack,
   StyleTuningPanel,
-  THEME_PRESETS,
   unregisterStylePack,
   type StylePack,
+  type StylePackPreviewProps,
   type StyleTuningSchema,
 } from "@/designsystem";
 import { PetOverlayWindowApp } from "@/features/pets/PetOverlayWindowApp";
@@ -158,13 +158,8 @@ describe("Task D2 (Part 1): 持久化迁移 (v4)、白名单清洗与声明式�
 
   describe("T06: 声明式微调 UI 闭环、PreviewCard 委托、无 ModalDialog 与空 schema 零渲染", () => {
     it("PreferenceVisualPanel 在 mio_fluid 下原位折叠渲染 3 项微调，实时写 DOM/v4 且空 schema 完全隐藏", () => {
-      const CustomPreview = ({
-        isDark,
-      }: {
-        palette: typeof THEME_PRESETS.claude.light;
-        isDark: boolean;
-      }) => (
-        <div data-testid="custom-empty-preview" data-dark={String(isDark)}>
+      const CustomPreview = ({ baseInput }: StylePackPreviewProps) => (
+        <div data-testid="custom-empty-preview" data-dark={String(baseInput.isDark)}>
           preview
         </div>
       );
@@ -414,8 +409,8 @@ describe("Task D2 (Part 1): 持久化迁移 (v4)、白名单清洗与声明式�
       expect(useThemeStore.getState().styleKitId).toBe(hotPack.id);
 
       unregisterStylePack(hotPack.id);
-      expect(useThemeStore.getState().styleKitId).toBe(DEFAULT_STYLE_PACK_ID);
-      expect(document.documentElement.dataset.styleKit).toBe(DEFAULT_STYLE_PACK_ID);
+      expect(useThemeStore.getState().styleKitId).toBe(getPrimaryStylePackId());
+      expect(document.documentElement.dataset.styleKit).toBe(getPrimaryStylePackId());
       expect(localStorage.getItem(KEY_STYLE_KIT)).toBe(hotPack.id);
 
       registerTempPack(hotPack);

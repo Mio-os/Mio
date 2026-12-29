@@ -1,20 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  applyMioThemeToDocument,
-  buildM3SwatchDeck,
-  buildPresetSwatchDeck,
-  DEFAULT_STYLE_PACK_ID,
+  applyResolvedStylePackToDocument,
   defaultTuningValues,
-  getHexLuminance,
-  INK_PACK_LIST,
-  neumorphismPack,
+  getColorCatalogFacade,
+  getPrimaryStylePackId,
   resolveStylePack,
   Surface,
   SURFACE_SLOTS,
-  THEME_PRESET_LIST,
-  THEME_PRESETS,
 } from "@/designsystem";
+import { getHexLuminance } from "@/designsystem/color/swatchDeck";
 import { ModelEditorPanel } from "@/features/provider/ModelEditorPanel";
 import { PreferenceGeneralLayoutPanel } from "@/features/settings/PreferenceOtherPanels";
 import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
@@ -29,14 +24,20 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
   });
 
   it("fluidPack 单基调 9 槽表面编译：透光槽消费毛玻璃模糊与投影，内嵌槽焊死零模糊且零阴影", () => {
-    const fluid = resolveStylePack(DEFAULT_STYLE_PACK_ID);
-    const pal = fluid.paletteTransform(THEME_PRESETS.claude.light, false, {});
-    const compiled = fluid.compileSurfaces(pal, false, defaultTuningValues(fluid.tuningSchema));
+    const fluid = resolveStylePack(getPrimaryStylePackId());
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    const colors = fluid.resolveColors(lightInput, {});
+    const compiled = fluid.compileSurfaces(colors, false, defaultTuningValues(fluid.tuningSchema));
 
     expect(fluid.id).toBe("mio_fluid");
     expect(compiled.canvasMode).toBe("ambient");
 
-    // 透光槽消费毛玻璃模糊 + 骨相对应投影
     expect(compiled.slots.panel.blurPx).toBe(24);
     expect(compiled.slots.panel.shadow).toBe("var(--mio-highlight-top)");
     expect(compiled.slots.card.blurPx).toBe(20);
@@ -45,7 +46,6 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(compiled.slots.float.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-float)");
     expect(compiled.slots.pill.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-pill)");
 
-    // 实底/内嵌槽强制零模糊且零投影
     for (const slot of ["inset", "thinking", "codeBlock"] as const) {
       expect(compiled.slots[slot].blurPx).toBe(0);
       expect(compiled.slots[slot].saturatePct).toBeUndefined();
@@ -57,25 +57,29 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     for (const key of Object.keys(document.documentElement.dataset)) {
       delete document.documentElement.dataset[key];
     }
-    applyMioThemeToDocument("claude", "light", null, null, "tonal_spot", "standard", "mio_fluid");
+    const facade = getColorCatalogFacade();
+    const lightInput = facade.resolveBaseColorInput("claude", false, null, "tonal_spot", "standard");
+    const darkInput = facade.resolveBaseColorInput("claude", true, null, "tonal_spot", "standard");
+    const fluid = resolveStylePack("mio_fluid");
+    const neu = resolveStylePack("mio_neumorphism");
+
+    applyResolvedStylePackToDocument(fluid, lightInput, null);
     const root = document.documentElement;
 
     expect(root.dataset.styleKit).toBe("mio_fluid");
     expect(root.dataset.shellVariant).toBeUndefined();
     expect(root.dataset.surfacePack).toBe("mio_fluid");
     expect(root.dataset.surfaceCanvas).toBe("ambient");
-    // 风格几何与动效刻度由 StylePack 单源编译器按 [data-style-kit] 原生级联接管，不写内联 style 覆写
     expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("");
     expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toContain("blur(20px)");
     expect(root.style.getPropertyValue("--mio-slot-inset-backdrop")).toBe("none");
 
-    // 传入旧跨基底 ID（grain/clean）不得绕过 StylePack 单基调边界
-    applyMioThemeToDocument("claude", "dark", "clean", null, "tonal_spot", "standard", "mio_fluid");
+    applyResolvedStylePackToDocument(fluid, darkInput, { baseKind: "clean" });
     expect(root.dataset.surfacePack).toBe("mio_fluid");
     expect(root.dataset.surfaceCanvas).toBe("ambient");
 
-    const neuPal = neumorphismPack.paletteTransform(THEME_PRESETS.claude.dark, true, {});
-    const neuCompiled = neumorphismPack.compileSurfaces(neuPal, true, {});
+    const neuColors = neu.resolveColors(darkInput, {});
+    const neuCompiled = neu.compileSurfaces(neuColors, true, {});
     for (const slot of SURFACE_SLOTS) {
       expect(neuCompiled.slots[slot].blurPx).toBe(0);
     }
@@ -202,9 +206,16 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
   });
 
   it("光学微调边界锁定内嵌零模糊，且外置「我的配色」支持原位新建/持久化/删除（零弹窗）", () => {
-    const fluid = resolveStylePack(DEFAULT_STYLE_PACK_ID);
-    const pal = fluid.paletteTransform(THEME_PRESETS.claude.light, false, {});
-    const compiled = fluid.compileSurfaces(pal, false, {
+    const fluid = resolveStylePack(getPrimaryStylePackId());
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    const colors = fluid.resolveColors(lightInput, {});
+    const compiled = fluid.compileSurfaces(colors, false, {
       surface_opacity: 0.62,
       surface_blur: 30,
       border_strength: 0.5,
@@ -243,30 +254,27 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
   });
 
   it("外置主题配色 7 层实体层叠色卡具备反向渐变底、自动反色色号与底部主色高亮选中态", () => {
-    for (const preset of THEME_PRESET_LIST) {
-      const deck = buildPresetSwatchDeck(preset);
+    const facade = getColorCatalogFacade();
+    for (const preset of facade.presets()) {
+      const deck = facade.buildPresetSwatchDeck(preset.id);
       expect(deck.layers).toHaveLength(7);
       expect(deck.scriptName).toBe(preset.scriptName);
       expect(deck.activeWordmarkHex).toBe(preset.dark.primary.toUpperCase());
-      // 反向渐变底：顶部浅雾亮度显著高于底部深色基底
       expect(getHexLuminance(deck.backdropTop)).toBeGreaterThan(
         getHexLuminance(deck.backdropBottom),
       );
-      // 最深顶片与最浅底片各自匹配高对比墨色
       expect(getHexLuminance(deck.layers[0].inkHex)).toBeGreaterThan(0.8);
       expect(getHexLuminance(deck.layers[6].inkHex)).toBeLessThan(0.45);
     }
 
-    // 自定义 M3 主题同样输出 7 层彩色阶与反向渐变底
-    const holstDeck = buildM3SwatchDeck("#6D5284", "tonal_spot", "Holst");
+    const holstDeck = facade.buildM3SwatchDeck("#6D5284", "tonal_spot", "Holst");
     expect(holstDeck.layers).toHaveLength(7);
     expect(holstDeck.scriptName).toBe("Holst");
     expect(getHexLuminance(holstDeck.backdropTop)).toBeGreaterThan(
       getHexLuminance(holstDeck.backdropBottom),
     );
 
-    // 交互验证：点击外置色卡仅切换配色，不动 UI 风格与表面材质（涵盖 Holst 暮紫与新增第 5 套 Indigo 靛蓝）
-    expect(THEME_PRESET_LIST.map((p) => p.id)).toEqual([
+    expect(facade.presets().map((p) => p.id)).toEqual([
       "claude",
       "holst",
       "pine_ink",
@@ -303,7 +311,7 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
     expect(holstBtn.getAttribute("data-active")).toBe("false");
 
     // 文字墨水迷你单渐变色卡：渐变墨水均提供 3 色标与反向底板，点击可切换激活态
-    for (const pack of INK_PACK_LIST) {
+    for (const pack of facade.inkPacks()) {
       if (pack.id === "standard") {
         expect(pack.stops).toHaveLength(0);
       } else {
