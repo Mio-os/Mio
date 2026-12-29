@@ -3,12 +3,20 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.BaseColorInput
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.ColorPolicy
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.ExtendColors
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.ResolvedStyleColors
 import com.mine.mio.core.designsystem.theme.textColors
+
+private val PreviewSmallCorner = 8.dp
+private val PreviewLargeCorner = 16.dp
+private val PreviewBubbleTailCorner = 6.dp
 
 /**
  * Debug 变体专属 IDE `@Preview` 最小预览夹具实现（Release 变体物理 0 字节剔除）。
@@ -114,6 +122,49 @@ internal object DebugIdePreviewFixtureImpl {
         userBubbleNeutralOnSurface = false,
     )
 
+    private val previewTokens: StylePackTokens = StylePackTokens(
+        shapes = StyleShapeTokens.fromGeometry(
+            xsCorner = Dimens.radiusXs,
+            smallCorner = PreviewSmallCorner,
+            mediumCorner = Dimens.editorFieldCorner,
+            largeCorner = PreviewLargeCorner,
+            groupOuterCorner = Dimens.cardGroupCorner,
+            groupInnerCorner = Dimens.cardGroupInnerCorner,
+            groupItemSpacing = Dimens.cardGroupItemSpacing,
+            bubbleTailCorner = PreviewBubbleTailCorner,
+            cornerCurve = CornerCurve.Circular,
+        ),
+        spacing = MioStyleSpacing(
+            xxs = Dimens.spacingXxs, xs = Dimens.spacingXs, sm = Dimens.spacingSm,
+            s = Dimens.spacingS, compact = Dimens.spacingCompact, m = Dimens.spacingM,
+            l = Dimens.spacingL, xl = Dimens.spacingLg, xxl = Dimens.spacingXl,
+            pageSideInset = Dimens.pageSideInset, pageBottomInset = Dimens.pageBottomInset,
+        ),
+        icons = MioStyleIcons(
+            xs = Dimens.iconXs, sm = Dimens.iconSmall, smMd = Dimens.iconSmMd,
+            md = Dimens.circleButtonIconMedium, lg = Dimens.iconMedium,
+        ),
+        controls = MioStyleControls(
+            heightXs = Dimens.controlHeightXs, heightSm = Dimens.valuePillHeight,
+            heightMd = Dimens.compactFieldMinHeight, heightLg = Dimens.entityCardMoreSize,
+            createToolbarHeight = Dimens.createToolbarHeight,
+            dialogMaxWidthSm = Dimens.dialogMaxWidthSm, dialogMaxWidthMd = Dimens.dialogMaxWidthMd,
+            dialogMaxWidthLg = Dimens.dialogMaxWidthLg, popoverMaxHeight = Dimens.popoverMaxHeight,
+        ),
+        borders = MioStyleBorders(hairline = Dimens.borderHairline, strong = Dimens.borderStrong),
+        typography = StyleTypographyTokens(
+            fontFamily = FontFamily.SansSerif,
+            codeFontFamily = JetBrainsMono,
+            useExpressiveTypography = false,
+        ),
+        motion = StyleMotionTokens(
+            paradigm = MotionParadigm.Smooth,
+            pressFeedback = PressFeedback.Scale(),
+            colorTransitionMs = DefaultColorTransitionMs,
+            navTransitions = StyleNavTransitions.Standard,
+        ),
+    )
+
     val previewPack: StylePack = StylePack(
         id = "ide_preview_fixture",
         label = "IDE Preview",
@@ -121,7 +172,7 @@ internal object DebugIdePreviewFixtureImpl {
         colorPolicy = ColorPolicy.Full,
         tuningSchema = StyleTuningSchema.Empty,
         suspensions = PreferenceSuspensions.None,
-        tokens = StylePackTokens(),
+        tokens = previewTokens,
         chromeBlurTarget = ChromeBlurTarget.None,
         resolveColors = { baseInput, _ ->
             ResolvedStyleColors(

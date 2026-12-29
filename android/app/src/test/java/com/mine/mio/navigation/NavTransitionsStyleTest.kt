@@ -84,7 +84,7 @@ class NavTransitionsStyleTest {
     private val instantPack = MioOriginalPack.copy(
         id = "test_instant_nav_pack",
         tokens = MioOriginalPack.tokens.copy(
-            motion = StyleMotionTokens(
+            motion = MioOriginalPack.tokens.motion.copy(
                 paradigm = MotionParadigm.Instant,
                 pressFeedback = PressFeedback.None,
                 colorTransitionMs = 0,
@@ -94,7 +94,7 @@ class NavTransitionsStyleTest {
 
     @Test
     fun instantParadigmAndReducedMotionReturnStrictNoneForAllTransitions() {
-        val instantMotion = StyleMotionTokens(paradigm = MotionParadigm.Instant)
+        val instantMotion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Instant)
         val resolvedInstant = NavTransitions.resolve(instantMotion, reducedMotion = false)
         assertEquals(EnterTransition.None, resolvedInstant.push.targetContentEnter)
         assertEquals(ExitTransition.None, resolvedInstant.push.initialContentExit)
@@ -110,7 +110,7 @@ class NavTransitionsStyleTest {
         assertEquals(EnterTransition.None, instantHomePop.targetContentEnter)
         assertEquals(ExitTransition.None, instantHomePop.initialContentExit)
 
-        val smoothMotion = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+        val smoothMotion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Smooth)
         val reducedResolved = NavTransitions.resolve(smoothMotion, reducedMotion = true)
         assertEquals(EnterTransition.None, reducedResolved.push.targetContentEnter)
         assertEquals(ExitTransition.None, reducedResolved.push.initialContentExit)
@@ -128,7 +128,7 @@ class NavTransitionsStyleTest {
     @Test
     fun smoothAndExpressiveParadigmsPreserveStandardAndZoomCarrierTransitions() {
         for (paradigm in listOf(MotionParadigm.Smooth, MotionParadigm.Expressive)) {
-            val motion = StyleMotionTokens(paradigm = paradigm)
+            val motion = MioOriginalPack.tokens.motion.copy(paradigm = paradigm)
             val resolved = NavTransitions.resolve(motion, reducedMotion = false)
             assertNotEquals(EnterTransition.None, resolved.push.targetContentEnter)
             assertNotEquals(ExitTransition.None, resolved.push.initialContentExit)
@@ -400,7 +400,9 @@ class NavTransitionsStyleTest {
                     largeCorner = 0.dp,
                     groupOuterCorner = 0.dp,
                     groupInnerCorner = 0.dp,
+                    groupItemSpacing = MioOriginalPack.shapes.groupItemSpacing,
                     bubbleTailCorner = 0.dp,
+                    cornerCurve = MioOriginalPack.shapes.cornerCurve,
                 ),
             ),
             surfaceCompiler = { palette, isDark, tuning, allowGlass ->
@@ -519,7 +521,7 @@ class NavTransitionsStyleTest {
         val steppedPack = MioOriginalPack.copy(
             id = "test_stepped_nav_pack",
             tokens = MioOriginalPack.tokens.copy(
-                motion = StyleMotionTokens(
+                motion = MioOriginalPack.tokens.motion.copy(
                     paradigm = MotionParadigm.Stepped,
                     pressFeedback = PressFeedback.None,
                     colorTransitionMs = 0,

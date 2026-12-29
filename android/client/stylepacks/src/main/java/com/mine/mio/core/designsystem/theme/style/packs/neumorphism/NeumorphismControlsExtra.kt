@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.neumorphism
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.LocalIndication
@@ -116,9 +117,9 @@ internal fun TactileSwitch(
                     .clip(CircleShape)
                     .background(
                         if (checked) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.styleColors.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = TactileLedOffAlpha)
+                            MaterialTheme.styleColors.colorScheme.onSurfaceVariant.copy(alpha = TactileLedOffAlpha)
                         },
                     ),
             )
@@ -288,7 +289,7 @@ internal fun TactileFilledIconButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val slot = if (active && !(pressed && enabled)) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
-    val fg = contentColor ?: if (active) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
+    val fg = contentColor ?: if (active) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.disabled
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
@@ -351,7 +352,7 @@ internal fun TactileCheckbox(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.styleColors.colorScheme.primary,
                     modifier = Modifier.size(TactileCheckIconSize),
                 )
             }
@@ -403,7 +404,7 @@ internal fun TactileRadioButton(
                         modifier = Modifier
                             .size(ControlLedDotSize)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(MaterialTheme.styleColors.colorScheme.primary),
                     )
                 }
             }
@@ -430,7 +431,7 @@ internal fun TactileTextFieldFrame(
             Text(
                 text = label,
                 style = labelStyle ?: MaterialTheme.typography.labelMedium,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isError) MaterialTheme.styleColors.colorScheme.error else MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Dimens.spacingXs),
             )
         }
@@ -445,7 +446,7 @@ internal fun TactileTextFieldFrame(
             Text(
                 text = supportingText,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isError) MaterialTheme.styleColors.colorScheme.error else MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = Dimens.spacingXs),
             )
         }

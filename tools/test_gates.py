@@ -2907,7 +2907,7 @@ fun BadObfuscated(c: Any) {
 
             glass_path = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt"
             orig_glass_s8b = glass_path.read_text(encoding="utf-8")
-            self._write(
+            bad_glass_s8b = self._write(
                 root,
                 "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt",
                 "package com.mine.mio.core.designsystem.theme\n"
@@ -2916,6 +2916,33 @@ fun BadObfuscated(c: Any) {
             errs_glass = [e for e in ssg.run_style_socket_gate(root) if "[S8b" in e and "GlassStyle.kt" in e]
             self.assertEqual(len(errs_glass), 1, f"expected GlassStyle.kt S8b hit, got: {errs_glass}")
             glass_path.write_text(orig_glass_s8b, encoding="utf-8", newline="\n")
+
+            # S8b also covers ALL of designsystem/src/main/ (e.g., DefaultControlRenderer) AND stylepacks/src/{main,debug}/
+            bad_default_renderer = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/DefaultControlRenderer.kt",
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "@Composable fun render() { val c = MaterialTheme.colorScheme.primary }\n",
+            )
+            bad_stylepack_renderer = self._write(
+                root,
+                "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/original/PackRenderer.kt",
+                "package com.mine.mio.core.designsystem.theme.style.packs.original\n"
+                "@Composable fun render() { val c = MaterialTheme.colorScheme.surface }\n",
+            )
+            bad_debug_stylepack_renderer = self._write(
+                root,
+                "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugRenderer.kt",
+                "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
+                "@Composable fun render() { val c = MaterialTheme.colorScheme.outline }\n",
+            )
+            errs_s8b_expanded = [e for e in ssg.run_style_socket_gate(root) if "[S8b" in e]
+            self.assertTrue(any("DefaultControlRenderer.kt" in e for e in errs_s8b_expanded), f"errs={errs_s8b_expanded}")
+            self.assertTrue(any("PackRenderer.kt" in e for e in errs_s8b_expanded), f"errs={errs_s8b_expanded}")
+            self.assertTrue(any("DebugRenderer.kt" in e for e in errs_s8b_expanded), f"errs={errs_s8b_expanded}")
+            bad_default_renderer.unlink()
+            bad_stylepack_renderer.unlink()
+            bad_debug_stylepack_renderer.unlink()
 
             # --- S8c: Fail-Closed MaterialTheme.colorScheme Ratchet ---
             ratchet_path = root / "tools/android_color_scheme_ratchet.json"

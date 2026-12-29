@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.m3e
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -93,7 +94,7 @@ object M3ePageChromeRenderer : MioPageChromeRenderer {
         collapsible: Boolean,
         content: @Composable ColumnScope.() -> Unit,
     ) {
-        val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+        val pageBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
         val scrollBehavior = if (collapsible) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
         Scaffold(
             modifier = scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier,
@@ -135,7 +136,7 @@ object M3ePageChromeRenderer : MioPageChromeRenderer {
         contentSwipeEnabled: Boolean,
         content: @Composable ColumnScope.(Int) -> Unit,
     ) {
-        val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+        val pageBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val pagerState = tabs?.let { rememberPagerState(initialPage = selectedTab, pageCount = { it.size }) }
@@ -190,7 +191,7 @@ object M3ePageChromeRenderer : MioPageChromeRenderer {
         content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
     ) {
         val totalBottomInset = bottomOverlayInset + Dimens.pageBottomInset
-        val pageBg = MaterialTheme.colorScheme.surfaceContainerLow
+        val pageBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
         val sidePadding = if (applyHorizontalPadding) Dimens.pageSideInset else 0.dp
         val scrollBehavior = if (collapsible) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
         Column(
@@ -253,7 +254,7 @@ private fun M3eTopBar(
     actions: @Composable RowScope.() -> Unit,
     scrollBehavior: TopAppBarScrollBehavior?,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val titleSlot: @Composable () -> Unit = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     val navSlot: @Composable () -> Unit = { if (onBack != null) M3eBackButton(onBack) }
     val barColors = TopAppBarDefaults.topAppBarColors(
@@ -312,8 +313,8 @@ private fun M3eTabsFloatingToolbar(
         HorizontalFloatingToolbar(
             expanded = true,
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                toolbarContentColor = MaterialTheme.colorScheme.onSurface,
+                toolbarContainerColor = MaterialTheme.styleColors.colorScheme.surfaceContainerHigh,
+                toolbarContentColor = MaterialTheme.styleColors.colorScheme.onSurface,
             ),
             leadingContent = leading?.let { slot -> { slot() } },
             trailingContent = trailing?.let { slot -> { slot() } },
@@ -331,9 +332,9 @@ private fun M3eTabsFloatingToolbar(
                         shapes = connectedButtonShapesFor(index, tabs.size),
                         colors = ToggleButtonDefaults.colors(
                             containerColor = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            contentColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+                            checkedContainerColor = MaterialTheme.styleColors.colorScheme.secondaryContainer,
+                            checkedContentColor = MaterialTheme.styleColors.colorScheme.onSecondaryContainer,
                         ),
                     ) { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
@@ -349,8 +350,8 @@ private fun M3eBackButton(onBack: () -> Unit) {
         onClick = { if (isForeground) onBack() },
         shapes = IconButtonDefaults.shapes(),
         colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            containerColor = MaterialTheme.styleColors.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         ),
         modifier = Modifier.padding(start = BackButtonStartPadding).size(BackButtonTouchSize),
     ) {

@@ -280,7 +280,7 @@ class CardGroupVariantTest {
             suspensions = PreferenceSuspensions.None,
             chromeBlurTarget = ChromeBlurTarget.None,
             controlRenderer = NeumorphismControlRenderer,
-            tokens = StylePackTokens(shapes = shapes),
+            tokens = com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack.tokens.copy(shapes = shapes),
             resolveColors = ::passthroughTestResolveColors,
             surfaceCompiler = { _, _, _, _ ->
                 val specs = SurfaceSpecPack(
@@ -313,6 +313,7 @@ class CardGroupVariantTest {
                 groupOuterCorner = 24.dp,
                 groupInnerCorner = 4.dp,
                 groupItemSpacing = 2.dp,
+                bubbleTailCorner = 6.dp,
                 cornerCurve = CornerCurve.Circular,
             ),
         )
@@ -326,6 +327,7 @@ class CardGroupVariantTest {
                 groupOuterCorner = 0.dp,
                 groupInnerCorner = 0.dp,
                 groupItemSpacing = 0.dp,
+                bubbleTailCorner = 0.dp,
                 cornerCurve = CornerCurve.Circular,
             ),
         )

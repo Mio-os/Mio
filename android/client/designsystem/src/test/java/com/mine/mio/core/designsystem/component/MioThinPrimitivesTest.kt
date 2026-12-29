@@ -103,7 +103,7 @@ class MioThinPrimitivesTest {
         onDialogSurfaceApplied: ((Shape) -> Unit)? = null,
         block: (EffectSettings) -> Unit,
     ) {
-        val sharp = StyleShapeTokens.fromGeometry(
+        val sharp = DesignSystemTestFixtures.fakeShapes(
             xsCorner = 0.dp,
             smallCorner = 0.dp,
             mediumCorner = 0.dp,
@@ -119,9 +119,9 @@ class MioThinPrimitivesTest {
             colorPolicy = ColorPolicy.Full,
             tuningSchema = StyleTuningSchema.Empty,
             suspensions = PreferenceSuspensions.None,
-            tokens = StylePackTokens(
+            tokens = DesignSystemTestFixtures.fakeTokens(
                 shapes = sharp,
-                motion = StyleMotionTokens(
+                motion = DesignSystemTestFixtures.fakeMotion(
                     paradigm = motionParadigm,
                     colorTransitionMs = 0,
                     navTransitions = StyleNavTransitions.Instant,

@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -100,9 +101,9 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
             label = "MioLiquidSwitchThumb",
         )
         val trackColor = if (checked) {
-            MaterialTheme.colorScheme.primary
+            MaterialTheme.styleColors.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = IosTrackUncheckedAlpha)
+            MaterialTheme.styleColors.colorScheme.onSurface.copy(alpha = IosTrackUncheckedAlpha)
         }
         val toggleMod = if (onCheckedChange != null) {
             Modifier.toggleable(
@@ -184,7 +185,7 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             colors = colors ?: ButtonDefaults.filledTonalButtonColors(
                 containerColor = containerColor,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
             ),
             border = BorderStroke(kit.borders.hairline, borderColor),
             contentPadding = contentPadding,
@@ -214,7 +215,7 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             colors = colors ?: ButtonDefaults.outlinedButtonColors(
                 containerColor = containerColor,
-                contentColor = MaterialTheme.colorScheme.onSurface,
+                contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
             ),
             border = border ?: BorderStroke(kit.borders.hairline, borderColor),
             contentPadding = contentPadding,
@@ -315,11 +316,11 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
         val shape = CircleShape
         val idleBg = engine.insetContainerColor()
         val bgColor = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = ChipSelectedTintAlpha)
+            MaterialTheme.styleColors.colorScheme.primary.copy(alpha = ChipSelectedTintAlpha)
         } else {
             idleBg
         }
-        val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        val contentColor = if (selected) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.onSurfaceVariant
         Row(
             modifier = modifier
                 .alpha(if (enabled) 1f else DisabledControlAlpha)
@@ -393,7 +394,7 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
                         .fillMaxWidth()
                         .height(SliderIosTrackHeight)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = IosTrackUncheckedAlpha)),
+                        .background(MaterialTheme.styleColors.colorScheme.onSurface.copy(alpha = IosTrackUncheckedAlpha)),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (fraction > 0f) {
@@ -402,7 +403,7 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
                                 .fillMaxWidth(fraction)
                                 .height(SliderIosTrackHeight)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.styleColors.colorScheme.primary),
                         )
                     }
                 }
@@ -465,17 +466,17 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
             focusedContainerColor = containerBg,
             unfocusedContainerColor = containerBg,
             disabledContainerColor = containerBg,
-            focusedTextColor = MaterialTheme.colorScheme.onSurface,
-            unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-            disabledTextColor = MaterialTheme.colorScheme.outline,
-            cursorColor = MaterialTheme.colorScheme.primary,
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            focusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+            unfocusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+            disabledTextColor = MaterialTheme.styleColors.colorScheme.outline,
+            cursorColor = MaterialTheme.styleColors.colorScheme.primary,
+            focusedBorderColor = MaterialTheme.styleColors.colorScheme.primary,
             unfocusedBorderColor = separator,
             disabledBorderColor = separator,
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+            focusedLabelColor = MaterialTheme.styleColors.colorScheme.primary,
+            unfocusedLabelColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+            focusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+            unfocusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
         )
     }
 
@@ -488,25 +489,25 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
             focusedContainerColor = container,
             unfocusedContainerColor = container,
             disabledContainerColor = container,
-            focusedTextColor = MaterialTheme.colorScheme.outline,
-            unfocusedTextColor = MaterialTheme.colorScheme.outline,
-            disabledTextColor = MaterialTheme.colorScheme.outline,
+            focusedTextColor = MaterialTheme.styleColors.colorScheme.outline,
+            unfocusedTextColor = MaterialTheme.styleColors.colorScheme.outline,
+            disabledTextColor = MaterialTheme.styleColors.colorScheme.outline,
             cursorColor = Color.Transparent,
             focusedBorderColor = unfocusedBorder,
             unfocusedBorderColor = unfocusedBorder,
             disabledBorderColor = unfocusedBorder,
-            focusedLabelColor = MaterialTheme.colorScheme.outline,
-            unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-            disabledLabelColor = MaterialTheme.colorScheme.outline,
-            focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-            unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+            focusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+            unfocusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+            disabledLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+            focusedTrailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+            unfocusedTrailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+            focusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+            unfocusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
         )
     }
 
     @Composable
-    override fun selectedCardContentColor(): Color = MaterialTheme.colorScheme.primary
+    override fun selectedCardContentColor(): Color = MaterialTheme.styleColors.colorScheme.primary
 
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle =

@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.debug
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -142,7 +143,7 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         val borderColor = engine.dividerColor()
         val stripeColor = if (isUser) BrutalistYellow else borderColor
         val frameStyle = SurfaceStyle(
-            fill = SurfaceFill.Solid(MaterialTheme.colorScheme.surface),
+            fill = SurfaceFill.Solid(MaterialTheme.styleColors.colorScheme.surface),
             stroke = SurfaceStroke(borderWidth, borderColor),
         )
         val frameModifier = if (isSliced) modifier.fillMaxWidth() else modifier
@@ -172,7 +173,7 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
                     bottom = if (openBottom) 0.dp else BrutalistMessagePadV,
                 ),
         ) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
                 content()
             }
         }
@@ -217,7 +218,7 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
                 .surface(style, RectangleShape, hazeState = null),
             shape = RectangleShape,
             color = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -241,12 +242,12 @@ internal object DevBrutalistChatStageRenderer : DelegatingChatStageRenderer(Stan
         val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
         val style = when {
             failed -> baseStyle.copy(fill = SurfaceFill.Solid(BrutalistFailedBg))
-            expanded -> baseStyle.copy(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.inverseSurface))
+            expanded -> baseStyle.copy(fill = SurfaceFill.Solid(MaterialTheme.styleColors.colorScheme.inverseSurface))
             else -> baseStyle
         }
         val fg = when {
             failed -> Color.White
-            expanded -> MaterialTheme.colorScheme.inverseOnSurface
+            expanded -> MaterialTheme.styleColors.colorScheme.inverseOnSurface
             else -> LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
         }
         Row(
@@ -328,7 +329,7 @@ internal object DevBrutalistPageChromeRenderer : DelegatingPageChromeRenderer(Cl
                             .size(BrutalistCenterBtnSize)
                             .testTag(centerAction.testTag)
                             .mioPressFeedback(centerInteraction)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RectangleShape)
+                            .background(MaterialTheme.styleColors.colorScheme.primaryContainer, RectangleShape)
                             .border(borderWidth, borderColor, RectangleShape)
                             .clickable(
                                 interactionSource = centerInteraction,
@@ -341,7 +342,7 @@ internal object DevBrutalistPageChromeRenderer : DelegatingPageChromeRenderer(Cl
                         Icon(
                             imageVector = LocalMioIconPack.current.resolve(centerAction.iconKey),
                             contentDescription = centerAction.contentDescription,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.styleColors.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(BrutalistHomeIconSize),
                         )
                     }
@@ -362,8 +363,8 @@ private fun RowScope.BrutalistNavTab(
     borderColor: Color,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    val bg = if (selected) MaterialTheme.styleColors.colorScheme.primaryContainer else Color.Transparent
+    val fg = if (selected) MaterialTheme.styleColors.colorScheme.onPrimaryContainer else MaterialTheme.styleColors.colorScheme.onSurface
     Box(
         modifier = Modifier
             .weight(1f)

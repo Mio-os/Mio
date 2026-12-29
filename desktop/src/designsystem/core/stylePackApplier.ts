@@ -264,7 +264,6 @@ function writeResolvedStyleColorsToDocument(
   root.style.setProperty("--mio-chat-font-family", uiFont);
   root.style.setProperty("--mio-color-transition-duration", `${colorTransitionMs}ms`);
 
-  root.dataset.colorPolicy = pack.colorPolicy;
   root.dataset.motionMode = pack.tokens.motion.paradigm;
   root.dataset.pressFeedback = pack.tokens.motion.pressFeedback;
   root.dataset.suspendsWallpaper = pack.suspensions.suspendWallpaper ? "true" : "false";
@@ -358,7 +357,6 @@ export function resetDocumentToFallbackStylePack(
   }
 
   writeStylePackDatasetAttributes(root, fallbackPack, "ambient");
-  root.dataset.colorPolicy = fallbackPack.colorPolicy;
   root.dataset.motionMode = fallbackPack.tokens.motion.paradigm;
   root.dataset.pressFeedback = fallbackPack.tokens.motion.pressFeedback;
   root.dataset.suspendsWallpaper = fallbackPack.suspensions.suspendWallpaper ? "true" : "false";

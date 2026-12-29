@@ -158,7 +158,6 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
             );
             const { resolvedColors } = applyResolvedStylePackToDocument(pack, baseInput, null);
 
-            expect(root.dataset.colorPolicy).toBe(pack.colorPolicy);
             expect(root.dataset.inkPack).toBe(inkId);
 
             // 全部 33 语义/流色与 4 组墨水 CSS 变量必须全部显式非空写入
@@ -258,7 +257,6 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
       const bruDomA = snapshotCssVars(root, ALL_33_PLUS_INK_CSS_VARS);
       expect(root.dataset.inkPack).toBe("standard");
       expect(root.dataset.suspendsInkPack).toBe("true");
-      expect(root.dataset.colorPolicy).toBe("locked");
 
       const bruB = applyResolvedStylePackToDocument(brutalist, b, null);
       const bruDomB = snapshotCssVars(root, ALL_33_PLUS_INK_CSS_VARS);

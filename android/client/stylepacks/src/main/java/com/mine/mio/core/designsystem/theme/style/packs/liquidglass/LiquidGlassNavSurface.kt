@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import android.os.Build
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -107,7 +108,7 @@ internal fun Modifier.liquidGlassNavBar(
     val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val chromaticLens = engine.navUsesChromaticLens
     val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && chromaticLens
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val fallbackBg = engine.pageCanvasColor()
     val resolvedBackdrop = backdrop ?: rememberCanvasBackdrop { drawRect(fallbackBg) }
     val surfaceTint = scheme.surfaceBright.copy(alpha = glassNavTintAlpha(isDark, supportsBlur))
@@ -173,7 +174,7 @@ internal fun Modifier.liquidGlassInteractiveLens(
     val engine = LocalSurfaceEngine.current
     val isDark = LocalDarkMode.current
     val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && engine.usesChromaticNavLens
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val restFill = if (isDark) {
         scheme.onSurface.copy(alpha = DarkRestLensAlpha)
     } else {

@@ -119,7 +119,7 @@ class StyleFailFastAndValidationTest {
         id: String = "fake_primary",
         label: String = "Fake Primary",
         description: String = "Minimal fake pack for contract verification",
-        tokens: StylePackTokens = StylePackTokens(),
+        tokens: StylePackTokens = DesignSystemTestFixtures.fakeTokens(),
         namedColors: Map<String, Color> = emptyMap(),
         slotOverride: ((SurfaceSlot) -> SurfaceSpec?)? = null,
         blurDp: Float = 0f,
@@ -222,8 +222,8 @@ class StyleFailFastAndValidationTest {
     }
 
     @Test
-    fun tA02_readingLocalStyleColorsKitOrEngineWithoutHostFailsFast() {
-        assertThrows(IllegalStateException::class.java) {
+    fun tA02a_readingLocalStyleColorsWithoutHostFailsFast() {
+        val ex = assertThrows(IllegalStateException::class.java) {
             compose.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     LocalStyleColors.current
@@ -231,7 +231,17 @@ class StyleFailFastAndValidationTest {
             }
             compose.waitForIdle()
         }
-        assertThrows(IllegalStateException::class.java) {
+        val msg = ex.message.orEmpty()
+        assertTrue(
+            "Expected LocalStyleColors fail-fast message (not Compose setContent error), got: $msg",
+            !msg.contains("has already set content", ignoreCase = true) &&
+                msg.contains("No StyleColors provided", ignoreCase = true),
+        )
+    }
+
+    @Test
+    fun tA02b_readingLocalMioStyleKitWithoutHostFailsFast() {
+        val ex = assertThrows(IllegalStateException::class.java) {
             compose.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     LocalMioStyleKit.current
@@ -239,7 +249,17 @@ class StyleFailFastAndValidationTest {
             }
             compose.waitForIdle()
         }
-        assertThrows(IllegalStateException::class.java) {
+        val msg = ex.message.orEmpty()
+        assertTrue(
+            "Expected LocalMioStyleKit fail-fast message (not Compose setContent error), got: $msg",
+            !msg.contains("has already set content", ignoreCase = true) &&
+                msg.contains("No StylePack provided", ignoreCase = true),
+        )
+    }
+
+    @Test
+    fun tA02c_readingLocalSurfaceEngineWithoutHostFailsFast() {
+        val ex = assertThrows(IllegalStateException::class.java) {
             compose.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     LocalSurfaceEngine.current
@@ -247,6 +267,12 @@ class StyleFailFastAndValidationTest {
             }
             compose.waitForIdle()
         }
+        val msg = ex.message.orEmpty()
+        assertTrue(
+            "Expected LocalSurfaceEngine fail-fast message (not Compose setContent error), got: $msg",
+            !msg.contains("has already set content", ignoreCase = true) &&
+                msg.contains("No SurfaceEngine provided", ignoreCase = true),
+        )
     }
 
     @Test
@@ -448,10 +474,14 @@ class StyleFailFastAndValidationTest {
             cardPack("bad_gradient_stops_mismatch", SurfaceSpec(fill = FillSpec.Gradient(colors = listOf(c1, c2), stops = listOf(0.5f), angleDeg = 0f))),
             cardPack("bad_gradient_stop_oob", SurfaceSpec(fill = FillSpec.Gradient(colors = listOf(c1, c2), stops = listOf(0f, 1.2f), angleDeg = 0f))),
             cardPack("bad_gradient_nan_angle", SurfaceSpec(fill = FillSpec.Gradient(colors = listOf(c1, c2), stops = emptyList(), angleDeg = Float.NaN))),
-            validPack(id = "bad_spacing_neg", tokens = StylePackTokens(spacing = MioStyleSpacing(m = (-4).dp))),
-            validPack(id = "bad_icon_nan", tokens = StylePackTokens(icons = MioStyleIcons(sm = Float.NaN.dp))),
-            validPack(id = "bad_control_neg", tokens = StylePackTokens(controls = MioStyleControls(heightSm = (-1).dp))),
-            validPack(id = "bad_border_inf", tokens = StylePackTokens(borders = MioStyleBorders(hairline = Float.POSITIVE_INFINITY.dp))),
+            validPack(id = "bad_spacing_neg", tokens = DesignSystemTestFixtures.fakeTokens(spacing = DesignSystemTestFixtures.fakeSpacing(m = (-4).dp))),
+            validPack(id = "bad_icon_nan", tokens = DesignSystemTestFixtures.fakeTokens(icons = DesignSystemTestFixtures.fakeIcons(sm = Float.NaN.dp))),
+            validPack(id = "bad_control_neg", tokens = DesignSystemTestFixtures.fakeTokens(controls = DesignSystemTestFixtures.fakeControls(heightSm = (-1).dp))),
+            validPack(id = "bad_border_inf", tokens = DesignSystemTestFixtures.fakeTokens(borders = DesignSystemTestFixtures.fakeBorders(hairline = Float.POSITIVE_INFINITY.dp))),
+            validPack(id = "bad_press_scale_nan", tokens = DesignSystemTestFixtures.fakeTokens(motion = DesignSystemTestFixtures.fakeMotion(pressFeedback = PressFeedback.Scale(Float.NaN)))),
+            validPack(id = "bad_press_scale_zero", tokens = DesignSystemTestFixtures.fakeTokens(motion = DesignSystemTestFixtures.fakeMotion(pressFeedback = PressFeedback.Scale(0f)))),
+            validPack(id = "bad_press_offset_nan", tokens = DesignSystemTestFixtures.fakeTokens(motion = DesignSystemTestFixtures.fakeMotion(pressFeedback = PressFeedback.HardOffset(dx = Float.NaN.dp)))),
+            cardPack("bad_blend_oob", SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Blend(c1, c2, 1.5f)))),
         )
 
         for (bad in badPacks) {
@@ -466,7 +496,7 @@ class StyleFailFastAndValidationTest {
 
     @Test
     fun reviewI5_resolveGlassBorderWithoutStyleHostFailsFast() {
-        assertThrows(IllegalStateException::class.java) {
+        val ex = assertThrows(IllegalStateException::class.java) {
             compose.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     resolveColorSpec(
@@ -478,5 +508,11 @@ class StyleFailFastAndValidationTest {
             }
             compose.waitForIdle()
         }
+        val msg = ex.message.orEmpty()
+        assertTrue(
+            "Expected LocalStyleColors fail-fast message, got: $msg",
+            !msg.contains("has already set content", ignoreCase = true) &&
+                msg.contains("No StyleColors provided", ignoreCase = true),
+        )
     }
 }

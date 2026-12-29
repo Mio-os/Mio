@@ -63,6 +63,23 @@ private val RequiredShapeNumberKeys: List<String> = listOf(
     "groupOuterCorner", "groupInnerCorner", "groupItemSpacing", "bubbleTailCorner",
 )
 
+private val RequiredSpacingNumberKeys: List<String> = listOf(
+    "xxs", "xs", "sm", "s", "compact", "m", "l", "xl", "xxl", "pageSideInset", "pageBottomInset",
+)
+
+private val RequiredIconNumberKeys: List<String> = listOf(
+    "xs", "sm", "smMd", "md", "lg",
+)
+
+private val RequiredControlNumberKeys: List<String> = listOf(
+    "heightXs", "heightSm", "heightMd", "heightLg", "createToolbarHeight",
+    "dialogMaxWidthSm", "dialogMaxWidthMd", "dialogMaxWidthLg", "popoverMaxHeight",
+)
+
+private val RequiredBorderNumberKeys: List<String> = listOf(
+    "hairline", "strong",
+)
+
 private val AllowedCornerCurves = setOf("circular", "squircle", "cut")
 private val AllowedMotionParadigms = setOf("smooth", "expressive", "stepped", "instant")
 
@@ -248,6 +265,22 @@ private fun validateTokensSection(
         requireSafeNonBlankString(typography, "fontFamily", "tokens.typography.fontFamily", errors)
         requireSafeNonBlankString(typography, "codeFontFamily", "tokens.typography.codeFontFamily", errors)
     }
+    validateRequiredNumberSection(tokens["spacing"], "tokens.spacing", RequiredSpacingNumberKeys, errors)
+    validateRequiredNumberSection(tokens["icons"], "tokens.icons", RequiredIconNumberKeys, errors)
+    validateRequiredNumberSection(tokens["controls"], "tokens.controls", RequiredControlNumberKeys, errors)
+    validateRequiredNumberSection(tokens["borders"], "tokens.borders", RequiredBorderNumberKeys, errors)
+}
+
+private fun validateRequiredNumberSection(
+    elem: JsonElement?,
+    sectionPath: String,
+    requiredKeys: List<String>,
+    errors: MutableList<ExternalStylePackValidationError>,
+) {
+    val obj = requireObject(elem, sectionPath, errors) ?: return
+    for (key in requiredKeys) {
+        requireNonNegativeFiniteNumber(obj[key], "$sectionPath.$key", errors)
+    }
 }
 
 private fun validateColorsSection(
@@ -398,8 +431,12 @@ private fun requireNonNegativeFiniteNumber(
     }
     val primitive = elem as? JsonPrimitive
     val num = if (primitive != null && !primitive.isString) primitive.doubleOrNull else null
-    if (num == null || !num.isFinite() || num < 0.0) {
-        errors += ExternalStylePackValidationError(path, "INVALID_NUMBER", "Expected finite number >= 0 at '$path'")
+    if (num == null || !num.isFinite() || num < 0.0 || num > Float.MAX_VALUE.toDouble()) {
+        errors += ExternalStylePackValidationError(
+            path,
+            "INVALID_NUMBER",
+            "Expected finite Float-representable number >= 0 at '$path'",
+        )
     }
 }
 

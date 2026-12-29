@@ -115,7 +115,7 @@ class MioDialogAndSheetSurfaceTest {
         onCardSurfaceApplied: ((Any, Shape) -> Unit)? = null,
         onControlInsetApplied: ((Any, Shape) -> Unit)? = null,
     ): StylePack {
-        val sharp = StyleShapeTokens(
+        val sharp = com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack.tokens.shapes.copy(
             container = RectangleShape,
             control = RectangleShape,
             pill = RectangleShape,
@@ -131,7 +131,7 @@ class MioDialogAndSheetSurfaceTest {
             tuningSchema = StyleTuningSchema.Empty,
             suspensions = PreferenceSuspensions.None,
             chromeBlurTarget = ChromeBlurTarget.None,
-            tokens = StylePackTokens(shapes = sharp),
+            tokens = com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack.tokens.copy(shapes = sharp),
             controlRenderer = controlRenderer,
             resolveColors = ::passthroughTestResolveColors,
             surfaceCompiler = { _, _, _, _ ->

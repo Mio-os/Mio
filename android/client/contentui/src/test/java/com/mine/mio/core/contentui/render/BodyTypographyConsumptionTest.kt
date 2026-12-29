@@ -66,7 +66,7 @@ class BodyTypographyConsumptionTest {
             id = "test_contentui_serif_pack",
             label = "ContentUI Serif",
             tokens = MioOriginalPack.tokens.copy(
-                typography = StyleTypographyTokens(
+                typography = MioOriginalPack.tokens.typography.copy(
                     fontFamily = FontFamily.Serif,
                     useExpressiveTypography = false,
                 ),
@@ -203,7 +203,7 @@ class BodyTypographyConsumptionTest {
             id = "test_contentui_table_prose_pack",
             label = "Table Prose Serif",
             tokens = MioOriginalPack.tokens.copy(
-                typography = StyleTypographyTokens(
+                typography = MioOriginalPack.tokens.typography.copy(
                     fontFamily = FontFamily.Serif,
                     useExpressiveTypography = false,
                 ),

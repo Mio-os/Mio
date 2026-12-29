@@ -229,8 +229,10 @@ describe("Track B1 (T-D07 / T-D11 / T-D12): 中性默认外壳、全仓 --mio-* 
       }
     }
 
-    // 额外收集组件内联自定义变量（如 --mio-swatch-* / --mio-ink-card-*）
+    // 额外收集非 packs/ 组件内联自定义变量（如 --mio-swatch-* / --mio-ink-card-*；排除 packs/ 防掩盖核心变量缺失）
     for (const file of walkFiles(SRC_ROOT, [".ts", ".tsx", ".css"])) {
+      const rel = path.relative(SRC_ROOT, file).replace(/\\/g, "/");
+      if (rel.startsWith("designsystem/packs/")) continue;
       const content = fs.readFileSync(file, "utf8");
       for (const m of content.matchAll(/["'](--mio-[a-z0-9-]+)["']\s*:/g)) defined.add(m[1]);
       for (const m of content.matchAll(/setProperty\(\s*["'](--mio-[a-z0-9-]+)["']/g)) {

@@ -74,8 +74,6 @@ private val EinkDarkErrorContainer = Color(0xFF2B2B2B)
 
 internal object EinkColorKeys {
     const val BORDER = "eink.border"
-    const val INK = "eink.ink"
-    const val PAPER = "eink.paper"
     const val BADGE_CONTENT = "eink.badgeContent"
 }
 
@@ -225,8 +223,6 @@ internal fun transformEinkPalette(
     val grayExtend = if (isDark) EinkDarkExtendColors else EinkLightExtendColors
     val named = mapOf(
         EinkColorKeys.BORDER to scheme.outline,
-        EinkColorKeys.INK to scheme.onSurface,
-        EinkColorKeys.PAPER to scheme.surface,
         EinkColorKeys.BADGE_CONTENT to scheme.onPrimaryContainer,
     )
     return ResolvedStyleColors(

@@ -102,7 +102,7 @@ export function PreferenceColorEditor({ initialTheme, onDone }: PreferenceColorE
           </div>
         </div>
 
-        <div className="w-full max-w-[236px]">
+        <div className="mio-swatch-editor-preview w-full max-w-[236px]">
           <ThemeSwatchCard deck={previewDeck} active />
         </div>
       </div>

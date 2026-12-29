@@ -99,7 +99,7 @@ function scanForbiddenOwnKeys(
   }
 
   const obj = value as Record<string, unknown>;
-  for (const key of Object.keys(obj)) {
+  for (const key of Object.getOwnPropertyNames(obj)) {
     const keyPath = currentPath ? `${currentPath}.${key}` : key;
     if (FORBIDDEN_TREE_KEYS.has(key)) {
       errors.push({

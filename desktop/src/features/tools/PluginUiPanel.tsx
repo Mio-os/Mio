@@ -105,7 +105,7 @@ function buildThemeStyleTag(resolvedMode: "light" | "dark"): string {
     .join("");
   const scheme =
     document.documentElement.dataset.mode === "dark" || resolvedMode === "dark" ? "dark" : "light";
-  const aliasRule = "--mio-surface-2:var(--mio-surface-container,var(--mio-surface));";
+  const aliasRule = "--mio-surface-2:var(--mio-surface-container);";
   return `<style id="mio-plugin-theme">:root{color-scheme:${scheme};${rules}${aliasRule}}body{color:var(--mio-text);background:transparent;}</style>`;
 }
 

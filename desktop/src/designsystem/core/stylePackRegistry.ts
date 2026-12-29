@@ -225,6 +225,13 @@ export function bootstrapStyleSystem(config: StyleSystemBootstrapConfig): void {
   }
 }
 
+const STYLE_SYSTEM_TEST_RESET_HOOKS = new Set<() => void>();
+
+/** 注册测试态复位钩子（由 devStylePackBridge 等同层模块挂接，确保 resetStyleSystemForTest 零状态污染）。 */
+export function registerStyleSystemTestResetHook(hook: () => void): void {
+  STYLE_SYSTEM_TEST_RESET_HOOKS.add(hook);
+}
+
 /** 仅测试使用：彻底复位装配态，用于验证未装配 Fail-Fast 与独立重装。 */
 export function resetStyleSystemForTest(): void {
   systemInitialized = false;
@@ -234,6 +241,9 @@ export function resetStyleSystemForTest(): void {
   cachedAllStylePacks = Object.freeze([]);
   clearRegisteredColorSystem();
   resetAppliedStylePackStateForTest();
+  for (const hook of STYLE_SYSTEM_TEST_RESET_HOOKS) {
+    hook();
+  }
   if (typeof document !== "undefined") {
     document.getElementById(DYNAMIC_STYLE_ELEMENT_ID)?.remove();
   }
@@ -263,8 +273,9 @@ export function migrateLegacySurfaceV3Entry(
   const record = rawEntry as Record<string, unknown>;
   if (record.baseKind !== rule.expectedBaseKind) return null;
 
-  const mapped: Record<string, unknown> = {};
+  const mapped: Record<string, unknown> = Object.create(null);
   for (const [legacyKey, nextKey] of Object.entries(rule.fieldMap)) {
+    if (nextKey === "__proto__" || nextKey === "constructor" || nextKey === "prototype") continue;
     const val = record[legacyKey];
     if (typeof val === "number" && Number.isFinite(val)) {
       mapped[nextKey] = val;

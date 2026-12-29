@@ -101,8 +101,13 @@ const INSTANT_MOTION_ZERO_VARS = new Set([
   "--mio-color-transition-duration",
 ]);
 
-const FORBIDDEN_CSS_FALLBACK_VAR_RE =
-  /var\(\s*(--mio-(?:slot-[a-z0-9-]+|ink-(?:heading|metric|assistant|thinking)-[a-z0-9-]+|bg|surface(?:-[a-z0-9-]+)?|accent(?:-[a-z0-9-]+)?|flow-[a-z0-9-]+|canvas-bg|text|text-muted|border|outline|user-bubble(?:-fg)?|assistant-bubble|danger(?:-[a-z0-9-]+)?|success))\s*,/gi;
+const ALLOWED_LOCAL_CSS_FALLBACK_VARS = new Set([
+  "--mio-top-fade-color",
+  "--mio-ink-card-accent",
+  "--mio-swatch-fan-y",
+  "--mio-settings-sticky-top",
+]);
+const ANY_MIO_VAR_FALLBACK_RE = /var\(\s*(--mio-[a-z0-9-]+)\s*,/gi;
 
 const RESTRICTED_COLOR_SYMBOLS = new Map([
   [
@@ -129,7 +134,9 @@ function isInstantMotionSelector(selector) {
 function resolveSpecToSrcRel(fromRel, rawSpecifier) {
   if (typeof rawSpecifier !== "string" || !rawSpecifier.trim()) return null;
   const cleanSpec = rawSpecifier.trim().split(/[?#]/, 1)[0].replace(/\\/g, "/");
-  if (cleanSpec.startsWith("@/")) return cleanSpec.slice(2);
+  if (cleanSpec.startsWith("@/")) {
+    return path.posix.normalize(cleanSpec.slice(2)).replace(/^\.\//, "");
+  }
   if (cleanSpec.startsWith(".")) {
     return path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), cleanSpec));
   }
@@ -145,6 +152,7 @@ function classifyDesignSystemTier(normRel) {
     return "components";
   }
   if (normRel === "designsystem/icons" || normRel.startsWith("designsystem/icons/")) return "icons";
+  if (normRel === "designsystem/assets" || normRel.startsWith("designsystem/assets/")) return "assets";
   if (normRel === "designsystem/index.ts" || normRel === "designsystem/index") return "barrel";
   return "external";
 }
@@ -222,7 +230,8 @@ export function findColorAndStyleTierLeaks(rel, rawText) {
       });
     }
 
-    for (const m of cleanCss.matchAll(FORBIDDEN_CSS_FALLBACK_VAR_RE)) {
+    for (const m of cleanCss.matchAll(ANY_MIO_VAR_FALLBACK_RE)) {
+      if (ALLOWED_LOCAL_CSS_FALLBACK_VARS.has(m[1].toLowerCase())) continue;
       hits.push(`${normRel} (28c: non-pack CSS forbids static fallback in var(${m[1]}, ...))`);
     }
     return hits;
@@ -233,6 +242,16 @@ export function findColorAndStyleTierLeaks(rel, rawText) {
   const sf = parseSourceFile(normRel, rawText);
   const lineOf = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
   const fromTier = classifyDesignSystemTier(normRel);
+
+  // 28c（TS/TSX 同步封口）：非 packs/ 源码中的内联 CSS 字符串同样禁止 var(--mio-*, fallback) 静态回退
+  if (fromTier !== "packs") {
+    const noComments = stripComments(rawText);
+    for (const m of noComments.matchAll(ANY_MIO_VAR_FALLBACK_RE)) {
+      if (ALLOWED_LOCAL_CSS_FALLBACK_VARS.has(m[1].toLowerCase())) continue;
+      const ln = noComments.slice(0, m.index).split("\n").length;
+      hits.push(`${normRel}:${ln} (28c: non-pack TS/TSX forbids inline CSS fallback in var(${m[1]}, ...))`);
+    }
+  }
 
   const checkEdge = (specExpr, pos, { isTypeOnly }) => {
     const rawSpec = extractStaticModuleSpec(specExpr);
@@ -280,14 +299,15 @@ export function findColorAndStyleTierLeaks(rel, rawText) {
       return;
     }
 
-    // 外部业务模块：严禁穿透 designsystem/{color,core,packs,components,icons} 任一子路径（含相对路径），
+    // 外部业务模块：严禁穿透 designsystem/{color,core,packs,components,icons,assets} 任一子路径（含相对路径与规范化别名），
     // 唯一例外为 bootstrapStyleSystem.ts 装配入口与 main.tsx 副作用导入 core/styles/index.css
     const isPenetratingSubpath =
       targetTier === "color" ||
       targetTier === "core" ||
       targetTier === "packs" ||
       targetTier === "components" ||
-      targetTier === "icons";
+      targetTier === "icons" ||
+      targetTier === "assets";
     if (!isPenetratingSubpath) return;
     if (normRel === "bootstrapStyleSystem.ts") return;
     if (normRel === "main.tsx" && targetNorm === "designsystem/core/styles/index.css") return;
@@ -358,7 +378,11 @@ export function findColorAndStyleTierLeaks(rel, rawText) {
       const propName = node.propertyName
         ? ts.isIdentifier(node.propertyName)
           ? node.propertyName.text
-          : extractStaticModuleSpec(node.propertyName)
+          : extractStaticModuleSpec(
+              ts.isComputedPropertyName(node.propertyName)
+                ? node.propertyName.expression
+                : node.propertyName,
+            )
         : ts.isIdentifier(node.name)
           ? node.name.text
           : null;

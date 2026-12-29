@@ -149,7 +149,7 @@ class ChatStageStandardRegressionTest {
 
         val cutCornerPack = buildSurfaceSpyPack(
             id = "test_cut_corner_standard_stage",
-            shapes = StyleShapeTokens(
+            shapes = MioOriginalPack.tokens.shapes.copy(
                 container = CutCornerShape(12.dp),
                 control = CutCornerShape(8.dp),
                 pill = CutCornerShape(12.dp),
@@ -250,14 +250,16 @@ class ChatStageStandardRegressionTest {
         assertTrue("StandardChatStageRenderer.DrawerChrome(roundedEnd=false) must emit RectangleShape, got $drawerSquareShapesSeen", drawerSquareShapesSeen.all { it == RectangleShape })
 
         // 3. bubbleToken 为 ContinuousRoundedCornerShape 时，即便 cornerCurve=Circular 也优先保留超椭圆
-        val squircleBubbleTokens = StylePackTokens(
+        val squircleBubbleTokens = MioOriginalPack.tokens.copy(
             shapes = StyleShapeTokens.fromGeometry(
+                xsCorner = MioOriginalPack.shapes.xsCorner,
                 smallCorner = 8.dp,
                 mediumCorner = 12.dp,
                 largeCorner = 16.dp,
                 groupOuterCorner = 20.dp,
                 groupInnerCorner = 4.dp,
                 groupItemSpacing = 2.dp,
+                bubbleTailCorner = MioOriginalPack.shapes.bubbleTailCorner,
                 cornerCurve = CornerCurve.Circular,
                 bubble = ContinuousRoundedCornerShape(16.dp),
             ),
@@ -566,7 +568,7 @@ class ChatStageStandardRegressionTest {
 
     private fun buildSurfaceSpyPack(
         id: String,
-        shapes: StyleShapeTokens = StyleShapeTokens(),
+        shapes: StyleShapeTokens = MioOriginalPack.tokens.shapes,
         suspensions: PreferenceSuspensions = PreferenceSuspensions.None,
         onSlotSurface: (SurfaceSlot, Shape) -> Unit,
     ): StylePack = MioOriginalPack.copy(
@@ -574,7 +576,7 @@ class ChatStageStandardRegressionTest {
         label = id,
         description = "Surface spy pack",
         suspensions = suspensions,
-        tokens = StylePackTokens(shapes = shapes),
+        tokens = MioOriginalPack.tokens.copy(shapes = shapes),
         surfaceCompiler = { palette, isDark, tuning, allowGlass ->
             val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
             val specs = SurfaceSpecPack(

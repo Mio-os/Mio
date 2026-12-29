@@ -203,7 +203,7 @@ class TopLevelChromeRoutingTest {
 
     @Test
     fun styleNavTransitionsReturnsNoneForInstantAndReducedMotionAndNonEmptyForStandard() {
-        val instant = StyleMotionTokens(paradigm = MotionParadigm.Instant)
+        val instant = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Instant)
             .resolveNavTransitions(reducedMotion = false)
         assertEquals(EnterTransition.None, instant.push.targetContentEnter)
         assertEquals(ExitTransition.None, instant.push.initialContentExit)
@@ -212,7 +212,7 @@ class TopLevelChromeRoutingTest {
         assertEquals(EnterTransition.None, instant.fade.targetContentEnter)
         assertEquals(ExitTransition.None, instant.fade.initialContentExit)
 
-        val smoothReduced = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+        val smoothReduced = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Smooth)
             .resolveNavTransitions(reducedMotion = true)
         assertEquals(EnterTransition.None, smoothReduced.push.targetContentEnter)
         assertEquals(ExitTransition.None, smoothReduced.push.initialContentExit)
@@ -221,12 +221,12 @@ class TopLevelChromeRoutingTest {
         assertEquals(EnterTransition.None, smoothReduced.fade.targetContentEnter)
         assertEquals(ExitTransition.None, smoothReduced.fade.initialContentExit)
 
-        val expressiveReduced = StyleMotionTokens(paradigm = MotionParadigm.Expressive)
+        val expressiveReduced = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Expressive)
             .resolveNavTransitions(reducedMotion = true)
         assertEquals(EnterTransition.None, expressiveReduced.push.targetContentEnter)
         assertEquals(ExitTransition.None, expressiveReduced.push.initialContentExit)
 
-        val smooth = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+        val smooth = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Smooth)
             .resolveNavTransitions(reducedMotion = false)
         assertNotEquals(EnterTransition.None, smooth.push.targetContentEnter)
         assertNotEquals(ExitTransition.None, smooth.push.initialContentExit)
@@ -235,13 +235,13 @@ class TopLevelChromeRoutingTest {
         assertNotEquals(EnterTransition.None, smooth.fade.targetContentEnter)
         assertNotEquals(ExitTransition.None, smooth.fade.initialContentExit)
 
-        val expressive = StyleMotionTokens(paradigm = MotionParadigm.Expressive)
+        val expressive = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Expressive)
             .resolveNavTransitions(reducedMotion = false)
         assertNotEquals(EnterTransition.None, expressive.push.targetContentEnter)
         assertNotEquals(ExitTransition.None, expressive.pop.initialContentExit)
 
         val customFade = fadeIn() togetherWith fadeOut()
-        val customPackMotion = StyleMotionTokens(
+        val customPackMotion = MioOriginalPack.tokens.motion.copy(
             paradigm = MotionParadigm.Smooth,
             navTransitions = StyleNavTransitions(push = customFade, pop = customFade, fade = customFade),
         )
@@ -272,7 +272,7 @@ class TopLevelChromeRoutingTest {
             val pack = MioOriginalPack.copy(
                 id = "test_press_feedback_pack",
                 tokens = MioOriginalPack.tokens.copy(
-                    motion = StyleMotionTokens(
+                    motion = MioOriginalPack.tokens.motion.copy(
                         paradigm = MotionParadigm.Smooth,
                         pressFeedback = activeFeedback,
                     ),
@@ -565,7 +565,7 @@ class TopLevelChromeRoutingTest {
             val brutalPack = MioOriginalPack.copy(
                 id = "test_brutal_press_scale_compat",
                 tokens = MioOriginalPack.tokens.copy(
-                    motion = StyleMotionTokens(
+                    motion = MioOriginalPack.tokens.motion.copy(
                         paradigm = MotionParadigm.Instant,
                         pressFeedback = PressFeedback.HardOffset(dx = 5.dp, dy = 0.dp),
                     ),

@@ -54,7 +54,7 @@ class MioThemeExpressiveIsolationTest {
             id = "test_expressive",
             tokens = MioOriginalPack.tokens.copy(
                 motion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Expressive),
-                typography = StyleTypographyTokens(useExpressiveTypography = true),
+                typography = MioOriginalPack.tokens.typography.copy(useExpressiveTypography = true),
             ),
             iconPack = customIconPack,
         )
@@ -62,7 +62,7 @@ class MioThemeExpressiveIsolationTest {
             id = "test_standard",
             tokens = MioOriginalPack.tokens.copy(
                 motion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Smooth),
-                typography = StyleTypographyTokens(useExpressiveTypography = false),
+                typography = MioOriginalPack.tokens.typography.copy(useExpressiveTypography = false),
             ),
             iconPack = DefaultMioIconPack,
         )

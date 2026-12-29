@@ -77,6 +77,8 @@ class MioStyleKitDimensionSlotsTest {
             groupOuterCorner = baseKit.shapes.groupOuterCorner,
             groupInnerCorner = baseKit.shapes.groupInnerCorner,
             groupItemSpacing = baseKit.shapes.groupItemSpacing,
+            bubbleTailCorner = baseKit.shapes.bubbleTailCorner,
+            cornerCurve = baseKit.shapes.cornerCurve,
         )
         val sharpCompactKit = baseKit.copy(
             id = "sharp_compact",
@@ -119,6 +121,7 @@ class MioStyleKitDimensionSlotsTest {
             groupInnerCorner = 0.dp,
             groupItemSpacing = 4.dp,
             bubbleTailCorner = 0.dp,
+            cornerCurve = CornerCurve.Circular,
         )
         assertTrue(zeroShapes.isSharpGeometry)
         val sharpUniform = zeroShapes.shapeFor(22.dp)
@@ -142,7 +145,7 @@ class MioStyleKitDimensionSlotsTest {
         assertEquals(16f, roundedAsym.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
         assertEquals(12f, roundedAsym.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
 
-        val cutShapes = StyleShapeTokens.fromGeometry(cornerCurve = CornerCurve.Cut)
+        val cutShapes = DesignSystemTestFixtures.fakeShapes(cornerCurve = CornerCurve.Cut)
         val cutUniform = cutShapes.shapeFor(14.dp)
         val cutAsym = cutShapes.shapeFor(18.dp, 12.dp, 8.dp, 4.dp)
         assertTrue("CornerCurve.Cut must produce CutCornerShape", cutUniform is CutCornerShape)
@@ -200,6 +203,15 @@ class MioStyleKitDimensionSlotsTest {
 
         // Optional overrides remain supported on fromGeometry(...) (e.g. CutCornerShape overrides in custom packs/tests)
         val overridden = StyleShapeTokens.fromGeometry(
+            xsCorner = Dimens.radiusXs,
+            smallCorner = 8.dp,
+            mediumCorner = Dimens.editorFieldCorner,
+            largeCorner = 16.dp,
+            groupOuterCorner = Dimens.cardGroupCorner,
+            groupInnerCorner = Dimens.cardGroupInnerCorner,
+            groupItemSpacing = Dimens.cardGroupItemSpacing,
+            bubbleTailCorner = 6.dp,
+            cornerCurve = CornerCurve.Circular,
             container = CutCornerShape(12.dp),
             control = CutCornerShape(8.dp),
             materialMedium = CutCornerShape(8.dp),

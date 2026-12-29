@@ -509,7 +509,10 @@ class ChatAnimationCompositionTest {
             tokens = MioOriginalPack.tokens.copy(
                 shapes = StyleShapeTokens.fromGeometry(
                     xsCorner = 0.dp, smallCorner = 0.dp, mediumCorner = 0.dp, largeCorner = 0.dp,
-                    groupOuterCorner = 0.dp, groupInnerCorner = 0.dp, bubbleTailCorner = 0.dp,
+                    groupOuterCorner = 0.dp, groupInnerCorner = 0.dp,
+                    groupItemSpacing = MioOriginalPack.shapes.groupItemSpacing,
+                    bubbleTailCorner = 0.dp,
+                    cornerCurve = MioOriginalPack.shapes.cornerCurve,
                 ),
             ),
             surfaceCompiler = { palette, isDark, tuning, allowGlass ->
@@ -523,7 +526,7 @@ class ChatAnimationCompositionTest {
             id = "test_instant_circle_avatar_pack",
             suspensions = PreferenceSuspensions.None,
             tokens = MioOriginalPack.tokens.copy(
-                motion = StyleMotionTokens(paradigm = MotionParadigm.Instant, colorTransitionMs = 0),
+                motion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Instant, colorTransitionMs = 0),
             ),
             surfaceCompiler = { palette, isDark, tuning, allowGlass ->
                 val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)

@@ -247,7 +247,7 @@ class StylePackResolverTest {
     @Test
     fun t01_buildPackTypographyUses31ParamConstructorAndPreservesEmphasizedSlots() {
         val standardSerif = buildPackTypography(
-            StyleTypographyTokens(fontFamily = FontFamily.Serif, useExpressiveTypography = false),
+            MioOriginalPack.tokens.typography.copy(fontFamily = FontFamily.Serif, useExpressiveTypography = false),
         )
         assertEquals(FontFamily.Serif, standardSerif.bodyLarge.fontFamily)
         assertEquals(FontFamily.Serif, standardSerif.headlineLarge.fontFamily)
@@ -262,7 +262,7 @@ class StylePackResolverTest {
         )
 
         val expressiveSerif = buildPackTypography(
-            StyleTypographyTokens(fontFamily = FontFamily.Serif, useExpressiveTypography = true),
+            MioOriginalPack.tokens.typography.copy(fontFamily = FontFamily.Serif, useExpressiveTypography = true),
         )
         assertEquals(standardSerif.headlineLargeEmphasized, expressiveSerif.headlineLarge)
         assertEquals(FontFamily.Serif, expressiveSerif.headlineLarge.fontFamily)
@@ -270,7 +270,19 @@ class StylePackResolverTest {
 
     @Test
     fun t01_customModifierHookExecutesInModifierSurfaceAndShapeSliceZeroesOpenEdges() {
-        val tokens = StyleShapeTokens(bubble = RoundedCornerShape(16.dp))
+        val baseShapes = MioOriginalPack.tokens.shapes
+        val tokens = StyleShapeTokens.fromGeometry(
+            xsCorner = baseShapes.xsCorner,
+            smallCorner = baseShapes.smallCorner,
+            mediumCorner = baseShapes.mediumCorner,
+            largeCorner = baseShapes.largeCorner,
+            groupOuterCorner = baseShapes.groupOuterCorner,
+            groupInnerCorner = baseShapes.groupInnerCorner,
+            groupItemSpacing = baseShapes.groupItemSpacing,
+            bubbleTailCorner = baseShapes.bubbleTailCorner,
+            cornerCurve = baseShapes.cornerCurve,
+            bubble = RoundedCornerShape(16.dp),
+        )
         val slicedTop = tokens.bubbleSlice(openTop = true, openBottom = false) as RoundedCornerShape
         val slicedBottom = tokens.bubbleSlice(openTop = false, openBottom = true) as RoundedCornerShape
         assertNotEquals(slicedTop, slicedBottom)
@@ -460,7 +472,7 @@ class StylePackResolverTest {
             id = "test_serif_font_pack",
             label = "Serif Test Pack",
             tokens = MioOriginalPack.tokens.copy(
-                typography = StyleTypographyTokens(
+                typography = MioOriginalPack.tokens.typography.copy(
                     fontFamily = FontFamily.Serif,
                     useExpressiveTypography = false,
                 ),
@@ -575,7 +587,7 @@ class StylePackResolverTest {
             id = "test_instant_transition_pack",
             label = "Instant Transition Pack",
             tokens = MioOriginalPack.tokens.copy(
-                motion = StyleMotionTokens(
+                motion = MioOriginalPack.tokens.motion.copy(
                     paradigm = MotionParadigm.Instant,
                     pressFeedback = PressFeedback.None,
                     colorTransitionMs = 0,

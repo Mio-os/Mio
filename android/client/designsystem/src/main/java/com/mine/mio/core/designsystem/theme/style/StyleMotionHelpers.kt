@@ -130,8 +130,13 @@ fun mioDurationMillis(durationMillis: Int): Int =
         durationMillis.coerceAtLeast(0)
     }
 
-/** 内部默认 Smooth 动效令牌（供 designsystem 内部默认参数消费，避免组件层直接实例化 StyleMotionTokens）。 */
-internal val DefaultSmoothMotionTokens: StyleMotionTokens = StyleMotionTokens()
+/** 内部默认 Smooth 动效令牌（供 designsystem 内部弹簧基准时长推导消费，避免组件层直接实例化 StyleMotionTokens）。 */
+internal val DefaultSmoothMotionTokens: StyleMotionTokens = StyleMotionTokens(
+    paradigm = MotionParadigm.Smooth,
+    pressFeedback = PressFeedback.Scale(),
+    colorTransitionMs = DefaultColorTransitionMs,
+    navTransitions = StyleNavTransitions.Standard,
+)
 
 /** 内部标准 Smooth 翻页落定补间规格（供 designsystem 翻页器在非 Instant 路径消费，禁止业务层直构匿名 StyleMotionTokens）。 */
 internal fun defaultTabPagerScrollSpec(durationMillis: Int): FiniteAnimationSpec<Float> =

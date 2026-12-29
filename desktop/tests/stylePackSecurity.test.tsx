@@ -358,6 +358,8 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
 
     const defined = new Set<string>();
     for (const file of collectSourceFiles(SRC_ROOT, [".css", ".ts", ".tsx"])) {
+      const rel = path.relative(SRC_ROOT, file).replace(/\\/g, "/");
+      if (rel.startsWith("designsystem/packs/")) continue;
       const content = fs.readFileSync(file, "utf8");
       for (const m of content.matchAll(/(--mio-[a-z0-9-]+)\s*:/g)) {
         defined.add(m[1]);
@@ -390,6 +392,7 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
       const content = fs.readFileSync(file, "utf8");
       const rel = path.relative(SRC_ROOT, file).replace(/\\/g, "/");
       for (const m of content.matchAll(/var\(\s*(--mio-[a-z0-9-]+)/g)) {
+        if (/^--mio-(?:pack|neu|lg)-/.test(m[1])) continue;
         if (!defined.has(m[1])) {
           dangling.push(`${rel}: ${m[1]}`);
         }

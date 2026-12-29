@@ -250,6 +250,51 @@ describe("T-G04 (Gate #28a/28b/28c & Gate #9/#12 收紧): 三层色彩/风格包
         "非 packs 新建 fallback.css 偷渡 --mio-* 声明",
       ],
       [
+        "features/chat/BadAliasDotColor.tsx",
+        'import { THEME_PRESETS } from "@/./designsystem/color/presets"; export const x = THEME_PRESETS;',
+        "features/chat 通过 @/./designsystem/color/presets 绕过规范化",
+      ],
+      [
+        "features/chat/BadAliasDotDotPack.tsx",
+        'import { fluidPack } from "@/store/../designsystem/packs/fluid"; export const x = fluidPack;',
+        "features/chat 通过 @/store/../designsystem/packs/fluid 绕过规范化",
+      ],
+      [
+        "features/chat/BadRelAssetsImport.tsx",
+        'import { resolveFaviconUrl } from "../../designsystem/assets/assetRegistry"; export const x = resolveFaviconUrl;',
+        "features/chat 相对路径穿透 ../../designsystem/assets/assetRegistry",
+      ],
+      [
+        "designsystem/core/BadCoreAliasDotDotPack.ts",
+        'import { fluidPack } from "@/designsystem/core/../packs/fluid"; export const p = fluidPack;',
+        "core 通过 @/designsystem/core/../packs/fluid 绕过规范化",
+      ],
+      [
+        "designsystem/packs/fluid/BadPackAliasDotDotColor.ts",
+        'import { THEME_PRESETS } from "@/designsystem/packs/../color/presets"; export const x = THEME_PRESETS;',
+        "packs 通过 @/designsystem/packs/../color/presets 绕过规范化",
+      ],
+      [
+        "features/chat/BadComputedDestructure.tsx",
+        'import * as ds from "@/designsystem"; const { ["getColorCatalogFacade"]: f } = ds; const { ["getColorCatalog" + "Facade"]: g } = ds; export const x = [f, g];',
+        "features/chat 通过计算属性解构绕过 Gate #28b",
+      ],
+      [
+        "designsystem/core/styles/overlays.css",
+        ".mio-modal-backdrop { background: var(--mio-scrim, rgba(0, 0, 0, 0.5)); }",
+        "overlays.css 使用 var(--mio-scrim, ...) 静态回退",
+      ],
+      [
+        "designsystem/core/styles/controlSockets.css",
+        ".mio-btn-primary { background: var(--mio-btn-primary-bg, #C96442); border-color: var(--mio-hairline, #e5e1d6); }",
+        "controlSockets.css 使用 var(--mio-btn-primary-bg / --mio-hairline, ...) 静态回退",
+      ],
+      [
+        "features/tools/BadInlineCssFallback.tsx",
+        'export const css = "--mio-surface-2:var(--mio-surface-container,var(--mio-surface));";',
+        "TSX 内联 CSS 字符串使用 var(--mio-surface-container, ...) 静态回退",
+      ],
+      [
         "shared/render/markdown.css",
         ".mio-md pre { background: var(--mio-surface-low, #f4f4f4); border-color: var(--mio-flow-active, #2563eb); }",
         "markdown.css 使用 var(--mio-surface-low / --mio-flow-active, ...) 静态回退",

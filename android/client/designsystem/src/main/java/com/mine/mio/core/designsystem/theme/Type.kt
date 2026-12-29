@@ -27,10 +27,18 @@ fun buildPackTypography(tokens: StyleTypographyTokens): Typography {
 }
 
 val AppTypography: Typography = buildPackTypography(
-    StyleTypographyTokens(fontFamily = FontFamily.SansSerif, useExpressiveTypography = false),
+    StyleTypographyTokens(
+        fontFamily = FontFamily.SansSerif,
+        codeFontFamily = JetBrainsMono,
+        useExpressiveTypography = false,
+    ),
 )
 
 fun expressiveTypography(fontFamily: FontFamily = FontFamily.SansSerif): Typography =
     buildPackTypography(
-        StyleTypographyTokens(fontFamily = fontFamily, useExpressiveTypography = true),
+        StyleTypographyTokens(
+            fontFamily = fontFamily,
+            codeFontFamily = JetBrainsMono,
+            useExpressiveTypography = true,
+        ),
     )

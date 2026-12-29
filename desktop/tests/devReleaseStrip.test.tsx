@@ -138,6 +138,8 @@ describe("Task D7 (T16): Release 物理裁剪插件矩阵、verify-release-strip
       ["D:\\Mine\\MineChat\\desktop\\src\\designsystem\\packs\\dev\\eink.tsx?raw", undefined],
       // 旧路径防复辟一并拦截
       ["@/designsystem/theme/packs/dev", legacyBridgeImporter],
+      ["@/designsystem/packs/fluid/../dev", bridgeImporter],
+      ["@/./designsystem/packs/dev/eink.tsx", bridgeImporter],
       ["./packs/dev", legacyBridgeImporter],
       ["D:\\Mine\\MineChat\\desktop\\src\\designsystem\\theme\\packs\\dev\\eink.tsx?raw", undefined],
     ];

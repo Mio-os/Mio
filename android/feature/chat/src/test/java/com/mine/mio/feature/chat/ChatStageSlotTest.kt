@@ -238,16 +238,15 @@ class ChatStageSlotTest {
             }
         }
 
-        val sharpShapes = StyleShapeTokens(
-            container = RectangleShape, control = RectangleShape, pill = RectangleShape,
-            avatar = RectangleShape, bubble = RectangleShape, overlay = RectangleShape,
-        )
         val customPack = MioOriginalPack.copy(
             id = "test_document_flow_stage_pack",
             label = "Document Flow Hard Frame",
             description = "0dp sharp corners and document-flow no-bubble chat stage",
             suspensions = PreferenceSuspensions(suspendMessageBubble = true),
-            tokens = StylePackTokens(shapes = sharpShapes, motion = StyleMotionTokens(paradigm = MotionParadigm.Instant)),
+            tokens = MioOriginalPack.tokens.copy(
+                shapes = sharpShapesFromOriginal(),
+                motion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Instant),
+            ),
             chatStageRenderer = documentFlowRenderer,
         )
 
@@ -382,7 +381,9 @@ class ChatStageSlotTest {
             id = "test_loading_control_pack",
             label = "Custom Loading Pack",
             description = "Verifies GeneratingIndicator and LoadOlderChip route through MioLoadingIndicator",
-            tokens = StylePackTokens(motion = StyleMotionTokens(paradigm = MotionParadigm.Instant)),
+            tokens = MioOriginalPack.tokens.copy(
+                motion = MioOriginalPack.tokens.motion.copy(paradigm = MotionParadigm.Instant),
+            ),
             controlRenderer = spyControls,
         )
 
@@ -530,12 +531,7 @@ class ChatStageSlotTest {
             id = "test_zero_corner_bubble_pack",
             label = "Zero Corner Bubble Pack",
             description = "RectangleShape bubble token",
-            tokens = StylePackTokens(
-                shapes = StyleShapeTokens(
-                    container = RectangleShape, control = RectangleShape, pill = RectangleShape,
-                    avatar = RectangleShape, bubble = RectangleShape, overlay = RectangleShape,
-                ),
-            ),
+            tokens = MioOriginalPack.tokens.copy(shapes = sharpShapesFromOriginal()),
             surfaceCompiler = { palette, isDark, tuning, allowGlass ->
                 val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 val spec = SurfaceSpec(
@@ -777,6 +773,15 @@ class ChatStageSlotTest {
         assertEquals("PreBlurredImage isolateBackdropLayer=true Layout branch must set LocalInsideGlassSurface=true", true, insideGlassInLayoutBranch)
         assertTrue("Nested CodeBlock inside PreBlurredImage GlassSurface must downgrade to Solid", nestedCodeBlockFill is SurfaceFill.Solid)
         compose.onNodeWithText("PreBlurred 正文", substring = true).assertIsDisplayed()
+    }
+
+    private fun sharpShapesFromOriginal(): StyleShapeTokens = with(MioOriginalPack.shapes) {
+        StyleShapeTokens.fromGeometry(
+            xsCorner, smallCorner, mediumCorner, largeCorner, groupOuterCorner, groupInnerCorner,
+            groupItemSpacing, bubbleTailCorner, cornerCurve,
+            container = RectangleShape, control = RectangleShape, pill = RectangleShape,
+            avatar = RectangleShape, bubble = RectangleShape, overlay = RectangleShape,
+        )
     }
 
     private fun isSharpRectOutline(shape: Shape, size: Size, density: Density): Boolean =

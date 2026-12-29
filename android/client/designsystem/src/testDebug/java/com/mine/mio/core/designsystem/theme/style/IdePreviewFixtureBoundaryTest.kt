@@ -83,8 +83,8 @@ class IdePreviewFixtureBoundaryTest {
     }
 
     @Test
-    fun tA14_inspectionModeFalseStrictlyThrowsWithoutBootstrapInDebugBuild() {
-        assertThrows(IllegalStateException::class.java) {
+    fun tA14_inspectionModeFalseMioThemeStrictlyThrowsWithoutBootstrapInDebugBuild() {
+        val ex = assertThrows(IllegalStateException::class.java) {
             compose.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     MioTheme {
@@ -94,8 +94,19 @@ class IdePreviewFixtureBoundaryTest {
             }
             compose.waitForIdle()
         }
+        val msg = ex.message.orEmpty()
+        assertTrue(
+            "Expected uninitialized bootstrap/registry message (never Compose setContent error), got: $msg",
+            !msg.contains("has already set content", ignoreCase = true) &&
+                (msg.contains("StyleSystemBootstrap", ignoreCase = true) ||
+                    msg.contains("StylePackRegistry", ignoreCase = true) ||
+                    msg.contains("initialize", ignoreCase = true)),
+        )
+    }
 
-        assertThrows(IllegalStateException::class.java) {
+    @Test
+    fun tA14_inspectionModeFalseProvideMioStyleHostStrictlyThrowsWithoutBootstrapInDebugBuild() {
+        val ex = assertThrows(IllegalStateException::class.java) {
             compose.setContent {
                 CompositionLocalProvider(LocalInspectionMode provides false) {
                     ProvideMioStyleHost {
@@ -105,5 +116,13 @@ class IdePreviewFixtureBoundaryTest {
             }
             compose.waitForIdle()
         }
+        val msg = ex.message.orEmpty()
+        assertTrue(
+            "Expected uninitialized bootstrap/registry message (never Compose setContent error), got: $msg",
+            !msg.contains("has already set content", ignoreCase = true) &&
+                (msg.contains("StyleSystemBootstrap", ignoreCase = true) ||
+                    msg.contains("StylePackRegistry", ignoreCase = true) ||
+                    msg.contains("initialize", ignoreCase = true)),
+        )
     }
 }

@@ -114,8 +114,8 @@ class MioControlRendererRegressionTest {
         tuningSchema = StyleTuningSchema.Empty,
         suspensions = PreferenceSuspensions.None,
         chromeBlurTarget = ChromeBlurTarget.None,
-        tokens = StylePackTokens(
-            shapes = StyleShapeTokens(
+        tokens = com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack.tokens.copy(
+            shapes = com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack.tokens.shapes.copy(
                 container = RectangleShape,
                 control = RectangleShape,
                 pill = pillShape,

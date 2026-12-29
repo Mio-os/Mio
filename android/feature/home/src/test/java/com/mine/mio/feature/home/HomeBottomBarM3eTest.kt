@@ -293,7 +293,7 @@ class HomeBottomBarM3eTest {
         val instantPack = MioOriginalPack.copy(
             id = "test_home_bar_instant_pack",
             tokens = MioOriginalPack.tokens.copy(
-                motion = StyleMotionTokens(
+                motion = MioOriginalPack.tokens.motion.copy(
                     paradigm = MotionParadigm.Instant,
                     pressFeedback = PressFeedback.None,
                     colorTransitionMs = 0,

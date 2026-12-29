@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.m3e
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -349,7 +350,7 @@ object M3eControlRenderer : DefaultControlRenderer() {
     override fun readOnlyEditorFieldColors(): TextFieldColors = m3eFieldColors(readOnly = true)
 
     @Composable
-    override fun selectedCardContentColor(): Color = MaterialTheme.colorScheme.onSecondaryContainer
+    override fun selectedCardContentColor(): Color = MaterialTheme.styleColors.colorScheme.onSecondaryContainer
 
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle =
@@ -410,7 +411,7 @@ private fun <T> M3eButtonGroupSegmented(
 
 @Composable
 private fun m3eFieldColors(readOnly: Boolean): TextFieldColors {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val container = scheme.surfaceContainerLowest
     val border = if (readOnly) scheme.outlineVariant.copy(alpha = ReadOnlyOutlineAlpha) else scheme.outlineVariant
     val text = if (readOnly) scheme.outline else scheme.onSurface
@@ -447,8 +448,8 @@ internal fun connectedButtonShapesFor(index: Int, count: Int): ToggleButtonShape
 
 @Composable
 private fun m3eSegmentColors() = ToggleButtonDefaults.colors(
-    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-    checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-    checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    containerColor = MaterialTheme.styleColors.colorScheme.surfaceContainerHigh,
+    contentColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+    checkedContainerColor = MaterialTheme.styleColors.colorScheme.secondaryContainer,
+    checkedContentColor = MaterialTheme.styleColors.colorScheme.onSecondaryContainer,
 )

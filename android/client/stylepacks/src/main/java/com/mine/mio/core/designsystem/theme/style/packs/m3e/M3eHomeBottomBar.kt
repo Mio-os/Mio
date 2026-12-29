@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.m3e
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
@@ -114,7 +115,7 @@ internal fun M3eHomeBottomBar(
                 .fillMaxWidth()
                 .height(HomeBarHeight)
                 .shadow(HomeBarShadowElevation, CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                .background(MaterialTheme.styleColors.colorScheme.surfaceContainerHigh, CircleShape)
                 .padding(horizontal = HomeBarInnerPadding),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -129,7 +130,7 @@ internal fun M3eHomeBottomBar(
                     .testTag(M3E_HOME_INDICATOR_TAG)
                     .width(indicatorWidth)
                     .height(HomeBarIndicatorHeight)
-                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+                    .background(MaterialTheme.styleColors.colorScheme.secondaryContainer, CircleShape),
             )
             val currentSlot = slotProvider()
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -157,8 +158,8 @@ private fun RowScope.M3eHomeTabButton(tab: MioHomeNavTabItem, emphasis: Float) {
         label = "m3eTabScale",
     )
     val tint = lerp(
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        MaterialTheme.colorScheme.onSecondaryContainer,
+        MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        MaterialTheme.styleColors.colorScheme.onSecondaryContainer,
         emphasis,
     )
     Box(
@@ -208,14 +209,14 @@ private fun RowScope.M3eHomeCenterOrb(action: MioHomeNavCenterAction) {
                 .testTag(action.testTag)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(orbShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(MaterialTheme.styleColors.colorScheme.primary)
                 .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = action.onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(action.iconKey),
                 contentDescription = action.contentDescription,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = MaterialTheme.styleColors.colorScheme.onPrimary,
                 modifier = Modifier.size(HomeBarOrbIconSize),
             )
         }

@@ -143,6 +143,53 @@ class ExternalStylePackValidatorTest {
                             put("codeFontFamily", "monospace")
                         },
                     )
+                    put(
+                        "spacing",
+                        buildJsonObject {
+                            put("xxs", 2.0)
+                            put("xs", 4.0)
+                            put("sm", 6.0)
+                            put("s", 8.0)
+                            put("compact", 10.0)
+                            put("m", 12.0)
+                            put("l", 16.0)
+                            put("xl", 20.0)
+                            put("xxl", 24.0)
+                            put("pageSideInset", 16.0)
+                            put("pageBottomInset", 24.0)
+                        },
+                    )
+                    put(
+                        "icons",
+                        buildJsonObject {
+                            put("xs", 14.0)
+                            put("sm", 16.0)
+                            put("smMd", 18.0)
+                            put("md", 20.0)
+                            put("lg", 24.0)
+                        },
+                    )
+                    put(
+                        "controls",
+                        buildJsonObject {
+                            put("heightXs", 28.0)
+                            put("heightSm", 32.0)
+                            put("heightMd", 36.0)
+                            put("heightLg", 44.0)
+                            put("createToolbarHeight", 48.0)
+                            put("dialogMaxWidthSm", 376.0)
+                            put("dialogMaxWidthMd", 460.0)
+                            put("dialogMaxWidthLg", 600.0)
+                            put("popoverMaxHeight", 420.0)
+                        },
+                    )
+                    put(
+                        "borders",
+                        buildJsonObject {
+                            put("hairline", 1.0)
+                            put("strong", 2.0)
+                        },
+                    )
                 },
             )
             put(
@@ -289,5 +336,38 @@ class ExternalStylePackValidatorTest {
                 errors.any { it.path == expectedPath && it.code == "UNSAFE_VALUE" },
             )
         }
+    }
+
+    @Test
+    fun auditD7_missingOrNegativeOrOverflowingSpacingIconsControlsBordersRejectedFailClosed() {
+        val baseObj = Json.parseToJsonElement(buildValidPayload()) as JsonObject
+        val baseTokens = baseObj["tokens"] as JsonObject
+
+        fun validateWithTokens(newTokens: JsonObject): ExternalStylePackValidationResult.Invalid {
+            val payload = JsonObject(baseObj + ("tokens" to newTokens))
+            val result = validateExternalStylePackPayload(Json.encodeToString(JsonObject.serializer(), payload))
+            assertTrue("Expected Invalid, got $result", result is ExternalStylePackValidationResult.Invalid)
+            return result as ExternalStylePackValidationResult.Invalid
+        }
+
+        for (section in listOf("spacing", "icons", "controls", "borders")) {
+            val inv = validateWithTokens(JsonObject(baseTokens - section))
+            assertTrue(
+                "Missing tokens.$section must report tokens.$section error, got ${inv.errors}",
+                inv.errors.any { it.path == "tokens.$section" },
+            )
+        }
+
+        val spacingMissingM = JsonObject((baseTokens["spacing"] as JsonObject) - "m")
+        val invMissingM = validateWithTokens(JsonObject(baseTokens + ("spacing" to spacingMissingM)))
+        assertTrue(invMissingM.errors.any { it.path == "tokens.spacing.m" && it.code == "MISSING_FIELD" })
+
+        val badBorders = JsonObject((baseTokens["borders"] as JsonObject) + ("hairline" to JsonPrimitive(-1.0)))
+        val invNeg = validateWithTokens(JsonObject(baseTokens + ("borders" to badBorders)))
+        assertTrue(invNeg.errors.any { it.path == "tokens.borders.hairline" && it.code == "INVALID_NUMBER" })
+
+        val overflowIcons = JsonObject((baseTokens["icons"] as JsonObject) + ("sm" to JsonPrimitive(1e100)))
+        val invOverflow = validateWithTokens(JsonObject(baseTokens + ("icons" to overflowIcons)))
+        assertTrue(invOverflow.errors.any { it.path == "tokens.icons.sm" && it.code == "INVALID_NUMBER" })
     }
 }

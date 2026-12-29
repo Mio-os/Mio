@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.neumorphism
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,7 +106,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.styleColors.colorScheme.primary,
             showAccentDot = true,
             content = content,
         )
@@ -128,7 +129,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
             showAccentDot = false,
             content = content,
         )
@@ -152,7 +153,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
             showAccentDot = false,
             content = content,
         )
@@ -169,7 +170,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         content: @Composable RowScope.() -> Unit,
     ) {
         val kit = LocalMioStyleKit.current
-        val defaultColor = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.disabled
+        val defaultColor = if (enabled) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.disabled
         val resolvedColor = (if (enabled) colors?.contentColor else colors?.disabledContentColor)
             ?.takeOrElse { defaultColor } ?: defaultColor
         TactileTextButton(
@@ -214,7 +215,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         content: @Composable () -> Unit,
     ) {
         val kit = LocalMioStyleKit.current
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val defaultColor = if (active) scheme.primary else MaterialTheme.textColors.disabled
         val candidateContent = if (active) colors?.contentColor else colors?.disabledContentColor
         val candidateContainer = if (active) colors?.containerColor else colors?.disabledContainerColor
@@ -286,7 +287,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         val engine = LocalSurfaceEngine.current
         val shape = CircleShape
         val slot = if (selected) SurfaceSlot.ControlInset else SurfaceSlot.ControlRaised
-        val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        val contentColor = if (selected) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.onSurfaceVariant
         Box(
             modifier = modifier
                 .alpha(if (enabled) 1f else DisabledControlAlpha)
@@ -307,7 +308,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
                         modifier = Modifier
                             .size(ControlLedDotSize)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(MaterialTheme.styleColors.colorScheme.primary),
                     )
                 }
                 CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -362,7 +363,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
                         modifier = Modifier
                             .size(ControlLedDotSize)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
+                            .background(MaterialTheme.styleColors.colorScheme.primary),
                     )
                 }
             },
@@ -381,7 +382,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
                                 .fillMaxWidth(fraction)
                                 .height(SliderTrackHeight)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.styleColors.colorScheme.primary),
                         )
                     }
                 }
@@ -500,7 +501,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
 
     @Composable
     override fun AccentIndicator(color: Color, modifier: Modifier) {
-        val resolvedColor = if (color == Color.Unspecified) MaterialTheme.colorScheme.primary else color
+        val resolvedColor = if (color == Color.Unspecified) MaterialTheme.styleColors.colorScheme.primary else color
         Box(
             modifier = modifier
                 .size(ControlLedDotSize)
@@ -520,17 +521,17 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
         disabledContainerColor = Color.Transparent,
-        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        disabledTextColor = MaterialTheme.colorScheme.outline,
-        cursorColor = MaterialTheme.colorScheme.primary,
-        focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = MonolithFocusedBorderAlpha),
+        focusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+        disabledTextColor = MaterialTheme.styleColors.colorScheme.outline,
+        cursorColor = MaterialTheme.styleColors.colorScheme.primary,
+        focusedBorderColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = MonolithFocusedBorderAlpha),
         unfocusedBorderColor = Color.Transparent,
         disabledBorderColor = Color.Transparent,
-        focusedLabelColor = MaterialTheme.colorScheme.primary,
-        unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-        unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+        focusedLabelColor = MaterialTheme.styleColors.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        focusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+        unfocusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
     )
 
     @Composable
@@ -538,24 +539,24 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
         disabledContainerColor = Color.Transparent,
-        focusedTextColor = MaterialTheme.colorScheme.outline,
-        unfocusedTextColor = MaterialTheme.colorScheme.outline,
-        disabledTextColor = MaterialTheme.colorScheme.outline,
+        focusedTextColor = MaterialTheme.styleColors.colorScheme.outline,
+        unfocusedTextColor = MaterialTheme.styleColors.colorScheme.outline,
+        disabledTextColor = MaterialTheme.styleColors.colorScheme.outline,
         cursorColor = Color.Transparent,
         focusedBorderColor = Color.Transparent,
         unfocusedBorderColor = Color.Transparent,
         disabledBorderColor = Color.Transparent,
-        focusedLabelColor = MaterialTheme.colorScheme.outline,
-        unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-        disabledLabelColor = MaterialTheme.colorScheme.outline,
-        focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-        unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+        focusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+        unfocusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+        disabledLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+        focusedTrailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        unfocusedTrailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        focusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+        unfocusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
     )
 
     @Composable
-    override fun selectedCardContentColor(): Color = MaterialTheme.colorScheme.primary
+    override fun selectedCardContentColor(): Color = MaterialTheme.styleColors.colorScheme.primary
 
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle =

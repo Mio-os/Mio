@@ -45,6 +45,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* 自定义配色编辑器预览色卡在 E-Ink 等灰度风格下保持真实彩色，与 Android 编辑器对齐 */
+.mio-swatch-editor-preview .mio-swatch-card {
+  filter: none;
+}
+
 /* 内层子容器消费单张卡片自身的 100cqi，避免容器自身 padding 误读父级整排宽度 */
 .mio-swatch-inner {
   display: flex;

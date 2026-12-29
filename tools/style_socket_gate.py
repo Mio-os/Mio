@@ -250,7 +250,7 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
                 mod = module_of(rel)
                 s8c_hits_by_module.setdefault(mod, []).extend(f"{rel}:{ln}" for ln in cs_lines)
 
-    # 2. Scan `designsystem/component/` for S2 + S3 + S4 + S6 + S8b (strict 0 tolerance; S1 skipped for M3 wrappers)
+    # 2. Scan `designsystem/component/` for S2 + S3 + S4 + S6 (strict 0 tolerance; S1 skipped for M3 wrappers)
     comp_dir = root / COMPONENT_PREFIX
     if not comp_dir.is_dir():
         errors.append(f"styleSocketGate: 扫描目录缺失 `{COMPONENT_PREFIX}`（fail-closed）")
@@ -263,28 +263,27 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
             errors.extend(hard)
             for dim in S6_DIMENSIONS:
                 errors.extend(s6_hits[dim])
-            for ln in rules.find_static_material_theme_color_scheme_imports(src):
-                errors.append(
-                    f"[S8b static-color-scheme-import] {rel}:{ln} (static import of MaterialTheme.colorScheme/* forbidden in designsystem/component/)"
-                )
-            for ln in rules.find_material_theme_color_scheme_lines(src):
-                errors.append(
-                    f"[S8b component-color-scheme] {rel}:{ln} (MaterialTheme.colorScheme forbidden in designsystem/component/ — use MaterialTheme.styleColors.colorScheme)"
-                )
 
+    # 2b. S8b: Strict 0 tolerance for `MaterialTheme.colorScheme` across ALL of `:client:designsystem/src/main/`
+    #     (component/, GlassStyle.kt, theme/style/Default*Renderers) AND `:client:stylepacks/src/{main,debug}/`
     glass_style_file = root / GLASS_STYLE_REL
     if not glass_style_file.is_file():
         errors.append(f"[S8b component-color-scheme] 缺失必检文件 `{GLASS_STYLE_REL}`（Fail-Closed）")
-    else:
-        glass_src = glass_style_file.read_text(encoding="utf-8")
-        for ln in rules.find_static_material_theme_color_scheme_imports(glass_src):
-            errors.append(
-                f"[S8b static-color-scheme-import] {GLASS_STYLE_REL}:{ln} (static import of MaterialTheme.colorScheme/* forbidden in GlassStyle.kt)"
-            )
-        for ln in rules.find_material_theme_color_scheme_lines(glass_src):
-            errors.append(
-                f"[S8b component-color-scheme] {GLASS_STYLE_REL}:{ln} (MaterialTheme.colorScheme forbidden in GlassStyle.kt — use MaterialTheme.styleColors.colorScheme)"
-            )
+    for s8b_root in (
+        "android/client/designsystem/src/main/",
+        "android/client/stylepacks/src/main/",
+        "android/client/stylepacks/src/debug/",
+    ):
+        for kt_file, rel in _iter_kt_files(root / s8b_root, root):
+            src = kt_file.read_text(encoding="utf-8")
+            for ln in rules.find_static_material_theme_color_scheme_imports(src):
+                errors.append(
+                    f"[S8b static-color-scheme-import] {rel}:{ln} (static import of MaterialTheme.colorScheme/* forbidden in designsystem/stylepacks)"
+                )
+            for ln in rules.find_material_theme_color_scheme_lines(src):
+                errors.append(
+                    f"[S8b component-color-scheme] {rel}:{ln} (MaterialTheme.colorScheme forbidden in designsystem/stylepacks — use MaterialTheme.styleColors.colorScheme)"
+                )
 
     # 3. Scan `:client:stylepacks` `src/main/.../packs/` & `src/debug/.../packs/debug/` for S4 (Fail-Closed)
     style_packs_dir = root / STYLE_PACKS_PREFIX

@@ -54,10 +54,10 @@ class StyleMotionHelpersTest {
 
     @Test
     fun `tweenSpec and springSpec cover Smooth Expressive Stepped Instant and reducedMotion with zero delay`() {
-        val smooth = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
-        val expressive = StyleMotionTokens(paradigm = MotionParadigm.Expressive)
-        val stepped = StyleMotionTokens(paradigm = MotionParadigm.Stepped)
-        val instant = StyleMotionTokens(paradigm = MotionParadigm.Instant)
+        val smooth = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Smooth)
+        val expressive = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Expressive)
+        val stepped = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Stepped)
+        val instant = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Instant)
 
         val smoothTween = smooth.tweenSpec<Float>(
             durationMillis = 220,
@@ -143,13 +143,13 @@ class StyleMotionHelpersTest {
         val smoothPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_smooth_motion",
             tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
-                motion = StyleMotionTokens(paradigm = MotionParadigm.Smooth),
+                motion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Smooth),
             ),
         )
         val instantPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_instant_motion",
             tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
-                motion = StyleMotionTokens(paradigm = MotionParadigm.Instant),
+                motion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Instant),
             ),
         )
 
@@ -207,7 +207,7 @@ class StyleMotionHelpersTest {
 
     @Test
     fun `mioShapes mioMotion and mioCodeFontFamily switch dynamically with active StylePack`() {
-        val softShapes = StyleShapeTokens(
+        val softShapes = DesignSystemTestFixtures.fakeShapes().copy(
             container = RoundedCornerShape(24.dp),
             control = RoundedCornerShape(14.dp),
             pill = CircleShape,
@@ -215,7 +215,7 @@ class StyleMotionHelpersTest {
             bubble = RoundedCornerShape(20.dp),
             overlay = RoundedCornerShape(24.dp),
         )
-        val sharpShapes = StyleShapeTokens(
+        val sharpShapes = DesignSystemTestFixtures.fakeShapes().copy(
             container = RectangleShape,
             control = RoundedCornerShape(2.dp),
             pill = RectangleShape,
@@ -227,16 +227,16 @@ class StyleMotionHelpersTest {
             id = "test_pack_soft",
             tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 shapes = softShapes,
-                typography = StyleTypographyTokens(codeFontFamily = JetBrainsMono),
-                motion = StyleMotionTokens(paradigm = MotionParadigm.Smooth),
+                typography = DesignSystemTestFixtures.fakeTypography(codeFontFamily = JetBrainsMono),
+                motion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Smooth),
             ),
         )
         val packB = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_pack_sharp",
             tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 shapes = sharpShapes,
-                typography = StyleTypographyTokens(codeFontFamily = FontFamily.Serif),
-                motion = StyleMotionTokens(paradigm = MotionParadigm.Instant),
+                typography = DesignSystemTestFixtures.fakeTypography(codeFontFamily = FontFamily.Serif),
+                motion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Instant),
             ),
         )
 
@@ -285,6 +285,7 @@ class StyleMotionHelpersTest {
                     groupInnerCorner = 0.dp,
                     groupItemSpacing = 4.dp,
                     bubbleTailCorner = 0.dp,
+                    cornerCurve = CornerCurve.Circular,
                 ),
             ),
         )

@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.debug
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,8 +70,8 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
         modifier: Modifier,
         enabled: Boolean,
     ) {
-        val ink = MaterialTheme.colorScheme.onSurface
-        val paper = MaterialTheme.colorScheme.surface
+        val ink = MaterialTheme.styleColors.colorScheme.onSurface
+        val paper = MaterialTheme.styleColors.colorScheme.surface
         val travel = SwitchTrackWidth - EinkSwitchPad * 2 - EinkSwitchThumbSize
         val interaction = remember { MutableInteractionSource() }
         val toggleMod = if (onCheckedChange != null) {
@@ -115,7 +116,7 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val bg = resolveEinkContainer(colors, enabled, scheme.primary)
         val fg = resolveEinkContent(colors, enabled, scheme.onPrimary)
         EinkFlatButton(bg, fg, null, onClick, modifier, enabled, shape ?: RectangleShape, contentPadding, content)
@@ -131,7 +132,7 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val bg = resolveEinkContainer(colors, enabled, scheme.surface)
         val fg = resolveEinkContent(colors, enabled, scheme.onSurface)
         EinkFlatButton(bg, fg, null, onClick, modifier, enabled, shape ?: RectangleShape, contentPadding, content)
@@ -148,7 +149,7 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val bg = resolveEinkContainer(colors, enabled, scheme.surface)
         val fg = resolveEinkContent(colors, enabled, scheme.onSurface)
         EinkFlatButton(bg, fg, border, onClick, modifier, enabled, shape ?: RectangleShape, contentPadding, content)
@@ -222,7 +223,7 @@ private fun EinkFlatButton(
     val borderMod = if (borderOverride != null) {
         Modifier.border(borderOverride, shape)
     } else {
-        Modifier.border(EinkLineThickness, MaterialTheme.colorScheme.outline, shape)
+        Modifier.border(EinkLineThickness, MaterialTheme.styleColors.colorScheme.outline, shape)
     }
     Box(
         modifier = modifier

@@ -64,7 +64,6 @@ private val BrutalistDarkCodeAttrValue = Color(0xFF86EFAC)
 internal object BrutalistColorKeys {
     const val BORDER = "brutalist.border"
     const val SHADOW = "brutalist.shadow"
-    const val ACCENT = "brutalist.accent"
     const val BADGE_CONTENT = "brutalist.badgeContent"
 }
 
@@ -283,7 +282,6 @@ internal fun transformBrutalistPalette(
     val named = mapOf(
         BrutalistColorKeys.BORDER to if (isDark) BrutalistYellow else Color.Black,
         BrutalistColorKeys.SHADOW to if (isDark) BrutalistYellow else Color.Black,
-        BrutalistColorKeys.ACCENT to BrutalistYellow,
         BrutalistColorKeys.BADGE_CONTENT to if (isDark) scheme.onSecondaryContainer else scheme.onPrimaryContainer,
     )
     return ResolvedStyleColors(

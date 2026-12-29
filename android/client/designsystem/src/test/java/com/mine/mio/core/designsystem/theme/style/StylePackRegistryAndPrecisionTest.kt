@@ -69,7 +69,7 @@ class StylePackRegistryAndPrecisionTest {
             label = "Hot Unregister Pack",
             suspensions = PreferenceSuspensions(suspendWallpaper = true, suspendAvatarSurge = true),
             tokens = basePack.tokens.copy(
-                typography = StyleTypographyTokens(fontFamily = FontFamily.Serif),
+                typography = DesignSystemTestFixtures.fakeTypography(fontFamily = FontFamily.Serif),
             ),
         )
         var capturedPackId: String? = null

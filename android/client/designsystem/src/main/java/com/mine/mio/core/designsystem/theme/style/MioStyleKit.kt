@@ -14,7 +14,6 @@ import com.mine.mio.core.designsystem.icon.DefaultMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconPack
 import com.mine.mio.core.designsystem.theme.BaseColorInput
 import com.mine.mio.core.designsystem.theme.ColorPolicy
-import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.ResolvedStyleColors
 import com.mine.mio.core.model.StyleTuningValue
 
@@ -47,45 +46,45 @@ fun cornerShapeFor(
 
 @Immutable
 data class MioStyleSpacing(
-    val xxs: Dp = Dimens.spacingXxs,
-    val xs: Dp = Dimens.spacingXs,
-    val sm: Dp = Dimens.spacingSm,
-    val s: Dp = Dimens.spacingS,
-    val compact: Dp = Dimens.spacingCompact,
-    val m: Dp = Dimens.spacingM,
-    val l: Dp = Dimens.spacingL,
-    val xl: Dp = Dimens.spacingLg,
-    val xxl: Dp = Dimens.spacingXl,
-    val pageSideInset: Dp = Dimens.pageSideInset,
-    val pageBottomInset: Dp = Dimens.pageBottomInset,
+    val xxs: Dp,
+    val xs: Dp,
+    val sm: Dp,
+    val s: Dp,
+    val compact: Dp,
+    val m: Dp,
+    val l: Dp,
+    val xl: Dp,
+    val xxl: Dp,
+    val pageSideInset: Dp,
+    val pageBottomInset: Dp,
 )
 
 @Immutable
 data class MioStyleIcons(
-    val xs: Dp = Dimens.iconXs,
-    val sm: Dp = Dimens.iconSmall,
-    val smMd: Dp = Dimens.iconSmMd,
-    val md: Dp = Dimens.circleButtonIconMedium,
-    val lg: Dp = Dimens.iconMedium,
+    val xs: Dp,
+    val sm: Dp,
+    val smMd: Dp,
+    val md: Dp,
+    val lg: Dp,
 )
 
 @Immutable
 data class MioStyleControls(
-    val heightXs: Dp = Dimens.controlHeightXs,
-    val heightSm: Dp = Dimens.valuePillHeight,
-    val heightMd: Dp = Dimens.compactFieldMinHeight,
-    val heightLg: Dp = Dimens.entityCardMoreSize,
-    val createToolbarHeight: Dp = Dimens.createToolbarHeight,
-    val dialogMaxWidthSm: Dp = Dimens.dialogMaxWidthSm,
-    val dialogMaxWidthMd: Dp = Dimens.dialogMaxWidthMd,
-    val dialogMaxWidthLg: Dp = Dimens.dialogMaxWidthLg,
-    val popoverMaxHeight: Dp = Dimens.popoverMaxHeight,
+    val heightXs: Dp,
+    val heightSm: Dp,
+    val heightMd: Dp,
+    val heightLg: Dp,
+    val createToolbarHeight: Dp,
+    val dialogMaxWidthSm: Dp,
+    val dialogMaxWidthMd: Dp,
+    val dialogMaxWidthLg: Dp,
+    val popoverMaxHeight: Dp,
 )
 
 @Immutable
 data class MioStyleBorders(
-    val hairline: Dp = Dimens.borderHairline,
-    val strong: Dp = Dimens.borderStrong,
+    val hairline: Dp,
+    val strong: Dp,
 )
 
 /**

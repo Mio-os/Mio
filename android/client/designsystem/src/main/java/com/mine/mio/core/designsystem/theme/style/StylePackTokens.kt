@@ -23,13 +23,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.JetBrainsMono
 
 private val ZeroCornerDp = 0.dp
-private val DefaultBubbleTailCorner = 6.dp
-private val DefaultShapeSmallCorner = 8.dp
-private val DefaultShapeLargeCorner = 16.dp
 private val ZeroCornerShape: CornerBasedShape = RoundedCornerShape(ZeroCornerDp)
 const val DefaultColorTransitionMs = 360
 internal const val DefaultPressScaleFactor = 0.97f
@@ -70,27 +65,27 @@ private fun isSharpCornerGeometry(
  */
 @Immutable
 data class StyleShapeTokens(
-    val xsCorner: Dp = Dimens.radiusXs,
-    val smallCorner: Dp = DefaultShapeSmallCorner,
-    val mediumCorner: Dp = Dimens.editorFieldCorner,
-    val largeCorner: Dp = DefaultShapeLargeCorner,
-    val groupOuterCorner: Dp = Dimens.cardGroupCorner,
-    val groupInnerCorner: Dp = Dimens.cardGroupInnerCorner,
-    val groupItemSpacing: Dp = Dimens.cardGroupItemSpacing,
-    val bubbleTailCorner: Dp = DefaultBubbleTailCorner,
-    val cornerCurve: CornerCurve = CornerCurve.Circular,
-    val container: Shape = RoundedCornerShape(Dimens.cardGroupCorner),
-    val control: Shape = RoundedCornerShape(Dimens.editorFieldCorner),
-    val pill: Shape = CircleShape,
-    val avatar: Shape = CircleShape,
-    val bubble: Shape = RoundedCornerShape(DefaultShapeLargeCorner),
-    val overlay: Shape = RoundedCornerShape(DefaultShapeLargeCorner),
-    val materialExtraSmall: CornerBasedShape = RoundedCornerShape(Dimens.radiusXs),
-    val materialSmall: CornerBasedShape = RoundedCornerShape(DefaultShapeSmallCorner),
-    val materialMedium: CornerBasedShape = RoundedCornerShape(Dimens.editorFieldCorner),
-    val materialLarge: CornerBasedShape = RoundedCornerShape(DefaultShapeLargeCorner),
-    val materialExtraLarge: CornerBasedShape = RoundedCornerShape(Dimens.cardGroupCorner),
-    val sliceShape: (openTop: Boolean, openBottom: Boolean) -> Shape = DefaultBubbleSliceShape(bubble),
+    val xsCorner: Dp,
+    val smallCorner: Dp,
+    val mediumCorner: Dp,
+    val largeCorner: Dp,
+    val groupOuterCorner: Dp,
+    val groupInnerCorner: Dp,
+    val groupItemSpacing: Dp,
+    val bubbleTailCorner: Dp,
+    val cornerCurve: CornerCurve,
+    val container: Shape,
+    val control: Shape,
+    val pill: Shape,
+    val avatar: Shape,
+    val bubble: Shape,
+    val overlay: Shape,
+    val materialExtraSmall: CornerBasedShape,
+    val materialSmall: CornerBasedShape,
+    val materialMedium: CornerBasedShape,
+    val materialLarge: CornerBasedShape,
+    val materialExtraLarge: CornerBasedShape,
+    val sliceShape: (openTop: Boolean, openBottom: Boolean) -> Shape,
 ) {
     val isSharpGeometry: Boolean
         get() = isSharpCornerGeometry(
@@ -134,15 +129,15 @@ data class StyleShapeTokens(
          * - 支持通过可选参数显式覆写任意语义角色、Material 形状或切片函数。
          */
         fun fromGeometry(
-            xsCorner: Dp = Dimens.radiusXs,
-            smallCorner: Dp = DefaultShapeSmallCorner,
-            mediumCorner: Dp = Dimens.editorFieldCorner,
-            largeCorner: Dp = DefaultShapeLargeCorner,
-            groupOuterCorner: Dp = Dimens.cardGroupCorner,
-            groupInnerCorner: Dp = Dimens.cardGroupInnerCorner,
-            groupItemSpacing: Dp = Dimens.cardGroupItemSpacing,
-            bubbleTailCorner: Dp = DefaultBubbleTailCorner,
-            cornerCurve: CornerCurve = CornerCurve.Circular,
+            xsCorner: Dp,
+            smallCorner: Dp,
+            mediumCorner: Dp,
+            largeCorner: Dp,
+            groupOuterCorner: Dp,
+            groupInnerCorner: Dp,
+            groupItemSpacing: Dp,
+            bubbleTailCorner: Dp,
+            cornerCurve: CornerCurve,
             container: Shape? = null,
             control: Shape? = null,
             pill: Shape? = null,
@@ -229,9 +224,9 @@ internal fun defaultSliceShape(
  */
 @Immutable
 data class StyleTypographyTokens(
-    val fontFamily: FontFamily = FontFamily.SansSerif,
-    val codeFontFamily: FontFamily = JetBrainsMono,
-    val useExpressiveTypography: Boolean = false,
+    val fontFamily: FontFamily,
+    val codeFontFamily: FontFamily,
+    val useExpressiveTypography: Boolean,
 )
 
 enum class MotionParadigm { Smooth, Expressive, Stepped, Instant }
@@ -299,10 +294,10 @@ data class StyleNavTransitions(
 
 @Immutable
 data class StyleMotionTokens(
-    val paradigm: MotionParadigm = MotionParadigm.Smooth,
-    val pressFeedback: PressFeedback = PressFeedback.Scale(),
-    val colorTransitionMs: Int = DefaultColorTransitionMs,
-    val navTransitions: StyleNavTransitions = StyleNavTransitions.Standard,
+    val paradigm: MotionParadigm,
+    val pressFeedback: PressFeedback,
+    val colorTransitionMs: Int,
+    val navTransitions: StyleNavTransitions,
 ) {
     init {
         require(colorTransitionMs >= 0) { "colorTransitionMs must be >= 0 (was $colorTransitionMs)" }
@@ -322,15 +317,15 @@ data class StyleMotionTokens(
 }
 
 /**
- * 开放式 StylePack 完整设计 Token 刻度集合。
+ * 开放式 StylePack 完整设计 Token 刻度集合（全部 7 组子刻度编译期非空必填、零静默默认值）。
  */
 @Immutable
 data class StylePackTokens(
-    val shapes: StyleShapeTokens = StyleShapeTokens.fromGeometry(),
-    val spacing: MioStyleSpacing = MioStyleSpacing(),
-    val icons: MioStyleIcons = MioStyleIcons(),
-    val controls: MioStyleControls = MioStyleControls(),
-    val borders: MioStyleBorders = MioStyleBorders(),
-    val typography: StyleTypographyTokens = StyleTypographyTokens(),
-    val motion: StyleMotionTokens = StyleMotionTokens(),
+    val shapes: StyleShapeTokens,
+    val spacing: MioStyleSpacing,
+    val icons: MioStyleIcons,
+    val controls: MioStyleControls,
+    val borders: MioStyleBorders,
+    val typography: StyleTypographyTokens,
+    val motion: StyleMotionTokens,
 )

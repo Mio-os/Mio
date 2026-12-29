@@ -179,7 +179,7 @@ class MorphPopupTest {
     }
 
     private fun buildSharpZeroShadowPack(): StylePack {
-        val sharpShapes = StyleShapeTokens.fromGeometry(
+        val sharpShapes = DesignSystemTestFixtures.fakeShapes(
             xsCorner = 0.dp,
             smallCorner = 0.dp,
             mediumCorner = 0.dp,
@@ -322,7 +322,7 @@ class MorphPopupTest {
         val instantPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_instant_popup_pack",
             tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
-                motion = StyleMotionTokens(
+                motion = DesignSystemTestFixtures.fakeMotion(
                     paradigm = MotionParadigm.Instant,
                     pressFeedback = PressFeedback.None,
                     colorTransitionMs = 0,

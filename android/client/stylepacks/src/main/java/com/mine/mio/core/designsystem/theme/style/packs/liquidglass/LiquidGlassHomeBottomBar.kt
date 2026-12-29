@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -169,7 +170,7 @@ internal fun LiquidGlassHomeBottomBar(
                 LiquidGlassIconsStrip(
                     tabs = tabs,
                     centerSlot = centerSlot,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     iconScale = { 1f },
                 )
             }
@@ -193,7 +194,7 @@ internal fun LiquidGlassHomeBottomBar(
                 LiquidGlassIconsStrip(
                     tabs = tabs,
                     centerSlot = centerSlot,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.styleColors.colorScheme.primary,
                     iconScale = { lerp(1f, GlassIconPressedScale, effectivePressProgress()) },
                 )
             }
@@ -397,7 +398,7 @@ private fun RowScope.LiquidGlassChatOrb(action: MioHomeNavCenterAction) {
                 .testTag(action.testTag)
                 .graphicsLayer { scaleX = scale; scaleY = scale }
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(MaterialTheme.styleColors.colorScheme.primary)
                 .clickable(
                     interactionSource = interaction,
                     indication = null,
@@ -409,7 +410,7 @@ private fun RowScope.LiquidGlassChatOrb(action: MioHomeNavCenterAction) {
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(action.iconKey),
                 contentDescription = action.contentDescription,
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = MaterialTheme.styleColors.colorScheme.onPrimary,
                 modifier = Modifier.size(HomeBarChatOrbIconSize),
             )
         }

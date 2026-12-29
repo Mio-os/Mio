@@ -23,7 +23,14 @@ export function mioStripDevStylePacksPlugin() {
     enforce: "pre",
     resolveId(source, importer) {
       const normSource = stripQueryAndHash(source);
-      if (DEV_PACK_ALIAS_RE.test(normSource) || DEV_PACK_ANY_PATH_RE.test(normSource)) {
+      const normalizedAlias = normSource.startsWith("@/")
+        ? path.posix.normalize(normSource.slice(2)).replace(/^\.\//, "")
+        : null;
+      if (
+        DEV_PACK_ALIAS_RE.test(normSource) ||
+        DEV_PACK_ANY_PATH_RE.test(normSource) ||
+        (normalizedAlias !== null && DEV_PACK_ANY_PATH_RE.test(normalizedAlias))
+      ) {
         return EMPTY_DEV_STYLE_PACKS_VIRTUAL_ID;
       }
       if (importer && normSource.startsWith(".")) {

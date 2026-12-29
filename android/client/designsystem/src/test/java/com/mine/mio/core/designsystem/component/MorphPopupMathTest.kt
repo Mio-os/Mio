@@ -4,8 +4,8 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
+import com.mine.mio.core.designsystem.theme.style.DesignSystemTestFixtures
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
-import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -177,9 +177,9 @@ class MorphPopupMathTest {
             assertEquals("sharp frame at p=$p must keep cornerRadius == 0f", 0f, frame.cornerRadius, 0.0001f)
         }
 
-        val instantMotion = StyleMotionTokens(paradigm = MotionParadigm.Instant)
-        val steppedMotion = StyleMotionTokens(paradigm = MotionParadigm.Stepped)
-        val smoothMotion = StyleMotionTokens(paradigm = MotionParadigm.Smooth)
+        val instantMotion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Instant)
+        val steppedMotion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Stepped)
+        val smoothMotion = DesignSystemTestFixtures.fakeMotion(paradigm = MotionParadigm.Smooth)
         for (preset in ContainerMorphPreset.entries) {
             assertTrue(preset.openSpec(instantMotion, reducedMotion = false) is SnapSpec<*>)
             assertTrue(preset.closeSpec(instantMotion, reducedMotion = false) is SnapSpec<*>)

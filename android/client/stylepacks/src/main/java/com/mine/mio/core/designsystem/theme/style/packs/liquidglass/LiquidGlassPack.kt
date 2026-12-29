@@ -3,14 +3,20 @@ package com.mine.mio.core.designsystem.theme.style.packs.liquidglass
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.ColorPolicy
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.DefaultColorTransitionMs
 import com.mine.mio.core.designsystem.theme.style.MioStyleBorders
+import com.mine.mio.core.designsystem.theme.style.MioStyleControls
+import com.mine.mio.core.designsystem.theme.style.MioStyleIcons
+import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
+import com.mine.mio.core.designsystem.theme.style.StyleNavTransitions
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
 import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
@@ -41,15 +47,34 @@ private val LiquidGlassShapes = StyleShapeTokens.fromGeometry(
 
 private val LiquidGlassTokens = StylePackTokens(
     shapes = LiquidGlassShapes,
-    borders = MioStyleBorders(hairline = LiquidGlassHairline),
+    spacing = MioStyleSpacing(
+        xxs = Dimens.spacingXxs, xs = Dimens.spacingXs, sm = Dimens.spacingSm,
+        s = Dimens.spacingS, compact = Dimens.spacingCompact, m = Dimens.spacingM,
+        l = Dimens.spacingL, xl = Dimens.spacingLg, xxl = Dimens.spacingXl,
+        pageSideInset = Dimens.pageSideInset, pageBottomInset = Dimens.pageBottomInset,
+    ),
+    icons = MioStyleIcons(
+        xs = Dimens.iconXs, sm = Dimens.iconSmall, smMd = Dimens.iconSmMd,
+        md = Dimens.circleButtonIconMedium, lg = Dimens.iconMedium,
+    ),
+    controls = MioStyleControls(
+        heightXs = Dimens.controlHeightXs, heightSm = Dimens.valuePillHeight,
+        heightMd = Dimens.compactFieldMinHeight, heightLg = Dimens.entityCardMoreSize,
+        createToolbarHeight = Dimens.createToolbarHeight,
+        dialogMaxWidthSm = Dimens.dialogMaxWidthSm, dialogMaxWidthMd = Dimens.dialogMaxWidthMd,
+        dialogMaxWidthLg = Dimens.dialogMaxWidthLg, popoverMaxHeight = Dimens.popoverMaxHeight,
+    ),
+    borders = MioStyleBorders(hairline = LiquidGlassHairline, strong = Dimens.borderStrong),
     typography = StyleTypographyTokens(
         fontFamily = FontFamily.SansSerif,
+        codeFontFamily = JetBrainsMono,
         useExpressiveTypography = false,
     ),
     motion = StyleMotionTokens(
         paradigm = MotionParadigm.Smooth,
         pressFeedback = PressFeedback.Scale(),
         colorTransitionMs = DefaultColorTransitionMs,
+        navTransitions = StyleNavTransitions.Standard,
     ),
 )
 

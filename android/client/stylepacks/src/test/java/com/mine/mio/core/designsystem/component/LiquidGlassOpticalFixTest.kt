@@ -241,7 +241,7 @@ class LiquidGlassOpticalFixTest {
         val instantLgPack = LiquidGlassPack.copy(
             id = "test_lg_instant_motion",
             tokens = LiquidGlassPack.tokens.copy(
-                motion = StyleMotionTokens(paradigm = MotionParadigm.Instant),
+                motion = LiquidGlassPack.tokens.motion.copy(paradigm = MotionParadigm.Instant),
             ),
         )
 

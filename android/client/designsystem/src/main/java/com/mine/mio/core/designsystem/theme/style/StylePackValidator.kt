@@ -171,6 +171,19 @@ private fun validateTokens(tokens: StylePackTokens, errors: MutableList<String>)
     if (tokens.motion.colorTransitionMs < 0) {
         errors += "motion.colorTransitionMs must be >= 0 (was ${tokens.motion.colorTransitionMs})"
     }
+    when (val fb = tokens.motion.pressFeedback) {
+        is PressFeedback.Scale -> {
+            if (!fb.factor.isFinite() || fb.factor <= 0f || fb.factor > 2f) {
+                errors += "motion.pressFeedback.factor must be finite and in (0, 2] (was ${fb.factor})"
+            }
+        }
+        is PressFeedback.HardOffset -> {
+            if (!fb.dx.value.isFinite() || !fb.dy.value.isFinite()) {
+                errors += "motion.pressFeedback HardOffset dx/dy must be finite (was ${fb.dx}, ${fb.dy})"
+            }
+        }
+        PressFeedback.FlipInset, PressFeedback.InvertFlash, PressFeedback.None -> Unit
+    }
 }
 
 internal fun collectCompiledSurfaceErrors(
@@ -205,8 +218,8 @@ internal fun collectCompiledSurfaceErrors(
                 }
             }
             is ColorSpec.Blend -> {
-                if (!spec.fraction.isFinite()) {
-                    errors += "[$prefix] $location has non-finite blend fraction ${spec.fraction}"
+                if (!spec.fraction.isFinite() || spec.fraction < 0f || spec.fraction > 1f) {
+                    errors += "[$prefix] $location has invalid blend fraction ${spec.fraction} (must be finite in 0..1)"
                 }
                 checkColorSpec(spec.base, "$location.base")
                 checkColorSpec(spec.overlay, "$location.overlay")

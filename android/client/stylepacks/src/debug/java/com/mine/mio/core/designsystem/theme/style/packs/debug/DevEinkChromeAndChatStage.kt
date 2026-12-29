@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.debug
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -138,7 +139,7 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
                     bottom = if (openBottom) 0.dp else EinkFramePadV,
                 ),
         ) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
                 content()
             }
         }
@@ -182,7 +183,7 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
                 .surface(style, RectangleShape, hazeState = null),
             shape = RectangleShape,
             color = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -206,11 +207,11 @@ internal object DevEinkChatStageRenderer : DelegatingChatStageRenderer(StandardC
         val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null)
         val inverted = failed || expanded
         val style = if (inverted) {
-            baseStyle.copy(fill = SurfaceFill.Solid(MaterialTheme.colorScheme.onSurface))
+            baseStyle.copy(fill = SurfaceFill.Solid(MaterialTheme.styleColors.colorScheme.onSurface))
         } else {
             baseStyle
         }
-        val fg = if (inverted) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface
+        val fg = if (inverted) MaterialTheme.styleColors.colorScheme.surface else MaterialTheme.styleColors.colorScheme.onSurface
         Row(
             modifier = modifier
                 .heightIn(min = EinkPillMinHeight)
@@ -260,8 +261,8 @@ internal object DevEinkPageChromeRenderer : DelegatingPageChromeRenderer(Classic
         defaultContent: @Composable () -> Unit,
     ) {
         val style = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
-        val ink = MaterialTheme.colorScheme.onSurface
-        val paper = MaterialTheme.colorScheme.surface
+        val ink = MaterialTheme.styleColors.colorScheme.onSurface
+        val paper = MaterialTheme.styleColors.colorScheme.surface
         Box(modifier = modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(
                 modifier = Modifier

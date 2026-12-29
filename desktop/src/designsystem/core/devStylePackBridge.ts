@@ -1,4 +1,8 @@
-import { subscribeStylePackRegistry, unregisterStylePack } from "./stylePackRegistry";
+import {
+  registerStyleSystemTestResetHook,
+  subscribeStylePackRegistry,
+  unregisterStylePack,
+} from "./stylePackRegistry";
 
 /**
  * 开发态 UI 风格包试金石异步桥接器（L2A 纯核心，零 `packs/` 导入，生产构建 0 字节物理裁剪守门）：
@@ -19,6 +23,12 @@ const registeredPackIds = new Set<string>();
 let enabledState = false;
 let toggleEpoch = 0;
 let registeredLoader: DevStylePacksLoader | null = null;
+
+registerStyleSystemTestResetHook(() => {
+  registeredPackIds.clear();
+  enabledState = false;
+  toggleEpoch += 1;
+});
 
 /** 由唯一装配根 `bootstrapStyleSystem.ts` 在 `__MIO_DEV_STYLE_PACKS__` 守卫下注入动态加载器。 */
 export function registerDevStylePacksLoader(loader: DevStylePacksLoader): void {

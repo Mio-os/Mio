@@ -5,12 +5,17 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.BaseColorInput
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.ColorPolicy
 import com.mine.mio.core.designsystem.theme.ColorSource
+import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.ExtendColors
+import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.PresetColorEntry
 import com.mine.mio.core.designsystem.theme.ResolvedStyleColors
 import com.mine.mio.core.designsystem.theme.textColors
@@ -113,6 +118,93 @@ internal object DesignSystemTestFixtures {
         },
     )
 
+    fun fakeShapes(
+        xsCorner: Dp = Dimens.radiusXs,
+        smallCorner: Dp = 8.dp,
+        mediumCorner: Dp = Dimens.editorFieldCorner,
+        largeCorner: Dp = 16.dp,
+        groupOuterCorner: Dp = Dimens.cardGroupCorner,
+        groupInnerCorner: Dp = Dimens.cardGroupInnerCorner,
+        groupItemSpacing: Dp = Dimens.cardGroupItemSpacing,
+        bubbleTailCorner: Dp = 6.dp,
+        cornerCurve: CornerCurve = CornerCurve.Circular,
+    ): StyleShapeTokens = StyleShapeTokens.fromGeometry(
+        xsCorner = xsCorner,
+        smallCorner = smallCorner,
+        mediumCorner = mediumCorner,
+        largeCorner = largeCorner,
+        groupOuterCorner = groupOuterCorner,
+        groupInnerCorner = groupInnerCorner,
+        groupItemSpacing = groupItemSpacing,
+        bubbleTailCorner = bubbleTailCorner,
+        cornerCurve = cornerCurve,
+    )
+
+    fun fakeSpacing(
+        m: Dp = Dimens.spacingM,
+    ): MioStyleSpacing = MioStyleSpacing(
+        xxs = Dimens.spacingXxs, xs = Dimens.spacingXs, sm = Dimens.spacingSm,
+        s = Dimens.spacingS, compact = Dimens.spacingCompact, m = m,
+        l = Dimens.spacingL, xl = Dimens.spacingLg, xxl = Dimens.spacingXl,
+        pageSideInset = Dimens.pageSideInset, pageBottomInset = Dimens.pageBottomInset,
+    )
+
+    fun fakeIcons(sm: Dp = Dimens.iconSmall): MioStyleIcons = MioStyleIcons(
+        xs = Dimens.iconXs, sm = sm, smMd = Dimens.iconSmMd,
+        md = Dimens.circleButtonIconMedium, lg = Dimens.iconMedium,
+    )
+
+    fun fakeControls(heightSm: Dp = Dimens.valuePillHeight): MioStyleControls = MioStyleControls(
+        heightXs = Dimens.controlHeightXs, heightSm = heightSm,
+        heightMd = Dimens.compactFieldMinHeight, heightLg = Dimens.entityCardMoreSize,
+        createToolbarHeight = Dimens.createToolbarHeight,
+        dialogMaxWidthSm = Dimens.dialogMaxWidthSm, dialogMaxWidthMd = Dimens.dialogMaxWidthMd,
+        dialogMaxWidthLg = Dimens.dialogMaxWidthLg, popoverMaxHeight = Dimens.popoverMaxHeight,
+    )
+
+    fun fakeBorders(hairline: Dp = Dimens.borderHairline, strong: Dp = Dimens.borderStrong): MioStyleBorders =
+        MioStyleBorders(hairline = hairline, strong = strong)
+
+    fun fakeTypography(
+        fontFamily: FontFamily = FontFamily.SansSerif,
+        codeFontFamily: FontFamily = JetBrainsMono,
+        useExpressiveTypography: Boolean = false,
+    ): StyleTypographyTokens = StyleTypographyTokens(
+        fontFamily = fontFamily,
+        codeFontFamily = codeFontFamily,
+        useExpressiveTypography = useExpressiveTypography,
+    )
+
+    fun fakeMotion(
+        paradigm: MotionParadigm = MotionParadigm.Smooth,
+        pressFeedback: PressFeedback = PressFeedback.Scale(),
+        colorTransitionMs: Int = DefaultColorTransitionMs,
+        navTransitions: StyleNavTransitions = StyleNavTransitions.Standard,
+    ): StyleMotionTokens = StyleMotionTokens(
+        paradigm = paradigm,
+        pressFeedback = pressFeedback,
+        colorTransitionMs = colorTransitionMs,
+        navTransitions = navTransitions,
+    )
+
+    fun fakeTokens(
+        shapes: StyleShapeTokens = fakeShapes(),
+        spacing: MioStyleSpacing = fakeSpacing(),
+        icons: MioStyleIcons = fakeIcons(),
+        controls: MioStyleControls = fakeControls(),
+        borders: MioStyleBorders = fakeBorders(),
+        typography: StyleTypographyTokens = fakeTypography(),
+        motion: StyleMotionTokens = fakeMotion(),
+    ): StylePackTokens = StylePackTokens(
+        shapes = shapes,
+        spacing = spacing,
+        icons = icons,
+        controls = controls,
+        borders = borders,
+        typography = typography,
+        motion = motion,
+    )
+
     val fakeFloatingPack: StylePack = StylePack(
         id = PRIMARY_PACK_ID,
         label = "Fake Floating",
@@ -131,7 +223,7 @@ internal object DesignSystemTestFixtures {
             ),
         ),
         suspensions = PreferenceSuspensions.None,
-        tokens = StylePackTokens(),
+        tokens = fakeTokens(),
         chromeBlurTarget = ChromeBlurTarget.BackgroundOnly,
         chromeRenderer = FloatingPageChromeRenderer,
         resolveColors = { baseInput, _ ->
@@ -192,8 +284,8 @@ internal object DesignSystemTestFixtures {
         id = SQUIRCLE_PACK_ID,
         label = "Fake Squircle",
         description = "Fake squircle style pack for designsystem unit tests",
-        tokens = StylePackTokens(
-            shapes = StyleShapeTokens.fromGeometry(cornerCurve = CornerCurve.Squircle),
+        tokens = fakeTokens(
+            shapes = fakeShapes(cornerCurve = CornerCurve.Squircle),
         ),
     )
 

@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style.packs.debug
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,8 +90,8 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         val engine = LocalSurfaceEngine.current
         val borderWidth = currentBrutalistBorderWidth()
         val borderColor = engine.dividerColor()
-        val trackColor = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-        val thumbColor = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+        val trackColor = if (checked) MaterialTheme.styleColors.colorScheme.primaryContainer else MaterialTheme.styleColors.colorScheme.surface
+        val thumbColor = if (checked) MaterialTheme.styleColors.colorScheme.onPrimaryContainer else MaterialTheme.styleColors.colorScheme.onSurface
         val innerPad = borderWidth + BrutalistSwitchBorderGap
         val thumbSize = (SwitchTrackHeight - innerPad * 2).coerceAtLeast(BrutalistSwitchMinThumbSize)
         val travel = (SwitchTrackWidth - innerPad * 2 - thumbSize).coerceAtLeast(0.dp)
@@ -138,7 +139,7 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val container = resolveButtonContainer(colors, enabled, fallback = scheme.primaryContainer)
         val contentColor = resolveButtonContent(colors, enabled, fallback = scheme.onPrimaryContainer)
         BrutalistSurfaceButton(
@@ -165,7 +166,7 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val container = resolveButtonContainer(colors, enabled, fallback = scheme.surfaceContainerHigh)
         val contentColor = resolveButtonContent(colors, enabled, fallback = scheme.onSurface)
         BrutalistSurfaceButton(
@@ -193,7 +194,7 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         contentPadding: PaddingValues,
         content: @Composable RowScope.() -> Unit,
     ) {
-        val scheme = MaterialTheme.colorScheme
+        val scheme = MaterialTheme.styleColors.colorScheme
         val container = resolveButtonContainer(colors, enabled, fallback = scheme.surface)
         val contentColor = resolveButtonContent(colors, enabled, fallback = scheme.onSurface)
         BrutalistSurfaceButton(
@@ -250,9 +251,9 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun selectedCardContentColor(): Color =
         if (LocalDarkMode.current) {
-            MaterialTheme.colorScheme.onSecondaryContainer
+            MaterialTheme.styleColors.colorScheme.onSecondaryContainer
         } else {
-            MaterialTheme.colorScheme.onPrimaryContainer
+            MaterialTheme.styleColors.colorScheme.onPrimaryContainer
         }
 
     @Composable

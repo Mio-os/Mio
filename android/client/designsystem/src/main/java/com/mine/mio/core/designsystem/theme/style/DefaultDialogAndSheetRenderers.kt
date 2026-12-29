@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -137,7 +138,7 @@ internal fun DefaultMioAlertDialog(
                         }
                     }
                     Box(modifier = Modifier.align(Alignment.End)) {
-                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.primary) {
                             ProvideTextStyle(MaterialTheme.typography.labelLarge) {
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(
@@ -194,7 +195,7 @@ internal fun DefaultMioModalBottomSheet(
         sheetState = resolvedSheetState,
         shape = RectangleShape,
         containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         tonalElevation = 0.dp,
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0) },

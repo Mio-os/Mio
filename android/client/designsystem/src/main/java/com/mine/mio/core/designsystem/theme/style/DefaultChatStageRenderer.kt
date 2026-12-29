@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -179,7 +180,7 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
         val contentColor = if (isUser) {
             engine.userBubbleContentColor(surfaceVisible = showSurface)
         } else {
-            MaterialTheme.colorScheme.onSurface
+            MaterialTheme.styleColors.colorScheme.onSurface
         }
         val frameModifier = if (isSliced) modifier.fillMaxWidth() else modifier
         GlassSurface(
@@ -280,7 +281,7 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
                 .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface), drawerShape),
             shape = drawerShape,
             color = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         ) {
             Column(
                 modifier = Modifier.fillMaxSize(),
@@ -320,19 +321,19 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
         }
 
         val iconTint = when {
-            running -> MaterialTheme.colorScheme.primary
+            running -> MaterialTheme.styleColors.colorScheme.primary
             failed -> MaterialTheme.textColors.danger
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
+            else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
         }
         val labelColor = when {
-            running -> MaterialTheme.colorScheme.primary
+            running -> MaterialTheme.styleColors.colorScheme.primary
             failed -> MaterialTheme.textColors.danger
             else -> MaterialTheme.textColors.secondary
         }
         val resolvedHaze = hazeState ?: backdropHazeFor(LocalBackdrop.current)
         val basePillStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, resolvedHaze)
         val accentStrokeColor = when {
-            running -> MaterialTheme.colorScheme.primary.copy(alpha = DefaultProcessPillActiveBorderAlpha)
+            running -> MaterialTheme.styleColors.colorScheme.primary.copy(alpha = DefaultProcessPillActiveBorderAlpha)
             failed -> MaterialTheme.textColors.danger.copy(alpha = DefaultProcessPillActiveBorderAlpha)
             else -> null
         }
@@ -378,11 +379,11 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
                             modifier = Modifier
                                 .size(DefaultProcessPillDotSize)
                                 .clip(pillShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(MaterialTheme.styleColors.colorScheme.primary),
                         )
                     } else {
                         MioAccentIndicator(
-                            color = if (failed) MaterialTheme.textColors.danger else MaterialTheme.colorScheme.primary,
+                            color = if (failed) MaterialTheme.textColors.danger else MaterialTheme.styleColors.colorScheme.primary,
                         )
                     }
                     if (leadingIcon != null) {

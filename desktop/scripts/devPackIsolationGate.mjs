@@ -21,7 +21,7 @@ function isDevPackModuleSpecifier(fromRel, rawSpecifier) {
   const cleanSpec = rawSpecifier.trim().split(/[?#]/, 1)[0].replace(/\\/g, "/");
   let normalized = cleanSpec;
   if (cleanSpec.startsWith("@/")) {
-    normalized = cleanSpec.slice(2);
+    normalized = path.posix.normalize(cleanSpec.slice(2)).replace(/^\.\//, "");
   } else if (cleanSpec.startsWith(".")) {
     normalized = path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), cleanSpec));
   }

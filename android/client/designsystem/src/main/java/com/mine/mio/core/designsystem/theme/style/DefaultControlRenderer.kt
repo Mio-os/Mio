@@ -1,5 +1,6 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -190,8 +191,8 @@ open class DefaultControlRenderer : MioControlRenderer {
     ) {
         val kit = LocalMioStyleKit.current
         val resolvedShape = shape ?: kit.tokens.shapes.pill
-        val defaultContainer = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
-        val defaultContent = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.textColors.disabled
+        val defaultContainer = if (active) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.surfaceContainerHigh
+        val defaultContent = if (active) MaterialTheme.styleColors.colorScheme.onPrimary else MaterialTheme.textColors.disabled
         val containerColor = (if (active) colors?.containerColor else colors?.disabledContainerColor)
             ?.takeOrElse { defaultContainer } ?: defaultContainer
         val contentColor = (if (active) colors?.contentColor else colors?.disabledContentColor)
@@ -199,7 +200,7 @@ open class DefaultControlRenderer : MioControlRenderer {
         val inactiveBorder = if (active) {
             null
         } else {
-            BorderStroke(kit.borders.hairline, MaterialTheme.colorScheme.outlineVariant.copy(alpha = InactiveIconBorderAlpha))
+            BorderStroke(kit.borders.hairline, MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = InactiveIconBorderAlpha))
         }
         Surface(
             onClick = onClick,
@@ -475,49 +476,49 @@ open class DefaultControlRenderer : MioControlRenderer {
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
         disabledContainerColor = Color.Transparent,
-        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-        disabledTextColor = MaterialTheme.colorScheme.outline,
-        cursorColor = MaterialTheme.colorScheme.primary,
-        focusedBorderColor = MaterialTheme.colorScheme.primary,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-        disabledBorderColor = MaterialTheme.colorScheme.outline,
-        focusedLabelColor = MaterialTheme.colorScheme.primary,
-        unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-        focusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
-        unfocusedPlaceholderColor = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+        focusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+        unfocusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+        disabledTextColor = MaterialTheme.styleColors.colorScheme.outline,
+        cursorColor = MaterialTheme.styleColors.colorScheme.primary,
+        focusedBorderColor = MaterialTheme.styleColors.colorScheme.primary,
+        unfocusedBorderColor = MaterialTheme.styleColors.colorScheme.outline,
+        disabledBorderColor = MaterialTheme.styleColors.colorScheme.outline,
+        focusedLabelColor = MaterialTheme.styleColors.colorScheme.primary,
+        unfocusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+        focusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
+        unfocusedPlaceholderColor = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha),
     )
 
     @Composable
     override fun readOnlyEditorFieldColors(): TextFieldColors {
-        val border = MaterialTheme.colorScheme.outline.copy(alpha = PlaceholderAlpha)
+        val border = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = PlaceholderAlpha)
         return OutlinedTextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
-            focusedTextColor = MaterialTheme.colorScheme.outline,
-            unfocusedTextColor = MaterialTheme.colorScheme.outline,
-            disabledTextColor = MaterialTheme.colorScheme.outline,
+            focusedTextColor = MaterialTheme.styleColors.colorScheme.outline,
+            unfocusedTextColor = MaterialTheme.styleColors.colorScheme.outline,
+            disabledTextColor = MaterialTheme.styleColors.colorScheme.outline,
             cursorColor = Color.Transparent,
             focusedBorderColor = border,
             unfocusedBorderColor = border,
             disabledBorderColor = border,
-            focusedLabelColor = MaterialTheme.colorScheme.outline,
-            unfocusedLabelColor = MaterialTheme.colorScheme.outline,
-            disabledLabelColor = MaterialTheme.colorScheme.outline,
-            focusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            unfocusedTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            focusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+            unfocusedLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+            disabledLabelColor = MaterialTheme.styleColors.colorScheme.outline,
+            focusedTrailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+            unfocusedTrailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             focusedPlaceholderColor = border,
             unfocusedPlaceholderColor = border,
         )
     }
 
     @Composable
-    override fun selectedCardContentColor(): Color = MaterialTheme.colorScheme.onPrimaryContainer
+    override fun selectedCardContentColor(): Color = MaterialTheme.styleColors.colorScheme.onPrimaryContainer
 
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle {
-        val base = MaterialTheme.colorScheme.surfaceBright
+        val base = MaterialTheme.styleColors.colorScheme.surfaceBright
         val dark = LocalDarkMode.current
         val highlight = remember(base, dark) { selectedEntityCardColor(base, dark) }
         return SurfaceStyle(fill = SurfaceFill.Solid(highlight))
