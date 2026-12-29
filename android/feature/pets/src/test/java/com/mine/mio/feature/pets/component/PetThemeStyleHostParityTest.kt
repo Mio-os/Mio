@@ -6,18 +6,21 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import com.mine.mio.core.color.PresetThemes
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
 import com.mine.mio.core.designsystem.theme.LocalBodyFonts
-import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.EffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StylePack
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
+import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismPack
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ColorMode
@@ -120,6 +123,7 @@ class PetThemeStyleHostParityTest {
 
     @Test
     fun t03_petThemeAndProvideMioStyleHostProduceIdenticalStyleStateUnderNeumorphismTuning() {
+        assertTrue(StyleSystemBootstrap.isInitialized)
         val theme = ThemeSettings(colorMode = ColorMode.Light, themeId = PresetThemes[1].id)
         val effect = EffectSettings(
             styleKitId = EffectSettings.NEUMORPHISM_STYLE_KIT_ID,
@@ -155,7 +159,7 @@ class PetThemeStyleHostParityTest {
                     suspendsWallpaper = engine.suspendsWallpaper,
                     effectiveEffects = LocalEffectiveEffectPreferences.current,
                     bodyFonts = LocalBodyFonts.current,
-                    colorScheme = ColorSchemeSnapshot.from(MaterialTheme.colorScheme),
+                    colorScheme = ColorSchemeSnapshot.from(MaterialTheme.styleColors.colorScheme),
                 )
             }
             PetTheme(settings = fakeRepo) {
@@ -168,7 +172,7 @@ class PetThemeStyleHostParityTest {
                     suspendsWallpaper = engine.suspendsWallpaper,
                     effectiveEffects = LocalEffectiveEffectPreferences.current,
                     bodyFonts = LocalBodyFonts.current,
-                    colorScheme = ColorSchemeSnapshot.from(MaterialTheme.colorScheme),
+                    colorScheme = ColorSchemeSnapshot.from(MaterialTheme.styleColors.colorScheme),
                 )
             }
         }
@@ -177,7 +181,7 @@ class PetThemeStyleHostParityTest {
         val initialHost = requireNotNull(hostSnapshot)
         val initialPet = requireNotNull(petSnapshot)
 
-        assertEquals(StylePackRegistry.Neumorphism, initialPet.pack)
+        assertEquals(NeumorphismPack, initialPet.pack)
         assertEquals(StyleTuningValue.FloatVal(0.35f), initialPet.sanitizedTuning["bevel_strength"])
         assertTrue(initialPet.suspendsWallpaper)
         assertEquals(initialHost, initialPet)
@@ -199,7 +203,7 @@ class PetThemeStyleHostParityTest {
 
         val switchedHost = requireNotNull(hostSnapshot)
         val switchedPet = requireNotNull(petSnapshot)
-        assertEquals(StylePackRegistry.LiquidGlass, switchedPet.pack)
+        assertEquals(LiquidGlassPack, switchedPet.pack)
         assertEquals(StyleTuningValue.FloatVal(0.85f), switchedPet.sanitizedTuning["glass_opacity"])
         assertEquals(StyleTuningValue.FloatVal(16f), switchedPet.sanitizedTuning["glass_blur"])
         assertFalse(switchedPet.suspendsWallpaper)

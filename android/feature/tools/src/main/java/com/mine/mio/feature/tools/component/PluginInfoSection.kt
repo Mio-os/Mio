@@ -142,7 +142,7 @@ private fun PermissionTierPill(label: String, tier: PluginPermissionTier) {
         PluginPermissionTier.HIGH_RISK ->
             SurfaceSlot.SnackbarError to MaterialTheme.textColors.danger
         PluginPermissionTier.PRIVACY ->
-            SurfaceSlot.Badge to engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer)
+            SurfaceSlot.Badge to engine.badgeContentColor()
         PluginPermissionTier.STANDARD ->
             SurfaceSlot.ControlInset to MaterialTheme.colorScheme.onSurfaceVariant
     }

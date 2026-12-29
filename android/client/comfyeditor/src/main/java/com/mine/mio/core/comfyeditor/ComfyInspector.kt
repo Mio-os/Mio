@@ -102,7 +102,6 @@ private fun InspectorHeader(
     onDelete: () -> Unit,
 ) {
     val engine = LocalSurfaceEngine.current
-    val outputColor = MaterialTheme.extendColors.green6
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -122,7 +121,7 @@ private fun InspectorHeader(
                     Text(
                         text = "最终输出",
                         style = MaterialTheme.typography.labelSmall,
-                        color = engine.badgeContentColor(outputColor),
+                        color = engine.badgeContentColor(),
                         modifier = Modifier
                             .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
                             .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),

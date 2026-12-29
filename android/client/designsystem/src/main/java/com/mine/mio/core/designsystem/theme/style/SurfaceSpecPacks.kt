@@ -21,7 +21,7 @@ private const val DefaultHairlineWidth = 1f
 private const val HairlineAlphaThreshold = 0.01f
 private const val GrainAlphaThreshold = 0.005f
 
-internal fun hairlineStroke(
+fun hairlineStroke(
     borderOpacity: Float,
     color: ColorSpec = ColorSpec.GlassBorder,
     widthDp: Float = DefaultHairlineWidth,
@@ -31,10 +31,10 @@ internal fun hairlineStroke(
     StrokeSpec(widthDp, color, borderOpacity)
 }
 
-internal fun grainEffectList(alpha: Float): List<EffectSpec> =
+fun grainEffectList(alpha: Float): List<EffectSpec> =
     if (alpha <= GrainAlphaThreshold) emptyList() else listOf(EffectSpec.Grain(alpha, GrainTextures.softNoise))
 
-internal fun snackbarSurfaceSpec(
+fun snackbarSurfaceSpec(
     bg: ColorSpec,
     border: ColorSpec,
     opacity: Float = 1f,

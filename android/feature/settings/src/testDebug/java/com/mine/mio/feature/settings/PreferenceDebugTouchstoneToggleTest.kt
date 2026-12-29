@@ -17,10 +17,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import com.mine.mio.core.color.AndroidColorCatalogFacade
+import com.mine.mio.core.color.AndroidColorSource
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
-import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
+import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
+import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackController
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevBrutalistPack
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevEinkPack
 import com.mine.mio.core.model.ColorMode
@@ -49,17 +53,30 @@ class PreferenceDebugTouchstoneToggleTest {
     val compose = createComposeRule()
 
     @Before
-    fun resetBefore() = DebugStylePackRegistry.setEnabled(false)
+    fun resetBefore() {
+        StyleSystemBootstrap.resetForTest()
+        StyleSystemBootstrap.initialize(
+            colorSource = AndroidColorSource,
+            colorCatalog = AndroidColorCatalogFacade,
+            devController = MioBuiltInStylePacks.devController(),
+            primaryPackId = MioBuiltInStylePacks.PRIMARY_PACK_ID,
+            builtInPacks = MioBuiltInStylePacks.builtIn,
+        )
+        DebugStylePackController.setEnabled(false)
+    }
 
     @After
-    fun resetAfter() = DebugStylePackRegistry.setEnabled(false)
+    fun resetAfter() {
+        DebugStylePackController.setEnabled(false)
+        StyleSystemBootstrap.resetForTest()
+    }
 
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h1200dp-xhdpi")
     fun debugScreenToggleDrivesRegistryVisualStyleCardsAndSilentHostFallback() {
         val debugViewModel = settingsLayoutViewModel()
         var showDebugPage by mutableStateOf(false)
-        var selectedStyleKitId by mutableStateOf(StylePackRegistry.ID_FLOATING)
+        var selectedStyleKitId by mutableStateOf(MioBuiltInStylePacks.PRIMARY_PACK_ID)
         var resolvedHostPackId: String? = null
 
         compose.setContent {
@@ -84,9 +101,9 @@ class PreferenceDebugTouchstoneToggleTest {
         compose.waitForIdle()
 
         // 1) Initially OFF: VisualStyleSection displays 4 built-in cards only
-        assertFalse(DebugStylePackRegistry.enabled.value)
+        assertFalse(DebugStylePackController.enabled.value)
         assertEquals(4, StylePackRegistry.allVisible(includeDebug = false).size)
-        for (builtIn in StylePackRegistry.builtIn) {
+        for (builtIn in MioBuiltInStylePacks.builtIn) {
             compose.onNodeWithText(builtIn.label).assertExists()
         }
         compose.onNodeWithText(DevBrutalistPack.label).assertDoesNotExist()
@@ -101,7 +118,7 @@ class PreferenceDebugTouchstoneToggleTest {
         compose.onNodeWithTag("debug_touchstone_styles_switch").performClick()
         compose.waitForIdle()
 
-        assertTrue(DebugStylePackRegistry.enabled.value)
+        assertTrue(DebugStylePackController.enabled.value)
         compose.onNodeWithTag("debug_touchstone_styles_switch").assertIsOn()
 
         // 3) Return to VisualStyleSection: now displays 4 + 2 = 6 style cards
@@ -109,7 +126,7 @@ class PreferenceDebugTouchstoneToggleTest {
         compose.waitForIdle()
 
         assertEquals(6, StylePackRegistry.allVisible(includeDebug = true).size)
-        for (builtIn in StylePackRegistry.builtIn) {
+        for (builtIn in MioBuiltInStylePacks.builtIn) {
             compose.onNodeWithText(builtIn.label).assertExists()
         }
         compose.onNodeWithText(DevBrutalistPack.label).performScrollTo().assertIsDisplayed()
@@ -131,10 +148,10 @@ class PreferenceDebugTouchstoneToggleTest {
         compose.onNodeWithTag("debug_touchstone_styles_switch").performScrollTo().performClick()
         compose.waitForIdle()
 
-        assertFalse(DebugStylePackRegistry.enabled.value)
+        assertFalse(DebugStylePackController.enabled.value)
         assertEquals(
             "Disabling debug touchstones while dev_brutalist is selected must fall back host silently to mio_floating",
-            StylePackRegistry.ID_FLOATING,
+            MioBuiltInStylePacks.PRIMARY_PACK_ID,
             resolvedHostPackId,
         )
 
@@ -144,7 +161,7 @@ class PreferenceDebugTouchstoneToggleTest {
 
         compose.onNodeWithText(DevBrutalistPack.label).assertDoesNotExist()
         compose.onNodeWithText(DevEinkPack.label).assertDoesNotExist()
-        for (builtIn in StylePackRegistry.builtIn) {
+        for (builtIn in MioBuiltInStylePacks.builtIn) {
             compose.onNodeWithText(builtIn.label).assertExists()
         }
     }
@@ -152,7 +169,7 @@ class PreferenceDebugTouchstoneToggleTest {
     @Test
     @Config(sdk = [36], qualifiers = "w412dp-h1200dp-xhdpi")
     fun fallbackAfterDisablingTouchstoneWritesTuningAndResetToOriginalBucket() {
-        DebugStylePackRegistry.setEnabled(true)
+        DebugStylePackController.setEnabled(true)
         val liveEffect = MutableStateFlow(EffectSettings(styleKitId = DevBrutalistPack.id))
         val setCalls = mutableListOf<Triple<String, String, StyleTuningValue>>()
         val resetCalls = mutableListOf<String>()
@@ -179,7 +196,7 @@ class PreferenceDebugTouchstoneToggleTest {
         val viewModel = SettingsViewModel(repo)
 
         // Disable debug packs while persisted styleKitId is still dev_brutalist -> silent fallback to mio_floating
-        DebugStylePackRegistry.setEnabled(false)
+        DebugStylePackController.setEnabled(false)
 
         compose.setContent {
             ProvideMioStyleHost(
@@ -201,7 +218,7 @@ class PreferenceDebugTouchstoneToggleTest {
 
         assertEquals(
             "Fallback tuning write must target resolved mio_floating bucket instead of dead dev_brutalist bucket",
-            listOf(Triple(StylePackRegistry.ID_FLOATING, "surface_opacity", StyleTuningValue.FloatVal(0.75f))),
+            listOf(Triple(MioBuiltInStylePacks.PRIMARY_PACK_ID, "surface_opacity", StyleTuningValue.FloatVal(0.75f))),
             setCalls,
         )
 
@@ -210,7 +227,7 @@ class PreferenceDebugTouchstoneToggleTest {
 
         assertEquals(
             "Fallback tuning reset must target resolved mio_floating bucket",
-            listOf(StylePackRegistry.ID_FLOATING),
+            listOf(MioBuiltInStylePacks.PRIMARY_PACK_ID),
             resetCalls,
         )
     }

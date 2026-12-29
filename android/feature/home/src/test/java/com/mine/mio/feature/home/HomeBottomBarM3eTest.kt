@@ -40,8 +40,9 @@ import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
-import com.mine.mio.core.designsystem.theme.style.rememberSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
+import com.mine.mio.core.designsystem.theme.style.packs.m3e.M3ePack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.feature.home.component.DEFAULT_HOME_INDICATOR_TAG
 import com.mine.mio.feature.home.component.HomeBottomBar
 import com.mine.mio.feature.home.component.HomeTabSwitchState
@@ -72,30 +73,27 @@ class HomeBottomBarM3eTest {
         var settingsClicks = 0
 
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.M3e) {
-                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
-                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
-                    HomeBottomBar(
-                        selectedTab = selectedTab,
-                        onHomeClick = {
-                            selectedTab = HomeTab.Home
-                            homeClicks++
-                        },
-                        onPetsClick = {
-                            selectedTab = HomeTab.Pets
-                            petsClicks++
-                        },
-                        onPlusClick = { chatClicks++ },
-                        onCreationClick = {
-                            selectedTab = HomeTab.Creation
-                            creationClicks++
-                        },
-                        onSettingsClick = {
-                            selectedTab = HomeTab.Settings
-                            settingsClicks++
-                        },
-                    )
-                }
+            MioTheme(styleKit = M3ePack) {
+                HomeBottomBar(
+                    selectedTab = selectedTab,
+                    onHomeClick = {
+                        selectedTab = HomeTab.Home
+                        homeClicks++
+                    },
+                    onPetsClick = {
+                        selectedTab = HomeTab.Pets
+                        petsClicks++
+                    },
+                    onPlusClick = { chatClicks++ },
+                    onCreationClick = {
+                        selectedTab = HomeTab.Creation
+                        creationClicks++
+                    },
+                    onSettingsClick = {
+                        selectedTab = HomeTab.Settings
+                        settingsClicks++
+                    },
+                )
             }
         }
         compose.waitForIdle()
@@ -139,19 +137,16 @@ class HomeBottomBarM3eTest {
 
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.M3e) {
-                val engine = rememberSurfaceEngine(StylePackRegistry.M3e)
-                CompositionLocalProvider(LocalSurfaceEngine provides engine) {
-                    HomeBottomBar(
-                        selectedTab = HomeTab.Home,
-                        onHomeClick = { homeClicks++ },
-                        onPetsClick = {},
-                        onPlusClick = {},
-                        onCreationClick = {},
-                        onSettingsClick = { settingsClicks++ },
-                        pagerPosition = { pagerPos },
-                    )
-                }
+            MioTheme(styleKit = M3ePack) {
+                HomeBottomBar(
+                    selectedTab = HomeTab.Home,
+                    onHomeClick = { homeClicks++ },
+                    onPetsClick = {},
+                    onPlusClick = {},
+                    onCreationClick = {},
+                    onSettingsClick = { settingsClicks++ },
+                    pagerPosition = { pagerPos },
+                )
             }
         }
         compose.mainClock.advanceTimeByFrame()
@@ -184,7 +179,7 @@ class HomeBottomBarM3eTest {
         lateinit var switchState: HomeTabSwitchState
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.M3e) {
+            MioTheme(styleKit = M3ePack) {
                 val pagerState = rememberPagerState(initialPage = 0, pageCount = { HomeTab.entries.size })
                 switchState = rememberHomeTabSwitchState(pagerState)
             }
@@ -211,7 +206,7 @@ class HomeBottomBarM3eTest {
         var settingsClicks = 0
         var chatClicks = 0
 
-        val noBypassPack = StylePackRegistry.LiquidGlass.copy(
+        val noBypassPack = LiquidGlassPack.copy(
             id = "test_home_bar_no_chromatic_bypass",
             chromeRenderer = FloatingPageChromeRenderer,
         )
@@ -229,7 +224,7 @@ class HomeBottomBarM3eTest {
                 Text("自定义主页底栏", modifier = Modifier.testTag("custom_home_bottom_bar"))
             }
         }
-        val customPack = StylePackRegistry.Original.copy(
+        val customPack = MioOriginalPack.copy(
             id = "test_home_bar_custom_chrome",
             chromeRenderer = customChrome,
         )
@@ -237,7 +232,7 @@ class HomeBottomBarM3eTest {
         compose.setContent {
             val pack = when (scenario) {
                 0 -> noBypassPack
-                1 -> StylePackRegistry.LiquidGlass
+                1 -> LiquidGlassPack
                 else -> customPack
             }
             MioTheme(styleKit = pack, allowGlass = true) {
@@ -295,9 +290,9 @@ class HomeBottomBarM3eTest {
 
     @Test
     fun instantParadigmSnapsHomeBottomBarIndicatorAndTabSwitchWithZeroSpring() {
-        val instantPack = StylePackRegistry.Original.copy(
+        val instantPack = MioOriginalPack.copy(
             id = "test_home_bar_instant_pack",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 motion = StyleMotionTokens(
                     paradigm = MotionParadigm.Instant,
                     pressFeedback = PressFeedback.None,

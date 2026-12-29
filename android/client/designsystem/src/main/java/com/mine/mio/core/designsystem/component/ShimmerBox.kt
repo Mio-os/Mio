@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.mioDurationMillis
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 微光占位私有参数（集中声明，见 design/claude/ui-rules.md §3.7）
 // 一轮扫过（左→右）的毫秒数
@@ -58,8 +59,8 @@ fun ShimmerBox(
     } else {
         null
     }
-    val base = MaterialTheme.colorScheme.surfaceContainerHighest
-    val highlight = MaterialTheme.colorScheme.surfaceBright
+    val base = MaterialTheme.styleColors.colorScheme.surfaceContainerHighest
+    val highlight = MaterialTheme.styleColors.colorScheme.surfaceBright
     val brushColors = remember(highlight) {
         listOf(Color.Transparent, highlight.copy(alpha = ShimmerHighlightAlpha), Color.Transparent)
     }

@@ -2,6 +2,10 @@ package com.mine.mio.di
 
 import com.mine.mio.core.browser.AndroidBrowserBackend
 import com.mine.mio.core.browser.BrowserSession
+import com.mine.mio.core.color.AndroidColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.style.DevStylePackController
+import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.mobile.AndroidDeviceBackend
 import com.mine.mio.core.mobile.di.mobileModule
@@ -49,6 +53,8 @@ import org.koin.dsl.module
 
 val appModule = module {
     single<HostPlatform> { HostPlatform.ANDROID }
+    single<ColorCatalogFacade> { AndroidColorCatalogFacade }
+    single<DevStylePackController> { MioBuiltInStylePacks.devController() }
     // 冷启动引导印记与连续崩溃自愈看门狗（显式 Lambda 装配，避免反射注入默认参陷阱）
     single<ColdStartBootstrapStore> { SharedPreferencesBootstrapStore(androidContext()) }
     single { ColdStartBootstrapCoordinator(get()) }

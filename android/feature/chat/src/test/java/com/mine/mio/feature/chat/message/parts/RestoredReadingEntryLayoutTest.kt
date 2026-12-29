@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.A2uiActionBus
 import com.mine.mio.feature.chat.message.FollowState
@@ -62,7 +63,7 @@ class RestoredReadingEntryLayoutTest {
             }
             SideEffect { scroll = controller }
             val holder = rememberSaveableStateHolder()
-            MaterialTheme {
+            MioTheme {
                 CompositionLocalProvider(LocalListAnchor provides anchor) {
                     if (mounted) holder.SaveableStateProvider("reading-row", content)
                 }

@@ -52,6 +52,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.springSpec
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val EtchedDividerHalfHeight = 1.dp
 private val HairlineDividerHeight = 0.5.dp
@@ -147,7 +148,7 @@ internal fun CardGroupTitleRow(
     titleAction: (@Composable () -> Unit)?,
 ) {
     if (title == null && titleAction == null) return
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.primary) {
         ProvideTextStyle(MaterialTheme.typography.titleSmall) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -168,7 +169,7 @@ internal fun CardGroupTitleRow(
 
 /** 分离拼合卡片分组容器（Mio 原风、Material 3 Expressive 与默认风格包消费）。 */
 @Composable
-internal fun SplitCardGroup(
+fun SplitCardGroup(
     modifier: Modifier,
     title: (@Composable () -> Unit)?,
     titleAction: (@Composable () -> Unit)?,
@@ -210,7 +211,7 @@ internal fun SplitCardGroup(
 
 /** 整壳分组卡片容器（供纯新拟态 2dp 蚀刻缝与液态玻璃 0.5dp 发丝线分别由各自 controlRenderer 注入分隔线）。 */
 @Composable
-internal fun UnifiedShellCardGroup(
+fun UnifiedShellCardGroup(
     modifier: Modifier,
     title: (@Composable () -> Unit)?,
     titleAction: (@Composable () -> Unit)?,
@@ -230,7 +231,7 @@ internal fun UnifiedShellCardGroup(
 }
 
 @Composable
-internal fun EtchedCardGroupDivider() {
+fun EtchedCardGroupDivider() {
     val (etchDark, etchLight) = LocalSurfaceEngine.current.etchedDividerColors()
     Column(
         modifier = Modifier
@@ -243,10 +244,8 @@ internal fun EtchedCardGroupDivider() {
 }
 
 @Composable
-internal fun HairlineInsetCardGroupDivider() {
-    val hairlineColor = LocalSurfaceEngine.current.dividerColor(
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = HairlineFallbackAlpha),
-    )
+fun HairlineInsetCardGroupDivider() {
+    val hairlineColor = LocalSurfaceEngine.current.dividerColor()
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -387,7 +386,7 @@ internal fun CardGroupHeader(
     }
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
-    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurfaceVariant) {
         ProvideTextStyle(MaterialTheme.typography.labelLarge) {
             Box(modifier = Modifier.fillMaxWidth().surface(cardStyle, shape)) {
                 Box(
@@ -443,7 +442,7 @@ private fun UnifiedShellCardGroupBody(
 
     segments.forEachIndexed { segIdx, (headerContent, rows) ->
         if (headerContent != null) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurfaceVariant) {
                 ProvideTextStyle(MaterialTheme.typography.labelLarge) {
                     Box(
                         modifier = Modifier

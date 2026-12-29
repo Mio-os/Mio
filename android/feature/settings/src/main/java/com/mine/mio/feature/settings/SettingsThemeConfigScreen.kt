@@ -17,11 +17,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.withBakedSchemes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.newCustomThemeTemplate
+import com.mine.mio.feature.settings.component.ColorPolicyNoticeBanner
 import com.mine.mio.feature.settings.component.CustomThemeHeaderRow
 import com.mine.mio.feature.settings.component.CustomThemeList
 import com.mine.mio.feature.settings.component.ThemeCreateModeDialog
@@ -48,6 +50,7 @@ fun SettingsThemeConfigScreen(
 
     SettingsThemeConfigScreenContent(
         uiState = uiState,
+        colorCatalog = viewModel.colorCatalog,
         onBack = onBack,
         onThemeSelect = viewModel::onThemeIdSelect,
         onCreateClick = { showModeDialog = true },
@@ -82,6 +85,7 @@ fun SettingsThemeConfigScreen(
 @Composable
 private fun SettingsThemeConfigScreenContent(
     uiState: SettingsUiState,
+    colorCatalog: ColorCatalogFacade? = null,
     onBack: () -> Unit,
     onThemeSelect: (String) -> Unit,
     onCreateClick: () -> Unit,
@@ -93,6 +97,7 @@ private fun SettingsThemeConfigScreenContent(
         onBack = onBack,
     ) {
         Spacer(modifier = Modifier.height(MaterialTheme.mioSpacing.s))
+        ColorPolicyNoticeBanner(policy = LocalMioStyleKit.current.colorPolicy)
         val effectiveDynamicColor = uiState.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
         if (effectiveDynamicColor) {
             EmptyStateHint(
@@ -100,7 +105,11 @@ private fun SettingsThemeConfigScreenContent(
                 modifier = Modifier.padding(SectionHintPadding),
             )
         } else {
-            ThemePresetSection(themeId = uiState.themeId, onThemeSelect = onThemeSelect)
+            ThemePresetSection(
+                themeId = uiState.themeId,
+                onThemeSelect = onThemeSelect,
+                colorCatalog = colorCatalog,
+            )
             CustomThemeHeaderRow(onCreateClick = onCreateClick)
             CustomThemeList(
                 customThemes = uiState.customThemes,
@@ -108,6 +117,7 @@ private fun SettingsThemeConfigScreenContent(
                 onThemeSelect = onThemeSelect,
                 onEditClick = onEditClick,
                 onDeleteRequest = onDeleteRequest,
+                colorCatalog = colorCatalog,
             )
         }
     }
@@ -122,15 +132,13 @@ private fun SettingsThemeConfigScreenPreview() {
                 themeId = "sakura",
                 customThemes = listOf(
                     newCustomThemeTemplate(ThemeColorMode.One)
-                        .copy(id = "custom-1", name = "我的主题")
-                        .withBakedSchemes(),
+                        .copy(id = "custom-1", name = "我的主题"),
                     newCustomThemeTemplate(ThemeColorMode.Three)
                         .copy(
                             id = "custom-2",
                             name = "",
                             seedColorsArgb = listOf(0xFF006A60, 0xFF7D5260, 0xFF625B71),
-                        )
-                        .withBakedSchemes(),
+                        ),
                 ),
             ),
             onBack = {},

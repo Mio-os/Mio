@@ -1,6 +1,6 @@
 package com.mine.mio.navigation
 
-import android.app.Application
+import com.mine.mio.AppTestStyleBootstrapApplication
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.PredictiveBackHandler
@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
 // 2. 非预测式返回（直接 onBackPressed 产生空 progress 流）在 morph 期间也必须正常 pop，绝不静默吞掉；
 // 3. 进入设置/提供商等子页后系统返回直通 NavDisplay.onBack 正常出栈。
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = AppTestStyleBootstrapApplication::class)
 class MorphBackGestureRegressionTest {
     @get:Rule val compose = createComposeRule()
 

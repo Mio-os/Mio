@@ -2,13 +2,17 @@ package com.mine.mio.feature.settings.component
 
 import android.os.Build
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.ValuePill
-import com.mine.mio.core.designsystem.theme.PresetThemes
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.NodeBackground
@@ -24,31 +28,37 @@ internal fun VisualColorGroup(
     customThemes: List<CustomTheme>,
     onDynamicColorToggle: (Boolean) -> Unit,
     onThemeConfigClick: () -> Unit,
+    colorCatalog: ColorCatalogFacade? = null,
 ) {
+    val catalog = rememberSettingsColorCatalog(colorCatalog)
     val activeCustom = customThemes.firstOrNull { it.id == themeId }
-    val activePreset = PresetThemes.firstOrNull { it.id == themeId }
-    CardGroup(title = { Text(stringResource(R.string.settings_sub_color_system)) }) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val activePreset = catalog?.findPreset(themeId)
+    val activeColorPolicy = LocalMioStyleKit.current.colorPolicy
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+        ColorPolicyNoticeBanner(policy = activeColorPolicy)
+        CardGroup(title = { Text(stringResource(R.string.settings_sub_color_system)) }) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                item(
+                    headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
+                    supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
+                    trailingContent = { MioSwitch(checked = dynamicColor, onCheckedChange = onDynamicColorToggle) },
+                )
+            }
             item(
-                headlineContent = { Text(stringResource(R.string.settings_dynamic_color)) },
-                supportingContent = { Text(stringResource(R.string.settings_dynamic_color_desc)) },
-                trailingContent = { MioSwitch(checked = dynamicColor, onCheckedChange = onDynamicColorToggle) },
+                onClick = onThemeConfigClick,
+                headlineContent = { Text(stringResource(R.string.settings_custom_theme)) },
+                supportingContent = { Text(stringResource(R.string.settings_custom_theme_desc)) },
+                trailingContent = {
+                    when {
+                        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                            ValuePill(text = stringResource(R.string.settings_dynamic_color))
+                        activeCustom != null ->
+                            ValuePill(text = activeCustom.name.ifBlank { stringResource(R.string.settings_unnamed_theme) })
+                        activePreset != null -> Text(stringResource(activePreset.nameResId))
+                    }
+                },
             )
         }
-        item(
-            onClick = onThemeConfigClick,
-            headlineContent = { Text(stringResource(R.string.settings_custom_theme)) },
-            supportingContent = { Text(stringResource(R.string.settings_custom_theme_desc)) },
-            trailingContent = {
-                when {
-                    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-                        ValuePill(text = stringResource(R.string.settings_dynamic_color))
-                    activeCustom != null ->
-                        ValuePill(text = activeCustom.name.ifBlank { stringResource(R.string.settings_unnamed_theme) })
-                    activePreset != null -> activePreset.name()
-                }
-            },
-        )
     }
 }
 

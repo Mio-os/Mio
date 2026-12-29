@@ -14,14 +14,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 
-internal val SwitchTrackWidth = 48.dp
-internal val SwitchTrackHeight = 28.dp
-internal val ControlIosShadowRadius = 3.dp
-internal val ControlIosShadowOffsetY = 1.dp
-internal val ControlLedDotSize = 5.dp
-internal const val DisabledControlAlpha = 0.45f
-internal const val IosThumbShadowAlpha = 0.22f
-internal const val IosTrackUncheckedAlpha = 0.20f
+val SwitchTrackWidth = 48.dp
+val SwitchTrackHeight = 28.dp
+val ControlIosShadowRadius = 3.dp
+val ControlIosShadowOffsetY = 1.dp
+val ControlLedDotSize = 5.dp
+const val DisabledControlAlpha = 0.45f
+const val IosThumbShadowAlpha = 0.22f
+const val IosTrackUncheckedAlpha = 0.20f
 
 /** 全站标准开关原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
 @Composable

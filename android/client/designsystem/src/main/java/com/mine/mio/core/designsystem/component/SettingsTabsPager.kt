@@ -101,7 +101,7 @@ val TabPagerScrollSpec: AnimationSpec<Float> = defaultTabPagerScrollSpec(TabPage
 // 翻页器与底部页签的同步闸（只判「谁有权回写页签」，不参与动画）：
 // 只认手势造成的落定（拖拽结束记「待消化手势」，落定消费后才回写）；药丸点击作废悬挂手势，程序化翻页静默
 @Stable
-internal class SwipeTabSync {
+class SwipeTabSync {
     // 用户拖拽结束次数（含甩动开始）
     private var dragEnds = 0
 
@@ -129,7 +129,7 @@ internal class SwipeTabSync {
 // 翻页器形态的页签内容分发（SettingsTabsPage 页签形态的唯一实现体）：
 // pagerState 由骨架持有 = 唯一位置；本件只做药丸点击下发移动任务、拖拽起止记账、落定回写
 @Composable
-internal fun SwipeableTabsContent(
+fun SwipeableTabsContent(
     pagerState: PagerState,
     tabs: List<String>,
     selectedTab: Int,

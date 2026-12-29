@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
 // 配色与输入框外框统一委托 LocalMioStyleKit.current.controlRenderer，多行分支委托 CursorFollowTextField。
@@ -167,7 +168,7 @@ fun EditorDropdownField(
             expanded = expanded && enabled && isForeground,
             onDismissRequest = { expanded = false },
             shape = fieldShape,
-            containerColor = engine.dialogContainerColor(MaterialTheme.colorScheme.surfaceContainer),
+            containerColor = engine.dialogContainerColor(),
         ) {
             options.forEach { (key, text) ->
                 val selected = key == valueKey
@@ -175,7 +176,7 @@ fun EditorDropdownField(
                     text = {
                         Text(
                             text = text,
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            color = if (selected) MaterialTheme.styleColors.colorScheme.primary else Color.Unspecified,
                         )
                     },
                     trailingIcon = if (selected) {
@@ -183,7 +184,7 @@ fun EditorDropdownField(
                             Icon(
                                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.styleColors.colorScheme.primary,
                             )
                         }
                     } else {

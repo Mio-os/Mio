@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
@@ -24,6 +25,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 internal fun ThemePresetSection(
     themeId: String,
     onThemeSelect: (String) -> Unit,
+    colorCatalog: ColorCatalogFacade? = null,
 ) {
     Text(
         text = stringResource(R.string.settings_preset_theme),
@@ -42,6 +44,7 @@ internal fun ThemePresetSection(
         PresetThemeButtonGroup(
             themeId = themeId,
             modifier = Modifier.fillMaxWidth(),
+            colorCatalog = colorCatalog,
             onChangeTheme = onThemeSelect,
         )
     }

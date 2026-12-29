@@ -40,10 +40,12 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.AppIcons
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
+import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
+import com.mine.mio.core.designsystem.theme.style.DesignSystemTestFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -55,8 +57,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class SettingsScrollLayoutTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun `大标题折叠状态机按上下限消耗位移并可完整还原`() {
@@ -309,7 +314,7 @@ class SettingsScrollLayoutTest {
     fun `经典单页滚动折叠大标题不引起整页重组`() {
         var settingsRecompositions = 0
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Neumorphism) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeClassicPack) {
                 SettingsPage(title = "经典设置", onBack = {}) {
                     SideEffect { settingsRecompositions++ }
                     repeat(12) { i ->
@@ -329,7 +334,7 @@ class SettingsScrollLayoutTest {
     fun `顶层悬浮页标题胶囊首屏常驻且滚动零重组`() {
         var topLevelRecompositions = 0
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Floating) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                 TopLevelPage(title = "设置") { _, _ ->
                     SideEffect { topLevelRecompositions++ }
                     repeat(12) { i ->
@@ -425,7 +430,7 @@ class SettingsScrollLayoutTest {
                 override fun TextUnit.toDp(): Dp = Dp(value * fontScale)
             }
             CompositionLocalProvider(LocalDensity provides linearScaledDensity) {
-                MioTheme(styleKit = MioStyleKits.Floating) {
+                MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                     val d = LocalDensity.current
                     headlineLineHeightDp = with(d) {
                         androidx.compose.material3.MaterialTheme.typography.headlineMedium.lineHeight.toDp()
@@ -462,7 +467,7 @@ class SettingsScrollLayoutTest {
         var foreground by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalNavForeground provides foreground) {
-                MioTheme(styleKit = MioStyleKits.Floating) {
+                MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                     FocuslessScrimDialog(onDismiss = {}) {
                         Text("弹窗内容", modifier = Modifier.testTag("scrim_content"))
                     }
@@ -499,7 +504,7 @@ class SettingsScrollLayoutTest {
                 override fun TextUnit.toDp(): Dp = Dp(value * fontScale)
             }
             CompositionLocalProvider(LocalDensity provides doubleDensity) {
-                MioTheme(styleKit = MioStyleKits.Floating) {
+                MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                     computedItemHeight = wheelItemHeight()
                     WheelSheet(
                         title = "选择档位",
@@ -527,7 +532,7 @@ class SettingsScrollLayoutTest {
         var classicClicks = 0
         compose.setContent {
             CompositionLocalProvider(LocalNavForeground provides foreground) {
-                MioTheme(styleKit = MioStyleKits.Floating) {
+                MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                     Column {
                         SettingsFloatingTopBar(
                             title = "悬浮页",
@@ -564,7 +569,7 @@ class SettingsScrollLayoutTest {
 
     private fun setAdvancedContent(content: @Composable () -> Unit) {
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Floating) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                 content()
             }
         }

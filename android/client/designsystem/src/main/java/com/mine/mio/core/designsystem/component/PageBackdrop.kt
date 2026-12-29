@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
 import com.mine.mio.core.designsystem.theme.style.bakeStaticBlurredWallpaper
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +49,7 @@ fun PageBackdrop(
     hazeState: HazeState = remember { HazeState() },
     depth: Int = 0,
     modifier: Modifier = Modifier,
-    baseColor: Color = MaterialTheme.colorScheme.background,
+    baseColor: Color = MaterialTheme.styleColors.colorScheme.background,
     // 自定义背景层（渐变/动效）；非空时优先于 imageModel
     gradientContent: (@Composable () -> Unit)? = null,
     imageModel: Any? = null,

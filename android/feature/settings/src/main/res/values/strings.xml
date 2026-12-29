@@ -21,6 +21,8 @@
     <string name="settings_add_theme">新建</string>
     <string name="settings_no_custom_themes">暂无</string>
     <string name="settings_dynamic_color_hint">已开启动态颜色，将跟随系统壁纸取色，预设与自定义主题暂不可用。</string>
+    <string name="settings_color_policy_accent_and_tint_hint">当前风格会保持自身材质底色，主题配色主要作用于强调色与微着色。</string>
+    <string name="settings_color_policy_locked_hint">当前风格锁定了专属色域，主题配色暂不生效；你仍可自由修改并安全保存，切回其他风格后将自动恢复。</string>
     <string name="settings_preset_font">预设字体</string>
     <string name="settings_custom_font">自定义字体</string>
     <string name="settings_no_custom_fonts">暂无</string>

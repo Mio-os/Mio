@@ -1,6 +1,6 @@
 package com.mine.mio.navigation
 
-import android.app.Application
+import com.mine.mio.AppTestStyleBootstrapApplication
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.model.RegexGroup
@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 // 提示注入页 Compose 布局冒烟（Robolectric/JVM）：只 setContent + waitForIdle，判断树能不能被测量。
 // 用裸 Application 当宿主绕开 Koin（进程级单例，多条用例会炸）；VM 用 fake 仓库显式构造
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = AppTestStyleBootstrapApplication::class)
 class PromptInjectionScreenLayoutTest {
 
     @get:Rule

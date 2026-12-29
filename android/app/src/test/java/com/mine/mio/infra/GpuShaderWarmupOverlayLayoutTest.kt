@@ -1,6 +1,6 @@
 package com.mine.mio.infra
 
-import android.app.Application
+import com.mine.mio.AppTestStyleBootstrapApplication
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
  * 3. 验证 `active = false` 时零绘制、零回调。
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = AppTestStyleBootstrapApplication::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GpuShaderWarmupOverlayLayoutTest {
 

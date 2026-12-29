@@ -72,7 +72,7 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val globalSnackbar = LocalAppSnackbarState.current
     val localSnackbar = remember { AppSnackbarState() }
     val snackbar = globalSnackbar ?: localSnackbar
-    val canvasColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
+    val canvasColor = LocalSurfaceEngine.current.pageCanvasColor()
     fun world(px: Offset) = state.world(px / density)
     fun hit(px: Offset) = current.hit(world(px), 23f / state.zoom, state::position)
 

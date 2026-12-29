@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.core.model.Modality
@@ -75,7 +76,7 @@ fun ModelCard(
     val contentColor = if (selected) {
         kit.controlRenderer.selectedCardContentColor()
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.styleColors.colorScheme.onSurface
     }
     // 外层 Box 挂 Modifier.surface（外阴影零裁切），内层 Row clip(shape) 承载点击与涟漪
     Box(

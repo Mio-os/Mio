@@ -48,7 +48,7 @@ import kotlin.math.roundToInt
 /** 悬浮顶/底条共享投影收口：仅对声明了正 elevation 的风格按 `Dimens.segmentTabElevation` 限高，
  * 严禁向 0dp 零阴影（如 E-Ink）或自带 `outerShadows`（新拟态/粗野主义）风格强塞 M3 阴影。 */
 @Composable
-internal fun floatingBarSurfaceStyle(surfaceEngine: SurfaceEngine): SurfaceStyle {
+fun floatingBarSurfaceStyle(surfaceEngine: SurfaceEngine): SurfaceStyle {
     val rawBarStyle = surfaceEngine.surface(SurfaceSlot.BottomBar, null)
     return if (rawBarStyle.elevation > 0.dp) {
         rawBarStyle.copy(elevation = minOf(rawBarStyle.elevation, Dimens.segmentTabElevation))
@@ -84,7 +84,7 @@ fun SegmentTabRow(
 }
 
 @Composable
-internal fun DefaultSegmentTabRow(
+fun DefaultSegmentTabRow(
     tabs: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,

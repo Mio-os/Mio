@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -42,7 +43,7 @@ private const val DirectionEpsilon = 0.002f
 
 // 行进方向（[-1, 1]，指数平滑）：拉伸形态的方向来源；连续权重换向无跳，收敛后不再写状态
 @Composable
-internal fun rememberTabDirection(position: Float): Float {
+fun rememberTabDirection(position: Float): Float {
     var last by remember { mutableFloatStateOf(position) }
     val direction = remember { mutableFloatStateOf(1f) }
     SideEffect {
@@ -67,8 +68,8 @@ internal fun TabCell(
     onClick: (() -> Unit)?,
 ) {
     val contentColor = lerp(
-        MaterialTheme.colorScheme.onSurfaceVariant,
-        MaterialTheme.colorScheme.onSurface,
+        MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        MaterialTheme.styleColors.colorScheme.onSurface,
         emphasis,
     )
     Box(
@@ -105,7 +106,7 @@ internal fun TabCell(
 }
 
 @Composable
-internal fun SegmentLabelStrip(
+fun SegmentLabelStrip(
     tabs: List<String>,
     selected: Int,
     pos: Float,

@@ -9,8 +9,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
 import org.junit.Assert.assertEquals
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,8 +24,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class ShortDoubleTapGestureLayerTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     private class Counts {
         var tap = 0

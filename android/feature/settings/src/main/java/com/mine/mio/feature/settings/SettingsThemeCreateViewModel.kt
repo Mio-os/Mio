@@ -2,7 +2,8 @@ package com.mine.mio.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.mine.mio.core.designsystem.theme.withBakedSchemes
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeColorMode
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withContext
 class SettingsThemeCreateViewModel(
     private val repository: SettingsRepository,
     colorMode: ThemeColorMode,
+    private val colorCatalog: ColorCatalogFacade = StyleSystemBootstrap.colorCatalog,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsThemeCreateUiState(newCustomThemeTemplate(colorMode)))
     internal val uiState = _uiState.asStateFlow()
@@ -49,7 +51,7 @@ class SettingsThemeCreateViewModel(
                 val input = state.theme.copy(name = "")
                 val baked = prepared?.takeIf { baked ->
                     baked.copy(lightSchemeArgb = emptyList(), darkSchemeArgb = emptyList()) == input
-                } ?: withContext(Dispatchers.Default) { input.withBakedSchemes() }.also { prepared = it }
+                } ?: withContext(Dispatchers.Default) { colorCatalog.bakeCustomTheme(input) }.also { prepared = it }
                 repository.createCustomTheme(baked.copy(name = state.theme.name))
                 _uiState.update { it.copy(isSaving = false, isSaved = true) }
             } catch (error: CancellationException) {

@@ -42,10 +42,10 @@ import com.mine.mio.core.designsystem.theme.style.DelegatingChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.StylePack
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.ChatStageTestHarness
 import dev.chrisbanes.haze.HazeState
@@ -92,9 +92,10 @@ class ComposerSurfaceOverlayTest {
     private fun solidWhiteComposerPack(
         id: String = "test_solid_white_composer",
         composerCustomModifier: (@Composable Modifier.(androidx.compose.ui.graphics.Shape) -> Modifier)? = null,
-    ): StylePack = StylePackRegistry.Original.copy(
+    ): StylePack = MioOriginalPack.copy(
         id = id,
-        surfaceCompiler = { _, _, _, _ ->
+        surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+            val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
             val specs = SurfaceSpecPack(
                 SurfaceSlot.entries.associateWith { slot ->
                     if (slot == SurfaceSlot.Composer) {
@@ -107,7 +108,7 @@ class ComposerSurfaceOverlayTest {
                     }
                 },
             )
-            CompiledSurfacePack(specs, specs, CompiledSurfaceSemantics(supportsGlass = false))
+            CompiledSurfacePack(specs, specs, base.semantics.copy(supportsGlass = false))
         },
     )
 
@@ -428,7 +429,7 @@ class ComposerSurfaceOverlayTest {
         var capturedRingColors: ContextRingColors? = null
         lateinit var testDensity: Density
 
-        val customPack = StylePack(
+        val customPack = MioOriginalPack.copy(
             id = "test_custom_composer_no_overlay",
             label = "Custom Composer No Overlay",
             description = "Custom ComposerChrome intentionally ignores LocalComposerSurfaceOverlay",

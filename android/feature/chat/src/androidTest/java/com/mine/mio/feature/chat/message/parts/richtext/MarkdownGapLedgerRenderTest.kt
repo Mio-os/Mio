@@ -3,8 +3,13 @@ package com.mine.mio.feature.chat.message.parts.richtext
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mine.mio.core.color.AndroidColorCatalogFacade
+import com.mine.mio.core.color.AndroidColorSource
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
+import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,6 +21,17 @@ class MarkdownGapLedgerRenderTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    @Before
+    fun ensureStyleBootstrap() {
+        StyleSystemBootstrap.initialize(
+            colorSource = AndroidColorSource,
+            colorCatalog = AndroidColorCatalogFacade,
+            devController = MioBuiltInStylePacks.devController(),
+            primaryPackId = MioBuiltInStylePacks.PRIMARY_PACK_ID,
+            builtInPacks = MioBuiltInStylePacks.builtIn,
+        )
+    }
 
     private fun heightOf(fragment: String): Int =
         compose.onNodeWithText(fragment, substring = true).fetchSemanticsNode().size.height

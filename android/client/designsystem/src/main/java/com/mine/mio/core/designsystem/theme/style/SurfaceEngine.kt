@@ -14,38 +14,36 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
-import com.mine.mio.core.designsystem.theme.LocalDarkMode
-import com.mine.mio.core.designsystem.theme.PresetThemes
-import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.glassBorderColor
 import com.mine.mio.core.designsystem.theme.glassHazeStyle
-import com.mine.mio.core.designsystem.theme.lightExtendColors
-import com.mine.mio.core.model.StyleTuningValue
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 
-// 通用表面引擎（内核零具体风格包色表或基底硬编码）：
-// 消费 StyleResolver 产出的 ResolvedStylePack，提供 21 槽按需解析、嵌套毛玻璃零二次模糊降级与通用宿主色通道。
+// 通用表面引擎（内核零具体风格包色表、零静默兜底与零二次变换）：
+// 消费 StyleResolver 产出的 ResolvedStylePack，提供 21 槽按需解析、嵌套毛玻璃零二次模糊降级与非空宿主语义色通道。
 
 @Composable
 internal fun resolveColorSpec(
     spec: ColorSpec,
     namedColors: Map<String, Color> = emptyMap(),
+    packId: String = "<unknown>",
 ): Color = when (spec) {
     is ColorSpec.Scheme -> schemeColor(spec.slot)
     is ColorSpec.Extend -> extendColor(spec.slot)
     ColorSpec.GlassBorder -> glassBorderColor()
     is ColorSpec.Blend -> lerp(
-        resolveColorSpec(spec.base, namedColors),
-        resolveColorSpec(spec.overlay, namedColors),
+        resolveColorSpec(spec.base, namedColors, packId),
+        resolveColorSpec(spec.overlay, namedColors, packId),
         spec.fraction,
     )
-    is ColorSpec.Named -> namedColors[spec.key] ?: resolveColorSpec(spec.fallback, namedColors)
+    is ColorSpec.Named -> namedColors[spec.key]
+        ?: error("Missing named color '${spec.key}' in StylePack '$packId'")
     is ColorSpec.Absolute -> Color(spec.argb)
 }
 
 @Composable
 private fun schemeColor(slot: SchemeColorSlot): Color {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     return when (slot) {
         SchemeColorSlot.Background -> scheme.background
         SchemeColorSlot.Surface -> scheme.surface
@@ -68,7 +66,7 @@ private fun schemeColor(slot: SchemeColorSlot): Color {
 
 @Composable
 private fun extendColor(slot: ExtendColorSlot): Color {
-    val extend = MaterialTheme.extendColors
+    val extend = MaterialTheme.styleColors.extendColors
     return when (slot) {
         ExtendColorSlot.Green1 -> extend.green1
         ExtendColorSlot.Green2 -> extend.green2
@@ -82,22 +80,23 @@ private fun extendColor(slot: ExtendColorSlot): Color {
 fun resolveSurfaceStyle(
     spec: SurfaceSpec,
     namedColors: Map<String, Color> = emptyMap(),
+    packId: String = "<unknown>",
 ): SurfaceStyle {
     var fill: SurfaceFill = SurfaceFill.Solid(Color.Transparent)
     when (val f = spec.fill) {
         FillSpec.None -> {}
-        is FillSpec.Solid -> fill = SurfaceFill.Solid(resolveColorSpec(f.color, namedColors).copy(alpha = f.alpha))
+        is FillSpec.Solid -> fill = SurfaceFill.Solid(resolveColorSpec(f.color, namedColors, packId).copy(alpha = f.alpha))
         is FillSpec.Gradient -> fill = SurfaceFill.Gradient(
-            colors = f.colors.map { resolveColorSpec(it, namedColors) },
+            colors = f.colors.map { resolveColorSpec(it, namedColors, packId) },
             stops = f.stops.takeIf { it.isNotEmpty() },
             angleDeg = f.angleDeg,
         )
-        is FillSpec.Image -> fill = resolveImageFill(f, namedColors)
+        is FillSpec.Image -> fill = resolveImageFill(f, namedColors, packId)
     }
     for (effect in spec.effects) {
         when (effect) {
             is EffectSpec.Glass -> {
-                val tint = resolveColorSpec(effect.tint, namedColors)
+                val tint = resolveColorSpec(effect.tint, namedColors, packId)
                 fill = SurfaceFill.Glass(
                     tint = tint,
                     blurRadius = effect.blurDp.dp,
@@ -118,11 +117,11 @@ fun resolveSurfaceStyle(
         }
     }
     val stroke = spec.stroke?.let {
-        val color = resolveColorSpec(it.color, namedColors)
+        val color = resolveColorSpec(it.color, namedColors, packId)
         SurfaceStroke(it.widthDp.dp, color.copy(alpha = color.alpha * it.alpha))
     }
     val outerShadows = spec.outerShadows.map { layer ->
-        val c = resolveColorSpec(layer.color, namedColors)
+        val c = resolveColorSpec(layer.color, namedColors, packId)
         SurfaceShadowLayer(
             radius = layer.radiusDp.dp,
             spread = layer.spreadDp.dp,
@@ -132,7 +131,7 @@ fun resolveSurfaceStyle(
         )
     }
     val innerShadows = spec.innerShadows.map { layer ->
-        val c = resolveColorSpec(layer.color, namedColors)
+        val c = resolveColorSpec(layer.color, namedColors, packId)
         SurfaceShadowLayer(
             radius = layer.radiusDp.dp,
             spread = layer.spreadDp.dp,
@@ -143,12 +142,12 @@ fun resolveSurfaceStyle(
     }
     val rimStroke = when (val rim = spec.rimStroke) {
         is RimStrokeSpec.Uniform -> {
-            val c = resolveColorSpec(rim.color, namedColors)
+            val c = resolveColorSpec(rim.color, namedColors, packId)
             SurfaceRimStroke.Uniform(rim.widthDp.dp, c.copy(alpha = c.alpha * rim.alpha))
         }
         is RimStrokeSpec.DirectionalBevel -> {
-            val lc = resolveColorSpec(rim.lightColor, namedColors)
-            val dc = resolveColorSpec(rim.darkColor, namedColors)
+            val lc = resolveColorSpec(rim.lightColor, namedColors, packId)
+            val dc = resolveColorSpec(rim.darkColor, namedColors, packId)
             SurfaceRimStroke.DirectionalBevel(
                 width = rim.widthDp.dp,
                 lightColor = lc.copy(alpha = lc.alpha * rim.alpha),
@@ -173,6 +172,7 @@ fun resolveSurfaceStyle(
 private fun resolveImageFill(
     spec: FillSpec.Image,
     namedColors: Map<String, Color>,
+    packId: String,
 ): SurfaceFill.Image {
     val painter = when (val source = spec.source) {
         is ImageSource.Uri -> rememberAsyncImagePainter(source.value)
@@ -182,21 +182,21 @@ private fun resolveImageFill(
     return SurfaceFill.Image(
         painter = painter,
         fit = spec.fit,
-        overlayColor = resolveColorSpec(ColorSpec.Scheme(SchemeColorSlot.Background), namedColors),
+        overlayColor = resolveColorSpec(ColorSpec.Scheme(SchemeColorSlot.Background), namedColors, packId),
         overlayAlpha = spec.overlayAlpha,
         ready = state is AsyncImagePainter.State.Success,
     )
 }
 
 /**
- * 通用表面引擎：直接由 [ResolvedStylePack] 驱动，彻底移除所有具体风格基底枚举分支。
+ * 通用表面引擎：直接由 [ResolvedStylePack] 驱动，零默认引擎实例、零二次变换、零语义色 fallback 参数。
  */
 @Stable
 class SurfaceEngine(
     val resolved: ResolvedStylePack,
 ) {
     private val semantics: CompiledSurfaceSemantics get() = resolved.compiledSurface.semantics
-    private val namedColors: Map<String, Color> get() = resolved.palette.namedColors
+    private val namedColors: Map<String, Color> get() = resolved.colors.namedColors
 
     val stylePack: StylePack get() = resolved.pack
     val styleKit: StylePack get() = resolved.pack
@@ -204,7 +204,7 @@ class SurfaceEngine(
     val isGlass: Boolean
         get() = semantics.supportsGlass && resolved.allowGlass
 
-    /** 通用静态背景预模糊半径（dp），供 `PageBackdrop` 直接消费（严禁直读旧 `activePack.blurPx`）。 */
+    /** 通用静态背景预模糊半径（dp），供 `PageBackdrop` 直接消费。 */
     val staticBackdropBlurDp: Float
         get() = semantics.staticBackdropBlurDp
 
@@ -216,8 +216,11 @@ class SurfaceEngine(
     val navUsesGlass: Boolean
         get() = isGlass && stylePack.chromeBlurTarget == ChromeBlurTarget.LiveContent
 
-    /** 声明式导航轨水滴透镜判据（仅限 designsystem 内部 LiquidGlassPack 与导航表面原语消费，禁止业务层直读）。 */
-    internal val navUsesChromaticLens: Boolean
+    /**
+     * 声明式导航轨水滴透镜判据（供 `:client:stylepacks` 导航表面原语消费；
+     * 业务层直读由 `styleSocketGate` S2 静态门禁强拦）。
+     */
+    val navUsesChromaticLens: Boolean
         get() = navUsesGlass && usesChromaticNavLens
 
     /** 标准能力引脚：当前风格包是否声明暂挂壁纸展示。 */
@@ -240,58 +243,44 @@ class SurfaceEngine(
 
     @Composable
     fun userBubbleContentColor(surfaceVisible: Boolean = true): Color {
-        if (!surfaceVisible) return MaterialTheme.colorScheme.onSurface
+        val scheme = MaterialTheme.styleColors.colorScheme
+        if (!surfaceVisible) return scheme.onSurface
         return when {
-            userBubbleUsesPrimaryFill -> MaterialTheme.colorScheme.onPrimary
-            semantics.userBubbleNeutralOnSurface -> MaterialTheme.colorScheme.onSurface
-            else -> MaterialTheme.colorScheme.onPrimaryContainer
+            userBubbleUsesPrimaryFill -> scheme.onPrimary
+            semantics.userBubbleNeutralOnSurface -> scheme.onSurface
+            else -> scheme.onPrimaryContainer
         }
     }
 
     @Composable
     fun userBubbleTextSelectionColors(surfaceVisible: Boolean = true): TextSelectionColors =
         resolveBubbleTextSelectionColors(
-            colorScheme = MaterialTheme.colorScheme,
+            colorScheme = MaterialTheme.styleColors.colorScheme,
             usesPrimaryFill = surfaceVisible && userBubbleUsesPrimaryFill,
         )
 
     @Composable
-    fun pageCanvasColor(fallback: Color): Color =
-        semantics.pageCanvasColor?.let { resolveColorSpec(it, namedColors) } ?: fallback
+    fun pageCanvasColor(): Color = resolveColorSpec(semantics.pageCanvasColor, namedColors, stylePack.id)
 
     @Composable
-    fun cardContainerColor(fallback: Color): Color =
-        semantics.cardContainerColor?.let { resolveColorSpec(it, namedColors) } ?: fallback
+    fun cardContainerColor(): Color = resolveColorSpec(semantics.cardContainerColor, namedColors, stylePack.id)
 
     @Composable
-    fun insetContainerColor(fallback: Color): Color =
-        semantics.insetContainerColor?.let { resolveColorSpec(it, namedColors) } ?: fallback
+    fun insetContainerColor(): Color = resolveColorSpec(semantics.insetContainerColor, namedColors, stylePack.id)
 
     @Composable
-    fun dialogContainerColor(fallback: Color): Color =
-        semantics.dialogContainerColor?.let { resolveColorSpec(it, namedColors) } ?: fallback
+    fun dialogContainerColor(): Color = resolveColorSpec(semantics.dialogContainerColor, namedColors, stylePack.id)
 
     @Composable
-    fun dividerColor(fallback: Color): Color =
-        semantics.dividerColor?.let { resolveColorSpec(it, namedColors) } ?: fallback
+    fun dividerColor(): Color = resolveColorSpec(semantics.dividerColor, namedColors, stylePack.id)
 
     @Composable
-    fun badgeContentColor(fallback: Color): Color =
-        semantics.badgeContentColor?.let { resolveColorSpec(it, namedColors) } ?: fallback
+    fun badgeContentColor(): Color = resolveColorSpec(semantics.badgeContentColor, namedColors, stylePack.id)
 
     @Composable
-    fun etchedDividerColors(
-        fallbackDark: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = DefaultEtchedDarkAlpha),
-        fallbackLight: Color = MaterialTheme.colorScheme.surfaceBright.copy(alpha = DefaultEtchedLightAlpha),
-    ): Pair<Color, Color> {
-        val darkSpec = semantics.etchedDividerDark
-        val lightSpec = semantics.etchedDividerLight
-        return if (darkSpec != null && lightSpec != null) {
-            resolveColorSpec(darkSpec, namedColors) to resolveColorSpec(lightSpec, namedColors)
-        } else {
-            dividerColor(fallbackDark) to fallbackLight
-        }
-    }
+    fun etchedDividerColors(): Pair<Color, Color> =
+        resolveColorSpec(semantics.etchedDividerDark, namedColors, stylePack.id) to
+            resolveColorSpec(semantics.etchedDividerLight, namedColors, stylePack.id)
 
     /** 槽位解析：外层已在毛玻璃气泡内时，嵌套槽位降级为轻量半透明 Solid，禁止二次 hazeBlur。 */
     @Composable
@@ -299,6 +288,7 @@ class SurfaceEngine(
         val base = resolveSurfaceStyle(
             spec = specFor(slot, hasGlassBackdrop = hazeState != null),
             namedColors = namedColors,
+            packId = stylePack.id,
         )
         if (!LocalInsideGlassSurface.current) return base
         val glass = base.fill as? SurfaceFill.Glass ?: return base
@@ -313,26 +303,11 @@ class SurfaceEngine(
 @Composable
 fun solidColor(slot: SchemeColorSlot): Color = resolveColorSpec(ColorSpec.Scheme(slot))
 
-private val DefaultEngine: SurfaceEngine by lazy {
-    val defaultScheme = PresetThemes.first().getColorScheme(dark = false)
-    val resolved = StyleResolver.resolve(
-        pack = StylePackRegistry.Default,
-        rawTuning = emptyMap(),
-        baseScheme = defaultScheme,
-        extendColors = lightExtendColors(),
-        isDark = false,
-        allowGlass = true,
-    )
-    SurfaceEngine(resolved)
-}
-
 val LocalInsideGlassSurface = staticCompositionLocalOf { false }
 
 private const val NestedGlassTintAlpha = 0.48f
 private const val PrimaryFillSelectionBgAlpha = 0.32f
 private const val DefaultSelectionBgAlpha = 0.40f
-private const val DefaultEtchedDarkAlpha = 0.55f
-private const val DefaultEtchedLightAlpha = 0.45f
 
 fun resolveBubbleTextSelectionColors(
     colorScheme: ColorScheme,
@@ -349,30 +324,10 @@ fun resolveBubbleTextSelectionColors(
     )
 }
 
-val LocalSurfaceEngine = staticCompositionLocalOf { DefaultEngine }
+val LocalSurfaceEngine = staticCompositionLocalOf<SurfaceEngine> {
+    error("No SurfaceEngine provided. Wrap UI in ProvideMioStyleHost.")
+}
 
 @Composable
 fun rememberSurfaceEngine(resolved: ResolvedStylePack): SurfaceEngine =
     remember(resolved) { SurfaceEngine(resolved) }
-
-@Composable
-fun rememberSurfaceEngine(
-    pack: StylePack = LocalMioStyleKit.current,
-    tuning: Map<String, StyleTuningValue> = emptyMap(),
-    allowGlass: Boolean = true,
-): SurfaceEngine {
-    val scheme = MaterialTheme.colorScheme
-    val extend = MaterialTheme.extendColors
-    val isDark = LocalDarkMode.current
-    val resolved = remember(pack, tuning, scheme, extend, isDark, allowGlass) {
-        StyleResolver.resolve(
-            pack = pack,
-            rawTuning = tuning,
-            baseScheme = scheme,
-            extendColors = extend,
-            isDark = isDark,
-            allowGlass = allowGlass,
-        )
-    }
-    return remember(resolved) { SurfaceEngine(resolved) }
-}

@@ -143,7 +143,7 @@ private fun HomeNodeBadge(
             text = nodeName.ifBlank { stringResource(R.string.home_app_node_local) },
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
-            color = engine.badgeContentColor(MaterialTheme.textColors.secondary),
+            color = engine.badgeContentColor(),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

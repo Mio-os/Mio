@@ -16,6 +16,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.designsystem.theme.styleColors
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlin.math.roundToInt
@@ -43,7 +44,7 @@ internal fun BrandIcon(
         }
         // 剪影稿随主题：色取 onSurface（页面内容前景色）——底盘已去（归调用方，且计划完全删除），
         // 图标直接压在页面背景上，故不能再拿旧圆盘的 onSecondaryContainer。
-        val tintColor = MaterialTheme.colorScheme.onSurface
+        val tintColor = MaterialTheme.styleColors.colorScheme.onSurface
         val colorFilter = remember(asset.silhouette, tintColor) {
             if (asset.silhouette) ColorFilter.tint(tintColor, BlendMode.SrcIn) else null
         }
@@ -69,7 +70,7 @@ internal fun BrandIcon(
                     fontWeight = FontWeight.SemiBold,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = MaterialTheme.styleColors.colorScheme.onSecondaryContainer,
             )
         }
     }

@@ -19,6 +19,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 行尾尖角尺寸（与 EntityCard 三点同档，12dp 图标在 16dp 盒内）
 private val RowChevronSize = 16.dp
@@ -55,7 +56,7 @@ fun ReadOnlyFieldRow(
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(RowChevronSize),
             )
         }

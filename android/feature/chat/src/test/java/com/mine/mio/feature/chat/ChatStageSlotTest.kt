@@ -73,11 +73,12 @@ import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
 import com.mine.mio.core.designsystem.theme.style.StrokeSpec
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePack
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
 import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.core.model.ChatMessage
@@ -241,7 +242,7 @@ class ChatStageSlotTest {
             container = RectangleShape, control = RectangleShape, pill = RectangleShape,
             avatar = RectangleShape, bubble = RectangleShape, overlay = RectangleShape,
         )
-        val customPack = StylePack(
+        val customPack = MioOriginalPack.copy(
             id = "test_document_flow_stage_pack",
             label = "Document Flow Hard Frame",
             description = "0dp sharp corners and document-flow no-bubble chat stage",
@@ -377,7 +378,7 @@ class ChatStageSlotTest {
                 }
             }
         }
-        val customPack = StylePack(
+        val customPack = MioOriginalPack.copy(
             id = "test_loading_control_pack",
             label = "Custom Loading Pack",
             description = "Verifies GeneratingIndicator and LoadOlderChip route through MioLoadingIndicator",
@@ -446,7 +447,7 @@ class ChatStageSlotTest {
                 }
             }
         }
-        val originalWithSpy = StylePackRegistry.Original.copy(chatStageRenderer = spyingStandardStage)
+        val originalWithSpy = MioOriginalPack.copy(chatStageRenderer = spyingStandardStage)
 
         val longMarkdown = buildString {
             appendLine("# 长文切片与嵌套代码块验证")
@@ -525,7 +526,7 @@ class ChatStageSlotTest {
 
         // 2. 0dp 直角风格包（仅配 StyleShapeTokens.bubble = RectangleShape）下产出 0dp 直角；液态玻璃下产出超椭圆
         val sharpShapesSeen = mutableListOf<Shape>()
-        val sharpPack = StylePack(
+        val sharpPack = MioOriginalPack.copy(
             id = "test_zero_corner_bubble_pack",
             label = "Zero Corner Bubble Pack",
             description = "RectangleShape bubble token",
@@ -535,18 +536,19 @@ class ChatStageSlotTest {
                     avatar = RectangleShape, bubble = RectangleShape, overlay = RectangleShape,
                 ),
             ),
-            surfaceCompiler = { _, _, _, _ ->
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 val spec = SurfaceSpec(
                     fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)),
                     stroke = StrokeSpec(widthDp = 2f, color = ColorSpec.Absolute(0xFF000000)),
                     customModifier = { s -> sharpShapesSeen += s; this },
                 )
                 val pack = SurfaceSpecPack(SurfaceSlot.entries.associateWith { spec })
-                CompiledSurfacePack(pack, pack, CompiledSurfaceSemantics(supportsGlass = false))
+                CompiledSurfacePack(pack, pack, base.semantics.copy(supportsGlass = false))
             },
         )
         val liquidShapesSeen = mutableListOf<Shape>()
-        val liquidSpyPack = StylePackRegistry.LiquidGlass.copy(
+        val liquidSpyPack = LiquidGlassPack.copy(
             chatStageRenderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
                 @Composable
                 override fun MessageFrame(
@@ -591,7 +593,7 @@ class ChatStageSlotTest {
     @Test
     fun t13_composerBarOuterBoxPreservesImeFocusEvenWhenCustomChromeDropsModifier() {
         var observedFocused: Boolean? = null
-        val modifierDroppingPack = StylePack(
+        val modifierDroppingPack = MioOriginalPack.copy(
             id = "test_composer_drop_modifier_pack",
             label = "Modifier Dropping Composer Pack",
             description = "Intentionally drops Modifier in ComposerChrome to prove ComposerBar outer Box holds IME focus guard",
@@ -653,13 +655,14 @@ class ChatStageSlotTest {
                     Box(modifier.fillMaxWidth().border(2.dp, Color.Black, RectangleShape)) { content() }
                 }
             }
-            val pack = StylePack(
+            val pack = MioOriginalPack.copy(
                 id = "test_inner_surface_${preserveInner}_$userBubblePref",
                 label = "Inner Surface Spy",
                 description = "Verifies preserveInnerContentSurfacesWhenBubbleSuspended",
                 suspensions = PreferenceSuspensions(suspendMessageBubble = true),
                 chatStageRenderer = renderer,
-                surfaceCompiler = { _, _, _, _ ->
+                surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                    val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                     val specs = SurfaceSpecPack(
                         SurfaceSlot.entries.associateWith { slot ->
                             SurfaceSpec(
@@ -669,7 +672,7 @@ class ChatStageSlotTest {
                             )
                         },
                     )
-                    CompiledSurfacePack(specs, specs, CompiledSurfaceSemantics(supportsGlass = false))
+                    CompiledSurfacePack(specs, specs, base.semantics.copy(supportsGlass = false))
                 },
             )
             MioTheme(styleKit = pack, darkTheme = false) {
@@ -729,7 +732,7 @@ class ChatStageSlotTest {
 
         var insideGlassInLayoutBranch: Boolean? = null
         var nestedCodeBlockFill: SurfaceFill? = null
-        val spyingOriginal = StylePackRegistry.Original.copy(
+        val spyingOriginal = MioOriginalPack.copy(
             chatStageRenderer = object : DelegatingChatStageRenderer(StandardChatStageRenderer) {
                 @Composable
                 override fun MessageFrame(

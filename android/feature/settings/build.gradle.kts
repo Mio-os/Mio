@@ -54,8 +54,10 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
 
-    // 纯 JVM 单测（VM 契约 + T05/T06 真实 DataStore 闭环）
+    // 纯 JVM / Robolectric 单测（VM 契约 + T05/T06 真实 DataStore 闭环 + 测试态色彩/风格装配）
     testImplementation(project(":client:datastore"))
+    testImplementation(project(":client:color"))
+    testImplementation(project(":client:stylepacks"))
     testImplementation(libs.junit.jupiter.api)
     testImplementation(libs.kotlinx.coroutines.test) // Dispatchers.setMain（viewModelScope 落虚拟主调度器）
     testRuntimeOnly(libs.junit.jupiter.engine)

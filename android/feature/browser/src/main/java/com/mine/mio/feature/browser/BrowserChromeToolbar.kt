@@ -104,7 +104,7 @@ internal fun BrowserChromeToolbar(
         else -> Modifier
     }
 
-    val toolbarBg = LocalSurfaceEngine.current.cardContainerColor(MaterialTheme.colorScheme.surfaceContainer)
+    val toolbarBg = LocalSurfaceEngine.current.cardContainerColor()
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -387,7 +387,7 @@ private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> U
     val desc = stringResource(R.string.browser_tabs_button)
     val engine = LocalSurfaceEngine.current
     val fg = if (selected) {
-        engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer)
+        engine.badgeContentColor()
     } else {
         MaterialTheme.colorScheme.onSurface
     }

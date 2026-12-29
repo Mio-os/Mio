@@ -45,6 +45,9 @@ data class EffectSettings(
         const val M3E_STYLE_KIT_ID = "mio_m3e"
         const val LEGACY_CLASSIC_STYLE_KIT_ID = "mio_classic"
 
+        /** 历史已下线/保留风格包 ID 集合（供 L2A 内核中立消费，避免直引具体遗留常量名）。 */
+        val RESERVED_LEGACY_STYLE_KIT_IDS: Set<String> = setOf(LEGACY_CLASSIC_STYLE_KIT_ID)
+
         /** 入口归一与历史迁移：空白或已下线的 mio_classic 静默回落至默认 mio_floating，其余保留去空白后的 id。 */
         fun normalizeStyleKitId(raw: String?): String {
             val trimmed = raw?.trim().orEmpty()

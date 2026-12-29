@@ -11,8 +11,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,8 +24,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class LoadableContentTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun `首包未到前渲染骨架占位绝不误显暂无，首包到达后按真假空分流`() {

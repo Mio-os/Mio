@@ -8,8 +8,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import com.mine.mio.core.designsystem.theme.GlassTintAlpha
 
-// 材质系统 Spec 层（配置态）：纯通用协议，严禁出现任何具体风格包色表单例。
-// 各内置/外部风格包通过 ColorSpec.Named 引用本包 paletteTransform 产出的自持命名色表。
+// 材质系统 Spec 层（配置态）：纯通用协议，严禁出现任何具体风格包色表单例或静默回退。
+// 各内置/外部风格包通过 ColorSpec.Named 引用本包 resolveColors 产出的自持命名色表，缺键直接 Fail-Fast。
 
 sealed interface ColorSpec {
     @Immutable
@@ -24,10 +24,7 @@ sealed interface ColorSpec {
     data class Blend(val base: ColorSpec, val overlay: ColorSpec, val fraction: Float) : ColorSpec
 
     @Immutable
-    data class Named(
-        val key: String,
-        val fallback: ColorSpec = Scheme(SchemeColorSlot.Surface),
-    ) : ColorSpec
+    data class Named(val key: String) : ColorSpec
 
     @Immutable
     data class Absolute(val argb: Long) : ColorSpec
@@ -63,7 +60,7 @@ sealed interface ImageSource {
     data class Uri(val value: String) : ImageSource
 
     @Immutable
-    data class Resource(@DrawableRes val resId: Int) : ImageSource
+    data class Resource(@param:DrawableRes val resId: Int) : ImageSource
 }
 
 sealed interface EffectSpec {

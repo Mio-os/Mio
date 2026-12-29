@@ -35,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,8 +46,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StaticBlurredBackdropTest {
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun bakeStaticBlurredWallpaperProducesQuarterScaleSmoothedBitmap() {
@@ -87,7 +91,7 @@ class StaticBlurredBackdropTest {
         }
         var insideGlass = false
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.Original) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                 val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val glassStyle = engine.surface(SurfaceSlot.AssistantBubble, haze)
@@ -122,7 +126,7 @@ class StaticBlurredBackdropTest {
         var outerDrawCount = 0
         var backdropDrawCount = 0
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.Original) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                 val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val glassStyle = engine.surface(SurfaceSlot.AssistantBubble, haze)
@@ -190,7 +194,7 @@ class StaticBlurredBackdropTest {
         var insideGlass = false
         compose.setContent {
             MioTheme(
-                styleKit = StylePackRegistry.Original,
+                styleKit = DesignSystemTestFixtures.fakeFloatingPack,
                 tuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
             ) {
                 val engine = LocalSurfaceEngine.current
@@ -231,7 +235,7 @@ class StaticBlurredBackdropTest {
         }
         compose.setContent {
             MioTheme(
-                styleKit = StylePackRegistry.Original,
+                styleKit = DesignSystemTestFixtures.fakeFloatingPack,
                 tuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
             ) {
                 val engine = LocalSurfaceEngine.current

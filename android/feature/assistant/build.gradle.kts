@@ -59,6 +59,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test) // Dispatchers.setMain（viewModelScope 落虚拟主调度器）
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(project(":client:color"))
+    testImplementation(project(":client:stylepacks"))
 }
 
 tasks.withType<Test>().configureEach {

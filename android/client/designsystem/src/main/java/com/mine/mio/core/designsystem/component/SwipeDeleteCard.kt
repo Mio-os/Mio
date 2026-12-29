@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlinx.coroutines.launch
 
 /**
@@ -96,8 +97,8 @@ fun SwipeDeleteCard(
                         active = true,
                         shape = actionShape,
                         colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            containerColor = MaterialTheme.styleColors.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.styleColors.colorScheme.onSecondaryContainer,
                         ),
                         modifier = Modifier.size(Dimens.entityCardMoreSize),
                     ) {
@@ -115,8 +116,8 @@ fun SwipeDeleteCard(
                     active = true,
                     shape = actionShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
+                        containerColor = MaterialTheme.styleColors.colorScheme.error,
+                        contentColor = MaterialTheme.styleColors.colorScheme.onError,
                     ),
                     modifier = Modifier.size(Dimens.entityCardMoreSize),
                 ) {

@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 列表卡左侧 40dp 圆形单选槽（与 EntityCard(selected = ...) 配套）：
 // 选中为主色圆底 + 对勾；未选为浅容器圆底 + 细描边 + 图标；loading 显示进度转圈。
@@ -38,7 +39,7 @@ fun EntitySelectCircle(
     loading: Boolean = false,
     enabled: Boolean = true,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val kit = LocalMioStyleKit.current
     val avatarShape = kit.tokens.shapes.avatar
     val selectSurface = LocalSurfaceEngine.current.surface(

@@ -20,10 +20,11 @@ import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 
 /**
  * 全站标准横向可滚动页签条薄封装：
- * 消费 `MaterialTheme.colorScheme`、`LocalMioStyleKit` 形状/边框令牌与 `MioDivider` 主题发丝线。
+ * 消费 `MaterialTheme.styleColors.colorScheme`、`LocalMioStyleKit` 形状/边框令牌与 `MioDivider` 主题发丝线。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,7 +33,7 @@ fun MioScrollableTabRow(
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
     containerColor: Color = Color.Transparent,
-    contentColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.styleColors.colorScheme.primary,
     edgePadding: Dp = 0.dp,
     indicator: @Composable TabIndicatorScope.() -> Unit = {
         val indicatorCorner = LocalMioStyleKit.current.tokens.shapes.xsCorner
@@ -52,7 +53,7 @@ fun MioScrollableTabRow(
     divider: @Composable () -> Unit = {
         MioDivider(
             thickness = MaterialTheme.mioBorders.hairline,
-            color = LocalSurfaceEngine.current.dividerColor(MaterialTheme.colorScheme.outlineVariant),
+            color = LocalSurfaceEngine.current.dividerColor(),
         )
     },
     tabs: @Composable () -> Unit,
@@ -71,7 +72,7 @@ fun MioScrollableTabRow(
 }
 
 /**
- * 全站标准页签项薄封装：消费 `MaterialTheme.mioShapes` 顶角曲率与 `MaterialTheme.colorScheme` 选态色彩。
+ * 全站标准页签项薄封装：消费 `MaterialTheme.mioShapes` 顶角曲率与 `MaterialTheme.styleColors.colorScheme` 选态色彩。
  */
 @Composable
 fun MioTab(
@@ -82,8 +83,8 @@ fun MioTab(
     shape: Shape? = null,
     text: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
-    selectedContentColor: Color = MaterialTheme.colorScheme.primary,
-    unselectedContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    selectedContentColor: Color = MaterialTheme.styleColors.colorScheme.primary,
+    unselectedContentColor: Color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
     interactionSource: MutableInteractionSource? = null,
 ) {
     val tabCorner = MaterialTheme.mioShapes.mediumCorner

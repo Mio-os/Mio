@@ -70,5 +70,5 @@ class VisibleBlockHighlighterTest {
         assertEquals(code, annotated.text, "着色只改外观，绝不能改文本")
     }
 
-    private fun jsonColors() = com.mine.mio.core.designsystem.theme.lightCodeHighlightColors()
+    private fun jsonColors() = com.mine.mio.core.color.lightCodeHighlightColors(androidx.compose.ui.graphics.Color.Black)
 }

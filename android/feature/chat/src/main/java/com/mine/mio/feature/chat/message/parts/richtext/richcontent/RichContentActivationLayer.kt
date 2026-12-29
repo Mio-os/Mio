@@ -57,7 +57,7 @@ internal fun RichContentActivationLayer(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val canvasColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.background)
+        val canvasColor = LocalSurfaceEngine.current.pageCanvasColor()
         Box(
             modifier = modifier
                 .fillMaxSize()

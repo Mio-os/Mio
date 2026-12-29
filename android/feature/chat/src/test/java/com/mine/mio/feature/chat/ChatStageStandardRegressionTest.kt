@@ -49,12 +49,13 @@ import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.StylePack
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StylePackTokens
 import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -175,7 +176,7 @@ class ChatStageStandardRegressionTest {
             Column(Modifier.fillMaxSize()) {
                 // 1. 原风默认 StandardChatStageRenderer 真入口挂载 ChatScaffoldContent + ChatDrawer
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    MioTheme(styleKit = StylePackRegistry.Original, darkTheme = false) {
+                    MioTheme(styleKit = MioOriginalPack, darkTheme = false) {
                         ChatScaffoldContent(
                             chrome = ChatChromeState(sessionId = "s-std", hasMessages = true),
                             composer = ComposerBindings(modelName = "GPT-4o"),
@@ -189,7 +190,7 @@ class ChatStageStandardRegressionTest {
                     }
                 }
                 Box(Modifier.height(100.dp).fillMaxWidth()) {
-                    MioTheme(styleKit = StylePackRegistry.Original, darkTheme = false) {
+                    MioTheme(styleKit = MioOriginalPack, darkTheme = false) {
                         ChatDrawer(active = false, onSessionClick = {}, roundedEnd = true)
                     }
                 }
@@ -294,7 +295,7 @@ class ChatStageStandardRegressionTest {
         val prepared = PreparedMessage.plain(multiBatchMsg, markdownEnabled = true, latexEnabled = false)
 
         compose.setContent {
-            val pack = StylePack(
+            val pack = MioOriginalPack.copy(
                 id = "test_standalone_bubble_parts",
                 label = "Standalone BubbleParts Spy",
                 description = "Verifies standalone BubbleParts routes through MessageFrame",
@@ -462,7 +463,7 @@ class ChatStageStandardRegressionTest {
                 // 真实 MessageList → MessageListBody → NativeMessageSelection 选区容器链路（LiquidGlass）
                 Box(Modifier.height(140.dp).fillMaxWidth()) {
                     MioTheme(
-                        styleKit = StylePackRegistry.LiquidGlass.copy(
+                        styleKit = LiquidGlassPack.copy(
                             suspensions = PreferenceSuspensions(suspendMessageBubble = suspendBubble),
                             chatStageRenderer = liquidSelectionSpyStage,
                         ),
@@ -568,13 +569,14 @@ class ChatStageStandardRegressionTest {
         shapes: StyleShapeTokens = StyleShapeTokens(),
         suspensions: PreferenceSuspensions = PreferenceSuspensions.None,
         onSlotSurface: (SurfaceSlot, Shape) -> Unit,
-    ): StylePack = StylePack(
+    ): StylePack = MioOriginalPack.copy(
         id = id,
         label = id,
         description = "Surface spy pack",
         suspensions = suspensions,
         tokens = StylePackTokens(shapes = shapes),
-        surfaceCompiler = { _, _, _, _ ->
+        surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+            val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
             val specs = SurfaceSpecPack(
                 SurfaceSlot.entries.associateWith { slot ->
                     SurfaceSpec(
@@ -583,7 +585,7 @@ class ChatStageStandardRegressionTest {
                     )
                 },
             )
-            CompiledSurfacePack(specs, specs, CompiledSurfaceSemantics(supportsGlass = false))
+            CompiledSurfacePack(specs, specs, base.semantics.copy(supportsGlass = false))
         },
     )
 }

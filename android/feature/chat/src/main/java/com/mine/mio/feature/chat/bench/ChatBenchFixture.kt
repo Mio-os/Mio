@@ -302,7 +302,7 @@ private fun ChatBenchPopoverContent() {
     val engine = LocalSurfaceEngine.current
     val surfaceStyle = engine.surface(SurfaceSlot.Composer, hazeState)
     val pillShape = MaterialTheme.mioShapes.pill
-    val canvasColor = engine.pageCanvasColor(MaterialTheme.colorScheme.background)
+    val canvasColor = engine.pageCanvasColor()
 
     MorphOverlayHost(
         modifier = Modifier

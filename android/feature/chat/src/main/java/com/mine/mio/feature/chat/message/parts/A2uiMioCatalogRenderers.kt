@@ -261,7 +261,7 @@ internal object MioA2uiDivider : A2uiBasicCatalogV1.Divider {
         when (axis) {
             A2uiBasicCatalogV1.Divider.Axis.Horizontal -> MioDivider(modifier = resolvedModifier)
             A2uiBasicCatalogV1.Divider.Axis.Vertical -> {
-                val color = LocalSurfaceEngine.current.dividerColor(MaterialTheme.colorScheme.outlineVariant)
+                val color = LocalSurfaceEngine.current.dividerColor()
                 Box(
                     modifier = resolvedModifier
                         .fillMaxHeight()

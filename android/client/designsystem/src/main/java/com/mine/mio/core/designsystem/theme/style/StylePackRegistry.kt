@@ -1,9 +1,5 @@
 package com.mine.mio.core.designsystem.theme.style
 
-import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
-import com.mine.mio.core.designsystem.theme.style.packs.m3e.M3ePack
-import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismPack
-import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.EffectSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,45 +7,93 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * 开放式 `StylePack` 唯一注册与解析中心：
- * - 内置 4 套风格包（严格按 2×2 顺序：Mio 原风 / 纯新拟态 / 液态玻璃 / Material 3 Expressive），默认 `mio_floating`；
- * - 支持运行期动态 `register` / `unregister` 并通过 [revision] 向 Compose 发出响应式更新通知；
- * - 未知或已下线 ID（如历史 `mio_classic`）安全回落至 `mio_floating`。
+ * 开放式 `StylePack` 唯一注册与解析中心（L2A 内核零具体内置包硬编码）：
+ * - 宿主装配层必须通过 [StyleSystemBootstrap.initialize] 注册内置包与显式 [primaryPackId]；
+ * - 未装配前访问 [primaryPackId]、[builtIn]、[allVisible]、[resolve] 立即抛出 [IllegalStateException]（Fail-Fast）；
+ * - 动态注册 [register] 执行全量 Fail-Closed 校验，违规抛出 [StylePackValidationException] 且零变更状态。
  */
 object StylePackRegistry {
-    const val ID_FLOATING: String = EffectSettings.FLOATING_STYLE_KIT_ID
-    const val ID_NEUMORPHISM: String = EffectSettings.NEUMORPHISM_STYLE_KIT_ID
-    const val ID_LIQUID_GLASS: String = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID
-    const val ID_M3E: String = EffectSettings.M3E_STYLE_KIT_ID
-    const val DEFAULT_ID: String = ID_FLOATING
-
-    val Original: StylePack = MioOriginalPack
-    val Floating: StylePack get() = Original
-    val Neumorphism: StylePack = NeumorphismPack
-    val LiquidGlass: StylePack = LiquidGlassPack
-    val M3e: StylePack = M3ePack
-    val Default: StylePack = Original
-
-    val builtIn: List<StylePack> = listOf(Original, Neumorphism, LiquidGlass, M3e)
-
-    private val builtInById: Map<String, StylePack> = builtIn.associateBy { it.id }
+    private val lock = Any()
+    private var _initialized: Boolean = false
+    private var _primaryPackId: String? = null
+    private val builtInList = ArrayList<StylePack>()
+    private val builtInById = LinkedHashMap<String, StylePack>()
     private val customRegistry = LinkedHashMap<String, StylePack>()
     private val _revision = MutableStateFlow(0)
 
     /** 动态注册/注销版本号：Compose 宿主与设置页订阅此流即可在热插拔风格包时实时响应。 */
     val revision: StateFlow<Int> = _revision.asStateFlow()
 
+    val isInitialized: Boolean
+        get() = synchronized(lock) { _initialized }
+
+    val primaryPackId: String
+        get() = synchronized(lock) {
+            _primaryPackId
+                ?: error("StyleSystemBootstrap.initialize() has not been called before accessing primaryPackId")
+        }
+
+    val builtIn: List<StylePack>
+        get() = synchronized(lock) {
+            ensureInitializedLocked()
+            builtInList.toList()
+        }
+
+    internal fun initializeBuiltIns(primaryPackId: String, packs: List<StylePack>) {
+        require(packs.isNotEmpty()) { "StyleSystemBootstrap requires at least one built-in StylePack" }
+        val seenIds = LinkedHashSet<String>(packs.size)
+        for (pack in packs) {
+            validateStylePack(pack, reservedBuiltInIds = seenIds)
+            seenIds.add(pack.id)
+        }
+        require(primaryPackId in seenIds) {
+            "primaryPackId '$primaryPackId' must be present in builtInPacks ($seenIds)"
+        }
+        val primaryPack = packs.first { it.id == primaryPackId }
+        require(!primaryPack.isDebugOnly) {
+            "primaryPackId '$primaryPackId' must not be a debug-only StylePack"
+        }
+
+        synchronized(lock) {
+            builtInList.clear()
+            builtInById.clear()
+            for (pack in packs) {
+                builtInList.add(pack)
+                builtInById[pack.id] = pack
+                customRegistry.remove(pack.id)
+            }
+            _primaryPackId = primaryPackId
+            _initialized = true
+        }
+        _revision.update { it + 1 }
+    }
+
+    internal fun resetForTest() {
+        synchronized(lock) {
+            _initialized = false
+            _primaryPackId = null
+            builtInList.clear()
+            builtInById.clear()
+            customRegistry.clear()
+        }
+        _revision.update { it + 1 }
+    }
+
     fun register(pack: StylePack) {
-        val normalizedId = pack.id.trim()
-        require(normalizedId.isNotEmpty()) { "StylePack id must not be blank" }
-        require(pack.id == normalizedId) {
-            "StylePack id must not contain leading or trailing whitespace: '${pack.id}'"
+        val builtInIdsSnapshot = synchronized(lock) {
+            ensureInitializedLocked()
+            builtInById.keys.toSet()
         }
-        require(normalizedId != EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID) {
-            "Cannot register reserved legacy StylePack id: $normalizedId"
-        }
-        require(normalizedId !in builtInById) { "Cannot override built-in StylePack id: $normalizedId" }
-        val changed = synchronized(customRegistry) {
+        validateStylePack(pack, reservedBuiltInIds = builtInIdsSnapshot)
+        val normalizedId = pack.id
+        val changed = synchronized(lock) {
+            ensureInitializedLocked()
+            if (normalizedId in builtInById) {
+                throw StylePackValidationException(
+                    pack.id,
+                    listOf("Cannot override built-in StylePack id: '$normalizedId'"),
+                )
+            }
             val previous = customRegistry.put(normalizedId, pack)
             previous != pack
         }
@@ -60,8 +104,9 @@ object StylePackRegistry {
 
     fun unregister(id: String): Boolean {
         val normalizedId = id.trim()
-        if (normalizedId.isEmpty() || normalizedId in builtInById) return false
-        val removed = synchronized(customRegistry) {
+        if (normalizedId.isEmpty()) return false
+        val removed = synchronized(lock) {
+            if (normalizedId in builtInById) return false
             customRegistry.remove(normalizedId) != null
         }
         if (removed) {
@@ -70,25 +115,37 @@ object StylePackRegistry {
         return removed
     }
 
-    fun allVisible(includeDebug: Boolean = false): List<StylePack> {
-        val merged = ArrayList<StylePack>(builtIn.size + 4)
-        for (pack in builtIn) {
+    fun allVisible(includeDebug: Boolean = false): List<StylePack> = synchronized(lock) {
+        ensureInitializedLocked()
+        val merged = ArrayList<StylePack>(builtInList.size + customRegistry.size)
+        for (pack in builtInList) {
             if (includeDebug || !pack.isDebugOnly) merged.add(pack)
         }
-        synchronized(customRegistry) {
-            for (pack in customRegistry.values) {
-                if (includeDebug || !pack.isDebugOnly) merged.add(pack)
-            }
+        for (pack in customRegistry.values) {
+            if (includeDebug || !pack.isDebugOnly) merged.add(pack)
         }
-        return merged
+        merged
     }
 
-    fun resolve(id: String = DEFAULT_ID): StylePack {
-        val normalizedId = EffectSettings.normalizeStyleKitId(id)
-        builtInById[normalizedId]?.let { return it }
-        synchronized(customRegistry) {
-            customRegistry[normalizedId]?.let { return it }
+    fun resolve(id: String = primaryPackId): StylePack = synchronized(lock) {
+        ensureInitializedLocked()
+        val primaryId = _primaryPackId
+            ?: error("StyleSystemBootstrap.initialize() has not been called before resolving '$id'")
+        val trimmed = id.trim()
+        val targetId = if (trimmed.isEmpty() || trimmed in EffectSettings.RESERVED_LEGACY_STYLE_KIT_IDS) {
+            primaryId
+        } else {
+            trimmed
         }
-        return Default
+        builtInById[targetId]?.let { return it }
+        customRegistry[targetId]?.let { return it }
+        builtInById[primaryId]
+            ?: error("Configured primaryPackId '$primaryId' is missing from StylePackRegistry")
+    }
+
+    private fun ensureInitializedLocked() {
+        check(_initialized && _primaryPackId != null) {
+            "StyleSystemBootstrap.initialize() has not been called"
+        }
     }
 }

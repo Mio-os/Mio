@@ -7,9 +7,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.mine.mio.core.designsystem.theme.style.IdePreviewStyleFixture
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleResolver
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.designsystem.theme.style.resolveEffectiveEffectPreferences
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.EffectSettings
@@ -18,8 +21,10 @@ import com.mine.mio.core.model.ThemeSettings
 
 /**
  * Mio 双根宿主唯一同源注入入口（`MainActivity` 与 `PetTheme` 共调）：
- * 统一执行 `StyleResolver.resolve`，注入 `LocalMioStyleKit`、`LocalSurfaceEngine`、
- * `LocalEffectiveEffectPreferences`、`LocalBodyFonts` 与 `MioTheme`，彻底消除双根漂移。
+ * 统一从 [StyleSystemBootstrap] 消费 L1 [ColorSource] 与 [StylePackRegistry]，
+ * 执行唯一 [StyleResolver.resolve] 并注入 `LocalStyleColors`、`LocalMioStyleKit`、`LocalSurfaceEngine`、
+ * `LocalEffectiveEffectPreferences` 与 `LocalBodyFonts`；
+ * 仅当 `LocalInspectionMode == true` 且未装配时在 Debug 变体启用 IDE 预览夹具，真实运行期严格 Fail-Fast。
  */
 @Composable
 fun ProvideMioStyleHost(
@@ -35,9 +40,16 @@ fun ProvideMioStyleHost(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val inspectionMode = LocalInspectionMode.current
+    val usePreviewFixture = inspectionMode && !StyleSystemBootstrap.isInitialized
     val registryRevision by StylePackRegistry.revision.collectAsState()
-    val pack = remember(effectSettings.styleKitId, registryRevision) {
-        StylePackRegistry.resolve(effectSettings.styleKitId)
+
+    val pack = remember(effectSettings.styleKitId, registryRevision, usePreviewFixture) {
+        if (usePreviewFixture) {
+            IdePreviewStyleFixture.previewStylePack(inspectionMode = true)
+        } else {
+            StylePackRegistry.resolve(effectSettings.styleKitId)
+        }
     }
     val rawTuning = remember(effectSettings.tuningByStyleKit, pack.id) {
         effectSettings.tuningByStyleKit[pack.id].orEmpty()
@@ -51,21 +63,21 @@ fun ProvideMioStyleHost(
         pack,
         rawTuning,
         allowGlass,
+        usePreviewFixture,
     ) {
-        val baseScheme = resolveBaseColorScheme(
-            context = context,
-            themeId = themeSettings.themeId,
-            customThemes = themeSettings.customThemes,
-            darkTheme = isDark,
-            dynamicColor = themeSettings.dynamicColor,
-        )
-        val baseExtend = if (isDark) darkExtendColors() else lightExtendColors()
+        val baseInput = if (usePreviewFixture) {
+            IdePreviewStyleFixture.resolveBaseColorInput(isDark = isDark, inspectionMode = true)
+        } else {
+            StyleSystemBootstrap.colorSource.resolveBaseColorInput(
+                context = context,
+                themeSettings = themeSettings,
+                isDark = isDark,
+            )
+        }
         StyleResolver.resolve(
             pack = pack,
             rawTuning = rawTuning,
-            baseScheme = baseScheme,
-            extendColors = baseExtend,
-            isDark = isDark,
+            baseInput = baseInput,
             allowGlass = allowGlass,
         )
     }

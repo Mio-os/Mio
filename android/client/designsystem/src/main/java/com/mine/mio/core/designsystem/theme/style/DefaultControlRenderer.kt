@@ -243,7 +243,7 @@ open class DefaultControlRenderer : MioControlRenderer {
         HorizontalDivider(
             modifier = modifier,
             thickness = if (thickness != Dp.Unspecified) thickness else kit.borders.hairline,
-            color = if (color != Color.Unspecified) color else engine.dividerColor(DividerDefaults.color),
+            color = if (color != Color.Unspecified) color else engine.dividerColor(),
         )
     }
 

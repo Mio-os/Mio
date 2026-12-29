@@ -27,7 +27,7 @@ fun perceptualLuma(color: Color): Float =
     0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
 
 // 显式在 sRGB 空间线性混色（与 Desktop `mixRgb` 严格 1:1 对齐）
-internal fun mixSrgb(a: Color, b: Color, ratio: Float): Color {
+fun mixSrgb(a: Color, b: Color, ratio: Float): Color {
     val t = ratio.coerceIn(0f, 1f)
     return Color(
         red = (a.red + (b.red - a.red) * t).coerceIn(0f, 1f),
@@ -37,7 +37,7 @@ internal fun mixSrgb(a: Color, b: Color, ratio: Float): Color {
     )
 }
 
-internal fun clampPerceptualLuma(color: Color, minLuma: Float, maxLuma: Float): Color {
+fun clampPerceptualLuma(color: Color, minLuma: Float, maxLuma: Float): Color {
     val cur = perceptualLuma(color)
     if (cur in minLuma..maxLuma) return color
     return if (cur > maxLuma) {

@@ -7,12 +7,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.mine.mio.core.color.PresetThemes
 import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -42,7 +42,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
             MioTheme(
                 themeId = PresetThemes.first().id,
                 darkTheme = false,
-                styleKit = StylePackRegistry.LiquidGlass,
+                styleKit = LiquidGlassPack,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
                 UserBodyBubble(
@@ -99,7 +99,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
             MioTheme(
                 themeId = PresetThemes.last().id,
                 darkTheme = true,
-                styleKit = StylePackRegistry.LiquidGlass,
+                styleKit = LiquidGlassPack,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
                 UserBodyBubble(
@@ -137,7 +137,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
             MioTheme(
                 themeId = PresetThemes.first().id,
                 darkTheme = false,
-                styleKit = StylePackRegistry.LiquidGlass,
+                styleKit = LiquidGlassPack,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
                 UserBodyBubble(
@@ -176,7 +176,7 @@ class UserBodyBubbleLiquidGlassContrastTest {
             MioTheme(
                 themeId = PresetThemes.first().id,
                 darkTheme = false,
-                styleKit = StylePackRegistry.LiquidGlass,
+                styleKit = LiquidGlassPack,
             ) {
                 capturedScheme = MaterialTheme.colorScheme
                 hiddenBubbleContentColor = LocalSurfaceEngine.current.userBubbleContentColor(surfaceVisible = false)

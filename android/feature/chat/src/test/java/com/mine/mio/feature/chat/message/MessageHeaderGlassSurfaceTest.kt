@@ -20,13 +20,18 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.mine.mio.core.designsystem.theme.lightExtendColors
+import com.mine.mio.core.color.lightCodeHighlightColors
+import com.mine.mio.core.color.lightExtendColors
+import com.mine.mio.core.designsystem.theme.BaseColorInput
+import com.mine.mio.core.designsystem.theme.LocalStyleColors
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleResolver
 import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.StyleTuningValue
@@ -89,16 +94,18 @@ class MessageHeaderGlassSurfaceTest {
             surfaceContainerHigh = Color(0xFFF5F5F5),
             onSurface = Color.Black,
         )
-        val glassEngine = SurfaceEngine(
-            StyleResolver.resolve(
-                pack = StylePackRegistry.Original,
-                rawTuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
-                baseScheme = colors,
+        val resolvedGlass = StyleResolver.resolve(
+            pack = MioOriginalPack,
+            rawTuning = mapOf("surface_opacity" to StyleTuningValue.FloatVal(0.45f)),
+            baseInput = BaseColorInput(
+                scheme = colors,
                 extendColors = lightExtendColors(),
+                codeHighlightColors = lightCodeHighlightColors(colors.onSurface),
                 isDark = false,
-                allowGlass = true,
             ),
+            allowGlass = true,
         )
+        val glassEngine = SurfaceEngine(resolvedGlass)
         val baseConfig = MessageDisplayConfig(
             hazeState = haze,
             assistantName = " ",
@@ -114,10 +121,12 @@ class MessageHeaderGlassSurfaceTest {
         compose.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(2f),
+                LocalMioStyleKit provides resolvedGlass.pack,
+                LocalStyleColors provides resolvedGlass.colors,
                 LocalSurfaceEngine provides glassEngine,
                 LocalStaticBlurredBackdrop provides backdrop,
             ) {
-                MaterialTheme(colorScheme = colors) {
+                MaterialTheme(colorScheme = resolvedGlass.colors.colorScheme) {
                     Box(Modifier.size(32.dp).testTag("model_avatar")) {
                         MessageHeader(
                             isUser = false,
@@ -178,24 +187,28 @@ class MessageHeaderGlassSurfaceTest {
             surfaceContainer = Color(0xFFF5F5F5),
             onSurface = Color.Black,
         )
-        val liquidEngine = SurfaceEngine(
-            StyleResolver.resolve(
-                pack = StylePackRegistry.LiquidGlass,
-                rawTuning = mapOf("glass_opacity" to StyleTuningValue.FloatVal(0.45f)),
-                baseScheme = colors,
+        val resolvedLiquid = StyleResolver.resolve(
+            pack = LiquidGlassPack,
+            rawTuning = mapOf("glass_opacity" to StyleTuningValue.FloatVal(0.45f)),
+            baseInput = BaseColorInput(
+                scheme = colors,
                 extendColors = lightExtendColors(),
+                codeHighlightColors = lightCodeHighlightColors(colors.onSurface),
                 isDark = false,
-                allowGlass = true,
             ),
+            allowGlass = true,
         )
+        val liquidEngine = SurfaceEngine(resolvedLiquid)
 
         compose.setContent {
             CompositionLocalProvider(
                 LocalDensity provides Density(2f),
+                LocalMioStyleKit provides resolvedLiquid.pack,
+                LocalStyleColors provides resolvedLiquid.colors,
                 LocalSurfaceEngine provides liquidEngine,
                 LocalStaticBlurredBackdrop provides backdrop,
             ) {
-                MaterialTheme(colorScheme = colors) {
+                MaterialTheme(colorScheme = resolvedLiquid.colors.colorScheme) {
                     Box(Modifier.size(32.dp).testTag("liquid_model_avatar")) {
                         MessageHeader(
                             isUser = false,

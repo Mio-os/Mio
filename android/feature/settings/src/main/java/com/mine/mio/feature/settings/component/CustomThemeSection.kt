@@ -42,11 +42,10 @@ import com.mine.mio.core.designsystem.component.SheetAction
 import com.mine.mio.core.designsystem.component.selectedEntityCardColor
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.frozenColorScheme
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.withBakedSchemes
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.newCustomThemeTemplate
@@ -98,6 +97,7 @@ internal fun CustomThemeList(
     onThemeSelect: (String) -> Unit,
     onEditClick: (String) -> Unit,
     onDeleteRequest: (CustomTheme) -> Unit,
+    colorCatalog: ColorCatalogFacade? = null,
 ) {
     if (customThemes.isEmpty()) {
         EmptyStateHint(
@@ -107,6 +107,7 @@ internal fun CustomThemeList(
         return
     }
     var actionTarget by remember { mutableStateOf<CustomTheme?>(null) }
+    val resolvedCatalog = rememberSettingsColorCatalog(colorCatalog)
     val pageScheme = MaterialTheme.colorScheme
     val dark = LocalDarkMode.current
     val selectedSurface = remember(pageScheme.surfaceBright, dark) {
@@ -125,6 +126,7 @@ internal fun CustomThemeList(
                 leading = {
                     CustomThemeSwatch(
                         theme = theme,
+                        colorCatalog = resolvedCatalog,
                         cardBackground = cardBackground,
                         description = stringResource(R.string.settings_apply_custom_theme, title),
                         selected = selected,
@@ -157,13 +159,14 @@ internal fun CustomThemeList(
 @Composable
 private fun CustomThemeSwatch(
     theme: CustomTheme,
+    colorCatalog: ColorCatalogFacade?,
     cardBackground: Color,
     description: String,
     selected: Boolean,
     onSelect: () -> Unit,
 ) {
     val dark = LocalDarkMode.current
-    val scheme = remember(theme, dark) { theme.frozenColorScheme(dark) }
+    val scheme = remember(theme, dark, colorCatalog) { colorCatalog?.decodeFrozenScheme(theme, dark) }
     val base = scheme?.primaryContainer ?: MaterialTheme.colorScheme.surfaceContainerHigh
     val right = scheme?.secondaryContainer
     val bottomRight = scheme?.tertiaryContainer
@@ -223,15 +226,13 @@ private fun CustomThemeSectionPreview() {
             CustomThemeList(
                 customThemes = listOf(
                     newCustomThemeTemplate(ThemeColorMode.One)
-                        .copy(id = "custom-1", name = "我的主题")
-                        .withBakedSchemes(),
+                        .copy(id = "custom-1", name = "我的主题"),
                     newCustomThemeTemplate(ThemeColorMode.Three)
                         .copy(
                             id = "custom-2",
                             name = "",
                             seedColorsArgb = listOf(0xFF006A60, 0xFF7D5260, 0xFF625B71),
-                        )
-                        .withBakedSchemes(),
+                        ),
                 ),
                 selectedThemeId = "custom-1",
                 onThemeSelect = {},

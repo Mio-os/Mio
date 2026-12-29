@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
@@ -22,7 +20,7 @@ import kotlin.math.pow
 // M3 标准禁用透明度（禁用态 WCAG 豁免，低于正文对比度线是有意为之）
 const val TextDisabledAlpha = 0.38f
 
-// 文字颜色语义层：8 角色闭集，由主题槽一次派生；业务 Text 只读本层或继承（方案 → design/功能/文字颜色语义层/方案.md）
+// 文字颜色语义层：8 角色闭集，由主题槽一次派生；业务 Text 只读本层或继承
 @Immutable
 data class AppTextColors(
     val primary: Color,
@@ -82,14 +80,11 @@ private fun wcagLuminance(c: Color): Double {
     return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
 }
 
-// 组合兜底 = 浅色基线（同 extendColors 先例）；MioTheme 装配时按当前主题覆盖
-val LocalTextColors = compositionLocalOf { textColors(lightColorScheme(), lightExtendColors()) }
-
-// 读取文字角色，随主题/明暗自动跟随
+// 读取文字角色：单源委托至唯一 `LocalStyleColors`（零独立默认值兜底）
 val MaterialTheme.textColors: AppTextColors
     @Composable
     @ReadOnlyComposable
-    get() = LocalTextColors.current
+    get() = LocalStyleColors.current.textColors
 
 @Preview(showBackground = true)
 @Composable

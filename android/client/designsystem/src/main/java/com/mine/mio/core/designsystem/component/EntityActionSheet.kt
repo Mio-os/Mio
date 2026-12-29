@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 实体动作弹层私有尺寸：头部头像（弹层头 40dp，见 design/claude/ui-rules.md §3.7）
 private val SheetAvatarSize = 40.dp
@@ -70,9 +71,9 @@ fun EntityActionSheet(
                             imageVector = action.icon,
                             contentDescription = null,
                             tint = if (action.destructive) {
-                                MaterialTheme.colorScheme.error
+                                MaterialTheme.styleColors.colorScheme.error
                             } else {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.styleColors.colorScheme.primary
                             },
                         )
                     },

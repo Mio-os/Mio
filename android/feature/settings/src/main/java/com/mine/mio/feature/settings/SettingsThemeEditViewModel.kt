@@ -2,8 +2,10 @@ package com.mine.mio.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.ColorSchemeArgbSize
 import com.mine.mio.core.designsystem.theme.ThemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.CancellationException
@@ -13,7 +15,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class SettingsThemeEditViewModel(private val repository: SettingsRepository, themeId: String) : ViewModel() {
+class SettingsThemeEditViewModel(
+    private val repository: SettingsRepository,
+    themeId: String,
+    val colorCatalog: ColorCatalogFacade = StyleSystemBootstrap.colorCatalog,
+) : ViewModel() {
     private val _uiState = MutableStateFlow(SettingsThemeEditUiState())
     internal val uiState = _uiState.asStateFlow()
 

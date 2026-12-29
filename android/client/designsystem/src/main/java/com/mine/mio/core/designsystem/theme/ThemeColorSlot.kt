@@ -3,8 +3,11 @@ package com.mine.mio.core.designsystem.theme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 
+// 自定义主题「冻结产物」的扁平化格式槽位数（ColorScheme ↔ 48 槽 ARGB Long 列表）
+const val ColorSchemeArgbSize = 48
+
 // Explicit indexes are the persisted custom-theme format.
-enum class ThemeColorSlot(val argbIndex: Int, internal val read: (ColorScheme) -> Color) {
+enum class ThemeColorSlot(val argbIndex: Int, val read: (ColorScheme) -> Color) {
     Primary(0, ColorScheme::primary),
     OnPrimary(1, ColorScheme::onPrimary),
     PrimaryContainer(2, ColorScheme::primaryContainer),

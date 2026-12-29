@@ -19,6 +19,7 @@ import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 动作圆内图标尺寸（44dp 圆内 20dp 图标，四周 12dp 呼吸）
 private val SegmentTabActionIconSize = 20.dp
@@ -66,7 +67,7 @@ fun SegmentTabAction(
                     MioLoadingIndicator(
                         size = SegmentTabActionIconSize,
                         strokeWidth = MaterialTheme.mioBorders.strong,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     // 定尺寸盒 = 图标本体：角标经共享件 CornerCountBadge 外溢画，不参与测量不撑盒
@@ -76,7 +77,7 @@ fun SegmentTabAction(
                             contentDescription = contentDescription,
                             modifier = Modifier.size(SegmentTabActionIconSize),
                             tint = if (enabled) {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                MaterialTheme.styleColors.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.textColors.disabled
                             },

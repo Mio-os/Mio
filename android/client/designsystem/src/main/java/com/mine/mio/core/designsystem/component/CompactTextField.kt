@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlinx.coroutines.launch
 
 // 持焦描边宽（与行选中描边同口径 1dp）
@@ -69,7 +70,7 @@ fun CompactTextField(
             LocalMioStyleKit.current.tokens.typography.fontFamily
         },
         fontSize = CompactFieldFontSize,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.styleColors.colorScheme.onSurface,
     )
 
     TextFieldValueSync(
@@ -85,7 +86,7 @@ fun CompactTextField(
         lineLimits = TextFieldLineLimits.SingleLine,
         scrollState = scrollState,
         textStyle = textStyle,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        cursorBrush = SolidColor(MaterialTheme.styleColors.colorScheme.primary),
         modifier = modifier
             .bringIntoViewRequester(bringer)
             .onFocusChanged {
@@ -118,7 +119,7 @@ private fun CompactFieldDecoration(
     val baseStyle = engine.surface(SurfaceSlot.ControlInset, null)
     val effectiveStyle = if (focused) {
         baseStyle.copy(
-            stroke = SurfaceStroke(CompactFieldFocusBorderWidth, MaterialTheme.colorScheme.primary),
+            stroke = SurfaceStroke(CompactFieldFocusBorderWidth, MaterialTheme.styleColors.colorScheme.primary),
             rimStroke = null,
         )
     } else {

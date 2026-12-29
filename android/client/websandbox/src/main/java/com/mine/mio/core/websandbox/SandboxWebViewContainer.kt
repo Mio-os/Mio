@@ -98,7 +98,7 @@ private fun SandboxCrashFallback(
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val canvasColor = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.background)
+    val canvasColor = LocalSurfaceEngine.current.pageCanvasColor()
     Box(
         modifier = modifier
             .fillMaxSize()

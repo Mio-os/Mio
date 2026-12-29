@@ -1,7 +1,5 @@
 package com.mine.mio.core.designsystem.theme
 
-import android.content.Context
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -12,8 +10,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +23,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.rememberSystemReducedMotion
+import com.mine.mio.core.designsystem.theme.style.IdePreviewStyleFixture
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -40,7 +38,9 @@ import com.mine.mio.core.designsystem.theme.style.MioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.ResolvedStylePack
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleResolver
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.prewarmGrainNoiseSource
 import com.mine.mio.core.designsystem.theme.style.resolveEffectiveEffectPreferences
@@ -52,8 +52,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val LocalDarkMode = compositionLocalOf { false }
-
-val LocalExtendColors = compositionLocalOf { lightExtendColors() }
 
 @Composable
 private fun animatedColorScheme(
@@ -129,29 +127,6 @@ private fun lerpScheme(a: ColorScheme, b: ColorScheme, t: Float): ColorScheme {
     )
 }
 
-internal fun resolveColorScheme(
-    themeId: String,
-    customThemes: List<CustomTheme>,
-    dark: Boolean,
-): ColorScheme {
-    PresetThemes.find { it.id == themeId }?.let { return it.getColorScheme(dark) }
-    customThemes.find { it.id == themeId }?.frozenColorScheme(dark)?.let { return it }
-    return PresetThemes.first().getColorScheme(dark)
-}
-
-internal fun resolveBaseColorScheme(
-    context: Context,
-    themeId: String,
-    customThemes: List<CustomTheme>,
-    darkTheme: Boolean,
-    dynamicColor: Boolean,
-): ColorScheme = when {
-    dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    }
-    else -> resolveColorScheme(themeId, customThemes, darkTheme)
-}
-
 @Composable
 fun MioTheme(
     themeId: String = ThemeSettings.DEFAULT_THEME_ID,
@@ -159,48 +134,66 @@ fun MioTheme(
     dynamicColor: Boolean = false,
     customThemes: List<CustomTheme> = emptyList(),
     scrollBounce: Boolean = false,
-    styleKit: MioStyleKit = LocalMioStyleKit.current,
+    styleKit: MioStyleKit? = null,
     tuning: Map<String, StyleTuningValue> = emptyMap(),
     allowGlass: Boolean = true,
     resolvedStylePack: ResolvedStylePack? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val inspectionMode = LocalInspectionMode.current
+    val usePreviewFixture = inspectionMode && !StyleSystemBootstrap.isInitialized
+
     LaunchedEffect(context.applicationContext) {
         withContext(Dispatchers.Default) {
             runCatching { prewarmGrainNoiseSource(context.applicationContext) }
         }
     }
 
-    val resolved: ResolvedStylePack = resolvedStylePack ?: remember(
-        context, themeId, customThemes, darkTheme, dynamicColor, styleKit, tuning, allowGlass,
-    ) {
-        val baseScheme = resolveBaseColorScheme(context, themeId, customThemes, darkTheme, dynamicColor)
-        val baseExtend = if (darkTheme) darkExtendColors() else lightExtendColors()
-        StyleResolver.resolve(
-            pack = styleKit,
-            rawTuning = tuning,
-            baseScheme = baseScheme,
-            extendColors = baseExtend,
-            isDark = darkTheme,
-            allowGlass = allowGlass,
-        )
+    val resolved: ResolvedStylePack = resolvedStylePack ?: run {
+        val effectivePack = styleKit ?: if (usePreviewFixture) {
+            IdePreviewStyleFixture.previewStylePack(inspectionMode = true)
+        } else {
+            StylePackRegistry.resolve(StylePackRegistry.primaryPackId)
+        }
+        remember(
+            context, themeId, customThemes, darkTheme, dynamicColor, effectivePack, tuning, allowGlass, usePreviewFixture,
+        ) {
+            val baseInput = if (usePreviewFixture) {
+                IdePreviewStyleFixture.resolveBaseColorInput(isDark = darkTheme, inspectionMode = true)
+            } else {
+                StyleSystemBootstrap.colorSource.resolveBaseColorInput(
+                    context = context,
+                    themeId = themeId,
+                    customThemes = customThemes,
+                    dynamicColor = dynamicColor,
+                    isDark = darkTheme,
+                )
+            }
+            StyleResolver.resolve(
+                pack = effectivePack,
+                rawTuning = tuning,
+                baseInput = baseInput,
+                allowGlass = allowGlass,
+            )
+        }
     }
 
     val activePack = resolved.pack
-    val target = resolved.palette.colorScheme
-    val extendColors = resolved.palette.extendColors
+    val targetScheme = resolved.colors.colorScheme
     val transitionMs = if (activePack.suspensions.suspendColorSchemeTransition) {
         0
     } else {
         activePack.tokens.motion.colorTransitionMs
     }
-    val animated = if (transitionMs <= 0) target else animatedColorScheme(target, transitionMs)
-    val appTextColors = textColors(animated, extendColors)
-    val codeHighlightColors = resolved.palette.codeHighlightColors ?: if (darkTheme) {
-        darkCodeHighlightColors(bodyText = target.onSurface)
+    val animatedScheme = if (transitionMs <= 0) targetScheme else animatedColorScheme(targetScheme, transitionMs)
+    val effectiveStyleColors = if (animatedScheme === targetScheme) {
+        resolved.colors
     } else {
-        lightCodeHighlightColors(bodyText = target.onSurface)
+        resolved.colors.copy(
+            colorScheme = animatedScheme,
+            textColors = textColors(animatedScheme, resolved.colors.extendColors),
+        )
     }
 
     val effectiveScrollBounce = if (activePack.suspensions.suspendScrollBounce) false else scrollBounce
@@ -225,20 +218,18 @@ fun MioTheme(
 
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
+        LocalStyleColors provides effectiveStyleColors,
         LocalMioStyleKit provides activePack,
         LocalSurfaceEngine provides surfaceEngine,
         LocalEffectiveEffectPreferences provides fallbackEffectiveEffects,
         LocalMioIconPack provides activePack.iconPack,
-        LocalExtendColors provides extendColors,
-        LocalCodeHighlightColors provides codeHighlightColors,
-        LocalTextColors provides appTextColors,
-        LocalContentColor provides appTextColors.primary,
+        LocalContentColor provides effectiveStyleColors.textColors.primary,
         LocalOverscrollFactory provides overscrollFactory,
         LocalReducedMotion provides reducedMotion,
     ) {
         if (activePack.tokens.motion.paradigm == MotionParadigm.Expressive) {
             MaterialExpressiveTheme(
-                colorScheme = animated,
+                colorScheme = animatedScheme,
                 motionScheme = MotionScheme.expressive(),
                 typography = resolvedTypography,
                 shapes = shapes,
@@ -246,7 +237,7 @@ fun MioTheme(
             )
         } else {
             MaterialTheme(
-                colorScheme = animated,
+                colorScheme = animatedScheme,
                 motionScheme = MotionScheme.standard(),
                 typography = resolvedTypography,
                 shapes = shapes,
@@ -259,7 +250,7 @@ fun MioTheme(
 val MaterialTheme.extendColors: ExtendColors
     @Composable
     @ReadOnlyComposable
-    get() = LocalExtendColors.current
+    get() = LocalStyleColors.current.extendColors
 
 val MaterialTheme.mioSpacing: MioStyleSpacing
     @Composable

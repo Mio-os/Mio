@@ -58,11 +58,11 @@ import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreference
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PreferenceSuspensions
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.api.MioAssetPorts
 import com.mine.mio.core.domain.api.MioMediaPorts
@@ -120,8 +120,10 @@ class ChatAnimationCompositionTest {
             }
         })
         compose.setContent {
-            tables.add(currentComposer.compositionData)
-            CompositionLocalProvider(LocalInspectionTables provides tables) { content() }
+            MioTheme(darkTheme = false) {
+                tables.add(currentComposer.compositionData)
+                CompositionLocalProvider(LocalInspectionTables provides tables) { content() }
+            }
         }
         frames(4)
         assertTrue("Missing composition trace for $function", calls > 0)
@@ -501,38 +503,41 @@ class ChatAnimationCompositionTest {
     }
 
     private fun avatarGateTestPacks() = Triple(
-        StylePackRegistry.Original.copy(
+        MioOriginalPack.copy(
             id = "test_suspended_sharp_avatar_pack",
             suspensions = PreferenceSuspensions(suspendAvatarSurge = true),
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 shapes = StyleShapeTokens.fromGeometry(
                     xsCorner = 0.dp, smallCorner = 0.dp, mediumCorner = 0.dp, largeCorner = 0.dp,
                     groupOuterCorner = 0.dp, groupInnerCorner = 0.dp, bubbleTailCorner = 0.dp,
                 ),
             ),
-            surfaceCompiler = { _, _, _, _ ->
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
                 val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
-                CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
+                CompiledSurfacePack(slots, slots, base.semantics.copy(supportsGlass = false))
             },
         ),
-        StylePackRegistry.Original.copy(
+        MioOriginalPack.copy(
             id = "test_instant_circle_avatar_pack",
             suspensions = PreferenceSuspensions.None,
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 motion = StyleMotionTokens(paradigm = MotionParadigm.Instant, colorTransitionMs = 0),
             ),
-            surfaceCompiler = { _, _, _, _ ->
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
                 val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
-                CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
+                CompiledSurfacePack(slots, slots, base.semantics.copy(supportsGlass = false))
             },
         ),
-        StylePackRegistry.Original.copy(
-            surfaceCompiler = { _, _, _, _ ->
+        MioOriginalPack.copy(
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
                 val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
-                CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
+                CompiledSurfacePack(slots, slots, base.semantics.copy(supportsGlass = false))
             },
         ),
     )

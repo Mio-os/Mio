@@ -1,6 +1,6 @@
 package com.mine.mio.navigation
 
-import android.app.Application
+import com.mine.mio.AppTestStyleBootstrapApplication
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 
 /** Measures the two production pane transitions independently of parsing or IO. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = AppTestStyleBootstrapApplication::class)
 class HomeReturnTimingTest {
     @get:Rule val compose = createComposeRule()
 

@@ -20,6 +20,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 
 @Composable
 fun ProfileConnectionSection(
@@ -58,7 +59,7 @@ fun ProfileChoiceRow(label: String, value: String, choices: List<Pair<String, St
             expanded = menu.expanded,
             onDismissRequest = menu::dismiss,
             shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
-            containerColor = LocalSurfaceEngine.current.dialogContainerColor(MenuDefaults.containerColor),
+            containerColor = LocalSurfaceEngine.current.dialogContainerColor(),
             properties = PopupProperties(
                 focusable = false,
                 dismissOnClickOutside = false,
@@ -71,7 +72,7 @@ fun ProfileChoiceRow(label: String, value: String, choices: List<Pair<String, St
                     text = {
                         Text(
                             text = title,
-                            color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+                            color = if (selected) MaterialTheme.styleColors.colorScheme.primary else Color.Unspecified,
                         )
                     },
                     trailingIcon = if (selected) {
@@ -79,7 +80,7 @@ fun ProfileChoiceRow(label: String, value: String, choices: List<Pair<String, St
                             Icon(
                                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.styleColors.colorScheme.primary,
                             )
                         }
                     } else {

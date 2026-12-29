@@ -1,7 +1,7 @@
 package com.mine.mio.feature.chat.message.parts
 
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
-import androidx.compose.material3.MaterialTheme
+import com.mine.mio.core.designsystem.theme.MioTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,7 +27,7 @@ class ToolCodeContentCompositionTest {
         var body by mutableStateOf("readable")
         val release = CompletableDeferred<Unit>()
         compose.setContent {
-            MaterialTheme {
+            MioTheme {
                 ToolJsonSection("response", body, documentKey = "call-a/response", sourceFinished = false, load = {
                     if (it != "readable") release.await()
                     it
@@ -47,7 +47,7 @@ class ToolCodeContentCompositionTest {
         var id by mutableStateOf("call-a")
         val release = CompletableDeferred<Unit>()
         compose.setContent {
-            MaterialTheme {
+            MioTheme {
                 ToolJsonSection("response", id, documentKey = "$id/response", load = {
                     if (it == "call-b") release.await()
                     it
@@ -65,7 +65,7 @@ class ToolCodeContentCompositionTest {
     @Test fun aLongToolResultHasOneCodePreviewRatherThanAnOuterPagingLayer() {
         val body = (1..1000).joinToString("\n") { "unique-result-line-$it" }
         compose.setContent {
-            MaterialTheme {
+            MioTheme {
                 // A running outer reply must not disable the tool's normal code preview.
                 androidx.compose.runtime.CompositionLocalProvider(LocalBodyStreaming provides true) {
                     ToolJsonSection("response", body, documentKey = "call-long/response", load = { it })
@@ -86,7 +86,7 @@ class ToolCodeContentCompositionTest {
         var height = 0
         val body = (1..12).joinToString("\n") { "geometry line $it" }
         compose.setContent {
-            MaterialTheme {
+            MioTheme {
                 val holder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                 if (mounted) holder.SaveableStateProvider("tool") {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.onSizeChanged { height = it.height }) {

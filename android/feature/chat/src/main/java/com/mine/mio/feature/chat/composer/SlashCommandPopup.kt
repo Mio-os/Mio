@@ -195,7 +195,7 @@ private fun SlashPopupHeader(count: Int) {
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
+                color = engine.badgeContentColor(),
             )
         }
         Box(Modifier.weight(1f))
@@ -286,7 +286,7 @@ private fun SlashCommandRow(
             Text(
                 text = stringResource(badge.labelRes),
                 style = MaterialTheme.typography.labelSmall,
-                color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
+                color = engine.badgeContentColor(),
             )
         }
     }

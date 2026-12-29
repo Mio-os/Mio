@@ -215,7 +215,7 @@ private fun EntityCardMoreButton(onMore: (() -> Unit)?) {
 private fun EntityCardBadge(text: String) {
     val badgeShape = LocalMioStyleKit.current.shapes.shapeFor(Dimens.entityCardBadgeCorner)
     val engine = LocalSurfaceEngine.current
-    val textColor = engine.badgeContentColor(MaterialTheme.colorScheme.primary)
+    val textColor = engine.badgeContentColor()
     Box(
         modifier = Modifier
             .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)

@@ -41,6 +41,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.roundToInt
 
 private val TopLevelExpandedHeaderHeight = 64.dp
@@ -241,7 +242,7 @@ private fun SimpleTopLevelHeader(
         }
         if (collapsible) {
             MioDivider(
-                color = MaterialTheme.colorScheme.outlineVariant,
+                color = MaterialTheme.styleColors.colorScheme.outlineVariant,
                 modifier = Modifier.graphicsLayer {
                     alpha = TopLevelSimpleTitleDividerAlpha * collapseProgress()
                 },
@@ -262,7 +263,7 @@ internal fun AdvancedTopLevelPage(
     content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
 ) {
     val density = LocalDensity.current
-    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     // 顶层页签自持独立玻璃采样源：仅挂在内层内容兄弟节点上，严禁采样外层 HomeScreen 的 layerBackdrop（防自引用 RenderThread SIGSEGV）
     val glassBackdrop = rememberNavGlassBackdrop(pageBg)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()

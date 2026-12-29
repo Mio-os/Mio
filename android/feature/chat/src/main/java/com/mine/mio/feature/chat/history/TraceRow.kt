@@ -80,7 +80,7 @@ private fun ActorTag(actor: TraceActor, error: Boolean) {
     val content = when {
         error -> MaterialTheme.textColors.danger
         actor == TraceActor.Tool -> MaterialTheme.colorScheme.tertiary
-        actor == TraceActor.Assistant -> engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer)
+        actor == TraceActor.Assistant -> engine.badgeContentColor()
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     Box(

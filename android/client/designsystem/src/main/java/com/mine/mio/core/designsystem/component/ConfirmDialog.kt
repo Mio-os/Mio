@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.R
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 通用确认弹窗（非破坏语义）：标题 + 说明 + 主色确认 / 默认色「取消」；文案全参数化。
 // 与 ConfirmDeleteDialog 分家：那个确认键恒为 error 红「删除」，本件 = 中性色通用确认
@@ -18,7 +19,7 @@ fun ConfirmDialog(
     confirmLabel: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
-    confirmColor: Color = MaterialTheme.colorScheme.primary,
+    confirmColor: Color = MaterialTheme.styleColors.colorScheme.primary,
 ) {
     MioAlertDialog(
         onDismissRequest = onDismiss,

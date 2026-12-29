@@ -9,13 +9,13 @@ import kotlin.math.round
 import kotlin.math.sin
 
 // 指示器的一段跨度（窗口内坐标，px）
-internal data class TabSpan(val left: Float, val right: Float) {
+data class TabSpan(val left: Float, val right: Float) {
     val width: Float get() = right - left
 }
 
 // 页签位置与形变的纯数学（无 Compose 依赖，可纯 JVM 测）：
 // elastic 形态 = 以线性位置为中心向两侧对称扩张，扩张量随方向连续混合、换向不跳
-internal object SegmentTabMath {
+object SegmentTabMath {
 
     // 相对线性位置的最大扩张系数（格距的 20.7%，两侧合计 41.4%）
     const val MaxStretchFactor = 0.2071f

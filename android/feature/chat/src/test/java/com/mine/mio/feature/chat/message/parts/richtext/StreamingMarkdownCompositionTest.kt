@@ -38,6 +38,7 @@ import com.mine.mio.feature.chat.pipeline.displaySkinHandle
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.pipeline.transformPartsCached
 import java.util.concurrent.TimeUnit
 import org.junit.After
@@ -75,9 +76,11 @@ class StreamingMarkdownCompositionTest {
 
     private fun mount() {
         compose.setContent {
-            key(messageId) {
-                CompositionLocalProvider(LocalBodyStreaming provides streaming) {
-                    MarkdownText(content, latexEnabled = latex)
+            MioTheme {
+                key(messageId) {
+                    CompositionLocalProvider(LocalBodyStreaming provides streaming) {
+                        MarkdownText(content, latexEnabled = latex)
+                    }
                 }
             }
         }
@@ -144,32 +147,34 @@ class StreamingMarkdownCompositionTest {
         }
         val inputs = MarkdownDisplayInputs(latex = false, skin = skin, macro = null, markdown = true)
         compose.setContent {
-            val scope = rememberCoroutineScope()
-            val pipeline = remember(cache, scope) { ChatPresentationPipeline(scope = scope, cache = cache) }
-            val pages by pipeline.pages.collectAsStateWithLifecycle()
-            val source = CachedContent(messages, emptyMap(), liveReplyId = messages.last().id)
-            val page = pipeline.submit(
-                PresentationRequest(
-                    sessionId = session,
-                    content = source,
-                    inputs = inputs,
-                    saved = null,
-                    generating = true,
-                    cold = false,
-                    loading = false,
-                    hasOlder = false,
-                    newerCount = 0,
-                ),
-            ) ?: pages[session]
-            if (page != null) {
-                MessageList(
-                    messages = page.messages,
-                    preparedMessages = page.bodies,
-                    generation = MessageGenerationState(generating = true),
-                    sessionId = session,
-                    config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
-                    readOnly = true,
-                )
+            MioTheme {
+                val scope = rememberCoroutineScope()
+                val pipeline = remember(cache, scope) { ChatPresentationPipeline(scope = scope, cache = cache) }
+                val pages by pipeline.pages.collectAsStateWithLifecycle()
+                val source = CachedContent(messages, emptyMap(), liveReplyId = messages.last().id)
+                val page = pipeline.submit(
+                    PresentationRequest(
+                        sessionId = session,
+                        content = source,
+                        inputs = inputs,
+                        saved = null,
+                        generating = true,
+                        cold = false,
+                        loading = false,
+                        hasOlder = false,
+                        newerCount = 0,
+                    ),
+                ) ?: pages[session]
+                if (page != null) {
+                    MessageList(
+                        messages = page.messages,
+                        preparedMessages = page.bodies,
+                        generation = MessageGenerationState(generating = true),
+                        sessionId = session,
+                        config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
+                        readOnly = true,
+                    )
+                }
             }
         }
         awaitText("styled draft")
@@ -207,35 +212,37 @@ class StreamingMarkdownCompositionTest {
         val inputs = MarkdownDisplayInputs(false, null, null)
         var preparedArtifact: MarkdownArtifact? = null
         compose.setContent {
-            val scope = rememberCoroutineScope()
-            val pipeline = remember(cache, scope) { ChatPresentationPipeline(scope = scope, cache = cache) }
-            val pages by pipeline.pages.collectAsStateWithLifecycle()
-            val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(content)), createdAt = 1L)
-            val source = CachedContent(listOf(message), emptyMap(), message.id.takeIf { streaming })
-            val submitted = pipeline.submit(
-                PresentationRequest(
-                    sessionId = session,
-                    content = source,
-                    inputs = inputs,
-                    saved = null,
-                    generating = streaming,
-                    cold = false,
-                    loading = false,
-                    hasOlder = false,
-                    newerCount = 0,
-                ),
-            )
-            val page = pages[session] ?: submitted
-            if (page != null) {
-                SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
-                MessageList(
-                    messages = page.messages,
-                    preparedMessages = page.bodies,
-                    generation = MessageGenerationState(generating = streaming),
-                    sessionId = session,
-                    config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
-                    readOnly = true,
+            MioTheme {
+                val scope = rememberCoroutineScope()
+                val pipeline = remember(cache, scope) { ChatPresentationPipeline(scope = scope, cache = cache) }
+                val pages by pipeline.pages.collectAsStateWithLifecycle()
+                val message = ChatMessage("reply", ChatRole.Assistant, listOf(ChatMessagePart.Text(content)), createdAt = 1L)
+                val source = CachedContent(listOf(message), emptyMap(), message.id.takeIf { streaming })
+                val submitted = pipeline.submit(
+                    PresentationRequest(
+                        sessionId = session,
+                        content = source,
+                        inputs = inputs,
+                        saved = null,
+                        generating = streaming,
+                        cold = false,
+                        loading = false,
+                        hasOlder = false,
+                        newerCount = 0,
+                    ),
                 )
+                val page = pages[session] ?: submitted
+                if (page != null) {
+                    SideEffect { preparedArtifact = page.bodies[message.id]?.artifacts?.get(0) }
+                    MessageList(
+                        messages = page.messages,
+                        preparedMessages = page.bodies,
+                        generation = MessageGenerationState(generating = streaming),
+                        sessionId = session,
+                        config = MessageDisplayConfig(latexEnabled = false, avatarSurge = false),
+                        readOnly = true,
+                    )
+                }
             }
         }
         awaitText(content)

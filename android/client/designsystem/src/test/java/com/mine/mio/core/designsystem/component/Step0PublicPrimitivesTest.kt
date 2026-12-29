@@ -16,9 +16,11 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,8 +31,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class Step0PublicPrimitivesTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun `AppPopover 展开时页面切离前台会自动回调 onDismiss 一次`() {

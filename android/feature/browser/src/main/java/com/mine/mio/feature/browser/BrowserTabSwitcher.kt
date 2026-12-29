@@ -83,7 +83,7 @@ internal fun BrowserTabSwitcher(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface)
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     val iconPack = LocalMioIconPack.current
     Box(
         modifier = modifier
@@ -176,7 +176,7 @@ private fun ChromeTabGridCard(
         bottomStart = BrowserWindowDimens.tabThumbBottomCorner,
         bottomEnd = BrowserWindowDimens.tabThumbBottomCorner,
     )
-    val thumbBg = engine.pageCanvasColor(MaterialTheme.colorScheme.surface)
+    val thumbBg = engine.pageCanvasColor()
 
     Box(
         modifier = Modifier
@@ -291,7 +291,7 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
                     text = initial.toString(),
                     style = compactBadgeTextStyle(
                         FaviconInitialFontSize,
-                        engine.badgeContentColor(MaterialTheme.colorScheme.primary),
+                        engine.badgeContentColor(),
                     ),
                     maxLines = 1,
                 )

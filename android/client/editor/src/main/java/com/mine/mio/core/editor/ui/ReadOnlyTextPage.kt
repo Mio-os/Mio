@@ -114,7 +114,7 @@ private fun PageBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .surface(
-                    pageCanvasSurface(LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surface)),
+                    pageCanvasSurface(LocalSurfaceEngine.current.pageCanvasColor()),
                     RectangleShape,
                 )
                 .padding(horizontal = Dimens.spacingM, vertical = Dimens.spacingXs),

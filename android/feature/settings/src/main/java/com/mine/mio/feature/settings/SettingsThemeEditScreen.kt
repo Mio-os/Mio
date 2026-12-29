@@ -24,16 +24,18 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.ColorSchemeArgbSize
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.ThemeColorSlot
-import com.mine.mio.core.designsystem.theme.colorSchemeFromArgbList
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
-import com.mine.mio.core.designsystem.theme.toArgbList
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.feature.settings.component.ThemeEditorPreview
 import com.mine.mio.feature.settings.component.ThemePaletteGrid
 import com.mine.mio.feature.settings.component.ThemeSlotColorSheet
+import com.mine.mio.feature.settings.component.rememberSettingsColorCatalog
 import com.mine.mio.feature.settings.component.themePaletteGroups
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -49,6 +51,7 @@ fun SettingsThemeEditScreen(
     LaunchedEffect(state.isSaved) { if (state.isSaved) onBack() }
     SettingsThemeEditScreenContent(
         state = state,
+        colorCatalog = viewModel.colorCatalog,
         onBack = { if (!state.isSaving) onBack() },
         onNameChange = viewModel::onNameChange,
         onPageSelect = viewModel::onPageSelect,
@@ -62,6 +65,7 @@ fun SettingsThemeEditScreen(
 @Composable
 internal fun SettingsThemeEditScreenContent(
     state: SettingsThemeEditUiState,
+    colorCatalog: ColorCatalogFacade? = null,
     onBack: () -> Unit = {},
     onNameChange: (String) -> Unit = {},
     onPageSelect: (ThemePalettePage) -> Unit = {},
@@ -78,6 +82,7 @@ internal fun SettingsThemeEditScreenContent(
         }
         return
     }
+    val resolvedCatalog = rememberSettingsColorCatalog(colorCatalog)
     SettingsTabsPage(
         title = title,
         onBack = onBack,
@@ -91,7 +96,7 @@ internal fun SettingsThemeEditScreenContent(
         },
     ) { page ->
         val palettePage = ThemePalettePage.entries[page]
-        ThemePalettePageContent(state, draft, palettePage, onNameChange) { onColorOpen(palettePage, it) }
+        ThemePalettePageContent(state, draft, palettePage, resolvedCatalog, onNameChange) { onColorOpen(palettePage, it) }
     }
     state.colorTarget?.let { target ->
         ThemeSlotColorSheet(target, target.page.colors(draft)[target.slot.argbIndex], onColorDismiss, onColorApply)
@@ -103,11 +108,15 @@ private fun ColumnScope.ThemePalettePageContent(
     state: SettingsThemeEditUiState,
     draft: CustomTheme,
     page: ThemePalettePage,
+    colorCatalog: ColorCatalogFacade?,
     onNameChange: (String) -> Unit,
     onColorOpen: (ThemeColorSlot) -> Unit,
 ) {
     val colors = page.colors(draft)
-    val scheme = remember(colors) { colorSchemeFromArgbList(colors) }
+    val previewFallback = MaterialTheme.styleColors.colorScheme
+    val scheme = remember(colors, colorCatalog, previewFallback) {
+        colorCatalog?.decodeSchemeArgb(colors) ?: previewFallback
+    }
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(
@@ -146,12 +155,12 @@ private val ThemeEditError.message: Int
 @Preview(showBackground = true)
 @Composable
 private fun SettingsThemeEditScreenPreview() {
-    val light = androidx.compose.material3.lightColorScheme().toArgbList()
-    val dark = androidx.compose.material3.darkColorScheme().toArgbList()
+    val sampleLight = List(ColorSchemeArgbSize) { 0xFF3A6EA5L }
+    val sampleDark = List(ColorSchemeArgbSize) { 0xFF1F3B5CL }
     MioTheme {
         SettingsThemeEditScreenContent(
             state = SettingsThemeEditUiState(
-                draft = CustomTheme(name = "雾港蓝", lightSchemeArgb = light, darkSchemeArgb = dark),
+                draft = CustomTheme(name = "雾港蓝", lightSchemeArgb = sampleLight, darkSchemeArgb = sampleDark),
             ),
         )
     }

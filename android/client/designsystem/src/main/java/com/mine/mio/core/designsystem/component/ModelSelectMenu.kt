@@ -45,6 +45,7 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 模型锚定菜单私有尺寸（集中声明）
 private val ModelMenuWidth = 320.dp
@@ -328,7 +329,7 @@ private fun ModelMenuRow(
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                 contentDescription = stringResource(R.string.model_select_current),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.styleColors.colorScheme.primary,
                 modifier = Modifier.size(ModelSelectedCheckSize),
             )
         }

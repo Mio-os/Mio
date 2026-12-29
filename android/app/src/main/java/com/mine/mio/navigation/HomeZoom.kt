@@ -184,7 +184,7 @@ internal fun HomeZoomPane(
     val sharpGeometry = shapes.isSharpGeometry
     val drawShadow = surfaceEngine.surface(SurfaceSlot.DialogSurface, null).hasSoftElevationOrShadow() ||
         surfaceEngine.surface(SurfaceSlot.BottomBar, null).hasSoftElevationOrShadow()
-    val backgroundColor = surfaceEngine.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
+    val backgroundColor = surfaceEngine.pageCanvasColor()
     val shadowColor = MaterialTheme.colorScheme.scrim
     val morphPath = remember { Path() }
     val shadowMorphPath = remember { Path() }

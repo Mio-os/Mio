@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,8 +46,11 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class StyleMotionHelpersTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun `tweenSpec and springSpec cover Smooth Expressive Stepped Instant and reducedMotion with zero delay`() {
@@ -136,15 +140,15 @@ class StyleMotionHelpersTest {
 
     @Test
     fun `mioTween mioSpring mioDurationMillis degrade to snap and zero under Instant or LocalReducedMotion`() {
-        val smoothPack = StylePackRegistry.Default.copy(
+        val smoothPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_smooth_motion",
-            tokens = StylePackRegistry.Default.tokens.copy(
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 motion = StyleMotionTokens(paradigm = MotionParadigm.Smooth),
             ),
         )
-        val instantPack = StylePackRegistry.Default.copy(
+        val instantPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_instant_motion",
-            tokens = StylePackRegistry.Default.tokens.copy(
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 motion = StyleMotionTokens(paradigm = MotionParadigm.Instant),
             ),
         )
@@ -219,17 +223,17 @@ class StyleMotionHelpersTest {
             bubble = RectangleShape,
             overlay = RoundedCornerShape(4.dp),
         )
-        val packA = StylePackRegistry.Default.copy(
+        val packA = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_pack_soft",
-            tokens = StylePackRegistry.Default.tokens.copy(
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 shapes = softShapes,
                 typography = StyleTypographyTokens(codeFontFamily = JetBrainsMono),
                 motion = StyleMotionTokens(paradigm = MotionParadigm.Smooth),
             ),
         )
-        val packB = StylePackRegistry.Default.copy(
+        val packB = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_pack_sharp",
-            tokens = StylePackRegistry.Default.tokens.copy(
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 shapes = sharpShapes,
                 typography = StyleTypographyTokens(codeFontFamily = FontFamily.Serif),
                 motion = StyleMotionTokens(paradigm = MotionParadigm.Instant),
@@ -268,10 +272,10 @@ class StyleMotionHelpersTest {
     }
 
     @Test
-    fun `t09 ProvideMioStyleHost exposes unified MaterialTheme mioShapes across LiquidGlass and sharp packs`() {
-        val sharpPack = StylePackRegistry.Default.copy(
+    fun `t09 ProvideMioStyleHost exposes unified MaterialTheme mioShapes across Squircle and sharp packs`() {
+        val sharpPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_t09_host_sharp",
-            tokens = StylePackRegistry.Default.tokens.copy(
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 shapes = StyleShapeTokens.fromGeometry(
                     xsCorner = 0.dp,
                     smallCorner = 0.dp,
@@ -286,7 +290,7 @@ class StyleMotionHelpersTest {
         )
         try {
             StylePackRegistry.register(sharpPack)
-            var activeId by mutableStateOf(StylePackRegistry.ID_LIQUID_GLASS)
+            var activeId by mutableStateOf(DesignSystemTestFixtures.SQUIRCLE_PACK_ID)
             var capturedShapes: StyleShapeTokens? = null
             var capturedMaterialMedium: Any? = null
 

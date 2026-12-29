@@ -8,6 +8,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,15 +20,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class NestedGlassSurfaceTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun codeBlockInsideGlassBubbleDowngradesFromNestedBlurToTranslucentSolid() {
         lateinit var outerCode: SurfaceStyle
         lateinit var nestedCode: SurfaceStyle
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.Original) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                 val engine = LocalSurfaceEngine.current
                 val haze = rememberHazeState()
                 val out = engine.surface(SurfaceSlot.CodeBlock, haze)

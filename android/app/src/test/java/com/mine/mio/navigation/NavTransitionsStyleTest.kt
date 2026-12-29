@@ -1,6 +1,6 @@
 package com.mine.mio.navigation
 
-import android.app.Application
+import com.mine.mio.AppTestStyleBootstrapApplication
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -50,11 +50,11 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.feature.chat.navigation.ChatRoute
 import com.mine.mio.feature.home.navigation.HomeRoute
 import com.mine.mio.feature.provider.navigation.ProviderRoute
@@ -75,15 +75,15 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = Application::class)
+@Config(sdk = [36], application = AppTestStyleBootstrapApplication::class)
 class NavTransitionsStyleTest {
 
     @get:Rule
     val compose = createComposeRule()
 
-    private val instantPack = StylePackRegistry.Original.copy(
+    private val instantPack = MioOriginalPack.copy(
         id = "test_instant_nav_pack",
-        tokens = StylePackRegistry.Original.tokens.copy(
+        tokens = MioOriginalPack.tokens.copy(
             motion = StyleMotionTokens(
                 paradigm = MotionParadigm.Instant,
                 pressFeedback = PressFeedback.None,
@@ -155,7 +155,7 @@ class NavTransitionsStyleTest {
             compose.setContent {
                 val entries = rememberNavBackStack(ChatRoute)
                 SideEffect { stack = entries }
-                MioTheme(styleKit = if (useInstantPack) instantPack else StylePackRegistry.Original) {
+                MioTheme(styleKit = if (useInstantPack) instantPack else MioOriginalPack) {
                     CompositionLocalProvider(LocalReducedMotion provides useReducedMotion) {
                         val motionTokens = LocalMioStyleKit.current.tokens.motion
                         val reduced = LocalReducedMotion.current
@@ -260,7 +260,7 @@ class NavTransitionsStyleTest {
 
     @Test
     fun hotSwitchingStylePackBetweenSmoothAndInstantUpdatesLiveNavDisplayTransitions() {
-        var activePack by mutableStateOf(StylePackRegistry.Original)
+        var activePack by mutableStateOf(MioOriginalPack)
         var zoomNav by mutableStateOf(false)
         var morphActive = false
         lateinit var stack: NavBackStack<NavKey>
@@ -356,7 +356,7 @@ class NavTransitionsStyleTest {
             assertFalse("热切 Instant 后 morphActive 必须保持 false", morphActive)
 
             // 3) 运行期再热切 Instant -> Smooth：Chat -> Home 恢复平滑 morph，Home -> Chat 命中 NavTransitions.HomePop
-            compose.runOnIdle { activePack = StylePackRegistry.Original }
+            compose.runOnIdle { activePack = MioOriginalPack }
             frame()
             compose.runOnIdle { zoomNav = true; stack.add(HomeRoute) }
             repeat(3) { frame() }
@@ -390,9 +390,9 @@ class NavTransitionsStyleTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun homeZoomPaneZeroShadowSharpPackSkipsOuterShadowAndClipsSquareCorners() {
-        val sharpZeroShadowPack = StylePackRegistry.Original.copy(
+        val sharpZeroShadowPack = MioOriginalPack.copy(
             id = "test_homezoom_sharp_zero_shadow",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 shapes = StyleShapeTokens.fromGeometry(
                     xsCorner = 0.dp,
                     smallCorner = 0.dp,
@@ -403,7 +403,8 @@ class NavTransitionsStyleTest {
                     bubbleTailCorner = 0.dp,
                 ),
             ),
-            surfaceCompiler = { _, _, _, _ ->
+            surfaceCompiler = { palette, isDark, tuning, allowGlass ->
+                val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 val flat = SurfaceSpec(
                     fill = FillSpec.Solid(ColorSpec.Absolute(0xFF0000FF)),
                     elevationDp = 0f,
@@ -414,17 +415,17 @@ class NavTransitionsStyleTest {
                 CompiledSurfacePack(
                     glassAllowedSlots = slots,
                     opaqueFallbackSlots = slots,
-                    semantics = CompiledSurfaceSemantics(
+                    semantics = base.semantics.copy(
                         supportsGlass = false,
                         pageCanvasColor = ColorSpec.Absolute(0xFF0000FF),
                     ),
                 )
             },
         )
-        val controlElevatedRoundedPack = StylePackRegistry.Original.copy(
+        val controlElevatedRoundedPack = MioOriginalPack.copy(
             id = "test_homezoom_elevated_rounded",
             surfaceCompiler = { palette, isDark, tuning, allowGlass ->
-                val base = StylePackRegistry.Original.surfaceCompiler(palette, isDark, tuning, allowGlass)
+                val base = MioOriginalPack.surfaceCompiler(palette, isDark, tuning, allowGlass)
                 base.copy(
                     semantics = base.semantics.copy(
                         pageCanvasColor = ColorSpec.Absolute(0xFF0000FF),
@@ -515,9 +516,9 @@ class NavTransitionsStyleTest {
 
     @Test
     fun homeVisibilityAndChatVisibilityHonorSteppedInstantAndReducedMotionDirectly() {
-        val steppedPack = StylePackRegistry.Original.copy(
+        val steppedPack = MioOriginalPack.copy(
             id = "test_stepped_nav_pack",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 motion = StyleMotionTokens(
                     paradigm = MotionParadigm.Stepped,
                     pressFeedback = PressFeedback.None,
@@ -581,7 +582,7 @@ class NavTransitionsStyleTest {
 
             // B) Smooth + LocalReducedMotion = true：同样走 snap()，1 帧直达终态
             compose.runOnIdle {
-                activePack = StylePackRegistry.Original
+                activePack = MioOriginalPack
                 reducedMotion = true
             }
             frame()
@@ -634,7 +635,7 @@ class NavTransitionsStyleTest {
             // D) 对照组 Smooth + reducedMotion = false：仍走连续弹簧，12 帧时未落定且包含非 0.25 量化值
             compose.runOnIdle { stack.removeLastOrNull() }
             repeat((HomeExitMillis / 16) + 4) { frame() }
-            compose.runOnIdle { activePack = StylePackRegistry.Original }
+            compose.runOnIdle { activePack = MioOriginalPack }
             frame()
             compose.runOnIdle { stack.add(HomeRoute) }
             val smoothSamples = mutableListOf<Float>()

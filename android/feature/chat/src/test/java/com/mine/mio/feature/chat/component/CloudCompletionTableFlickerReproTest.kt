@@ -260,6 +260,18 @@ class CloudCompletionTableFlickerReproTest {
             repeat(3) { step() }
         }
         repeat(40) { step() }
+        compose.waitUntil(10_000) {
+            Thread.sleep(4)
+            step()
+            compose.runOnUiThread {
+                flatten(root.semanticsOwner.unmergedRootSemanticsNode).any { n ->
+                    n.layoutInfo.isPlaced &&
+                        n.config.getOrNull(SemanticsProperties.Text).orEmpty().let { texts ->
+                            texts.any { it.text.contains("操作") } && texts.any { it.text.contains("同上，走工具") }
+                        }
+                }
+            }
+        }
         val beforeEnd = captureDiag("before_end")
         assertNotNull(beforeEnd.lastTableNodeId)
         val startHeight = beforeEnd.lastTableHeight!!
@@ -347,6 +359,18 @@ class CloudCompletionTableFlickerReproTest {
             repeat(3) { step() }
         }
         repeat(40) { step() }
+        compose.waitUntil(10_000) {
+            Thread.sleep(4)
+            step()
+            compose.runOnUiThread {
+                flatten(root.semanticsOwner.unmergedRootSemanticsNode).any { n ->
+                    n.layoutInfo.isPlaced &&
+                        n.config.getOrNull(SemanticsProperties.Text).orEmpty().let { texts ->
+                            texts.any { it.text.contains("操作") } && texts.any { it.text.contains("同上，走工具") }
+                        }
+                }
+            }
+        }
         val beforeCommit = captureDiag("before_commit")
         val partialPrefix = endOfTable3.substring(0, endOfTable3.indexOf("| 写 2MB 文本 |"))
 

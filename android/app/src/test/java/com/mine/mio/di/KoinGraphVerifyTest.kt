@@ -2,6 +2,8 @@ package com.mine.mio.di
 
 import android.app.Application
 import android.content.Context
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.style.DevStylePackController
 import com.mine.mio.core.domain.api.MioAgentPorts
 import com.mine.mio.core.domain.api.MioAssetPorts
 import com.mine.mio.core.domain.api.MioAutomationPorts
@@ -18,8 +20,10 @@ import java.io.File
 import kotlin.reflect.KClass
 import kotlin.reflect.full.memberProperties
 import kotlinx.coroutines.CoroutineScope
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.koin.core.Koin
+import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import org.koin.test.verify.definition
@@ -62,6 +66,27 @@ class KoinGraphVerifyTest {
                 Lazy::class, com.mine.mio.core.remote.MioClient::class,
                 Function0::class, Function1::class, Function2::class, Function3::class, Function4::class,
             ) + mioApiPortTypes(),
+        )
+    }
+
+    @OptIn(KoinInternalApi::class)
+    @Test
+    fun tA12_koinGraphExplicitlyBindsColorCatalogFacadeAndDevStylePackController() {
+        val registeredTypes = buildSet {
+            fun visit(module: Module) {
+                addAll(module.mappings.keys)
+                module.includedModules.forEach(::visit)
+            }
+            visit(runtimeGraph())
+        }.map { it.substringBefore("::") }.toSet()
+
+        assertTrue(
+            ColorCatalogFacade::class.qualifiedName in registeredTypes,
+            "appModule must explicitly bind ColorCatalogFacade in Koin graph, found=$registeredTypes",
+        )
+        assertTrue(
+            DevStylePackController::class.qualifiedName in registeredTypes,
+            "appModule must explicitly bind DevStylePackController in Koin graph, found=$registeredTypes",
         )
     }
 }

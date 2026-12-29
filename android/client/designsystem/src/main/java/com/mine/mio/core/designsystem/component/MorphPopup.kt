@@ -57,6 +57,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.withoutOuterShadows
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
@@ -243,7 +244,7 @@ private fun MorphOverlayStage(
     val resolvedSurface = surfaceStyle ?: fallbackSurface
     val drawSoftShadow = resolvedSurface.elevation > 0.dp && resolvedSurface.outerShadows.isEmpty()
     val shellSurface = if (drawSoftShadow) resolvedSurface.withoutOuterShadows() else resolvedSurface
-    val shadowColor = MaterialTheme.colorScheme.scrim
+    val shadowColor = MaterialTheme.styleColors.colorScheme.scrim
     val shadowMorphPath = remember { Path() }
     val shadowCutoutPath = remember { Path() }
     val shadowDrawPath = remember { Path() }

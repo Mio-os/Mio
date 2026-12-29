@@ -30,12 +30,13 @@ import com.mine.mio.core.contentui.document.SourceSpan
 import com.mine.mio.core.contentui.document.TableCellModel
 import com.mine.mio.core.contentui.document.TableRowModel
 import com.mine.mio.core.contentui.document.TextAlignKind
+import com.mine.mio.core.color.PresetThemes
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
-import com.mine.mio.core.designsystem.theme.PresetThemes
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleTypographyTokens
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.core.model.ThemeSettings
@@ -61,10 +62,10 @@ class BodyTypographyConsumptionTest {
 
     @Test
     fun t08_plainAndMarkdownBlocksConsumeBodyFontSizeWeightAndPackFontFamily() {
-        val serifPack = StylePackRegistry.Original.copy(
+        val serifPack = MioOriginalPack.copy(
             id = "test_contentui_serif_pack",
             label = "ContentUI Serif",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 typography = StyleTypographyTokens(
                     fontFamily = FontFamily.Serif,
                     useExpressiveTypography = false,
@@ -198,10 +199,10 @@ class BodyTypographyConsumptionTest {
 
     @Test
     fun t08_markdownTableAndSettledProseRunConsumeBodyFontSizeWeightAndPackFontFamily() {
-        val serifPack = StylePackRegistry.Original.copy(
+        val serifPack = MioOriginalPack.copy(
             id = "test_contentui_table_prose_pack",
             label = "Table Prose Serif",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 typography = StyleTypographyTokens(
                     fontFamily = FontFamily.Serif,
                     useExpressiveTypography = false,
@@ -298,10 +299,10 @@ class BodyTypographyConsumptionTest {
 
     @Test
     fun t08_markdownCodeBlockAndInlineCodeSpanConsumeCustomCodeFontFamily() {
-        val customCodePack = StylePackRegistry.Original.copy(
+        val customCodePack = MioOriginalPack.copy(
             id = "test_contentui_custom_code_font_pack",
             label = "Custom Code Font Pack",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = MioOriginalPack.tokens.copy(
                 typography = StyleTypographyTokens(
                     fontFamily = FontFamily.Serif,
                     codeFontFamily = FontFamily.Cursive,

@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val SegmentTrackPad = 4.dp
 private val SegmentItemMinHeight = 34.dp
@@ -81,7 +82,7 @@ fun <T> SegmentedMultiChoiceRow(
 }
 
 @Composable
-internal fun SocketSegmentedTrack(
+fun SocketSegmentedTrack(
     modifier: Modifier,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -99,7 +100,7 @@ internal fun SocketSegmentedTrack(
 }
 
 @Composable
-internal fun SocketSegmentItem(
+fun SocketSegmentItem(
     text: String,
     active: Boolean,
     enabled: Boolean,
@@ -115,10 +116,10 @@ internal fun SocketSegmentItem(
         Modifier
     }
     val textColor = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = SegmentDisabledAlpha)
-        active && showAccentDot -> MaterialTheme.colorScheme.primary
-        active -> MaterialTheme.colorScheme.onSurface
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        !enabled -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant.copy(alpha = SegmentDisabledAlpha)
+        active && showAccentDot -> MaterialTheme.styleColors.colorScheme.primary
+        active -> MaterialTheme.styleColors.colorScheme.onSurface
+        else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = modifier
@@ -138,7 +139,7 @@ internal fun SocketSegmentItem(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (active && showAccentDot) {
-                val dotColor = MaterialTheme.colorScheme.primary
+                val dotColor = MaterialTheme.styleColors.colorScheme.primary
                 Box(
                     modifier = Modifier
                         .size(SegmentLedDotSize)

@@ -119,7 +119,7 @@ private fun NodeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .height(card.headerHeight.dp)
-            .surface(pageCanvasSurface(engine.insetContainerColor(colors.surfaceContainerHighest)), RectangleShape)
+            .surface(pageCanvasSurface(engine.insetContainerColor()), RectangleShape)
             .drawBehind {
                 drawLine(divider, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 1f)
             }
@@ -146,7 +146,7 @@ private fun NodeHeader(
             Text(
                 text = "输出",
                 style = MaterialTheme.typography.labelSmall,
-                color = engine.badgeContentColor(outputDotColor),
+                color = engine.badgeContentColor(),
                 modifier = Modifier
                     .surface(engine.surface(SurfaceSlot.Badge, null), badgeShape)
                     .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
@@ -162,7 +162,7 @@ private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorSt
     val highlight = armed == socket ||
         (armed != null && (state.compatible(armed, socket) || state.compatible(socket, armed)))
     val display = ComfyCatalogMeta.portDisplayName(socket.name)
-    val unpluggedFill = LocalSurfaceEngine.current.cardContainerColor(MaterialTheme.colorScheme.surfaceContainer)
+    val unpluggedFill = LocalSurfaceEngine.current.cardContainerColor()
     val dot: @Composable () -> Unit = {
         val fill = if (connected || highlight) tint else unpluggedFill
         Box(

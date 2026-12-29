@@ -57,6 +57,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testRuntimeOnly(libs.junit.jupiter.engine)
     testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(project(":client:color"))
+    testImplementation(project(":client:stylepacks"))
 }
 
 tasks.withType<Test>().configureEach {

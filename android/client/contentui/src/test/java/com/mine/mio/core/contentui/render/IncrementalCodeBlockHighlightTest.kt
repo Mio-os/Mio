@@ -1,7 +1,8 @@
 package com.mine.mio.core.contentui.render
 
-import com.mine.mio.core.designsystem.theme.darkCodeHighlightColors
-import com.mine.mio.core.designsystem.theme.lightCodeHighlightColors
+import androidx.compose.ui.graphics.Color
+import com.mine.mio.core.color.darkCodeHighlightColors
+import com.mine.mio.core.color.lightCodeHighlightColors
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotSame
 import org.junit.jupiter.api.Assertions.assertSame
@@ -41,8 +42,8 @@ class IncrementalCodeBlockHighlightTest {
 
     @Test
     fun lineGroupsFreezePrecedingChunksAndRebuildOnlyActiveTail() {
-        val light = lightCodeHighlightColors()
-        val dark = darkCodeHighlightColors()
+        val light = lightCodeHighlightColors(Color.Black)
+        val dark = darkCodeHighlightColors(Color.White)
 
         val code1 = (1..18).joinToString("\n") { "val x$it = $it // c$it" }
         val s1 = MarkdownCodeSource("kotlin", code1)
@@ -68,7 +69,7 @@ class IncrementalCodeBlockHighlightTest {
 
     @Test
     fun megaLineSlicePreservesExactTextAndSpans() {
-        val light = lightCodeHighlightColors()
+        val light = lightCodeHighlightColors(Color.Black)
         val mega = """{"key":"value","count":12345,"flag":true}"""
         val lines = sharedCodeHighlighter.highlightLines(mega, "json")
         val left = buildLineSliceAnnotatedString(lines, 0, 0, 18, light)

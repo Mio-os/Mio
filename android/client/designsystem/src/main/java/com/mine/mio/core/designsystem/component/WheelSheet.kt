@@ -189,7 +189,7 @@ private fun WheelItem(label: String, selected: Boolean, itemHeight: Dp) {
 // 顶部/底部渐隐遮罩：让选项淡入淡出到弹层底色，自动匹配当前 StyleKit 弹层底色
 @Composable
 private fun BoxScope.FadeMask(atTop: Boolean) {
-    val sheetColor = LocalSurfaceEngine.current.dialogContainerColor(solidColor(SchemeColorSlot.SurfaceContainerLow))
+    val sheetColor = LocalSurfaceEngine.current.dialogContainerColor()
     val brush = if (atTop) {
         Brush.verticalGradient(listOf(sheetColor, sheetColor.copy(alpha = 0f)))
     } else {

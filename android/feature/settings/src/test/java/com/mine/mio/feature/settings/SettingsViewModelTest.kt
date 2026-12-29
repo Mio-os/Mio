@@ -5,12 +5,18 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.mine.mio.core.color.AndroidColorCatalogFacade
+import com.mine.mio.core.color.AndroidColorSource
+import com.mine.mio.core.color.PresetThemes
+import com.mine.mio.core.color.lightCodeHighlightColors
+import com.mine.mio.core.color.lightExtendColors
 import com.mine.mio.core.datastore.PreferenceSettingsDataStore
 import com.mine.mio.core.datastore.SettingsDataStore
-import com.mine.mio.core.designsystem.theme.PresetThemes
-import com.mine.mio.core.designsystem.theme.lightExtendColors
+import com.mine.mio.core.designsystem.theme.BaseColorInput
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleResolver
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
+import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.repository.SettingsRepositoryImpl
 import com.mine.mio.core.model.AssistantHeaderDisplay
@@ -62,10 +68,19 @@ class SettingsViewModelTest {
     @BeforeEach
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        StyleSystemBootstrap.resetForTest()
+        StyleSystemBootstrap.initialize(
+            colorSource = AndroidColorSource,
+            colorCatalog = AndroidColorCatalogFacade,
+            devController = MioBuiltInStylePacks.devController(),
+            primaryPackId = MioBuiltInStylePacks.PRIMARY_PACK_ID,
+            builtInPacks = MioBuiltInStylePacks.builtIn,
+        )
     }
 
     @AfterEach
     fun tearDown() {
+        StyleSystemBootstrap.resetForTest()
         Dispatchers.resetMain()
     }
 
@@ -464,12 +479,16 @@ class SettingsViewModelTest {
 
             // 经真实 StyleResolver.resolve 清洗读出：所有遗留脏键全被剥离，越界 surface_opacity 钳位为 1.0f
             val pack = StylePackRegistry.resolve(loaded.styleKitId)
+            val baseScheme = PresetThemes.first().getColorScheme(dark = false)
             val resolved = StyleResolver.resolve(
                 pack = pack,
                 rawTuning = rawFloating,
-                baseScheme = PresetThemes.first().getColorScheme(dark = false),
-                extendColors = lightExtendColors(),
-                isDark = false,
+                baseInput = BaseColorInput(
+                    scheme = baseScheme,
+                    extendColors = lightExtendColors(),
+                    codeHighlightColors = lightCodeHighlightColors(baseScheme.onSurface),
+                    isDark = false,
+                ),
                 allowGlass = true,
             )
             assertEquals(setOf("surface_opacity", "surface_blur", "border_strength"), resolved.sanitizedTuning.keys)

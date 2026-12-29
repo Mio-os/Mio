@@ -22,6 +22,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.mine.mio.core.designsystem.theme.style.DesignSystemTestFixtures
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -65,23 +67,25 @@ class DesignMotionPrimitivesTest {
         )
 
         rule.setContent {
-            // 使用 SubcomposeLayout / 条件切换验证真实的 onDetach → onAttach 节点复位；
-            // 同时通过子 Modifier.drawWithContent 读取 nativeCanvas 实际缩放矩阵，杜绝安慰剂测试。
-            if (keepAttached) {
-                recomposeCount += 1
-                Box(
-                    modifier = Modifier
-                        .testTag("press-target")
-                        .size(64.dp)
-                        .then(pressModifier)
-                        .drawWithContent {
-                            drawContext.canvas.nativeCanvas.getMatrix(matrix)
-                            matrix.getValues(values)
-                            lastDrawnScaleX = values[Matrix.MSCALE_X]
-                            drawContent()
-                        }
-                        .clickable(interactionSource = source, indication = null, onClick = {}),
-                )
+            CompositionLocalProvider(LocalMioStyleKit provides DesignSystemTestFixtures.fakeFloatingPack) {
+                // 使用 SubcomposeLayout / 条件切换验证真实的 onDetach → onAttach 节点复位；
+                // 同时通过子 Modifier.drawWithContent 读取 nativeCanvas 实际缩放矩阵，杜绝安慰剂测试。
+                if (keepAttached) {
+                    recomposeCount += 1
+                    Box(
+                        modifier = Modifier
+                            .testTag("press-target")
+                            .size(64.dp)
+                            .then(pressModifier)
+                            .drawWithContent {
+                                drawContext.canvas.nativeCanvas.getMatrix(matrix)
+                                matrix.getValues(values)
+                                lastDrawnScaleX = values[Matrix.MSCALE_X]
+                                drawContent()
+                            }
+                            .clickable(interactionSource = source, indication = null, onClick = {}),
+                    )
+                }
             }
         }
         rule.waitForIdle()
@@ -129,18 +133,20 @@ class DesignMotionPrimitivesTest {
         val values = FloatArray(9)
         val matrix = Matrix()
         rule.setContent {
-            Box(
-                modifier = Modifier
-                    .testTag("toggle-target")
-                    .size(48.dp)
-                    .pressScale(interactionSource = source, pressedScale = 0.95f, durationMs = 100, enabled = enabled)
-                    .drawWithContent {
-                        drawContext.canvas.nativeCanvas.getMatrix(matrix)
-                        matrix.getValues(values)
-                        lastDrawnScaleX = values[Matrix.MSCALE_X]
-                        drawContent()
-                    },
-            )
+            CompositionLocalProvider(LocalMioStyleKit provides DesignSystemTestFixtures.fakeFloatingPack) {
+                Box(
+                    modifier = Modifier
+                        .testTag("toggle-target")
+                        .size(48.dp)
+                        .pressScale(interactionSource = source, pressedScale = 0.95f, durationMs = 100, enabled = enabled)
+                        .drawWithContent {
+                            drawContext.canvas.nativeCanvas.getMatrix(matrix)
+                            matrix.getValues(values)
+                            lastDrawnScaleX = values[Matrix.MSCALE_X]
+                            drawContent()
+                        },
+                )
+            }
         }
         rule.waitForIdle()
         val press = PressInteraction.Press(Offset.Zero)

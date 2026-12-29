@@ -185,7 +185,7 @@ private fun ImageCell(file: InAppFile, isSelected: Boolean, onToggle: () -> Unit
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
+                    tint = engine.badgeContentColor(),
                     modifier = Modifier.padding(MaterialTheme.mioSpacing.xs),
                 )
             }

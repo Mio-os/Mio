@@ -14,6 +14,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 设置页「图标条目」统一构建：primary 色左图标 + 标题 + 说明；文案走 @StringRes
 fun CardGroupScope.settingsEntryItem(
@@ -29,7 +30,7 @@ fun CardGroupScope.settingsEntryItem(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(Dimens.iconMedium),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.styleColors.colorScheme.primary,
             )
         },
         headlineContent = { Text(stringResource(headlineRes)) },

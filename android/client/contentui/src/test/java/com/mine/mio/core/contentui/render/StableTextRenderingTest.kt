@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import com.mine.mio.core.designsystem.theme.MioTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
@@ -49,8 +50,10 @@ class StableTextRenderingTest {
         val viewport = ContentViewport().apply { bounds.value = androidx.compose.ui.geometry.Rect(0f, 0f, 320f, 180f) }
         var selecting by mutableStateOf(false)
         compose.setContent {
-            CompositionLocalProvider(LocalContentViewport provides if (selecting) null else viewport) {
-                MarkdownTable(table, Modifier.width(320.dp))
+            MioTheme {
+                CompositionLocalProvider(LocalContentViewport provides if (selecting) null else viewport) {
+                    MarkdownTable(table, Modifier.width(320.dp))
+                }
             }
         }
         compose.waitUntil(10000) { compose.onAllNodesWithText("selection-row-0").fetchSemanticsNodes().isNotEmpty() }
@@ -70,7 +73,7 @@ class StableTextRenderingTest {
                 })
             })
         var source by mutableStateOf(table(2, "old"))
-        compose.setContent { MarkdownTable(source, Modifier.width(320.dp)) }
+        compose.setContent { MioTheme { MarkdownTable(source, Modifier.width(320.dp)) } }
         compose.waitUntil(10000) { compose.onAllNodesWithText("old-7-1").fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { source = table(20, "new") }
         compose.waitUntil(10000) { compose.onAllNodesWithText("new-7-19").fetchSemanticsNodes().isNotEmpty() }
@@ -80,14 +83,16 @@ class StableTextRenderingTest {
         lateinit var environment: TableEnvironment
         lateinit var measurer: TextMeasurer
         compose.setContent {
-            val paragraph = paragraphEnvironment(false)
-            val textMeasurer = rememberTextMeasurer(cacheSize = 32)
-            val density = LocalDensity.current
-            val resolver = LocalFontFamilyResolver.current
-            val direction = LocalLayoutDirection.current
-            SideEffect {
-                measurer = textMeasurer
-                environment = TableEnvironment(paragraph, 720, 8, 6, 56, density.density, density.fontScale, resolver, direction)
+            MioTheme {
+                val paragraph = paragraphEnvironment(false)
+                val textMeasurer = rememberTextMeasurer(cacheSize = 32)
+                val density = LocalDensity.current
+                val resolver = LocalFontFamilyResolver.current
+                val direction = LocalLayoutDirection.current
+                SideEffect {
+                    measurer = textMeasurer
+                    environment = TableEnvironment(paragraph, 720, 8, 6, 56, density.density, density.fontScale, resolver, direction)
+                }
             }
         }
         compose.waitForIdle()

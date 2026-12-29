@@ -189,7 +189,7 @@ private fun AppInfoTile(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
+                    tint = engine.badgeContentColor(),
                     modifier = Modifier.size(appTileIconGlyphSize),
                 )
             }

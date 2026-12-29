@@ -120,7 +120,7 @@ internal fun SettingsFloatingScaffold(
     overlay: @Composable BoxScope.(glassBackdrop: Backdrop?) -> Unit = {},
     body: @Composable BoxScope.(topClearance: Dp, bottomInset: Dp, backdropModifier: Modifier) -> () -> Float,
 ) {
-    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     val glassBackdrop = rememberNavGlassBackdrop(pageBg)
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

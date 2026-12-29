@@ -72,7 +72,7 @@ internal fun GpuShaderWarmupOverlay(
         slot = SurfaceSlot.Composer,
         hazeState = hazeState,
     )
-    val warmupBackdropColor = engine.pageCanvasColor(MaterialTheme.colorScheme.background)
+    val warmupBackdropColor = engine.pageCanvasColor()
     val shape = LocalMioStyleKit.current.shapes.shapeFor(WarmupCorner)
     val warmupHazeStyle = glassHazeStyle(
         tint = MaterialTheme.colorScheme.surfaceContainer,

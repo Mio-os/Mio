@@ -16,8 +16,12 @@ import coil3.gif.GifDecoder
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.svg.SvgDecoder
+import com.mine.mio.core.color.AndroidColorCatalogFacade
+import com.mine.mio.core.color.AndroidColorSource
 import com.mine.mio.core.designsystem.diagnostics.UiProbeController
 import com.mine.mio.core.designsystem.theme.style.DesignSystemMemoryGate
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
+import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
 import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
@@ -189,6 +193,13 @@ class MioApp : Application() {
     override fun onCreate() {
         super.onCreate()
         if (!isMainProcess()) return
+        StyleSystemBootstrap.initialize(
+            colorSource = AndroidColorSource,
+            colorCatalog = AndroidColorCatalogFacade,
+            devController = MioBuiltInStylePacks.devController(),
+            primaryPackId = MioBuiltInStylePacks.PRIMARY_PACK_ID,
+            builtInPacks = MioBuiltInStylePacks.builtIn,
+        )
         if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
             StrictMode.setThreadPolicy(
                 StrictMode.ThreadPolicy.Builder()

@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -23,22 +24,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36])
 class StylePackRegistryAndPrecisionTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun registryRejectsReservedLegacyClassicAndUntrimmedIdsAndBumpsRevision() {
-        val legacyPack = StylePackRegistry.Original.copy(id = EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID)
-        assertThrows(IllegalArgumentException::class.java) {
+        val basePack = DesignSystemTestFixtures.fakeFloatingPack
+        val legacyPack = basePack.copy(id = EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID)
+        assertThrows(StylePackValidationException::class.java) {
             StylePackRegistry.register(legacyPack)
         }
 
-        val paddedPack = StylePackRegistry.Original.copy(id = " test_padded_pack ")
-        assertThrows(IllegalArgumentException::class.java) {
+        val paddedPack = basePack.copy(id = " test_padded_pack ")
+        assertThrows(StylePackValidationException::class.java) {
             StylePackRegistry.register(paddedPack)
         }
 
-        val customPack = StylePackRegistry.Original.copy(id = "test_revision_bump_pack", label = "Rev Pack")
+        val customPack = basePack.copy(id = "test_revision_bump_pack", label = "Rev Pack")
         val revBefore = StylePackRegistry.revision.value
         try {
             StylePackRegistry.register(customPack)
@@ -58,11 +63,12 @@ class StylePackRegistryAndPrecisionTest {
 
     @Test
     fun provideMioStyleHostReactsToHotUnregisterAndFallsBackToDefaultPack() {
-        val hotPack = StylePackRegistry.Original.copy(
+        val basePack = DesignSystemTestFixtures.fakeFloatingPack
+        val hotPack = basePack.copy(
             id = "test_hot_unregister_pack",
             label = "Hot Unregister Pack",
             suspensions = PreferenceSuspensions(suspendWallpaper = true, suspendAvatarSurge = true),
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = basePack.tokens.copy(
                 typography = StyleTypographyTokens(fontFamily = FontFamily.Serif),
             ),
         )
@@ -92,12 +98,12 @@ class StylePackRegistryAndPrecisionTest {
             assertEquals(false, capturedShowWallpaper)
             assertEquals(false, capturedAvatarSurge)
 
-            // Hot unregister while mounted must trigger reactive fallback to MioOriginalPack
+            // Hot unregister while mounted must trigger reactive fallback to primaryPackId
             compose.runOnIdle { StylePackRegistry.unregister(hotPack.id) }
             compose.waitForIdle()
 
-            assertEquals(StylePackRegistry.DEFAULT_ID, capturedPackId)
-            assertEquals(StylePackRegistry.Default.tokens.typography.fontFamily, capturedFontFamily)
+            assertEquals(StylePackRegistry.primaryPackId, capturedPackId)
+            assertEquals(basePack.tokens.typography.fontFamily, capturedFontFamily)
             assertEquals(true, capturedShowWallpaper)
             assertEquals(true, capturedAvatarSurge)
         } finally {
@@ -107,7 +113,7 @@ class StylePackRegistryAndPrecisionTest {
 
     @Test
     fun standaloneMioThemeProvidesFallbackEffectivePreferencesMatchingPackSuspensions() {
-        val suspendedPack = StylePackRegistry.Original.copy(
+        val suspendedPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_standalone_theme_suspensions",
             label = "Standalone Suspensions",
             suspensions = PreferenceSuspensions(

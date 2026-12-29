@@ -195,7 +195,9 @@ dependencies {
     implementation(project(":platform:rustcore"))
     implementation(project(":feature:automation"))
     implementation(project(":client:datastore"))
+    implementation(project(":client:color"))
     implementation(project(":client:designsystem"))
+    implementation(project(":client:stylepacks"))
 
     implementation(project(":feature:chat"))
     implementation(project(":feature:browser"))

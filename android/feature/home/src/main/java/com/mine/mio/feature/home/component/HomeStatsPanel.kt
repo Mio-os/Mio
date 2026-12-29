@@ -314,7 +314,7 @@ private fun HomeCoreMetricsStrip(
 ) {
     val engine = LocalSurfaceEngine.current
     val shape = LocalMioStyleKit.current.shapes.shapeFor(splitCorner)
-    val dividerColor = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val dividerColor = engine.dividerColor()
     val speedOrTtftLabel: String
     val speedOrTtftValue: String
     if (metrics.tokensPerSec >= 0.1) {

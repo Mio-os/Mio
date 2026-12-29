@@ -49,6 +49,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.HostDirectoryEntry
 import com.mine.mio.core.model.HostDirectoryListing
 import com.mine.mio.core.model.HostDirectoryRoot
@@ -238,7 +239,7 @@ private fun HeaderIconAction(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = DisabledIconAlpha),
+            tint = if (enabled) MaterialTheme.styleColors.colorScheme.onSurface else MaterialTheme.styleColors.colorScheme.onSurface.copy(alpha = DisabledIconAlpha),
             modifier = Modifier.size(HeaderIconSize),
         )
     }
@@ -342,7 +343,7 @@ private fun DirectoryBrowserEntryRow(
         Icon(
             imageVector = iconPack.resolve(if (entry.isDirectory) MioIconKey.Folder else MioIconKey.File),
             contentDescription = null,
-            tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = if (entry.isDirectory) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(RowIconSize),
         )
         Text(
@@ -365,14 +366,14 @@ private fun DirectoryBrowserEntryRow(
                     Text(
                         text = stringResource(R.string.dir_browser_project_badge),
                         style = MaterialTheme.typography.labelSmall,
-                        color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
+                        color = engine.badgeContentColor(),
                     )
                 }
             }
             Icon(
                 imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(RowChevronSize),
             )
         } else {

@@ -30,13 +30,13 @@ import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
-import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
+import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
+import com.mine.mio.core.designsystem.theme.style.DesignSystemTestFixtures
 import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.StyleMotionTokens
 import com.mine.mio.core.designsystem.theme.style.StylePack
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
@@ -47,6 +47,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -58,8 +59,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36])
 class MorphPopupTest {
 
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
     @get:Rule
-    val compose = createComposeRule()
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test
     fun `离开前台时立刻卸载浮层且不再停留收缩`() {
@@ -184,9 +188,9 @@ class MorphPopupTest {
             groupInnerCorner = 0.dp,
             bubbleTailCorner = 0.dp,
         )
-        return StylePackRegistry.Original.copy(
+        return DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_sharp_zero_shadow_pack",
-            tokens = StylePackRegistry.Original.tokens.copy(shapes = sharpShapes),
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(shapes = sharpShapes),
             surfaceCompiler = { _, _, _, _ ->
                 val flatWhite = SurfaceSpec(
                     fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)),
@@ -199,14 +203,14 @@ class MorphPopupTest {
                 CompiledSurfacePack(
                     glassAllowedSlots = slots,
                     opaqueFallbackSlots = slots,
-                    semantics = CompiledSurfaceSemantics(supportsGlass = false),
+                    semantics = DesignSystemTestFixtures.fakeSemantics(supportsGlass = false),
                 )
             },
         )
     }
 
     private fun buildElevatedRoundedPack(): StylePack =
-        StylePackRegistry.Original.copy(
+        DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_elevated_rounded_pack",
             surfaceCompiler = { _, _, _, _ ->
                 val elevatedWhite = SurfaceSpec(
@@ -220,7 +224,7 @@ class MorphPopupTest {
                 CompiledSurfacePack(
                     glassAllowedSlots = slots,
                     opaqueFallbackSlots = slots,
-                    semantics = CompiledSurfaceSemantics(supportsGlass = false),
+                    semantics = DesignSystemTestFixtures.fakeSemantics(supportsGlass = false),
                 )
             },
         )
@@ -315,9 +319,9 @@ class MorphPopupTest {
 
     @Test
     fun `Instant 与 LocalReducedMotion 立即收起浮层，Smooth 对照组保持收起动画`() {
-        val instantPack = StylePackRegistry.Original.copy(
+        val instantPack = DesignSystemTestFixtures.fakeFloatingPack.copy(
             id = "test_instant_popup_pack",
-            tokens = StylePackRegistry.Original.tokens.copy(
+            tokens = DesignSystemTestFixtures.fakeFloatingPack.tokens.copy(
                 motion = StyleMotionTokens(
                     paradigm = MotionParadigm.Instant,
                     pressFeedback = PressFeedback.None,
@@ -332,7 +336,7 @@ class MorphPopupTest {
         compose.mainClock.autoAdvance = false
         try {
             compose.setContent {
-                MioTheme(styleKit = if (useInstant) instantPack else StylePackRegistry.Original) {
+                MioTheme(styleKit = if (useInstant) instantPack else DesignSystemTestFixtures.fakeFloatingPack) {
                     CompositionLocalProvider(
                         LocalNavForeground provides true,
                         LocalReducedMotion provides reducedMotion,

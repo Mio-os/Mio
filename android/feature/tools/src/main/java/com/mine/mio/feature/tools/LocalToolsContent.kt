@@ -128,7 +128,7 @@ private fun ToolSetLeadingIcon(groupId: String) {
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(iconKey),
                 contentDescription = null,
-                tint = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
+                tint = engine.badgeContentColor(),
                 modifier = Modifier.size(toolBadgeIconSize),
             )
         }

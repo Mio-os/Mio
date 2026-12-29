@@ -71,7 +71,7 @@ fun ChatBackground(
     val defaultBgColor = MaterialTheme.colorScheme.background
     val engine = LocalSurfaceEngine.current
     val suspendWallpaper = engine.suspendsWallpaper
-    val suspendedCanvasColor = if (suspendWallpaper) engine.pageCanvasColor(defaultBgColor) else defaultBgColor
+    val suspendedCanvasColor = if (suspendWallpaper) engine.pageCanvasColor() else defaultBgColor
     val hasRichBackground = hasActiveChatRichBackground(
         settings = settings,
         nodeBackground = nodeBackground,

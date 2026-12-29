@@ -15,21 +15,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.BaseColorInput
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.codeHighlightColors
+import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StylePack
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
@@ -37,16 +42,22 @@ private val StyleCardPadding = 12.dp
 private val StyleCardCheckBadgeSize = 20.dp
 private val StyleCardCheckIconSize = 13.dp
 
-// 单个 UI 风格预览卡：完全委托各 StylePack 自持的 PreviewCard(palette, isDark) 渲染缩略图，零具体风格穷举。
+// 单个 UI 风格预览卡：完全委托各 StylePack 自持的 PreviewCard(baseInput) 渲染缩略图，零具体风格穷举。
 @Composable
 internal fun StyleKitWireframeCard(
     pack: StylePack,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    baseColorInput: BaseColorInput? = null,
 ) {
-    val scheme = MaterialTheme.colorScheme
     val isDark = LocalDarkMode.current
+    val resolvedPreviewInput = baseColorInput ?: BaseColorInput(
+        scheme = MaterialTheme.styleColors.colorScheme,
+        extendColors = MaterialTheme.extendColors,
+        codeHighlightColors = MaterialTheme.codeHighlightColors,
+        isDark = isDark,
+    )
     val shape = MaterialTheme.mioShapes.container
     val pillShape = MaterialTheme.mioShapes.pill
     val engine = LocalSurfaceEngine.current
@@ -54,6 +65,7 @@ internal fun StyleKitWireframeCard(
 
     Box(
         modifier = modifier
+            .testTag("style_preview_card_${pack.id}")
             .surface(engine.surface(cardSlot, null), shape)
             .clip(shape)
             .clickable(onClick = onClick),
@@ -62,7 +74,7 @@ internal fun StyleKitWireframeCard(
             modifier = Modifier.padding(StyleCardPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            pack.PreviewCard(palette = scheme, isDark = isDark)
+            pack.PreviewCard(baseInput = resolvedPreviewInput)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -87,7 +99,7 @@ internal fun StyleKitWireframeCard(
                         Icon(
                             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                             contentDescription = stringResource(R.string.settings_style_active_badge),
-                            tint = engine.badgeContentColor(scheme.primary),
+                            tint = engine.badgeContentColor(),
                             modifier = Modifier.size(StyleCardCheckIconSize),
                         )
                     }
@@ -108,21 +120,24 @@ internal fun StyleKitWireframeCard(
 @Composable
 private fun StyleKitWireframeCardPreview() {
     MioTheme {
+        val pack = LocalMioStyleKit.current
         Column(
             modifier = Modifier.padding(Dimens.spacingL),
             verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            StylePackRegistry.builtIn.chunked(2).forEachIndexed { rowIdx, rowPacks ->
-                Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-                    rowPacks.forEachIndexed { colIdx, pack ->
-                        StyleKitWireframeCard(
-                            pack = pack,
-                            selected = rowIdx == 0 && colIdx == 0,
-                            onClick = {},
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
+                StyleKitWireframeCard(
+                    pack = pack,
+                    selected = true,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
+                StyleKitWireframeCard(
+                    pack = pack,
+                    selected = false,
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

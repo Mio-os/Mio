@@ -10,8 +10,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.WheelSheet
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.DevStylePackController
 import com.mine.mio.core.model.ChatBackgroundSettings
+import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.FontSettings
@@ -39,9 +42,12 @@ fun PreferenceVisualScreen(
     PreferenceVisualScreenContent(
         styleKitId = uiState.styleKitId,
         styleTuningByStyleKit = uiState.styleTuningByStyleKit,
+        colorMode = uiState.colorMode,
         dynamicColor = uiState.dynamicColor,
         themeId = uiState.themeId,
         customThemes = uiState.customThemes,
+        colorCatalog = viewModel.colorCatalog,
+        devStylePackController = viewModel.devStylePackController,
         chatBackground = uiState.chatBackground,
         nodeBackground = uiState.nodeBackground,
         fontSize = uiState.fontSize,
@@ -97,9 +103,12 @@ fun PreferenceVisualScreen(
 private fun PreferenceVisualScreenContent(
     styleKitId: String = EffectSettings.DEFAULT_STYLE_KIT_ID,
     styleTuningByStyleKit: Map<String, Map<String, StyleTuningValue>> = emptyMap(),
+    colorMode: ColorMode = ColorMode.System,
     dynamicColor: Boolean,
     themeId: String = ThemeSettings.DEFAULT_THEME_ID,
     customThemes: List<CustomTheme> = emptyList(),
+    colorCatalog: ColorCatalogFacade? = null,
+    devStylePackController: DevStylePackController? = null,
     chatBackground: ChatBackgroundSettings = ChatBackgroundSettings(),
     nodeBackground: NodeBackground = NodeBackground(),
     fontSize: Int,
@@ -120,6 +129,14 @@ private fun PreferenceVisualScreenContent(
     onFontSizeClick: () -> Unit,
     onFontWeightClick: () -> Unit,
 ) {
+    val themeSettings = remember(colorMode, themeId, dynamicColor, customThemes) {
+        ThemeSettings(
+            colorMode = colorMode,
+            themeId = themeId,
+            dynamicColor = dynamicColor,
+            customThemes = customThemes,
+        )
+    }
     SettingsPage(
         title = stringResource(R.string.settings_group_visual),
         onBack = onBack,
@@ -127,9 +144,12 @@ private fun PreferenceVisualScreenContent(
         VisualStyleSection(
             styleKitId = styleKitId,
             styleTuningByStyleKit = styleTuningByStyleKit,
+            themeSettings = themeSettings,
             onStyleKitSelect = onStyleKitSelect,
             onUpdateStyleTuning = onUpdateStyleTuning,
             onResetStyleTuning = onResetStyleTuning,
+            colorCatalog = colorCatalog,
+            devStylePackController = devStylePackController,
         )
         VisualColorGroup(
             dynamicColor = dynamicColor,
@@ -137,6 +157,7 @@ private fun PreferenceVisualScreenContent(
             customThemes = customThemes,
             onDynamicColorToggle = onDynamicColorToggle,
             onThemeConfigClick = onThemeConfigClick,
+            colorCatalog = colorCatalog,
         )
         VisualPersonalGroup(
             chatBackground = chatBackground,

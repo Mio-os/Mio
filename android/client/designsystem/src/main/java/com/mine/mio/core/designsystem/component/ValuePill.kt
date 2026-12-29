@@ -20,6 +20,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val valuePillPadH = 10.dp
 private val valuePillPadV = 4.dp
@@ -32,7 +33,7 @@ fun ValuePill(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun DefaultValuePill(
+fun DefaultValuePill(
     text: String,
     modifier: Modifier = Modifier,
     showAccentDot: Boolean = false,
@@ -47,7 +48,7 @@ internal fun DefaultValuePill(
             .padding(horizontal = valuePillPadH, vertical = valuePillPadV),
     ) {
         if (showAccentDot) {
-            val dotColor = MaterialTheme.colorScheme.primary
+            val dotColor = MaterialTheme.styleColors.colorScheme.primary
             Box(
                 modifier = Modifier
                     .size(valuePillDotSize)
@@ -57,7 +58,7 @@ internal fun DefaultValuePill(
         Text(
             text = text,
             style = MaterialTheme.typography.labelMedium,
-            color = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
+            color = engine.badgeContentColor(),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,

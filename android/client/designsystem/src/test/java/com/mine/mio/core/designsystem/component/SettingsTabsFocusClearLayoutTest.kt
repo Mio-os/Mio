@@ -20,10 +20,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.MioStyleKits
+import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
+import com.mine.mio.core.designsystem.theme.style.DesignSystemTestFixtures
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+import org.junit.rules.RuleChain
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -36,13 +38,17 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [36], qualifiers = "w393dp-h800dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsTabsFocusClearLayoutTest {
-    @get:Rule val compose = createComposeRule()
+    private val bootstrap = DesignSystemFakeBootstrapRule()
+    private val compose = createComposeRule()
+
+    @get:Rule
+    val ruleChain: RuleChain = RuleChain.outerRule(bootstrap).around(compose)
 
     @Test fun switchingTabByPillClickClearsOffscreenInputFocus() {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Floating) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeFloatingPack) {
                 SettingsTabsPage(
                     title = "ComfyUI",
                     onBack = {},
@@ -78,7 +84,7 @@ class SettingsTabsFocusClearLayoutTest {
         var focused = false
         var selectedTab by mutableIntStateOf(1)
         compose.setContent {
-            MioTheme(styleKit = MioStyleKits.Neumorphism) {
+            MioTheme(styleKit = DesignSystemTestFixtures.fakeClassicPack) {
                 SettingsTabsPage(
                     title = "设置页",
                     onBack = {},

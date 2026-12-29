@@ -31,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 图标容器底色：语义化，具体颜色由派发器从主题取
 @Immutable
@@ -73,7 +74,7 @@ fun entityAvatarStyle(
     shape = shape,
     background = EntityIconBackground.SurfaceBright,
     fallbackTextStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    fallbackColor = MaterialTheme.colorScheme.onSurface,
+    fallbackColor = MaterialTheme.styleColors.colorScheme.onSurface,
 )
 
 // 模板弹窗提供商图标规格：32dp 占位框内放 24dp 图标（留 4dp 呼吸边距）且不做圆形裁剪，避免贴边 SVG 被切角
@@ -163,7 +164,7 @@ fun EntityIcon(
                     fontWeight = FontWeight.SemiBold,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
-                color = style.fallbackColor ?: MaterialTheme.colorScheme.onSecondaryContainer,
+                color = style.fallbackColor ?: MaterialTheme.styleColors.colorScheme.onSecondaryContainer,
             )
         }
     }

@@ -1,6 +1,10 @@
 package com.mine.mio.feature.settings
 
+import com.mine.mio.core.color.AndroidColorCatalogFacade
+import com.mine.mio.core.color.AndroidColorSource
 import com.mine.mio.core.designsystem.theme.ThemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
+import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeSettings
@@ -23,8 +27,22 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsThemeEditViewModelTest {
-    @BeforeEach fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
-    @AfterEach fun tearDown() = Dispatchers.resetMain()
+    @BeforeEach fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        StyleSystemBootstrap.resetForTest()
+        StyleSystemBootstrap.initialize(
+            colorSource = AndroidColorSource,
+            colorCatalog = AndroidColorCatalogFacade,
+            devController = MioBuiltInStylePacks.devController(),
+            primaryPackId = MioBuiltInStylePacks.PRIMARY_PACK_ID,
+            builtInPacks = MioBuiltInStylePacks.builtIn,
+        )
+    }
+
+    @AfterEach fun tearDown() {
+        StyleSystemBootstrap.resetForTest()
+        Dispatchers.resetMain()
+    }
 
     private val theme = CustomTheme(
         id = "saved",

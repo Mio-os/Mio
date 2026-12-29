@@ -31,7 +31,7 @@ fun glassHazeStyle(
 @Composable
 fun glassBorderColor(): Color =
     if (LocalDarkMode.current) {
-        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+        MaterialTheme.styleColors.colorScheme.onSurface.copy(alpha = 0.16f)
     } else {
-        MaterialTheme.colorScheme.outlineVariant
+        MaterialTheme.styleColors.colorScheme.outlineVariant
     }

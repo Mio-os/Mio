@@ -44,7 +44,7 @@ private val HomeSearchHeight = 50.dp
 @Composable
 internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
     val engine = LocalSurfaceEngine.current
-    val pageBg = engine.pageCanvasColor(MaterialTheme.colorScheme.surface)
+    val pageBg = engine.pageCanvasColor()
     val badgeShape = MaterialTheme.mioShapes.avatar
     val pillShape = MaterialTheme.mioShapes.pill
     val iconPack = LocalMioIconPack.current
@@ -72,7 +72,7 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                         imageVector = iconPack.resolve(MioIconKey.ToolBrowser),
                         contentDescription = null,
                         modifier = Modifier.size(QuickLinkIconSize),
-                        tint = engine.badgeContentColor(MaterialTheme.colorScheme.primary),
+                        tint = engine.badgeContentColor(),
                     )
                 }
                 Text(

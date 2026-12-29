@@ -8,26 +8,37 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack
 import java.io.File
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /**
  * StylePack 尺寸槽位与单源形状契约单测（含 T09）：
  * 验证 5 组可替换几何槽位（shapes / spacing / icons / controls / borders）默认对齐 Dimens，
- * 唯一 `StyleShapeTokens`（含 `fromGeometry`）在 0dp 锐角、超椭圆快路径、可选覆写与全仓单源扩展下满足全部不变量。
+ * 唯一 `StyleShapeTokens`（含 `fromGeometry`）在 0dp 锐角、可选覆写与全仓单源扩展下满足全部不变量。
  */
 class MioStyleKitDimensionSlotsTest {
 
+    @Before
+    fun setUp() {
+        DesignSystemTestFixtures.install()
+    }
+
+    @After
+    fun tearDown() {
+        DesignSystemTestFixtures.reset()
+    }
+
     @Test
     fun defaultStyleKitExposesAllFiveGeometrySlotBlocksMatchingDimens() {
-        val kit = StylePackRegistry.Default
+        val kit = DesignSystemTestFixtures.fakeFloatingPack
 
         assertEquals(Dimens.radiusXs, kit.shapes.xsCorner)
         assertEquals(Dimens.spacingXxs, kit.spacing.xxs)
@@ -57,26 +68,27 @@ class MioStyleKitDimensionSlotsTest {
 
     @Test
     fun secondStyleKitCanSwapGeometrySlotsWithoutTouchingBusinessCode() {
+        val baseKit = DesignSystemTestFixtures.fakeFloatingPack
         val sharpShapes = StyleShapeTokens.fromGeometry(
             xsCorner = 2.dp,
             smallCorner = 4.dp,
             mediumCorner = 6.dp,
             largeCorner = 10.dp,
-            groupOuterCorner = StylePackRegistry.Default.shapes.groupOuterCorner,
-            groupInnerCorner = StylePackRegistry.Default.shapes.groupInnerCorner,
-            groupItemSpacing = StylePackRegistry.Default.shapes.groupItemSpacing,
+            groupOuterCorner = baseKit.shapes.groupOuterCorner,
+            groupInnerCorner = baseKit.shapes.groupInnerCorner,
+            groupItemSpacing = baseKit.shapes.groupItemSpacing,
         )
-        val sharpCompactKit = StylePackRegistry.Default.copy(
+        val sharpCompactKit = baseKit.copy(
             id = "sharp_compact",
             label = "利落硬朗",
-            tokens = StylePackRegistry.Default.tokens.copy(
+            tokens = baseKit.tokens.copy(
                 shapes = sharpShapes,
-                spacing = StylePackRegistry.Default.spacing.copy(m = 10.dp, l = 14.dp),
-                borders = StylePackRegistry.Default.borders.copy(hairline = 1.5.dp, strong = 2.5.dp),
+                spacing = baseKit.spacing.copy(m = 10.dp, l = 14.dp),
+                borders = baseKit.borders.copy(hairline = 1.5.dp, strong = 2.5.dp),
             ),
         )
 
-        assertNotEquals(StylePackRegistry.Default.shapes.mediumCorner, sharpCompactKit.shapes.mediumCorner)
+        assertNotEquals(baseKit.shapes.mediumCorner, sharpCompactKit.shapes.mediumCorner)
         assertEquals(10.dp, sharpCompactKit.spacing.m)
         assertEquals(1.5.dp, sharpCompactKit.borders.hairline)
 
@@ -90,7 +102,7 @@ class MioStyleKitDimensionSlotsTest {
     @Test
     fun fixedSystemTouchFloorStaysPositiveAndIndependentOfStyleKit() {
         assertTrue(Dimens.touchTargetMin >= 44.dp)
-        assertEquals(StylePackRegistry.Default, StylePackRegistry.resolve("nonexistent_kit_id"))
+        assertEquals(DesignSystemTestFixtures.fakeFloatingPack, StylePackRegistry.resolve("nonexistent_kit_id"))
     }
 
     @Test
@@ -121,10 +133,10 @@ class MioStyleKitDimensionSlotsTest {
         assertEquals(0f, sharpAsymmetric.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
         assertEquals(0f, sharpAsymmetric.bottomStart.toPx(probeSize, probeDensity), 1e-4f)
 
-        val roundedDefault = StylePackRegistry.Default.shapes.shapeFor(22.dp)
-        assertFalse(StylePackRegistry.Default.shapes.isSharpGeometry)
+        val roundedDefault = DesignSystemTestFixtures.fakeFloatingPack.shapes.shapeFor(22.dp)
+        assertFalse(DesignSystemTestFixtures.fakeFloatingPack.shapes.isSharpGeometry)
         assertEquals(22f, roundedDefault.topStart.toPx(probeSize, probeDensity), 1e-4f)
-        val roundedAsym = StylePackRegistry.Default.shapes.shapeFor(24.dp, 20.dp, 16.dp, 12.dp)
+        val roundedAsym = DesignSystemTestFixtures.fakeFloatingPack.shapes.shapeFor(24.dp, 20.dp, 16.dp, 12.dp)
         assertEquals(24f, roundedAsym.topStart.toPx(probeSize, probeDensity), 1e-4f)
         assertEquals(20f, roundedAsym.topEnd.toPx(probeSize, probeDensity), 1e-4f)
         assertEquals(16f, roundedAsym.bottomEnd.toPx(probeSize, probeDensity), 1e-4f)
@@ -199,36 +211,12 @@ class MioStyleKitDimensionSlotsTest {
     }
 
     @Test
-    fun t09_liquidGlassPreservesSkRRectMaterialShapesAndContinuousSquircleShapeFor() {
-        val lgShapes = LiquidGlassPack.shapes
-        assertSame(LiquidGlassPack.tokens.shapes, lgShapes)
-        assertFalse(lgShapes.isSharpGeometry)
-
-        val m3 = lgShapes.toMaterialShapes()
-        assertTrue("LiquidGlass material extraSmall must stay RoundedCornerShape", m3.extraSmall is RoundedCornerShape)
-        assertTrue("LiquidGlass material small must stay RoundedCornerShape", m3.small is RoundedCornerShape)
-        assertTrue("LiquidGlass material medium must stay RoundedCornerShape for SkRRect fast path", m3.medium is RoundedCornerShape)
-        assertTrue("LiquidGlass material large must stay RoundedCornerShape", m3.large is RoundedCornerShape)
-        assertTrue("LiquidGlass material extraLarge must stay RoundedCornerShape", m3.extraLarge is RoundedCornerShape)
-
-        val squircle1 = lgShapes.shapeFor(16.dp)
-        val squircle4 = lgShapes.shapeFor(16.dp, 12.dp, 8.dp, 4.dp)
-        assertTrue("LiquidGlass shapeFor(16.dp) must be ContinuousRoundedCornerShape", squircle1 is ContinuousRoundedCornerShape)
-        assertTrue("LiquidGlass 4-arg shapeFor must be ContinuousRoundedCornerShape", squircle4 is ContinuousRoundedCornerShape)
-        assertTrue("LiquidGlass container must be ContinuousRoundedCornerShape", lgShapes.container is ContinuousRoundedCornerShape)
-        assertTrue("LiquidGlass control must be ContinuousRoundedCornerShape", lgShapes.control is ContinuousRoundedCornerShape)
-        assertTrue("LiquidGlass bubble must be ContinuousRoundedCornerShape", lgShapes.bubble is ContinuousRoundedCornerShape)
-        assertTrue("LiquidGlass overlay must be ContinuousRoundedCornerShape", lgShapes.overlay is ContinuousRoundedCornerShape)
-        assertEquals(CircleShape, lgShapes.pill)
-        assertEquals(CircleShape, lgShapes.avatar)
-    }
-
-    @Test
     fun t09_singleSourceMaterialThemeMioShapesAndNoDualShapeModelAcrossRepo() {
+        val baseKit = DesignSystemTestFixtures.fakeFloatingPack
         assertSame(
             "StylePack.shapes must be the exact same StyleShapeTokens instance as StylePack.tokens.shapes",
-            StylePackRegistry.Default.tokens.shapes,
-            StylePackRegistry.Default.shapes,
+            baseKit.tokens.shapes,
+            baseKit.shapes,
         )
         assertTrue(
             "StylePackTokens must not retain legacy duplicate 'geometry' field",

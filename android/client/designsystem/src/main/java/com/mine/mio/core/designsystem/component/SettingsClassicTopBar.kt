@@ -93,7 +93,7 @@ internal fun SettingsCollapsingTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     collapsible: Boolean = true,
 ) {
-    val barBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
+    val barBg = LocalSurfaceEngine.current.pageCanvasColor()
     val isForeground = LocalNavForeground.current
     Row(
         modifier = Modifier
@@ -186,7 +186,7 @@ internal fun SimpleSettingsPage(
         }
     }
 
-    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     Scaffold(
         containerColor = pageBg,
         topBar = {
@@ -332,7 +332,7 @@ internal fun SimpleSettingsTabsPage(
         }
     }
     val dragEnabled = pagerState != null && !keyboardVisible
-    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     val glassBackdrop = rememberNavGlassBackdrop(pageBg, enabled = tabs != null)
 
     Scaffold(

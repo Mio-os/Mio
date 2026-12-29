@@ -25,7 +25,7 @@ import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalStaticBlurredBackdrop
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
-import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -219,7 +219,7 @@ class FlatChatTimelineArchitectureTest {
         assertTrue(benchMessages.size >= 21)
 
         compose.setContent {
-            MioTheme(styleKit = StylePackRegistry.Original) {
+            MioTheme(styleKit = MioOriginalPack) {
                 CompositionLocalProvider(
                     LocalStaticBlurredBackdrop provides backdrop,
                 ) {

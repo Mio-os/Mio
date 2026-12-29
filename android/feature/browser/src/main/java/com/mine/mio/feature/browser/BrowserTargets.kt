@@ -215,7 +215,7 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
                 text = "#${element.id}",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer),
+                color = engine.badgeContentColor(),
                 modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.s, vertical = TargetTagPadV),
             )
         }

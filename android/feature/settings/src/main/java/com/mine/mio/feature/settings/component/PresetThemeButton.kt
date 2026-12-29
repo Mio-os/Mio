@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -27,16 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.PresetTheme
-import com.mine.mio.core.designsystem.theme.PresetThemes
+import com.mine.mio.core.designsystem.theme.PresetColorEntry
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 
 // 预设主题按钮尺寸
@@ -49,7 +50,7 @@ private val PresetCircleNormalRadius = 8.dp
 // 单个预设主题按钮：四象限色块圆 + 中心主色圆（选中放大并打勾）+ 主题名
 @Composable
 internal fun PresetThemeButton(
-    theme: PresetTheme,
+    theme: PresetColorEntry,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -102,7 +103,7 @@ internal fun PresetThemeButton(
             }
         }
         ProvideTextStyle(value = MaterialTheme.typography.labelMedium.copy(color = scheme.primary)) {
-            theme.name()
+            Text(stringResource(theme.nameResId))
         }
     }
 }
@@ -112,8 +113,10 @@ internal fun PresetThemeButton(
 internal fun PresetThemeButtonGroup(
     themeId: String,
     modifier: Modifier = Modifier,
+    colorCatalog: ColorCatalogFacade? = null,
     onChangeTheme: (String) -> Unit,
 ) {
+    val presets = rememberSettingsColorCatalog(colorCatalog)?.presets().orEmpty()
     Column(
         modifier = modifier.padding(Dimens.spacingM),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -125,7 +128,7 @@ internal fun PresetThemeButtonGroup(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.SpaceAround,
         ) {
-            PresetThemes.forEach { theme ->
+            presets.forEach { theme ->
                 key(theme.id) {
                     PresetThemeButton(
                         theme = theme,

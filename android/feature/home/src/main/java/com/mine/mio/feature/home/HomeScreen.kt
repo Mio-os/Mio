@@ -102,7 +102,7 @@ internal fun HomeFamilyContent(
     val keyboardVisible = WindowInsets.ime.getBottom(density) > 0
     val bottomOverlayInset = homeBottomBarTotalInset +
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val pageBg = LocalSurfaceEngine.current.pageCanvasColor(MaterialTheme.colorScheme.surfaceContainerLow)
+    val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     val glassBackdrop = rememberNavGlassBackdrop(pageBg)
     Box(modifier = Modifier.fillMaxSize()) {
         // 底色与玻璃采样源留在淡出层外，避免切页淡出瞬间露底或折射闪断；

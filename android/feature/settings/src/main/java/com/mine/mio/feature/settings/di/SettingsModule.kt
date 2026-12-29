@@ -12,10 +12,10 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.module
 
 val settingsModule = module {
-    viewModel { SettingsViewModel(get(), getOrNull()) }
+    viewModel { SettingsViewModel(get(), getOrNull(), get(), get()) }
     viewModel { PermissionsViewModel(get(), get(), getOrNull()) }
     viewModelOf(::ServerNodesViewModel)
     viewModel { NodeSecurityViewModel(get(), get()) }
-    viewModel { (colorMode: ThemeColorMode) -> SettingsThemeCreateViewModel(get(), colorMode) }
-    viewModel { (themeId: String) -> SettingsThemeEditViewModel(get(), themeId) }
+    viewModel { (colorMode: ThemeColorMode) -> SettingsThemeCreateViewModel(get(), colorMode, get()) }
+    viewModel { (themeId: String) -> SettingsThemeEditViewModel(get(), themeId, get()) }
 }

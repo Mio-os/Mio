@@ -3,7 +3,6 @@ package com.mine.mio.core.designsystem.theme.style
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
@@ -13,11 +12,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import com.mine.mio.core.designsystem.icon.DefaultMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconPack
+import com.mine.mio.core.designsystem.theme.BaseColorInput
+import com.mine.mio.core.designsystem.theme.ColorPolicy
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.ExtendColors
+import com.mine.mio.core.designsystem.theme.ResolvedStyleColors
 import com.mine.mio.core.model.StyleTuningValue
 
-// 开放式 StylePack 内核契约（内核零具体风格硬编码，与桌面端 stylePack.ts 7+2 契约同构）。
+// 开放式 StylePack 内核契约（内核零具体风格硬编码、数据/色彩全必填零静默兜底）。
 
 enum class ChromeBlurTarget { None, BackgroundOnly, LiveContent }
 
@@ -88,43 +89,38 @@ data class MioStyleBorders(
 )
 
 /**
- * Mio 开放式 `StylePack` 7+2 内核契约：
- * 1. 身份元信息（id / label / description）
- * 2. 声明式微调表（tuningSchema）
- * 3. 非破坏性偏好暂挂（suspensions）
- * 4. 完整设计 Token 刻度（tokens：shapes / spacing / icons / controls / borders / typography / motion）
- * 5. 色板派生函数（paletteTransform）
- * 6. 21 槽单基调表面编译器（surfaceCompiler）
- * 7. 导航模糊引脚（chromeBlurTarget）
- * + 扩展槽 1（iconPack / controlRenderer / chromeRenderer / chatStageRenderer）
- * + 扩展槽 2（previewCard 纯参数缩略图）
+ * Mio 开放式 `StylePack` 内核契约：
+ * - 数据/色彩/表面/策略/缩略预览契约（`id`、`label`、`description`、`colorPolicy`、`tuningSchema`、
+ *   `suspensions`、`tokens`、`chromeBlurTarget`、`resolveColors`、`surfaceCompiler`、`previewCard`）
+ *   全部编译期非空必填且无默认值；
+ * - 仅 4 类交互渲染器扩展槽（`iconPack`/`controlRenderer`/`chromeRenderer`/`chatStageRenderer`）
+ *   保留 L2A 中性标准实现，支撑未来纯数据外部格式包。
  */
 @Immutable
 data class StylePack(
     val id: String,
     val label: String,
     val description: String,
-    val tuningSchema: StyleTuningSchema = StyleTuningSchema.Empty,
-    val suspensions: PreferenceSuspensions = PreferenceSuspensions.None,
-    val tokens: StylePackTokens = StylePackTokens(),
-    val chromeBlurTarget: ChromeBlurTarget = ChromeBlurTarget.None,
+    val colorPolicy: ColorPolicy,
+    val tuningSchema: StyleTuningSchema,
+    val suspensions: PreferenceSuspensions,
+    val tokens: StylePackTokens,
+    val chromeBlurTarget: ChromeBlurTarget,
+    val resolveColors: (
+        baseInput: BaseColorInput,
+        tuning: Map<String, StyleTuningValue>,
+    ) -> ResolvedStyleColors,
+    val surfaceCompiler: (
+        colors: ResolvedStyleColors,
+        isDark: Boolean,
+        tuning: Map<String, StyleTuningValue>,
+        allowGlass: Boolean,
+    ) -> CompiledSurfacePack,
+    val previewCard: @Composable (baseInput: BaseColorInput) -> Unit,
     val iconPack: MioIconPack = DefaultMioIconPack,
     val controlRenderer: MioControlRenderer = MaterialControlRenderer,
     val chromeRenderer: MioPageChromeRenderer = FloatingPageChromeRenderer,
     val chatStageRenderer: MioChatStageRenderer = StandardChatStageRenderer,
-    val paletteTransform: (
-        baseScheme: ColorScheme,
-        extendColors: ExtendColors,
-        isDark: Boolean,
-        tuning: Map<String, StyleTuningValue>,
-    ) -> ResolvedPackPalette = { base, ext, _, _ -> ResolvedPackPalette(base, ext) },
-    val surfaceCompiler: (
-        palette: ResolvedPackPalette,
-        isDark: Boolean,
-        tuning: Map<String, StyleTuningValue>,
-        allowGlass: Boolean,
-    ) -> CompiledSurfacePack = { _, _, _, _ -> CompiledSurfacePack(emptySurfaceSpecPack(), emptySurfaceSpecPack()) },
-    val previewCard: @Composable (palette: ColorScheme, isDark: Boolean) -> Unit = { _, _ -> },
     val isDebugOnly: Boolean = false,
 ) {
     val shapes: StyleShapeTokens get() = tokens.shapes
@@ -140,26 +136,14 @@ data class StylePack(
         }
 
     @Composable
-    fun PreviewCard(palette: ColorScheme, isDark: Boolean) = previewCard(palette, isDark)
+    fun PreviewCard(baseInput: BaseColorInput) = previewCard(baseInput)
 }
 
 typealias MioStyleKit = StylePack
 
-/** 兼容入口：直接转发至唯一权威 [StylePackRegistry]。 */
+/** 开放式动态转发入口（零具体风格包静态别名与硬编码 ID）。 */
 object MioStyleKits {
-    const val ID_FLOATING: String = StylePackRegistry.ID_FLOATING
-    const val ID_NEUMORPHISM: String = StylePackRegistry.ID_NEUMORPHISM
-    const val ID_LIQUID_GLASS: String = StylePackRegistry.ID_LIQUID_GLASS
-    const val ID_M3E: String = StylePackRegistry.ID_M3E
-    const val DEFAULT_ID: String = StylePackRegistry.DEFAULT_ID
-
-    val Original: StylePack get() = StylePackRegistry.Original
-    val Floating: StylePack get() = StylePackRegistry.Floating
-    val Neumorphism: StylePack get() = StylePackRegistry.Neumorphism
-    val LiquidGlass: StylePack get() = StylePackRegistry.LiquidGlass
-    val M3e: StylePack get() = StylePackRegistry.M3e
-    val Default: StylePack get() = StylePackRegistry.Default
-    val builtIn: List<StylePack> get() = StylePackRegistry.builtIn
+    val primaryPackId: String get() = StylePackRegistry.primaryPackId
 
     fun register(kit: StylePack) = StylePackRegistry.register(kit)
 
@@ -167,10 +151,12 @@ object MioStyleKits {
 
     fun all(includeDebug: Boolean = false): List<StylePack> = StylePackRegistry.allVisible(includeDebug)
 
-    fun resolve(id: String = DEFAULT_ID): StylePack = StylePackRegistry.resolve(id)
+    fun resolve(id: String = StylePackRegistry.primaryPackId): StylePack = StylePackRegistry.resolve(id)
 }
 
-val LocalMioStyleKit = staticCompositionLocalOf { StylePackRegistry.Default }
+val LocalMioStyleKit = staticCompositionLocalOf<StylePack> {
+    error("No StylePack provided. Wrap UI in ProvideMioStyleHost.")
+}
 
 @Composable
 fun rememberMioStyleKit(styleKitId: String): StylePack {

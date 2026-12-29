@@ -24,6 +24,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 与 ModelCapsule 对齐的胶囊前缀图标尺寸（20dp）
 private val WideCapsuleIconSize = 20.dp
@@ -55,7 +56,7 @@ fun WideCapsule(
                 Icon(
                     imageVector = leadingIcon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(WideCapsuleIconSize),
                 )
             }

@@ -68,9 +68,10 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
-import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackController
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevBrutalistPack
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevEinkPack
+import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.tool.McpConnectionState
 import com.mine.mio.core.domain.tool.McpToolRegistry
@@ -133,14 +134,14 @@ class ChatStageTouchstoneEndToEndTest {
 
     @Before
     fun setUp() {
-        DebugStylePackRegistry.setEnabled(true)
+        DebugStylePackController.setEnabled(true)
         ChatStageTestHarness.start()
     }
 
     @After
     fun tearDown() {
         ChatStageTestHarness.stop()
-        DebugStylePackRegistry.setEnabled(false)
+        DebugStylePackController.setEnabled(false)
     }
 
     @Test
@@ -164,13 +165,13 @@ class ChatStageTouchstoneEndToEndTest {
         }
         val distinctContainer = CutCornerShape(6.dp)
         val probeSurfaces = mutableListOf<Pair<SurfaceSlot, Shape>>()
-        val probeControls = SpyControlRenderer(StylePackRegistry.Original.controlRenderer)
+        val probeControls = SpyControlRenderer(MioOriginalPack.controlRenderer)
         val probePack = wrapPackWithSurfaceSpy(
-            StylePackRegistry.Original.copy(
+            MioOriginalPack.copy(
                 id = "test_a2ui_container_probe",
                 controlRenderer = probeControls,
-                tokens = StylePackRegistry.Original.tokens.copy(
-                    shapes = StylePackRegistry.Original.tokens.shapes.copy(container = distinctContainer),
+                tokens = MioOriginalPack.tokens.copy(
+                    shapes = MioOriginalPack.tokens.shapes.copy(container = distinctContainer),
                 ),
             ),
         ) { slot, shape -> probeSurfaces += slot to shape }
@@ -448,7 +449,7 @@ class ChatStageTouchstoneEndToEndTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t18_chatStageEndToEndTouchstoneUnderDevBrutalistAndDevEink() {
-        DebugStylePackRegistry.setEnabled(true)
+        DebugStylePackController.setEnabled(true)
         val codeSnippet = "fun greet(name: String): String = \"Hello \$name\""
         val userMsg = ChatMessage("u-t18", ChatRole.User, listOf(ChatMessagePart.Text("请展示函数与工具条")))
         val assistantMsg = ChatMessage(

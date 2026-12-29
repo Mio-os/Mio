@@ -213,7 +213,7 @@ private fun OuterFloatingFrame(
     val shape = MaterialTheme.mioShapes.shapeFor(if (maximized) FullScreenCorner else BrowserWindowDimens.corner)
     val engine = LocalSurfaceEngine.current
     val windowSurface = if (maximized) {
-        pageCanvasSurface(engine.pageCanvasColor(MaterialTheme.colorScheme.surface))
+        pageCanvasSurface(engine.pageCanvasColor())
     } else {
         engine.surface(SurfaceSlot.DialogSurface, null)
     }

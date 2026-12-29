@@ -6,7 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mine.mio.core.designsystem.diagnostics.UiProbeController
 import com.mine.mio.core.designsystem.diagnostics.UiProbeState
+import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.style.DevStylePackController
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.ColorMode
@@ -45,6 +48,8 @@ import kotlinx.coroutines.withContext
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     serverNodes: ServerNodesController? = null,
+    val colorCatalog: ColorCatalogFacade = StyleSystemBootstrap.colorCatalog,
+    val devStylePackController: DevStylePackController = StyleSystemBootstrap.devController,
 ) : ViewModel() {
 
     private val nodeStateFlow: StateFlow<ActiveServerState> =

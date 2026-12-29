@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.RectangleShape
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
-import com.mine.mio.core.designsystem.theme.style.solidColor
 import com.mine.mio.core.designsystem.theme.style.surface
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -71,7 +69,7 @@ fun AppNavHost(
     // 锚点基建：chat 胶囊上报，两层消费
     val homeAnchor = remember { HomeZoomAnchor() }
     // 铺一层不透明页面底色（走 CPU 插槽 pageCanvasColor），防转场露出白色 window 背景或割裂母板/OLED 画布
-    val rootCanvas = LocalSurfaceEngine.current.pageCanvasColor(solidColor(SchemeColorSlot.SurfaceContainer))
+    val rootCanvas = LocalSurfaceEngine.current.pageCanvasColor()
     Box(
         modifier = Modifier
             .fillMaxSize()

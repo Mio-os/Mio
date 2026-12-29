@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 
 private val MenuInnerVerticalPadding = 4.dp
@@ -87,7 +88,7 @@ fun MioDropdownMenu(
 }
 
 /**
- * 全站标准下拉菜单项薄封装，消费当前 `MaterialTheme.colorScheme` 文本与图标色彩令牌。
+ * 全站标准下拉菜单项薄封装，消费当前 `MaterialTheme.styleColors.colorScheme` 文本与图标色彩令牌。
  */
 @Composable
 fun MioDropdownMenuItem(
@@ -98,9 +99,9 @@ fun MioDropdownMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     colors: MenuItemColors = MenuDefaults.itemColors(
-        textColor = MaterialTheme.colorScheme.onSurface,
-        leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-        trailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        textColor = MaterialTheme.styleColors.colorScheme.onSurface,
+        leadingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        trailingIconColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
     ),
     contentPadding: PaddingValues = MenuDefaults.DropdownMenuItemContentPadding,
     interactionSource: MutableInteractionSource? = null,

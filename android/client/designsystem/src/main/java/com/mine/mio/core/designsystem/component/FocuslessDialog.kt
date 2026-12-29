@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 弹窗遮罩浓度（对齐 M3 Dialog 默认 scrim 量级）
 private const val ScrimAlpha = 0.32f
@@ -51,7 +52,7 @@ fun FocuslessScrimDialog(
     content: @Composable () -> Unit,
 ) {
     if (!LocalNavForeground.current) return
-    val scrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = ScrimAlpha)
+    val scrimColor = MaterialTheme.styleColors.colorScheme.scrim.copy(alpha = ScrimAlpha)
     Popup(
         alignment = Alignment.Center,
         onDismissRequest = if (dismissOnScrimClick) onDismiss else ({}),

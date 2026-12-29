@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.theme.MioTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -100,7 +101,7 @@ class FocusReadingLayoutTest {
             }
             MessageFollowEffect(scroll, probeSlot = 0)
             val probe = remember { focusMotionProbe(fixture) }
-            MaterialTheme {
+            MioTheme {
                 LazyColumn(
                     state = list,
                     overscrollEffect = null,

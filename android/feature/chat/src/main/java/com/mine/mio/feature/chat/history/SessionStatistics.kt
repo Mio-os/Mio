@@ -231,7 +231,7 @@ internal fun MetricStripCard(
 ) {
     val shape = MaterialTheme.mioShapes.shapeFor(CardCorner)
     val engine = LocalSurfaceEngine.current
-    val dividerColor = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    val dividerColor = engine.dividerColor()
     val dividerStyle = dataTrackSurface(dividerColor)
     Row(
         modifier = modifier

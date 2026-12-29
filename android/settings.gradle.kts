@@ -28,7 +28,9 @@ include(":api:protocol")
 include(":api:remote")
 
 // ---- L3A：client/（跨 feature 共享 UI 与端侧客户端组件库）----
+include(":client:color")
 include(":client:designsystem")
+include(":client:stylepacks")
 include(":client:renderengine")
 include(":client:contentui")
 include(":client:editor")

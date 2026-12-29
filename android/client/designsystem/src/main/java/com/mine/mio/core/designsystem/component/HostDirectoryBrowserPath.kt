@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.HostDirectoryRoot
 
 private val BreadcrumbChevronSize = 13.dp
@@ -155,7 +156,7 @@ internal fun HostDirectoryBreadcrumbBar(
                     Icon(
                         imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(BreadcrumbChevronSize),
                     )
                 }
@@ -240,7 +241,7 @@ internal fun HostStoragePermissionBanner(
     val engine = LocalSurfaceEngine.current
     val bannerShape = MaterialTheme.mioShapes.shapeFor(BannerCorner)
     val chipShape = MaterialTheme.mioShapes.shapeFor(BreadcrumbChipCorner)
-    val bannerTextColor = engine.badgeContentColor(MaterialTheme.colorScheme.onSecondaryContainer)
+    val bannerTextColor = engine.badgeContentColor()
     Row(
         modifier = Modifier
             .fillMaxWidth()

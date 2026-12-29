@@ -39,6 +39,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.ceil
 
 // 悬浮顶栏尺寸：按钮与底部 SegmentTabAction（Dimens.segmentTabActionSize = 44dp）严格同大，图标 20dp
@@ -177,7 +178,7 @@ private fun SettingsFloatingBackButton(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Back),
                 contentDescription = stringResource(R.string.settings_back),
                 modifier = Modifier.size(TopBarBackIconSize),
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MaterialTheme.styleColors.colorScheme.onSurface,
             )
         }
     }
@@ -207,7 +208,7 @@ private fun SettingsFloatingTitleCapsule(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.styleColors.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

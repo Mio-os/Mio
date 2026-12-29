@@ -141,7 +141,7 @@ private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier
 @Composable
 private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val colors = MaterialTheme.colorScheme
-    val canvasBg = LocalSurfaceEngine.current.insetContainerColor(colors.surfaceContainer)
+    val canvasBg = LocalSurfaceEngine.current.insetContainerColor()
     val outputColor = MaterialTheme.extendColors.green6
     val latestLayout = rememberUpdatedState(layout)
     val bounds = computeWorldBounds(state, layout)

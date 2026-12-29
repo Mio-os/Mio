@@ -154,9 +154,9 @@ internal fun BrowserWindowContent(
     }
 
     val engine = LocalSurfaceEngine.current
-    val pageBg = engine.pageCanvasColor(MaterialTheme.colorScheme.surface)
+    val pageBg = engine.pageCanvasColor()
     val crownColor = if (barPosition == BrowserBarPosition.Top) {
-        engine.cardContainerColor(MaterialTheme.colorScheme.surfaceContainer)
+        engine.cardContainerColor()
     } else {
         pageBg
     }

@@ -5,8 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.InlineStyleSpec
+import com.mine.mio.core.color.PresetThemes
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
-import com.mine.mio.core.designsystem.theme.PresetThemes
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue

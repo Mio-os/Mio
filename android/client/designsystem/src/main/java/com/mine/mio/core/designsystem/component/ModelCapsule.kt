@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 模型宽胶囊私有尺寸：品牌 logo / 占位图标 20dp
 private val ModelCapsuleIconSize = 20.dp
@@ -56,7 +57,7 @@ fun ModelCapsule(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.SettingsModel),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(ModelCapsuleIconSize),
                 )
                 Text(

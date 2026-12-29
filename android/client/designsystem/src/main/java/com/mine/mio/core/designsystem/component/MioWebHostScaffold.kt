@@ -24,6 +24,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.mioBorders
 import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.styleColors
 
 /**
  * 统一 Web / 沙箱宿主脚手架（供 `McpAppDialog` 与 `PluginUiScreen` 共用）：
@@ -46,7 +47,7 @@ fun MioWebHostScaffold(
     val engine = LocalSurfaceEngine.current
     val iconPack = LocalMioIconPack.current
     val iconSize = MaterialTheme.mioIcons.md
-    val canvasColor = engine.pageCanvasColor(MaterialTheme.colorScheme.surface)
+    val canvasColor = engine.pageCanvasColor()
     val resolvedNavDescription = navigationContentDescription ?: stringResource(
         if (navigationIconKey == MioIconKey.Close) R.string.common_close else R.string.settings_back,
     )
@@ -90,14 +91,14 @@ fun MioWebHostScaffold(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = canvasColor,
                         scrolledContainerColor = canvasColor,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        navigationIconContentColor = MaterialTheme.styleColors.colorScheme.onSurface,
+                        titleContentColor = MaterialTheme.styleColors.colorScheme.onSurface,
+                        actionIconContentColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     ),
                 )
                 MioDivider(
                     thickness = MaterialTheme.mioBorders.hairline,
-                    color = engine.dividerColor(MaterialTheme.colorScheme.outlineVariant),
+                    color = engine.dividerColor(),
                 )
             }
         },
