@@ -193,28 +193,37 @@ class DebugTouchstonePackTest {
     fun t15_bothTouchstonesMeetWcagContrastAcrossLightAndDarkModes() {
         DebugStylePackRegistry.setEnabled(true)
 
+        val cases = listOf(
+            Triple(DevBrutalistPack, emptyMap<String, StyleTuningValue>(), "default"),
+            Triple(DevEinkPack, mapOf("contrast_boost" to StyleTuningValue.BoolVal(true)), "boost=true"),
+            Triple(DevEinkPack, mapOf("contrast_boost" to StyleTuningValue.BoolVal(false)), "boost=false"),
+        )
         val selectedCardContentColors = mutableMapOf<String, Color>()
+        val snackbarSuccessFgColors = mutableMapOf<String, Color>()
+        val snackbarErrorFgColors = mutableMapOf<String, Color>()
         compose.setContent {
-            for (pack in listOf(DevBrutalistPack, DevEinkPack)) {
+            for ((pack, tuning, variant) in cases) {
                 for (isDark in listOf(false, true)) {
+                    val label = "${pack.id}/$variant/dark=$isDark"
                     ProvideMioStyleHost(
                         themeSettings = ThemeSettings(colorMode = if (isDark) ColorMode.Dark else ColorMode.Light, themeId = PresetThemes[1].id),
-                        effectSettings = EffectSettings(styleKitId = pack.id),
+                        effectSettings = EffectSettings(
+                            styleKitId = pack.id,
+                            tuningByStyleKit = if (tuning.isEmpty()) emptyMap() else mapOf(pack.id to tuning),
+                        ),
                         isDark = isDark,
                     ) {
-                        selectedCardContentColors["${pack.id}/dark=$isDark"] =
+                        assertEquals(pack.id, LocalMioStyleKit.current.id)
+                        selectedCardContentColors[label] =
                             LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
+                        snackbarSuccessFgColors[label] = snackbarAccentColor(AppSnackbarType.Success)
+                        snackbarErrorFgColors[label] = snackbarAccentColor(AppSnackbarType.Error)
                     }
                 }
             }
         }
         compose.waitForIdle()
 
-        val cases = listOf(
-            Triple(DevBrutalistPack, emptyMap<String, StyleTuningValue>(), "default"),
-            Triple(DevEinkPack, mapOf("contrast_boost" to StyleTuningValue.BoolVal(true)), "boost=true"),
-            Triple(DevEinkPack, mapOf("contrast_boost" to StyleTuningValue.BoolVal(false)), "boost=false"),
-        )
         for ((pack, tuning, variant) in cases) {
             for (isDark in listOf(false, true)) {
                 val label = "${pack.id}/$variant/dark=$isDark"
@@ -228,14 +237,15 @@ class DebugTouchstonePackTest {
                 )
 
                 val s = resA.palette.colorScheme
-                val e = resA.palette.extendColors
                 val cardSelectedBg = resolveSolidSlotColor(resA, SurfaceSlot.CardSelected)
                 val pillBg = resolveSolidSlotColor(resA, SurfaceSlot.Pill)
                 val snackSuccessBg = resolveSolidSlotColor(resA, SurfaceSlot.SnackbarSuccess)
                 val snackErrorBg = resolveSolidSlotColor(resA, SurfaceSlot.SnackbarError)
                 val badgeBg = resolveSolidSlotColor(resA, SurfaceSlot.Badge)
                 val badgeFg = resA.compiledSurface.semantics.badgeContentColor?.let { resolveSpecColor(it, resA.palette) } ?: s.primary
-                val selectedCardFg = requireNotNull(selectedCardContentColors["${pack.id}/dark=$isDark"])
+                val selectedCardFg = requireNotNull(selectedCardContentColors[label])
+                val snackSuccessFg = requireNotNull(snackbarSuccessFgColors[label])
+                val snackErrorFg = requireNotNull(snackbarErrorFgColors[label])
 
                 assertContrastAtLeast("$label primary/surface", s.primary, s.surface, 4.5)
                 assertContrastAtLeast("$label primary/background", s.primary, s.background, 4.5)
@@ -248,8 +258,8 @@ class DebugTouchstonePackTest {
                 assertContrastAtLeast("$label onSurface/Pill", s.onSurface, pillBg, 4.5)
                 assertContrastAtLeast("$label onSurfaceVariant/Pill", s.onSurfaceVariant, pillBg, 4.5)
                 assertContrastAtLeast("$label primary/Pill", s.primary, pillBg, 4.5)
-                assertContrastAtLeast("$label SnackbarSuccess green7/bg", e.green7, snackSuccessBg, 4.5)
-                assertContrastAtLeast("$label SnackbarError red6/bg", e.red6, snackErrorBg, 4.5)
+                assertContrastAtLeast("$label SnackbarSuccess snackbarAccentColor/bg", snackSuccessFg, snackSuccessBg, 4.5)
+                assertContrastAtLeast("$label SnackbarError snackbarAccentColor/bg", snackErrorFg, snackErrorBg, 4.5)
                 assertContrastAtLeast("$label Badge fg/bg", badgeFg, badgeBg, 4.5)
                 assertContrastAtLeast("$label onSurface/Badge", s.onSurface, badgeBg, 4.5)
                 assertContrastAtLeast("$label onSurfaceVariant/Badge", s.onSurfaceVariant, badgeBg, 4.5)
@@ -352,6 +362,7 @@ class DebugTouchstonePackTest {
                 isDark = darkMode,
             ) {
                 val pack = LocalMioStyleKit.current
+                assertEquals(DevBrutalistPack.id, pack.id)
                 val scheme = MaterialTheme.colorScheme
                 capturedUiFont = MaterialTheme.typography.bodyLarge.fontFamily
                 capturedBodyFont = LocalBodyFonts.current.fontFamily
@@ -524,6 +535,7 @@ class DebugTouchstonePackTest {
                     effectSettings = EffectSettings(styleKitId = DevBrutalistPack.id),
                     isDark = isDark,
                 ) {
+                    assertEquals(DevBrutalistPack.id, LocalMioStyleKit.current.id)
                     capturedColors[isDark] = MaterialTheme.codeHighlightColors
                     capturedOnSurface[isDark] = MaterialTheme.colorScheme.onSurface
                     capturedCodeBg[isDark] = resolveSolidSlotColor(
@@ -572,6 +584,7 @@ class DebugTouchstonePackTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t15_touchstonePacksAppSnackbarBadgeAndDetailChipMeetWcagContrastLightAndDark() {
+        DebugStylePackRegistry.setEnabled(true)
         val touchstones = listOf(DevBrutalistPack, DevEinkPack)
         val overflowMsg = "这是一条非常长的提示消息，用于触发两行截断并显示右侧查看操作芯片，验证试金石风格包在亮暗双模式下徽标与芯片的高对比可读性。"
         val sampled = linkedMapOf<String, Triple<Color, Color, Color>>()
@@ -590,6 +603,7 @@ class DebugTouchstonePackTest {
                         effectSettings = EffectSettings(styleKitId = pack.id),
                         isDark = isDark,
                     ) {
+                        assertEquals(pack.id, LocalMioStyleKit.current.id)
                         val engine = LocalSurfaceEngine.current
                         val badgeFill = requireNotNull(
                             engine.surface(SnackbarBadgeSurfaceSlot, null).fill as? SurfaceFill.Solid,
@@ -617,6 +631,7 @@ class DebugTouchstonePackTest {
                     effectSettings = EffectSettings(styleKitId = activePack.id),
                     isDark = renderDark,
                 ) {
+                    assertEquals(activePack.id, LocalMioStyleKit.current.id)
                     MioScaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
                         Box(modifier = Modifier.padding(inner).width(240.dp)) {
                             AppSnackbarContent(

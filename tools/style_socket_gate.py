@@ -4,7 +4,7 @@
 Enforces Mio's StylePack socket architecture across ALL Android modules with strict 0 tolerance
 (zero baseline exemptions; legacy `tools/style_socket_baseline.json` is physically retired and
 Fail-Closed rejected if ever resurrected):
-  - S1 (46 Raw M3 Controls + `androidx.compose.ui.window.Dialog`):
+  - S1 (48 Raw M3 Controls + `androidx.compose.ui.window.Dialog`):
       * Unified strict 0 tolerance across all non-exempt production UI modules
         (supports `as` alias, backticks, wildcard import, and fully-qualified calls;
         `MaterialShapes` explicitly allowed).

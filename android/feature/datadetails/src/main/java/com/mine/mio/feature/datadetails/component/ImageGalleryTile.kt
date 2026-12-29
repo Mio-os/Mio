@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +42,8 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.domain.repository.MediaImageEntry
 
@@ -56,7 +57,7 @@ import java.util.Date
 
 @Composable
 internal fun galleryImageTileShape(): CornerBasedShape =
-    CardDefaults.shape as? CornerBasedShape ?: MaterialTheme.shapes.medium
+    MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)
 
 private val MinTileAspect = 0.65f
 private val MaxTileAspect = 1.85f
@@ -78,7 +79,11 @@ internal fun ImageGalleryTile(
     var thumbnailFailed by remember(image.source) { mutableStateOf(false) }
     val failed = image.failed || thumbnailFailed
     val size = entry.size ?: info?.size
-    val aspect by animateFloatAsState((size?.aspectRatio ?: 1f).coerceIn(MinTileAspect, MaxTileAspect))
+    val aspect by animateFloatAsState(
+        targetValue = (size?.aspectRatio ?: 1f).coerceIn(MinTileAspect, MaxTileAspect),
+        animationSpec = mioSpring(),
+        label = "galleryTileAspect",
+    )
     val title = info?.title ?: stringResource(R.string.datadetails_image)
     val shapes = LocalMioStyleKit.current.shapes
     val cardShape = shapes.shapeFor(shapes.mediumCorner)

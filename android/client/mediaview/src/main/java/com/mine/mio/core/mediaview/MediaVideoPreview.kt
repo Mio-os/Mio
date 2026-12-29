@@ -45,10 +45,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
-import com.mine.mio.core.designsystem.component.AppDialogSurface
 import com.mine.mio.core.designsystem.component.LocalNavForeground
-import com.mine.mio.core.designsystem.component.MioDialog
 import com.mine.mio.core.designsystem.component.MioSlider
+import com.mine.mio.core.designsystem.component.MioSurfaceDialog
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
@@ -133,47 +132,44 @@ fun MediaVideoPreview(file: File, close: () -> Unit) {
         }
     }
 
-    MioDialog(
+    MioSurfaceDialog(
         onDismissRequest = close,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.pageSideInset),
+        shape = MaterialTheme.mioShapes.shapeFor(VideoDialogCorner),
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        AppDialogSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Dimens.pageSideInset),
-            shape = MaterialTheme.mioShapes.shapeFor(VideoDialogCorner),
+        Column(
+            modifier = Modifier.padding(Dimens.spacingM),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
         ) {
-            Column(
-                modifier = Modifier.padding(Dimens.spacingM),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
-            ) {
-                VideoViewport(
-                    player = player,
-                    failed = failed,
-                    aspectRatio = aspectRatio,
+            VideoViewport(
+                player = player,
+                failed = failed,
+                aspectRatio = aspectRatio,
+                onTogglePlay = { togglePlay(player, isEnded) },
+            )
+            if (!failed) {
+                VideoControlsBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    isPlaying = isPlaying,
+                    isEnded = isEnded,
+                    onSeek = { target ->
+                        scrubbing = true
+                        positionMs = target
+                    },
+                    onSeekFinished = {
+                        player.seekTo(positionMs)
+                        scrubbing = false
+                    },
                     onTogglePlay = { togglePlay(player, isEnded) },
+                    onClose = close,
                 )
-                if (!failed) {
-                    VideoControlsBar(
-                        positionMs = positionMs,
-                        durationMs = durationMs,
-                        isPlaying = isPlaying,
-                        isEnded = isEnded,
-                        onSeek = { target ->
-                            scrubbing = true
-                            positionMs = target
-                        },
-                        onSeekFinished = {
-                            player.seekTo(positionMs)
-                            scrubbing = false
-                        },
-                        onTogglePlay = { togglePlay(player, isEnded) },
-                        onClose = close,
-                    )
-                } else {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        MioTextButton(onClick = close) { Text("关闭") }
-                    }
+            } else {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    MioTextButton(onClick = close) { Text("关闭") }
                 }
             }
         }

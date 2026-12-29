@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
@@ -353,6 +354,113 @@ class LiquidGlassOpticalFixTest {
             assertTrue(
                 "Control: LiquidGlassChatOrb must visibly scale on press under normal Smooth motion",
                 countDifferingPixels(orbIdleNormal, orbPressedNormal) > 20,
+            )
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun t16_liquidGlassHomeBarDragReleaseSnapsImmediatelyUnderReducedMotion() {
+        var selectedTab by mutableIntStateOf(0)
+        var reducedMotion by mutableStateOf(true)
+        var hostDensity = Density(1f)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                hostDensity = LocalDensity.current
+                MioTheme(styleKit = StylePackRegistry.LiquidGlass, allowGlass = true) {
+                    CompositionLocalProvider(LocalReducedMotion provides reducedMotion) {
+                        val backdrop = rememberCanvasBackdrop { drawRect(Color.White) }
+                        val tabs = listOf(
+                            MioHomeNavTabItem("home", MioIconKey.HomeTab, "主页", "t16_drag_tab_0") { selectedTab = 0 },
+                            MioHomeNavTabItem("pets", MioIconKey.HomePets, "桌宠", "t16_drag_tab_1") { selectedTab = 1 },
+                            MioHomeNavTabItem("create", MioIconKey.HomeCreation, "创作", "t16_drag_tab_2") { selectedTab = 2 },
+                            MioHomeNavTabItem("settings", MioIconKey.HomeSettings, "设置", "t16_drag_tab_3") { selectedTab = 3 },
+                        )
+                        val centerAction = MioHomeNavCenterAction(MioIconKey.ChatText, "聊天", "t16_drag_orb") {}
+                        Box(Modifier.fillMaxWidth().testTag("t16_drag_host")) {
+                            LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
+                                tabs = tabs,
+                                selectedTabIndex = selectedTab,
+                                centerAction = centerAction,
+                                pagerPosition = null,
+                                glassBackdrop = backdrop,
+                            ) { Box(Modifier.size(1.dp)) }
+                        }
+                    }
+                }
+            }
+            compose.mainClock.advanceTimeByFrame()
+
+            val hostBounds = compose.onNodeWithTag("t16_drag_host").getUnclippedBoundsInRoot()
+            val tab0Bounds = compose.onNodeWithTag("t16_drag_tab_0").getUnclippedBoundsInRoot()
+            val tab3Bounds = compose.onNodeWithTag("t16_drag_tab_3").getUnclippedBoundsInRoot()
+            fun localCenter(b: androidx.compose.ui.unit.DpRect): Offset = with(hostDensity) {
+                Offset(
+                    x = ((b.left + b.right) / 2f - hostBounds.left).toPx(),
+                    y = ((b.top + b.bottom) / 2f - hostBounds.top).toPx(),
+                )
+            }
+            val startPx = localCenter(tab0Bounds)
+            val endPx = localCenter(tab3Bounds)
+            val midPx = Offset((startPx.x + endPx.x) / 2f, startPx.y)
+
+            val lensStartLeft = compose.onNodeWithTag(LIQUID_GLASS_HOME_LENS_TAG).getUnclippedBoundsInRoot().left.value
+            compose.onNodeWithTag("t16_drag_host").performTouchInput {
+                down(startPx)
+                advanceEventTime(16L)
+                moveTo(midPx)
+                advanceEventTime(16L)
+                moveTo(endPx)
+                advanceEventTime(16L)
+                up()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals("Drag across touchSlop must select destination tab 3", 3, selectedTab)
+            val lensAfterTwoFrames = compose.onNodeWithTag(LIQUID_GLASS_HOME_LENS_TAG).getUnclippedBoundsInRoot().left.value
+
+            compose.mainClock.advanceTimeBy(1_000L)
+            val lensSettled = compose.onNodeWithTag(LIQUID_GLASS_HOME_LENS_TAG).getUnclippedBoundsInRoot().left.value
+            assertTrue(
+                "Lens must move to slot 4 after drag release (start=$lensStartLeft, settled=$lensSettled)",
+                lensSettled > lensStartLeft + 100f,
+            )
+            assertEquals(
+                "T16: LiquidGlassHomeBottomBar drag release must snap immediately under LocalReducedMotion=true",
+                lensSettled,
+                lensAfterTwoFrames,
+                0.5f,
+            )
+
+            // Control: with LocalReducedMotion=false, dragging back from tab 3 to tab 0 animates via TabPagerScrollSpec
+            // (not yet settled after 2 frames, then settles after 1000ms).
+            compose.runOnIdle {
+                reducedMotion = false
+                Snapshot.sendApplyNotifications()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.onNodeWithTag("t16_drag_host").performTouchInput {
+                down(endPx)
+                advanceEventTime(16L)
+                moveTo(midPx)
+                advanceEventTime(16L)
+                moveTo(startPx)
+                advanceEventTime(16L)
+                up()
+            }
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            assertEquals("Control drag back must select destination tab 0", 0, selectedTab)
+            val smoothTwoFrames = compose.onNodeWithTag(LIQUID_GLASS_HOME_LENS_TAG).getUnclippedBoundsInRoot().left.value
+            compose.mainClock.advanceTimeBy(1_000L)
+            val smoothSettled = compose.onNodeWithTag(LIQUID_GLASS_HOME_LENS_TAG).getUnclippedBoundsInRoot().left.value
+            assertTrue(
+                "Control: smooth drag release should still be mid-flight after 2 frames (2f=$smoothTwoFrames, settled=$smoothSettled)",
+                abs(smoothTwoFrames - smoothSettled) > 20f,
             )
         } finally {
             compose.mainClock.autoAdvance = true

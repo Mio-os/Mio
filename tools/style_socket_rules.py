@@ -31,7 +31,7 @@ S6_DIMENSIONS: tuple[str, ...] = (
     "s6_animated_visibility",
 )
 
-# Unified zero-baseline raw Material3 controls (46 primitives; MaterialShapes explicitly excluded).
+# Unified zero-baseline raw Material3 controls (48 primitives; MaterialShapes explicitly excluded).
 RAW_M3_CONTROLS = frozenset(
     {
         # Original 16 core controls
@@ -64,9 +64,11 @@ RAW_M3_CONTROLS = frozenset(
         "Checkbox",
         "RadioButton",
         "TextField",
-        # Task A7 additions (18 new M3 primitives; MaterialShapes explicitly allowed)
+        # Task A7 & audit additions (20 M3 primitives; MaterialShapes explicitly allowed)
         "FilledIconButton",
         "Scaffold",
+        "ModalNavigationDrawer",
+        "BasicAlertDialog",
         "TopAppBar",
         "CenterAlignedTopAppBar",
         "MediumTopAppBar",
@@ -88,22 +90,22 @@ RAW_M3_CONTROLS = frozenset(
 
 _ALIAS_IDENT_PAT = r"(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)"
 M3_IMPORT_LINE_RE = re.compile(
-    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
     re.MULTILINE,
 )
 NON_M3_EXPLICIT_IMPORT_RE = re.compile(
-    r"^\s*import\s+(?!androidx\s*\.\s*compose\s*\.\s*material3\s*\.)(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+([A-Za-z_][A-Za-z0-9_]*)\s*$",
+    r"(?:^|(?<=;))\s*import\s+(?!androidx\s*\.\s*compose\s*\.\s*material3\s*\.)(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+([A-Za-z_][A-Za-z0-9_]*)\s*(?=$|;)",
     re.MULTILINE,
 )
 FQ_M3_RE = re.compile(
     r"\bandroidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(" + "|".join(sorted(RAW_M3_CONTROLS)) + r")\s*[({]"
 )
 UI_WINDOW_IMPORT_LINE_RE = re.compile(
-    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
     re.MULTILINE,
 )
 NON_UI_WINDOW_EXPLICIT_IMPORT_RE = re.compile(
-    r"^\s*import\s+(?!androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.)(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+([A-Za-z_][A-Za-z0-9_]*)\s*$",
+    r"(?:^|(?<=;))\s*import\s+(?!androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.)(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+([A-Za-z_][A-Za-z0-9_]*)\s*(?=$|;)",
     re.MULTILINE,
 )
 FQ_UI_WINDOW_DIALOG_RE = re.compile(
@@ -137,19 +139,19 @@ STYLE_LEAK_RE = re.compile(
 BADGE_CONTENT_CALL_RE = re.compile(r"\bbadgeContentColor\s*\(")
 ON_PRIMARY_RE = re.compile(r"\bonPrimary\b")
 SOLID_STYLE_ALIAS_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*solidStyle\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*solidStyle\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
     re.MULTILINE,
 )
 SURFACE_STYLE_ALIAS_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceStyle\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceStyle\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
     re.MULTILINE,
 )
 SURFACE_FILL_ALIAS_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
     re.MULTILINE,
 )
 SURFACE_FILL_SOLID_STATIC_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s*\.\s*(\*|Solid)(?![A-Za-z0-9_])(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s*\.\s*(\*|Solid)(?![A-Za-z0-9_])(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
     re.MULTILINE,
 )
 
@@ -198,46 +200,60 @@ S6_SHAPES_RE = re.compile(
     r"\bCircleShape\b|\b(?:RoundedCornerShape|CutCornerShape|AbsoluteRoundedCornerShape)\s*\("
 )
 S6_IMPORT_SHAPE_ALIAS_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*(?:CircleShape|RoundedCornerShape|CutCornerShape|AbsoluteRoundedCornerShape)\s+as\s+"
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*(?:CircleShape|RoundedCornerShape|CutCornerShape|AbsoluteRoundedCornerShape)\s+as\s+"
     + _ALIAS_IDENT_PAT
-    + r"(?![A-Za-z0-9_])"
+    + r"(?![A-Za-z0-9_])",
+    re.MULTILINE,
 )
 S6_BARE_MOTION_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_.])|\bandroidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*core\s*\.\s*)(?:tween|spring)\s*(?:<[^>]+>\s*)?\("
 )
 S6_IMPORT_MOTION_ALIAS_RE = re.compile(
-    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*core\s*\.\s*(?:tween|spring)\s+as\s+"
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*core\s*\.\s*(?:tween|spring)\s+as\s+"
     + _ALIAS_IDENT_PAT
-    + r"(?![A-Za-z0-9_])"
+    + r"(?![A-Za-z0-9_])",
+    re.MULTILINE,
 )
 S6_ANON_MOTION_RE = re.compile(r"\bStyleMotionTokens\s*\(")
 S6_INFINITE_REPEATABLE_RE = re.compile(r"\binfiniteRepeatable\s*(?:<[^>]+>\s*)?\(")
 S6_ICONS_RE = re.compile(r"\bAppIcons\s*\.\s*[A-Za-z_][A-Za-z0-9_]*")
 S6_IMPORT_ICON_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*AppIcons(?:\.(?:\*|[A-Za-z_][A-Za-z0-9_]*)|\s+as\s+" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])"
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*AppIcons(?:\s*\.\s*(?:\*|[A-Za-z_][A-Za-z0-9_]*)|\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
 )
 S6_FONTS_RE = re.compile(
     r"\bFontFamily\s*(?:\.\s*Companion)?\s*\.\s*(?:Monospace|SansSerif|Serif|Default|Cursive)\b"
 )
 S6_IMPORT_FONT_RE = re.compile(
-    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\.)*FontFamily(?:\.(?:Companion(?:\.(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+" + _ALIAS_IDENT_PAT + r")?|\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])"
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*FontFamily(?:\s*\.\s*(?:Companion(?:\s*\.\s*(?:\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r")?|\*|Monospace|SansSerif|Serif|Default|Cursive)|\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
 )
 S6_ANIMATED_VISIBILITY_RE = re.compile(r"(?<![A-Za-z0-9_])AnimatedVisibility\s*\(")
 S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE = re.compile(
-    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*AnimatedVisibility\s+as\s+"
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*AnimatedVisibility\s+as\s+"
     + _ALIAS_IDENT_PAT
-    + r"(?![A-Za-z0-9_])"
+    + r"(?![A-Za-z0-9_])",
+    re.MULTILINE,
 )
 S6_ENTER_ARG_RE = re.compile(r"^enter\s*=")
 S6_EXIT_ARG_RE = re.compile(r"^exit\s*=")
-S6_BARE_TRANSITION_RE = re.compile(
-    r"(?<![A-Za-z0-9_])("
+S6_TRANSITION_CALL_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9_.`])|\bandroidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*)("
     r"fadeIn|fadeOut|scaleIn|scaleOut"
     r"|expandVertically|shrinkVertically|expandHorizontally|shrinkHorizontally"
+    r"|expandIn|shrinkOut"
     r"|slideInVertically|slideOutVertically|slideInHorizontally|slideOutHorizontally"
     r"|slideIn|slideOut"
-    r")\s*(?:\(\s*\)|\{)"
+    r")\s*([({])"
 )
+S6_NAMED_ARG_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)\s*=")
+S6_ANIMATION_SPEC_ARG_RE = re.compile(r"^animationSpec\s*=")
 GEOMETRIC_PRIMITIVE_RE = re.compile(r"//\s*geometric-primitive:\s*\S")
 S5_REGISTRY_SUFFIX = "theme/style/StylePackRegistry.kt"
 S5_KIT_SUFFIX = "theme/style/MioStyleKit.kt"
@@ -258,6 +274,35 @@ S7B_SHARED_TEST_FORBIDDEN_RE = re.compile(
     r"\b(?:DevBrutalist[A-Za-z0-9_]*|DevEink[A-Za-z0-9_]*)\b"
     r"|\bpacks\s*\.\s*debug\s*\.\s*Dev[A-Za-z0-9_]*"
 )
+
+
+def _import_lineno(text: str, m: re.Match[str]) -> int:
+    kw_pos = text.find("import", m.start())
+    pos = kw_pos if kw_pos >= 0 else m.start()
+    return text.count("\n", 0, pos) + 1
+
+
+def _find_bare_transitions(text: str) -> list[tuple[int, str]]:
+    """Find Compose Enter/Exit transition calls missing an explicit `animationSpec` argument."""
+    hits: list[tuple[int, str]] = []
+    for tm in S6_TRANSITION_CALL_RE.finditer(text):
+        name, delim = tm.group(1), tm.group(2)
+        if delim == "{":
+            hits.append((tm.start(), f"{name} {{...}}"))
+            continue
+        args_end = skip_balanced(text, tm.end() - 1, "(", ")")
+        if args_end is None:
+            continue
+        top_args = split_top_level_args(text[tm.end() : args_end - 1])
+        has_spec = any(S6_ANIMATION_SPEC_ARG_RE.match(a) for a in top_args) or (
+            bool(top_args)
+            and not S6_NAMED_ARG_RE.match(top_args[0])
+            and not top_args[0].startswith("{")
+        )
+        if not has_spec:
+            label = f"{name}()" if not top_args else f"{name}(...)"
+            hits.append((tm.start(), label))
+    return hits
 
 
 def _find_infinite_repeatable_spans(clean: str) -> list[tuple[int, int]]:
@@ -507,28 +552,31 @@ def scan_business_file(
                 )
 
     if include_s6:
-        for idx in sorted(import_or_pkg_lines):
-            ln = clean_lines[idx]
-            if S6_IMPORT_SHAPE_ALIAS_RE.match(ln):
-                s6_hits["s6_shapes"].append(
-                    f"[S6 s6_shapes] {rel}:{idx + 1} (alias shape import — consume MaterialTheme.mioShapes.* instead of aliasing CircleShape/RoundedCornerShape/CutCornerShape/AbsoluteRoundedCornerShape)"
-                )
-            if S6_IMPORT_MOTION_ALIAS_RE.match(ln):
-                s6_hits["s6_motion"].append(
-                    f"[S6 s6_motion] {rel}:{idx + 1} (alias tween/spring import — use mioTween / mioSpring / motion.tweenSpec / motion.springSpec)"
-                )
-            if S6_IMPORT_ICON_RE.match(ln):
-                s6_hits["s6_icons"].append(
-                    f"[S6 s6_icons] {rel}:{idx + 1} (static/alias AppIcons import — resolve via LocalMioIconPack.current.resolve(MioIconKey.*))"
-                )
-            if S6_IMPORT_FONT_RE.match(ln):
-                s6_hits["s6_fonts"].append(
-                    f"[S6 s6_fonts] {rel}:{idx + 1} (static/alias FontFamily import — consume MaterialTheme.typography / MaterialTheme.mioCodeFontFamily)"
-                )
-            if S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE.match(ln):
-                s6_hits["s6_animated_visibility"].append(
-                    f"[S6 s6_animated_visibility] {rel}:{idx + 1} (alias AnimatedVisibility import — import directly so enter=/exit= spec audit is enforced)"
-                )
+        for m in S6_IMPORT_SHAPE_ALIAS_RE.finditer(clean_unwrapped):
+            lineno = _import_lineno(clean_unwrapped, m)
+            s6_hits["s6_shapes"].append(
+                f"[S6 s6_shapes] {rel}:{lineno} (alias shape import — consume MaterialTheme.mioShapes.* instead of aliasing CircleShape/RoundedCornerShape/CutCornerShape/AbsoluteRoundedCornerShape)"
+            )
+        for m in S6_IMPORT_MOTION_ALIAS_RE.finditer(clean_unwrapped):
+            lineno = _import_lineno(clean_unwrapped, m)
+            s6_hits["s6_motion"].append(
+                f"[S6 s6_motion] {rel}:{lineno} (alias tween/spring import — use mioTween / mioSpring / motion.tweenSpec / motion.springSpec)"
+            )
+        for m in S6_IMPORT_ICON_RE.finditer(clean_unwrapped):
+            lineno = _import_lineno(clean_unwrapped, m)
+            s6_hits["s6_icons"].append(
+                f"[S6 s6_icons] {rel}:{lineno} (static/alias AppIcons import — resolve via LocalMioIconPack.current.resolve(MioIconKey.*))"
+            )
+        for m in S6_IMPORT_FONT_RE.finditer(clean_unwrapped):
+            lineno = _import_lineno(clean_unwrapped, m)
+            s6_hits["s6_fonts"].append(
+                f"[S6 s6_fonts] {rel}:{lineno} (static/alias FontFamily import — consume MaterialTheme.typography / MaterialTheme.mioCodeFontFamily)"
+            )
+        for m in S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE.finditer(clean_unwrapped):
+            lineno = _import_lineno(clean_unwrapped, m)
+            s6_hits["s6_animated_visibility"].append(
+                f"[S6 s6_animated_visibility] {rel}:{lineno} (alias AnimatedVisibility import — import directly so enter=/exit= spec audit is enforced)"
+            )
 
         for m in S6_SHAPES_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
@@ -582,6 +630,7 @@ def scan_business_file(
                 f"[S6 s6_fonts] {rel}:{lineno} ({' '.join(m.group(0).split())} — consume MaterialTheme.typography / MaterialTheme.mioCodeFontFamily)"
             )
 
+        av_spans: list[tuple[int, int]] = []
         for m in S6_ANIMATED_VISIBILITY_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
             idx = lineno - 1
@@ -590,6 +639,7 @@ def scan_business_file(
             args_end = skip_balanced(clean_norm, m.end() - 1, "(", ")")
             if args_end is None:
                 continue
+            av_spans.append((m.start(), args_end))
             top_args = split_top_level_args(clean_norm[m.end() : args_end - 1])
             enter_args = [a for a in top_args if S6_ENTER_ARG_RE.match(a)]
             exit_args = [a for a in top_args if S6_EXIT_ARG_RE.match(a)]
@@ -600,18 +650,25 @@ def scan_business_file(
                 continue
             bare_transitions: list[str] = []
             for arg in enter_args + exit_args:
-                for tm in S6_BARE_TRANSITION_RE.finditer(arg):
-                    label = (
-                        f"{tm.group(1)} {{...}}"
-                        if tm.group(0).rstrip().endswith("{")
-                        else f"{tm.group(1)}()"
-                    )
+                for _, label in _find_bare_transitions(arg):
                     if label not in bare_transitions:
                         bare_transitions.append(label)
             if bare_transitions:
                 s6_hits["s6_animated_visibility"].append(
                     f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedVisibility bare {', '.join(bare_transitions)} without animationSpec leaks default spring into Instant/reducedMotion — pass mioTween/mioSpring or EnterTransition.None/ExitTransition.None)"
                 )
+
+        # Also catch standalone bare transition calls (e.g. `val enter = fadeIn(initialAlpha = 0.3f)` or `AnimatedContent`) outside AnimatedVisibility(...)
+        for pos, label in _find_bare_transitions(clean_norm):
+            if any(s <= pos < e for s, e in av_spans):
+                continue
+            lineno = clean_norm.count("\n", 0, pos) + 1
+            idx = lineno - 1
+            if idx in preview_lines or idx in import_or_pkg_lines:
+                continue
+            s6_hits["s6_animated_visibility"].append(
+                f"[S6 s6_animated_visibility] {rel}:{lineno} (bare {label} without animationSpec leaks default spring into Instant/reducedMotion — pass mioTween/mioSpring or snap())"
+            )
 
     return hard, s6_hits
 

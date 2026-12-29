@@ -51,14 +51,18 @@ import androidx.test.core.app.ApplicationProvider
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
+import com.mine.mio.core.designsystem.theme.LocalBodyFonts
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioControlRenderer
 import com.mine.mio.core.designsystem.theme.style.StylePack
 import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
+import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
@@ -74,9 +78,12 @@ import com.mine.mio.core.domain.tool.Tool
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.ColorMode
+import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.McpServer
 import com.mine.mio.core.model.MessageSource
 import com.mine.mio.core.model.ProjectSkillStatus
+import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.WorkspaceHookRule
 import com.mine.mio.core.model.WorkspaceHooksStatus
 import com.mine.mio.feature.chat.component.ChatScaffoldContent
@@ -92,6 +99,7 @@ import com.mine.mio.feature.chat.message.parts.ProcessExecutionSheetContent
 import com.mine.mio.feature.chat.message.parts.ProcessTimelineEntry
 import com.mine.mio.feature.chat.message.parts.SegmentActivity
 import com.mine.mio.feature.chat.message.parts.sanitizeA2uiSliderRange
+import com.mine.mio.feature.chat.message.parts.turnProcessPillTag
 import com.mine.mio.feature.chat.pipeline.PreparedChatContent
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 import java.util.concurrent.atomic.AtomicInteger
@@ -440,6 +448,7 @@ class ChatStageTouchstoneEndToEndTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun t18_chatStageEndToEndTouchstoneUnderDevBrutalistAndDevEink() {
+        DebugStylePackRegistry.setEnabled(true)
         val codeSnippet = "fun greet(name: String): String = \"Hello \$name\""
         val userMsg = ChatMessage("u-t18", ChatRole.User, listOf(ChatMessagePart.Text("请展示函数与工具条")))
         val assistantMsg = ChatMessage(
@@ -465,85 +474,109 @@ class ChatStageTouchstoneEndToEndTest {
             ),
         )
 
-        val observedSlots = mutableListOf<Pair<SurfaceSlot, Shape>>()
-        val observedStyles = mutableListOf<Pair<SurfaceSlot, SurfaceStyle>>()
-        val spyBrutalist = wrapPackWithSurfaceSpy(DevBrutalistPack) { slot, shape ->
-            observedSlots += slot to shape
-            observedStyles += slot to LocalSurfaceEngine.current.surface(slot, null)
-        }
-        val spyEink = wrapPackWithSurfaceSpy(DevEinkPack) { slot, shape ->
-            observedSlots += slot to shape
-            observedStyles += slot to LocalSurfaceEngine.current.surface(slot, null)
-        }
-
-        var activePack by mutableStateOf<StylePack>(spyBrutalist)
+        var activePackId by mutableStateOf(DevBrutalistPack.id)
+        var capturedPackId: String? = null
         var capturedCodeColors: CodeHighlightColors? = null
         var capturedBodyFont: FontFamily? = null
+        var capturedLocalBodyFont: FontFamily? = null
         var capturedCodeFont: FontFamily? = null
+        var capturedShapes: StyleShapeTokens? = null
+        var capturedSlotStyles: Map<SurfaceSlot, SurfaceStyle> = emptyMap()
 
         compose.setContent {
-            MioTheme(styleKit = activePack, darkTheme = false) {
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(colorMode = ColorMode.Light),
+                effectSettings = EffectSettings(styleKitId = activePackId),
+                isDark = false,
+            ) {
+                val activeKit = LocalMioStyleKit.current
+                assertEquals(activePackId, activeKit.id)
+                capturedPackId = activeKit.id
                 capturedCodeColors = MaterialTheme.codeHighlightColors
                 capturedBodyFont = MaterialTheme.typography.bodyLarge.fontFamily
+                capturedLocalBodyFont = LocalBodyFonts.current.fontFamily
                 capturedCodeFont = MaterialTheme.mioCodeFontFamily
-                ChatScaffoldContent(
-                    chrome = ChatChromeState(sessionId = "s-t18", hasMessages = true),
-                    composer = ComposerBindings(modelName = "Mio-Touchstone"),
-                    displayConfig = MessageDisplayConfig(
-                        assistantName = "Mio", markdownEnabled = true, latexEnabled = false,
-                        avatarSurge = false, messageBubble = true,
-                    ),
-                    preparedPagesFlow = preparedPages,
-                    onMenuClick = {}, onNewChatClick = {}, onRegenerate = {},
-                    onSwipeVersion = { _, _ -> }, onDeleteMessage = {}, onEditMessage = { _, _ -> }, onLoadPage = {},
-                )
+                capturedShapes = activeKit.tokens.shapes
+                val engine = LocalSurfaceEngine.current
+                capturedSlotStyles = SurfaceSlot.entries.associateWith { slot -> engine.surface(slot, null) }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("t18_stage")) {
+                    ChatScaffoldContent(
+                        chrome = ChatChromeState(sessionId = "s-t18", hasMessages = true),
+                        composer = ComposerBindings(modelName = "Mio-Touchstone"),
+                        displayConfig = MessageDisplayConfig(
+                            assistantName = "Mio", markdownEnabled = true, latexEnabled = false,
+                            avatarSurge = false, messageBubble = true,
+                        ),
+                        preparedPagesFlow = preparedPages,
+                        onMenuClick = {}, onNewChatClick = {}, onRegenerate = {},
+                        onSwipeVersion = { _, _ -> }, onDeleteMessage = {}, onEditMessage = { _, _ -> }, onLoadPage = {},
+                    )
+                }
             }
         }
+        val toolPillTag = turnProcessPillTag("a-t18")
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(codeSnippet, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
 
-        // 1. DevBrutalistPack 断言：0 崩溃、主舞台/代码块/工具条在场、0 软阴影、全直角、等宽字体
+        // 1. DevBrutalistPack 断言：真 ProvideMioStyleHost 解析无回退、主舞台/代码块/工具胶囊在场、LocalBodyFonts 同源等宽、全槽 0 软阴影、全直角
+        assertEquals(DevBrutalistPack.id, capturedPackId)
         compose.onNodeWithTag("mio_chat_menu").assertIsDisplayed()
         compose.onNodeWithTag("mio_chat_new").assertIsDisplayed()
         compose.onNodeWithTag("mio_chat_input").assertIsDisplayed()
         compose.onNodeWithTag("mio_chat_send_stop").assertIsDisplayed()
+        compose.onNodeWithTag(toolPillTag, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("1 个工具", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText(codeSnippet, substring = true, useUnmergedTree = true).assertIsDisplayed()
         assertEquals(JetBrainsMono, capturedBodyFont)
+        assertEquals(JetBrainsMono, capturedLocalBodyFont)
         assertEquals(JetBrainsMono, capturedCodeFont)
+        assertEquals(SurfaceSlot.entries.size, capturedSlotStyles.size)
         assertTrue(
-            "DevBrutalistPack stage must have 0 soft shadows",
-            observedStyles.isNotEmpty() && observedStyles.all { (_, st) -> st.elevation == 0.dp && st.outerShadows.all { it.radius == 0.dp } },
+            "DevBrutalistPack stage must have 0 soft shadows across all SurfaceSlots",
+            capturedSlotStyles.values.all { st -> st.elevation == 0.dp && st.outerShadows.all { it.radius == 0.dp } },
         )
+        val brutalistShapes = requireNotNull(capturedShapes)
         assertTrue(
-            "DevBrutalistPack stage must keep 0dp sharp corners across all slots, got $observedSlots",
-            observedSlots.isNotEmpty() && observedSlots.all { (_, s) -> isSharpZeroCornerOutline(s) },
+            "DevBrutalistPack stage must keep 0dp sharp corners across all semantic shapes",
+            listOf(
+                brutalistShapes.container, brutalistShapes.control, brutalistShapes.pill,
+                brutalistShapes.avatar, brutalistShapes.bubble, brutalistShapes.overlay, brutalistShapes.shapeFor(22.dp),
+            ).all(::isSharpZeroCornerOutline),
         )
 
-        // 2. 热切 DevEinkPack 断言：0 崩溃、0 阴影、全直角、代码块原生渲染像素 100% 纯灰阶
-        observedSlots.clear()
-        observedStyles.clear()
-        compose.runOnIdle { activePack = spyEink }
+        // 2. 热切 DevEinkPack 断言：真 ProvideMioStyleHost 解析无回退、工具胶囊在场、0 阴影/高程、全直角、代码块与工具胶囊纯灰阶且零软阴影边缘
+        compose.runOnIdle { activePackId = DevEinkPack.id }
+        compose.waitForIdle()
+        assertEquals("Hot-switch to DevEinkPack must update LocalMioStyleKit via ProvideMioStyleHost", DevEinkPack.id, capturedPackId)
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(codeSnippet, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
 
+        assertEquals(DevEinkPack.id, capturedPackId)
         compose.onNodeWithTag("mio_chat_menu").assertIsDisplayed()
         compose.onNodeWithTag("mio_chat_new").assertIsDisplayed()
         compose.onNodeWithTag("mio_chat_input").assertIsDisplayed()
         compose.onNodeWithTag("mio_chat_send_stop").assertIsDisplayed()
+        compose.onNodeWithTag(toolPillTag, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("1 个工具", useUnmergedTree = true).assertIsDisplayed()
         assertTrue(
-            "DevEinkPack stage must have strictly zero shadows",
-            observedStyles.isNotEmpty() && observedStyles.all { (_, st) ->
-                st.elevation == 0.dp && st.outerShadows.isEmpty() && st.innerShadows.isEmpty()
-            },
+            "DevEinkPack stage must have strictly zero elevation & shadows across all SurfaceSlots",
+            capturedSlotStyles.values.all { st -> st.elevation == 0.dp && st.outerShadows.isEmpty() && st.innerShadows.isEmpty() },
         )
+        val einkShapes = requireNotNull(capturedShapes)
         assertTrue(
-            "DevEinkPack stage must keep 0dp sharp corners across all slots, got $observedSlots",
-            observedSlots.isNotEmpty() && observedSlots.all { (_, s) -> isSharpZeroCornerOutline(s) },
+            "DevEinkPack stage must keep 0dp sharp corners across all semantic shapes",
+            listOf(
+                einkShapes.container, einkShapes.control, einkShapes.pill,
+                einkShapes.avatar, einkShapes.bubble, einkShapes.overlay, einkShapes.shapeFor(22.dp),
+            ).all(::isSharpZeroCornerOutline),
         )
+        val pillMods = compose.onNodeWithTag(toolPillTag, useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo.getModifierInfo().map { it.modifier.toString() }
+        assertTrue("DevEinkPack tool pill must NOT attach Shadow modifier, got $pillMods", pillMods.none { it.contains("Shadow", ignoreCase = true) })
         val einkColors = requireNotNull(capturedCodeColors)
         val tokens = listOf(
             einkColors.keyword, einkColors.string, einkColors.number, einkColors.comment, einkColors.function,
@@ -566,6 +599,35 @@ class ChatStageTouchstoneEndToEndTest {
             }
         }
         assertTrue("DevEinkPack code block must draw visible dark ink pixels, got $inkPixels", inkPixels > 20)
+
+        val pillPixels = compose.onNodeWithTag(toolPillTag, useUnmergedTree = true).captureToImage().toPixelMap()
+        assertTrue("Tool pill bitmap must be non-empty", pillPixels.width > 0 && pillPixels.height > 0)
+        for (y in 0 until pillPixels.height) {
+            for (x in 0 until pillPixels.width) {
+                val c = pillPixels[x, y]
+                assertTrue(
+                    "DevEinkPack tool pill pixel ($x,$y) must be pure grayscale, got $c",
+                    abs(c.red - c.green) <= 0.01f && abs(c.green - c.blue) <= 0.01f,
+                )
+            }
+        }
+        // Check pure white edge immediately below tool pill on stage bitmap (zero soft shadow bleed)
+        val stageBounds = compose.onNodeWithTag("t18_stage").fetchSemanticsNode().boundsInRoot
+        val pillBounds = compose.onNodeWithTag(toolPillTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val stagePixels = compose.onNodeWithTag("t18_stage").captureToImage().toPixelMap()
+        val pLeft = ceil(pillBounds.left - stageBounds.left).toInt() + 4
+        val pRight = floor(pillBounds.right - stageBounds.left).toInt() - 4
+        val pBottom = floor(pillBounds.bottom - stageBounds.top).toInt()
+        if (pRight > pLeft && pBottom + 4 < stagePixels.height) {
+            var shadowBleed = 0
+            for (y in (pBottom + 2)..(pBottom + 4)) {
+                for (x in pLeft..pRight) {
+                    val c = stagePixels[x, y]
+                    if (c.red < 0.99f || c.green < 0.99f || c.blue < 0.99f) shadowBleed += 1
+                }
+            }
+            assertEquals("DevEinkPack tool pill must render ZERO soft-shadow pixels below pill", 0, shadowBleed)
+        }
     }
 
     private fun fullCatalogA2uiPayload(): String = """

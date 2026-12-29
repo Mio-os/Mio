@@ -313,9 +313,19 @@ internal fun transformBrutalistPalette(
         )
     }
     val adjustedExtend = if (isDark) {
-        extendColors.copy(green7 = BrutalistDarkSuccess, green9 = BrutalistDarkSuccess, red6 = BrutalistDarkError)
+        extendColors.copy(
+            green7 = BrutalistDarkSuccess,
+            green9 = BrutalistDarkSuccess,
+            red6 = BrutalistDarkError,
+            red8 = BrutalistDarkError,
+        )
     } else {
-        extendColors.copy(green7 = BrutalistLightSuccess, green9 = BrutalistLightSuccess, red6 = BrutalistLightError)
+        extendColors.copy(
+            green7 = BrutalistLightSuccess,
+            green9 = BrutalistLightSuccess,
+            red6 = BrutalistLightError,
+            red8 = BrutalistLightError,
+        )
     }
     val named = mapOf(
         BrutalistColorKeys.BORDER to if (isDark) BrutalistYellow else Color.Black,

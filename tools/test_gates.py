@@ -21,6 +21,7 @@ if str(TOOLS_DIR) not in sys.path:
 import check_docs_and_contracts as cdc
 import dimens_gate as dg
 import hygiene_gate as hg
+import popover_gate as pg
 import pre_commit_check as pc
 import schema_contract_gate as scg
 import style_socket_gate as ssg
@@ -105,11 +106,51 @@ class PreCommitGateTests(unittest.TestCase):
         self.assertTrue(pc.needs_desktop_gates([r"desktop\scripts\stylePackGates.mjs"]))
         self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/stylePurityScanner.mjs"]))
         self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/devPackIsolationGate.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/devStylePackStripPlugin.mjs"]))
+        self.assertTrue(pc.needs_desktop_gates([r"desktop\scripts\devStylePackStripPlugin.mjs"]))
         self.assertTrue(pc.needs_desktop_gates(["desktop/scripts/verify-release-strip.mjs"]))
         self.assertFalse(pc.needs_desktop_gates(["desktop/scripts/style-pack-baseline.json"]))
         self.assertFalse(pc.needs_desktop_gates(["desktop/scripts/build-portable.ps1"]))
         self.assertFalse(pc.needs_desktop_gates(["android/feature/chat/Demo.kt"]))
         self.assertFalse(pc.needs_desktop_gates(["tools/pre_commit_check.py"]))
+
+    def test_android_popover_gate_trigger_matches_kt_and_gate_scripts(self) -> None:
+        self.assertTrue(pc.needs_android_popover_gate(["android/feature/chat/Demo.kt"]))
+        self.assertTrue(pc.needs_android_popover_gate([r"android\feature\chat\Demo.kt"]))
+        self.assertTrue(pc.needs_android_popover_gate(["tools/popover_gate.py"]))
+        self.assertTrue(pc.needs_android_popover_gate(["tools/style_socket_lexer.py"]))
+        self.assertTrue(pc.needs_android_popover_gate(["tools/dimens_gate.py"]))
+        self.assertFalse(pc.needs_android_popover_gate(["desktop/src/App.tsx"]))
+        self.assertFalse(pc.needs_android_popover_gate(["core/crates/mio-kernel/src/lib.rs"]))
+
+    def test_staged_files_acmr_catches_git_mv_rename_to_forbidden_path(self) -> None:
+        import os
+        import subprocess
+        from unittest import mock
+
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        with mock.patch.dict(os.environ, clean_env, clear=True), tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            def git(*args: str) -> None:
+                subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+            git("init")
+            git("config", "user.email", "test@mio.local")
+            git("config", "user.name", "Mio Test")
+            (repo / "tools").mkdir(parents=True)
+            src_file = repo / "tools" / "innocent.json"
+            src_file.write_text("{}\n", encoding="utf-8")
+            git("add", "tools/innocent.json")
+            git("commit", "-m", "seed")
+
+            # Rename via git mv to retired baseline file — ACM would miss R, ACMR must catch it!
+            git("mv", "tools/innocent.json", "tools/style_socket_baseline.json")
+            staged = pc.staged_files(root=repo)
+            self.assertIn("tools/style_socket_baseline.json", staged)
+            errors: list[str] = []
+            pc.check_forbidden_paths(staged, errors)
+            self.assertEqual(len(errors), 1, f"expected git mv rename to retired baseline blocked, got: {errors}")
+            self.assertIn("tools/style_socket_baseline.json", errors[0])
 
     def test_line_limits_recognize_variant_test_source_sets(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1007,13 +1048,9 @@ class StyleSocketGateTests(unittest.TestCase):
         self.assertIn("tools/style_socket_gate.py", gradle_text)
         self.assertIn('dependsOn("styleSocketGate")', gradle_text)
         self.assertEqual(ssg.CODE_ROOTS, ("android/app", "android/feature", "android/client"))
-        # T19: popoverGate must NOT exempt MioDropdownMenu and must check alias imports
-        popover_idx = gradle_text.index('tasks.register("popoverGate")')
-        popover_block = gradle_text[popover_idx : gradle_text.index('tasks.register("agentBoundaryGate")')]
-        self.assertNotIn("(?<!Mio)DropdownMenu", popover_block)
-        self.assertIn("DropdownMenu", popover_block)
-        self.assertIn("AppPopover", popover_block)
-        self.assertIn("as\\s+", popover_block)
+        self.assertIn('tasks.register<Exec>("popoverGate")', gradle_text)
+        self.assertIn("tools/popover_gate.py", gradle_text)
+        self.assertIn('dependsOn("popoverGate")', gradle_text)
 
     def test_style_socket_gate_fails_closed_when_code_root_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2497,8 +2534,233 @@ fun BadI2() {
             self.assertIn("S4 clip-before-surface", s4_hits[0])
             self.assertEqual(ssg.run_style_socket_gate(root), [])
 
+    def test_audit_anti_bypass_s1_new_controls_s6_transitions_and_import_obfuscations(self) -> None:
+        # 1) S1 blocks ModalNavigationDrawer & BasicAlertDialog (explicit, alias, backtick, wildcard, FQ) and allows MioModalNavigationDrawer
+        bad_s1_drawer_dialog = """
+package demo
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.BasicAlertDialog as RawBasicDlg
+
+@Composable
+fun BadDrawerAndBasicDialog() {
+    ModalNavigationDrawer(drawerContent = {}) {}
+    `ModalNavigationDrawer`(drawerContent = {}) {}
+    RawBasicDlg(onDismissRequest = {}) {}
+    androidx.compose.material3.ModalNavigationDrawer(drawerContent = {}) {}
+    androidx.compose.material3.BasicAlertDialog(onDismissRequest = {}) {}
+}
+"""
+        hits_s1 = ssg.scan_kotlin_source(bad_s1_drawer_dialog, "android/feature/chat/src/main/java/BadDrawer.kt")
+        self.assertEqual(len(hits_s1), 5, f"expected 5 S1 hits for ModalNavigationDrawer/BasicAlertDialog, got: {hits_s1}")
+        for h in hits_s1:
+            self.assertIn("[S1 raw-m3]", h)
+
+        good_mio_drawer = """
+package demo
+import com.mine.mio.core.designsystem.component.MioModalNavigationDrawer
+@Composable fun GoodDrawer() { MioModalNavigationDrawer(drawerContent = {}) {} }
+"""
+        self.assertEqual(ssg.scan_kotlin_source(good_mio_drawer, "android/feature/chat/src/main/java/GoodDrawer.kt"), [])
+
+        # 2) S6 blocks bare transitions with non-spec named args (inside AnimatedVisibility and standalone) while allowing spec args
+        bad_transitions = """
+package demo
+import androidx.compose.animation.*
+
+@Composable
+fun BadTransitions(show: Boolean) {
+    AnimatedVisibility(visible = show, enter = fadeIn(initialAlpha = 0.3f), exit = fadeOut(targetAlpha = 0.2f)) {}
+    AnimatedVisibility(visible = show, enter = expandVertically(expandFrom = Alignment.Top), exit = shrinkVertically(shrinkTowards = Alignment.Bottom)) {}
+    AnimatedVisibility(visible = show, enter = expandHorizontally(clip = false), exit = shrinkHorizontally(targetWidth = { 0 })) {}
+    AnimatedVisibility(visible = show, enter = expandIn(expandFrom = Alignment.Center), exit = shrinkOut(clip = false)) {}
+    AnimatedVisibility(visible = show, enter = scaleIn(initialScale = 0.9f), exit = scaleOut(targetScale = 0.9f)) {}
+    AnimatedVisibility(visible = show, enter = slideInVertically(initialOffsetY = { -it }), exit = slideOutVertically(targetOffsetY = { it })) {}
+    AnimatedVisibility(visible = show, enter = slideInHorizontally(initialOffsetX = { -it }), exit = slideOutHorizontally(targetOffsetX = { it })) {}
+    val leakedStandalone = fadeIn(initialAlpha = 0.5f)
+}
+"""
+        hits_tr = ssg.scan_kotlin_source(bad_transitions, "android/feature/chat/src/main/java/BadTransitions.kt")
+        self.assertEqual(
+            sum("[S6 s6_animated_visibility]" in h for h in hits_tr),
+            8,
+            f"expected 7 AnimatedVisibility + 1 standalone bare transition hits, got: {hits_tr}",
+        )
+
+        good_transitions = """
+package demo
+import androidx.compose.animation.*
+import androidx.compose.animation.core.snap
+
+@Composable
+fun GoodTransitions(show: Boolean) {
+    AnimatedVisibility(
+        visible = show,
+        enter = fadeIn(mioTween(200)) + expandVertically(animationSpec = mioTween(200), expandFrom = Alignment.Top) + scaleIn(snap(), initialScale = 0.9f),
+        exit = fadeOut(snap()) + shrinkVertically(mioTween(200), shrinkTowards = Alignment.Bottom) + slideOutVertically(mioTween(200)) { it },
+    ) {}
+    val okStandalone = fadeIn(initialAlpha = 0.3f, animationSpec = mioTween(200)) + slideInVertically(mioTween(200)) { -it }
+}
+"""
+        self.assertEqual(ssg.scan_kotlin_source(good_transitions, "android/feature/chat/src/main/java/GoodTransitions.kt"), [])
+
+        # 3) S1/S3/S6 block multi-line `import ...\n as ...`, dot-spaced `AppIcons . Close`, and semicolon same-line imports
+        bad_obf_imports = """
+package demo
+import foo.Bar; import androidx.compose.material3.Button
+import foo.Baz; import com.mine.mio.core.designsystem.theme.style.solidStyle as rawSolid
+import androidx.compose.animation.AnimatedVisibility
+    as AV
+import com.mine.mio.core.designsystem.icon.AppIcons . Close
+import foo.Qux; import androidx.compose.foundation.shape.CircleShape as Pill
+import foo.Quux; import androidx.compose.animation.core.tween as tw
+import foo.Corge; import androidx.compose.ui.text.font.FontFamily . Companion . Monospace
+
+@Composable
+fun BadObfuscated(c: Any) {
+    Button(onClick = {}) {}
+    val st = rawSolid(c)
+    val ic = AppIcons . Close
+}
+"""
+        hits_obf = ssg.scan_kotlin_source(bad_obf_imports, "android/feature/chat/src/main/java/BadObf.kt")
+        self.assertEqual(sum("[S1 raw-m3]" in h for h in hits_obf), 1, f"expected semicolon M3 Button hit: {hits_obf}")
+        self.assertEqual(sum("[S3 surface-bypass]" in h for h in hits_obf), 1, f"expected semicolon solidStyle alias hit: {hits_obf}")
+        self.assertEqual(sum("[S6 s6_animated_visibility]" in h for h in hits_obf), 1, f"expected multiline AnimatedVisibility alias hit: {hits_obf}")
+        self.assertEqual(sum("[S6 s6_icons]" in h for h in hits_obf), 2, f"expected dot-spaced AppIcons . Close import + body hits: {hits_obf}")
+        self.assertEqual(sum("[S6 s6_shapes]" in h for h in hits_obf), 1, f"expected semicolon CircleShape alias hit: {hits_obf}")
+        self.assertEqual(sum("[S6 s6_motion]" in h for h in hits_obf), 1, f"expected semicolon tween alias hit: {hits_obf}")
+        self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits_obf), 1, f"expected dot-spaced semicolon FontFamily import hit: {hits_obf}")
+
     def test_style_socket_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(ssg.run_style_socket_gate(REPO_ROOT), [])
+
+
+class PopoverGateTests(unittest.TestCase):
+    def test_popover_gate_fails_closed_when_code_root_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            errs = pg.run_popover_gate(Path(tmp))
+            for root_rel in pg.CODE_ROOTS:
+                self.assertTrue(
+                    any(root_rel in e for e in errs),
+                    f"popoverGate must fail closed for missing `{root_rel}`, got: {errs}",
+                )
+
+    def test_popover_gate_blocks_template_desync_preview_fake_aliases_wildcards_fq_and_semicolons(self) -> None:
+        bad_cases = {
+            "template_raw_string_desync": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '@Composable fun Bad() {\n'
+                '    val s = "${"""a"""}"\n'
+                '    MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '}\n'
+            ),
+            "preview_fake_adopter": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.AppPopover\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '@Composable fun ProdBad() {\n'
+                '    MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '}\n'
+                '@Preview\n'
+                '@Composable private fun FakeAdopterPreview() {\n'
+                '    AppPopover(expanded = true, onDismiss = {}) {}\n'
+                '}\n'
+            ),
+            "alias_mio_dropdown": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu as M\n'
+                '@Composable fun Bad() { M(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "multiline_alias_mio_dropdown": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '    as M\n'
+                '@Composable fun Bad() { M(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "backtick_keyword_alias": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu as `in`\n'
+                '@Composable fun Bad() { `in`(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "semicolon_same_line_alias": (
+                'package demo\n'
+                'import foo.Bar; import com.mine.mio.core.designsystem.component.MioDropdownMenu as M\n'
+                '@Composable fun Bad() { M(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "wildcard_import": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.*\n'
+                '@Composable fun Bad() { MioDropdownMenu(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "fq_dropdown": (
+                'package demo\n'
+                '@Composable fun Bad() {\n'
+                '    androidx.compose.material3.DropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '}\n'
+            ),
+            "backtick_call": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '@Composable fun Bad() { `MioDropdownMenu`(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+        }
+        for name, src in bad_cases.items():
+            hits = pg.scan_kotlin_source(src, f"android/feature/demo/{name}.kt")
+            self.assertEqual(len(hits), 1, f"popoverGate missed counterexample `{name}`: {hits}")
+
+    def test_popover_gate_allows_legit_app_popover_exposed_dropdown_items_and_preview_only(self) -> None:
+        good_cases = {
+            "legit_app_popover": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.AppPopover\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '@Composable fun Good() {\n'
+                '    AppPopover(expanded = true, onDismiss = {}) {\n'
+                '        MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '    }\n'
+                '}\n'
+            ),
+            "legit_aliased_popover": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.AppPopover as Pop\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu as Menu\n'
+                '@Composable fun Good() {\n'
+                '    Pop(expanded = true, onDismiss = {}) {\n'
+                '        Menu(expanded = true, onDismissRequest = {}) {}\n'
+                '    }\n'
+                '}\n'
+            ),
+            "exposed_dropdown_menu": (
+                'package demo\n'
+                'import androidx.compose.material3.ExposedDropdownMenu\n'
+                '@Composable fun Good() { ExposedDropdownMenu(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "menu_item_only": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenuItem\n'
+                '@Composable fun Good() { MioDropdownMenuItem(text = {}, onClick = {}) }\n'
+            ),
+            "preview_only_menu": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '@Preview\n'
+                '@Composable private fun PreviewMenu() {\n'
+                '    MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '}\n'
+            ),
+            "comment_and_string_only": (
+                'package demo\n'
+                '// MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                'val msg = "DropdownMenu(expanded = true)"\n'
+            ),
+        }
+        for name, src in good_cases.items():
+            hits = pg.scan_kotlin_source(src, f"android/feature/demo/{name}.kt")
+            self.assertEqual(hits, [], f"popoverGate false-positived `{name}`: {hits}")
+
+    def test_popover_gate_passes_on_live_repo(self) -> None:
+        self.assertEqual(pg.run_popover_gate(REPO_ROOT), [])
 
 
 class ProviderCatalogGateWiringTests(unittest.TestCase):

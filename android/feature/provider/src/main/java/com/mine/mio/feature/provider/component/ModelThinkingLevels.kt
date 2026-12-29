@@ -48,7 +48,6 @@ private val LevelRowCorner = 12.dp
 private val LevelIndexWidth = 16.dp
 private val LevelDeleteButtonSize = 32.dp
 private val LevelDeleteIconSize = 16.dp
-private val LevelSelectedBorderWidth = 1.dp
 
 // 拒绝删除的 shake 动画参数
 private val ShakeOffsets = listOf(-14f, 14f, -9f, 9f, -4f, 4f, 0f)

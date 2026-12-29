@@ -46,6 +46,7 @@ import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfaceSemantics
 import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.ShadowLayerSpec
@@ -580,6 +581,7 @@ class MioThinPrimitivesTest {
                             effectSettings = EffectSettings(styleKitId = pack.id),
                             isDark = isDark,
                         ) {
+                            assertEquals(pack.id, LocalMioStyleKit.current.id)
                             val engine = LocalSurfaceEngine.current
                             val badgeStyle = engine.surface(SnackbarBadgeSurfaceSlot, null)
                             val badgeFill = requireNotNull(badgeStyle.fill as? SurfaceFill.Solid) {
@@ -618,6 +620,7 @@ class MioThinPrimitivesTest {
                     effectSettings = EffectSettings(styleKitId = activePack.id),
                     isDark = renderDark,
                 ) {
+                    assertEquals(activePack.id, LocalMioStyleKit.current.id)
                     MioScaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
                         Box(modifier = Modifier.padding(inner).width(240.dp)) {
                             AppSnackbarContent(

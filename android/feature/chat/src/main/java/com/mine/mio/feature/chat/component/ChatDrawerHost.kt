@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -17,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.MioModalNavigationDrawer
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.feature.chat.ChatDrawer
 
@@ -37,7 +37,7 @@ internal fun ChatDrawerHost(
     // 抽屉面板实测像素宽：供挤压模式把 currentOffset 换算成 0(关)..1(全开) 进度
     var drawerWidthPx by remember { mutableFloatStateOf(0f) }
 
-    ModalNavigationDrawer(
+    MioModalNavigationDrawer(
         drawerState = drawerState,
         // 浏览器全屏/浮窗在场时关闭边缘手势：横向拖拽（含网页滑块验证）必须交给 WebView，
         // 不允许被抽屉手势拦截；最小化（胶囊）态浏览器回调 false，抽屉手势照常可用。

@@ -86,7 +86,7 @@ private fun ExtendColors.toEinkGrayscale(isDark: Boolean): ExtendColors {
     return copy(
         red1 = red1.toPureGrayscale(), red2 = red2.toPureGrayscale(), red3 = red3.toPureGrayscale(),
         red4 = red4.toPureGrayscale(), red5 = red5.toPureGrayscale(), red6 = snackInk,
-        red7 = red7.toPureGrayscale(), red8 = red8.toPureGrayscale(), red9 = red9.toPureGrayscale(), red10 = red10.toPureGrayscale(),
+        red7 = red7.toPureGrayscale(), red8 = snackInk, red9 = red9.toPureGrayscale(), red10 = red10.toPureGrayscale(),
         orange1 = orange1.toPureGrayscale(), orange2 = orange2.toPureGrayscale(), orange3 = orange3.toPureGrayscale(),
         orange4 = orange4.toPureGrayscale(), orange5 = orange5.toPureGrayscale(), orange6 = orange6.toPureGrayscale(),
         orange7 = orange7.toPureGrayscale(), orange8 = orange8.toPureGrayscale(), orange9 = orange9.toPureGrayscale(), orange10 = orange10.toPureGrayscale(),

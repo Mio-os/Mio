@@ -81,6 +81,7 @@ import com.mine.mio.feature.chat.message.MessageGenerationState
 import com.mine.mio.feature.chat.message.MessageHeader
 import com.mine.mio.feature.chat.message.MessageList
 import com.mine.mio.feature.chat.message.resolveMessageListHighFrameRate
+import com.mine.mio.feature.chat.message.rotatingAvatarOutline
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.After
@@ -499,21 +500,14 @@ class ChatAnimationCompositionTest {
         }
     }
 
-    @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun surgingAvatarObeysSuspensionInstantAndReducedMotionDualGateAndFallsBackToAvatarShape() {
-        val suspendedSharpPack = StylePackRegistry.Original.copy(
+    private fun avatarGateTestPacks() = Triple(
+        StylePackRegistry.Original.copy(
             id = "test_suspended_sharp_avatar_pack",
             suspensions = PreferenceSuspensions(suspendAvatarSurge = true),
             tokens = StylePackRegistry.Original.tokens.copy(
                 shapes = StyleShapeTokens.fromGeometry(
-                    xsCorner = 0.dp,
-                    smallCorner = 0.dp,
-                    mediumCorner = 0.dp,
-                    largeCorner = 0.dp,
-                    groupOuterCorner = 0.dp,
-                    groupInnerCorner = 0.dp,
-                    bubbleTailCorner = 0.dp,
+                    xsCorner = 0.dp, smallCorner = 0.dp, mediumCorner = 0.dp, largeCorner = 0.dp,
+                    groupOuterCorner = 0.dp, groupInnerCorner = 0.dp, bubbleTailCorner = 0.dp,
                 ),
             ),
             surfaceCompiler = { _, _, _, _ ->
@@ -521,8 +515,8 @@ class ChatAnimationCompositionTest {
                 val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
                 CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
             },
-        )
-        val instantCirclePack = StylePackRegistry.Original.copy(
+        ),
+        StylePackRegistry.Original.copy(
             id = "test_instant_circle_avatar_pack",
             suspensions = PreferenceSuspensions.None,
             tokens = StylePackRegistry.Original.tokens.copy(
@@ -533,15 +527,23 @@ class ChatAnimationCompositionTest {
                 val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
                 CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
             },
-        )
-        val originalWhitePack = StylePackRegistry.Original.copy(
+        ),
+        StylePackRegistry.Original.copy(
             surfaceCompiler = { _, _, _, _ ->
                 val whiteSlot = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
                 val slots = SurfaceSpecPack(SurfaceSlot.entries.associateWith { whiteSlot })
                 CompiledSurfacePack(slots, slots, CompiledSurfaceSemantics(supportsGlass = false))
             },
-        )
+        ),
+    )
 
+    private fun outlineDiff(a: AvatarPixels, b: AvatarPixels): Int =
+        (a.outline - b.outline).size + (b.outline - a.outline).size
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun surgingAvatarObeysSuspensionInstantAndReducedMotionDualGateAndFallsBackToAvatarShape() {
+        val (suspendedSharpPack, instantCirclePack, originalWhitePack) = avatarGateTestPacks()
         var activePack by mutableStateOf(suspendedSharpPack)
         var reducedMotion by mutableStateOf(false)
         var effectiveAvatarSurge by mutableStateOf(true)
@@ -575,9 +577,6 @@ class ChatAnimationCompositionTest {
                 }
             }
         }
-
-        fun outlineDiff(a: AvatarPixels, b: AvatarPixels): Int =
-            (a.outline - b.outline).size + (b.outline - a.outline).size
 
         val rectRef = avatarPixels("ref_rect")
         val circleRef = avatarPixels("ref_circle")
@@ -648,5 +647,90 @@ class ChatAnimationCompositionTest {
             "Original control group must diverge from static CircleShape into Cookie6Sided (diff=${outlineDiff(controlPixels, circleRef)})",
             outlineDiff(controlPixels, circleRef) > controlPixels.area / 25,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun t13_rotatingAvatarOutlineDirectlyObeysSuspensionInstantAndReducedMotionGate() {
+        val (suspendedSharpPack, instantCirclePack, originalWhitePack) = avatarGateTestPacks()
+        var activePack by mutableStateOf(suspendedSharpPack)
+        var reducedMotion by mutableStateOf(false)
+
+        mount("com.mine.mio.feature.chat.message.rotatingAvatarOutline") {
+            CompositionLocalProvider(LocalDensity provides Density(2f)) {
+                MioTheme(styleKit = activePack, darkTheme = false) {
+                    CompositionLocalProvider(
+                        LocalReducedMotion provides reducedMotion,
+                        LocalEffectiveEffectPreferences provides EffectiveEffectPreferences(
+                            avatarSurge = true,
+                            suspensions = activePack.suspensions,
+                        ),
+                    ) {
+                        Column {
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("direct_avatar")) {
+                                Box(Modifier.size(32.dp).rotatingAvatarOutline().background(Color.White))
+                            }
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("direct_ref_rect")) {
+                                Box(Modifier.size(32.dp).clip(RectangleShape).background(Color.White))
+                            }
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("direct_ref_circle")) {
+                                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White))
+                            }
+                            Box(Modifier.size(32.dp).background(Color.Magenta).testTag("direct_ref_cookie")) {
+                                Box(Modifier.size(32.dp).clip(MaterialShapes.Cookie6Sided.toShape()).background(Color.White))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val rectRef = avatarPixels("direct_ref_rect")
+        val circleRef = avatarPixels("direct_ref_circle")
+        val cookieRef = avatarPixels("direct_ref_cookie")
+
+        // 1) suspendAvatarSurge = true -> direct rotatingAvatarOutline() falls back to mioShapes.avatar (RectangleShape) with 0 rotation
+        assertTrue("Direct rotatingAvatarOutline() with suspendAvatarSurge=true must run 0 animations", animationStates().isEmpty())
+        val suspendedPx = avatarPixels("direct_avatar")
+        assertTrue(
+            "Direct rotatingAvatarOutline() with suspendAvatarSurge=true must clip to RectangleShape (diff=${outlineDiff(suspendedPx, rectRef)})",
+            outlineDiff(suspendedPx, rectRef) <= suspendedPx.area / 50,
+        )
+        assertTrue(outlineDiff(suspendedPx, cookieRef) > suspendedPx.area / 10)
+
+        // 2) MotionParadigm.Instant -> falls back to mioShapes.avatar (CircleShape) with 0 rotation
+        compose.runOnIdle { activePack = instantCirclePack }
+        frames(4)
+        assertTrue("Direct rotatingAvatarOutline() with MotionParadigm.Instant must run 0 animations", animationStates().isEmpty())
+        val instantPx = avatarPixels("direct_avatar")
+        assertTrue(
+            "Direct rotatingAvatarOutline() with MotionParadigm.Instant must clip to CircleShape (diff=${outlineDiff(instantPx, circleRef)})",
+            outlineDiff(instantPx, circleRef) <= instantPx.area / 50,
+        )
+        assertTrue(outlineDiff(instantPx, cookieRef) > instantPx.area / 20)
+
+        // 3) LocalReducedMotion = true -> falls back to mioShapes.avatar (CircleShape) with 0 rotation
+        compose.runOnIdle {
+            activePack = originalWhitePack
+            reducedMotion = true
+        }
+        frames(4)
+        assertTrue("Direct rotatingAvatarOutline() with LocalReducedMotion=true must run 0 animations", animationStates().isEmpty())
+        val reducedPx = avatarPixels("direct_avatar")
+        assertTrue(
+            "Direct rotatingAvatarOutline() with LocalReducedMotion=true must clip to CircleShape (diff=${outlineDiff(reducedPx, circleRef)})",
+            outlineDiff(reducedPx, circleRef) <= reducedPx.area / 50,
+        )
+        assertTrue(outlineDiff(reducedPx, cookieRef) > reducedPx.area / 20)
+
+        // 4) Control: Smooth Original + LocalReducedMotion=false activates avatarSurgeAngle and rotates Cookie6Sided
+        compose.runOnIdle { reducedMotion = false }
+        frames(4)
+        assertEquals("Control direct rotatingAvatarOutline() must activate avatarSurgeAngle", setOf("avatarSurgeAngle"), animationStates().keys)
+        val angleBefore = channels().getValue("avatarSurgeAngle")
+        frames(20)
+        assertNotEquals("Control direct rotatingAvatarOutline() must rotate across frames", angleBefore, channels().getValue("avatarSurgeAngle"))
+        val activePx = avatarPixels("direct_avatar")
+        assertTrue(outlineDiff(activePx, circleRef) > activePx.area / 25)
     }
 }

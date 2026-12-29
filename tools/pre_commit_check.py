@@ -10,7 +10,7 @@ Enforces:
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
   5. Desktop architecture gates when any `desktop/src/` or `desktop/scripts/` gate file is staged.
-  6. Android `styleSocketGate` when any Android `.kt` or `tools/style_socket_*.py` file is staged.
+  6. Android `styleSocketGate` and `popoverGate` when any Android `.kt` or gate script is staged.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ DESKTOP_GATE_SCRIPTS = frozenset(
         "desktop/scripts/stylePackGates.mjs",
         "desktop/scripts/stylePurityScanner.mjs",
         "desktop/scripts/devPackIsolationGate.mjs",
+        "desktop/scripts/devStylePackStripPlugin.mjs",
         "desktop/scripts/verify-release-strip.mjs",
     }
 )
@@ -49,10 +50,10 @@ LINE_EXEMPT_PREFIXES = (
 )
 
 
-def staged_files() -> list[str]:
+def staged_files(root: Path = ROOT) -> list[str]:
     proc = subprocess.run(
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],
-        cwd=ROOT,
+        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+        cwd=root,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -155,6 +156,18 @@ def needs_android_style_socket_gate(files: list[str]) -> bool:
     return False
 
 
+def needs_android_popover_gate(files: list[str]) -> bool:
+    for raw in files:
+        rel = raw.replace("\\", "/")
+        if rel in ("tools/popover_gate.py", "tools/style_socket_lexer.py", "tools/dimens_gate.py"):
+            return True
+        if rel.endswith(".kt") and rel.startswith(
+            ("android/app/", "android/feature/", "android/client/", "android/platform/", "android/api/")
+        ):
+            return True
+    return False
+
+
 def main() -> int:
     files = staged_files()
     if not files:
@@ -207,6 +220,15 @@ def main() -> int:
         )
         if res_sock.returncode != 0:
             return res_sock.returncode
+
+    # If Android Kotlin code or popover gate changed, run popover adoption gate (~0.2s)
+    if needs_android_popover_gate(files):
+        res_pop = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "popover_gate.py")],
+            cwd=ROOT,
+        )
+        if res_pop.returncode != 0:
+            return res_pop.returncode
 
     # Best-effort automatic Cargo debug cache ceiling guard (never blocks commit, keeps D: safe)
     subprocess.run(

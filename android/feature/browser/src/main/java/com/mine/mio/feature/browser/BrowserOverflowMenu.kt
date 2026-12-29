@@ -40,9 +40,9 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -318,7 +318,7 @@ private fun MenuRowItem(
 private fun ChromeCheckMark(checked: Boolean) {
     val checkShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupInnerCorner)
     val checkStyle = if (checked) {
-        colorSwatchSurface(color = MaterialTheme.colorScheme.primary)
+        LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
     } else {
         outlinedTransparentSurface(
             borderColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -336,7 +336,7 @@ private fun ChromeCheckMark(checked: Boolean) {
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                 contentDescription = null,
                 modifier = Modifier.size(OverflowCheckboxIconSize),
-                tint = MaterialTheme.colorScheme.onPrimary,
+                tint = LocalMioStyleKit.current.controlRenderer.selectedCardContentColor(),
             )
         }
     }

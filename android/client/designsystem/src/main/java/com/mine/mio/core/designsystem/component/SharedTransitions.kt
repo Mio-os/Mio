@@ -32,10 +32,8 @@ import androidx.compose.ui.util.lerp
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
-import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.springSpec
-
-private const val OverlayFadeTransitionMillis = 200
 
 // 共享元素转场桥（app 壳 ↔ feature 页面的作用域下发层）：
 // 两枚 CompositionLocal 下发两作用域，任一缺失自动回退无操作；两端同 key 即配对
@@ -173,9 +171,10 @@ fun Modifier.sharedTransitionOverlayFade(zIndexInOverlay: Float): Modifier {
         }
         val instant = LocalReducedMotion.current ||
             LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+        val fadeSpec = mioSpring<Float>(stiffness = Spring.StiffnessMediumLow)
         overlay.animateEnterExit(
-            enter = if (instant) EnterTransition.None else fadeIn(mioTween(OverlayFadeTransitionMillis)),
-            exit = if (instant) ExitTransition.None else fadeOut(mioTween(OverlayFadeTransitionMillis)),
+            enter = if (instant) EnterTransition.None else fadeIn(fadeSpec),
+            exit = if (instant) ExitTransition.None else fadeOut(fadeSpec),
         )
     }
 }

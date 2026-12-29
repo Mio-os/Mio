@@ -68,7 +68,7 @@ import com.mine.mio.core.designsystem.theme.mioIcons
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
+import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
@@ -385,17 +385,19 @@ private val TabCountSingleDigitFontSize = 11.sp
 @Composable
 private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> Unit) {
     val desc = stringResource(R.string.browser_tabs_button)
-    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val engine = LocalSurfaceEngine.current
+    val fg = if (selected) {
+        engine.badgeContentColor(MaterialTheme.colorScheme.onPrimaryContainer)
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
     val badgeShape = MaterialTheme.mioShapes.shapeFor(BrowserWindowDimens.tabBadgeCorner)
     val badgeStyle = if (selected) {
-        colorSwatchSurface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            borderColor = tint,
-            borderWidth = TabBadgeBorder,
-        )
+        val base = engine.surface(SurfaceSlot.Badge, null)
+        base.copy(stroke = base.stroke?.copy(color = fg) ?: SurfaceStroke(TabBadgeBorder, fg))
     } else {
         outlinedTransparentSurface(
-            borderColor = tint,
+            borderColor = fg,
             borderWidth = TabBadgeBorder,
         )
     }
@@ -420,7 +422,7 @@ private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> U
                 text = if (count > 99) ":D" else count.toString(),
                 style = compactBadgeTextStyle(
                     fontSize = if (count >= 10) TabCountMultiDigitFontSize else TabCountSingleDigitFontSize,
-                    color = tint,
+                    color = fg,
                 ),
                 maxLines = 1,
             )
