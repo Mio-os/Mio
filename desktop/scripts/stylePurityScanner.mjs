@@ -9,7 +9,7 @@ import {
   unwrapParens,
 } from "./stylePackGates.mjs";
 
-// ─── Gate #26：全仓生产源码 9 维视觉纯度单源扫描器（TSX AST + CSS，全目录严格 0 容忍） ───
+// ─── Gate #26：全仓生产源码 10 维视觉纯度单源扫描器（TSX AST + CSS，全目录严格 0 容忍） ───
 
 const RAW_BUTTON_ALLOWED_FILES = new Set([
   // 底层设计系统交互原语自身（派发底座）
@@ -30,6 +30,21 @@ const RAW_BUTTON_ALLOWED_FILES = new Set([
   "designsystem/theme/packs/shared/DefaultLockscreenShell.tsx",
   "designsystem/theme/packs/shared/DefaultMobileShell.tsx",
   "designsystem/theme/packs/shared/WindowControlsCluster.tsx",
+]);
+
+const RAW_TEXT_INPUT_ALLOWED_FILES = new Set([
+  // 底层设计系统文本/数值/搜索输入原语底座
+  "designsystem/components/FormControls.tsx",
+  "designsystem/components/Select.tsx",
+]);
+
+const ALLOWED_RAW_INPUT_TYPES = new Set([
+  "file",
+  "color",
+  "hidden",
+  "checkbox",
+  "radio",
+  "range",
 ]);
 
 const FONT_STACK_OWNER_FILES = new Set([
@@ -163,6 +178,19 @@ function hasButtonAsTagValue(expr) {
   }
   const folded = extractInlineStringValue(e);
   return folded !== null && folded.trim() === "button";
+}
+
+function isAllowedRawInputTypeExpr(expr) {
+  const e = unwrapParens(expr);
+  if (!e) return false;
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) {
+    return ALLOWED_RAW_INPUT_TYPES.has(e.text.trim().toLowerCase());
+  }
+  if (ts.isConditionalExpression(e)) {
+    return isAllowedRawInputTypeExpr(e.whenTrue) && isAllowedRawInputTypeExpr(e.whenFalse);
+  }
+  const folded = extractInlineStringValue(e);
+  return folded !== null && ALLOWED_RAW_INPUT_TYPES.has(folded.trim().toLowerCase());
 }
 
 function isShapePropRoundedLiteral(node, sf) {
@@ -341,7 +369,7 @@ function scanCssStylePurity(normRel, rawCss) {
  * 基于真实 TypeScript TSX AST + CSS 的全仓单文件视觉纯度单源扫描器（Gate #26，全目录严格 0 容忍）：
  * - 形状：`rounded-full` 与裸 `rounded`（跳过 JSX `shape="rounded"` 与 `shape = "rounded"` 默认参数）
  * - 阴影：裸 `shadow` / `shadow-2xs..2xl` / `shadow-inner` / 非令牌 `shadow-[...]`（放行 `shadow-none` 与 `shadow-[var(--mio-...)]`）
- * - 控件：裸 `<button>`、`<Surface as="button">` 与 `<Button>`/`<IconButton>` 混挂 `mio-pressable`
+ * - 控件：裸 `<button>`、可见裸文本 `<input>`、`<Surface as="button">` 与 `<Button>`/`<IconButton>` 混挂 `mio-pressable`
  * - 边框：固定/小数 `border*` 与 `divide-[xy]*`
  * - 动效：硬编码 `duration-*`/`delay-*`/`ease-*`、内联 `style.transition` 与非令牌 CSS 动效
  * - 字体：硬编码 `font-[...]`、内联 `fontFamily` 与非令牌 CSS `font-family`
@@ -382,6 +410,27 @@ export function scanStylePurityForFile(rel, content) {
       const tag = node.tagName.getText(sf);
       if (tag === "button" && !RAW_BUTTON_ALLOWED_FILES.has(normRel)) {
         hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-button] (<button>)`);
+      }
+      if (tag === "input" && !RAW_TEXT_INPUT_ALLOWED_FILES.has(normRel)) {
+        let typeAttr = null;
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxAttribute(prop) && prop.name.getText(sf) === "type") {
+            typeAttr = prop;
+          }
+        }
+        const typeInit = typeAttr?.initializer
+          ? ts.isJsxExpression(typeAttr.initializer)
+            ? typeAttr.initializer.expression
+            : typeAttr.initializer
+          : null;
+        if (!typeInit || !isAllowedRawInputTypeExpr(typeInit)) {
+          const desc = typeInit
+            ? (extractInlineStringValue(typeInit) ?? typeInit.getText(sf))
+            : "text";
+          hits.push(
+            `${normRel}:${lineOf(node.getStart(sf))} [raw-text-input] (<input type="${desc}">)`,
+          );
+        }
       }
       if (tag === "Surface") {
         for (const prop of node.attributes.properties) {

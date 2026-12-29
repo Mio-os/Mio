@@ -37,7 +37,8 @@
   padding: 0;
   cursor: pointer;
   min-width: 0;
-  box-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--mio-swatch-deck-card-shadow);
+  filter: var(--mio-swatch-deck-filter);
   transition:
     transform var(--mio-press-duration) var(--mio-ease-out),
     box-shadow var(--mio-motion-normal) var(--mio-ease-out);
@@ -83,25 +84,15 @@
   padding: 2.5cqi 4cqi 0 8.5cqi;
   border-radius: var(--mio-radius-pill);
   transition: transform var(--mio-motion-normal) var(--mio-ease-out);
-  box-shadow:
-    0 4px 10px rgba(0, 0, 0, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.17);
+  box-shadow: var(--mio-swatch-deck-pill-shadow);
 }
 
 .mio-swatch-pill:not(:first-child) {
   margin-top: -9.5cqi;
 }
 
-.mio-swatch-pill:first-child {
-  box-shadow:
-    0 6px 14px rgba(0, 0, 0, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.14);
-}
-
 .mio-swatch-pill:last-child {
-  box-shadow:
-    0 10px 20px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  box-shadow: var(--mio-swatch-deck-pill-front-shadow);
 }
 
 .mio-swatch-hex {
@@ -153,7 +144,7 @@
   font-size: var(--_wordmark-size);
   line-height: 0.96;
   letter-spacing: 0.02em;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
+  text-shadow: var(--mio-swatch-deck-wordmark-shadow);
   user-select: none;
 }
 
@@ -165,9 +156,7 @@
 }
 
 .mio-swatch-card[data-active="true"] .mio-swatch-wordmark {
-  text-shadow:
-    0 0 18px color-mix(in srgb, var(--mio-swatch-active-wordmark) 58%, transparent),
-    0 1px 8px rgba(0, 0, 0, 0.34);
+  text-shadow: var(--mio-swatch-deck-wordmark-active-shadow);
 }
 
 .mio-swatch-star-rule {
@@ -248,7 +237,8 @@
   padding: var(--_ink-pad-top) var(--mio-space-base) var(--_ink-pad-bottom);
   cursor: pointer;
   min-width: 0;
-  box-shadow: 0 5px 18px -6px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--mio-swatch-deck-card-shadow);
+  filter: var(--mio-swatch-deck-filter);
   transition:
     transform var(--mio-press-duration) var(--mio-ease-out),
     box-shadow var(--mio-motion-normal) var(--mio-ease-out);
@@ -290,9 +280,7 @@
   height: var(--mio-control-h-lg);
   border-radius: var(--mio-radius-pill);
   transition: transform var(--mio-motion-normal) var(--mio-ease-out);
-  box-shadow:
-    0 8px 16px rgba(0, 0, 0, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  box-shadow: var(--mio-swatch-deck-pill-front-shadow);
 }
 
 .mio-ink-stops {
@@ -321,9 +309,7 @@
   width: var(--_stop-dot-size);
   height: var(--_stop-dot-size);
   border-radius: var(--mio-radius-pill);
-  box-shadow:
-    0 0 0 1.5px rgba(255, 255, 255, 0.32),
-    0 2px 5px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--mio-swatch-deck-dot-shadow);
 }
 
 .mio-ink-stop-hex {
@@ -395,9 +381,7 @@
 }
 
 .mio-ink-card[data-active="true"] .mio-ink-wordmark--solid {
-  text-shadow:
-    0 0 16px color-mix(in srgb, var(--mio-accent) 56%, transparent),
-    0 1px 6px rgba(0, 0, 0, 0.34);
+  text-shadow: var(--mio-swatch-deck-wordmark-active-shadow);
 }
 
 .mio-ink-star-rule {

@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createRequire } from "node:module";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDevStylePacksEnabled } from "@/designsystem";
@@ -9,9 +8,6 @@ import { MIO_A2UI_CATALOG_V09, MIO_A2UI_CATALOG_V1 } from "@/shared/render/a2uiM
 import { useThemeStore } from "@/store/themeStore";
 // @ts-expect-error ESM 门禁扫描脚本无 .d.ts 声明
 import { scanStylePurityForFile } from "../scripts/stylePurityScanner.mjs";
-
-const require = createRequire(import.meta.url);
-const ts = require("typescript") as typeof import("typescript");
 
 const SHARED_ROOT = path.resolve(__dirname, "../src/shared");
 const SRC_ROOT = path.resolve(__dirname, "../src");
@@ -183,10 +179,6 @@ const V10_MINIMAL_BUTTON_RAW = `<a2ui-json>${JSON.stringify([
   },
 ])}</a2ui-json>`;
 
-const BARE_ROUNDED_RE = /^rounded$/;
-const RAW_SHADOW_RE = /^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner))?$/;
-const TW_VARIANT_PREFIX_RE = /^(?:[a-z0-9_\-[\]=/&*]+:)+/i;
-
 function collectSharedTsxFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -195,84 +187,6 @@ function collectSharedTsxFiles(dir: string): string[] {
     else if (entry.name.endsWith(".tsx")) out.push(full);
   }
   return out.sort();
-}
-
-function scanExtraSharedPurity(rel: string, source: string): string[] {
-  const hits: string[] = [];
-  const sf = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-  const lineOf = (pos: number) => sf.getLineAndCharacterOfPosition(pos).line + 1;
-
-  const inspectClassText = (text: string, pos: number) => {
-    const line = lineOf(pos);
-    for (const rawTok of text.split(/\s+/)) {
-      if (!rawTok) continue;
-      const base = rawTok.replace(TW_VARIANT_PREFIX_RE, "").replace(/^!/, "");
-      if (BARE_ROUNDED_RE.test(base)) hits.push(`${rel}:${line} [bare-rounded] (${rawTok})`);
-      if (RAW_SHADOW_RE.test(base)) hits.push(`${rel}:${line} [raw-shadow] (${rawTok})`);
-    }
-  };
-
-  const getJsxAttrString = (attrs: import("typescript").JsxAttributes, name: string): string | null => {
-    for (const prop of attrs.properties) {
-      if (!ts.isJsxAttribute(prop) || prop.name.getText(sf) !== name || !prop.initializer) continue;
-      if (ts.isStringLiteral(prop.initializer)) return prop.initializer.text;
-      if (
-        ts.isJsxExpression(prop.initializer) &&
-        prop.initializer.expression &&
-        ts.isStringLiteral(prop.initializer.expression)
-      ) {
-        return prop.initializer.expression.text;
-      }
-    }
-    return null;
-  };
-
-  const visit = (node: import("typescript").Node) => {
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) || ts.isTypeNode(node)) return;
-
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tag = node.tagName.getText(sf);
-      if (tag === "input") {
-        const inputType = (getJsxAttrString(node.attributes, "type") ?? "text").toLowerCase();
-        if (inputType !== "hidden" && inputType !== "file") {
-          hits.push(`${rel}:${lineOf(node.getStart(sf))} [raw-text-input] (<input type="${inputType}">)`);
-        }
-      }
-      if (tag === "Surface" && getJsxAttrString(node.attributes, "as") === "button") {
-        hits.push(`${rel}:${lineOf(node.getStart(sf))} [surface-as-button] (<Surface as="button">)`);
-      }
-    }
-
-    const isInsideShapeAttr = (n: import("typescript").Node): boolean => {
-      let cur: import("typescript").Node | undefined = n.parent;
-      while (cur) {
-        if (ts.isJsxAttribute(cur)) return cur.name.getText(sf) === "shape";
-        if (ts.isJsxOpeningElement(cur) || ts.isJsxSelfClosingElement(cur) || ts.isBlock(cur)) {
-          return false;
-        }
-        cur = cur.parent;
-      }
-      return false;
-    };
-
-    if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
-      const parent = node.parent;
-      const isKey =
-        (ts.isPropertyAssignment(parent) && parent.name === node) || ts.isPropertySignature(parent);
-      if (!isKey && !isInsideShapeAttr(node)) inspectClassText(node.text, node.getStart(sf));
-    }
-
-    ts.forEachChild(node, visit);
-  };
-
-  visit(sf);
-  return hits;
 }
 
 describe("Task D3 (T07): A2uiCard Mio 单例目录覆写 + shared/ 20 条视觉纯度清零", () => {
@@ -433,19 +347,16 @@ describe("Task D3 (T07): A2uiCard Mio 单例目录覆写 + shared/ 20 条视觉�
     expect(defineSpy.mock.calls.length).toBe(defineCountAfterWarmup);
   });
 
-  it("desktop/src/shared/ 全量生产 .tsx 零 Gate #26 违规、零裸 rounded、零 shadow-sm/md/lg、零可见裸文本 input", () => {
+  it("desktop/src/shared/ 全量生产 .tsx 零 Gate #26 违规（含裸 rounded / shadow-* / 可见裸文本 input / Surface-as-button 单源校验）", () => {
     const gate26Hits: string[] = [];
-    const extraHits: string[] = [];
 
     for (const absPath of collectSharedTsxFiles(SHARED_ROOT)) {
       const rel = path.relative(SRC_ROOT, absPath).replace(/\\/g, "/");
       const content = fs.readFileSync(absPath, "utf8");
       gate26Hits.push(...(scanStylePurityForFile(rel, content) as string[]));
-      extraHits.push(...scanExtraSharedPurity(rel, content));
     }
 
     expect(gate26Hits, `shared/ 残留 Gate #26 违规:\n${gate26Hits.join("\n")}`).toEqual([]);
-    expect(extraHits, `shared/ 残留额外风格纯度违规:\n${extraHits.join("\n")}`).toEqual([]);
 
     const poisoned = `
       export function Bad() {
@@ -457,7 +368,12 @@ describe("Task D3 (T07): A2uiCard Mio 单例目录覆写 + shared/ 20 条视觉�
         );
       }
     `;
-    expect(scanExtraSharedPurity("shared/Bad.tsx", poisoned)).toHaveLength(5);
+    const poisonedHits = scanStylePurityForFile("shared/Bad.tsx", poisoned) as string[];
+    expect(poisonedHits).toHaveLength(5);
+    expect(poisonedHits.some((h) => h.includes("[bare-rounded]"))).toBe(true);
+    expect(poisonedHits.filter((h) => h.includes("[raw-shadow]"))).toHaveLength(2);
+    expect(poisonedHits.some((h) => h.includes("[raw-text-input]"))).toBe(true);
+    expect(poisonedHits.some((h) => h.includes("[surface-as-button]"))).toBe(true);
 
     const clean = `
       export function Good() {
@@ -469,6 +385,6 @@ describe("Task D3 (T07): A2uiCard Mio 单例目录覆写 + shared/ 20 条视觉�
         );
       }
     `;
-    expect(scanExtraSharedPurity("shared/Good.tsx", clean)).toEqual([]);
+    expect(scanStylePurityForFile("shared/Good.tsx", clean)).toEqual([]);
   });
 });

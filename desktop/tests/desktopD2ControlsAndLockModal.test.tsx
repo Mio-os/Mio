@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AppIcons,
   applyResolvedStylePackToDocument,
   Button,
   ButtonLabel,
@@ -17,6 +18,7 @@ import {
   type StylePack,
   type SurfaceTag,
 } from "@/designsystem";
+import { LiveFlowCard } from "@/features/chat/views/LiveFlowCard";
 import { AuthLockGate } from "@/shell/AuthLockGate";
 import {
   LoginChallengeModal,
@@ -26,6 +28,8 @@ import {
 import { usePreferencesStore } from "@/store/preferencesStore";
 import { useThemeStore } from "@/store/themeStore";
 import { useWebAuthStore } from "@/store/webAuthStore";
+// @ts-expect-error ESM 门禁扫描脚本无 .d.ts 声明
+import { scanStylePurityForFile } from "../scripts/stylePurityScanner.mjs";
 
 vi.mock("@/api/webAuth", async () => {
   const actual = await vi.importActual<typeof import("@/api/webAuth")>("@/api/webAuth");
@@ -289,12 +293,9 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
 
     const remainingSurfaceButtons: string[] = [];
     for (const file of walkTsFiles(SRC_ROOT)) {
-      const src = fs
-        .readFileSync(file, "utf8")
-        .replace(/\/\*[\s\S]*?\*\/|(?<![:\\])\/\/.*$/gm, "");
-      if (/<Surface\b[^>]*\bas\s*=\s*["']button["']/.test(src)) {
-        remainingSurfaceButtons.push(path.relative(SRC_ROOT, file).replace(/\\/g, "/"));
-      }
+      const rel = path.relative(SRC_ROOT, file).replace(/\\/g, "/");
+      const hits = scanStylePurityForFile(rel, fs.readFileSync(file, "utf8")) as string[];
+      remainingSurfaceButtons.push(...hits.filter((h) => h.includes("[surface-as-button]")));
     }
     expect(remainingSurfaceButtons, '全仓不得残留 <Surface as="button">').toEqual([]);
   });
@@ -351,10 +352,10 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
     const user = userEvent.setup();
     await setDevStylePacksEnabled(true);
 
-    // T06: dev_eink 与 dev_brutalist 的 controlPins 覆盖全部 10 项阴影/模糊/变形引脚且安全编译进动态样式表
+    // T06: dev_eink 与 dev_brutalist 的 controlPins 覆盖全部阴影/模糊/变形/色卡灰阶/实况光晕引脚且安全编译进动态样式表
     const einkPack = resolveStylePack("dev_eink");
     const brutalistPack = resolveStylePack("dev_brutalist");
-    const tenPins = [
+    const zeroedPins = [
       "--mio-select-surface-shadow",
       "--mio-btn-danger-solid-shadow",
       "--mio-lock-orb-blur",
@@ -365,16 +366,30 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
       "--mio-lock-cta-shadow",
       "--mio-lock-cta-hover-shadow",
       "--mio-lock-modal-shadow",
+      "--mio-swatch-deck-card-shadow",
+      "--mio-swatch-deck-pill-shadow",
+      "--mio-swatch-deck-pill-front-shadow",
+      "--mio-swatch-deck-dot-shadow",
+      "--mio-swatch-deck-wordmark-shadow",
+      "--mio-swatch-deck-wordmark-active-shadow",
+      "--mio-flow-pin-active-shadow",
     ] as const;
-    for (const pin of tenPins) {
+    for (const pin of zeroedPins) {
       const expectedEink = pin === "--mio-lock-orb-blur" ? "0px" : "none";
       expect(einkPack.controlPins?.[pin], `dev_eink 缺少或误设 ${pin}`).toBe(expectedEink);
       expect(brutalistPack.controlPins?.[pin], `dev_brutalist 缺少 ${pin}`).toBeDefined();
     }
+    expect(einkPack.controlPins?.["--mio-swatch-deck-filter"]).toBe("grayscale(1)");
     expect(brutalistPack.controlPins?.["--mio-lock-orb-blur"]).toBe("0px");
     expect(brutalistPack.controlPins?.["--mio-lock-capsule-recessed-filter"]).toBe("none");
     expect(brutalistPack.controlPins?.["--mio-lock-capsule-recessed-transform"]).toBe("none");
     expect(brutalistPack.controlPins?.["--mio-lock-avatar-shadow"]).toBe("none");
+    expect(brutalistPack.controlPins?.["--mio-swatch-deck-card-shadow"]).toBe(
+      "var(--mio-pack-brutalist-shadow)",
+    );
+    expect(brutalistPack.controlPins?.["--mio-swatch-deck-pill-shadow"]).toBe("none");
+    expect(brutalistPack.controlPins?.["--mio-swatch-deck-pill-front-shadow"]).toBe("none");
+    expect(brutalistPack.controlPins?.["--mio-flow-pin-active-shadow"]).toBe("none");
 
     const dynamicCss = document.getElementById("mio-dynamic-style-kits")?.textContent ?? "";
     const einkRule =
@@ -384,6 +399,75 @@ describe("Task D2 (T04 / T05 / T06): Surface-as-button 封堵、ButtonLabel 插�
     expect(einkRule).toContain("--mio-lock-orb-blur: 0px;");
     expect(einkRule).toContain("--mio-lock-capsule-shadow: none;");
     expect(einkRule).toContain("--mio-lock-modal-shadow: none;");
+    expect(einkRule).toContain("--mio-swatch-deck-filter: grayscale(1);");
+    expect(einkRule).toContain("--mio-swatch-deck-card-shadow: none;");
+    expect(einkRule).toContain("--mio-swatch-deck-pill-shadow: none;");
+    expect(einkRule).toContain("--mio-swatch-deck-pill-front-shadow: none;");
+    expect(einkRule).toContain("--mio-flow-pin-active-shadow: none;");
+
+    const brutalistRule =
+      dynamicCss.match(/:root\[data-style-kit="dev_brutalist"\]\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(brutalistRule).toContain(
+      "--mio-swatch-deck-card-shadow: var(--mio-pack-brutalist-shadow);",
+    );
+    expect(brutalistRule).toContain("--mio-flow-pin-active-shadow: none;");
+
+    // LiveFlowCard 活跃引脚消费语义引脚 --mio-flow-pin-active-shadow + currentColor，无硬编码 0 0 8px 内联光晕
+    const flowView = render(
+      <LiveFlowCard
+        card={{
+          id: "llm",
+          kind: "standard",
+          title: "模型推理",
+          subtitle: "LLM",
+          Icon: AppIcons.Thinking,
+          moduleIds: ["llm"],
+          x: 0,
+          y: 0,
+          width: 240,
+          height: 160,
+          activeCount: 1,
+          waitCount: 0,
+          errorCount: 0,
+          totalHits: 2,
+          pins: [
+            {
+              id: "pin-active",
+              label: "推流输出",
+              side: "left",
+              offsetY: 64,
+              tone: "active",
+              active: true,
+              moduleId: "llm",
+            },
+            {
+              id: "pin-idle",
+              label: "空闲端口",
+              side: "left",
+              offsetY: 96,
+              tone: "muted",
+              active: false,
+              moduleId: "llm",
+            },
+          ],
+        }}
+        related
+        selection={null}
+        contextBreakdown={{}}
+        totalContextBytes={0}
+        onSelect={vi.fn()}
+        onOpenSubagent={vi.fn()}
+      />,
+    );
+    const activePinBtn = screen.getByRole("button", { name: "推流输出" });
+    const activeDot = activePinBtn.querySelector("span > span") as HTMLElement;
+    expect(activeDot.style.boxShadow).toBe("var(--mio-flow-pin-active-shadow)");
+    expect(activeDot.style.color).toBe("var(--mio-flow-active)");
+    expect(activeDot.style.boxShadow).not.toContain("0 0 8px");
+    const idlePinBtn = screen.getByRole("button", { name: "空闲端口" });
+    const idleDot = idlePinBtn.querySelector("span > span") as HTMLElement;
+    expect(idleDot.style.boxShadow).toBe("none");
+    flowView.unmount();
 
     act(() => useThemeStore.getState().setStyleKitId("dev_brutalist"));
 

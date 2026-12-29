@@ -31,6 +31,7 @@ function PinSocket({
     <span
       className="h-2.5 w-2.5 shrink-0 rounded-mio-pill border-mio-hairline transition-transform duration-mio-fast"
       style={{
+        color: toneColor,
         borderColor: pin.active || selected ? toneColor : "var(--mio-border)",
         backgroundColor:
           pin.active || selected
@@ -38,7 +39,7 @@ function PinSocket({
             : pin.hasTraffic
               ? `color-mix(in srgb, ${toneColor} 58%, transparent)`
               : "var(--mio-surface-container)",
-        boxShadow: pin.active ? `0 0 8px ${toneColor}` : "none",
+        boxShadow: pin.active ? "var(--mio-flow-pin-active-shadow)" : "none",
       }}
     />
   );

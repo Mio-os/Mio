@@ -224,6 +224,13 @@ const EINK_CONTROL_PINS: CssPinMap = Object.freeze({
   "--mio-lock-cta-shadow": "none",
   "--mio-lock-cta-hover-shadow": "none",
   "--mio-lock-modal-shadow": "none",
+  "--mio-swatch-deck-filter": "grayscale(1)",
+  "--mio-swatch-deck-card-shadow": "none",
+  "--mio-swatch-deck-pill-shadow": "none",
+  "--mio-swatch-deck-pill-front-shadow": "none",
+  "--mio-swatch-deck-dot-shadow": "none",
+  "--mio-swatch-deck-wordmark-shadow": "none",
+  "--mio-swatch-deck-wordmark-active-shadow": "none",
   "--mio-nav-active-shadow": "none",
   "--mio-btn-primary-bg": "var(--mio-pack-eink-accent)",
   "--mio-btn-primary-bg-hover": "var(--mio-pack-eink-accent)",
@@ -259,6 +266,7 @@ const EINK_CONTROL_PINS: CssPinMap = Object.freeze({
   "--mio-flow-wait": "var(--mio-pack-eink-muted)",
   "--mio-flow-thinking": "var(--mio-pack-eink-muted)",
   "--mio-flow-subagent": "var(--mio-pack-eink-ink)",
+  "--mio-flow-pin-active-shadow": "none",
 });
 
 /** 暗色独立引脚（编译为 `:root[data-style-kit="dev_eink"][data-mode="dark"]`，权重 (0,3,0) 稳压 tokens.css (0,2,0)）。 */

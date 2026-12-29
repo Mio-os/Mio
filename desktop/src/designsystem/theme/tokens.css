@@ -44,6 +44,7 @@
   --mio-flow-wait: #d97706;
   --mio-flow-thinking: #7c5cbf;
   --mio-flow-subagent: #0f766e;
+  --mio-flow-pin-active-shadow: 0 0 8px currentColor;
 
   /* 2. 外壳画框槽位色与默认几何刻度（mio_fluid 零 FOUC 兜底，运行期由 StylePack 单源编译器覆盖） */
   --mio-folder-trough: color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container));
@@ -215,9 +216,6 @@
     0 4px 12px -4px rgba(20, 18, 15, 0.09);
   --mio-shadow-control: var(--mio-highlight-top), 0 1px 3px rgba(0, 0, 0, 0.14);
   --mio-shadow-icon: var(--mio-highlight-top), 0 1px 4px rgba(0, 0, 0, 0.08);
-  --mio-shadow-accent-btn:
-    inset 0 1px 0 rgba(255, 255, 255, 0.32),
-    0 4px 12px -3px color-mix(in srgb, var(--mio-accent) 60%, transparent);
   --mio-shadow-switch-track: inset 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--mio-hairline);
   --mio-shadow-switch-track-checked: inset 0 1px 1.5px rgba(0, 0, 0, 0.18);
   --mio-shadow-switch-thumb: 0 1px 3px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.85);
@@ -326,6 +324,23 @@
   --mio-lock-modal-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--mio-surface) 72%, transparent),
     0 24px 64px -16px color-mix(in srgb, var(--mio-text) 24%, transparent);
+
+  /* 13. 配色色卡与文字墨水预览卡滤镜与阴影引脚（默认 3 包保持视觉等价，极端包可灰阶化/零阴影） */
+  --mio-swatch-deck-filter: none;
+  --mio-swatch-deck-card-shadow: 0 6px 20px -6px rgba(0, 0, 0, 0.22);
+  --mio-swatch-deck-pill-shadow:
+    0 4px 10px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.17);
+  --mio-swatch-deck-pill-front-shadow:
+    0 10px 20px rgba(0, 0, 0, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  --mio-swatch-deck-dot-shadow:
+    0 0 0 1.5px rgba(255, 255, 255, 0.32),
+    0 2px 5px rgba(0, 0, 0, 0.3);
+  --mio-swatch-deck-wordmark-shadow: 0 1px 6px rgba(0, 0, 0, 0.24);
+  --mio-swatch-deck-wordmark-active-shadow:
+    0 0 18px color-mix(in srgb, currentColor 58%, transparent),
+    0 1px 8px rgba(0, 0, 0, 0.34);
 }
 
 :root:where([data-mode="dark"]) {

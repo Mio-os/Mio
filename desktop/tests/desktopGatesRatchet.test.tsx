@@ -402,6 +402,58 @@ describe("T08: Desktop 27 条全仓零容忍门禁封口 + 退役路径防复辟
         'export const X = () => <Surface as="button" className="rounded-full" />;',
       ),
     ).toEqual([]);
+
+    // [raw-text-input]：业务层拦截可见裸文本 <input>，放行 file/color/hidden/checkbox/radio/range 及底层 FormControls/Select 底座
+    const rawInputBad = `
+      export function BadInputs({ show, dyn }: { show: boolean; dyn: string }) {
+        return (
+          <>
+            <input type="text" />
+            <input placeholder="搜索" />
+            <input type="password" />
+            <input type={"search"} />
+            <input type={show ? "file" : "text"} />
+            <input type={dyn} />
+          </>
+        );
+      }
+    `;
+    for (const rel of ["features/chat/BadInputs.tsx", "shared/BadInputs.tsx", "shell/BadInputs.tsx"]) {
+      const inputHits = gateApi.scanStylePurityForFile!(rel, rawInputBad);
+      expect(
+        inputHits.filter((h) => h.includes("[raw-text-input]")),
+        `${rel} 漏拦可见裸文本 <input>`,
+      ).toHaveLength(6);
+    }
+
+    const rawInputGood = `
+      export function GoodInputs({ pickColor }: { pickColor: boolean }) {
+        return (
+          <>
+            <input type="file" />
+            <input type="color" />
+            <input type="hidden" />
+            <input type="checkbox" />
+            <input type="radio" />
+            <input type="range" />
+            <input type={pickColor ? "color" : "file"} />
+          </>
+        );
+      }
+    `;
+    expect(gateApi.scanStylePurityForFile!("features/settings/GoodInputs.tsx", rawInputGood)).toEqual([]);
+    expect(
+      gateApi.scanStylePurityForFile!(
+        "designsystem/components/FormControls.tsx",
+        'export const TextInput = () => <input type="text" />;',
+      ),
+    ).toEqual([]);
+    expect(
+      gateApi.scanStylePurityForFile!(
+        "designsystem/components/Select.tsx",
+        'export const SearchBox = () => <input placeholder="筛选" />;',
+      ),
+    ).toEqual([]);
   });
 
   it("Gate #26 6 维综合反安慰剂：全变体前缀、撇号、内联动效/字体、混挂 mio-pressable 与 CSS 动效/字体/边框", () => {

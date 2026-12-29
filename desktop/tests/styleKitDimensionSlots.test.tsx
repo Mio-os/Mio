@@ -543,7 +543,7 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     expect(lockCss).toContain("z-index: var(--mio-z-content);");
     expect(lockCss).toContain("z-index: var(--mio-z-frame);");
 
-    // 语义引脚声明与消费：清除 controls.css / controlSockets.css / lockscreen.css 硬编码阴影与模糊
+    // 语义引脚声明与消费：清除 controls.css / controlSockets.css / lockscreen.css / swatchDeck.css 硬编码阴影与模糊，并清理死变量
     for (const pin of [
       "--mio-select-surface-shadow",
       "--mio-btn-danger-solid-shadow",
@@ -555,9 +555,34 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
       "--mio-lock-cta-shadow",
       "--mio-lock-cta-hover-shadow",
       "--mio-lock-modal-shadow",
+      "--mio-swatch-deck-filter",
+      "--mio-swatch-deck-card-shadow",
+      "--mio-swatch-deck-pill-shadow",
+      "--mio-swatch-deck-pill-front-shadow",
+      "--mio-swatch-deck-dot-shadow",
+      "--mio-swatch-deck-wordmark-shadow",
+      "--mio-swatch-deck-wordmark-active-shadow",
+      "--mio-flow-pin-active-shadow",
     ]) {
       expect(tokensCss, `tokens.css 缺少语义引脚 ${pin}`).toContain(`${pin}:`);
     }
+    expect(tokensCss, "tokens.css 不得残留零消费死变量 --mio-shadow-accent-btn").not.toContain(
+      "--mio-shadow-accent-btn",
+    );
+
+    const cleanSwatchCss = swatchCss.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(cleanSwatchCss).toContain("filter: var(--mio-swatch-deck-filter);");
+    expect(cleanSwatchCss).toContain("box-shadow: var(--mio-swatch-deck-card-shadow);");
+    expect(cleanSwatchCss).toContain("box-shadow: var(--mio-swatch-deck-pill-shadow);");
+    expect(cleanSwatchCss).toContain("box-shadow: var(--mio-swatch-deck-pill-front-shadow);");
+    expect(cleanSwatchCss).toContain("box-shadow: var(--mio-swatch-deck-dot-shadow);");
+    expect(cleanSwatchCss).toContain("text-shadow: var(--mio-swatch-deck-wordmark-shadow);");
+    expect(cleanSwatchCss).toContain("text-shadow: var(--mio-swatch-deck-wordmark-active-shadow);");
+    const hardcodedSwatchShadows = Array.from(
+      cleanSwatchCss.matchAll(/(?:box|text)-shadow\s*:\s*([^;]+);/gi),
+      (m) => m[1].trim(),
+    ).filter((v) => !/^var\(--mio-swatch-deck-[a-z-]+\)$/.test(v));
+    expect(hardcodedSwatchShadows, "swatchDeck.css 不得残留硬编码阴影").toEqual([]);
 
     const selectSurfaceBlock = controlsCss.match(/\.mio-select-surface\s*\{[^}]*\}/)?.[0] ?? "";
     expect(selectSurfaceBlock).toContain("var(--mio-select-surface-shadow)");
