@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Android CPU-Socket StyleKit mechanical gate (`styleSocketGate`, S1-S7b + Ratchet).
+"""Android CPU-Socket StyleKit mechanical gate (`styleSocketGate`, S1-S7b, strict zero-baseline).
 
-Enforces Mio's StylePack socket architecture across Android modules:
-  - S1 (28 Raw M3 Controls):
-      * Core 16: zero tolerance across all non-exempt production UI modules.
-      * Extended 12: zero tolerance in main-path modules; per-dimension Ratchet baseline
-        (`s1_extended`) in non-main-path modules. Requires Material3 import/FQ call.
-  - S2 (Concrete Style & Private Primitive Leaks): zero tolerance across all non-exempt
-    production UI modules (style IDs, retired pseudo-capability enums, liquid glass nav
-    primitives, direct `SurfaceSlot.UserBubble/AssistantBubble`, `badgeContentColor(*onPrimary*)`).
-  - S3 (`solidStyle(` Bypass): zero tolerance outside `android/client/designsystem/`.
-  - S4 (`.clip` Before `.surface`): zero tolerance across business modules AND
-    `designsystem/component/` AND `theme/style/packs/` (including `src/debug/.../packs/`).
-  - S5 (Style Core Purity): zero tolerance in `theme/style/` (excluding `packs/`) and
+Enforces Mio's StylePack socket architecture across ALL Android modules with strict 0 tolerance
+(zero baseline exemptions; legacy `tools/style_socket_baseline.json` is physically retired and
+Fail-Closed rejected if ever resurrected):
+  - S1 (46 Raw M3 Controls + `androidx.compose.ui.window.Dialog`):
+      * Unified strict 0 tolerance across all non-exempt production UI modules
+        (supports `as` alias, backticks, wildcard import, and fully-qualified calls;
+        `MaterialShapes` explicitly allowed).
+  - S2 (Concrete Style & Private Primitive Leaks): strict 0 tolerance across all non-exempt
+    production UI modules AND `designsystem/component/` (style IDs, retired pseudo-capability
+    enums, liquid glass nav primitives, direct `SurfaceSlot.UserBubble/AssistantBubble`,
+    `badgeContentColor(*onPrimary*)`).
+  - S3 (`solidStyle(` & `SurfaceStyle(...SurfaceFill.Solid(...))` Bypass): strict 0 tolerance
+    across all non-exempt production UI modules AND `designsystem/component/` (explicitly
+    allows `SurfaceFill.Gradient(...)` and `theme/style/` semantic helpers).
+  - S4 (`.clip` Before `.surface`): strict 0 tolerance across all business modules,
+    `designsystem/component/`, and `theme/style/packs/` (including `src/debug/.../packs/`).
+  - S5 (Style Core Purity): strict 0 tolerance in `theme/style/` (excluding `packs/`) and
     `theme/*.kt` for concrete style IDs/palettes/pack refs (minimal exact allowlist for
     `StylePackRegistry.kt` and `MioStyleKit.kt`), retired pseudo-capability enums, and
     `@Composable` interface default method bodies across all style-core files.
-  - S6 (Visual Primitive Purity): zero tolerance in main-path 8 modules (including
-    `designsystem/component/`), per-dimension Ratchet baseline in non-main-path modules:
-      * `s6_shapes`, `s6_motion`, `s6_icons`, `s6_fonts`, `s6_animated_visibility`.
-  - S7 & S7b (Release 0-Byte Physical Isolation & Variant Test Safety): zero tolerance for
+  - S6 (Visual Primitive Purity): strict 0 tolerance across ALL business modules AND
+    `designsystem/component/` (`s6_shapes`, `s6_motion`, `s6_icons`, `s6_fonts`,
+    `s6_animated_visibility`).
+  - S7 & S7b (Release 0-Byte Physical Isolation & Variant Test Safety): strict 0 tolerance for
     touchstone pack references across all non-debug production sourceSets (`src/main/`,
     `src/release/`, `src/baseline/`, etc.) and non-debug test sourceSets (`src/test/`,
     `src/testRelease/`, `src/androidTest/`, `src/androidTestRelease/`), Release stub
@@ -28,10 +33,9 @@ Enforces Mio's StylePack socket architecture across Android modules:
 
 from __future__ import annotations
 
-import json
+import os
 import re
 import sys
-from collections import defaultdict
 from pathlib import Path
 
 TOOLS_DIR = Path(__file__).resolve().parent
@@ -46,24 +50,6 @@ EXEMPT_PREFIXES = (
     "android/client/designsystem/",
     "android/client/datastore/",
     "android/client/renderengine/",
-)
-EXEMPT_MODULES = frozenset(
-    {
-        "android/client/designsystem",
-        "android/client/datastore",
-        "android/client/renderengine",
-    }
-)
-MAIN_PATH_MODULES = frozenset(
-    {
-        "android/app",
-        "android/client/contentui",
-        "android/feature/chat",
-        "android/feature/home",
-        "android/feature/settings",
-        "android/feature/pets",
-        "android/feature/creation",
-    }
 )
 COMPONENT_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/"
@@ -85,17 +71,13 @@ RELEASE_STUB_REL = (
     "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt"
 )
 BASELINE_REL = "tools/style_socket_baseline.json"
-VALID_NON_MAIN_MODULE_RE = re.compile(r"^android/(?:feature|client)/[A-Za-z0-9_-]+$")
 SRC_VARIANT_RE = re.compile(r"(?:^|/)src/([^/]+)/")
 TEST_SOURCE_DIR_RE = re.compile(
     r"(^|/)src/(?:test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/"
 )
-BASELINE_TOP_KEYS = frozenset({"version", "dimensions", "modules"})
 
-RATCHET_DIMENSIONS = rules.RATCHET_DIMENSIONS
+S6_DIMENSIONS = rules.S6_DIMENSIONS
 RAW_M3_CONTROLS = rules.RAW_M3_CONTROLS
-RAW_M3_CONTROLS_CORE = rules.RAW_M3_CONTROLS_CORE
-RAW_M3_CONTROLS_EXTENDED = rules.RAW_M3_CONTROLS_EXTENDED
 
 # Re-export helpers for compatibility with existing callers/tests.
 _skip_balanced = rules.skip_balanced
@@ -122,96 +104,24 @@ def module_of(rel: str) -> str:
 
 def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
     """Return all S1-S4 & S6 violation strings for a single business Kotlin file."""
-    hard, ratchet = rules.scan_business_file(src, rel, include_s1_s3=True, include_s4=True, include_s6=True)
+    hard, s6_hits = rules.scan_business_file(
+        src, rel, include_s1=True, include_s2_s3=True, include_s4=True, include_s6=True
+    )
     out = list(hard)
-    for dim in RATCHET_DIMENSIONS:
-        out.extend(ratchet[dim])
+    for dim in S6_DIMENSIONS:
+        out.extend(s6_hits[dim])
     return out
 
 
-def load_and_validate_baseline(root: Path) -> tuple[dict[str, dict[str, int]] | None, list[str]]:
-    """Load and fail-closed validate `tools/style_socket_baseline.json`."""
+def check_no_legacy_baseline(root: Path) -> list[str]:
+    """Fail-Closed guard: reject any leftover or resurrected `tools/style_socket_baseline.json`."""
     path = root / BASELINE_REL
-    if not path.is_file():
-        return None, [f"styleSocketGate[ratchet]: 基线文件缺失 `{BASELINE_REL}`（fail-closed）"]
-
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return None, [f"styleSocketGate[ratchet]: 基线文件 `{BASELINE_REL}` JSON 损坏或不可读: {exc}"]
-
-    if not isinstance(data, dict):
-        return None, [f"styleSocketGate[ratchet]: `{BASELINE_REL}` 顶层必须为 JSON object"]
-
-    errors: list[str] = []
-    top_keys = set(data.keys())
-    if top_keys != BASELINE_TOP_KEYS:
-        missing_top = sorted(BASELINE_TOP_KEYS - top_keys)
-        extra_top = sorted(top_keys - BASELINE_TOP_KEYS)
-        errors.append(
-            f"styleSocketGate[ratchet]: `{BASELINE_REL}` 顶层键不匹配（missing={missing_top}, extra={extra_top}）"
-        )
-
-    version = data.get("version")
-    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
-        errors.append(f"styleSocketGate[ratchet]: `{BASELINE_REL}` 缺少或非法 version（必须为整数 1，实际={version!r}）")
-
-    dims = data.get("dimensions")
-    if dims != list(RATCHET_DIMENSIONS):
-        errors.append(
-            f"styleSocketGate[ratchet]: `{BASELINE_REL}` dimensions 必须精确等于 {list(RATCHET_DIMENSIONS)}，实际={dims!r}"
-        )
-
-    raw_modules = data.get("modules")
-    if not isinstance(raw_modules, dict):
-        errors.append(f"styleSocketGate[ratchet]: `{BASELINE_REL}` 缺少 `modules` 对象")
-        return None, errors
-
-    expected_keys = set(RATCHET_DIMENSIONS)
-    parsed: dict[str, dict[str, int]] = {}
-    for mod, entry in raw_modules.items():
-        if not isinstance(mod, str):
-            errors.append(f"styleSocketGate[ratchet]: 非法模块键 `{mod!r}`")
-            continue
-        if mod in MAIN_PATH_MODULES or mod.startswith(COMPONENT_PREFIX.rstrip("/")):
-            errors.append(
-                f"styleSocketGate[ratchet]: 严禁将主路径模块 `{mod}` 写入基线 `{BASELINE_REL}`（主路径必须严格 0 容忍）"
-            )
-            continue
-        if mod in EXEMPT_MODULES:
-            errors.append(
-                f"styleSocketGate[ratchet]: 豁免/基础模块 `{mod}` 不可写入基线 `{BASELINE_REL}`"
-            )
-            continue
-        if not VALID_NON_MAIN_MODULE_RE.match(mod) or not (root / mod).is_dir():
-            errors.append(
-                f"styleSocketGate[ratchet]: 基线包含未知或不存在的模块 `{mod}`（fail-closed）"
-            )
-            continue
-        if not isinstance(entry, dict):
-            errors.append(f"styleSocketGate[ratchet]: 模块 `{mod}` 的基线值必须为对象")
-            continue
-        entry_keys = set(entry.keys())
-        if entry_keys != expected_keys:
-            missing = sorted(expected_keys - entry_keys)
-            extra = sorted(entry_keys - expected_keys)
-            errors.append(
-                f"styleSocketGate[ratchet]: 模块 `{mod}` 维度键不匹配（missing={missing}, extra={extra}）"
-            )
-            continue
-        mod_counts: dict[str, int] = {}
-        for dim in RATCHET_DIMENSIONS:
-            val = entry[dim]
-            if isinstance(val, bool) or not isinstance(val, int) or val < 0:
-                errors.append(
-                    f"styleSocketGate[ratchet]: 模块 `{mod}` 维度 `{dim}` 计数必须为非负整数，实际={val!r}"
-                )
-            else:
-                mod_counts[dim] = val
-        if len(mod_counts) == len(RATCHET_DIMENSIONS):
-            parsed[mod] = mod_counts
-
-    return (None, errors) if errors else (parsed, [])
+    if os.path.lexists(path):
+        return [
+            f"styleSocketGate[fail-closed]: 已退役基线文件 `{BASELINE_REL}` 严禁残留或复辟"
+            "（全仓 Android 模块已统一严格 0 容忍，请物理删除该文件）"
+        ]
+    return []
 
 
 def _iter_kt_files(directory: Path, root: Path) -> list[tuple[Path, str]]:
@@ -227,16 +137,13 @@ def _iter_kt_files(directory: Path, root: Path) -> list[tuple[Path, str]]:
 
 
 def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]:
-    """Run full S1-S7b + Ratchet gate and return `(errors, tighten_hints)`."""
+    """Run full S1-S7b strict zero-baseline gate and return `(errors, [])`."""
     errors: list[str] = []
-    tighten_hints: list[str] = []
 
-    # 1. Fail-closed check for Android code roots & scan business modules (S1-S4, S6)
-    non_main_hits: dict[str, dict[str, list[str]]] = defaultdict(
-        lambda: {d: [] for d in RATCHET_DIMENSIONS}
-    )
-    discovered_non_main_modules: set[str] = set()
+    # 0. Fail-Closed guard against legacy baseline resurrection
+    errors.extend(check_no_legacy_baseline(root))
 
+    # 1. Fail-closed check for Android code roots & scan ALL non-exempt business modules (strict 0 tolerance)
     for top in CODE_ROOTS:
         top_dir = root / top
         if not top_dir.is_dir():
@@ -245,33 +152,27 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
         for kt_file, rel in _iter_kt_files(top_dir, root):
             if is_exempt_path(rel):
                 continue
-            mod = module_of(rel)
             src = kt_file.read_text(encoding="utf-8")
-            hard, ratchet = rules.scan_business_file(
-                src, rel, include_s1_s3=True, include_s4=True, include_s6=True
+            hard, s6_hits = rules.scan_business_file(
+                src, rel, include_s1=True, include_s2_s3=True, include_s4=True, include_s6=True
             )
             errors.extend(hard)
-            if mod in MAIN_PATH_MODULES:
-                for dim in RATCHET_DIMENSIONS:
-                    errors.extend(ratchet[dim])
-            else:
-                discovered_non_main_modules.add(mod)
-                for dim in RATCHET_DIMENSIONS:
-                    non_main_hits[mod][dim].extend(ratchet[dim])
+            for dim in S6_DIMENSIONS:
+                errors.extend(s6_hits[dim])
 
-    # 2. Scan `designsystem/component/` for S4 + S6 (main-path 8th module, strict 0 tolerance)
+    # 2. Scan `designsystem/component/` for S2 + S3 + S4 + S6 (strict 0 tolerance; S1 skipped for M3 wrappers)
     comp_dir = root / COMPONENT_PREFIX
     if not comp_dir.is_dir():
         errors.append(f"styleSocketGate: 扫描目录缺失 `{COMPONENT_PREFIX}`（fail-closed）")
     else:
         for kt_file, rel in _iter_kt_files(comp_dir, root):
             src = kt_file.read_text(encoding="utf-8")
-            hard, ratchet = rules.scan_business_file(
-                src, rel, include_s1_s3=False, include_s4=True, include_s6=True
+            hard, s6_hits = rules.scan_business_file(
+                src, rel, include_s1=False, include_s2_s3=True, include_s4=True, include_s6=True
             )
             errors.extend(hard)
-            for dim in RATCHET_DIMENSIONS:
-                errors.extend(ratchet[dim])
+            for dim in S6_DIMENSIONS:
+                errors.extend(s6_hits[dim])
 
     # 3. Scan `theme/style/packs/` & `src/debug/.../packs/` for S4
     for packs_prefix in (STYLE_PACKS_PREFIX, DEBUG_PACKS_PREFIX):
@@ -335,32 +236,7 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
             else:
                 errors.extend(rules.scan_s7_prod_source(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 6. Ratchet baseline comparison for non-main-path modules
-    baseline_modules, baseline_errors = load_and_validate_baseline(root)
-    errors.extend(baseline_errors)
-
-    if baseline_modules is not None:
-        all_mods = sorted(discovered_non_main_modules | set(baseline_modules.keys()))
-        zero_budget = {d: 0 for d in RATCHET_DIMENSIONS}
-        for mod in all_mods:
-            budget = baseline_modules.get(mod, zero_budget)
-            actual_map = non_main_hits.get(mod, {d: [] for d in RATCHET_DIMENSIONS})
-            for dim in RATCHET_DIMENSIONS:
-                actual_hits = actual_map[dim]
-                actual = len(actual_hits)
-                limit = budget[dim]
-                if actual > limit:
-                    sample = "; ".join(actual_hits[:5])
-                    more = f" (+{actual - 5} more)" if actual > 5 else ""
-                    errors.append(
-                        f"[Ratchet {dim}] {mod}: actual={actual} > baseline={limit} — {sample}{more}"
-                    )
-                elif actual < limit:
-                    tighten_hints.append(
-                        f"styleSocketGate ℹ 可收紧基线: `{mod}`.{dim} actual={actual} < baseline={limit}"
-                    )
-
-    return errors, tighten_hints
+    return errors, []
 
 
 def run_style_socket_gate(root: Path = ROOT) -> list[str]:
@@ -369,20 +245,18 @@ def run_style_socket_gate(root: Path = ROOT) -> list[str]:
 
 
 def main() -> int:
-    errors, tighten_hints = evaluate_style_socket_gate(ROOT)
+    errors, _ = evaluate_style_socket_gate(ROOT)
     if not errors:
         print(
             "styleSocketGate ✓ 全仓 Android S1-S7b 风格插槽与零字节隔离门禁通过"
-            "（主路径 8 模块严格 0 容忍；非主路径模块分维度 Ratchet 零回退）"
+            "（全仓所有业务模块与 designsystem/component 严格 0 容忍，零基线豁免）"
         )
-        for hint in tighten_hints:
-            print(hint)
         return 0
     for item in errors[:80]:
         print(f"styleSocketGate ✗ {item}", file=sys.stderr)
     print(
-        f"styleSocketGate：发现 {len(errors)} 处破坏 StylePack 插槽 / 内核纯度 / 视觉原语 / Release 隔离或 Ratchet 基线越界，"
-        "参见 tools/style_socket_rules.py 与 tools/style_socket_baseline.json",
+        f"styleSocketGate：发现 {len(errors)} 处破坏 StylePack 插槽 / 内核纯度 / 视觉原语 / Release 隔离或基线复辟违规，"
+        "参见 tools/style_socket_rules.py",
         file=sys.stderr,
     )
     return 1

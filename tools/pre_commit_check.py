@@ -2,15 +2,15 @@
 """Fast local pre-commit physical gate for Mio (runs in ~2-5s).
 
 Enforces:
-  1. Never stage secrets/cache (`keystore/`, `.env*`, `local.properties`, `__pycache__/`, `*.pyc`, `*.tsbuildinfo`).
+  1. Never stage secrets/cache or retired zero-baseline files (`keystore/`, `.env*`, `local.properties`, `__pycache__/`, `*.pyc`, `*.tsbuildinfo`, `desktop/scripts/style-pack-baseline.json`, `tools/style_socket_baseline.json`).
   2. Hard line limits + 85% early yellow warnings on staged source files:
      - prod .kt/.ts/.tsx/.css <= 600 (warn > 510)
      - prod .rs <= 800 excluding #[cfg(test)] (warn > 680)
      - test files <= 800
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
-  5. Desktop architecture gates when any `desktop/src/` or `desktop/scripts/` gate/baseline file is staged.
-  6. Android `styleSocketGate` when any Android `.kt` file is staged.
+  5. Desktop architecture gates when any `desktop/src/` or `desktop/scripts/` gate file is staged.
+  6. Android `styleSocketGate` when any Android `.kt` or `tools/style_socket_*.py` file is staged.
 """
 
 from __future__ import annotations
@@ -32,7 +32,12 @@ DESKTOP_GATE_SCRIPTS = frozenset(
         "desktop/scripts/stylePurityScanner.mjs",
         "desktop/scripts/devPackIsolationGate.mjs",
         "desktop/scripts/verify-release-strip.mjs",
+    }
+)
+RETIRED_BASELINE_PATHS = frozenset(
+    {
         "desktop/scripts/style-pack-baseline.json",
+        "tools/style_socket_baseline.json",
     }
 )
 PROD_RS_WARN_THRESHOLD = 680   # 85% of 800
@@ -73,6 +78,10 @@ def check_forbidden_paths(files: list[str], errors: list[str]) -> None:
             errors.append(f"pre-commit: 禁止将 Python 字节码缓存 `{rel}` 提交入库")
         if rel.endswith(".tsbuildinfo"):
             errors.append(f"pre-commit: 禁止将 TypeScript 增量构建缓存 `{rel}` 提交入库")
+        if rel.lower() in RETIRED_BASELINE_PATHS:
+            errors.append(
+                f"pre-commit: 已退役基线文件 `{rel}` 禁止重新提交入库（双端已全面零基线 0 容忍，严禁基线复辟！）"
+            )
 
 
 def check_staged_line_limits(
@@ -137,8 +146,6 @@ def needs_desktop_gates(files: list[str]) -> bool:
 def needs_android_style_socket_gate(files: list[str]) -> bool:
     for raw in files:
         rel = raw.replace("\\", "/")
-        if rel == "tools/style_socket_baseline.json":
-            return True
         if rel.startswith("tools/style_socket_") and rel.endswith(".py"):
             return True
         if rel.endswith(".kt") and rel.startswith(
@@ -183,7 +190,7 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ or desktop gate scripts/baseline changed, run Desktop architecture gates (~0.3s)
+    # If desktop/src/ or desktop gate scripts changed, run Desktop architecture gates (~0.3s)
     if needs_desktop_gates(files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],

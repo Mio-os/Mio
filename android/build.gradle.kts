@@ -230,21 +230,126 @@ tasks.register("lineGate") {
 /**
  * 浮层收口**机械校验**（规则权威 = `docs/guides/ui-rules.md`）。
  *
- * 判据：任何一处 `DropdownMenu(` 都必须与 `AppPopover` 出现在同一文件里 —— 菜单只负责面板外观，
- * 开合/无焦点/拦截层/返回键归属四件事必须挂在收口件上（2026-11-13「只开不收」事故的根因就是漏掉这层）。
- * 豁免 = `client/designsystem/.../core/designsystem/component/`（收口件与面板件本体：AppPopover / ModelSelectMenu / EditorFields）。
+ * 判据：任何一处 `DropdownMenu(` 或 `MioDropdownMenu(`（含 `import ...DropdownMenu as Alias` /
+ * `import ...MioDropdownMenu as Alias` 别名调用）都必须与 `AppPopover(` 出现在同一文件里 ——
+ * 菜单本体（含 `MioDropdownMenu`）不内置 `AppPopover`，只负责面板外观，开合/无焦点/拦截层/返回键归属
+ * 四件事必须挂在外层收口件 `AppPopover` 上（2026-11-13「只开不收」事故根因即漏掉这层；架构评审 I6 锁定绝不豁免 `MioDropdownMenu`）。
+ * 豁免 = `client/designsystem/.../core/designsystem/component/`（收口件与面板件本体：AppPopover / MioDropdownMenu / ModelSelectMenu / EditorFields）。
  * `ExposedDropdownMenu`（表单下拉，Material 管开合）不在判定内。
  *
  * 跑法：`cd android; ./gradlew popoverGate`（改浮层代码后自查；已并入 qualityCheck）。
  */
 tasks.register("popoverGate") {
     group = "verification"
-    description = "浮层收口门：DropdownMenu 必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
+    description = "浮层收口门：DropdownMenu / MioDropdownMenu（含别名导入）必须与 AppPopover 同文件（禁裸菜单绕过无焦点/拦截层/返回键口径）"
 
     val codeRoots = listOf("app", "api", "feature", "client", "platform")
     val exemptPrefixes = listOf("client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/")
-    val menuRegex = Regex("(?<!Exposed)DropdownMenu\\(")
-    val adopter = "AppPopover"
+    val menuRegex = Regex("""(?<![A-Za-z0-9_])`?(?:Mio)?DropdownMenu`?\s*[({]""")
+    val menuAliasImportRegex = Regex(
+        """(?m)^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+`?(?:Mio)?DropdownMenu`?\s+as\s+([A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)"""
+    )
+    val importOrPkgLineRegex = Regex("""^\s*(?:import|package)\s+""")
+    val adopterRegex = Regex("""\bAppPopover\s*\(""")
+
+    fun stripKotlinCommentsAndStrings(src: String): String {
+        val sb = StringBuilder(src.length)
+        var i = 0
+        val n = src.length
+        while (i < n) {
+            val c = src[i]
+            val next = if (i + 1 < n) src[i + 1] else '\u0000'
+            when {
+                c == '/' && next == '/' -> {
+                    while (i < n && src[i] != '\n') {
+                        sb.append(' ')
+                        i++
+                    }
+                }
+                c == '/' && next == '*' -> {
+                    var depth = 1
+                    sb.append("  ")
+                    i += 2
+                    while (i < n && depth > 0) {
+                        if (src[i] == '/' && i + 1 < n && src[i + 1] == '*') {
+                            depth++
+                            sb.append("  ")
+                            i += 2
+                        } else if (src[i] == '*' && i + 1 < n && src[i + 1] == '/') {
+                            depth--
+                            sb.append("  ")
+                            i += 2
+                        } else {
+                            sb.append(if (src[i] == '\n') '\n' else ' ')
+                            i++
+                        }
+                    }
+                }
+                c == '"' && i + 2 < n && src[i + 1] == '"' && src[i + 2] == '"' -> {
+                    sb.append("   ")
+                    i += 3
+                    while (i < n) {
+                        if (src[i] == '"') {
+                            var j = i
+                            while (j < n && src[j] == '"') j++
+                            val run = j - i
+                            repeat(run) { sb.append(' ') }
+                            i = j
+                            if (run >= 3) break
+                            continue
+                        }
+                        sb.append(if (src[i] == '\n') '\n' else ' ')
+                        i++
+                    }
+                }
+                c == '"' -> {
+                    sb.append(' ')
+                    i++
+                    while (i < n) {
+                        val ch = src[i]
+                        if (ch == '\\' && i + 1 < n) {
+                            sb.append("  ")
+                            i += 2
+                            continue
+                        }
+                        sb.append(if (ch == '\n') '\n' else ' ')
+                        i++
+                        if (ch == '"') break
+                    }
+                }
+                c == '\'' -> {
+                    sb.append(' ')
+                    i++
+                    while (i < n) {
+                        val ch = src[i]
+                        if (ch == '\\' && i + 1 < n) {
+                            sb.append("  ")
+                            i += 2
+                            continue
+                        }
+                        sb.append(if (ch == '\n') '\n' else ' ')
+                        i++
+                        if (ch == '\'') break
+                    }
+                }
+                c == '`' -> {
+                    sb.append('`')
+                    i++
+                    while (i < n && src[i] != '\n') {
+                        val ch = src[i]
+                        sb.append(ch)
+                        i++
+                        if (ch == '`') break
+                    }
+                }
+                else -> {
+                    sb.append(c)
+                    i++
+                }
+            }
+        }
+        return sb.toString()
+    }
 
     doLast {
         val root = layout.projectDirectory.asFile
@@ -260,15 +365,32 @@ tasks.register("popoverGate") {
                     scannedKtCount += 1
                     val rel = f.relativeTo(root).invariantSeparatorsPath
                     if (exemptPrefixes.any { rel.startsWith(it) }) return@forEach
-                    val text = f.readText()
-                    if (menuRegex.containsMatchIn(text) && !text.contains(adopter)) offenders += rel
+                    val clean = stripKotlinCommentsAndStrings(f.readText())
+                    val codeNoImports = clean.lineSequence()
+                        .filterNot { importOrPkgLineRegex.containsMatchIn(it) }
+                        .joinToString("\n")
+                    val hasDirectMenu = menuRegex.containsMatchIn(codeNoImports)
+                    val hasAliasedMenu = menuAliasImportRegex.findAll(clean).any { m ->
+                        val rawAlias = m.groupValues[1]
+                        val bare = rawAlias.removeSurrounding("`")
+                        val isSimpleIdent = Regex("""^[A-Za-z_][A-Za-z0-9_]*$""").matches(bare)
+                        val pat = if (isSimpleIdent) {
+                            Regex("""(?<![A-Za-z0-9_.`])`?${Regex.escape(bare)}`?\s*[({]""")
+                        } else {
+                            Regex("""(?<![A-Za-z0-9_.`])${Regex.escape(rawAlias)}\s*[({]""")
+                        }
+                        pat.containsMatchIn(codeNoImports)
+                    }
+                    if ((hasDirectMenu || hasAliasedMenu) && !adopterRegex.containsMatchIn(codeNoImports)) {
+                        offenders += rel
+                    }
                 }
         }
         check(scannedKtCount > 0) { "popoverGate：未扫描到任何 .kt 文件（root=$root），疑似路径配置失效" }
         if (offenders.isEmpty()) {
-            logger.lifecycle("popoverGate ✓ 所有菜单锚点均挂在 AppPopover 收口件下（实扫 $scannedKtCount 个 .kt 文件）")
+            logger.lifecycle("popoverGate ✓ 所有 DropdownMenu / MioDropdownMenu 锚点均挂在 AppPopover 收口件下（实扫 $scannedKtCount 个 .kt 文件）")
         } else {
-            offenders.forEach { logger.error("popoverGate ✗ 裸 DropdownMenu（未挂 AppPopover）: $it") }
+            offenders.forEach { logger.error("popoverGate ✗ 裸 DropdownMenu / MioDropdownMenu（未挂 AppPopover）: $it") }
             throw GradleException(
                 "popoverGate：${offenders.size} 处菜单绕过 AppPopover 收口——" +
                     "会同时丢掉「无焦点 / 外点与二次点即收（拦截层）/ 返回键归属」三件事，见 ui-rules §3.12"

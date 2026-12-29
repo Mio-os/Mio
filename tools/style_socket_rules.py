@@ -23,8 +23,7 @@ from style_socket_lexer import (  # noqa: E402
     unwrap_simple_backtick_idents,
 )
 
-RATCHET_DIMENSIONS: tuple[str, ...] = (
-    "s1_extended",
+S6_DIMENSIONS: tuple[str, ...] = (
     "s6_shapes",
     "s6_motion",
     "s6_icons",
@@ -32,8 +31,10 @@ RATCHET_DIMENSIONS: tuple[str, ...] = (
     "s6_animated_visibility",
 )
 
-RAW_M3_CONTROLS_CORE = frozenset(
+# Unified zero-baseline raw Material3 controls (46 primitives; MaterialShapes explicitly excluded).
+RAW_M3_CONTROLS = frozenset(
     {
+        # Original 16 core controls
         "Switch",
         "SingleChoiceSegmentedButtonRow",
         "MultiChoiceSegmentedButtonRow",
@@ -50,11 +51,7 @@ RAW_M3_CONTROLS_CORE = frozenset(
         "OutlinedButton",
         "Button",
         "OutlinedTextField",
-    }
-)
-
-RAW_M3_CONTROLS_EXTENDED = frozenset(
-    {
+        # Original 12 extended controls (now unified strict 0)
         "TextButton",
         "IconButton",
         "FilledTonalIconButton",
@@ -67,25 +64,50 @@ RAW_M3_CONTROLS_EXTENDED = frozenset(
         "Checkbox",
         "RadioButton",
         "TextField",
+        # Task A7 additions (18 new M3 primitives; MaterialShapes explicitly allowed)
+        "FilledIconButton",
+        "Scaffold",
+        "TopAppBar",
+        "CenterAlignedTopAppBar",
+        "MediumTopAppBar",
+        "LargeTopAppBar",
+        "DropdownMenu",
+        "DropdownMenuItem",
+        "ExposedDropdownMenuBox",
+        "PrimaryScrollableTabRow",
+        "ScrollableTabRow",
+        "Tab",
+        "DatePickerDialog",
+        "DatePicker",
+        "TimePicker",
+        "Snackbar",
+        "SwipeToDismissBox",
+        "ListItem",
     }
 )
 
-RAW_M3_CONTROLS = RAW_M3_CONTROLS_CORE | RAW_M3_CONTROLS_EXTENDED
-
 _ALIAS_IDENT_PAT = r"(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)"
 M3_IMPORT_LINE_RE = re.compile(
-    r"^\s*import\s+androidx\.compose\.material3\.(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
     re.MULTILINE,
 )
 NON_M3_EXPLICIT_IMPORT_RE = re.compile(
-    r"^\s*import\s+(?!androidx\.compose\.material3\.)(?:[A-Za-z_][A-Za-z0-9_]*\.)+([A-Za-z_][A-Za-z0-9_]*)\s*$",
+    r"^\s*import\s+(?!androidx\s*\.\s*compose\s*\.\s*material3\s*\.)(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+([A-Za-z_][A-Za-z0-9_]*)\s*$",
     re.MULTILINE,
 )
-FQ_M3_CORE_RE = re.compile(
-    r"\bandroidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(" + "|".join(sorted(RAW_M3_CONTROLS_CORE)) + r")\s*[({]"
+FQ_M3_RE = re.compile(
+    r"\bandroidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(" + "|".join(sorted(RAW_M3_CONTROLS)) + r")\s*[({]"
 )
-FQ_M3_EXT_RE = re.compile(
-    r"\bandroidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(" + "|".join(sorted(RAW_M3_CONTROLS_EXTENDED)) + r")\s*[({]"
+UI_WINDOW_IMPORT_LINE_RE = re.compile(
+    r"^\s*import\s+androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    re.MULTILINE,
+)
+NON_UI_WINDOW_EXPLICIT_IMPORT_RE = re.compile(
+    r"^\s*import\s+(?!androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.)(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+([A-Za-z_][A-Za-z0-9_]*)\s*$",
+    re.MULTILINE,
+)
+FQ_UI_WINDOW_DIALOG_RE = re.compile(
+    r"\bandroidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.\s*Dialog\s*[({]"
 )
 IMPORT_OR_PKG_LINE_RE = re.compile(r"^\s*(?:import|package)\s+")
 
@@ -114,7 +136,22 @@ STYLE_LEAK_RE = re.compile(
 )
 BADGE_CONTENT_CALL_RE = re.compile(r"\bbadgeContentColor\s*\(")
 ON_PRIMARY_RE = re.compile(r"\bonPrimary\b")
-SOLID_SURFACE_BYPASS_RE = re.compile(r"\bsolidStyle\s*\(")
+SOLID_STYLE_ALIAS_RE = re.compile(
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*solidStyle\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+SURFACE_STYLE_ALIAS_RE = re.compile(
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceStyle\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+SURFACE_FILL_ALIAS_RE = re.compile(
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+SURFACE_FILL_SOLID_STATIC_RE = re.compile(
+    r"^\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s*\.\s*(\*|Solid)(?![A-Za-z0-9_])(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    re.MULTILINE,
+)
 
 # S5 style core purity
 S5_PSEUDO_ENUM_RE = re.compile(
@@ -247,6 +284,108 @@ def _resolve_active_m3_names(clean: str, controls: frozenset[str]) -> set[str]:
     return (controls - shadowed_by_non_m3) | explicit_m3
 
 
+def _resolve_active_ui_window_dialog_names(clean: str) -> set[str]:
+    explicit_dlg: set[str] = set()
+    has_wildcard = False
+    for m in UI_WINDOW_IMPORT_LINE_RE.finditer(clean):
+        sym, alias = m.group(1), m.group(2)
+        if sym == "*":
+            has_wildcard = True
+        elif sym == "Dialog":
+            explicit_dlg.add(alias or sym)
+    if not has_wildcard:
+        return explicit_dlg
+    shadowed = {m.group(1) for m in NON_UI_WINDOW_EXPLICIT_IMPORT_RE.finditer(clean)}
+    return ({"Dialog"} - shadowed) | explicit_dlg
+
+
+def _scan_s3_surface_bypasses(
+    clean_unwrapped: str,
+    clean_norm: str,
+    rel: str,
+    preview_lines: set[int],
+    import_or_pkg_lines: set[int],
+) -> list[str]:
+    """Detect retired `solidStyle(` and direct `SurfaceStyle(...SurfaceFill.Solid(...))` bypasses."""
+    errors: list[str] = []
+
+    # 1) Retired solidStyle( (including aliases and FQ calls)
+    solid_style_aliases = {m.group(1) for m in SOLID_STYLE_ALIAS_RE.finditer(clean_unwrapped)}
+    solid_style_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))solidStyle\s*\("]
+    if solid_style_aliases:
+        solid_style_parts.append(
+            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(a) for a in sorted(solid_style_aliases)) + r")\s*\("
+        )
+    solid_style_re = re.compile("|".join(solid_style_parts))
+    for m in solid_style_re.finditer(clean_norm):
+        lineno = clean_norm.count("\n", 0, m.start()) + 1
+        idx = lineno - 1
+        if idx not in preview_lines and idx not in import_or_pkg_lines:
+            errors.append(
+                f"[S3 surface-bypass] {rel}:{lineno} ({' '.join(m.group(0).split())} — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
+            )
+
+    # 2) Direct SurfaceStyle(...SurfaceFill.Solid(...)) via balanced-paren scan
+    sf_aliases = {m.group(1) for m in SURFACE_FILL_ALIAS_RE.finditer(clean_unwrapped)}
+    solid_ctors: set[str] = set()
+    for m in SURFACE_FILL_SOLID_STATIC_RE.finditer(clean_unwrapped):
+        sym, alias = m.group(1), m.group(2)
+        if sym == "*":
+            solid_ctors.add("Solid")
+        elif sym == "Solid":
+            solid_ctors.add(alias or "Solid")
+
+    solid_fill_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))SurfaceFill\s*\.\s*Solid\s*\("]
+    if sf_aliases:
+        solid_fill_parts.append(
+            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(a) for a in sorted(sf_aliases)) + r")\s*\.\s*Solid\s*\("
+        )
+    if solid_ctors:
+        solid_fill_parts.append(
+            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(c) for c in sorted(solid_ctors)) + r")\s*\("
+        )
+    solid_fill_re = re.compile("|".join(solid_fill_parts))
+
+    ss_aliases = {m.group(1) for m in SURFACE_STYLE_ALIAS_RE.finditer(clean_unwrapped)}
+    ss_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))SurfaceStyle\s*\("]
+    if ss_aliases:
+        ss_parts.append(
+            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(a) for a in sorted(ss_aliases)) + r")\s*\("
+        )
+    ss_call_re = re.compile("|".join(ss_parts))
+
+    flagged_spans: list[tuple[int, int]] = []
+    for m in ss_call_re.finditer(clean_norm):
+        lineno = clean_norm.count("\n", 0, m.start()) + 1
+        idx = lineno - 1
+        if idx in preview_lines or idx in import_or_pkg_lines:
+            continue
+        args_end = skip_balanced(clean_norm, m.end() - 1, "(", ")")
+        if args_end is None:
+            continue
+        args_text = clean_norm[m.end() : args_end - 1]
+        if solid_fill_re.search(args_text):
+            flagged_spans.append((m.start(), args_end))
+            errors.append(
+                f"[S3 surface-bypass] {rel}:{lineno} (direct SurfaceStyle(SurfaceFill.Solid(...)) — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
+            )
+
+    # 3) Standalone SurfaceFill.Solid(...) outside already-flagged SurfaceStyle(...) spans
+    #    (catches `.copy(fill = SurfaceFill.Solid(...))` and variable extraction bypasses)
+    for m in solid_fill_re.finditer(clean_norm):
+        if any(s <= m.start() < e for s, e in flagged_spans):
+            continue
+        lineno = clean_norm.count("\n", 0, m.start()) + 1
+        idx = lineno - 1
+        if idx in preview_lines or idx in import_or_pkg_lines:
+            continue
+        errors.append(
+            f"[S3 surface-bypass] {rel}:{lineno} (direct SurfaceFill.Solid(...) — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
+        )
+
+    return errors
+
+
 def scan_s4_only(src: str, rel: str) -> list[str]:
     src = normalize_newlines(src)
     clean = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(src))
@@ -262,11 +401,16 @@ def scan_business_file(
     src: str,
     rel: str = "<input>.kt",
     *,
+    include_s1: bool | None = None,
+    include_s2_s3: bool | None = None,
     include_s1_s3: bool = True,
     include_s4: bool = True,
     include_s6: bool = True,
 ) -> tuple[list[str], dict[str, list[str]]]:
-    """Scan a single Kotlin file and return `(hard_errors, ratchet_hits)`."""
+    """Scan a single Kotlin file and return `(hard_errors, s6_hits)`."""
+    run_s1 = include_s1_s3 if include_s1 is None else include_s1
+    run_s2_s3 = include_s1_s3 if include_s2_s3 is None else include_s2_s3
+
     src = normalize_newlines(src)
     clean = dg.strip_kotlin_comments_and_strings(src)
     no_comments = strip_kotlin_comments_only(src)
@@ -280,49 +424,50 @@ def scan_business_file(
     }
 
     hard: list[str] = []
-    ratchet: dict[str, list[str]] = {d: [] for d in RATCHET_DIMENSIONS}
+    s6_hits: dict[str, list[str]] = {d: [] for d in S6_DIMENSIONS}
 
-    if include_s1_s3:
-        core_names = _resolve_active_m3_names(clean_unwrapped, RAW_M3_CONTROLS_CORE)
-        ext_names = _resolve_active_m3_names(clean_unwrapped, RAW_M3_CONTROLS_EXTENDED)
-        core_call_re = (
-            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(core_names)) + r")\s*[({]")
-            if core_names
+    if run_s1:
+        m3_names = _resolve_active_m3_names(clean_unwrapped, RAW_M3_CONTROLS)
+        m3_call_re = (
+            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(m3_names)) + r")\s*[({]")
+            if m3_names
             else None
         )
-        ext_call_re = (
-            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(ext_names)) + r")\s*[({]")
-            if ext_names
-            else None
-        )
-
-        for m in FQ_M3_CORE_RE.finditer(clean_norm):
+        for m in FQ_M3_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
             if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
                 hard.append(
                     f"[S1 raw-m3] {rel}:{lineno} (androidx.compose.material3.{m.group(1)} — use Mio* / Editor* / SurfaceSlot socket)"
                 )
-        if core_call_re is not None:
-            for m in core_call_re.finditer(clean_norm):
+        if m3_call_re is not None:
+            for m in m3_call_re.finditer(clean_norm):
                 lineno = clean_norm.count("\n", 0, m.start()) + 1
                 if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
                     hard.append(
                         f"[S1 raw-m3] {rel}:{lineno} ({m.group(1)} — use Mio* / Editor* / SurfaceSlot socket)"
                     )
-        for m in FQ_M3_EXT_RE.finditer(clean_norm):
+
+        dlg_names = _resolve_active_ui_window_dialog_names(clean_unwrapped)
+        dlg_call_re = (
+            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(dlg_names)) + r")\s*[({]")
+            if dlg_names
+            else None
+        )
+        for m in FQ_UI_WINDOW_DIALOG_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
             if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
-                ratchet["s1_extended"].append(
-                    f"[S1 raw-m3-extended] {rel}:{lineno} (androidx.compose.material3.{m.group(1)} — use Mio* / SurfaceSlot socket)"
+                hard.append(
+                    f"[S1 raw-dialog] {rel}:{lineno} (androidx.compose.ui.window.Dialog — use MioDialog / MioSurfaceDialog to preserve LocalNavForeground guard)"
                 )
-        if ext_call_re is not None:
-            for m in ext_call_re.finditer(clean_norm):
+        if dlg_call_re is not None:
+            for m in dlg_call_re.finditer(clean_norm):
                 lineno = clean_norm.count("\n", 0, m.start()) + 1
                 if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
-                    ratchet["s1_extended"].append(
-                        f"[S1 raw-m3-extended] {rel}:{lineno} ({m.group(1)} — use Mio* / SurfaceSlot socket)"
+                    hard.append(
+                        f"[S1 raw-dialog] {rel}:{lineno} ({m.group(1)} — use MioDialog / MioSurfaceDialog to preserve LocalNavForeground guard)"
                     )
 
+    if run_s2_s3:
         for pat in (STYLE_LEAK_RE, CONCRETE_PACK_PROP_RE, S5_BUILTIN_PACK_REF_RE):
             for m in pat.finditer(clean_unwrapped):
                 lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
@@ -338,12 +483,11 @@ def scan_business_file(
                     f"[S2 style-leak] {rel}:{lineno} ({m.group(0)} — concrete style ID literal forbidden in business modules)"
                 )
 
-        for m in SOLID_SURFACE_BYPASS_RE.finditer(clean_norm):
-            lineno = clean_norm.count("\n", 0, m.start()) + 1
-            if (lineno - 1) not in preview_lines:
-                hard.append(
-                    f"[S3 surface-bypass] {rel}:{lineno} ({m.group(0)} — use LocalSurfaceEngine.current.surface(SurfaceSlot.*))"
-                )
+        hard.extend(
+            _scan_s3_surface_bypasses(
+                clean_unwrapped, clean_norm, rel, preview_lines, import_or_pkg_lines
+            )
+        )
 
         for m in BADGE_CONTENT_CALL_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
@@ -366,23 +510,23 @@ def scan_business_file(
         for idx in sorted(import_or_pkg_lines):
             ln = clean_lines[idx]
             if S6_IMPORT_SHAPE_ALIAS_RE.match(ln):
-                ratchet["s6_shapes"].append(
+                s6_hits["s6_shapes"].append(
                     f"[S6 s6_shapes] {rel}:{idx + 1} (alias shape import — consume MaterialTheme.mioShapes.* instead of aliasing CircleShape/RoundedCornerShape/CutCornerShape/AbsoluteRoundedCornerShape)"
                 )
             if S6_IMPORT_MOTION_ALIAS_RE.match(ln):
-                ratchet["s6_motion"].append(
+                s6_hits["s6_motion"].append(
                     f"[S6 s6_motion] {rel}:{idx + 1} (alias tween/spring import — use mioTween / mioSpring / motion.tweenSpec / motion.springSpec)"
                 )
             if S6_IMPORT_ICON_RE.match(ln):
-                ratchet["s6_icons"].append(
+                s6_hits["s6_icons"].append(
                     f"[S6 s6_icons] {rel}:{idx + 1} (static/alias AppIcons import — resolve via LocalMioIconPack.current.resolve(MioIconKey.*))"
                 )
             if S6_IMPORT_FONT_RE.match(ln):
-                ratchet["s6_fonts"].append(
+                s6_hits["s6_fonts"].append(
                     f"[S6 s6_fonts] {rel}:{idx + 1} (static/alias FontFamily import — consume MaterialTheme.typography / MaterialTheme.mioCodeFontFamily)"
                 )
             if S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE.match(ln):
-                ratchet["s6_animated_visibility"].append(
+                s6_hits["s6_animated_visibility"].append(
                     f"[S6 s6_animated_visibility] {rel}:{idx + 1} (alias AnimatedVisibility import — import directly so enter=/exit= spec audit is enforced)"
                 )
 
@@ -395,7 +539,7 @@ def scan_business_file(
             prev_raw = raw_lines[idx - 1] if idx > 0 and (idx - 1) < len(raw_lines) else ""
             if GEOMETRIC_PRIMITIVE_RE.search(cur_raw) or GEOMETRIC_PRIMITIVE_RE.search(prev_raw):
                 continue
-            ratchet["s6_shapes"].append(
+            s6_hits["s6_shapes"].append(
                 f"[S6 s6_shapes] {rel}:{lineno} ({m.group(0).rstrip('(').strip()} — consume MaterialTheme.mioShapes.* or mark `// geometric-primitive: <reason>`)"
             )
 
@@ -407,7 +551,7 @@ def scan_business_file(
                 continue
             if any(s <= m.start() < e for s, e in inf_spans):
                 continue
-            ratchet["s6_motion"].append(
+            s6_hits["s6_motion"].append(
                 f"[S6 s6_motion] {rel}:{lineno} ({' '.join(m.group(0).rstrip('(').split())} — use mioTween / mioSpring / motion.tweenSpec / motion.springSpec)"
             )
 
@@ -416,7 +560,7 @@ def scan_business_file(
             idx = lineno - 1
             if idx in preview_lines or idx in import_or_pkg_lines:
                 continue
-            ratchet["s6_motion"].append(
+            s6_hits["s6_motion"].append(
                 f"[S6 s6_motion] {rel}:{lineno} (StyleMotionTokens(...) — read LocalMioStyleKit.current.tokens.motion instead of instantiating StyleMotionTokens)"
             )
 
@@ -425,7 +569,7 @@ def scan_business_file(
             idx = lineno - 1
             if idx in preview_lines or idx in import_or_pkg_lines:
                 continue
-            ratchet["s6_icons"].append(
+            s6_hits["s6_icons"].append(
                 f"[S6 s6_icons] {rel}:{lineno} ({' '.join(m.group(0).split())} — resolve via LocalMioIconPack.current.resolve(MioIconKey.*))"
             )
 
@@ -434,7 +578,7 @@ def scan_business_file(
             idx = lineno - 1
             if idx in preview_lines or idx in import_or_pkg_lines:
                 continue
-            ratchet["s6_fonts"].append(
+            s6_hits["s6_fonts"].append(
                 f"[S6 s6_fonts] {rel}:{lineno} ({' '.join(m.group(0).split())} — consume MaterialTheme.typography / MaterialTheme.mioCodeFontFamily)"
             )
 
@@ -450,7 +594,7 @@ def scan_business_file(
             enter_args = [a for a in top_args if S6_ENTER_ARG_RE.match(a)]
             exit_args = [a for a in top_args if S6_EXIT_ARG_RE.match(a)]
             if not (enter_args and exit_args):
-                ratchet["s6_animated_visibility"].append(
+                s6_hits["s6_animated_visibility"].append(
                     f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedVisibility missing explicit enter=/exit= leaks default spring into Instant/reducedMotion)"
                 )
                 continue
@@ -465,11 +609,11 @@ def scan_business_file(
                     if label not in bare_transitions:
                         bare_transitions.append(label)
             if bare_transitions:
-                ratchet["s6_animated_visibility"].append(
+                s6_hits["s6_animated_visibility"].append(
                     f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedVisibility bare {', '.join(bare_transitions)} without animationSpec leaks default spring into Instant/reducedMotion — pass mioTween/mioSpring or EnterTransition.None/ExitTransition.None)"
                 )
 
-    return hard, ratchet
+    return hard, s6_hits
 
 
 def _skip_ws(text: str, k: int) -> int:
