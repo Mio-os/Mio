@@ -212,9 +212,14 @@ def _load_and_validate_color_scheme_ratchet(root: Path) -> tuple[dict[str, int] 
     return (None if errs else caps), errs
 
 
-def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]:
-    """Run full S1-S8c gate and return `(errors, [])`."""
+def evaluate_style_socket_gate(
+    root: Path = ROOT,
+    *,
+    strict_zero_debt: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Run full S1-S8c gate and return `(errors, debt_notes)`."""
     errors: list[str] = []
+    debt_notes: list[str] = []
 
     # 0. Fail-Closed guards against legacy baseline or legacy designsystem/.../packs resurrection
     errors.extend(check_no_legacy_baseline(root))
@@ -380,6 +385,16 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
     ratchet_caps, ratchet_errs = _load_and_validate_color_scheme_ratchet(root)
     errors.extend(ratchet_errs)
     if ratchet_caps is not None:
+        total_actual = sum(len(hits) for hits in s8c_hits_by_module.values())
+        total_cap = sum(ratchet_caps.values())
+        active_mods = sorted(
+            (
+                (mod, len(s8c_hits_by_module.get(mod, ())), ratchet_caps.get(mod, 0))
+                for mod in set(s8c_hits_by_module) | set(ratchet_caps)
+                if len(s8c_hits_by_module.get(mod, ())) > 0 or ratchet_caps.get(mod, 0) > 0
+            ),
+            key=lambda item: (-item[1], -item[2], item[0]),
+        )
         for mod, hits in sorted(s8c_hits_by_module.items()):
             actual = len(hits)
             if mod not in ratchet_caps:
@@ -393,21 +408,45 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
                 errors.append(
                     f"[S8c color-scheme-ratchet] {mod} 存量 MaterialTheme.colorScheme 超标 ({actual} > {cap})，严禁新增（请改用 MaterialTheme.styleColors.colorScheme）: {sample}"
                 )
+        if total_actual > 0 or total_cap > 0:
+            top_preview = ", ".join(f"{mod}={actual}/{cap}" for mod, actual, cap in active_mods[:5])
+            debt_msg = (
+                f"[ACTIVE_DEBT] S8c `{COLOR_SCHEME_RATCHET_REL}` 存量欠债: "
+                f"actual={total_actual}, ratchet_cap={total_cap}, modules={len(active_mods)} "
+                f"(top: {top_preview})"
+            )
+            debt_notes.append(debt_msg)
+            if strict_zero_debt:
+                errors.append(
+                    f"[S8c zero-debt] --zero-debt 终验未归零（actual={total_actual}, ratchet_cap={total_cap}, "
+                    f"modules={len(active_mods)}; top: {top_preview}）——"
+                    "全量收口前严禁宣称零欠债完成"
+                )
 
-    return errors, []
+    return errors, debt_notes
 
 
-def run_style_socket_gate(root: Path = ROOT) -> list[str]:
-    errors, _ = evaluate_style_socket_gate(root)
+def run_style_socket_gate(root: Path = ROOT, *, strict_zero_debt: bool = False) -> list[str]:
+    errors, _ = evaluate_style_socket_gate(root, strict_zero_debt=strict_zero_debt)
     return errors
 
 
-def main() -> int:
-    errors, _ = evaluate_style_socket_gate(ROOT)
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    unknown = [a for a in args if a not in ("--zero-debt",)]
+    if unknown:
+        print(f"styleSocketGate ✗ 未知参数: {' '.join(unknown)}（仅支持 --zero-debt）", file=sys.stderr)
+        return 2
+    strict_zero_debt = "--zero-debt" in args
+
+    errors, debt_notes = evaluate_style_socket_gate(ROOT, strict_zero_debt=strict_zero_debt)
+    for note in debt_notes:
+        print(note)
     if not errors:
+        mode_note = "全仓零欠债终验通过（--zero-debt）" if strict_zero_debt else "S1-S8b 严格 0 容忍，S8c Fail-Closed 存量棘轮合规"
         print(
             "styleSocketGate ✓ 全仓 Android S1-S8c 风格插槽、三层色彩漏斗与双模块零字节隔离门禁通过"
-            "（S1-S8b 严格 0 容忍，S8c Fail-Closed 存量棘轮合规）"
+            f"（{mode_note}）"
         )
         return 0
     for item in errors[:80]:

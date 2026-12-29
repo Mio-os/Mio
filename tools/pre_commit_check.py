@@ -10,7 +10,7 @@ Enforces:
   3. Full `docGate` + `contractGate` + `hygieneGate`.
   4. Gate self-tests (`tools/test_gates.py`) when any `tools/*.py` file is staged.
   5. Desktop architecture gates when any `desktop/src/` or `desktop/scripts/` gate file is staged.
-  6. Android `styleSocketGate` and `popoverGate` when any Android `.kt` or gate script is staged.
+  6. Android `styleSocketGate`, `popoverGate`, and `dimensGate` when any Android `.kt` or gate script is staged.
 """
 
 from __future__ import annotations
@@ -192,6 +192,18 @@ def needs_android_popover_gate(files: list[str]) -> bool:
     return False
 
 
+def needs_android_dimens_gate(files: list[str]) -> bool:
+    for raw in files:
+        rel = raw.replace("\\", "/")
+        if rel == "tools/dimens_gate.py":
+            return True
+        if rel.endswith(".kt") and rel.startswith(
+            ("android/app/", "android/feature/", "android/client/", "android/platform/", "android/api/")
+        ):
+            return True
+    return False
+
+
 def main() -> int:
     files = staged_files()
     all_files = staged_files_including_deleted()
@@ -254,6 +266,15 @@ def main() -> int:
         )
         if res_pop.returncode != 0:
             return res_pop.returncode
+
+    # If Android Kotlin code or dimens gate changed/deleted, run dimens literal gate (~0.2s)
+    if needs_android_dimens_gate(all_files):
+        res_dim = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "dimens_gate.py")],
+            cwd=ROOT,
+        )
+        if res_dim.returncode != 0:
+            return res_dim.returncode
 
     # Best-effort automatic Cargo debug cache ceiling guard (never blocks commit, keeps D: safe)
     subprocess.run(

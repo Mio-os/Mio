@@ -3302,7 +3302,97 @@ fun BadObfuscated(c: Any) {
             self.assertTrue(pc.needs_gate_self_tests(all_staged))
 
     def test_style_socket_gate_passes_on_live_repo(self) -> None:
-        self.assertEqual(ssg.run_style_socket_gate(REPO_ROOT), [])
+        errs, debt_notes = ssg.evaluate_style_socket_gate(REPO_ROOT)
+        self.assertEqual(errs, [])
+        # Live repo still has S8c ratchet debt -> MUST surface [ACTIVE_DEBT] even on EXIT=0,
+        # and --zero-debt MUST fail closed until ratchet reaches 0.
+        ratchet_data = json.loads((REPO_ROOT / ssg.COLOR_SCHEME_RATCHET_REL).read_text(encoding="utf-8"))
+        total_cap = sum(ratchet_data["modules"].values())
+        if total_cap > 0:
+            self.assertTrue(
+                any("[ACTIVE_DEBT]" in note and f"ratchet_cap={total_cap}" in note for note in debt_notes),
+                f"expected [ACTIVE_DEBT] note on live repo, got: {debt_notes}",
+            )
+            zero_errs, _ = ssg.evaluate_style_socket_gate(REPO_ROOT, strict_zero_debt=True)
+            self.assertTrue(
+                any("[S8c zero-debt]" in e for e in zero_errs),
+                f"--zero-debt must fail when ratchet_cap={total_cap}, got: {zero_errs}",
+            )
+
+    def test_active_debt_visibility_zero_debt_flag_and_pre_commit_dimens_gate(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        # 1) Synthetic repo: 0 debt passes both normal and --zero-debt with zero debt notes
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            errs, notes = ssg.evaluate_style_socket_gate(root, strict_zero_debt=True)
+            self.assertEqual(errs, [])
+            self.assertEqual(notes, [])
+
+            # 2) Add 1 legacy MaterialTheme.colorScheme hit + ratchet cap=1:
+            #    normal mode passes with [ACTIVE_DEBT] visible; strict_zero_debt fails closed.
+            ratchet_path = root / ssg.COLOR_SCHEME_RATCHET_REL
+            ratchet_path.write_text(
+                json.dumps({"version": 1, "modules": {"android/feature/chat": 1}}),
+                encoding="utf-8",
+            )
+            chat_kt = root / "android/feature/chat/src/main/java/LegacyColor.kt"
+            chat_kt.parent.mkdir(parents=True, exist_ok=True)
+            chat_kt.write_text(
+                "package demo\nfun Legacy() { val c = MaterialTheme.colorScheme.primary }\n",
+                encoding="utf-8",
+            )
+            norm_errs, norm_notes = ssg.evaluate_style_socket_gate(root, strict_zero_debt=False)
+            self.assertEqual(norm_errs, [])
+            self.assertTrue(
+                any("[ACTIVE_DEBT]" in n and "actual=1, ratchet_cap=1" in n for n in norm_notes),
+                f"normal mode must expose active debt, got: {norm_notes}",
+            )
+            zero_errs, _ = ssg.evaluate_style_socket_gate(root, strict_zero_debt=True)
+            self.assertTrue(
+                any("[S8c zero-debt]" in e and "actual=1, ratchet_cap=1" in e for e in zero_errs),
+                f"--zero-debt must reject remaining debt, got: {zero_errs}",
+            )
+
+            # 3) Removing the call without shrinking ratchet cap still fails --zero-debt
+            chat_kt.write_text("package demo\nfun Clean() {}\n", encoding="utf-8")
+            stale_errs, stale_notes = ssg.evaluate_style_socket_gate(root, strict_zero_debt=True)
+            self.assertTrue(
+                any("[ACTIVE_DEBT]" in n and "actual=0, ratchet_cap=1" in n for n in stale_notes),
+                f"unshrunk ratchet cap must still be surfaced, got: {stale_notes}",
+            )
+            self.assertTrue(
+                any("[S8c zero-debt]" in e for e in stale_errs),
+                f"unshrunk ratchet cap must fail --zero-debt, got: {stale_errs}",
+            )
+
+        # 4) CLI rejects unknown flags with exit code 2
+        self.assertEqual(ssg.main(["--unknown-flag"]), 2)
+
+        # 5) pre_commit_check triggers AND actually executes dimens_gate.py on Android Kotlin / dimens_gate changes
+        self.assertTrue(pc.needs_android_dimens_gate(["tools/dimens_gate.py"]))
+        self.assertTrue(pc.needs_android_dimens_gate(["android/feature/chat/src/main/java/Foo.kt"]))
+        self.assertFalse(pc.needs_android_dimens_gate(["README.md"]))
+        self.assertFalse(pc.needs_android_dimens_gate(["desktop/src/App.tsx"]))
+
+        invoked_cmds: list[list[str]] = []
+
+        def fake_run(cmd, *args, **kwargs):
+            invoked_cmds.append([str(c) for c in cmd])
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with (
+            mock.patch.object(pc, "staged_files", return_value=["tools/dimens_gate.py"]),
+            mock.patch.object(pc, "staged_files_including_deleted", return_value=["tools/dimens_gate.py"]),
+            mock.patch.object(pc.subprocess, "run", side_effect=fake_run),
+        ):
+            rc = pc.main()
+        self.assertEqual(rc, 0)
+        self.assertTrue(
+            any("dimens_gate.py" in " ".join(c) for c in invoked_cmds),
+            f"pre_commit_check.main() must invoke tools/dimens_gate.py, got: {invoked_cmds}",
+        )
 
 
 class PopoverGateTests(unittest.TestCase):
